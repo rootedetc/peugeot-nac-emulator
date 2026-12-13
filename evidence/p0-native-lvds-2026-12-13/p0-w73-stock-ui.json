@@ -1,0 +1,313 @@
+{
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "runs": [
+    {
+      "variant": "default",
+      "commit": "60ecd639",
+      "source_dir": "/tmp/w73-slot4.HPa0qh/witness",
+      "settings_start": false,
+      "nsm_advance": false,
+      "vuc_persist": false,
+      "gate": {
+        "held": true,
+        "slot": "4",
+        "slot_pref": "4",
+        "slots": "10"
+      },
+      "wall_s": 358.2,
+      "snapshot_observed": true,
+      "rootfs_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+      "rootfs_sha_match": true,
+      "cleanup_verified": true,
+      "report_timeout": false,
+      "rendering": "p0-genuine-compositing",
+      "input_verdict": "no-claim",
+      "mt_emits": [
+        "NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+        "NAC_MT_TOUCH_EMIT release n=1 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471"
+      ],
+      "input_causality": {
+        "anim_floor_px": 0,
+        "post_click_min_px": 0,
+        "post_click_per_frame_px": [
+          34738,
+          0,
+          0
+        ],
+        "post_click_max_px": 34738,
+        "post_click_bboxes": [
+          [
+            0,
+            86,
+            318,
+            200
+          ],
+          null,
+          null
+        ],
+        "post_click_baseline_tag": "control-3",
+        "reaction_class": "transient-reaction",
+        "causal": false,
+        "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+        "comparison": "controlled no-click window (pre + control triples) vs post-click triple; per-frame diffs/bboxes vs control-3 (post_click_baseline_tag)"
+      },
+      "passed": false,
+      "frames": [
+        {
+          "tag": "pre-1",
+          "nonblack": 4312
+        },
+        {
+          "tag": "pre-2",
+          "nonblack": 4312
+        },
+        {
+          "tag": "pre-3",
+          "nonblack": 4312
+        },
+        {
+          "tag": "control-1",
+          "nonblack": 4312
+        },
+        {
+          "tag": "control-2",
+          "nonblack": 4312
+        },
+        {
+          "tag": "control-3",
+          "nonblack": 4312
+        },
+        {
+          "tag": "probe-1",
+          "nonblack": 4312
+        },
+        {
+          "tag": "post-1",
+          "nonblack": 37904
+        },
+        {
+          "tag": "post-2",
+          "nonblack": 4312
+        },
+        {
+          "tag": "post-3",
+          "nonblack": 4312
+        }
+      ]
+    },
+    {
+      "variant": "settings",
+      "commit": "cbcf5ab6",
+      "source_dir": "/tmp/w73-ab.xg9G4D/settings",
+      "settings_start": true,
+      "nsm_advance": false,
+      "vuc_persist": false,
+      "gate": {
+        "held": true,
+        "slot": "3",
+        "slot_pref": "3",
+        "slots": "10"
+      },
+      "wall_s": 316.1,
+      "snapshot_observed": true,
+      "rootfs_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+      "rootfs_sha_match": true,
+      "cleanup_verified": true,
+      "report_timeout": false,
+      "rendering": "p0-genuine-compositing",
+      "input_verdict": "no-claim",
+      "mt_emits": [
+        "NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+        "NAC_MT_TOUCH_EMIT release n=1 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471"
+      ],
+      "input_causality": {
+        "anim_floor_px": 0,
+        "post_click_min_px": 10403,
+        "post_click_per_frame_px": [
+          45148,
+          10403,
+          10403
+        ],
+        "post_click_max_px": 45148,
+        "post_click_bboxes": [
+          [
+            0,
+            22,
+            1881,
+            422
+          ],
+          [
+            135,
+            22,
+            1881,
+            422
+          ],
+          [
+            135,
+            22,
+            1881,
+            422
+          ]
+        ],
+        "post_click_baseline_tag": "control-3",
+        "reaction_class": "transient-reaction",
+        "causal": false,
+        "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+        "comparison": "controlled no-click window (pre + control triples) vs post-click triple; per-frame diffs/bboxes vs control-3 (post_click_baseline_tag)"
+      },
+      "passed": false,
+      "frames": [
+        {
+          "tag": "pre-1",
+          "nonblack": 338224
+        },
+        {
+          "tag": "pre-2",
+          "nonblack": 338224
+        },
+        {
+          "tag": "pre-3",
+          "nonblack": 338224
+        },
+        {
+          "tag": "control-1",
+          "nonblack": 338224
+        },
+        {
+          "tag": "control-2",
+          "nonblack": 338224
+        },
+        {
+          "tag": "control-3",
+          "nonblack": 338224
+        },
+        {
+          "tag": "probe-1",
+          "nonblack": 338224
+        },
+        {
+          "tag": "post-1",
+          "nonblack": 344136
+        },
+        {
+          "tag": "post-2",
+          "nonblack": 344127
+        },
+        {
+          "tag": "post-3",
+          "nonblack": 344127
+        }
+      ],
+      "stock_notification_center_frame": {
+        "file": "p0-w73-slot3-settings-post3.png",
+        "sha256": "1a253e1b4b849cef0bcda819aa52492b4ffa63061a4581325fce0f10522eb02e"
+      }
+    },
+    {
+      "variant": "nsm",
+      "commit": "cbcf5ab6",
+      "source_dir": "/tmp/w73-ab.xg9G4D/nsm",
+      "settings_start": false,
+      "nsm_advance": true,
+      "vuc_persist": false,
+      "gate": {
+        "held": true,
+        "slot": "5",
+        "slot_pref": "5",
+        "slots": "10"
+      },
+      "wall_s": 318.0,
+      "snapshot_observed": true,
+      "rootfs_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+      "rootfs_sha_match": true,
+      "cleanup_verified": true,
+      "report_timeout": false,
+      "rendering": "p0-genuine-compositing",
+      "input_verdict": "no-claim",
+      "mt_emits": [
+        "NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+        "NAC_MT_TOUCH_EMIT release n=1 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471"
+      ],
+      "input_causality": {
+        "anim_floor_px": 0,
+        "post_click_min_px": 16966,
+        "post_click_per_frame_px": [
+          37208,
+          16966,
+          16966
+        ],
+        "post_click_max_px": 37208,
+        "post_click_bboxes": [
+          [
+            0,
+            25,
+            1881,
+            200
+          ],
+          [
+            133,
+            25,
+            1881,
+            653
+          ],
+          [
+            133,
+            25,
+            1881,
+            653
+          ]
+        ],
+        "post_click_baseline_tag": "control-3",
+        "reaction_class": "transient-reaction",
+        "causal": false,
+        "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+        "comparison": "controlled no-click window (pre + control triples) vs post-click triple; per-frame diffs/bboxes vs control-3 (post_click_baseline_tag)"
+      },
+      "passed": false,
+      "frames": [
+        {
+          "tag": "pre-1",
+          "nonblack": 4130
+        },
+        {
+          "tag": "pre-2",
+          "nonblack": 4130
+        },
+        {
+          "tag": "pre-3",
+          "nonblack": 4130
+        },
+        {
+          "tag": "control-1",
+          "nonblack": 4130
+        },
+        {
+          "tag": "control-2",
+          "nonblack": 4130
+        },
+        {
+          "tag": "control-3",
+          "nonblack": 4130
+        },
+        {
+          "tag": "probe-1",
+          "nonblack": 16331
+        },
+        {
+          "tag": "post-1",
+          "nonblack": 35559
+        },
+        {
+          "tag": "post-2",
+          "nonblack": 18298
+        },
+        {
+          "tag": "post-3",
+          "nonblack": 18298
+        }
+      ]
+    }
+  ]
+}
