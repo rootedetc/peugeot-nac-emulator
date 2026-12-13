@@ -100,8 +100,8 @@ the [current P0 board](STATUS-2026-12-13.md#p0-stock-ui--touch--wave-73-verifica
 
 Lane note → sanitized runtime summary in
 `evidence/p0-native-lvds-2026-12-13/` (see that directory's `README.md` for the
-run table and the W61–W68 sections; Wave 70 witness results are still local
-`/tmp/w70-p0-slot*/result.json`, pending a sanitized evidence commit). All of
+run table and the W61–W70 sections; the Wave 70 sanitized evidence is
+committed and the raw runs remain at `/tmp/w70-p0-slot*/result.json`). All of
 these are offline RE / triage / design notes unless the row says otherwise;
 none of them carries a runtime verdict of its own.
 
