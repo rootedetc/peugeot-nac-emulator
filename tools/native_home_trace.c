@@ -10,8 +10,23 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_version = QEMU_PLUGIN_VERSION;
 _Static_assert(QEMU_PLUGIN_VERSION == 7, "requires QEMU plugin API 7");
 
 enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
-            FILTER, LIST, PRED, RET, EMIT, NEXT, LENGTH, FINISH, RESULT, DONE, COUNT };
+            FILTER, LIST, PRED, RET, EMIT, NEXT, LENGTH, FINISH, RESULT, DONE,
+            FIRST, SECOND, LOOKUP, AVAILABLE, DIRECT, REPLAY, PROVIDER,
+            BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, COUNT };
 static const struct { uint32_t pc, word; } sites[COUNT] = {
+    [FIRST]       = {0x3790de78,0xebffac2a},
+    [SECOND]      = {0x3790de88,0xebffac26},
+    [LOOKUP]      = {0x375f8288,0xe250a000},
+    [AVAILABLE]   = {0x375fb6b4,0xe2506000},
+    [DIRECT]      = {0x375f83d8,0xe12fff3a},
+    [REPLAY]      = {0x375fb7e8,0xe12fff33},
+    [PROVIDER]    = {0x376f64f0,0xe92d4ff0},
+    [BROKER]      = {0x3778b478,0xe12fff39},
+    [MASTER]      = {0x37770190,0xe59fc3ec},
+    [APPEND]      = {0x3777037c,0xebffb107},
+    [APPENDED]    = {0x37770380,0xe1a01008},
+    [REMOVE]      = {0x377709fc,0xe2890018},
+    [REMOVED]     = {0x37770a4c,0xe2544001},
     [BEFORE]      = {0x3776e97c,0xebffba09}, /* bl read@plt */
     [LIBC_TLS]    = {0x3504abb8,0xe242cd13}, /* after mrc TPIDRURO -> r2 */
     [PTHREAD_TLS] = {0x350ee760,0xe242cd13},
@@ -30,7 +45,7 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [RESULT]      = {0x37771710,0xe5948010},
     [DONE]        = {0x3776e9d8,0xe5940008}
 };
-enum reg { R0, R1, R2, R6, R5, R7, R8, SP, LR, NREG };
+enum reg { R0, R1, R2, R6, R5, R7, R8, R3, R4, R9, SP, LR, NREG };
 typedef struct {
     struct qemu_plugin_register *reg[NREG];
     GByteArray *buf;
@@ -99,6 +114,126 @@ static bool load(Cpu *cpu, uint32_t addr, void *dest, unsigned n)
            load_page(cpu,addr+left,(unsigned char *)dest+left,n-left);
 }
 
+/* Only numeric HOME signatures leave these callbacks. Never follow the
+ * display-context list, inspect D-Bus traffic or write guest memory. */
+static struct {
+    unsigned hits, records, requested, pending, erase;
+    uint64_t client, manager, frame, erase_frame;
+    uint32_t iface, input, output;
+    bool closed, failed;
+} life;
+
+static unsigned signature(const uint32_t *in, const uint32_t *out)
+{
+    if (in[0]==15 && !in[1] && in[2]==36 && in[3]==5 && !in[4] && !out[1]) {
+        if (in[6]==1 && out[0]==32 && out[2]==178) return 1;
+        if (!in[6] && out[0]==2 && out[2]==9773) return 2;
+    }
+    return 0;
+}
+
+static bool record(unsigned kind, const char *event)
+{
+    if (++life.records>64) return false;
+    fprintf(logfile,"reg %u %u %s\n",life.records,kind,event);
+    return true;
+}
+
+static bool same_manager(uint32_t addr)
+{
+    uint64_t physical;
+    if (!ram(addr,&physical) || (life.manager && life.manager!=physical)) return false;
+    life.manager=physical;
+    return true;
+}
+
+static bool registration(Cpu *cpu, enum site site, uint32_t sp)
+{
+    uint32_t a,b,self,in[7],out[3],client,lr;
+    uint64_t physical;
+    if (++life.hits>8192 || !reg(cpu,R0,&self)) return false;
+    if (site==AVAILABLE) {
+        if (!life.requested) return true;
+        if (!reg(cpu,R7,&client) || !ram(client,&physical)) return false;
+        if (physical!=life.client) return true;
+        life.iface=self;
+        return record(0,self ? "available" : "unavailable");
+    }
+    if (site==APPENDED || site==REMOVED) {
+        unsigned *pending=site==APPENDED ? &life.pending : &life.erase;
+        if (!*pending) return true;
+        if (!ram(sp,&physical) ||
+            physical!=(site==APPENDED ? life.frame : life.erase_frame)) return false;
+        bool ok=record(*pending,site==APPENDED ? "appended" : "removed");
+        *pending=0;
+        return ok;
+    }
+    if (site==REMOVE) {
+        if (!reg(cpu,R9,&a) || !a) return false;
+        a+=4;
+        b=a+28;
+    } else if (site==APPEND) {
+        if (!reg(cpu,R1,&a)) return false;
+        a+=4;
+        b=a+28;
+    } else if (site==BROKER || site==MASTER) {
+        if (!reg(cpu,R2,&a) || !reg(cpu,R3,&b)) return false;
+    } else if (site==LOOKUP) {
+        if (!reg(cpu,R4,&a) || !reg(cpu,R5,&b)) return false;
+    } else if (!reg(cpu,R1,&a) || !reg(cpu,R2,&b)) return false;
+    if ((a&3) || (b&3) || !load(cpu,a,in,sizeof in) || !load(cpu,b,out,sizeof out))
+        return false;
+    unsigned kind=signature(in,out);
+    if (!kind) return site!=FIRST && site!=SECOND;
+    switch (site) {
+    case FIRST: case SECOND:
+        if (kind!=(site==FIRST ? 1u : 2u) || life.requested+1!=kind ||
+            !ram(self,&physical) || (life.client && physical!=life.client)) return false;
+        life.client=physical;
+        life.requested=kind;
+        life.input=a; life.output=b;
+        return record(kind,"request");
+    case LOOKUP:
+        /* 36 bytes pushed plus 276 bytes locals, saved LR at sp+308. */
+        if (life.requested!=kind || a!=life.input || b!=life.output ||
+            !reg(cpu,R7,&client) || !ram(client,&physical) || physical!=life.client ||
+            !load(cpu,sp+308,&lr,4) || lr!=sites[kind==1 ? FIRST : SECOND].pc+4)
+            return false;
+        life.iface=self;
+        return record(kind,self ? "ready" : "deferred");
+    case REPLAY: case DIRECT:
+        if (!reg(cpu,R7,&client) || !ram(client,&physical) || physical!=life.client ||
+            !self || self!=life.iface) return false;
+        return record(kind,site==REPLAY ? "replay" : "direct");
+    case PROVIDER:
+        if (!reg(cpu,LR,&lr) || (lr!=sites[REPLAY].pc+4 && lr!=sites[DIRECT].pc+4)
+            || !self || self!=life.iface) return false;
+        return record(kind,"provider");
+    case BROKER:
+        return record(kind,"broker");
+    case MASTER:
+        if (!same_manager(self)) return false;
+        return record(kind,"master");
+    case APPEND:
+        if (life.pending || !same_manager(self-12) || !ram(sp,&life.frame)) return false;
+        life.pending=kind;
+        return true;
+    case REMOVE:
+        /* Observe the row before its destructor, then QListData::remove return. */
+        if (life.erase || !reg(cpu,R5,&self) || !same_manager(self) ||
+            !ram(sp,&life.erase_frame)) return false;
+        life.erase=kind;
+        return true;
+    default: return false;
+    }
+}
+
+static void gap(void)
+{
+    if (!life.failed) fputs("reg-gap\n",logfile);
+    life.failed=true;
+}
+
 /* Each registered row must end in exactly one veto or one emission.
  * A truncated, changing or unsupported walk cannot establish absence. */
 static bool observe_row(Cpu *cpu, enum site site, uint32_t result)
@@ -160,10 +295,7 @@ static bool observe_row(Cpu *cpu, enum site site, uint32_t result)
         s->ptr=a;
         /* Match both numeric carousel signatures from stock registration.
          * The display-context list pointer is compared, never followed. */
-        if (in[0]==15 && !in[1] && in[2]==36 && in[3]==5 && !in[4] && !out[1]) {
-            if (in[6]==1 && out[0]==32 && out[2]==178) s->kind=1;
-            if (!in[6] && out[0]==2 && out[2]==9773) s->kind=2;
-        }
+        s->kind=signature(in,out);
     } else if (a!=s->ptr || memcmp(s->input,in,sizeof in) ||
                memcmp(s->output,out,sizeof out)) return false;
     s->target=k;
@@ -182,7 +314,7 @@ static void stop(const char *reason)
 static void execute(unsigned cpu_id, void *data)
 {
     enum site site = GPOINTER_TO_UINT(data);
-    if (g_atomic_int_get(&stopped) || (site != BEFORE && !g_atomic_int_get(&active)))
+    if (g_atomic_int_get(&stopped) || (site < FIRST && site != BEFORE && !g_atomic_int_get(&active)))
         return;
     if (cpu_id >= G_N_ELEMENTS(cpus)) return;
     Cpu *cpu = &cpus[cpu_id];
@@ -195,6 +327,10 @@ static void execute(unsigned cpu_id, void *data)
     gint64 now = g_get_monotonic_time();
     if (now >= deadline) { stop("deadline"); goto out; }
     if (!reg(cpu,SP,&sp)) { stop("sp"); goto out; }
+    if (site>=FIRST) {
+        if (!life.closed && !life.failed && !registration(cpu,site,sp)) gap();
+        goto out;
+    }
     if (site == BEFORE) {
         if (homes>=2) goto out;
         if (sequence >= 8) { stop("limit"); goto out; }
@@ -265,6 +401,9 @@ static void execute(unsigned cpu_id, void *data)
         fprintf(logfile,"guard seq=%u allowed=%u\n",sequence,r0);
         break;
     case FILTER:
+        if (life.pending || life.erase || !same_manager(r0)) gap();
+        if (!life.failed && !record(0,homes==1 ? "home1" : "home2")) gap();
+        if (homes==2) life.closed=true;
         if (call.phase!=GUARD || !call.guard || !reg(cpu,R1,&r1) || r1!=5 ||
             !reg(cpu,R2,&r2) || r2!=1 || !reg(cpu,R6,&fd) || fd!=call.sp+16)
             goto incomplete;
@@ -308,6 +447,10 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
     /* Include a preceding page for a TB crossing a page boundary. */
     if (!(start>=0x35049000 && start<=0x3504abb8) &&
         !(start>=0x350ed000 && start<=0x350ee760) &&
+        !(start>=0x375f7000 && start<=0x375fb7e8) &&
+        !(start>=0x376f5000 && start<=0x376f64f0) &&
+        !(start>=0x3778a000 && start<=0x3778b478) &&
+        !(start>=0x3790c000 && start<=0x3790de88) &&
         !(start>=0x3776d000 && start<=0x37771d60)) return;
     size_t n=qemu_plugin_tb_n_insns(tb);
     for (size_t i=0;i<n;i++) {
@@ -332,7 +475,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
 static void init_cpu(unsigned id, void *unused)
 {
     (void)unused;
-    static const char *names[NREG]={"r0","r1","r2","r6","r5","r7","r8","sp","lr"};
+    static const char *names[NREG]={"r0","r1","r2","r6","r5","r7","r8","r3","r4","r9","sp","lr"};
     if (id >= G_N_ELEMENTS(cpus)) return;
     GArray *list=qemu_plugin_get_registers();
     Cpu *cpu=&cpus[id];

@@ -13,6 +13,12 @@ PINS = {
     'kernel': '6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852',
     'usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1':
         '2bc00a67463cad20bdf6024cbd5638ed434c7a8a3d29a45d999b5d4a0639f8a8',
+    'usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0':
+        'aa2364a06f826f4562da9aa063e6909fadd9ac30287f1a8337671b18101483b6',
+    'usr/lib/ovip/UIFramework/HMIMasterClientLib/libHMIMasterClientLib.so.1.0.0':
+        '61ae34c1db657799595cf057ce6b6d1bbbea3e6be1fc2b2382d2ae7dd807fd04',
+    'usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0':
+        'b3dd9081676e12ff9ce16e60e750a0c100db7199f56487a4748ac966e8ebc607',
     'lib/libc.so.6': 'dfe6371966bc0cb94fdf1531943e423279235743aa670bba7fbfc41a661316cc',
     'lib/libpthread.so.0': '8060ea8b9872da8d16eb306d0e390811d75596dd1b8bc5ed6e364e1bb82dec32',
     'usr/lib/ovip/UIFramework/HMIMasterLib/libHMIMasterLib.so.1.0.0':
@@ -58,6 +64,62 @@ def parse_scan(line, seq, accepted):
     return {'rows': count, 'matches': matches, 'state': state,
             'outputs': {name: dict(zip(labels, values[i:i+6]))
                         for name, i in [('32/0/178', 0), ('2/0/9773', 6)]}}
+
+
+def registration_summary(trace, events):
+    """Report only a prefix of the pinned numeric path, never a service cause."""
+    unknown = {'coverage': 'incomplete'}
+    if len(events) != 2 or any('scan' not in e for e in events):
+        return unknown
+    paths = [[], []]
+    snapshots = []
+    serial = 0
+    for line in trace.splitlines():
+        if not line.startswith('reg'):
+            continue
+        serial += 1
+        match = re.fullmatch(r'reg (\d{1,2}) ([012]) ([a-z0-9]+)', line)
+        if not match or int(match[1]) != serial or serial > 64 or len(snapshots) == 2:
+            return unknown
+        row, event = int(match[2]), match[3]
+        if row:
+            paths[row-1].append(event)
+        elif event in ('available', 'unavailable'):
+            for path in paths:
+                if path:
+                    path.append(event)
+        elif event == 'home' + str(len(snapshots)+1):
+            index = len(snapshots)
+            seq = events[index]['sequence']
+            if not (trace.find(f'guard seq={seq} allowed=1\n') < trace.find(line+'\n')
+                    < trace.find(f'scan seq={seq} rows=')):
+                return unknown
+            snapshot = {}
+            for path, output in zip(paths, ('32/0/178', '2/0/9773')):
+                if path[:2] == ['request', 'ready']:
+                    expected = ['request', 'ready', 'direct']
+                elif path[:2] == ['request', 'deferred']:
+                    expected = ['request', 'deferred', 'available', 'replay']
+                else:
+                    return unknown
+                expected += ['provider', 'broker', 'master', 'appended', 'removed']
+                stages = [x for x in path if x != 'unavailable']
+                if stages != expected[:len(stages)]:
+                    return unknown
+                retained = stages[-1] == 'appended'
+                count = sum(events[index]['scan']['outputs'][output].values())
+                if count != int(retained):
+                    return unknown
+                item = {'observed': path.copy(), 'retained': retained}
+                if not retained and stages[-1] != 'removed':
+                    item['first_unobserved'] = expected[len(stages)]
+                snapshot[output] = item
+            snapshots.append(snapshot)
+        else:
+            return unknown
+    if len(snapshots) != 2:
+        return unknown
+    return {'coverage': 'numeric-path', 'at_home': snapshots}
 
 
 def summarize(trace, console, observed):
@@ -113,7 +175,8 @@ def summarize(trace, console, observed):
         events.append(event)
     if not events:
         return unknown('no-verified-home-return')
-    return {'attributed': True, 'events': events}
+    return {'attributed': True, 'events': events,
+            'registration': registration_summary(trace, events)}
 
 
 if __name__ == '__main__':

@@ -11,6 +11,10 @@ static uint8_t bytes[] = {15, 1, 36, 5, 1};
 #define LINE 0x70500100
 static uint32_t input[7]={15,0,36,5,0,123,1}, output[3]={32,0,178};
 static bool bad_opcode;
+static uint32_t caller;
+#define CLIENT 0x70502000
+#define MANAGER 0x70503000
+#define IFACE 0x70504000
 static uint32_t mrc = 0xee1d2f70;
 
 bool qemu_plugin_read_register(struct qemu_plugin_register *h, GByteArray *buf)
@@ -32,7 +36,8 @@ bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
             return true;
         }
     }
-    if (a==LINE && n==sizeof input) g_byte_array_append(buf,(void *)input,n);
+    if (a==STACK+308 && n==4) g_byte_array_append(buf,(void *)&caller,n);
+    else if (a==LINE && n==sizeof input) g_byte_array_append(buf,(void *)input,n);
     else if (a==LINE+28 && n==sizeof output) g_byte_array_append(buf,(void *)output,n);
     else if (a==STACK-24 && n==sizeof saved) g_byte_array_append(buf,(void *)saved,n);
     else if (a==THREAD-0x458 && n==8) g_byte_array_append(buf,(void *)ids,n);
@@ -56,6 +61,37 @@ int main(int argc, char **argv)
     deadline=g_get_monotonic_time()+1000000;
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
+    if (mode>=40) {
+        for (unsigned i=0;i<2;i++) {
+            enum site source=i ? SECOND : FIRST;
+            input[6]=!i; output[0]=i ? 2 : 32; output[2]=i ? 9773 : 178;
+            regs[R1]=regs[R4]=LINE;
+            regs[R2]=regs[R5]=LINE+28;
+            regs[R7]=CLIENT;
+            caller=sites[source].pc+4+(mode==44);
+            step(source,0,CLIENT);
+            step(LOOKUP,0,0);
+        }
+        if (mode!=40) step(AVAILABLE,0,IFACE);
+        if (mode>=42) for (unsigned i=0;i<2;i++) {
+            input[6]=!i; output[0]=i ? 2 : 32; output[2]=i ? 9773 : 178;
+            regs[R1]=LINE; regs[R2]=LINE+28;
+            step(REPLAY,0,IFACE);
+            regs[LR]=sites[REPLAY].pc+4;
+            step(PROVIDER,0,IFACE);
+            if (mode==42) continue;
+            regs[R2]=LINE; regs[R3]=LINE+28;
+            step(BROKER,0,CLIENT);
+            step(MASTER,0,MANAGER);
+            regs[R1]=LINE-4;
+            step(APPEND,0,MANAGER+12);
+            step(APPENDED,0,0);
+            regs[R9]=LINE-4; regs[R5]=MANAGER;
+            step(REMOVE,0,0);
+            step(REMOVED,0,0);
+        }
+        mode=12;
+    }
     regs[R6]=22;
     regs[R1]=STACK+36;
     regs[R2]=5;
@@ -78,7 +114,7 @@ int main(int argc, char **argv)
     if (mode!=2) step(GUARD,88,mode!=3);
     if (mode!=2 && mode!=3) {
         regs[R1]=5; regs[R2]=1; regs[R6]=STACK+16;
-        step(FILTER,88,0);
+        step(FILTER,88,MANAGER);
         regs[R8]=mode==12 ? 0 : mode==14 ? 513 : mode==15 ? 2 : 1;
         step(LIST,232,0);
         bad_opcode=mode==16;

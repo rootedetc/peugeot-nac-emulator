@@ -68,6 +68,28 @@ class Plugin(unittest.TestCase):
                                              'hotkeys-disabled','event-guard-blocked')):
                 result = h.summarize(run(mode), CONSOLE, OBSERVED)
                 self.assertEqual(result['events'][0]['disposition'], expected)
+            def pair(mode):
+                first = run(mode)
+                second = first[first.index('begin seq='):].replace('seq=1', 'seq=2')
+                n = first.count('\nreg ') + 1
+                second = re.sub(r'reg [0-9]+ 0 home1', f'reg {n} 0 home2', second)
+                return first + second
+
+            def lifecycle(trace):
+                return h.summarize(trace, CONSOLE, OBSERVED)['registration']
+
+            for mode, missing in [(40, 'available'), (41, 'replay'), (42, 'broker'),
+                                  (43, None)]:
+                result = lifecycle(pair(mode))
+                self.assertEqual(result['coverage'], 'numeric-path')
+                for snapshot in result['at_home']:
+                    for row in snapshot.values():
+                        self.assertEqual(row.get('first_unobserved'), missing)
+                        if mode == 43:
+                            self.assertEqual(row['observed'][-2:], ['appended', 'removed'])
+            for bad in (run(40), pair(44), pair(43).replace('removed', 'appended'),
+                        pair(40).replace('reg 2 ', 'reg 3 '), pair(40) + 'reg-gap\n'):
+                self.assertEqual(lifecycle(bad), {'coverage': 'incomplete'})
             self.assertEqual(run(27), 'armed api=7\n')
             for damaged in (run(0).replace('rows=1', 'rows=0'),
                             run(0).replace('rows=1', 'rows=513'),
@@ -121,7 +143,7 @@ class Plugin(unittest.TestCase):
         root = firmware / 'unpacked/rootfs-nand/ubifs-root'
         images = [(root / name).read_bytes() for name in h.PINS if '/' in name]
         sites = re.findall(r'\{(0x[\da-f]+),(0x[\da-f]+)\}', h.SOURCE.read_text())
-        self.assertEqual(len(sites), 22)
+        self.assertEqual(len(sites), 35)
         for pc, word in sites:
             matches = []
             for data in images:
