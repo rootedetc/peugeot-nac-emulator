@@ -210,6 +210,13 @@ if [ "$vuc_watch" = 1 ] && [ "$gal_shim" != 1 ]; then
     exit 2
 fi
 export NAC_STOCK_VUC_WATCH="$vuc_watch"
+home_bus=${NAC_STOCK_HOME_BUS:-0}
+case $home_bus in 0|1) ;; *) echo "NAC_STOCK_HOME_BUS must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$home_bus" = 1 ] && [ "$gal_shim" != 1 ]; then
+    echo "NAC_STOCK_HOME_BUS=1 requires NAC_STOCK_GAL_SHIM=1" >&2
+    exit 2
+fi
+export NAC_STOCK_HOME_BUS="$home_bus"
 nsm_advance=${NAC_STOCK_NSM_ADVANCE:-0}
 case $nsm_advance in 0|1) ;; *) echo "NAC_STOCK_NSM_ADVANCE must be 0 or 1 (got $nsm_advance)" >&2; exit 2 ;; esac
 if [ "$nsm_advance" = 1 ]; then
@@ -355,6 +362,13 @@ EOF
             NAC_GAL_SOFT2D_OUT="$tmp/gal/libGAL.so" \
                 sh emulator-rt/guest-src/build_gal_soft2d.sh
             libgal_arg="--libgal $tmp/gal/libGAL.so"
+            if [ "$home_bus" = 1 ]; then
+                gio="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib"
+                "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
+                    -DNAC_GUEST -o "$tmp/gal/nac-home-bus" emulator-rt/guest-src/nac_home_bus.c \
+                    "$gio/libgio-2.0.so.0" "$gio/libgobject-2.0.so.0" \
+                    "$gio/libgthread-2.0.so.0" "$gio/libglib-2.0.so.0" -lpthread
+            fi
             if [ "$vuc_watch" = 1 ]; then
                 "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -Os -static \
                     -o "$tmp/gal/nac-vuc-watch" emulator-rt/guest-src/nac_vuc_watch.c

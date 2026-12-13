@@ -401,6 +401,24 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 b'[Service]\nEnvironment=LD_DEBUG=files\n'
                 b'Environment=NAC_GAL_SOFT2D_TRACE=1\n'
                 b'StandardError=tty\nTTYPath=/dev/console\n', 0o644))
+        if os.environ.get('NAC_STOCK_HOME_BUS') == '1':
+            watch = libgal.with_name('nac-home-bus')
+            if not watch.is_file():
+                raise SystemExit('NAC_STOCK_HOME_BUS=1 requires nac-home-bus alongside libGAL')
+            units = 'nac-full/run/systemd/system/'
+            # Parallel to broker setup. Never make HOME wait for diagnostics.
+            members.extend([
+                ('nac-full/scripts/nac-home-bus', watch.read_bytes(), 0o755),
+                (units + 'nac-full-os.target.d/zz-home-bus.conf',
+                 b'[Unit]\nWants=nac-home-bus.service\n', 0o644),
+                (units + 'nac-home-bus.service',
+                 b'[Unit]\nDefaultDependencies=no\nAfter=dbus.service nac-prepare.service '
+                 b'ovip-sys-hmi-uifwkmasterprocess.service\n'
+                 b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
+                 b'Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket\n'
+                 b'ExecStart=/usr/bin/timeout -t 185 -s KILL /run/nac-full/nac-home-bus\n',
+                 0o644),
+            ])
         if os.environ.get('NAC_STOCK_VUC_WATCH') == '1':
             # Keep the original shell's O_RDWR keeper across helper exit.
             # The child inherits fd 9, adding no FIFO open or read.
