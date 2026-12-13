@@ -376,13 +376,22 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         # Bound nac-broker.service waits in shim mode so a slow/failed HMI
         # unit cannot hold nac-report.service (After=nac-broker.service) past
         # the 180s witness deadline (report_timeout).
-        members.append((
-            'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
+        broker_dropin = (
             b'[Service]\n'
             b'Environment=NAC_FULLOS_BROKER_SECS=30\n'
             b'Environment=NAC_FULLOS_BROKER_MASTER_SECS=45\n'
             b'Environment=NAC_FULLOS_BROKER_HMI_SECS=45\n'
-            b'TimeoutStartSec=120s\n', 0o644))
+            b'TimeoutStartSec=120s\n'
+        )
+        for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE'):
+            opt_val = os.environ.get(opt_var, '0')
+            if opt_val not in ('0', '1'):
+                raise SystemExit(f'{opt_var} must be 0 or 1 (got {opt_val!r})')
+            if opt_val == '1':
+                broker_dropin += f'Environment={opt_var}=1\n'.encode()
+        members.append((
+            'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
+            broker_dropin, 0o644))
         # glibc's "files" trace prints load bases even if Winston dies
         # before report.sh can sample maps. Keep serial traffic opt-in.
         if os.environ.get('NAC_STOCK_GAL_TRACE') == '1':

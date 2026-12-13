@@ -182,6 +182,20 @@ if [ "$gal_diag" = 1 ]; then
     if [ "$mode" != stock ]; then echo "NAC_STOCK_GAL_DIAG=1 requires --stock-os" >&2; exit 2; fi
     if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_GAL_DIAG=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
 fi
+# Opt-in stock broker/NSM lifecycle toggles (strict 0|1, default 0, --stock-os + GAL shim):
+settings_start=${NAC_STOCK_SETTINGS_START:-0}
+case $settings_start in 0|1) ;; *) echo "NAC_STOCK_SETTINGS_START must be 0 or 1 (got $settings_start)" >&2; exit 2 ;; esac
+if [ "$settings_start" = 1 ]; then
+    if [ "$mode" != stock ]; then echo "NAC_STOCK_SETTINGS_START=1 requires --stock-os" >&2; exit 2; fi
+    if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_SETTINGS_START=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
+fi
+nsm_advance=${NAC_STOCK_NSM_ADVANCE:-0}
+case $nsm_advance in 0|1) ;; *) echo "NAC_STOCK_NSM_ADVANCE must be 0 or 1 (got $nsm_advance)" >&2; exit 2 ;; esac
+if [ "$nsm_advance" = 1 ]; then
+    if [ "$mode" != stock ]; then echo "NAC_STOCK_NSM_ADVANCE=1 requires --stock-os" >&2; exit 2; fi
+    if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_NSM_ADVANCE=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
+fi
+export NAC_STOCK_SETTINGS_START="$settings_start" NAC_STOCK_NSM_ADVANCE="$nsm_advance"
 # ---- Lane 3 VUC/persist hook (opt-in, --stock-os only) ----------------------
 # Strict 0|1 and inert by default: 0 (or unset) sources nothing, adds no cpio
 # member and no QEMU argv, so the default assembly stays byte-identical. 1 with

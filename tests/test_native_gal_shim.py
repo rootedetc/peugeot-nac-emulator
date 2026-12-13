@@ -656,6 +656,53 @@ int main(void) {
                 gzip.decompress(out_stub.read_bytes()))}
             self.assertFalse(any('mocks/' in name for name in stub_names))
 
+    def test_broker_lifecycle_opt_ins_propagated_independently(self):
+        """NAC_STOCK_SETTINGS_START and NAC_STOCK_NSM_ADVANCE are default-off
+        and independently propagated into nac-broker.service.d/zz-gal-shim.conf.
+        """
+        import gzip
+        from unittest import mock
+        dropin = 'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf'
+
+        def build_dropin(env_overrides):
+            with tempfile.TemporaryDirectory() as tmp:
+                base = self._write_concatenated_base(tmp, b'wayland.service\n')
+                out = Path(tmp) / 'gal.cpio.gz'
+                clean = {k: v for k, v in os.environ.items()
+                         if k not in ('NAC_STOCK_SETTINGS_START',
+                                      'NAC_STOCK_NSM_ADVANCE')}
+                clean.update(env_overrides)
+                with mock.patch.dict(os.environ, clean, clear=True):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        'shim', base, self._libgal(tmp), out)
+                for rec in stock_full_boot.cpio_parse(
+                        gzip.decompress(out.read_bytes())):
+                    if rec['name'] == dropin:
+                        return rec['body']
+                self.fail(f'{dropin} missing from shim overlay')
+
+        default_body = build_dropin({})
+        self.assertNotIn(b'NAC_STOCK_SETTINGS_START', default_body)
+        self.assertNotIn(b'NAC_STOCK_NSM_ADVANCE', default_body)
+
+        settings_only = build_dropin({'NAC_STOCK_SETTINGS_START': '1'})
+        self.assertIn(b'Environment=NAC_STOCK_SETTINGS_START=1\n', settings_only)
+        self.assertNotIn(b'NAC_STOCK_NSM_ADVANCE', settings_only)
+
+        nsm_only = build_dropin({'NAC_STOCK_NSM_ADVANCE': '1'})
+        self.assertNotIn(b'NAC_STOCK_SETTINGS_START', nsm_only)
+        self.assertIn(b'Environment=NAC_STOCK_NSM_ADVANCE=1\n', nsm_only)
+
+        both = build_dropin({'NAC_STOCK_SETTINGS_START': '1',
+                             'NAC_STOCK_NSM_ADVANCE': '1'})
+        self.assertIn(b'Environment=NAC_STOCK_SETTINGS_START=1\n', both)
+        self.assertIn(b'Environment=NAC_STOCK_NSM_ADVANCE=1\n', both)
+
+        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE'):
+            with self.subTest(invalid=var):
+                with self.assertRaises(SystemExit):
+                    build_dropin({var: '2'})
+
 
 class LauncherAssembly(unittest.TestCase):
     """End-to-end --prepare-only runs (zig + dtc + assets required)."""
@@ -758,6 +805,20 @@ class LauncherAssembly(unittest.TestCase):
                         Path(tempfile.gettempdir()) / 'not-delivered.c')})
         self.assertEqual(r.returncode, 3)
         self.assertIn('nac_gal_soft2d.c not delivered yet', r.stderr)
+
+    def test_broker_lifecycle_opt_in_validation(self):
+        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE'):
+            with self.subTest(var=var):
+                bad = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+                         env={'NAC_ASSETS': str(self.assets),
+                              'NAC_STOCK_GAL_SHIM': '1', var: '2'})
+                self.assertEqual(bad.returncode, 2)
+                self.assertIn(f'{var} must be 0 or 1', bad.stderr)
+                no_shim = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+                             env={'NAC_ASSETS': str(self.assets), var: '1'})
+                self.assertEqual(no_shim.returncode, 2)
+                self.assertIn(f'{var}=1 requires NAC_STOCK_GAL_SHIM=1',
+                              no_shim.stderr)
 
 
 class AbiChecker(unittest.TestCase):
