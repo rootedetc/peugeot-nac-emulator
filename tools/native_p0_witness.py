@@ -322,6 +322,28 @@ def _find_rootfs_path():
     return None
 
 
+def build_spawn_env(environ=None, qmp_path=None):
+    """Env for the run-native-qemu.sh --stock-os child (pure).
+
+    NAC_STOCK_DISPMGR_TRACE defaults ON ('1'): classify_rendering requires
+    NAC_DISPMGR sample rows for sustained DispMgr readiness
+    (dispmgr-not-sustained), but those markers are only packed into the
+    GAL-shim overlay when build_gal_shim_overlay sees the var == '1' — a
+    witness run whose caller forgot it false-fails with zero samples
+    (W71 slots 3/4/5: dispmgr_samples=0, no NAC_DISPMGR lines at all).
+    An explicit caller NAC_STOCK_DISPMGR_TRACE=0 is preserved as opt-out;
+    any other unset/non-'0' value becomes '1' so the observer is reliably
+    present on this lane.
+    """
+    env = dict(os.environ if environ is None else environ)
+    if env.get('NAC_STOCK_DISPMGR_TRACE') != '0':
+        env['NAC_STOCK_DISPMGR_TRACE'] = '1'
+    env['NAC_NATIVE_DISPLAY'] = 'none'
+    if qmp_path is not None:
+        env['NAC_NATIVE_QMP'] = str(qmp_path)
+    return env
+
+
 def parse_dispmgr(text):
     """Pure parser for the dispmgr-watch.sh NAC_DISPMGR_* console markers.
 
@@ -1151,8 +1173,8 @@ def main():
     }
     atomic_write_json(result_path, result)  # durable from the very start
 
-    env = dict(os.environ, NAC_NATIVE_DISPLAY='none',
-               NAC_NATIVE_QMP=str(qmp_path))
+    env = build_spawn_env(os.environ, qmp_path)
+    result['spawn_dispmgr_trace'] = env['NAC_STOCK_DISPMGR_TRACE']
     cmd = ['sh', str(ROOT / 'run-native-qemu.sh'), '--stock-os']
     console_path = out / 'console.log'
     frames, qmp_errors = [], []

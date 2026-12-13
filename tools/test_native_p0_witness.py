@@ -1423,5 +1423,46 @@ class ReactionWiring(unittest.TestCase):
             self.assertEqual(i['verdict'], w.I_NO_CLAIM)
 
 
+class SpawnEnvDispmgrTrace(unittest.TestCase):
+    """W72: NAC_STOCK_DISPMGR_TRACE defaults on for the P0 witness child.
+
+    classify_rendering gates on NAC_DISPMGR sample rows, but the markers
+    are only packed by build_gal_shim_overlay when the var is '1'; a run
+    whose caller forgot it false-failed as dispmgr-not-sustained with
+    zero samples (W71 slots 3/4/5). Explicit '0' remains the opt-out.
+    """
+
+    def test_default_trace_on_when_unset(self):
+        env = w.build_spawn_env({})
+        self.assertEqual(env['NAC_STOCK_DISPMGR_TRACE'], '1')
+
+    def test_explicit_zero_preserved(self):
+        env = w.build_spawn_env({'NAC_STOCK_DISPMGR_TRACE': '0'})
+        self.assertEqual(env['NAC_STOCK_DISPMGR_TRACE'], '0')
+
+    def test_explicit_one_preserved_and_input_not_mutated(self):
+        src = {'NAC_STOCK_DISPMGR_TRACE': '1', 'KEEP': 'yes'}
+        env = w.build_spawn_env(src)
+        self.assertEqual(env['NAC_STOCK_DISPMGR_TRACE'], '1')
+        self.assertEqual(env['KEEP'], 'yes')
+        self.assertEqual(src, {'NAC_STOCK_DISPMGR_TRACE': '1',
+                                'KEEP': 'yes'})
+
+    def test_non_zero_values_become_one(self):
+        for val in ('', '2', 'yes'):
+            env = w.build_spawn_env({'NAC_STOCK_DISPMGR_TRACE': val})
+            self.assertEqual(env['NAC_STOCK_DISPMGR_TRACE'], '1', val)
+
+    def test_native_display_and_qmp_still_set(self):
+        env = w.build_spawn_env({}, '/tmp/q.sock')
+        self.assertEqual(env['NAC_NATIVE_DISPLAY'], 'none')
+        self.assertEqual(env['NAC_NATIVE_QMP'], '/tmp/q.sock')
+
+    def test_main_wiring_uses_build_spawn_env(self):
+        src = (ROOT / 'tools/native_p0_witness.py').read_text()
+        self.assertIn('env = build_spawn_env(os.environ, qmp_path)', src)
+        self.assertIn("result['spawn_dispmgr_trace']", src)
+
+
 if __name__ == '__main__':
     unittest.main()
