@@ -122,10 +122,12 @@ sleep() { :; }
 broker_call() { echo "$*"; }
 """ + block.replace('/usr/bin/dbus-send', 'true')
 
-        def run(mode, state='launch'):
+        def run(mode, state='launch', settings_start='0'):
             return subprocess.check_output(
                 ['sh', '-c', script], text=True,
-                env=dict(os.environ, NAC_STOCK_FOREGROUND=mode, STATE=state)).splitlines()
+                env=dict(os.environ, NAC_STOCK_FOREGROUND=mode,
+                         NAC_STOCK_SETTINGS_START=settings_start,
+                         STATE=state)).splitlines()
 
         client = 'V:s:HMIInternalApplication'
         common = [f'allocateBroker {client}',
@@ -135,6 +137,10 @@ broker_call() { echo "$*"; }
         common[1] = common[1].replace('legacy', 'HmiSessionState')
         start = '--no-block start ovip-sys-hmi-settings.service'
         luc = 'NAC_STOCK_WAYLAND_LUC_ENABLE=1'
+        self.assertEqual(run('1', 'launch', '0'), common + [
+            luc, f'sltAlive {client} s:HmiSessionState',
+            f'sltMainScreenActive {client} s:HmiSessionState',
+            'NAC_STOCK_SETTINGS=skipped'])
         for state, expected in {
             'ready': ['NAC_STOCK_SETTINGS=already_owned'],
             'missing': ['NAC_STOCK_SETTINGS=missing_hmi'],
@@ -143,7 +149,7 @@ broker_call() { echo "$*"; }
             'timeout': [start, 'NAC_STOCK_SETTINGS=queued owner=0 waits=15'],
         }.items():
             with self.subTest(state=state):
-                self.assertEqual(run('1', state), common + [
+                self.assertEqual(run('1', state, '1'), common + [
                     luc, f'sltAlive {client} s:HmiSessionState',
                     f'sltMainScreenActive {client} s:HmiSessionState'] + expected)
         self.assertNotIn('NAC_MOCK_BROKER=0', self.stage_text)
@@ -179,13 +185,20 @@ bus() {
 }
 """ + block.replace('/usr/bin/dbus-send', 'bus')
 
-        def run(node=2, mode='ok', status=1, app_mode=4):
+        def run(node=2, mode='ok', status=1, app_mode=4, advance='1'):
             with tempfile.TemporaryDirectory() as tmp:
                 Path(tmp, 'state').write_text(str(node))
                 Path(tmp, 'appmode').write_text(str(app_mode))
                 return subprocess.check_output(
                     ['sh', '-c', script], text=True, cwd=tmp, timeout=5,
-                    env=dict(os.environ, MODE=mode, STATUS=str(status)))
+                    env=dict(os.environ, MODE=mode, STATUS=str(status),
+                             NAC_STOCK_NSM_ADVANCE=advance))
+
+        skipped = run(advance='0')
+        self.assertIn('method=GetApplicationMode', skipped)
+        self.assertIn('method=GetNodeState', skipped)
+        self.assertIn('NAC_STOCK_NSM_ADVANCE=skipped', skipped)
+        self.assertNotIn('method=Set', skipped)
 
         out = run()
         self.assertEqual(re.findall(r'method=(Set\w+) value=(\d)', out),

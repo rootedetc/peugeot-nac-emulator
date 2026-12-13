@@ -170,7 +170,13 @@ advance_node() {
     [ "$(nsm_payload)" = "5 1" ] || return 1
     echo NAC_STOCK_NSM_FULLY_OPERATIONAL=1
 }
-advance_node || echo NAC_STOCK_NSM_STOP=unconfirmed
+if [ "${NAC_STOCK_NSM_ADVANCE:-0}" = 1 ]; then
+    advance_node || echo NAC_STOCK_NSM_STOP=unconfirmed
+else
+    nsm_read GetApplicationMode || :
+    nsm_read GetNodeState || :
+    echo NAC_STOCK_NSM_ADVANCE=skipped
+fi
 nsm_read GetSessionState string:HmiSessionState int32:1
 nsm_read GetSessionState string:ForegroundLUCRegisterSession int32:1
 sample_runup before

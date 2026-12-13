@@ -335,24 +335,29 @@ while [ "$n" -lt "$SECS" ]; do
     fi
 done
 
-# Settings is also the master's cold fallbackLUC target. Bring up its
-# shipped Wayland service, never ask it to display a panel. A queued job
-# is not proof of registration. Bound the wait and keep HOME independent.
+# Settings is also the master's cold fallbackLUC target. Gate its shipped
+# Wayland service prestart on NAC_STOCK_SETTINGS_START=1 (default 0): in W71/W72
+# unconditional SettingsApp prestart crashed with wd_trigger core dumps (68-100 MB)
+# during report collection on unrelated boots. Bound the wait and keep HOME independent.
 if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
-    settings_bus=com.ovip.interHMI.Communication.SettingsHMI
-    if owned "$settings_bus"; then
-        echo NAC_STOCK_SETTINGS=already_owned
-    elif ! owned "$DEST" || ! owned "$IDEST"; then
-        echo NAC_STOCK_SETTINGS=missing_hmi
-    elif systemctl --no-block start ovip-sys-hmi-settings.service; then
-        tries=0
-        while [ "$tries" -lt 15 ] && ! owned "$settings_bus"; do
-            tries=$((tries + 1))
-            sleep 1
-        done
-        echo "NAC_STOCK_SETTINGS=queued owner=$(owned "$settings_bus" && echo 1 || echo 0) waits=$tries"
+    if [ "${NAC_STOCK_SETTINGS_START:-0}" != 1 ]; then
+        echo NAC_STOCK_SETTINGS=skipped
     else
-        echo NAC_STOCK_SETTINGS=start_failed
+        settings_bus=com.ovip.interHMI.Communication.SettingsHMI
+        if owned "$settings_bus"; then
+            echo NAC_STOCK_SETTINGS=already_owned
+        elif ! owned "$DEST" || ! owned "$IDEST"; then
+            echo NAC_STOCK_SETTINGS=missing_hmi
+        elif systemctl --no-block start ovip-sys-hmi-settings.service; then
+            tries=0
+            while [ "$tries" -lt 15 ] && ! owned "$settings_bus"; do
+                tries=$((tries + 1))
+                sleep 1
+            done
+            echo "NAC_STOCK_SETTINGS=queued owner=$(owned "$settings_bus" && echo 1 || echo 0) waits=$tries"
+        else
+            echo NAC_STOCK_SETTINGS=start_failed
+        fi
     fi
 fi
 
