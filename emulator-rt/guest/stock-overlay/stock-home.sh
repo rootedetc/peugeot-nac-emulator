@@ -31,6 +31,22 @@ press_home() {
     else
         echo NAC_STOCK_HOME_WRITE=error
     fi
+    # HOME is stateful stock HMI behaviour, not an integer-only broker shortcut:
+    # resolve the registered HMI_2115 screen and call the real
+    # org.ovip.uifwk ScreenManagerServer.requestShow method.  This is the same
+    # virtualization boundary used by the stock HMI; it never draws pixels.
+    if [ -r /tmp/nac/services.d/libNacShmShow.so ]; then
+        NAC_SHMSHOW_ACTION=show \
+        NAC_SHMSHOW_NAME=HMI_2115 \
+        NAC_SHMSHOW_EXACT=1 \
+        NAC_SHMSHOW_WAIT_SECS=30 \
+        LD_PRELOAD=/tmp/nac/services.d/libNacShmShow.so \
+            /bin/busybox true 2>/tmp/nac/shm-show-hmi2115.log
+        echo -n "NAC_STOCK_CAROUSEL_SHOW "
+        cat /tmp/nac/shm-show-hmi2115.log 2>/dev/null || :
+    else
+        echo "NAC_STOCK_CAROUSEL_SHOW_SKIP reason=shm-show-helper-missing"
+    fi
 }
 
 /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \

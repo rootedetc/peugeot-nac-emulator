@@ -176,6 +176,14 @@ class TestHostBehaviour(unittest.TestCase):
                 for event, pixel in (("cpu-lock", "eeeeeeee"), ("cpu-unlock", "ff000000")):
                     self.assertIn(f"gal: {event}\ngal:   dst-phys=0x45700000\n"
                                   f"gal:   pixel0=0x{pixel}\n", run.stderr)
+                    self.assertIn("gal: filterblit\n", run.stderr)
+                    self.assertRegex(run.stderr,
+                        r"gal:\s+src-nonblack=0x[0-9a-f]+\n")
+                    self.assertRegex(run.stderr,
+                        r"gal:\s+dst-rect-left=0x[0-9a-f]+\n"
+                        r"gal:\s+dst-rect-top=0x[0-9a-f]+\n"
+                        r"gal:\s+dst-rect-right=0x[0-9a-f]+\n"
+                        r"gal:\s+dst-rect-bottom=0x[0-9a-f]+\n")
 
 
 class TestArmBuild(unittest.TestCase):

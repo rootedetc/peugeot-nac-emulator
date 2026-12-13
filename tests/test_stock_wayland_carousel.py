@@ -88,6 +88,9 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         self.assertIn('org.ovip.uifwk.clientbroker.sltLUCEnable', home)
         self.assertIn('sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication', home)
         self.assertNotIn('sltForceInputNotification', home)
+        self.assertIn('/tmp/nac/services.d/libNacShmShow.so', home)
+        self.assertIn('NAC_SHMSHOW_NAME=HMI_2115', home)
+        self.assertIn('NAC_SHMSHOW_ACTION=show', home)
 
     def test_vehicle_frame_requires_master_and_positive_reply(self):
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()

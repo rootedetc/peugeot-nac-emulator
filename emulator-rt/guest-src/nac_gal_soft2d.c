@@ -669,6 +669,35 @@ static void trace_whd_input(const struct shim_surf *s) {
     trace_hex("gal: centre-alpha-rgb=", visible);
 }
 
+/* Count non-black source pixels in the source rectangle and report the
+ * resolved destination rectangle.  This is intentionally CPU-only and
+ * bounded to the registered surface: no fb0-wide scan, no inferred pixels,
+ * and no host-drawn output.  It makes future traces distinguish an upstream
+ * empty/black HMI surface from a downstream clip/blend fault. */
+static gctUINT32 count_src_nonblack(const struct shim_surf *s,
+                                     const struct gcsRECT *r) {
+    gctUINT32 count = 0;
+    int x, y;
+    if (!s || !s->logical || !rect_ok(r) || s->bpp != 32) return 0;
+    for (y = r->top; y < r->bottom && y < s->h; ++y) {
+        if (y < 0) continue;
+        for (x = r->left; x < r->right && x < s->w; ++x) {
+            gctUINT32 pixel;
+            struct rgba px;
+            if (x < 0) continue;
+            memcpy(&pixel, s->logical + (gctSIZE_T)y * s->stride +
+                   (gctSIZE_T)x * 4, 4);
+            if (pixel & 0x00ffffffu) {
+                ++count;
+            } else if (s->format == GAL_FMT_A8R8G8B8 &&
+                       fetch_px(s, x, y, &px) && px.a && px.r) {
+                ++count;
+            }
+        }
+    }
+    return count;
+}
+
 /* Blit one source rect into one destination rect (scaled, clipped, blended).
  * This is the whole 2D pipeline: the plugin records state with the setters
  * and executes with Blit/FilterBlitEx2, then presents with its own
@@ -1575,6 +1604,15 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
         }
         if (rect_ok(&sr) && rect_ok(&dr))
             blit_region(src, dst, &sr, &dr);
+        if (g_trace == 1) {
+            trace_once("gal: filterblit\n");
+            trace_hex("gal:   src-phys=", src->physical);
+            trace_hex("gal:   src-nonblack=", count_src_nonblack(src, &sr));
+            trace_hex("gal:   dst-rect-left=", (gctUINT32)dr.left);
+            trace_hex("gal:   dst-rect-top=", (gctUINT32)dr.top);
+            trace_hex("gal:   dst-rect-right=", (gctUINT32)dr.right);
+            trace_hex("gal:   dst-rect-bottom=", (gctUINT32)dr.bottom);
+        }
     }
     eng_unlock();
     trace_once("gal: filterblit\n");
