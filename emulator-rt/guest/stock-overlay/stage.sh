@@ -117,6 +117,8 @@ else
             /run/nac-etc-systemd/nac-broker.service.d 2>/dev/null
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
+Wants=nac-vuc-key.service
+After=nac-vuc-key.service
 After=nac-prepare.service dbus.service node-state-manager.service node-startup-controller.service ovip-core-ssw-application-framework.service ovip-core-ssw-display-manager.service wayland.service nac-datetimedisp.service
 [Service]
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
@@ -166,7 +168,19 @@ TimeoutStartSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-broker.service.d/zz-nac-stock-carousel.conf
 [Service]
-ExecStartPost=/bin/sh -c 'export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket; /usr/bin/dbus-send --system --type=method_call --print-reply --reply-timeout=3000 --dest=org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker.sltLUCEnable >/dev/null 2>&1 && echo NAC_STOCK_WAYLAND_LUC_ENABLE=1 || echo NAC_STOCK_WAYLAND_LUC_ENABLE=0; if [ -r /tmp/nac/libNacDbusCall.so ]; then NAC_DBUS_CALL="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:HMIInternalApplication|i:32" LD_PRELOAD=/tmp/nac/libNacDbusCall.so /usr/bin/timeout 15 /bin/busybox true >/dev/null 2>&1 && echo NAC_STOCK_WAYLAND_HOME_CMD=0x20 || echo NAC_STOCK_WAYLAND_HOME_CMD=err; fi'
+ExecStartPost=/bin/sh /run/nac-full/stock-home.sh
+EOF
+        # Keep a writer open across presses so the stock QSocketNotifier
+        # cannot spin on EOF. Never replace a kernel-provided device.
+        $BB cat <<'EOF' > /run/nac-etc-systemd/nac-vuc-key.service
+[Unit]
+DefaultDependencies=no
+After=nac-prepare.service
+ConditionPathExists=!/dev/vuc_key
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
+ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
         echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=5"
     fi

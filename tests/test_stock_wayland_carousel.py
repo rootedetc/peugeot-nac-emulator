@@ -8,6 +8,8 @@ vehicle_tested=false, installable=false, installability_verified=false.
 """
 from __future__ import annotations
 
+import os
+import tempfile
 import re
 import subprocess
 import unittest
@@ -78,8 +80,41 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         )
         self.assertIsNotNone(m, 'missing nac-broker stock carousel drop-in')
         body = m.group(1)
-        self.assertIn('org.ovip.uifwk.clientbroker.sltLUCEnable', body)
-        self.assertIn('org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:HMIInternalApplication|i:32', body)
+        self.assertIn('ExecStartPost=/bin/sh /run/nac-full/stock-home.sh', body)
+        self.assertIn('After=nac-vuc-key.service', self.stage_text)
+        self.assertIn('ConditionPathExists=!/dev/vuc_key', self.stage_text)
+        self.assertIn('exec 9<>/dev/vuc_key', self.stage_text)
+        home = (STAGE_SH.parent / 'stock-home.sh').read_text()
+        self.assertIn('org.ovip.uifwk.clientbroker.sltLUCEnable', home)
+        self.assertIn('sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication', home)
+        self.assertNotIn('sltForceInputNotification', home)
+
+    def test_vehicle_frame_requires_master_and_positive_reply(self):
+        home = (STAGE_SH.parent / 'stock-home.sh').read_text()
+        subprocess.run(['sh', '-n'], input=home, text=True, check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            node = root / 'vuc_key'
+            os.mkfifo(node)
+            proc = root / '123'
+            (proc / 'fd').mkdir(parents=True)
+            (proc / 'comm').write_text('UIFwkMasterProc\n')
+            script = home.split('/usr/bin/dbus-send')[0].replace(
+                '/proc/', tmp + '/').replace('/dev/vuc_key', str(node))
+            script = script.replace('/bin/busybox true', 'echo "$REPLY"') + '\npress_home\n'
+            fd = os.open(node, os.O_RDWR | os.O_NONBLOCK)
+            try:
+                def run(reply):
+                    return subprocess.check_output(
+                        ['sh', '-c', script], text=True, timeout=3,
+                        env=dict(os.environ, REPLY=reply))
+                self.assertIn('no_master_fifo', run('REPLY ok type=2'))
+                (proc / 'fd/4').symlink_to(node)
+                self.assertNotIn('HOME_WRITE', run('REPLY error=timeout'))
+                self.assertIn('HOME_WRITE=0f01240501', run('REPLY ok type=2'))
+                self.assertEqual(os.read(fd, 32), bytes.fromhex('0f01240501'))
+            finally:
+                os.close(fd)
 
     def test_datetimedisp_marker_enabled_in_stock_gal_mode(self) -> None:
         self.assertIn(': > /run/nac-full/with-datetimedisp', self.stage_text)

@@ -96,6 +96,7 @@ REFRESHED_SCRIPTS = (
     ('nac-full/stage.sh', 'stage.sh'),
     ('nac-full/scripts/prepare.sh', 'prepare.sh'),
     ('nac-full/scripts/report.sh', 'report.sh'),
+    ('nac-full/scripts/stock-home.sh', 'stock-home.sh'),
 )
 MOCK_DIR_MEMBER = 'nac-full/scripts/mocks'
 MOCK_DIR_SOURCE = 'scripts/mocks'

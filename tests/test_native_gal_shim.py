@@ -369,6 +369,7 @@ journalctl() { echo "ioctl failed"; }
                 'nac-full/stage.sh',
                 'nac-full/scripts/prepare.sh',
                 'nac-full/scripts/report.sh',
+                'nac-full/scripts/stock-home.sh',
                 'nac-full/scripts/with-gal-shim',
                 'nac-full/scripts/gal-bind.sh',
                 'nac-full/run/systemd/system/nac-gal-bind.service',
