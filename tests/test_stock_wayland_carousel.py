@@ -156,9 +156,16 @@ sleep() { :; }
 bus() {
     echo 'method return sender=:1.7 reply_serial=2'
     case "$6" in
+        *.GetApplicationMode) echo 'int32 0'; echo "int32 $(cat appmode)" ;;
         *.GetNodeState) echo "int32 $(cat state)"; echo "int32 $STATUS" ;;
         *.GetSessionState) echo 'int32 3'; echo 'int32 1' ;;
-        *.SetApplicationMode) echo 'int32 1' ;;
+        *.SetApplicationMode)
+            case "$MODE" in
+                reject_appmode) echo 'int32 4'; return ;;
+                stale_appmode) ;;
+                *) echo "${7#int32:}" > appmode ;;
+            esac
+            echo 'int32 1' ;;
         *.SetNodeState)
             case "$MODE" in
                 reject) echo 'int32 4'; return ;;
@@ -172,20 +179,40 @@ bus() {
 }
 """ + block.replace('/usr/bin/dbus-send', 'bus')
 
-        def run(node=2, mode='ok', status=1):
+        def run(node=2, mode='ok', status=1, app_mode=4):
             with tempfile.TemporaryDirectory() as tmp:
                 Path(tmp, 'state').write_text(str(node))
+                Path(tmp, 'appmode').write_text(str(app_mode))
                 return subprocess.check_output(
                     ['sh', '-c', script], text=True, cwd=tmp, timeout=5,
                     env=dict(os.environ, MODE=mode, STATUS=str(status)))
 
         out = run()
         self.assertEqual(re.findall(r'method=(Set\w+) value=(\d)', out),
+                         [('SetNodeState', '3'), ('SetNodeState', '4'),
+                          ('SetNodeState', '5')])
+        self.assertIn('method=GetApplicationMode', out)
+        self.assertLess(out.index('method=GetApplicationMode'),
+                        out.index('method=GetNodeState'))
+        self.assertIn('NAC_STOCK_NSM_FULLY_OPERATIONAL=1', out)
+        set_lines = [line for line in out.splitlines()
+                     if 'NAC_STOCK_NSM method=SetNodeState' in line]
+        self.assertEqual(len(set_lines), 3)
+        self.assertTrue(all('reply=' in line and 'int32 1' in line
+                            for line in set_lines))
+        for out in (run(5), run(6), run(status=4)):
+            self.assertNotIn('method=Set', out)
+        out = run(app_mode=3)
+        self.assertEqual(re.findall(r'method=(Set\w+) value=(\d)', out),
                          [('SetApplicationMode', '4'), ('SetNodeState', '3'),
                           ('SetNodeState', '4'), ('SetNodeState', '5')])
         self.assertIn('NAC_STOCK_NSM_FULLY_OPERATIONAL=1', out)
-        for out in (run(5), run(6), run(status=4)):
-            self.assertNotIn('method=Set', out)
+        out = run(mode='reject_appmode', app_mode=3)
+        self.assertIn('SetApplicationMode value=4', out)
+        self.assertNotIn('SetNodeState value=3', out)
+        out = run(mode='stale_appmode', app_mode=3)
+        self.assertIn('NAC_STOCK_NSM_STOP=application_mode_changed', out)
+        self.assertNotIn('SetNodeState value=3', out)
         for mode in ('reject', 'timeout', 'stalled'):
             out = run(mode=mode)
             self.assertNotIn('SetNodeState value=4', out)

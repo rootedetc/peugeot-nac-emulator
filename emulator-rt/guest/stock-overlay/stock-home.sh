@@ -78,14 +78,16 @@ press_home() {
 nsm_read() {
     method=$1
     shift
-    reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+    if reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
         --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
-        "org.genivi.NodeStateManager.Consumer.$method" "$@" 2>&1) || {
+        "org.genivi.NodeStateManager.Consumer.$method" "$@" 2>&1); then
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
+    else
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
         echo "NAC_STOCK_NSM_ERROR method=$method reply=$reply"
         reply=
         return 1
-    }
-    reply=$(printf '%s' "$reply" | tr '\n' ' ')
+    fi
     echo "NAC_STOCK_NSM method=$method args=$* reply=$reply"
 }
 # W70 reached the broker but stayed at BaseRunning. Model only the
@@ -100,19 +102,61 @@ nsm_payload() {
     }'
 }
 nsm_set() {
-    reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+    if reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
         --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/LifecycleControl \
-        "org.genivi.NodeStateManager.LifecycleControl.$1" "int32:$2" 2>&1) || {
+        "org.genivi.NodeStateManager.LifecycleControl.$1" "int32:$2" 2>&1); then
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
+    else
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
         echo "NAC_STOCK_NSM_ERROR method=$1 value=$2 reply=$reply"
         return 1
-    }
+    fi
     echo "NAC_STOCK_NSM method=$1 value=$2 reply=$reply"
     [ "$(nsm_payload)" = 1 ]
 }
+nsm_application_mode() {
+    set -- $(nsm_payload)
+    [ "$#" = 2 ] || return 1
+    case "$1" in
+        0|1) ;;
+        *) return 1 ;;
+    esac
+    case "$2" in
+        0|1|2|3|4|5) printf '%s' "$2" ;;
+        *) return 1 ;;
+    esac
+}
 advance_node() {
-    nsm_read GetNodeState
+    nsm_read GetApplicationMode || {
+        echo NAC_STOCK_NSM_STOP=application_mode_unreadable
+        return 1
+    }
+    app_mode=$(nsm_application_mode) || {
+        echo NAC_STOCK_NSM_STOP=application_mode_unconfirmed
+        return 1
+    }
+    nsm_read GetNodeState || {
+        echo NAC_STOCK_NSM_STOP=node_state_unreadable
+        return 1
+    }
     [ "$(nsm_payload)" = "2 1" ] || return 0
-    nsm_set SetApplicationMode 4 || return 1
+    # GENIVI NsmApplicationMode_e::Normal is 4. Do not send an unnecessary
+    # SetApplicationMode(4): NSM may reject an idempotent request as Parameter.
+    if [ "$app_mode" != 4 ]; then
+        nsm_set SetApplicationMode 4 || return 1
+        nsm_read GetApplicationMode || {
+            echo NAC_STOCK_NSM_STOP=application_mode_readback_failed
+            return 1
+        }
+        app_mode=$(nsm_application_mode) || {
+            echo NAC_STOCK_NSM_STOP=application_mode_readback_unconfirmed
+            return 1
+        }
+        [ "$app_mode" = 4 ] || {
+            echo NAC_STOCK_NSM_STOP=application_mode_changed
+            return 1
+        }
+    fi
     for step in 3 4 5; do
         nsm_read GetNodeState
         case "$step:$(nsm_payload)" in
