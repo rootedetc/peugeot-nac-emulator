@@ -4,7 +4,18 @@
 # The stock HMI resolves IInternalApp/ISettings through the Qt Service
 # Framework (HmiAfwkService -> libHmiAfwkService.so) and registers its internal
 # client on the real master (org.ovip.uifwk, /Public/Broker). This unit
-# delivers WHD status groups. Only legacy diagnostics replay registration.
+# performs the same ClientBroker sequence as the car / W1 lane, then delivers
+# the two genuine WHD status-line groups (time, outside temperature):
+#
+#   allocateBroker       V:s:HMIInternalApplication   (ClientId struct)
+#   sltStartSession      V:s:HMIInternalApplication s:HmiSessionState
+#                        s:HmiSessionState b:1
+#   sltInitializationDone V:s:HMIInternalApplication
+#   setHMIInternalAppId  V:s:HMIInternalApplication   <- adaptor trigger
+#   sltLUCEnable
+#   sltAlive             V:s:HMIInternalApplication s:HmiSessionState
+#   sltMainScreenActive  V:s:HMIInternalApplication s:HmiSessionState
+#   sltAddStatusLineGroup V:s:HMIInternalApplication i:0|1 s:qrc:/...WHD.qml
 #
 # It is diagnostic only: no guest rootfs file is modified, no UI is drawn
 # here. libNacDbusCall.so is the variant-capable client (dbus-send 1.8 cannot
@@ -94,14 +105,6 @@ fd_check() {   # pid tag -> QSF sqlite DB fd (opened only during lookup)
 }
 
 broker_call() {   # method [spec ...]
-    # applicationStarted drives UserOn. Leave the live session and client
-    # id to the HMI, including during optional status group refreshes.
-    if [ "${NAC_STOCK_HMI_OWNS_SESSION:-0}" = 1 ]; then
-        case "$1" in
-            sltAddStatusLineGroup) ;;
-            *) echo "NAC_FULLOS_BROKER_SKIP method=$1 reason=stock_session"; return 0 ;;
-        esac
-    fi
     method=$1
     shift
     spec="$DEST|$BPATH|$BIFACE.$method"
