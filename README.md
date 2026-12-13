@@ -12,8 +12,12 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board (2026-12-12):** [`notes/STATUS-2026-12-12.md`](notes/STATUS-2026-12-12.md)
+**Current board (2026-12-14):** [`notes/STATUS-2026-12-14.md`](notes/STATUS-2026-12-14.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
+
+**P0 native stock-OS:** real stock chrome and measured touch reactions exist,
+but the centre 6-tile carousel is still black. Waves 80–81 show an empty HOME
+filter list and stop before broker forwarding; witness `pass=false`.
 
 ## How far along are we? (~65% overall)
 
@@ -50,7 +54,7 @@ In plain English: **the real car OS boots on a Mac, shows the real home screen, 
 
 Numbered historical references point to the
 [investigation archive](notes/STATUS-2026-11-29.md). The
-[current board](notes/STATUS-2026-12-12.md) owns capability status and next steps.
+[current board](notes/STATUS-2026-12-14.md) owns capability status and next steps.
 
 ## Performance model (why TCG, not a hypervisor VM)
 
@@ -112,7 +116,7 @@ toward genuine hardware/kernel/bus virtualization: a software `libGAL` +
 `vuc_sim` VUC devices, a `Data-mnt-wt` `/dev/persist` storage image, and USB
 OTG — the P0–P5 roadmap lives in
 [`notes/re/native-stock-os-gaps-2026-12-12.md`](notes/re/native-stock-os-gaps-2026-12-12.md).
-The [current board](notes/STATUS-2026-12-12.md) owns the live queue and
+The [current board](notes/STATUS-2026-12-14.md) owns the live queue and
 evidence.
 
 ## Blockers that need data or a decision
@@ -203,7 +207,7 @@ sh tools/qemu_gate.sh env SIX_TILES=media,nav,phone,settings,drive,apps \
 ## Docs
 
 1. [`GOALS.md`](GOALS.md) — canonical goals, the 1:1 G-list, Definition of Done, operating rules.
-2. [`notes/STATUS-2026-12-12.md`](notes/STATUS-2026-12-12.md) — **current verified state** and open discriminators; earlier boards are historical.
+2. [`notes/STATUS-2026-12-14.md`](notes/STATUS-2026-12-14.md) — **current verified state** and open discriminators; earlier boards are historical.
 2b. [`notes/FLEET-BRIEF-2026-11-29.md`](notes/FLEET-BRIEF-2026-11-29.md) — parallel-agent rules: gate slots, ports, capacity.
 3. [`notes/INDEX.md`](notes/INDEX.md) — which note is current vs historical.
 4. [`FIRMWARE.md`](FIRMWARE.md) / [`ASSETS.md`](ASSETS.md) — firmware source, layout, out-of-band assets.

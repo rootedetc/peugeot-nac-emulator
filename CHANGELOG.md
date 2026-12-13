@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-14 — Wave 81 checkpoint
+
+- Recorded the verified Wave 81 morning handoff on the
+  [2026-12-14 current board](notes/STATUS-2026-12-14.md). HEAD remains
+  `a7cfc2eb` on `zeron/multi-agent-repo-orchestration`; overall progress stays
+  ~65%, with no new G-list pass and witness `pass=false`.
+- Waves 80–81 both observed stock HMI input reaching the Master with an empty
+  filter list and no predicate execution. Wave 81 observed deferred stock
+  registration through replay and provider entry, but broker forwarding,
+  Master append/removal and the carousel acceptance transition remain
+  unobserved. Genuine stock compositing and tap delivery were observed;
+  sustained pixel difference remained below threshold.
+- Added the 2026-12-14 index/current-board rollover and marked
+  `notes/STATUS-2026-12-13.md` as prior detailed evidence. The centre 6-tile
+  carousel remains black; no carousel fix is claimed.
+- Origin/main was not promoted by this documentation commit and remains
+  `12e3ad69`.
+
 ## 2026-12-08 — emulator validation and evidence
 
 - Fixed the macOS headless tile witness, HOME helper staging, and the serial
