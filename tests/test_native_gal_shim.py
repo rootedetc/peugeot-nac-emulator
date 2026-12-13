@@ -656,6 +656,33 @@ int main(void) {
                 gzip.decompress(out_stub.read_bytes()))}
             self.assertFalse(any('mocks/' in name for name in stub_names))
 
+    def test_home_watch_is_independent_and_opt_in(self):
+        import gzip
+        from unittest import mock
+
+        def packed(flag):
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
+                    os.environ, {'NAC_STOCK_HOME_TRACE': flag}):
+                base = self._write_concatenated_base(tmp, b'wayland.service\n')
+                out = Path(tmp) / 'gal.cpio.gz'
+                build_gal_shim_overlay.build_overlay_cpio(
+                    'shim', base, self._libgal(tmp), out)
+                return {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                    gzip.decompress(out.read_bytes())) if 'home-watch' in r['name']}
+
+        self.assertEqual(packed('0'), {})
+        members = packed('1')
+        units = 'nac-full/run/systemd/system/'
+        self.assertEqual(len(members), 3)
+        self.assertIn(b'Wants=nac-home-watch.service',
+                      members[units + 'nac-full-os.target.d/zz-home-watch.conf'])
+        unit = members[units + 'nac-home-watch.service']
+        self.assertIn(b'After=nac-report.service', unit)
+        self.assertIn(b'/usr/bin/timeout 65 ', unit)
+        script = members['nac-full/scripts/home-watch.sh']
+        self.assertNotIn(b'/dev/vuc_key', script)
+        self.assertNotIn(b'of=/dev/', script)
+
     def test_broker_lifecycle_opt_ins_propagated_independently(self):
         """NAC_STOCK_SETTINGS_START and NAC_STOCK_NSM_ADVANCE are default-off
         and independently propagated into nac-broker.service.d/zz-gal-shim.conf.
@@ -807,7 +834,8 @@ class LauncherAssembly(unittest.TestCase):
         self.assertIn('nac_gal_soft2d.c not delivered yet', r.stderr)
 
     def test_broker_lifecycle_opt_in_validation(self):
-        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE'):
+        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
+                    'NAC_STOCK_HOME_TRACE'):
             with self.subTest(var=var):
                 bad = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
                          env={'NAC_ASSETS': str(self.assets),

@@ -189,6 +189,13 @@ if [ "$settings_start" = 1 ]; then
     if [ "$mode" != stock ]; then echo "NAC_STOCK_SETTINGS_START=1 requires --stock-os" >&2; exit 2; fi
     if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_SETTINGS_START=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
 fi
+home_trace=${NAC_STOCK_HOME_TRACE:-0}
+case $home_trace in 0|1) ;; *) echo "NAC_STOCK_HOME_TRACE must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$home_trace" = 1 ] && [ "$gal_shim" != 1 ]; then
+    echo "NAC_STOCK_HOME_TRACE=1 requires NAC_STOCK_GAL_SHIM=1" >&2
+    exit 2
+fi
+export NAC_STOCK_HOME_TRACE="$home_trace"
 nsm_advance=${NAC_STOCK_NSM_ADVANCE:-0}
 case $nsm_advance in 0|1) ;; *) echo "NAC_STOCK_NSM_ADVANCE must be 0 or 1 (got $nsm_advance)" >&2; exit 2 ;; esac
 if [ "$nsm_advance" = 1 ]; then

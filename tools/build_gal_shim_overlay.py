@@ -400,6 +400,18 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 b'[Service]\nEnvironment=LD_DEBUG=files\n'
                 b'Environment=NAC_GAL_SOFT2D_TRACE=1\n'
                 b'StandardError=tty\nTTYPath=/dev/console\n', 0o644))
+        if os.environ.get('NAC_STOCK_HOME_TRACE') == '1':
+            units = 'nac-full/run/systemd/system/'
+            members.extend([
+                ('nac-full/scripts/home-watch.sh',
+                 (SHIM_DIR / 'home-watch.sh').read_bytes(), 0o755),
+                (units + 'nac-full-os.target.d/zz-home-watch.conf',
+                 b'[Unit]\nWants=nac-home-watch.service\n', 0o644),
+                (units + 'nac-home-watch.service',
+                 b'[Unit]\nDefaultDependencies=no\nAfter=nac-report.service\n'
+                 b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
+                 b'ExecStart=/usr/bin/timeout 65 /bin/sh /run/nac-full/home-watch.sh\n', 0o644),
+            ])
         if os.environ.get('NAC_STOCK_DISPMGR_TRACE') == '1':
             units = 'nac-full/run/systemd/system/'
             members.extend([

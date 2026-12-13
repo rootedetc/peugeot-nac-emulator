@@ -37,6 +37,10 @@ master_reader() {
 sample_runup() {
     marker=absent
     [ ! -f /tmp/uifwk.internalapp.runup_complete ] || marker=present
+    if [ -r /run/nac-full/home-watch.sh ]; then
+        read -r stamp rest < /proc/uptime || stamp=unknown
+        echo "NAC_HOME_WINDOW phase=$1 uptime=$stamp"
+    fi
     echo "NAC_STOCK_HOME_RUNUP_MARKER=$marker phase=$1"
 }
 
