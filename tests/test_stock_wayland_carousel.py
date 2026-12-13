@@ -94,19 +94,38 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         self.assertIn('NAC_SHMSHOW_NAME=HMI_2115', home)
         self.assertIn('NAC_SHMSHOW_ACTION=show', home)
 
-    def test_foreground_registration_matches_w1_before_groups(self):
+    def test_native_registration_and_settings_activation(self):
         broker = (STAGE_SH.parent / 'broker.sh').read_text()
         block = broker[broker.index('session_target=$IDEST'):broker.index('# Genuine WHD')]
+        settings = broker.index('# Settings is also')
+        self.assertLess(broker.index('broker_call sltAddStatusLineGroup'), settings)
+        block += broker[settings:broker.index('echo "NAC_FULLOS_HMIAFKW_FINAL"')]
         script = """
 APP=HMIInternalApplication
 IDEST=legacy
+DEST=master
+owned() {
+    case "$1" in
+        master|legacy) [ "$STATE" != missing ] ;;
+        com.ovip.interHMI.Communication.SettingsHMI) [ "$STATE" = ready ] ;;
+        *) exit 2 ;;
+    esac
+}
+systemctl() {
+    echo "$*"
+    case "$STATE" in
+        failure) return 1 ;;
+        launch) STATE=ready ;;
+    esac
+}
+sleep() { :; }
 broker_call() { echo "$*"; }
 """ + block.replace('/usr/bin/dbus-send', 'true')
 
-        def run(mode):
+        def run(mode, state='launch'):
             return subprocess.check_output(
                 ['sh', '-c', script], text=True,
-                env=dict(os.environ, NAC_STOCK_FOREGROUND=mode)).splitlines()
+                env=dict(os.environ, NAC_STOCK_FOREGROUND=mode, STATE=state)).splitlines()
 
         client = 'V:s:HMIInternalApplication'
         common = [f'allocateBroker {client}',
@@ -114,10 +133,64 @@ broker_call() { echo "$*"; }
                   f'sltInitializationDone {client}', f'setHMIInternalAppId {client}']
         self.assertEqual(run('0'), common)
         common[1] = common[1].replace('legacy', 'HmiSessionState')
-        self.assertEqual(run('1'), common + [
-            'NAC_STOCK_WAYLAND_LUC_ENABLE=1',
-            f'sltAlive {client} s:HmiSessionState',
-            f'sltMainScreenActive {client} s:HmiSessionState'])
+        start = '--no-block start ovip-sys-hmi-settings.service'
+        luc = 'NAC_STOCK_WAYLAND_LUC_ENABLE=1'
+        for state, expected in {
+            'ready': ['NAC_STOCK_SETTINGS=already_owned'],
+            'missing': ['NAC_STOCK_SETTINGS=missing_hmi'],
+            'failure': [start, 'NAC_STOCK_SETTINGS=start_failed'],
+            'launch': [start, 'NAC_STOCK_SETTINGS=queued owner=1 waits=0'],
+            'timeout': [start, 'NAC_STOCK_SETTINGS=queued owner=0 waits=15'],
+        }.items():
+            with self.subTest(state=state):
+                self.assertEqual(run('1', state), common + [
+                    luc, f'sltAlive {client} s:HmiSessionState',
+                    f'sltMainScreenActive {client} s:HmiSessionState'] + expected)
+        self.assertNotIn('NAC_MOCK_BROKER=0', self.stage_text)
+
+    def test_stock_node_drive_requires_success_and_readback(self):
+        home = (STAGE_SH.parent / 'stock-home.sh').read_text()
+        block = home[home.index('nsm_read()'):home.index('sample_runup before')]
+        script = """
+sleep() { :; }
+bus() {
+    echo 'method return sender=:1.7 reply_serial=2'
+    case "$6" in
+        *.GetNodeState) echo "int32 $(cat state)"; echo "int32 $STATUS" ;;
+        *.GetSessionState) echo 'int32 3'; echo 'int32 1' ;;
+        *.SetApplicationMode) echo 'int32 1' ;;
+        *.SetNodeState)
+            case "$MODE" in
+                reject) echo 'int32 4'; return ;;
+                timeout) return 1 ;;
+                stalled) ;;
+                *) echo "${7#int32:}" > state ;;
+            esac
+            echo 'int32 1' ;;
+        *) exit 2 ;;
+    esac
+}
+""" + block.replace('/usr/bin/dbus-send', 'bus')
+
+        def run(node=2, mode='ok', status=1):
+            with tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, 'state').write_text(str(node))
+                return subprocess.check_output(
+                    ['sh', '-c', script], text=True, cwd=tmp, timeout=5,
+                    env=dict(os.environ, MODE=mode, STATUS=str(status)))
+
+        out = run()
+        self.assertEqual(re.findall(r'method=(Set\w+) value=(\d)', out),
+                         [('SetApplicationMode', '4'), ('SetNodeState', '3'),
+                          ('SetNodeState', '4'), ('SetNodeState', '5')])
+        self.assertIn('NAC_STOCK_NSM_FULLY_OPERATIONAL=1', out)
+        for out in (run(5), run(6), run(status=4)):
+            self.assertNotIn('method=Set', out)
+        for mode in ('reject', 'timeout', 'stalled'):
+            out = run(mode=mode)
+            self.assertNotIn('SetNodeState value=4', out)
+            self.assertNotIn('FULLY_OPERATIONAL=1', out)
+            self.assertIn('string:HmiSessionState', out)
 
     def test_vehicle_frame_requires_master_and_positive_reply(self):
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()

@@ -80,10 +80,53 @@ nsm_read() {
     shift
     reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
         --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
-        "org.genivi.NodeStateManager.Consumer.$method" "$@" 2>&1 | tr '\n' ' ')
+        "org.genivi.NodeStateManager.Consumer.$method" "$@" 2>&1) || {
+        echo "NAC_STOCK_NSM_ERROR method=$method reply=$reply"
+        reply=
+        return 1
+    }
+    reply=$(printf '%s' "$reply" | tr '\n' ' ')
     echo "NAC_STOCK_NSM method=$method args=$* reply=$reply"
 }
-nsm_read GetNodeState
+# W70 reached the broker but stayed at BaseRunning. Model only the
+# missing NSC target transitions. HmiSessionState 3 is already active.
+# Parse the typed payload, never the sender, serial or trailing status alone.
+nsm_payload() {
+    printf '%s\n' "$reply" | awk '{
+        for (i=1; i<NF; i++) if ($i=="int32") {
+            if (n++) printf " "
+            printf "%s", $(i+1)
+        }
+    }'
+}
+nsm_set() {
+    reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/LifecycleControl \
+        "org.genivi.NodeStateManager.LifecycleControl.$1" "int32:$2" 2>&1) || {
+        echo "NAC_STOCK_NSM_ERROR method=$1 value=$2 reply=$reply"
+        return 1
+    }
+    echo "NAC_STOCK_NSM method=$1 value=$2 reply=$reply"
+    [ "$(nsm_payload)" = 1 ]
+}
+advance_node() {
+    nsm_read GetNodeState
+    [ "$(nsm_payload)" = "2 1" ] || return 0
+    nsm_set SetApplicationMode 4 || return 1
+    for step in 3 4 5; do
+        nsm_read GetNodeState
+        case "$step:$(nsm_payload)" in
+            "3:2 1"|"4:3 1"|"5:4 1") ;;
+            *) echo NAC_STOCK_NSM_STOP=state_changed; return 0 ;;
+        esac
+        nsm_set SetNodeState "$step" || return 1
+        sleep 1
+    done
+    nsm_read GetNodeState
+    [ "$(nsm_payload)" = "5 1" ] || return 1
+    echo NAC_STOCK_NSM_FULLY_OPERATIONAL=1
+}
+advance_node || echo NAC_STOCK_NSM_STOP=unconfirmed
 nsm_read GetSessionState string:HmiSessionState int32:1
 nsm_read GetSessionState string:ForegroundLUCRegisterSession int32:1
 sample_runup before

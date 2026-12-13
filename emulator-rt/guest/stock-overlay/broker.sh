@@ -235,14 +235,8 @@ echo "NAC_FULLOS_HMIAFKW_PIDS master=${master:-0} hmi=$(proc_pid HMIInternalAppl
 echo "NAC_FULLOS_HMIAFKW_BEFORE"
 hmi_afwk_state
 
-# The stock HMI registers itself on the master ClientBroker during startup
-# (HMIMasterClientLib: allocateBroker -> sltStartSession(baseService=
-# com.ovip.uifwk.internalApplicationService) -> sltInitializationDone ->
-# sltApplicationIdAvailable). Do NOT replay that sequence from this helper: a
-# second allocateBroker with the same client id can replace the HMI's descriptor
-# and point its signals at a dead helper connection. Wait for the HMI's own
-# descriptor/name, then only deliver the two genuine WHD groups through the
-# broker's sltAddStatusLineGroup(v,i,s) slot.
+# Wait for the internal service before the W1 sequence. W69 A/B lost
+# status chrome without the replays, even with the native name owned.
 hmi=""
 i=0
 HWAIT=${NAC_FULLOS_BROKER_HMI_SECS:-240}
@@ -340,6 +334,27 @@ while [ "$n" -lt "$SECS" ]; do
         statusline_shm read
     fi
 done
+
+# Settings is also the master's cold fallbackLUC target. Bring up its
+# shipped Wayland service, never ask it to display a panel. A queued job
+# is not proof of registration. Bound the wait and keep HOME independent.
+if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
+    settings_bus=com.ovip.interHMI.Communication.SettingsHMI
+    if owned "$settings_bus"; then
+        echo NAC_STOCK_SETTINGS=already_owned
+    elif ! owned "$DEST" || ! owned "$IDEST"; then
+        echo NAC_STOCK_SETTINGS=missing_hmi
+    elif systemctl --no-block start ovip-sys-hmi-settings.service; then
+        tries=0
+        while [ "$tries" -lt 15 ] && ! owned "$settings_bus"; do
+            tries=$((tries + 1))
+            sleep 1
+        done
+        echo "NAC_STOCK_SETTINGS=queued owner=$(owned "$settings_bus" && echo 1 || echo 0) waits=$tries"
+    else
+        echo NAC_STOCK_SETTINGS=start_failed
+    fi
+fi
 
 echo "NAC_FULLOS_HMIAFKW_FINAL"
 hmi_afwk_state
