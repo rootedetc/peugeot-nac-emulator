@@ -1197,5 +1197,231 @@ class LauncherWiring(unittest.TestCase):
                       '/run/nac-full/nac-input-tablet.rules}', helper)
 
 
+class ReactionClass(unittest.TestCase):
+    """W70: per-frame visibility classifies the reaction, never the pass.
+
+    The strict sustained gate is unchanged: post_click_min_px must
+    clear max(20000, 3 * anim_floor_px). A transient spike (W68 Slot 4:
+    50,900 px on post-1, gone by post-2) and a small sustained change
+    (W68 Slot 3: 2,213 px on every post frame) are now NAMED, but
+    neither becomes causal.
+    """
+
+    def test_strict_gate_boundaries_unchanged(self):
+        self.assertEqual(w.CAUSAL_MIN_PX, 20000)
+        self.assertEqual(w.CAUSAL_ANIM_FACTOR, 3)
+        self.assertEqual(w.LOCALIZED_MIN_PX, 500)
+        self.assertFalse(w.sustained_causal(20000, 0))   # == bar: not >
+        self.assertTrue(w.sustained_causal(20001, 0))
+        self.assertFalse(w.sustained_causal(30000, 10000))  # == 3x floor
+        self.assertTrue(w.sustained_causal(30001, 10000))
+        self.assertFalse(w.sustained_causal(25000, 10000))
+
+    def test_sustained_causal_only_when_causal(self):
+        self.assertEqual(w.classify_reaction(True, 25000, 25000, 0),
+                         'sustained-causal')
+        # the flag is the gate's verdict; the class trusts it verbatim
+        self.assertEqual(w.classify_reaction(True, 0, 0, 0),
+                         'sustained-causal')
+
+    def test_transient_reaction_from_peak_only(self):
+        # W68 Slot 4 shape: huge post-1, auto-dismissed before post-2
+        self.assertEqual(w.classify_reaction(False, 1, 50900, 0),
+                         'transient-reaction')
+        self.assertEqual(w.classify_reaction(False, 1, 20001, 0),
+                         'transient-reaction')
+        # boundary: the peak must EXCEED the same bar, not equal it
+        self.assertEqual(w.classify_reaction(False, 1, 20000, 0), 'none')
+        self.assertEqual(w.classify_reaction(False, 1, 30000, 10000),
+                         'none')
+        self.assertEqual(w.classify_reaction(False, 1, 30001, 10000),
+                         'transient-reaction')
+
+    def test_transient_takes_precedence_over_localized(self):
+        self.assertEqual(w.classify_reaction(False, 600, 50900, 0),
+                         'transient-reaction')
+
+    def test_localized_reaction_from_sustained_min(self):
+        # W68 Slot 3 shape: 2,213 px sustained, below the causal bar
+        self.assertEqual(w.classify_reaction(False, 2213, 2213, 0),
+                         'localized-reaction')
+        self.assertEqual(w.classify_reaction(False, 500, 500, 0),
+                         'localized-reaction')   # >= 500 boundary
+        self.assertEqual(w.classify_reaction(False, 499, 499, 0), 'none')
+        # still must clear 3x the animation floor, strictly
+        self.assertEqual(w.classify_reaction(False, 600, 600, 200), 'none')
+        self.assertEqual(w.classify_reaction(False, 600, 600, 199),
+                         'localized-reaction')
+
+    def test_none_otherwise(self):
+        self.assertEqual(w.classify_reaction(False, 0, 0, 0), 'none')
+        self.assertEqual(w.classify_reaction(False, 100, 100, 0), 'none')
+        self.assertEqual(w.classify_reaction(None, None, None, None),
+                         'none')
+        self.assertEqual(w.classify_reaction(False, 0, None, 0), 'none')
+
+
+class PostClickEvidence(unittest.TestCase):
+    """Per-frame diffs/bboxes are measured strictly vs control-3."""
+
+    def _write(self, tmp, tag, wdt, hgt, pixels):
+        p = Path(tmp) / f'{tag}.ppm'
+        p.write_bytes(ppm(wdt, hgt, pixels))
+        return {'tag': tag, 'path': str(p)}
+
+    def test_per_frame_max_and_bboxes_vs_baseline(self):
+        # 16-px-wide frames: the 12-byte header keeps diff_pixels'
+        # 3-byte stride pixel-aligned (same trick as PointerProbe).
+        with tempfile.TemporaryDirectory() as tmp:
+            black = [(0, 0, 0)] * 32
+            ctl3 = self._write(tmp, 'control-3', 16, 2, list(black))
+            p1 = list(black); p1[0] = (9, 9, 9); p1[31] = (9, 9, 9)
+            post1 = self._write(tmp, 'post-1', 16, 2, p1)
+            post2 = self._write(tmp, 'post-2', 16, 2, list(black))
+            p3 = list(black); p3[1 * 16 + 2] = (255, 0, 0)
+            post3 = self._write(tmp, 'post-3', 16, 2, p3)
+            ev = w.build_post_click_evidence(ctl3, [post1, post2, post3])
+            self.assertEqual(ev['post_click_per_frame_px'], [2, 0, 1])
+            self.assertEqual(ev['post_click_max_px'], 2)
+            # half-open boxes; the identical post-2 frame is null
+            self.assertEqual(ev['post_click_bboxes'],
+                             [[0, 0, 16, 2], None, [2, 1, 3, 2]])
+            self.assertEqual(ev['post_click_baseline_tag'], 'control-3')
+
+    def test_bbox_single_pixel_and_identical_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            black = [(0, 0, 0)] * 12
+            a = self._write(tmp, 'a', 4, 3, list(black))
+            b = self._write(tmp, 'b', 4, 3, list(black))
+            self.assertIsNone(w.diff_bbox(a['path'], b['path']))
+            c = list(black); c[2 * 4 + 1] = (1, 2, 3)
+            d = self._write(tmp, 'd', 4, 3, c)
+            self.assertEqual(w.diff_bbox(a['path'], d['path']),
+                             [1, 2, 2, 3])
+
+    def test_incomparable_frames_are_null_not_a_guess(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = self._write(tmp, 'a', 4, 3, [(0, 0, 0)] * 12)
+            b = self._write(tmp, 'b', 2, 1, [(0, 0, 0)] * 2)
+            self.assertIsNone(w.diff_bbox(a['path'], b['path']))
+            ev = w.build_post_click_evidence(a, [b])
+            self.assertEqual(ev['post_click_per_frame_px'], [-1])
+            self.assertEqual(ev['post_click_bboxes'], [None])
+            self.assertEqual(
+                w.classify_reaction(False, -1, ev['post_click_max_px'], 0),
+                'none')
+
+    def test_no_baseline_is_empty_evidence(self):
+        ev = w.build_post_click_evidence(None, [{'path': '/unused'}])
+        self.assertEqual(ev['post_click_per_frame_px'], [])
+        self.assertIsNone(ev['post_click_max_px'])
+        self.assertEqual(ev['post_click_bboxes'], [])
+        self.assertIsNone(ev['post_click_baseline_tag'])
+
+
+class MtEmitsParse(unittest.TestCase):
+    """NAC_MT_TOUCH_EMIT lines surface under input.path_evidence."""
+
+    EMITS = ('NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 '
+             'mt_x=1861 mt_y=6471\n'
+             'NAC_MT_TOUCH_EMIT release n=1 src_x=1861 src_y=6471 '
+             'mt_x=1861 mt_y=6471\n')
+
+    def test_press_and_release_lines_recorded(self):
+        path = w.parse_input_path(CONSOLE + self.EMITS)
+        self.assertEqual(len(path['mt_emits']), 2)
+        self.assertTrue(path['mt_emits'][0].startswith(
+            'NAC_MT_TOUCH_EMIT press'))
+        self.assertTrue(path['mt_emits'][1].startswith(
+            'NAC_MT_TOUCH_EMIT release'))
+
+    def test_capped_at_ten(self):
+        text = ''.join(
+            f'NAC_MT_TOUCH_EMIT press n={i} tid=0 src_x=1 src_y=2\n'
+            for i in range(1, 13))
+        emits = w.parse_input_path(text)['mt_emits']
+        self.assertEqual(len(emits), 10)
+        self.assertIn('n=1 ', emits[0])
+        self.assertIn('n=10 ', emits[-1])
+
+    def test_absent_emits_are_an_explicit_empty_list(self):
+        self.assertEqual(w.parse_input_path(CONSOLE)['mt_emits'], [])
+
+    def test_emit_is_evidence_never_a_pass_by_itself(self):
+        # delivery at the bridge != shipped-client reaction: with the
+        # causal gate False the verdict stays no-claim, emits or not
+        path = w.parse_input_path(CONSOLE + self.EMITS)
+        i = w.classify_input({'tablet_device_index': 3, 'tablet_hid': True},
+                             True, False, [], path=path,
+                             target={'on_content': True})
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+        self.assertEqual(len(i['path_evidence']['mt_emits']), 2)
+
+
+class VucPersistParse(unittest.TestCase):
+    """NAC_STOCK_VUC_PERSIST / NAC_VUC_PERSIST markers, when present."""
+
+    READY_TEXT = (
+        'NAC_STOCK_VUC_PERSIST hook=/run/nac-vuc-persist.sh '
+        'cpio=/tmp/vuc.cpio.gz args=-drive\n'
+        'NAC_VUC_PERSIST_BEGIN device=/dev/sda snapshot=on\n'
+        'NAC_VUC_PERSIST_NTW loaded=1 module=ntw.ko\n'
+        'NAC_VUC_PERSIST_READY\n')
+
+    def test_ready_run_summary(self):
+        v = w.parse_vuc_persist(self.READY_TEXT)
+        self.assertTrue(v['present'])
+        self.assertTrue(v['ready'])
+        self.assertFalse(v['failed'])
+        self.assertEqual(v['n_lines'], 4)
+        self.assertEqual(len(v['stock_lines']), 1)
+        self.assertIn('hook=', v['stock_lines'][0])
+        self.assertEqual(len(v['persist_lines']), 3)
+        self.assertEqual(v['lines'],
+                         v['stock_lines'] + v['persist_lines'])  # order
+
+    def test_absent_markers_are_explicitly_absent(self):
+        v = w.parse_vuc_persist('NAC_FULLOS_REPORT_DONE\nnoise\n')
+        self.assertFalse(v['present'])
+        self.assertEqual(v['lines'], [])
+        self.assertEqual(v['stock_lines'], [])
+        self.assertEqual(v['persist_lines'], [])
+        self.assertEqual(v['n_lines'], 0)
+        self.assertFalse(v['ready'])
+        self.assertFalse(v['failed'])
+
+    def test_failed_run_is_named_not_ready(self):
+        v = w.parse_vuc_persist(
+            'NAC_VUC_PERSIST_BEGIN device=/dev/sda snapshot=on\n'
+            'NAC_VUC_PERSIST_FAIL reason=vuc-key-absent waited=30s\n')
+        self.assertTrue(v['present'])
+        self.assertTrue(v['failed'])
+        self.assertFalse(v['ready'])
+        self.assertEqual(v['n_lines'], 2)
+
+
+class ReactionWiring(unittest.TestCase):
+    """The main run surfaces the new fields in result.json."""
+
+    def test_main_uses_the_new_builders(self):
+        src = (ROOT / 'tools/native_p0_witness.py').read_text()
+        self.assertIn('build_post_click_evidence(post_baseline,', src)
+        self.assertIn("'reaction_class': classify_reaction(", src)
+        self.assertIn('sustained_causal(post_px, anim_floor)', src)
+        self.assertIn('vuc_persist=parse_vuc_persist(text)', src)
+        self.assertIn("'mt_emits':", src)
+
+    def test_transient_and_localized_never_pass_input(self):
+        # reaction_class is diagnostic: only causal=True can pass, and
+        # classify_input is the pass-bearing verdict
+        facts = {'tablet_device_index': 3, 'tablet_hid': True}
+        for mn, mx in ((1, 50900), (2213, 2213)):
+            self.assertNotEqual(w.classify_reaction(False, mn, mx, 0),
+                                'sustained-causal')
+            i = w.classify_input(facts, True, False, [],
+                                 target={'on_content': True})
+            self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+
+
 if __name__ == '__main__':
     unittest.main()

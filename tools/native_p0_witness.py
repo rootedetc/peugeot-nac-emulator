@@ -43,7 +43,13 @@ Input evidence is layered, and only the last layer passes (W63):
     libwayland-client `seat #N not in filter, ignoring` lines and the
     compositor's own `ignore-evdev:` config warnings;
   * `input_causality`: the scanout change beyond the animation floor — the
-    only input pass.
+    only input pass. Its per-frame post-click diffs vs control-3, their
+    max, the per-frame diff bboxes and `reaction_class` are diagnostic
+    visibility only: a transient (large but auto-dismissed) or localized
+    (small but sustained) reaction is reported as such and NEVER passes —
+    only the strict sustained gate does. `input.path_evidence.mt_emits`
+    and the top-level `vuc_persist` summary surface the MT-touch bridge
+    and VUC-persist console markers when present.
 
 Diagnostics independent of the report (fail-closed for acceptance):
   - periodic RAW FRAMEBUFFER snapshots (QMP screendumps, tags diag-NN) are
@@ -108,6 +114,8 @@ POINTER_PROBE_Y = 96        # default click target, on the empty centre field
 POINTER_SETTLE_S = 2.0      # after an abs-move before sampling the scanout
 CONTENT_MIN_SUM = 30        # r+g+b above this = rendered (non-black) pixel
 CAUSAL_ANIM_FACTOR = 3      # post-click change must exceed factor * anim floor
+LOCALIZED_MIN_PX = 500      # diagnostic floor for a localized-reaction class
+                            # (visibility only; never a pass, see classify_reaction)
 DIAG_POLL_S = 10.0          # periodic raw framebuffer snapshot cadence
 DIAG_MAX_FRAMES = 12        # bounded number of pre-report diagnostic frames
 
@@ -535,6 +543,123 @@ def diff_pixels(a_path, b_path):
     return sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
 
 
+def sustained_causal(post_click_min_px, anim_floor_px):
+    """Pure: the strict sustained input gate, unchanged.
+
+    True iff post_click_min_px > max(CAUSAL_MIN_PX,
+    CAUSAL_ANIM_FACTOR * max(0, anim_floor_px)). This is the ONLY
+    predicate that can make a run causal (and, with the rest of the
+    ladder, pass); the reaction classes below never override it.
+    """
+    return bool(post_click_min_px > max(
+        CAUSAL_MIN_PX, CAUSAL_ANIM_FACTOR * max(0, anim_floor_px or 0)))
+
+
+def classify_reaction(causal, post_click_min_px, post_click_max_px,
+                      anim_floor_px):
+    """Pure: diagnostic reaction class; never feeds the pass gate.
+
+    - `sustained-causal` iff causal is True (the strict gate passed);
+    - `transient-reaction` iff not causal but some single post-click
+      frame cleared the same magnitude bar (e.g. the W68 Slot 4
+      LOADING overlay, 50,900 px on post-1, auto-dismissed before
+      post-2 so the sustained min stayed ~0);
+    - `localized-reaction` iff not causal but the sustained min is at
+      least LOCALIZED_MIN_PX and still clears 3x the animation floor
+      (e.g. W68 Slot 3: 2,213 px sustained across post-1..3, below the
+      20,000 px causal bar);
+    - `none` otherwise. None values count as no measured reaction.
+    """
+    if causal is True:
+        return 'sustained-causal'
+    anim = max(0, anim_floor_px or 0)
+    if (post_click_max_px or 0) > max(CAUSAL_MIN_PX,
+                                     CAUSAL_ANIM_FACTOR * anim):
+        return 'transient-reaction'
+    floor_px = post_click_min_px or 0
+    if floor_px >= LOCALIZED_MIN_PX and \
+            floor_px > CAUSAL_ANIM_FACTOR * anim:
+        return 'localized-reaction'
+    return 'none'
+
+
+def ppm_diff_bbox(a_data, b_data):
+    """Pure: bbox of differing pixels between two P6 PPM byte strings.
+
+    Returns the half-open [x_min, y_min, x_max_exclusive,
+    y_max_exclusive] box (the convention of
+    tools/statusline_acceptance.py), or None when zero pixels differ
+    or the frames are not comparable (bad header, dimension mismatch,
+    truncated body). Identical rows are skipped wholesale, so a
+    localized change in a mostly static scanout stays cheap.
+    """
+    ma = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', a_data)
+    mb = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', b_data)
+    if not ma or not mb:
+        return None
+    wa, ha = int(ma.group(1)), int(ma.group(2))
+    wb, hb = int(mb.group(1)), int(mb.group(2))
+    if (wa, ha) != (wb, hb):
+        return None
+    need = wa * ha * 3
+    a_body = a_data[ma.end():ma.end() + need]
+    b_body = b_data[mb.end():mb.end() + need]
+    if len(a_body) != need or len(b_body) != need:
+        return None
+    x_min, y_min, x_max, y_max = wa, ha, -1, -1
+    stride = wa * 3
+    for y in range(ha):
+        row_a = a_body[y * stride:(y + 1) * stride]
+        row_b = b_body[y * stride:(y + 1) * stride]
+        if row_a == row_b:
+            continue
+        for x in range(wa):
+            off = x * 3
+            if row_a[off:off + 3] != row_b[off:off + 3]:
+                x_min = min(x_min, x)
+                x_max = max(x_max, x)
+                y_min = min(y_min, y)
+                y_max = max(y_max, y)
+    if x_max < 0:
+        return None
+    return [x_min, y_min, x_max + 1, y_max + 1]
+
+
+def diff_bbox(a_path, b_path):
+    """Count-free counterpart of diff_pixels: differing-pixel bbox.
+
+    Reads both frames (like diff_pixels) and delegates to
+    ppm_diff_bbox; None when the frames are identical or incomparable.
+    """
+    a, b = Path(a_path).read_bytes(), Path(b_path).read_bytes()
+    return ppm_diff_bbox(a, b)
+
+
+def build_post_click_evidence(baseline, posts):
+    """Pure-ish (file reads): per-frame post-click diffs vs one baseline.
+
+    `baseline` is the control-3 frame dict (tag recorded so the
+    comparison is auditable), `posts` the post-1..3 frame dicts in
+    capture order. Returns the three structured fields surfaced in
+    input_causality: per-frame pixel diffs, their max (None when no
+    post frame / no baseline), and per-frame bboxes (None per frame
+    when that frame is identical to the baseline or incomparable).
+    """
+    if baseline is None:
+        return {'post_click_per_frame_px': [], 'post_click_max_px': None,
+                'post_click_bboxes': [], 'post_click_baseline_tag': None}
+    per_frame, bboxes = [], []
+    for post in posts or []:
+        per_frame.append(diff_pixels(baseline['path'], post['path']))
+        bboxes.append(diff_bbox(baseline['path'], post['path']))
+    return {
+        'post_click_per_frame_px': per_frame,
+        'post_click_max_px': max(per_frame) if per_frame else None,
+        'post_click_bboxes': bboxes,
+        'post_click_baseline_tag': baseline.get('tag'),
+    }
+
+
 def preceding_frame(base, control):
     """Pure: the frame captured immediately before probe-1.
 
@@ -793,7 +918,10 @@ def parse_input_path(text):
       service from /etc/systemd/system.conf DefaultEnvironment) prints for
       every seat it refuses to bind — seat #1 is the one clients do bind;
     * the compositor's own `ignore-evdev: ...` config warnings (its device
-      allow/deny list is config-only: the udev input plugin is not loaded).
+      allow/deny list is config-only: the udev input plugin is not loaded);
+    * `mt_emits`: the MT touch bridge's `NAC_MT_TOUCH_EMIT press/release`
+      lines (up to 10) — delivery evidence at the bridge, still not by
+      itself a shipped-client reaction (that remains the causal gate).
 
     `seat_bound` is the honest "the emulated HID pointer is a device of the
     client-visible seat" statement; it is evidence, never a delivery claim.
@@ -824,6 +952,40 @@ def parse_input_path(text):
         'ignore_evdev_warnings': [
             line.strip()[:200] for line in text.splitlines()
             if line.strip().startswith('ignore-evdev:')][:4],
+        'mt_emits': [
+            line.strip()[:200] for line in text.splitlines()
+            if 'NAC_MT_TOUCH_EMIT' in line][:10],
+    }
+
+
+def parse_vuc_persist(text):
+    """Pure: summary of the VUC/persist console markers, when present.
+
+    Two marker families ride the same console: the launcher's
+    `NAC_STOCK_VUC_PERSIST hook=...` line (host stdout, pumped into
+    console.log) and the guest hook's `NAC_VUC_PERSIST_*` lines
+    (BEGIN/NTW/VUC/DEVICE/READY/FAIL). Reported verbatim (truncated
+    like the other line lists) with family split, total count, and
+    the READY/FAIL outcome — evidence only, never a verdict input.
+    Absent markers are an explicit present=False, not a guess.
+    """
+    lines = [line.strip()[:200] for line in text.splitlines()
+             if 'NAC_STOCK_VUC_PERSIST' in line
+             or 'NAC_VUC_PERSIST' in line]
+    stock_lines = [line for line in lines
+                   if 'NAC_STOCK_VUC_PERSIST' in line]
+    persist_lines = [line for line in lines
+                     if 'NAC_VUC_PERSIST' in line]
+    return {
+        'present': bool(lines),
+        'lines': lines,
+        'stock_lines': stock_lines,
+        'persist_lines': persist_lines,
+        'n_lines': len(lines),
+        'ready': any('NAC_VUC_PERSIST_READY' in line
+                     for line in persist_lines),
+        'failed': any('NAC_VUC_PERSIST_FAIL' in line
+                      for line in persist_lines),
     }
 
 
@@ -1207,19 +1369,41 @@ def main():
                                  for a, b in pairs) if pairs else 0
                 post_px = min(diff_pixels(a['path'], b['path'])
                               for a in base + control for b in post)
-                causal = bool(post_px > max(CAUSAL_MIN_PX,
-                                            CAUSAL_ANIM_FACTOR *
-                                            max(0, anim_floor)))
+                # per-frame visibility vs control-3 (the last no-click
+                # control frame; preceding_frame fallback only when no
+                # control frame landed, recorded via the baseline tag).
+                # Diagnostic only: the sustained gate below is unchanged.
+                post_baseline = next(
+                    (f for f in control if f.get('tag') == 'control-3'),
+                    None)
+                if post_baseline is None:
+                    post_baseline = preceding_frame(base, control)
+                post_evidence = build_post_click_evidence(post_baseline,
+                                                          post)
+                causal = sustained_causal(post_px, anim_floor)
                 input_measured = True
                 result['input_causality'] = {
                     'anim_floor_px': anim_floor,
                     'post_click_min_px': post_px,
+                    'post_click_per_frame_px':
+                        post_evidence['post_click_per_frame_px'],
+                    'post_click_max_px':
+                        post_evidence['post_click_max_px'],
+                    'post_click_bboxes':
+                        post_evidence['post_click_bboxes'],
+                    'post_click_baseline_tag':
+                        post_evidence['post_click_baseline_tag'],
+                    'reaction_class': classify_reaction(
+                        causal, post_px,
+                        post_evidence['post_click_max_px'], anim_floor),
                     'causal': causal,
                     'rule': (f'post-click min diff > max({CAUSAL_MIN_PX}, '
                              f'{CAUSAL_ANIM_FACTOR}x no-click animation '
                              'floor over pre+control windows)'),
                     'comparison': 'controlled no-click window (pre + '
-                                  'control triples) vs post-click triple'}
+                                  'control triples) vs post-click triple; '
+                                  'per-frame diffs/bboxes vs control-3 '
+                                  '(post_click_baseline_tag)'}
             result['phase'] = 'input-done'
             flush_partial()
         elif qmp_client is not None and qmp_client is not False:
@@ -1310,6 +1494,7 @@ def main():
         report_timeout=report_timeout,
         report_stall=parse_report_waits(text),
         report_watch=parse_report_watch(text),
+        vuc_persist=parse_vuc_persist(text),
         last_confirmed_stage=result.get('last_confirmed_stage'),
         multi_user_active=facts['multi_user_active'],
         hmi_unit_failure={   # observation: report-ordering blocker evidence;
