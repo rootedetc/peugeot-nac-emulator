@@ -34,7 +34,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-12.md` | **Current board (authoritative):** 2026-12-12 milestones — G2/D3 5-of-6 counted stock HOME passes, NavKit crash counters cleared to 0, CarPlay S3 service active + AEC `onLaunchApplication(5)` `rc=0` probe, Native QEMU LCDIF framebuffer verified live (sidebars; centre UI black) + unmodified stock systemd boot (17/20 units), Climate G4 keys live, Media G5 ownership, Wave 60 pivot to hardware-boundary virtualization, ~65% overall. |
+| `notes/STATUS-2026-12-13.md` | **Current board (authoritative):** Waves 61–70 P0 native stock-OS lane — real stock chrome on `/dev/fb0` (19 °C / 12:14 / blue sidebars + apps & settings icons, W64), live touch path with measured Slot 4 reactions (W68 `LOADING...` dialog; W70 sustained Notification Center `24/11/2026` + `Empty list`, 12615..46218 px, `transient-reaction`, `pass=false` honestly <20000), centre 6-tile carousel still black; Wave 71 queue (Slot 3 carousel+Settings tap, Slot 5 VUC/persist+boot stall); G scores carried forward from 2026-12-12, ~65% overall. |
+| `notes/STATUS-2026-12-12.md` | **Prior board:** 2026-12-12 milestones — G2/D3 5-of-6 counted stock HOME passes, NavKit crash counters cleared to 0, CarPlay S3 service active + AEC `onLaunchApplication(5)` `rc=0` probe, Native QEMU LCDIF framebuffer verified live (sidebars; centre UI black) + unmodified stock systemd boot (17/20 units), Climate G4 keys live, Media G5 ownership, Wave 60 pivot to hardware-boundary virtualization, ~65% overall. |
 | `notes/STATUS-2026-12-11.md` | **Prior board:** December 11 Waves 12–14, `mms.service` ownership breakthrough, and carry-forward queue. |
 | `notes/STATUS-2026-12-10.md` | **Prior board:** December 10 waves and midnight wrap-up. |
 | `notes/re/home-0x20-rootcause-2026-12-12.md` | **HOME/G2:** root cause of `hw_delta=0` for counted stock HOME on all five open tiles — master-side SSW filter veto of the force-input ingress; armed vehicle-frame discriminator and G8-compliant fix. |
@@ -92,13 +93,14 @@ at nac-exploit-lab.
 | `REPOS.md`, `ASSETS.md`, `FIRMWARE.md`, `RELEASE-ASSETS.md` | Third-party inventory, required assets, firmware, release assets |
 | `HANDOFF.md`, `README.md` | Entry points (HANDOFF has a 2026-11-27 START HERE block; older sections historical) |
 
-## Waves 61–68 — native stock-OS / P0 lane notes (2026-12-12 → 2026-12-13)
+## Waves 61–70 — native stock-OS / P0 lane notes (2026-12-12 → 2026-12-13)
 
 Lane note → sanitized runtime summary in
 `evidence/p0-native-lvds-2026-12-13/` (see that directory's `README.md` for the
-run table and the W61–W68 sections). All of these are offline RE / triage /
-design notes unless the row says otherwise; none of them carries a runtime
-verdict of its own.
+run table and the W61–W68 sections; Wave 70 witness results are still local
+`/tmp/w70-p0-slot*/result.json`, pending a sanitized evidence commit). All of
+these are offline RE / triage / design notes unless the row says otherwise;
+none of them carries a runtime verdict of its own.
 
 | Note | What it is |
 |---|---|
@@ -115,6 +117,7 @@ verdict of its own.
 | `notes/re/w68-touch-triage-2026-12-13.md` | **W68-X (touch triage):** Wave 67 triage — bridge bound clean, `0..32767` scaling proven correct, click target had no widget, emits were unobservable; basis for the bounded `NAC_MT_TOUCH_EMIT` observability the Wave 68 runs use. |
 | `notes/re/w68-runup-carousel-2026-12-13.md` | **W68 (HOME timing):** native HOME timing and the screen key; why the runup marker cannot diagnose the blocked branch. |
 | `notes/re/w68-carousel-disasm-2026-12-13.md` | **W68 (disassembly):** offline ARM disassembly of `libHMIInternalApplication` / `libHMIMasterLib` / `libHmiAfwkService` for the HOME runup and the black panel. |
+| `notes/re/w70-useron-6tile-2026-12-13.md` | **W70 (foreground/UserOn):** offline analysis behind restoring the W1 foreground broker sequence + NSM observation before HOME (`7a0bddcf`/`ed8212b5`) — no forcing of NodeState, impersonation or persistence writes; next gated witness must correlate NSM replies with runup, six visible tiles and sustained Settings/Apps screens. No QEMU run in this note. |
 
 ### 2026-12-12 RE notes not listed above (now indexed)
 
