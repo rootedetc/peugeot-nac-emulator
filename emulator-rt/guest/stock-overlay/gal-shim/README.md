@@ -7,6 +7,7 @@
 # |---|---|
 # | `galcore-stub.sh` + `nac-galcore-stub.service` | `/dev/galcore` stub: mknod `c 1 3` (null clone) so the stock `wayland-patch.conf` ExecStartPre poll and the shipped plugin's own `open("/dev/galcore")` succeed |
 # | `gal-bind.sh` + `nac-gal-bind.service` | bind-mounts the separately delivered software shim (staged at `/tmp/nac/libGAL.so`) over `/usr/lib/libGAL.so` |
+# | `nac-input-seat.sh` + `nac-input-tablet.rules` + `wayland-input.conf` | W63 seat-bound input (`notes/re/w63-wayland-input-2026-12-13.md`): a tmpfs udev role rule (`/dev/input/nac-tablet0`) plus a **generated** copy of the shipped `compositor.conf` whose seat-1 `input[1]` names that node, selected through winston's own `WL_COMPOSITOR_CONFIG` knob. Packed by `run-native-qemu.sh` (its own third cpio, `NAC_STOCK_INPUT`, default = the gal-shim lane), not by `tools/build_gal_shim_overlay.py` |
 #
 # This subdirectory is deliberately NOT walked by `tools/stock_full_boot.py`
 # (`run/`, `scripts/`, `helpers/` only), so the default packed image stays

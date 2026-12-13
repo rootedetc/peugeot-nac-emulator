@@ -4,11 +4,22 @@ Every fixture here is a SYNTHETIC console string. A classification computed
 from a fixture is logic coverage only; the witness tool itself computes pass
 solely from its own gated QEMU run's captures (observed argv, screendumps,
 console markers), so offline fixtures can never produce pass=true.
+
+The W63 section at the end additionally covers the seat-bound input fix
+(notes/re/w63-wayland-input-2026-12-13.md): it executes the real guest helper
+`emulator-rt/guest/stock-overlay/gal-shim/nac-input-seat.sh` against a throwaway
+tree (so it proves behaviour, not text), pins the udev role rule and the
+wayland.service drop-in, and covers the new witness evidence —
+click-target pixel sampling, the abs-move pointer probe, the seat-binding
+console parse and the verdict/reason ladder. The only reused fixture line is
+the shipped `compositor.conf` key set, copied verbatim from the rootfs.
 """
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -676,6 +687,407 @@ class ReportWatchAndFrameSelectionTests(unittest.TestCase):
         self.assertEqual(v['verdict'], w.R_OK)
         self.assertTrue(v['frames_exact_dims'])
         self.assertTrue(v['frames_lit'])
+
+
+LAUNCHER = ROOT / 'run-native-qemu.sh'
+HELPER = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-input-seat.sh'
+RULES = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-input-tablet.rules'
+DROPIN = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/wayland-input.conf'
+
+# The shipped config shape (verbatim lines from
+# /etc/wayland/compositor.conf of the 44.07.33.32 rootfs, trimmed to the keys
+# this lane reasons about).
+SHIPPED_CONF = """\
+fb = /dev/fb0
+xkbmap=/usr/share/wayland/evdev-pc105-de.xkm
+pointer = /usr/share/wayland/blackpie.png, 3,15
+# tsdev = /dev/input/event0
+input[1] = /dev/input/localgestures0
+input[2] = /dev/input/handwriting0
+ignore-evdev = /dev/input/globalgestures0, /dev/input/keys0
+output-0-geometry = 160, 90
+disable-click-focus = 0
+picking-alpha = 1
+plugin = ivi, viv-output, xkb, screenshooter, notify
+ivi-shell-gid=10579
+"""
+
+
+def run_helper(tmp: Path, extra_env=None, role_exists=True):
+    """Execute the guest helper against a throwaway tree; returns (rc, log)."""
+    pairs = {
+        'NAC_INPUT_RULES_SRC': str(tmp / 'rules.src'),
+        'NAC_INPUT_RULES_DIR': str(tmp / 'rules.d'),
+        'NAC_INPUT_SRC': str(tmp / 'shipped.conf'),
+        'NAC_INPUT_DIR': str(tmp / 'out'),
+        'NAC_INPUT_ROLE': str(tmp / 'dev/nac-tablet0'),
+        'NAC_INPUT_LOG': str(tmp / 'helper.log'),
+    }
+    pairs.update(extra_env or {})
+    env = dict(os.environ)
+    env.pop('NAC_INPUT_SEATS', None)
+    env.pop('NAC_INPUT_NODE', None)
+    env.update({k: v for k, v in pairs.items() if v is not None})
+    proc = subprocess.run(['sh', str(HELPER)], env=env,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    log = Path(pairs['NAC_INPUT_LOG'])
+    text = log.read_text() if log.exists() else (
+        proc.stdout.decode() + proc.stderr.decode())
+    return proc.returncode, text
+
+
+class SeatBindingHelperBehaviour(unittest.TestCase):
+    """The guest helper proves the fix by config generation, not by injection."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='w63input'))
+        (self.tmp / 'rules.src').write_text(RULES.read_text())
+        (self.tmp / 'shipped.conf').write_text(SHIPPED_CONF)
+        (self.tmp / 'dev').mkdir(parents=True)
+        (self.tmp / 'dev/nac-tablet0').write_text('')
+
+    def tearDown(self):
+        for p in sorted(self.tmp.rglob('*'), reverse=True):
+            p.unlink() if p.is_file() else p.rmdir()
+        self.tmp.rmdir()
+
+    def test_seat1_is_bound_and_shipped_file_untouched(self):
+        rc, log = run_helper(self.tmp)
+        self.assertEqual(rc, 0, log)
+        gen = (self.tmp / 'out/compositor.conf').read_text()
+        self.assertIn('input[1] = %s' % (self.tmp / 'dev/nac-tablet0'), gen)
+        # seat 2 keeps its shipped device (the client filter binds seat 1 only)
+        self.assertIn('input[2] = /dev/input/handwriting0', gen)
+        # Everything else survives verbatim: the same key set, same order.
+        self.assertEqual(
+            [line for line in gen.splitlines() if not line.startswith('input[')],
+            [line for line in SHIPPED_CONF.splitlines()
+             if not line.startswith('input[')])
+        self.assertIn('state=bound', log)
+        self.assertIn('plugin=ok', log)
+        # the shipped file is only read
+        self.assertEqual((self.tmp / 'shipped.conf').read_text(), SHIPPED_CONF)
+
+    def test_rule_installed_into_the_tmpfs_rules_dir(self):
+        rc, log = run_helper(self.tmp)
+        self.assertEqual(rc, 0, log)
+        installed = self.tmp / 'rules.d/61-nac-input-tablet.rules'
+        self.assertTrue(installed.is_file())
+        self.assertEqual(installed.read_text(), RULES.read_text())
+        self.assertIn('rules=installed', log)
+
+    def test_no_tablet_fails_open_to_a_verbatim_copy(self):
+        rc, log = run_helper(self.tmp, {'NAC_INPUT_ROLE': str(self.tmp / 'nope'),
+                                        'NAC_INPUT_RULES_SRC': None})
+        self.assertEqual(rc, 0, log)
+        self.assertIn('state=no-tablet', log)
+        self.assertEqual((self.tmp / 'out/compositor.conf').read_text(),
+                         SHIPPED_CONF)
+
+    def test_extra_seat_is_the_documented_hedge(self):
+        rc, log = run_helper(self.tmp, {'NAC_INPUT_SEATS': '1,2'})
+        self.assertEqual(rc, 0, log)
+        gen = (self.tmp / 'out/compositor.conf').read_text()
+        node = str(self.tmp / 'dev/nac-tablet0')
+        self.assertIn('input[1] = %s' % node, gen)
+        self.assertIn('input[2] = %s' % node, gen)
+        self.assertNotIn('handwriting0', gen)
+        self.assertEqual(log.count('state=bound'), 2)
+
+    def test_bad_seat_token_is_ignored_not_fatal(self):
+        rc, log = run_helper(self.tmp, {'NAC_INPUT_SEATS': '1,x'})
+        self.assertEqual(rc, 0, log)
+        gen = (self.tmp / 'out/compositor.conf').read_text()
+        self.assertIn('input[1] = %s' % (self.tmp / 'dev/nac-tablet0'), gen)
+        self.assertIn('seat=x ignored=1', log)
+
+    def test_config_without_an_input1_line_gets_one_appended(self):
+        (self.tmp / 'shipped.conf').write_text(
+            'fb = /dev/fb0\nplugin = ivi, viv-output\n')
+        rc, log = run_helper(self.tmp)
+        self.assertEqual(rc, 0, log)
+        gen = (self.tmp / 'out/compositor.conf').read_text()
+        self.assertIn('input[1] = %s' % (self.tmp / 'dev/nac-tablet0'), gen)
+        self.assertIn('plugin = ivi, viv-output', gen)
+
+    def test_a_config_without_fb_or_plugin_falls_back_verbatim(self):
+        broken = 'xkbmap=/tmp/x.xkm\ninput[1] = /dev/input/localgestures0\n'
+        (self.tmp / 'shipped.conf').write_text(broken)
+        rc, log = run_helper(self.tmp)
+        self.assertEqual(rc, 0, log)
+        self.assertIn('plugin=fallback-verbatim', log)
+        self.assertEqual((self.tmp / 'out/compositor.conf').read_text(), broken)
+
+    def test_helper_never_writes_outside_its_overridable_paths(self):
+        text = HELPER.read_text()
+        # Absolute paths the helper may write: tmpfs role/config paths and the
+        # console. Everything else it touches is either read-only input (the
+        # shipped compositor config) or a variable override.
+        written = set(re.findall(r'(?:>>?|cp -f \S+ |mkdir -p )"?(/[\w./-]+)',
+                                 text))
+        allowed_prefixes = ('/run/', '/dev/console', '/dev/null',
+                            '/dev/input/nac-tablet0')
+        for target in sorted(written):
+            self.assertTrue(target.startswith(allowed_prefixes),
+                            'unexpected write target %r' % target)
+        for forbidden in ('/dev/mmcblk', '/dev/mtd', '/dev/ubi', '/dev/vuc_',
+                          'flash_erase', 'mkfs', 'dd if='):
+            self.assertNotIn(forbidden, text)
+
+
+class SeatRuleAndDropinShape(unittest.TestCase):
+    """The udev rule and the wayland drop-in are the documented ones."""
+
+    def test_rule_matches_the_shipped_persistent_touchscreen_idiom(self):
+        rules = [line for line in RULES.read_text().splitlines()
+                 if line.strip() and not line.lstrip().startswith('#')]
+        self.assertEqual(len(rules), 1, rules)   # one rule, nothing else
+        rule = rules[0]
+        self.assertIn('SUBSYSTEM=="input"', rule)
+        self.assertIn('KERNEL=="event*"', rule)
+        self.assertIn('ATTRS{name}=="QEMU USB Tablet"', rule)
+        self.assertIn('SYMLINK+="input/nac-tablet0"', rule)
+        self.assertIn('ENV{ID_INPUT}="1"', rule)
+        self.assertNotIn('RUN+=', rule)             # no program execution
+        self.assertNotIn('localgestures0', rule)    # no shipped-name hijack
+        self.assertNotIn('/dev/input/event0', rule)  # no fixed evdev index
+
+    def test_dropin_points_winston_at_the_generated_config_only(self):
+        lines = [line for line in DROPIN.read_text().splitlines()
+                 if line.strip() and not line.lstrip().startswith('#')]
+        text = '\n'.join(lines)
+        self.assertEqual(lines[0], '[Service]')
+        self.assertIn(
+            'Environment=WL_COMPOSITOR_CONFIG=/run/nac-input/compositor.conf',
+            text)
+        self.assertIn(
+            'ExecStartPre=/bin/sh /run/nac-full/nac-input-seat.sh', text)
+        self.assertNotIn('ExecStart=', text)     # never replaces the shipped one
+        self.assertNotIn('/etc/wayland/compositor.conf', text.replace(
+            '/run/nac-input/compositor.conf', ''))
+
+
+class AbsoluteRange(unittest.TestCase):
+    """QMP absolute coordinates are the usb-tablet 0..0x7FFF range."""
+
+    def test_edges_and_centre(self):
+        self.assertEqual(w.to_abs(0, 1920), 0)
+        self.assertEqual(w.to_abs(1919, 1920), 0x7FFF)
+        self.assertEqual(w.to_abs(1920, 1920), 0x7FFF)   # clamped
+        self.assertEqual(w.to_abs(-5, 1920), 0)         # clamped
+        self.assertEqual(w.to_abs(960, 1920), 0x4008)
+        # y spans 719 pixel steps, x 1919: the centre of a 720-line scanout is
+        # one abs unit above the centre of a 1920-pixel one.
+        self.assertEqual(w.to_abs(360, 720), 16406)
+
+    def test_round_trip_through_abs_pixels(self):
+        for px in (0, 96, 640, 960, 1600, 1919):
+            self.assertLessEqual(abs(w.abs_to_px(w.to_abs(px, 1920), 1920) - px),
+                                 1, px)
+        for py in (0, 96, 360, 719):
+            self.assertLessEqual(abs(w.abs_to_px(w.to_abs(py, 720), 720) - py),
+                                 1, py)
+
+    def test_click_and_pointer_move_batches(self):
+        click = w.build_click(960, 360, 1920, 720)
+        self.assertEqual(len(click), 3)
+        self.assertEqual([e['type'] for e in click[0]], ['abs', 'abs'])
+        self.assertTrue(click[1][0]['data']['down'])
+        self.assertFalse(click[2][0]['data']['down'])
+        self.assertEqual(click[1][0]['data']['button'], 'left')
+        move = w.build_pointer_move(96, 96, 1920, 720)
+        self.assertEqual(len(move), 1)                    # no button pressed
+        self.assertEqual([e['type'] for e in move[0]], ['abs', 'abs'])
+
+
+def ppm(w, h, pixels):
+    """Minimal P6 PPM builder: pixels is a flat list of (r, g, b)."""
+    head = b'P6\n%d %d\n255\n' % (w, h)
+    return head + bytes(v for px in pixels for v in px)
+
+
+class ClickTargetEvidence(unittest.TestCase):
+    """An empty click target is measured, never silently read as 'no input'."""
+
+    def test_black_target_is_reported_as_empty(self):
+        data = ppm(4, 4, [(0, 0, 0)] * 16)
+        ev = w.click_target_evidence(data, 2, 2)
+        self.assertEqual(ev['pixel'], [0, 0, 0])
+        self.assertIs(ev['on_content'], False)
+        self.assertIn('empty', ev['detail'])
+
+    def test_rendered_target_is_content(self):
+        pixels = [(0, 0, 0)] * 16
+        pixels[2 * 4 + 2] = (200, 40, 10)      # the sampled pixel only
+        data = ppm(4, 4, pixels)
+        ev = w.click_target_evidence(data, 2, 2)
+        self.assertEqual(ev['pixel'], [200, 40, 10])
+        self.assertIs(ev['on_content'], True)
+
+    def test_out_of_range_target_is_none_not_false(self):
+        data = ppm(4, 4, [(30, 30, 30)] * 16)
+        ev = w.click_target_evidence(data, 9, 9)
+        self.assertIsNone(ev['pixel'])
+        self.assertIsNone(ev['on_content'])
+
+    def test_garbage_frame_never_raises(self):
+        self.assertIsNone(w.ppm_pixel(b'not a ppm', 0, 0))
+        ev = w.click_target_evidence(b'not a ppm', 0, 0)
+        self.assertEqual(ev['pixel'], None)
+
+
+# The console shape of the 2026-12-12 slot3/slot4 stock runs (verbatim lines,
+# truncated) plus the W63 lane markers.
+CONSOLE = """\
+[   25.343523] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input3
+[   25.370031] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+ignore-evdev: Could not determine device number of /dev/input/keys0: No such file or directory
+seat #2 not in filter, ignoring
+NAC_INPUT_SEAT seat=1 device=/dev/input/nac-tablet0 state=bound
+NAC_INPUT_SEAT config=/run/nac-input/compositor.conf plugin=ok
+NAC_FULLOS_REPORT_DONE
+"""
+
+
+class InputPathParse(unittest.TestCase):
+    """The seat-binding evidence is read from the console, not assumed."""
+
+    def test_seat1_marker_and_filter_line(self):
+        path = w.parse_input_path(CONSOLE)
+        self.assertTrue(path['seat_bound'])
+        self.assertEqual(path['seat1_device'], '/dev/input/nac-tablet0')
+        self.assertEqual(path['config'], '/run/nac-input/compositor.conf')
+        self.assertEqual(len(path['client_seat_filter_ignored']), 1)
+        self.assertIn('seat #2', path['client_seat_filter_ignored'][0])
+        self.assertEqual(len(path['ignore_evdev_warnings']), 1)
+
+    def test_absent_markers_mean_unbound(self):
+        path = w.parse_input_path('seat #2 not in filter, ignoring\n')
+        self.assertFalse(path['seat_bound'])
+        self.assertIsNone(path['seat1_device'])
+
+    def test_only_a_seat1_marker_counts_as_bound(self):
+        path = w.parse_input_path('NAC_INPUT_SEAT seat=2 device=/dev/x state=bound\n')
+        self.assertFalse(path['seat_bound'])
+
+
+class SeatBoundInputVerdict(unittest.TestCase):
+    """causal stays the only input pass; every no-claim names its reason."""
+
+    FACTS = {'tablet_device_index': 3, 'tablet_hid': True}
+
+    def test_not_measured_is_never_a_pass(self):
+        i = w.classify_input(self.FACTS, False, None, [])
+        self.assertEqual(i['verdict'], w.I_NOT_MEASURED)
+
+    def test_causal_with_seat_evidence(self):
+        path = w.parse_input_path(CONSOLE)
+        i = w.classify_input(self.FACTS, True, True, [], path=path,
+                             target={'on_content': True})
+        self.assertEqual(i['verdict'], w.I_CAUSAL)
+        self.assertTrue(i['delivery_evidence']['seat_bound'])
+
+    def test_zero_delta_on_an_empty_target_names_the_target(self):
+        path = w.parse_input_path(CONSOLE)
+        i = w.classify_input(self.FACTS, True, False, [], path=path,
+                             target=w.click_target_evidence(
+                                 ppm(4, 4, [(0, 0, 0)] * 16), 2, 2))
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+        self.assertIn('black/empty', i['reason'])
+
+    def test_zero_delta_on_content_names_the_missing_reaction(self):
+        path = w.parse_input_path(CONSOLE)
+        i = w.classify_input(self.FACTS, True, False, [], path=path,
+                             target={'on_content': True})
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+        self.assertIn('no wl_pointer', i['reason'])
+
+    def test_unbound_tablet_is_called_out(self):
+        i = w.classify_input(self.FACTS, True, False, [], path={
+            'seat_bound': False, 'seat_devices': {}, 'seat1_device': None},
+            target={'on_content': True})
+        self.assertFalse(i['delivery_evidence']['seat_bound'])
+        self.assertIn('client-visible seat', i['reason'])
+
+    def test_missing_seat_evidence_stays_explicit(self):
+        i = w.classify_input(self.FACTS, True, False, [], path=None,
+                             target={'on_content': True})
+        self.assertIn('absent', i['reason'])
+
+    def test_unbound_kernel_device_short_circuits(self):
+        i = w.classify_input({'tablet_device_index': None, 'tablet_hid': False},
+                             True, False, [])
+        self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+        self.assertEqual(i['reason'], 'tablet-not-kernel-bound')
+
+    def test_interrupted_run_never_claims_input(self):
+        result = {'input': {'verdict': w.I_NOT_MEASURED}}
+        out = w.mark_interrupted(result, KeyboardInterrupt('x'))
+        self.assertFalse(out['pass'])
+        self.assertIsNone(out['cleanup']['verified_no_descendants'])
+
+
+class LauncherWiring(unittest.TestCase):
+    """The lane is opt-in, --stock-os only, and appends its own RAM cpio."""
+
+    def _sh(self, args, env=None):
+        base = {k: v for k, v in os.environ.items()
+                if not k.startswith('NAC_STOCK_')}
+        base.pop('NAC_INPUT_SEATS', None)
+        base.update(env or {})
+        return subprocess.run(['sh', str(LAUNCHER)] + args, env=base,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def test_script_is_valid_posix_sh(self):
+        for path in (LAUNCHER, HELPER):
+            r = subprocess.run(['sh', '-n', str(path)],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual(r.returncode, 0, r.stderr.decode())
+
+    def test_bad_flag_value_is_rejected(self):
+        r = self._sh(['--stock-os'], {'NAC_STOCK_INPUT': '2'})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn('NAC_STOCK_INPUT must be 0 or 1', r.stderr.decode())
+
+    def test_stock_os_is_required(self):
+        r = self._sh([], {'NAC_STOCK_INPUT': '1'})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn('NAC_STOCK_INPUT=1 requires --stock-os', r.stderr.decode())
+
+    def test_default_is_opt_in_and_hinted(self):
+        text = LAUNCHER.read_text()
+        self.assertIn('input_fix=${NAC_STOCK_INPUT:-0}', text)
+        self.assertIn('NAC_STOCK_INPUT off=1 hint=', text)
+
+    def test_assembly_appends_exactly_three_named_members(self):
+        text = LAUNCHER.read_text()
+        members = {
+            'nac-full/scripts/nac-input-seat.sh': 'nac-input-seat.sh',
+            'nac-full/scripts/nac-input-tablet.rules': 'nac-input-tablet.rules',
+            'nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf':
+                'wayland-input.conf',
+        }
+        for member, source in members.items():
+            self.assertIn(member, text)
+            self.assertTrue(
+                (ROOT / 'emulator-rt/guest/stock-overlay/gal-shim'
+                 / source).is_file(), source)
+        # appended AFTER the packed overlay (later initramfs members win)
+        self.assertRegex(text, r'\$\{input_cpio:\+"\$input_cpio"\}\s*>')
+
+    def test_no_gal_shim_means_inert_but_explicit(self):
+        text = LAUNCHER.read_text()
+        self.assertIn('NAC_STOCK_INPUT inert=1', text)
+
+    def test_helper_paths_match_the_staged_overlay_layout(self):
+        # stage.sh copies /nac-full/scripts/* to /run/nac-full/ (chmod 0755
+        # *.sh) and merges /nac-full/run/systemd/system/** into the RAM unit
+        # tree, which is where the drop-in's ExecStartPre path points.
+        dropin = DROPIN.read_text()
+        self.assertIn('/run/nac-full/nac-input-seat.sh', dropin)
+        helper = HELPER.read_text()
+        self.assertIn('RULES_SRC=${NAC_INPUT_RULES_SRC:-'
+                      '/run/nac-full/nac-input-tablet.rules}', helper)
 
 
 if __name__ == '__main__':

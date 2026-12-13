@@ -33,6 +33,17 @@ if [ "$lvds" = 1 ] && [ "$mode" != stock ]; then
 fi
 # The shim lane includes the stub (the bind unit orders After= the stub unit).
 if [ "$gal_shim" = 1 ]; then gal_stub=1; fi
+# Seat-bound input lane (W63, notes/re/w63-wayland-input-2026-12-13.md):
+# 1 = give the emulated QEMU usb-tablet the seat-1 input role through udev + a
+# generated compositor config, so the shipped compositor opens it and delivers
+# wl_pointer to the stock clients. Opt-in like every unproven lane: the default
+# assembly stays byte-identical, and the shim lane prints a hint when this is
+# off. Strict 0/1, --stock-os only, RAM-only, never on real hardware.
+input_fix=${NAC_STOCK_INPUT:-0}
+case $input_fix in 0|1) ;; *) echo "NAC_STOCK_INPUT must be 0 or 1 (got $input_fix)" >&2; exit 2 ;; esac
+if [ "$input_fix" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_INPUT=1 requires --stock-os" >&2; exit 2
+fi
 # Opt-in loader-error diagnostic (exposes the stock HMI's first missing gco*
 # symbol on the console); strictly 0/1 and only with the shim lane.
 gal_diag=${NAC_STOCK_GAL_DIAG:-0}
@@ -157,8 +168,53 @@ EOF
             --out "$tmp/gal.cpio.gz" $diag $listing
         gal_cpio="$tmp/gal.cpio.gz"
     fi
+    if [ "$gal_shim" = 1 ] && [ "$input_fix" = 0 ]; then
+        # Not an error: the verified rendering lane must stay byte-identical
+        # until this lane has runtime evidence of its own.
+        echo "NAC_STOCK_INPUT off=1 hint=NAC_STOCK_INPUT=1 for seat-bound input"
+    fi
+    input_cpio=""
+    if [ "$input_fix" = 1 ]; then
+        # W63 seat-bound input (notes/re/w63-wayland-input-2026-12-13.md). A
+        # third RAM cpio, appended last, carrying only new files: the udev role
+        # rule (copied to /run/udev/rules.d by the script), the generated-config
+        # helper and the wayland.service drop-in that points winston at it.
+        # Nothing shipped is replaced and no rootfs byte is written.
+        if [ "$gal_shim" != 1 ]; then
+            echo "NAC_STOCK_INPUT inert=1 reason=wayland.service-masked (needs NAC_STOCK_GAL_SHIM=1)"
+        fi
+        mkdir -p "$tmp/input/nac-full/scripts" \
+                 "$tmp/input/nac-full/run/systemd/system/wayland.service.d"
+        cp emulator-rt/guest/stock-overlay/gal-shim/nac-input-seat.sh \
+           "$tmp/input/nac-full/scripts/nac-input-seat.sh"
+        cp emulator-rt/guest/stock-overlay/gal-shim/nac-input-tablet.rules \
+           "$tmp/input/nac-full/scripts/nac-input-tablet.rules"
+        cp emulator-rt/guest/stock-overlay/gal-shim/wayland-input.conf \
+           "$tmp/input/nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf"
+        chmod 0755 "$tmp/input/nac-full/scripts/nac-input-seat.sh"
+        (cd "$tmp/input" && printf '%s\n' \
+             nac-full \
+             nac-full/scripts \
+             nac-full/scripts/nac-input-seat.sh \
+             nac-full/scripts/nac-input-tablet.rules \
+             nac-full/run \
+             nac-full/run/systemd \
+             nac-full/run/systemd/system \
+             nac-full/run/systemd/system/wayland.service.d \
+             nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf \
+             | cpio -o -H newc > "$tmp/input.cpio")
+        gzip -c "$tmp/input.cpio" > "$tmp/input.cpio.gz"
+        input_cpio="$tmp/input.cpio.gz"
+        if [ "$prepare_only" = 1 ]; then
+            # Proves the real archive contents (not just the intent above).
+            cpio -it < "$tmp/input.cpio" | while IFS= read -r member; do
+                echo "NAC_STOCK_INPUT_MEMBER $member"
+            done
+        fi
+        echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=3"
+    fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
-        > "$tmp/boot.img"
+        ${input_cpio:+"$input_cpio"} > "$tmp/boot.img"
     boot_initrd=$tmp/boot.img
 else
     [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }

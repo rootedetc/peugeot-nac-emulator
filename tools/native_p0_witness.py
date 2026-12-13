@@ -26,6 +26,18 @@ It boots the stock-OS lane headless and verifies, from runtime artifacts only:
      scanout beyond a CONTROLLED NO-CLICK comparison window (animation floor
      from pre-click AND no-click control dumps).
 
+Input evidence is layered, and only the last layer passes (W63):
+  * `click_target`: the sampled pixel under the click target, so an empty
+    (black) target is recorded instead of being silently read as "no input";
+  * `pointer_probe`: an abs-move alone (no button) sampled against the same
+    baseline — the discriminator between "the compositor never owned the
+    device" and "the device is delivered but the shipped client did not react";
+  * `input.path_evidence`: the lane's seat-binding markers plus the patched
+    libwayland-client `seat #N not in filter, ignoring` lines and the
+    compositor's own `ignore-evdev:` config warnings;
+  * `input_causality`: the scanout change beyond the animation floor — the
+    only input pass.
+
 Diagnostics independent of the report (fail-closed for acceptance):
   - periodic RAW FRAMEBUFFER snapshots (QMP screendumps, tags diag-NN) are
     captured while waiting for the report, at least one pre-report frame, so a
@@ -84,6 +96,10 @@ QMP_SETTLE_TIMEOUT_S = 10.0  # reduced settle on a report-timeout phase
 FRAME_GAP_S = 2.0           # spacing of the dump triples
 CLICK_SETTLE_S = 3.0        # between click batches
 CAUSAL_MIN_PX = 20000       # absolute floor for a visible input-caused change
+POINTER_PROBE_X = 96        # abs-move probe target: opposite corner from the
+POINTER_PROBE_Y = 96        # default click target, on the empty centre field
+POINTER_SETTLE_S = 2.0      # after an abs-move before sampling the scanout
+CONTENT_MIN_SUM = 30        # r+g+b above this = rendered (non-black) pixel
 CAUSAL_ANIM_FACTOR = 3      # post-click change must exceed factor * anim floor
 DIAG_POLL_S = 10.0          # periodic raw framebuffer snapshot cadence
 DIAG_MAX_FRAMES = 12        # bounded number of pre-report diagnostic frames
@@ -370,6 +386,53 @@ def to_abs(pixel, extent):
     return max(0, min(0x7FFF, int(round(pixel * 0x7FFF / max(1, extent - 1)))))
 
 
+def abs_to_px(value, extent):
+    """Map a usb-tablet absolute value (0..0x7FFF) back to a scanout pixel."""
+    return int(round(max(0, min(0x7FFF, value)) * max(1, extent - 1) / 0x7FFF))
+
+
+def ppm_pixel(data, x, y):
+    """Pure: RGB triple at (x, y) of a P6 PPM, or None when out of range."""
+    m = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', data)
+    if not m:
+        return None
+    w, h = int(m.group(1)), int(m.group(2))
+    if not (0 <= x < w and 0 <= y < h):
+        return None
+    off = m.end() + (y * w + x) * 3
+    body = data[off:off + 3]
+    if len(body) != 3:
+        return None
+    return [body[0], body[1], body[2]]
+
+
+def click_target_evidence(data, x, y, min_sum=CONTENT_MIN_SUM):
+    """Pure: is the QMP click target on rendered content or on empty field?
+
+    A zero-delta click means two very different things depending on this: an
+    event that never arrived, or an event that arrived over a black area with
+    nothing to activate. The 2026-12-13 stock frames render only the left/right
+    sidebars (columns 0-251 and 1665-1919 at 1920x720), so the default centre
+    target (960,360) sits on empty black field. Recording the sampled pixel
+    keeps the input verdict honest without changing the pass rule.
+    """
+    rgb = ppm_pixel(data, x, y)
+    if rgb is None:
+        return {'x': x, 'y': y, 'pixel': None, 'on_content': None,
+                'detail': 'target outside the frame'}
+    return {'x': x, 'y': y, 'pixel': rgb,
+            'on_content': sum(rgb) > min_sum,
+            'detail': ('target pixel is rendered content'
+                       if sum(rgb) > min_sum else
+                       'target pixel is empty (black) field')}
+
+
+def build_pointer_move(x_px, y_px, w, h):
+    """Absolute pointer move only (no button), as one QMP event batch."""
+    return [[{'type': 'abs', 'data': {'axis': 'x', 'value': to_abs(x_px, w)}},
+             {'type': 'abs', 'data': {'axis': 'y', 'value': to_abs(y_px, h)}}]]
+
+
 def build_click(x_px, y_px, w, h):
     """abs-move then left press/release, as ordered QMP event batches."""
     return [
@@ -624,28 +687,105 @@ def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
     return c
 
 
-def classify_input(facts, measured, causal, qmp_errors):
+def parse_input_path(text):
+    """Pure: the seat-binding evidence a W63 stock-lane console carries.
+
+    Three independent facts are parsed, all from the unmodified stock stack:
+
+    * `NAC_INPUT_SEAT ...` markers from the lane's own seat-binding helper
+      (seat -> device, generated compositor config path, state);
+    * the client-side seat filter line `seat #N not in filter, ignoring` that
+      the patched libwayland-client (WL_SEAT_FILTER, inherited by every stock
+      service from /etc/systemd/system.conf DefaultEnvironment) prints for
+      every seat it refuses to bind — seat #1 is the one clients do bind;
+    * the compositor's own `ignore-evdev: ...` config warnings (its device
+      allow/deny list is config-only: the udev input plugin is not loaded).
+
+    `seat_bound` is the honest "the emulated HID pointer is a device of the
+    client-visible seat" statement; it is evidence, never a delivery claim.
+    """
+    markers = [line.strip() for line in text.splitlines()
+               if line.strip().startswith('NAC_INPUT_SEAT')]
+    seats, state, config = {}, None, None
+    for line in markers:
+        if not line.startswith('NAC_INPUT_SEAT '):
+            continue
+        kv = dict(tok.split('=', 1) for tok in line.split()[1:] if '=' in tok)
+        if kv.get('seat'):
+            seats[kv['seat']] = kv.get('device')
+        if kv.get('state'):
+            state = kv['state']
+        if kv.get('config'):
+            config = kv['config']
+    return {
+        'markers': markers[:16],
+        'seat_devices': seats,
+        'seat1_device': seats.get('1'),
+        'seat_bound': bool(seats.get('1')),
+        'state': state,
+        'config': config,
+        'client_seat_filter_ignored': [
+            line.strip()[:200] for line in text.splitlines()
+            if 'not in filter, ignoring' in line][:4],
+        'ignore_evdev_warnings': [
+            line.strip()[:200] for line in text.splitlines()
+            if line.strip().startswith('ignore-evdev:')][:4],
+    }
+
+
+def classify_input(facts, measured, causal, qmp_errors, path=None, target=None,
+                   pointer_probe=None):
     """Pure input verdict, independent of rendering.
 
-    Delivery evidence is the kernel bind (actual evdev index, any N) + the
-    hid-generic probe line: CAPABILITY evidence that the tablet reached the
-    guest input stack. QMP accepting an event is not delivery, so a measured
-    but non-causal (e.g. zero-delta) response stays no-claim.
+    Delivery evidence is layered, and only the last layer can pass:
+
+    * the kernel bind (actual evdev index, any N) + the hid-generic probe line:
+      CAPABILITY evidence that the tablet reached the guest input stack;
+    * `path.seat_bound`: the tablet is a device of the seat the stock clients
+      bind (W63 seat-binding fix) — evidence that events can reach a client at
+      all, still not delivery;
+    * a causal scanout change (`causal`) — the only pass.
+    QMP accepting an event is not delivery, so a measured but non-causal
+    (e.g. zero-delta) response stays no-claim, and `reason` names which of the
+    two independent causes applies (empty click target vs no UI reaction).
     """
+    path = path or {}
+    target = target or {}
     delivery = {
         'tablet_device_index': facts.get('tablet_device_index'),
         'kernel_bind': facts.get('tablet_device_index') is not None,
         'hid_generic': bool(facts.get('tablet_hid')),
+        'seat_bound': bool(path.get('seat_bound')),
+        'seat1_device': path.get('seat1_device'),
+        'compositor_config': path.get('config'),
     }
-    i = {'delivery_evidence': delivery, 'qmp_errors': list(qmp_errors)}
+    i = {'delivery_evidence': delivery, 'qmp_errors': list(qmp_errors),
+         'click_target': target or None,
+         'pointer_probe': pointer_probe or None,
+         'path_evidence': path or None}
     if not measured:
         i['verdict'] = I_NOT_MEASURED
-    elif not (delivery['kernel_bind'] and delivery['hid_generic']):
+        return i
+    if not (delivery['kernel_bind'] and delivery['hid_generic']):
         i['verdict'] = I_NO_CLAIM
+        i['reason'] = 'tablet-not-kernel-bound'
     elif causal is True:
         i['verdict'] = I_CAUSAL
+        i['reason'] = 'scanout changed beyond the no-click animation floor'
     else:
         i['verdict'] = I_NO_CLAIM
+        if target.get('on_content') is False:
+            i['reason'] = ('click target sampled black/empty in the baseline '
+                           'frame: no interactive surface under the pointer')
+        elif not delivery['seat_bound'] and not path:
+            i['reason'] = ('seat-binding evidence absent: the lane cannot say '
+                           'whether the tablet belongs to the client seat')
+        elif not delivery['seat_bound']:
+            i['reason'] = ('tablet is not a device of the client-visible seat '
+                           '(no seat-bound device in the compositor config)')
+        else:
+            i['reason'] = ('seat-bound but no scanout change: no wl_pointer/'
+                           'wl_touch reaction from the shipped client')
     return i
 
 
@@ -723,9 +863,17 @@ def main():
         'witness': sha256(Path(__file__)),
         'run_native_qemu_sh': sha256(ROOT / 'run-native-qemu.sh'),
         'click': {'x': args.click_x, 'y': args.click_y,
+                  'abs': [to_abs(args.click_x, 1920),
+                          to_abs(args.click_y, 720)],
+                  'pointer_probe_px': [POINTER_PROBE_X, POINTER_PROBE_Y],
                   'rationale': 'QMP input-send-event abs+btn on the emulated '
-                               'usb-tablet (kernel-bound /dev/input/event0); '
-                               'carousel centre; no host-side input shortcut'},
+                               'usb-tablet only (kernel-bound evdev node; the '
+                               'index is LVDS-dependent and recorded in '
+                               'input.delivery_evidence.tablet_device_index). '
+                               'Abs values are the usb-tablet 0..0x7FFF range; '
+                               'no host-side input shortcut. Whether the pixel '
+                               'is interactive is measured, not assumed '
+                               '(click_target).'},
         'rendering': {'verdict': R_NOT_MEASURED,
                       'detail': 'durable partial; not classified yet'},
         'input': {'verdict': I_NOT_MEASURED,
@@ -873,6 +1021,61 @@ def main():
                 if f:
                     control.append(f)
                 time.sleep(FRAME_GAP_S)
+            # click-TARGET evidence: does the requested target sit on a
+            # rendered pixel or on the empty black field? Two independent
+            # causes produce a zero delta (never-delivered event vs nothing to
+            # activate), and this separates them without weakening the rule.
+            click_target = None
+            if base:
+                try:
+                    click_target = click_target_evidence(
+                        Path(base[0]['path']).read_bytes(),
+                        args.click_x, args.click_y)
+                except (OSError, ValueError, TypeError):
+                    click_target = None
+            if click_target:
+                result['click_target'] = click_target
+                flush_partial()
+            # pointer-delivery probe (diagnostic, never a pass): an abs-move
+            # alone changes the scanout only if the compositor actually owns
+            # the device and draws its cursor. Two positions are involved
+            # (probe target vs click target), so this also exercises the
+            # 0..0x7FFF absolute range mapping.
+            pointer_probe = None
+            probe_frame = None
+            try:
+                move_ok = True
+                for batch in build_pointer_move(POINTER_PROBE_X, POINTER_PROBE_Y,
+                                                1920, 720):
+                    reply = qmp_client.send(batch)
+                    if 'error' in reply:
+                        qmp_errors.append(reply['error'])
+                        move_ok = False
+                if move_ok:
+                    time.sleep(POINTER_SETTLE_S)
+                    probe_frame = shoot(qmp_client, out, 'probe-1',
+                                        pre_report=report_timeout)
+                if probe_frame and base:
+                    delta = diff_pixels(base[0]['path'], probe_frame['path'])
+                    pointer_probe = {
+                        'from_px': [args.click_x, args.click_y],
+                        'to_px': [POINTER_PROBE_X, POINTER_PROBE_Y],
+                        'to_abs': [to_abs(POINTER_PROBE_X, 1920),
+                                   to_abs(POINTER_PROBE_Y, 720)],
+                        'delta_px': delta,
+                        'verdict': ('pointer-visible' if delta and delta > 0
+                                    else 'no-change'),
+                        'detail': ('abs-move alone changed the scanout: the '
+                                   'compositor owns the device and drew/moved '
+                                   'its cursor' if delta and delta > 0 else
+                                   'abs-move alone changed nothing: no '
+                                   'compositor-owned pointer yet'),
+                    }
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                qmp_errors.append(repr(exc))
+            if pointer_probe:
+                result['pointer_probe'] = pointer_probe
+                flush_partial()
             click_sent = True
             for batch in build_click(args.click_x, args.click_y, 1920, 720):
                 reply = qmp_client.send(batch)
@@ -889,7 +1092,8 @@ def main():
                     post.append(f)
                 time.sleep(FRAME_GAP_S)
             qmp_client.close()
-            frames = base + control + post + frames  # diag frames first
+            extra = [probe_frame] if probe_frame else []
+            frames = base + control + extra + post + frames  # diag last
             result['frames'] = frames
             if not click_sent:
                 causal = None
@@ -978,7 +1182,10 @@ def main():
         observed = {'pid': None, 'argv': None, 'snapshot_on': False}
     rendering = classify_rendering(facts, frames, observed.get('snapshot_on'),
                                    parse_dispmgr(text))
-    inp = classify_input(facts, input_measured, causal, qmp_errors)
+    inp = classify_input(facts, input_measured, causal, qmp_errors,
+                         path=parse_input_path(text),
+                         target=result.get('click_target'),
+                         pointer_probe=result.get('pointer_probe'))
     for f in frames:
         ppm_path = Path(f['path'])
         if not ppm_path.is_absolute():

@@ -1,0 +1,18 @@
+# nac-input-tablet.rules --- W63 seat-bound input node for the QEMU lane (RAM-only).
+#
+# Installed by nac-input-seat.sh into /run/udev/rules.d/ (tmpfs) — the stock
+# rootfs is never written. Shape follows the shipped
+# /usr/lib/udev/rules.d/60-persistent-touchscreen.rules (ATTRS{name} match on
+# the input device, SYMLINK+="input/<role>"), so the emulated HID pointer gets
+# the same kind of stable role name the LVDS panel proxy nodes have on real
+# hardware (/dev/input/localgestures0 etc.).
+#
+# Why: the shipped /etc/wayland/compositor.conf gives winston its input devices
+# only by explicit path (input[1] = /dev/input/localgestures0, input[2] =
+# /dev/input/handwriting0; the udev input plugin is not loaded and the tsdev
+# plugin is not in the plugin list), so a bare /dev/input/eventN from QEMU is
+# never opened and no wl_pointer/wl_touch is ever delivered. The config the
+# guest generates (see nac-input-seat.sh) names this role node instead.
+#
+# QEMU-lane-only; never on a real unit (vehicle_tested=false, installable=false).
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="QEMU USB Tablet", ENV{ID_INPUT}="1", ENV{ID_INPUT_MOUSE}="1", SYMLINK+="input/nac-tablet0"
