@@ -1,5 +1,6 @@
 """Offline stock HOME observer fixtures. No guest or real devices."""
 import hashlib
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,13 +18,59 @@ class HomeWatch(unittest.TestCase):
             stamp.write_text('235.31 0.00\n')
             body = home.split('nsm_read()')[0].replace('/proc/uptime', str(stamp))
             body = body.replace('/run/nac-full/home-watch.sh', tmp + '/watch')
+            body = body.replace('/run/nac-home-window', tmp + '/window')
             body += '\nsample_runup before\nsample_runup after\n'
             def run():
                 return subprocess.check_output(['sh', '-c', body], text=True, timeout=3)
             self.assertNotIn('NAC_HOME_WINDOW', run())
+            self.assertFalse((Path(tmp) / 'window').exists())
             (Path(tmp) / 'watch').touch()
             self.assertIn('NAC_HOME_WINDOW phase=before uptime=235.31', run())
             self.assertIn('NAC_HOME_WINDOW phase=after uptime=235.31', run())
+
+            self.assertEqual((Path(tmp) / 'window').read_text(), '235.31 235.31\n')
+
+    def test_dlt_clock_window_and_overflow(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            window = root / 'window'
+            window.write_text('123.48 133.78\n')
+            (root / 'uptime').write_text('193.91 0.00\n')
+            script = (WATCH.read_text().split('sample()')[0]
+                      .replace('/run/nac-home-window', str(window))
+                      .replace('/tmp/dltoffline', tmp)
+                      .replace('/proc/uptime', str(root / 'uptime'))
+                      .replace('/usr/bin/timeout -t 15 /usr/bin/dlt-convert -a', 'cat'))
+            def row(ticks, text, ctx='CMgr', app='UIMP'):
+                return f'1 2026/11/24 12:12:00.000000 {ticks} 002 ECU1 {app} {ctx} {text}\n'
+
+            def run(latest):
+                (root / 'one.dlt').write_text(
+                    row(990000, 'early') * 22 + row(1234799, 'just_before') +
+                    row(1234800, 'first_home', 'HMCL') +
+                    row(1337800, 'pressed') * 14 +
+                    row(1402424, 'runup once', 'FWKT') +
+                    row(1437800, 'requestShow at_limit', 'HMCL', 'UIAP') +
+                    row(1437801, 'just_after') + row(latest, 'noise', 'DATS'))
+                return subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'],
+                                               text=True, timeout=3)
+
+            out = run(1920058)
+            self.assertIn('mode=window', out)
+            self.assertEqual(out.count(' early'), 4)
+            self.assertIn('first_home', out)
+            self.assertIn('runup once', out)
+            self.assertIn('at_limit', out)
+            self.assertNotIn('just_', out)
+            self.assertEqual(out.count(' pressed'), 11)
+            self.assertIn('matches=41 shown=18 overflow=23', out)
+            for stale in (192005, 19200580):
+                out = run(stale)
+                self.assertIn('mode=fallback', out)
+                self.assertEqual(out.count(' early'), 16)
+                self.assertNotIn('first_home', out)
+            window.write_text('unknown 133.78\n')
+            self.assertIn('mode=fallback', run(1920058))
 
     def test_retained_log_and_page_samples(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -41,6 +88,7 @@ class HomeWatch(unittest.TestCase):
                 stream.write(b'a' * (4 * 7680))
             script = (WATCH.read_text().replace('/tmp/dltoffline', tmp)
                       .replace('/sys/class/graphics/fb0', tmp)
+                      .replace('/run/nac-home-window', tmp + '/window')
                       .replace('/dev/fb0', str(device))
                       .replace('/run/nac-home-band.', tmp + '/nac-home-band.')
                       .replace('/proc/uptime', str(root / 'pan'))
@@ -61,6 +109,11 @@ class HomeWatch(unittest.TestCase):
                 self.assertFalse(list(root.glob('nac-home-band.*')))
                 return result
 
+            self.assertNotIn('command -v', script)
+            self.assertIn('digest=$(/usr/bin/sha256sum ', script)
+            self.assertIn('NAC_HOME_FB_SKIP=sha256sum',
+                          run(script.replace('/usr/bin/sha256sum', tmp + '/missing')))
+            script = script.replace('/usr/bin/sha256sum', shutil.which('sha256sum'))
             out = run(script)
             self.assertEqual(out.count('NAC_HOME_DLT input '), 32)
             self.assertEqual(out.count('decoder_rc=0 matches=43'), 2)
@@ -71,6 +124,9 @@ class HomeWatch(unittest.TestCase):
             for i, byte in enumerate((b'\0', b'a')):
                 expected = hashlib.sha256(byte * (4 * 7680)).hexdigest()
                 self.assertIn(f'sha256_{i}={expected}', out)
+            failed = run(script.replace(shutil.which('sha256sum'), shutil.which('false')))
+            self.assertIn('NAC_HOME_FB_ERROR=read_or_checksum', failed)
+            self.assertIn('sha256_0=unknown sha256_1=unknown', failed)
             device.write_bytes(b'')
             out = run(script.replace('cat "$f"', 'false'))
             self.assertIn('decoder_rc=1 matches=0', out)

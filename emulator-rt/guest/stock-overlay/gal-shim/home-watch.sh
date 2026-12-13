@@ -3,6 +3,10 @@
 # device input. A missing log record cannot establish a rejected command.
 # Guest BusyBox 1.21.1 requires -t (see stock dlt.service.d/sem-dlt.conf).
 observe_dlt() {
+    start=unknown stop=unknown
+    if [ -r /run/nac-home-window ]; then
+        read -r start stop < /run/nac-home-window || start=unknown
+    fi
     count=0
     for f in /tmp/dltoffline/*.dlt; do
         [ -f "$f" ] || continue
@@ -10,21 +14,47 @@ observe_dlt() {
         echo "NAC_HOME_DLT_BEGIN file=$f"
         {
             /usr/bin/timeout -t 15 /usr/bin/dlt-convert -a "$f" 2>/dev/null
-            echo "decoder_rc=$?"
-        } | awk '
-            /^decoder_rc=/ { print "NAC_HOME_DLT_END", $0, "matches=" total+0; next }
+            rc=$?
+            read -r now rest < /proc/uptime || now=unknown
+            echo "decoder_rc=$rc $now"
+        } | awk -v start="$start" -v stop="$stop" '
+            function seconds(x) { return x ~ /^[0-9]+([.][0-9]+)?$/ }
+            BEGIN {
+                valid = seconds(start) && seconds(stop) && stop+0 >= start+0
+                low = int(start*10000+0.5)
+                high = int((stop+10)*10000+0.5)
+            }
+            /^decoder_rc=/ { status=$1; now=$2; next }
             {
+                # dlt-convert -a: field 4 is guest uptime in 100 us ticks.
+                timed = ($1 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ && $6=="ECU1")
+                if (timed && $4+0 > latest) latest=$4+0
                 line=tolower($0)
                 if (line ~ /commandreceived|readcommand|triggercommand|acceptinput|sswfilter|hmicommand|vuc_key/) kind="input"
                 else if (line ~ /applicationstarted|useron|runup|zoneschanged|playerstate/) kind="state"
                 else if (line ~ /fallbackluc|luctimedout|showmainscreen|internalpanel|blackpanel|loadingpanel/) kind="panel"
                 else if (line ~ /hmi_2115|carousel|requestshow/) kind="screen"
+                else if (($7=="UIMP" || $7=="UIAP") && ($8=="CMgr" || $8=="HMCL")) kind="input"
                 else next
                 total++
-                if (++seen[kind] <= 16) {
-                    print "NAC_HOME_DLT", kind, substr($0,1,280)
-                    fflush()
+                inside = valid && timed && $4+0 >= low && $4+0 <= high
+                # Bound both candidate sets before validating the file clock.
+                if (++seen[kind] <= 16) fallback[total]=1
+                if (++bucket[kind,inside] <= (inside ? 12 : 4)) selected[total]=1
+                if (total in fallback || total in selected)
+                    rows[total]=kind " " substr($0,1,280)
+            }
+            END {
+                lag=now-latest/10000
+                aligned = valid && seconds(now) && now+0 >= stop+0 && latest>0 && lag>=-0.02 && lag<=15
+                print "NAC_HOME_DLT_CLOCK mode=" (aligned ? "window" : "fallback"), "before=" start, "after=" stop, "tail_s=10", "latest_ticks=" latest+0, "uptime=" now
+                for (i=1; i<=total; i++) {
+                    if (aligned ? (i in selected) : (i in fallback)) {
+                        print "NAC_HOME_DLT", rows[i]
+                        shown++
+                    }
                 }
+                print "NAC_HOME_DLT_END", status, "matches=" total+0, "shown=" shown+0, "overflow=" total-shown
             }'
         [ "$count" -lt 2 ] || break
     done
@@ -42,8 +72,12 @@ sample() {
 band() {
     if dd if=/dev/fb0 bs="$stride" skip="$1" count=4 2>/dev/null > "$scratch" &&
        [ "$(wc -c < "$scratch")" -eq "$((stride*4))" ] &&
-       digest=$(sha256sum < "$scratch"); then
-        printf '%s' "${digest%% *}"
+       digest=$(/usr/bin/sha256sum < "$scratch"); then
+        digest=${digest%% *}
+        case "$digest" in
+            *[!0-9a-f]*) printf unknown ;;
+            *) if [ "${#digest}" = 64 ]; then printf '%s' "$digest"; else printf unknown; fi ;;
+        esac
     else
         printf unknown
     fi
@@ -60,7 +94,7 @@ observe_pages() {
         *) echo NAC_HOME_FB_SKIP=layout; return ;;
     esac
     # The guest has sha256sum but no cksum. Reuse one private tmpfs band.
-    command -v sha256sum >/dev/null || { echo NAC_HOME_FB_SKIP=sha256sum; return; }
+    [ -x /usr/bin/sha256sum ] || { echo NAC_HOME_FB_SKIP=sha256sum; return; }
     scratch=$(mktemp /run/nac-home-band.XXXXXX) || { echo NAC_HOME_FB_SKIP=tmpfs; return; }
     trap 'rm -f "$scratch"' EXIT
     trap 'exit 0' TERM INT
@@ -71,6 +105,9 @@ observe_pages() {
         a=$(band 360)
         b=$(band 1080)
         after=$(sample "$fb/pan")
+        if [ "$a" = unknown ] || [ "$b" = unknown ]; then
+            echo "NAC_HOME_FB_ERROR=read_or_checksum t=$t"
+        fi
         echo "NAC_HOME_FB t=$t before=$before after=$after rows=360-363 sha256_0=$a sha256_1=$b"
         i=$((i+1))
         sleep 2

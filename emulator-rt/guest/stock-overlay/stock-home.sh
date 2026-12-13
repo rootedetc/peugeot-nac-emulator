@@ -40,6 +40,11 @@ sample_runup() {
     if [ -r /run/nac-full/home-watch.sh ]; then
         read -r stamp rest < /proc/uptime || stamp=unknown
         echo "NAC_HOME_WINDOW phase=$1 uptime=$stamp"
+        case "$1" in
+            before) home_start=$stamp ;;
+            after) echo "${home_start:-unknown} $stamp" > /run/nac-home-window ||
+                   echo NAC_HOME_WINDOW_SKIP=tmpfs ;;
+        esac
     fi
     echo "NAC_STOCK_HOME_RUNUP_MARKER=$marker phase=$1"
 }
