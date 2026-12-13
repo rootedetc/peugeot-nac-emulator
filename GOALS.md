@@ -121,7 +121,12 @@ The owner accepts roughly 46–47 s for now and has de-prioritized further speed
 optimization in favor of end-to-end UI functionality; the formally stated
 ≤45 s goal above remains unmet unless explicitly revised.
 
-**Current focus (2026-12-13):** Wave 71 owns the native P0 items — Slot 3:
+**Current focus (2026-12-13):** Wave 73 restored genuine stock compositing
+in three native P0 runs. The centre stayed black before touch, and every
+run recorded `pass=false`. The next witness must track stock Master HOME
+receipt through `HMI_2115` and correlate framebuffer page selection with
+the visible result. See the [current board](notes/STATUS-2026-12-13.md).
+The prior Wave 71 assignments were Slot 3:
 retained 6-tile `HMI_2115` carousel plus a Settings tap response on
 `/dev/fb0`; Slot 5: VUC/persist `/dev/persist` ready plus the boot stall
 past `REPORT_BEGIN` (W70 Slot 5 `no-report`). P3 real-UI breadth is mostly

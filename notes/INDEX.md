@@ -95,6 +95,9 @@ at nac-exploit-lab.
 
 ## Waves 61–70 — native stock-OS / P0 lane notes (2026-12-12 → 2026-12-13)
 
+For Wave 72 and Wave 73 runtime results and local witness paths, see
+the [current P0 board](STATUS-2026-12-13.md#p0-stock-ui--touch--wave-73-verification).
+
 Lane note → sanitized runtime summary in
 `evidence/p0-native-lvds-2026-12-13/` (see that directory's `README.md` for the
 run table and the W61–W68 sections; Wave 70 witness results are still local
