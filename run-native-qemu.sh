@@ -365,6 +365,7 @@ EOF
             if [ "$home_bus" = 1 ]; then
                 gio="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib"
                 "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
+                    -Wl,-T,emulator-rt/guest-src/nac_home_bus.ld \
                     -DNAC_GUEST -o "$tmp/gal/nac-home-bus" emulator-rt/guest-src/nac_home_bus.c \
                     "$gio/libgio-2.0.so.0" "$gio/libgobject-2.0.so.0" \
                     "$gio/libgthread-2.0.so.0" "$gio/libglib-2.0.so.0" -lpthread
