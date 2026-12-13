@@ -196,6 +196,13 @@ if [ "$home_trace" = 1 ] && [ "$gal_shim" != 1 ]; then
     exit 2
 fi
 export NAC_STOCK_HOME_TRACE="$home_trace"
+home_retry=${NAC_STOCK_HOME_RETRY:-0}
+case $home_retry in 0|1) ;; *) echo "NAC_STOCK_HOME_RETRY must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$home_retry" = 1 ] && [ "$gal_shim" != 1 ]; then
+    echo "NAC_STOCK_HOME_RETRY=1 requires NAC_STOCK_GAL_SHIM=1" >&2
+    exit 2
+fi
+export NAC_STOCK_HOME_RETRY="$home_retry"
 nsm_advance=${NAC_STOCK_NSM_ADVANCE:-0}
 case $nsm_advance in 0|1) ;; *) echo "NAC_STOCK_NSM_ADVANCE must be 0 or 1 (got $nsm_advance)" >&2; exit 2 ;; esac
 if [ "$nsm_advance" = 1 ]; then

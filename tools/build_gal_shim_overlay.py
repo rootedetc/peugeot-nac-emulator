@@ -383,7 +383,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             b'Environment=NAC_FULLOS_BROKER_HMI_SECS=45\n'
             b'TimeoutStartSec=120s\n'
         )
-        for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE'):
+        for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
+                        'NAC_STOCK_HOME_RETRY'):
             opt_val = os.environ.get(opt_var, '0')
             if opt_val not in ('0', '1'):
                 raise SystemExit(f'{opt_var} must be 0 or 1 (got {opt_val!r})')
@@ -400,6 +401,18 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 b'[Service]\nEnvironment=LD_DEBUG=files\n'
                 b'Environment=NAC_GAL_SOFT2D_TRACE=1\n'
                 b'StandardError=tty\nTTYPath=/dev/console\n', 0o644))
+        if os.environ.get('NAC_STOCK_HOME_RETRY') == '1':
+            # Run alongside the report so waiting cannot defer its start.
+            units = 'nac-full/run/systemd/system/'
+            members.extend([
+                (units + 'nac-full-os.target.d/zz-home-retry.conf',
+                 b'[Unit]\nWants=nac-home-retry.service\n', 0o644),
+                (units + 'nac-home-retry.service',
+                 b'[Unit]\nDefaultDependencies=no\nAfter=nac-broker.service\n'
+                 b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
+                 b'Environment=NAC_STOCK_HOME_RETRY=1\n'
+                 b'ExecStart=/usr/bin/timeout -t 25 -s KILL /bin/sh /run/nac-full/stock-home.sh retry\n', 0o644),
+            ])
         if os.environ.get('NAC_STOCK_HOME_TRACE') == '1':
             units = 'nac-full/run/systemd/system/'
             members.extend([

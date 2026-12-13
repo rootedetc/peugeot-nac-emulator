@@ -660,15 +660,17 @@ int main(void) {
         import gzip
         from unittest import mock
 
-        def packed(flag):
+        def packed(flag, retry='0'):
             with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(
-                    os.environ, {'NAC_STOCK_HOME_TRACE': flag}):
+                    os.environ, {'NAC_STOCK_HOME_TRACE': flag, 'NAC_STOCK_HOME_RETRY': retry}):
                 base = self._write_concatenated_base(tmp, b'wayland.service\n')
                 out = Path(tmp) / 'gal.cpio.gz'
                 build_gal_shim_overlay.build_overlay_cpio(
                     'shim', base, self._libgal(tmp), out)
                 return {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
-                    gzip.decompress(out.read_bytes())) if 'home-watch' in r['name']}
+                    gzip.decompress(out.read_bytes())) if 'home-watch' in r['name']
+                        or 'home-retry' in r['name'] or
+                        (retry == '1' and 'nac-broker.service.d/zz-gal-shim' in r['name'])}
 
         self.assertEqual(packed('0'), {})
         members = packed('1')
@@ -682,6 +684,16 @@ int main(void) {
         script = members['nac-full/scripts/home-watch.sh']
         self.assertNotIn(b'/dev/vuc_key', script)
         self.assertNotIn(b'of=/dev/', script)
+        retry = packed('0', '1')
+        self.assertEqual(len(retry), 3)
+        self.assertIn(b'Environment=NAC_STOCK_HOME_RETRY=1',
+                      retry[units + 'nac-broker.service.d/zz-gal-shim.conf'])
+        self.assertIn(b'Wants=nac-home-retry.service',
+                      retry[units + 'nac-full-os.target.d/zz-home-retry.conf'])
+        service = retry[units + 'nac-home-retry.service']
+        self.assertIn(b'After=nac-broker.service', service)
+        self.assertNotIn(b'nac-report', service)
+        self.assertIn(b'/usr/bin/timeout -t 25 -s KILL /bin/sh /run/nac-full/stock-home.sh retry', service)
 
     def test_broker_lifecycle_opt_ins_propagated_independently(self):
         """NAC_STOCK_SETTINGS_START and NAC_STOCK_NSM_ADVANCE are default-off
@@ -835,7 +847,7 @@ class LauncherAssembly(unittest.TestCase):
 
     def test_broker_lifecycle_opt_in_validation(self):
         for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
-                    'NAC_STOCK_HOME_TRACE'):
+                    'NAC_STOCK_HOME_TRACE', 'NAC_STOCK_HOME_RETRY'):
             with self.subTest(var=var):
                 bad = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
                          env={'NAC_ASSETS': str(self.assets),

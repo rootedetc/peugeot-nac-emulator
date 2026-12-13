@@ -32,11 +32,50 @@ master_reader() {
     return 1
 }
 
+runup=/tmp/uifwk.internalapp.runup_complete
+pending=/run/nac-home-retry.pending
+write_frame() {
+    # Linux O_RDWR prevents a blocking open if Master exits after the fd check.
+    printf '\017\001\044\005\001' 1<>"$node"
+}
+
+# The stock ovip-sys-hmi-uifwk-runup-complete.path watches this exact file.
+# Require a transition after a successful initial write. This is not proof
+# of UserOn. Do not replay the broker handshake or any screen request.
+if [ "${1:-}" = retry ]; then
+    [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] || exit 0
+    if [ ! -f "$pending" ] || ! rm "$pending"; then
+        echo NAC_HOME_RETRY_SKIP=not_armed
+        exit 0
+    fi
+    i=0
+    while [ ! -f "$runup" ] && [ "$i" -lt 20 ]; do
+        sleep 1
+        i=$((i+1))
+    done
+    if [ ! -f "$runup" ]; then
+        echo NAC_HOME_RETRY_SKIP=marker_timeout
+    elif [ ! -p "$node" ] || ! master_reader; then
+        echo NAC_HOME_RETRY_SKIP=no_master_fifo
+    elif [ ! -f "$runup" ]; then
+        echo NAC_HOME_RETRY_SKIP=marker_lost
+    elif write_frame; then
+        read -r stamp rest < /proc/uptime || stamp=unknown
+        echo "NAC_HOME_RETRY_WRITE=0f01240501 marker=present uptime=$stamp"
+        if [ -r /run/nac-home-window ] && read -r first last < /run/nac-home-window; then
+            echo "$first $stamp" > /run/nac-home-window || echo NAC_HOME_WINDOW_SKIP=tmpfs
+        fi
+    else
+        echo NAC_HOME_RETRY_WRITE=error
+    fi
+    exit 0
+fi
+
 # zonesChanged can try the file before runup, and QFile errors are
 # unchecked. Observe it without delaying the single press or the report.
 sample_runup() {
     marker=absent
-    [ ! -f /tmp/uifwk.internalapp.runup_complete ] || marker=present
+    [ ! -f "$runup" ] || marker=present
     if [ -r /run/nac-full/home-watch.sh ]; then
         read -r stamp rest < /proc/uptime || stamp=unknown
         echo "NAC_HOME_WINDOW phase=$1 uptime=$stamp"
@@ -61,8 +100,14 @@ press_home() {
         LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true)
     echo "NAC_STOCK_HOME_HK $reply"
     case "$reply" in 'REPLY ok '*) ;; *) return 0 ;; esac
-    # Linux O_RDWR prevents a blocking open if Master exits after the fd check.
-    if printf '\017\001\044\005\001' 1<>"$node"; then
+    if write_frame; then
+        if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] || [ -r /run/nac-full/home-watch.sh ]; then
+            read -r stamp rest < /proc/uptime || stamp=unknown
+            if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] && [ "$marker" = absent ] && [ ! -f "$runup" ]; then
+                echo "$stamp" > "$pending" || echo NAC_HOME_RETRY_SKIP=arm_failed
+            fi
+            echo "NAC_HOME_INITIAL_WRITE uptime=$stamp"
+        fi
         echo NAC_STOCK_HOME_WRITE=0f01240501
     else
         echo NAC_STOCK_HOME_WRITE=error
@@ -188,6 +233,7 @@ else
 fi
 nsm_read GetSessionState string:HmiSessionState int32:1
 nsm_read GetSessionState string:ForegroundLUCRegisterSession int32:1
+if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ]; then rm -f "$pending"; fi
 sample_runup before
 if [ -r /tmp/nac/libNacSignalSniff.so ]; then
     NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
