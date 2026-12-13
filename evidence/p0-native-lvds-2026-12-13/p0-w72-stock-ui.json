@@ -1,0 +1,350 @@
+{
+  "commit": "d7659d18",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "runs": [
+    {
+      "source_dir": "/tmp/w72-p0-slot3-settings",
+      "source_result_sha256": "9ae50381b404ea6512d9af9aba517a6e634d2ceb630f1a97fab019291b9925ab",
+      "gate": {
+        "held": true,
+        "slot": "3",
+        "slot_pref": "3",
+        "slots": "10"
+      },
+      "wall_s": 416.0,
+      "snapshot_observed": true,
+      "rootfs_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+      "rootfs_sha_match": true,
+      "cleanup_verified": true,
+      "report_timeout": true,
+      "rendering": "no-report",
+      "report_done": false,
+      "last_confirmed_stage": {
+        "marker": "NAC_FULLOS_MULTIUSER",
+        "line": "NAC_FULLOS_MULTIUSER active=active"
+      },
+      "vuc_persist_ready": false,
+      "passed": false,
+      "frames": [
+        {
+          "tag": "pre-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "pre-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "pre-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "probe-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-01",
+          "nonblack": 1044
+        },
+        {
+          "tag": "diag-02",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-03",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-04",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-05",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-06",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-07",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-08",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-09",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-10",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-11",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-12",
+          "nonblack": 0
+        }
+      ]
+    },
+    {
+      "source_dir": "/tmp/w72-p0-slot4-apps",
+      "source_result_sha256": "0f4b1f7e70f87179943c00a68a4b19299b05b6f9c6104f72a1292790c49698dd",
+      "gate": {
+        "held": true,
+        "slot": "4",
+        "slot_pref": "4",
+        "slots": "10"
+      },
+      "wall_s": 416.1,
+      "snapshot_observed": true,
+      "rootfs_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+      "rootfs_sha_match": true,
+      "cleanup_verified": true,
+      "report_timeout": true,
+      "rendering": "no-report",
+      "report_done": false,
+      "last_confirmed_stage": {
+        "marker": "NAC_FULLOS_MULTIUSER",
+        "line": "NAC_FULLOS_MULTIUSER active=active"
+      },
+      "vuc_persist_ready": false,
+      "passed": false,
+      "frames": [
+        {
+          "tag": "pre-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "pre-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "pre-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "probe-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-01",
+          "nonblack": 1044
+        },
+        {
+          "tag": "diag-02",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-03",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-04",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-05",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-06",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-07",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-08",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-09",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-10",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-11",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-12",
+          "nonblack": 0
+        }
+      ]
+    },
+    {
+      "source_dir": "/tmp/w72-p0-slot5-vuc",
+      "source_result_sha256": "3a97067e397a87b3e1a99990db9426a6b04389c68fe3593f87058b8e31e31169",
+      "gate": {
+        "held": true,
+        "slot": "5",
+        "slot_pref": "5",
+        "slots": "10"
+      },
+      "wall_s": 416.1,
+      "snapshot_observed": true,
+      "rootfs_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+      "rootfs_sha_match": true,
+      "cleanup_verified": true,
+      "report_timeout": true,
+      "rendering": "no-report",
+      "report_done": false,
+      "last_confirmed_stage": {
+        "marker": "NAC_FULLOS_MULTIUSER",
+        "line": "NAC_FULLOS_MULTIUSER active=active"
+      },
+      "vuc_persist_ready": true,
+      "passed": false,
+      "frames": [
+        {
+          "tag": "pre-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "pre-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "pre-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "control-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "probe-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-1",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-2",
+          "nonblack": 0
+        },
+        {
+          "tag": "post-3",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-01",
+          "nonblack": 1044
+        },
+        {
+          "tag": "diag-02",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-03",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-04",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-05",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-06",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-07",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-08",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-09",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-10",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-11",
+          "nonblack": 0
+        },
+        {
+          "tag": "diag-12",
+          "nonblack": 0
+        }
+      ]
+    }
+  ]
+}
