@@ -616,5 +616,67 @@ class RunScriptContract(unittest.TestCase):
         self.assertNotEqual(v['verdict'], w.R_OK)
 
 
+class ReportWatchAndFrameSelectionTests(unittest.TestCase):
+    def test_parse_report_watch_synthetic(self):
+        sample = '\n'.join([
+            'NAC_REPORTWATCH_SAMPLE uptime=44.93',
+            'NAC_REPORTWATCH_REPORT ActiveState=inactive',
+            'NAC_REPORTWATCH_REPORT SubState=dead',
+            'NAC_REPORTWATCH_TIMER ActiveState=active',
+            'NAC_REPORTWATCH_TIMER SubState=waiting',
+            'NAC_REPORTWATCH_BROKER ActiveState=activating',
+            'NAC_REPORTWATCH_BROKER SubState=start',
+            'NAC_REPORTWATCH_HMIUNIT ActiveState=failed',
+            'NAC_REPORTWATCH_HMIUNIT Result=exit-code',
+            'NAC_REPORTWATCH_MULTIUSER state=active',
+        ])
+        rw = w.parse_report_watch(sample)
+        self.assertEqual(rw['samples'], 1)
+        self.assertEqual(rw['latest']['report']['ActiveState'], 'inactive')
+        self.assertEqual(rw['latest']['timer']['SubState'], 'waiting')
+        self.assertEqual(rw['latest']['broker']['ActiveState'], 'activating')
+        self.assertEqual(rw['latest']['hmiunit']['ActiveState'], 'failed')
+        self.assertEqual(rw['latest']['multiuser'], 'active')
+
+    def test_parse_report_watch_actual_whitefix_console(self):
+        p = Path('/tmp/w61-whitefix-slot3/console.log')
+        if not p.exists():
+            self.skipTest('/tmp/w61-whitefix-slot3/console.log not present')
+        rw = w.parse_report_watch(p.read_text(errors='replace'))
+        self.assertGreaterEqual(rw['samples'], 4)
+        self.assertEqual(rw['latest']['report']['ActiveState'], 'inactive')
+        self.assertEqual(rw['latest']['broker']['ActiveState'], 'activating')
+        self.assertEqual(rw['latest']['hmiunit']['ActiveState'], 'failed')
+        self.assertEqual(rw['latest']['multiuser'], 'active')
+
+    def test_find_first_genuine_ui_frame(self):
+        frames = [
+            {'tag': 'diag-01', 'path': '/tmp/diag-01.png', 'png_path': '/tmp/diag-01.png',
+             'w': 640, 'h': 480, 'nonblack': 1044, 'uniform_white': False, 'pre_report': True},
+            {'tag': 'pre-1', 'path': '/tmp/pre-1.png', 'png_path': '/tmp/pre-1.png',
+             'w': 1920, 'h': 720, 'nonblack': 0, 'uniform_white': False, 'pre_report': False},
+            {'tag': 'pre-2', 'path': '/tmp/pre-2.png', 'png_path': '/tmp/pre-2.png',
+             'w': 1920, 'h': 720, 'nonblack': 1382400, 'uniform_white': True, 'pre_report': False},
+            {'tag': 'pre-3', 'path': '/tmp/pre-3.png', 'png_path': '/tmp/pre-3.png',
+             'w': 1920, 'h': 720, 'nonblack': 412000, 'uniform_white': False, 'pre_report': False},
+        ]
+        best = w.find_first_genuine_ui_frame(frames)
+        self.assertIsNotNone(best)
+        self.assertEqual(best['tag'], 'pre-3')
+        self.assertEqual(best['png_path'], '/tmp/pre-3.png')
+        self.assertEqual(best['nonblack'], 412000)
+
+    def test_classify_rendering_ignores_early_640x480_diag_when_post_report_ok(self):
+        facts = w.parse_p0_console(console(**GOOD))
+        frames = [
+            {'tag': 'diag-01', 'w': 640, 'h': 480, 'nonblack': 1044,
+             'uniform_white': False, 'pre_report': True},
+        ] + [dict(f, pre_report=False) for f in frames_ok()]
+        v = w.classify_rendering(facts, frames, True, DISPMGR_SUSTAINED)
+        self.assertEqual(v['verdict'], w.R_OK)
+        self.assertTrue(v['frames_exact_dims'])
+        self.assertTrue(v['frames_lit'])
+
+
 if __name__ == '__main__':
     unittest.main()

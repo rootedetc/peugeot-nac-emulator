@@ -226,6 +226,71 @@ def _broker_hmi_wait(text):
     return None
 
 
+def parse_report_watch(text):
+    """Pure parser for NAC_REPORTWATCH_* passive observer markers."""
+    samples = []
+    cur = None
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith('NAC_REPORTWATCH_SAMPLE '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            cur = {'uptime_s': float(kv['uptime']) if 'uptime' in kv else None,
+                   'report': {}, 'timer': {}, 'broker': {}, 'hmiunit': {},
+                   'multiuser': None}
+            samples.append(cur)
+        elif cur is None:
+            continue
+        elif s.startswith('NAC_REPORTWATCH_REPORT '):
+            cur['report'].update(
+                dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok))
+        elif s.startswith('NAC_REPORTWATCH_TIMER '):
+            cur['timer'].update(
+                dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok))
+        elif s.startswith('NAC_REPORTWATCH_BROKER '):
+            cur['broker'].update(
+                dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok))
+        elif s.startswith('NAC_REPORTWATCH_HMIUNIT '):
+            cur['hmiunit'].update(
+                dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok))
+        elif s.startswith('NAC_REPORTWATCH_MULTIUSER '):
+            kv = dict(tok.split('=', 1) for tok in s.split()[1:] if '=' in tok)
+            cur['multiuser'] = kv.get('state')
+    return {'samples': len(samples), 'latest': samples[-1] if samples else None}
+
+
+def find_first_genuine_ui_frame(frames):
+    """Pure: first 1920x720 non-black, non-uniform-white frame (prefers post-report)."""
+    post = [f for f in frames if not f.get('pre_report')]
+    pre = [f for f in frames if f.get('pre_report')]
+    for group in (post, pre):
+        for f in group:
+            if (f.get('w') == 1920 and f.get('h') == 720
+                    and f.get('nonblack', 0) > 0
+                    and not f.get('uniform_white')):
+                return {
+                    'tag': f.get('tag'),
+                    'png_path': f.get('png_path') or f.get('path'),
+                    'w': f['w'],
+                    'h': f['h'],
+                    'nonblack': f['nonblack'],
+                    'pre_report': bool(f.get('pre_report')),
+                }
+    return None
+
+
+def _find_rootfs_path():
+    """Locate the read-only rootfs-sd.img used by run-native-qemu.sh."""
+    assets = os.environ.get('NAC_ASSETS')
+    candidates = []
+    if assets:
+        candidates.append(Path(assets) / 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img')
+    candidates.append(ROOT / 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img')
+    for p in candidates:
+        if p.is_file():
+            return p
+    return None
+
+
 def parse_dispmgr(text):
     """Pure parser for the dispmgr-watch.sh NAC_DISPMGR_* console markers.
 
@@ -512,11 +577,14 @@ def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
          facts['names']),
         ('NAC_DISPMGR sample rows', c['dispmgr_samples'] > 0),
     ) if not v]
-    lit_dims = bool(frames) and all(f['w'] == 1920 and f['h'] == 720
-                                    for f in frames)
+    accept_frames = [f for f in frames if not f.get('pre_report')]
+    eval_frames = accept_frames if accept_frames else frames
+    lit_dims = bool(eval_frames) and all(f['w'] == 1920 and f['h'] == 720
+                                         for f in eval_frames)
     c['frames_exact_dims'] = lit_dims
-    c['frames_lit'] = bool(frames) and all(f['nonblack'] > 0 for f in frames)
-    c['frames_uniform_white'] = [f['tag'] for f in frames
+    c['frames_lit'] = bool(eval_frames) and all(f['nonblack'] > 0
+                                                for f in eval_frames)
+    c['frames_uniform_white'] = [f['tag'] for f in eval_frames
                                  if f.get('uniform_white')]
     # the ONE confirmed well-known name (DisplayManager) is required;
     # process evidence is recorded but does not substitute for it, and
@@ -628,6 +696,9 @@ def main():
     qmp_path = Path(tempfile.mkdtemp(prefix='nacp0')) / 'q.sock'
     result_path = out / 'result.json'
 
+    rootfs_path = _find_rootfs_path()
+    rootfs_sha_before = sha256(rootfs_path) if rootfs_path else None
+
     result = {
         'mode': 'stock-os-p0',
         'display': 'none',
@@ -637,6 +708,18 @@ def main():
         'phase': 'starting',
         'finalized': False,
         'interrupted': None,
+        'gate': {
+            'held': os.environ.get('NAC_QEMU_GATE_HELD') == '1',
+            'slot': os.environ.get('NAC_QEMU_SLOT'),
+            'slot_pref': os.environ.get('NAC_QEMU_SLOT_PREF'),
+            'slots': os.environ.get('NAC_QEMU_SLOTS'),
+        },
+        'rootfs_integrity': {
+            'path': str(rootfs_path) if rootfs_path else None,
+            'sha256_before': rootfs_sha_before,
+            'sha256_after': None,
+            'sha_match': None,
+        },
         'witness': sha256(Path(__file__)),
         'run_native_qemu_sh': sha256(ROOT / 'run-native-qemu.sh'),
         'click': {'x': args.click_x, 'y': args.click_y,
@@ -779,7 +862,8 @@ def main():
             # baseline triple + CONTROLLED NO-CLICK comparison triple
             base, control = [], []
             for i in range(3):
-                f = shoot(qmp_client, out, f'pre-{i + 1}', pre_report=False)
+                f = shoot(qmp_client, out, f'pre-{i + 1}',
+                          pre_report=report_timeout)
                 if f:
                     base.append(f)
                 time.sleep(FRAME_GAP_S)
@@ -896,19 +980,31 @@ def main():
                                    parse_dispmgr(text))
     inp = classify_input(facts, input_measured, causal, qmp_errors)
     for f in frames:
-        ppm_path = out / f['path']
+        ppm_path = Path(f['path'])
+        if not ppm_path.is_absolute():
+            ppm_path = out / ppm_path
+        png_path = out / (Path(f['tag']).name + '.png')
         try:
-            ppm_to_png(ppm_path.read_bytes(),
-                       out / (Path(f['tag']).name + '.png'))
+            ppm_to_png(ppm_path.read_bytes(), png_path)
+            f['png_path'] = str(png_path)
+            f['path'] = str(png_path)
             ppm_path.unlink()
         except (ValueError, OSError):
             pass
+
+    if rootfs_path and rootfs_path.is_file():
+        rootfs_sha_after = sha256(rootfs_path)
+        result['rootfs_integrity']['sha256_after'] = rootfs_sha_after
+        result['rootfs_integrity']['sha_match'] = (
+            rootfs_sha_before is not None
+            and rootfs_sha_before == rootfs_sha_after)
 
     result.update(
         qemu_observed=observed,
         markers={'report_done': facts['report_done']},
         report_timeout=report_timeout,
         report_stall=parse_report_waits(text),
+        report_watch=parse_report_watch(text),
         last_confirmed_stage=result.get('last_confirmed_stage'),
         multi_user_active=facts['multi_user_active'],
         hmi_unit_failure={   # observation: report-ordering blocker evidence;
@@ -919,6 +1015,7 @@ def main():
         failed_units=facts['failed_units'],
         bridge_frame_marker=facts['bridge_frame'],
         frames=frames,
+        first_genuine_ui_frame=find_first_genuine_ui_frame(frames),
         wall_s=round(time.monotonic() - t0, 1),
         rendering=rendering, input=inp)
     result['finalized'] = True
