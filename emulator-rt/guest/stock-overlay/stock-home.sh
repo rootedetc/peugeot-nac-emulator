@@ -38,7 +38,7 @@ wait_runup() {
     elapsed=0
     while [ ! -f /tmp/uifwk.internalapp.runup_complete ]; do
         if [ "$elapsed" -ge "$1" ]; then
-            echo "NAC_STOCK_HOME_SKIP=runup_timeout wait=${elapsed}s"
+            echo "NAC_STOCK_HOME_RUNUP=timeout wait=${elapsed}s"
             return 1
         fi
         sleep 1
@@ -84,7 +84,7 @@ press_home() {
 /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
     --dest=org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker.sltLUCEnable \
     >/dev/null && echo NAC_STOCK_WAYLAND_LUC_ENABLE=1 || echo NAC_STOCK_WAYLAND_LUC_ENABLE=0
-wait_runup 30 || exit 0
+wait_runup 30 || :
 if [ -r /tmp/nac/libNacSignalSniff.so ]; then
     NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
         LD_PRELOAD=/tmp/nac/libNacSignalSniff.so /bin/busybox true &

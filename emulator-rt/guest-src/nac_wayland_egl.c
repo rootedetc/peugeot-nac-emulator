@@ -56,11 +56,14 @@ static int nac_wlegl_backend_is_safe(void) {
     int state = nac_wlegl_backend_state;
     if (state == 0) {
         if (__sync_bool_compare_and_swap(&nac_wlegl_backend_state, 0, 2)) {
-            state = dlsym && dlsym(RTLD_DEFAULT, "gcoOS_Construct") ? -1 : 1;
+            state = dlsym &&
+                    dlsym(RTLD_DEFAULT, "fbGetDisplay") &&
+                    !dlsym(RTLD_DEFAULT, "eglGetPlatformDisplayEXT")
+                ? -1 : 1;
             nac_wlegl_backend_state = state;
             if (state < 0) {
                 nac_wlegl_write(
-                    "NAC_WLEGL_BACKEND mismatched reason=vivante-libgal-loaded\n");
+                    "NAC_WLEGL_BACKEND mismatched reason=vivante-libegl-loaded\n");
             }
         } else {
             state = nac_wlegl_backend_state;

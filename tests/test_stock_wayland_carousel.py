@@ -119,20 +119,21 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             finally:
                 os.close(fd)
 
-    def test_runup_comes_from_stock_and_timeout_does_not_press_home(self):
+    def test_runup_timeout_is_nonfatal_and_home_is_still_pressed(self):
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()
         with tempfile.TemporaryDirectory() as tmp:
             marker = Path(tmp) / 'runup'
             script = home.split('/usr/bin/dbus-send')[0].replace(
                 '/tmp/uifwk.internalapp.runup_complete', str(marker))
-            script += '\nwait_runup 0 || exit 0\necho PRESS\n'
+            script += '\nwait_runup 0 || :\necho PRESS\n'
             def run():
                 return subprocess.check_output(['sh', '-c', script], text=True)
-            self.assertIn('runup_timeout', run())
+            self.assertIn('NAC_STOCK_HOME_RUNUP=timeout wait=0s\nPRESS', run())
             self.assertFalse(marker.exists())
             marker.touch()
             self.assertIn('RUNUP wait=0s\nPRESS', run())
-        self.assertLess(home.index('wait_runup 30 || exit 0'), home.index('\npress_home\n'))
+        self.assertIn('NAC_STOCK_HOME_RUNUP=timeout wait=${elapsed}s', home)
+        self.assertLess(home.index('wait_runup 30 || :'), home.index('\npress_home\n'))
         self.assertIn('NAC_SHMSHOW_WAIT_SECS=0', home)
 
     def test_stock_net_wait_uses_runup_not_egl_and_reports_timeout(self):

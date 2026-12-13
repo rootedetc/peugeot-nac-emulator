@@ -1250,20 +1250,31 @@ class MesaWaylandHardening(unittest.TestCase):
                 '#include <assert.h>\n'
                 '#include <stdint.h>\n'
                 '#include <string.h>\n'
-                'static int mock_vivante;\n'
+                'static int mock_vivante_egl, mock_mesa_egl, mock_gal;\n'
                 'void *nac_test_dlsym(void *, const char *);\n'
                 '#define dlsym nac_test_dlsym\n'
                 f'#include "{source}"\n'
                 '#undef dlsym\n'
                 'void *nac_test_dlsym(void *handle, const char *name) {\n'
                 '  (void)handle;\n'
-                '  return mock_vivante && strcmp(name, "gcoOS_Construct") == 0\n'
-                '      ? (void *)(uintptr_t)1 : 0;\n'
+                '  if (mock_gal && strcmp(name, "gcoOS_Construct") == 0)\n'
+                '    return (void *)(uintptr_t)1;\n'
+                '  if (mock_vivante_egl && strcmp(name, "fbGetDisplay") == 0)\n'
+                '    return (void *)(uintptr_t)1;\n'
+                '  if (mock_mesa_egl && strcmp(name, "eglGetPlatformDisplayEXT") == 0)\n'
+                '    return (void *)(uintptr_t)1;\n'
+                '  return 0;\n'
                 '}\n'
                 'int main(int argc, char **argv) {\n'
-                '  mock_vivante = argc > 1 && strcmp(argv[1], "vivante") == 0;\n'
+                '  mock_gal = argc > 1 && strcmp(argv[1], "gal") == 0;\n'
+                '  mock_vivante_egl = argc > 1 && strcmp(argv[1], "vivante") == 0;\n'
+                '  mock_mesa_egl = argc > 1 && strcmp(argv[1], "mesa") == 0;\n'
                 '  struct wl_egl_window *w = wl_egl_window_create(0, 0, 0);\n'
-                '  if (mock_vivante) return w != 0;\n'
+                '  if (mock_vivante_egl) {\n'
+                '    assert(w == 0);\n'
+                '    assert(wl_egl_window_create(0, 0, 0) == 0);\n'
+                '    return 0;\n'
+                '  }\n'
                 '  assert(w && w->width == 0 && w->height == 0);\n'
                 '  wl_egl_window_resize(w, 0, 0, -2, 3);\n'
                 '  assert(w->width == 0 && w->height == 0);\n'
@@ -1284,17 +1295,28 @@ class MesaWaylandHardening(unittest.TestCase):
             self.assertEqual(build.returncode, 0, build.stderr)
             mesa = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(mesa.returncode, 0, mesa.stderr)
+            gal = subprocess.run(
+                [str(exe), 'gal'], capture_output=True, text=True)
+            self.assertEqual(gal.returncode, 0, gal.stderr)
+            self.assertNotIn('NAC_WLEGL_BACKEND mismatched', gal.stderr)
+            mesa_egl = subprocess.run(
+                [str(exe), 'mesa'], capture_output=True, text=True)
+            self.assertEqual(mesa_egl.returncode, 0, mesa_egl.stderr)
+            self.assertNotIn('NAC_WLEGL_BACKEND mismatched', mesa_egl.stderr)
             vivante = subprocess.run(
                 [str(exe), 'vivante'], capture_output=True, text=True)
             self.assertEqual(vivante.returncode, 0, vivante.stderr)
-            self.assertIn(
-                'NAC_WLEGL_BACKEND mismatched '
-                'reason=vivante-libgal-loaded',
-                vivante.stderr)
+            self.assertEqual(
+                vivante.stderr.count(
+                    'NAC_WLEGL_BACKEND mismatched '
+                    'reason=vivante-libegl-loaded'),
+                1)
+            self.assertNotIn('vivante-libgal-loaded', vivante.stderr)
         source_text = source.read_text()
         self.assertNotIn('__attribute__((constructor))', source_text)
-        self.assertIn('dlsym && dlsym(RTLD_DEFAULT, "gcoOS_Construct")',
-                      source_text)
+        self.assertIn('dlsym(RTLD_DEFAULT, "fbGetDisplay")', source_text)
+        self.assertIn(
+            '!dlsym(RTLD_DEFAULT, "eglGetPlatformDisplayEXT")', source_text)
 
     def test_mesa_elf_transitive_needed_closure(self):
         mesa = self._mesa_deb_files()
