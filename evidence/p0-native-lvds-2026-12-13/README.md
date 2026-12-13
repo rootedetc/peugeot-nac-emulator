@@ -1,6 +1,6 @@
 # P0 native stock LVDS runs — sanitized evidence summaries (2026-12-13)
 
-Ten P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
+Twelve P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
 `stock-os-p0`, headless QMP + `snapshot=on`), preserved here as SANITIZED
 SUMMARIES ONLY — the raw consoles/PNGs stay in `/tmp` (not committed; no raw
 logs in the repo). Every summary carries the witness + launcher SHA-256 the
@@ -24,6 +24,8 @@ of every run.
 | `p0-mesa-wayland-diag-slot4.json` | /tmp/w62-p0-mesa-diag-slot4 | 5cbadd51 | `1c7e968a…` (yes) | **p0-genuine-compositing** (replicate, same frame) / input no-claim |
 | `p0-vsync-carousel-slot3.json` | /tmp/w63-p0-carousel-vsync-slot3 | e8c8b3d8 | `1c7e968a…` (yes) | **p0-genuine-compositing** / input no-claim · **0** vsync timeouts · DateTimeDisp ok=1 · HOME 0x20 |
 | `p0-input-fast-slot3.json` | /tmp/w63-p0-input-fast-slot3 | 9dbf1388 | `e8e06762…` (yes) | **p0-genuine-compositing** / input no-claim (seat-bound, content target) · 58.3 s report · 0 vsync timeouts |
+| `p0-homefifo-slot3.json` | /tmp/w64-p0-homefifo-slot3 | caa61162 | `e8e06762…` (yes) | **p0-genuine-compositing** (HOME chrome: 19 °C, 12:14, both icons, both sidebars; nonblack=338098) / input no-claim · HOME FIFO reply type=2 · 0 vsync timeouts |
+| `p0-homefifo-diag-slot4.json` | /tmp/w64-p0-homefifo-diag-slot4 | caa61162 | `e8e06762…` (yes) | **p0-genuine-compositing** (diag lane: 1280×720 centre surfaces blitted but black; nonblack=4256) / input no-claim · HOME FIFO reply type=2 · 0 vsync timeouts |
 
 Runs 1–2 are the native stock LVDS boots at fe7105cb; runs A/B are the
 NAC_STOCK_LVDS default-vs-opt-out pair at c5cf0eca (A: LVDS platform match
@@ -263,3 +265,88 @@ the refactored builder output `mask_src=base members=29 refreshed=6`, the
 pre-`caa61162` libGAL `7949d644…`, and the absence of any `590f06d4`
 stock-home marker; f934016e is docs-only). Both shims the runs built match the
 W62 values (`libGAL` `7949d644…`, `libNacWaylandEgl` `a71f2032…`).
+
+## W64 wave — stock HOME frame through a RAM FIFO (caa61162)
+
+Two further runs (Slot 3 default, Slot 4 diag), both `snapshot=on`, both
+`commit_under_test=caa61162`, both `verdict=p0-genuine-compositing` and both
+`input.verdict=no-claim`. Under test: `590f06d4` feeds the stock
+CommandReader a **complete vehicle HOME frame through a RAM FIFO** (no disk
+write, no firmware byte changed), and `caa61162` adds the Soft2D source-colour
+measurement the diag lane prints. Both consoles carry the same handshake —
+`NAC_STOCK_HOME_HK REPLY ok type=2` and `NAC_STOCK_HOME_WRITE=0f01240501`.
+
+vehicle_tested=false · installable=false · installability_verified=false ·
+rootfs `sha_match=true` (`6c83c8b1…`) in both runs, 0 tracked failed units
+(`bluetooth.service` still fails 6x and is in `KNOWN_FAILED_UNITS`), **0**
+`mxs wait for vsync timeout` lines, `NAC_MOCK_NET_ENV_READY xvfb=n/a net=1
+wait=0s` twice (no 240 s X-wait), QEMU SIGTERMed and verified child-free.
+
+### Committed frame (Slot 3)
+
+| File | Source frame | Size | SHA-256 | Content |
+|---|---|---|---|---|
+| `p0-homefifo-slot3-pre1.png` | `/tmp/w64-p0-homefifo-slot3/pre-1.png` (byte-identical to pre-2/3, control-1/2/3, post-1/2/3 and probe-1) | 1920×720, 309 334 B | `599233fcaa4d8df0c638d79171ba83e3af75844c1bd9ca6773d51d362900f1c5` | **19 °C** outside temperature + apps/cards icon in the left blue-gradient sidebar, **12:14** clock + Settings gears icon in the right sidebar; centre black |
+
+`nonblack=338098`, recounted here independently: **169 202** px in x 0–319,
+**0** px in x 320–1599, **168 896** px in x 1600–1919. So the lit pixels are
+exactly the two sidebars — both panels are a blue vertical gradient with accent
+separator lines (peak sample RGB(4,142,229)) — and nothing in the centre. It is
+an in-emulator QMP screendump of `/dev/fb0` (no host-side drawing). It differs
+from the W62/W63 frame (`nonblack=335891`, `5d6a6b5d…`), so it is committed as a
+new PNG rather than reused. The rendered clock is the stock time source, not
+decoration: the `SettingsSharedMemory::getDateTimeDisp : TRUE` rows are stamped
+`2026/11/24 12:14:00`.
+
+### Slot 4 diag lane — why the centre is black
+
+With `diag=1` the Soft2D shim logs the blit path (8 `gal: construct`,
+15 `gal: blit`, 18 `gal: filterblit`). Two **1280×720** surfaces are built at
+`0x60a90000` and `0x61199000` (with four 320×720 sidebar strips at
+`0x618a2000`/`0x61a65000`/`0x61c28000`/`0x61deb000`) and all of them are
+filterblitted to the `/dev/fb0` target `0x45700000` — the pipeline runs end to
+end. The centre stays black because those surfaces are **already opaque black
+when they are composited** (`cpu-unlock pixel0=0xff000000`,
+`gal: centre-rgb=0x00000000`, `gal: whd-rgb=0x00000000`): the failure is
+client-side content, not blitting. Its frame carries only `nonblack=4256` —
+status-line glyphs (53 °C, 12:14, faint apps/cards and Settings gears marks),
+no blue panels, centre 0 px. **No PNG is committed for this run**: the diag
+build's composite is sparser than Slot 3's and must not be read as a rendering
+replicate; only the Slot-3 PNG carries the lit evidence.
+
+### Still open / do not over-read
+
+- **Input stays `no-claim` in both runs, for two different reasons.** Slot 3:
+  the click at (960,360) samples the black centre (`click_target.on_content=false`).
+  Slot 4: the click at (120,150) samples black too, and its console carries 2
+  "seat #2 not in filter, ignoring" lines (empty in Slot 3). The seat path
+  itself is bound in both (`NAC_INPUT_SEAT seat=1 device=/dev/input/nac-tablet0
+  state=bound`, sysfs `devnode=/dev/input/event3`), the abs-move probe changes
+  nothing (`delta_px=0`) and all 10 pre/control/probe/post frames are
+  byte-identical in each run.
+- **`sgnShowInternalPanel(0)` is observed in Slot 3 only.** The Slot-3 console
+  has `NAC_SNIFF_SIGNAL … member=sgnShowInternalPanel … arg0=i:0`; the Slot-4
+  sniff windows do not, so its summary records the marker as **absent** rather
+  than copying it.
+- **The centre is still black** in both runs, so the HOME frame reaching the
+  CommandReader and the shipped chrome compositing are two separate facts; the
+  client-side content gap shown above is the next thing to fix.
+- **The report window grew to ~69 s** (Slot 3 `begin=145.37 end=214.79` =
+  69.42 s, Slot 4 69.56 s) versus 58.3 s on the W63 fast lane. Recorded as
+  measured; the ~11 s difference is not isolated by this evidence.
+- Slot 3 and Slot 4 disagree on the outside temperature (19 °C vs 53 °C). Both
+  are mock-fed values; the difference is not explained here.
+- Per-client surface lifecycle is still not observable (no `UISM Surf` /
+  `zones.uifwk` lines), and the frames are byte-identical within each run, so
+  repaint rate is still not measurable.
+
+### Provenance of these two runs
+
+`commit_under_test=caa61162` is derived, not read: the pinned blobs
+(witness `0a0be87a…`, launcher `e8e06762…`) are byte-identical at 9dbf1388,
+f934016e, 590f06d4 and caa61162. The run is narrowed by content — its libGAL is
+built from the post-`caa61162` `nac_gal_soft2d.c` (`bytes=69252`, sha256
+`1e8f22f8…`, the build that prints `gal: whd-rgb` / `centre-rgb`) rather than
+the pre-`caa61162` `7949d644…`, and it carries the `590f06d4`
+stock-CommandReader HOME markers. Both shims match the W62 values on the EGL
+side (`libNacWaylandEgl` `a71f2032…`).
