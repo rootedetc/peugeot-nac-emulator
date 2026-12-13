@@ -168,6 +168,7 @@ TimeoutStartSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-broker.service.d/zz-nac-stock-carousel.conf
 [Service]
+Environment=NAC_STOCK_FOREGROUND=1
 ExecStartPost=/bin/sh /run/nac-full/stock-home.sh
 EOF
         # Sample scanout metadata only after the report. Never hold its

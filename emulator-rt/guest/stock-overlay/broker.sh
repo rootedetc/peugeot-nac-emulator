@@ -109,6 +109,12 @@ broker_call() {   # method [spec ...]
     shift
     spec="$DEST|$BPATH|$BIFACE.$method"
     for s in "$@"; do spec="$spec|$s"; done
+    if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
+        reply=$(NAC_DBUS_CALL_WAIT_MS=3000 NAC_DBUS_CALL="$spec" \
+            LD_PRELOAD="$CALL" /bin/busybox true 2>&1)
+        echo "NAC_FULLOS_BROKER_CALL method=$method args=$* reply=${reply:-missing}"
+        return
+    fi
     DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" NAC_DBUS_CALL="$spec" \
         LD_PRELOAD="$CALL" /usr/bin/timeout 30 /bin/busybox true >/dev/null 2>&1
     echo "NAC_FULLOS_BROKER_CALL method=$method args=$*"
@@ -270,15 +276,22 @@ settings_shm
 # segment and set the real group paths (no direct SHM poke needed).
 statusline_internal_probe
 
-# The HMI's own registration in this build carries an empty ClientId (the
-# master's sgnShowStatusLineGroup payload has arg0=""). Register one explicit
-# internal client with the real id and the HMI's owned base service, then point
-# the master's internal-app id at it. This is a separate descriptor from the
-# HMI's; it only makes the broker emit the real ClientId for the groups.
+# Match services.d/15-app-services.sh w1_sequence once on native Wayland.
+session_target=$IDEST
+if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
+    session_target=HmiSessionState
+fi
 broker_call allocateBroker "V:s:$APP"
-broker_call sltStartSession "V:s:$APP" "s:HmiSessionState" "s:$IDEST" "b:1"
+broker_call sltStartSession "V:s:$APP" "s:HmiSessionState" "s:$session_target" "b:1"
 broker_call sltInitializationDone "V:s:$APP"
 broker_call setHMIInternalAppId "V:s:$APP"
+if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
+    /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest=org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker.sltLUCEnable \
+        >/dev/null && echo NAC_STOCK_WAYLAND_LUC_ENABLE=1 || echo NAC_STOCK_WAYLAND_LUC_ENABLE=0
+    broker_call sltAlive "V:s:$APP" "s:HmiSessionState"
+    broker_call sltMainScreenActive "V:s:$APP" "s:HmiSessionState"
+fi
 
 # Genuine WHD time/temperature group QML resources from
 # libInternalApplicationGroupPlugin.so. Arm the signal logger before the calls

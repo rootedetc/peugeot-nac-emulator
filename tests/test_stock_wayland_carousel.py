@@ -85,12 +85,39 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         self.assertIn('ConditionPathExists=!/dev/vuc_key', self.stage_text)
         self.assertIn('exec 9<>/dev/vuc_key', self.stage_text)
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()
-        self.assertIn('org.ovip.uifwk.clientbroker.sltLUCEnable', home)
+        self.assertIn('Environment=NAC_STOCK_FOREGROUND=1', body)
+        self.assertNotIn('sltLUCEnable', home)
+        self.assertIn('nsm_read GetSessionState string:HmiSessionState int32:1', home)
         self.assertIn('sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication', home)
         self.assertNotIn('sltForceInputNotification', home)
         self.assertIn('/tmp/nac/services.d/libNacShmShow.so', home)
         self.assertIn('NAC_SHMSHOW_NAME=HMI_2115', home)
         self.assertIn('NAC_SHMSHOW_ACTION=show', home)
+
+    def test_foreground_registration_matches_w1_before_groups(self):
+        broker = (STAGE_SH.parent / 'broker.sh').read_text()
+        block = broker[broker.index('session_target=$IDEST'):broker.index('# Genuine WHD')]
+        script = """
+APP=HMIInternalApplication
+IDEST=legacy
+broker_call() { echo "$*"; }
+""" + block.replace('/usr/bin/dbus-send', 'true')
+
+        def run(mode):
+            return subprocess.check_output(
+                ['sh', '-c', script], text=True,
+                env=dict(os.environ, NAC_STOCK_FOREGROUND=mode)).splitlines()
+
+        client = 'V:s:HMIInternalApplication'
+        common = [f'allocateBroker {client}',
+                  f'sltStartSession {client} s:HmiSessionState s:legacy b:1',
+                  f'sltInitializationDone {client}', f'setHMIInternalAppId {client}']
+        self.assertEqual(run('0'), common)
+        common[1] = common[1].replace('legacy', 'HmiSessionState')
+        self.assertEqual(run('1'), common + [
+            'NAC_STOCK_WAYLAND_LUC_ENABLE=1',
+            f'sltAlive {client} s:HmiSessionState',
+            f'sltMainScreenActive {client} s:HmiSessionState'])
 
     def test_vehicle_frame_requires_master_and_positive_reply(self):
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()
@@ -102,7 +129,7 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             proc = root / '123'
             (proc / 'fd').mkdir(parents=True)
             (proc / 'comm').write_text('UIFwkMasterProc\n')
-            script = home.split('/usr/bin/dbus-send')[0].replace(
+            script = home.split('nsm_read()')[0].replace(
                 '/proc/', tmp + '/').replace('/dev/vuc_key', str(node))
             script = script.replace('/bin/busybox true', 'echo "$REPLY"') + '\npress_home\n'
             fd = os.open(node, os.O_RDWR | os.O_NONBLOCK)
@@ -123,7 +150,7 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()
         with tempfile.TemporaryDirectory() as tmp:
             marker = Path(tmp) / 'runup'
-            script = home.split('/usr/bin/dbus-send')[0].replace(
+            script = home.split('nsm_read()')[0].replace(
                 '/tmp/uifwk.internalapp.runup_complete', str(marker))
             script += '\nsample_runup before\n'
             def run():

@@ -74,9 +74,18 @@ press_home() {
     fi
 }
 
-/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
-    --dest=org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker.sltLUCEnable \
-    >/dev/null && echo NAC_STOCK_WAYLAND_LUC_ENABLE=1 || echo NAC_STOCK_WAYLAND_LUC_ENABLE=0
+# Observe NSM without taking ownership of stock sessions.
+nsm_read() {
+    method=$1
+    shift
+    reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
+        "org.genivi.NodeStateManager.Consumer.$method" "$@" 2>&1 | tr '\n' ' ')
+    echo "NAC_STOCK_NSM method=$method args=$* reply=$reply"
+}
+nsm_read GetNodeState
+nsm_read GetSessionState string:HmiSessionState int32:1
+nsm_read GetSessionState string:ForegroundLUCRegisterSession int32:1
 sample_runup before
 if [ -r /tmp/nac/libNacSignalSniff.so ]; then
     NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
