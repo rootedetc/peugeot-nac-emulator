@@ -49,6 +49,11 @@ mount_one() {
 mount_one /var mode=0755
 mount_one /Data mode=0755
 mount_one /media mode=0755
+# The stock root is read-only. hmi-assets.sh also extracts ./opt, whose
+# mount point is empty in the shipped SD tree.
+if [ -e /run/nac-full/with-gal-shim ] && [ -d /tmp/nac/assets ]; then
+    mount_one /opt mode=0755
+fi
 mkdir -p /dev/shm 2>/dev/null
 mount_one /dev/shm mode=1777
 

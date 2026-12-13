@@ -1,6 +1,25 @@
 #!/bin/sh
 # Native Wayland only. One vehicle HOME press after broker registration.
 # The W63 integer-only call cannot carry the steering type or pressed byte.
+# Separate read-only service during the QMP baselines. Do not pan or unblank
+# the framebuffer. Missing driver attributes are unknown, never zero.
+if [ "${1:-}" = observe ]; then
+    fb=/sys/class/graphics/fb0
+    sample() {
+        value=unknown
+        if [ -r "$1" ]; then read -r value < "$1" || value=unknown; fi
+        printf '%s' "$value"
+    }
+    i=0
+    while [ "$i" -lt 60 ]; do
+        read -r uptime rest < /proc/uptime
+        echo "NAC_STOCK_FB t=$uptime pan=$(sample "$fb/pan") blank=$(sample "$fb/blank") virtual=$(sample "$fb/virtual_size") consoleblank=$(sample /sys/module/kernel/parameters/consoleblank)"
+        i=$((i+1))
+        sleep 1
+    done
+    exit 0
+fi
+
 node=/dev/vuc_key
 master_reader() {
     for proc in /proc/[0-9]*; do
@@ -11,6 +30,21 @@ master_reader() {
         done
     done
     return 1
+}
+
+# setRunupComplete() creates this RAM file. A broker reply alone cannot
+# establish that the internal application's zone/player runup finished.
+wait_runup() {
+    elapsed=0
+    while [ ! -f /tmp/uifwk.internalapp.runup_complete ]; do
+        if [ "$elapsed" -ge "$1" ]; then
+            echo "NAC_STOCK_HOME_SKIP=runup_timeout wait=${elapsed}s"
+            return 1
+        fi
+        sleep 1
+        elapsed=$((elapsed+1))
+    done
+    echo "NAC_STOCK_HOME_RUNUP wait=${elapsed}s"
 }
 
 press_home() {
@@ -31,15 +65,13 @@ press_home() {
     else
         echo NAC_STOCK_HOME_WRITE=error
     fi
-    # HOME is stateful stock HMI behaviour, not an integer-only broker shortcut:
-    # resolve the registered HMI_2115 screen and call the real
-    # org.ovip.uifwk ScreenManagerServer.requestShow method.  This is the same
-    # virtualization boundary used by the stock HMI; it never draws pixels.
+    # Detached screens only. Stock local screens have no shared ID, so
+    # never hold up the boot report polling an empty detached registry.
     if [ -r /tmp/nac/services.d/libNacShmShow.so ]; then
         NAC_SHMSHOW_ACTION=show \
         NAC_SHMSHOW_NAME=HMI_2115 \
         NAC_SHMSHOW_EXACT=1 \
-        NAC_SHMSHOW_WAIT_SECS=30 \
+        NAC_SHMSHOW_WAIT_SECS=0 \
         LD_PRELOAD=/tmp/nac/services.d/libNacShmShow.so \
             /bin/busybox true 2>/tmp/nac/shm-show-hmi2115.log
         echo -n "NAC_STOCK_CAROUSEL_SHOW "
@@ -52,6 +84,7 @@ press_home() {
 /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
     --dest=org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker.sltLUCEnable \
     >/dev/null && echo NAC_STOCK_WAYLAND_LUC_ENABLE=1 || echo NAC_STOCK_WAYLAND_LUC_ENABLE=0
+wait_runup 30 || exit 0
 if [ -r /tmp/nac/libNacSignalSniff.so ]; then
     NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
         LD_PRELOAD=/tmp/nac/libNacSignalSniff.so /bin/busybox true &

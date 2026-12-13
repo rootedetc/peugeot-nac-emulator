@@ -119,6 +119,55 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             finally:
                 os.close(fd)
 
+    def test_runup_comes_from_stock_and_timeout_does_not_press_home(self):
+        home = (STAGE_SH.parent / 'stock-home.sh').read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / 'runup'
+            script = home.split('/usr/bin/dbus-send')[0].replace(
+                '/tmp/uifwk.internalapp.runup_complete', str(marker))
+            script += '\nwait_runup 0 || exit 0\necho PRESS\n'
+            def run():
+                return subprocess.check_output(['sh', '-c', script], text=True)
+            self.assertIn('runup_timeout', run())
+            self.assertFalse(marker.exists())
+            marker.touch()
+            self.assertIn('RUNUP wait=0s\nPRESS', run())
+        self.assertLess(home.index('wait_runup 30 || exit 0'), home.index('\npress_home\n'))
+        self.assertIn('NAC_SHMSHOW_WAIT_SECS=0', home)
+
+    def test_stock_net_wait_uses_runup_not_egl_and_reports_timeout(self):
+        g = STAGE_SH.parent
+        def block(path):
+            return path.read_text().split('# Stock Wayland has no diagnostic')[1].split(
+                '\n', 1)[1].split('\n\n', 1)[0]
+        code = block(g / 'scripts/mocks/40-nav-internet.sh')
+        self.assertEqual(code, block(g.parent / 'services.d/40-nav-internet.sh'))
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / 'runup'
+            script = code.replace('/tmp/uifwk.internalapp.runup_complete', str(marker))
+            def run():
+                return subprocess.check_output(['sh', '-c', script], text=True,
+                    env=dict(os.environ, NAC_MOCK_W4_SHIM_MARKER=tmp,
+                             NAC_MOCK_NAV_NET_HMI_WAIT='0'))
+            self.assertIn('HMI_TIMEOUT wait=0s source=runup', run())
+            marker.touch()
+            self.assertIn('HMI_READY wait=0s source=runup', run())
+
+    def test_post_report_monitor_has_no_input_or_framebuffer_writes(self):
+        self.assertIn('After=nac-report.service', self.stage_text)
+        self.assertIn('stock-home.sh observe', self.stage_text)
+        home = (STAGE_SH.parent / 'stock-home.sh').read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            fb = Path(tmp)
+            (fb / 'pan').write_text('0,720\n')
+            script = home.replace('/sys/class/graphics/fb0', tmp).replace(
+                '/proc/uptime', str(fb / 'pan')).replace('sleep 1', 'break')
+            out = subprocess.check_output(['sh', '-c', script, 'sh', 'observe'],
+                                          text=True, timeout=3)
+            self.assertIn('pan=0,720 blank=unknown', out)
+            self.assertNotIn('HOME', out)
+            self.assertEqual((fb / 'pan').read_text(), '0,720\n')
+
     def test_datetimedisp_marker_enabled_in_stock_gal_mode(self) -> None:
         self.assertIn(': > /run/nac-full/with-datetimedisp', self.stage_text)
         self.assertIn('NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1 datetimedisp=1', self.stage_text)

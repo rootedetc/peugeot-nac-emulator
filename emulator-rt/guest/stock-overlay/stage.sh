@@ -170,6 +170,23 @@ EOF
 [Service]
 ExecStartPost=/bin/sh /run/nac-full/stock-home.sh
 EOF
+        # Sample scanout metadata only after the report. Never hold its
+        # completion marker or inject input into the no-click controls.
+        $BB mkdir -p /run/nac-etc-systemd/nac-report.service.d
+        $BB cat <<'EOF' > /run/nac-etc-systemd/nac-report.service.d/zz-nac-fb-watch.conf
+[Unit]
+Wants=nac-fb-watch.service
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/nac-fb-watch.service
+[Unit]
+DefaultDependencies=no
+After=nac-report.service
+[Service]
+Type=simple
+StandardOutput=tty
+TTYPath=/dev/console
+ExecStart=/bin/sh /run/nac-full/stock-home.sh observe
+EOF
         # Keep a writer open across presses so the stock QSocketNotifier
         # cannot spin on EOF. Never replace a kernel-provided device.
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-vuc-key.service
@@ -182,7 +199,7 @@ Type=simple
 ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
-        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=5"
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=6"
     fi
 
     echo "NAC_FULLOS_STAGE_ETC overlay=1 dirs=$($BB ls -d /run/nac-etc-systemd/*.d 2>/dev/null | $BB wc -l | $BB tr -d ' ')"

@@ -24,7 +24,7 @@
 #   NAC_MOCK_NAV_AUTOSTART=1      start NavigationApp at boot
 #   NAC_MOCK_NET_AUTOSTART=1      start InternetApplication at boot
 #   NAC_MOCK_NAV_NET_AUTOSHOW=1   requestShow the autostarted app at boot
-#   NAC_MOCK_NAV_NET_HMI_WAIT=240 cap: wait for the HMI's first swap first
+#   NAC_MOCK_NAV_NET_HMI_WAIT=240 cap: wait for stock runup or diagnostic swap
 #   NAC_MOCK_NAV_NET_ENV_WAIT=240 cap: wait for Xvfb + eth0 10.0.2.15
 #   NAC_MOCK_NAV_NET_XVFB=auto    display the env wait requires:
 #                                 auto (default) = Xvfb, except when the
@@ -481,18 +481,29 @@ nac_mock_w4_worker() {
     nac_mock_w4_net_stack
     echo "NAC_MOCK_NET_STACK=end"
 
-    # 2) wait for the HMI's first real swap so Qt/fontconfig init is serialised
-    #    (combined lane does the same before starting app children).
+    # Stock Wayland has no diagnostic EGL hook log. Use the notification
+    # created by CHMIInternalApplicationMain::setRunupComplete instead.
     i=0
-    while [ "$i" -lt "$NAC_MOCK_NAV_NET_HMI_WAIT" ]; do
-        if grep -q 'NAC_RT_HOOK_eglSwapBuffers' /tmp/nac-combined-hmi.log \
+    source=egl
+    [ ! -e "$NAC_MOCK_W4_SHIM_MARKER" ] || source=runup
+    while :; do
+        if [ "$source" = runup ]; then
+            [ -f /tmp/uifwk.internalapp.runup_complete ] && break
+        elif grep -q 'NAC_RT_HOOK_eglSwapBuffers' /tmp/nac-combined-hmi.log \
                 /tmp/nac-rt-hmi.log 2>/dev/null; then
+            break
+        fi
+        if [ "$i" -ge "$NAC_MOCK_NAV_NET_HMI_WAIT" ]; then
+            echo "NAC_MOCK_NET_HMI_TIMEOUT wait=${i}s source=$source"
+            source=
             break
         fi
         i=$((i+1))
         sleep 1
     done
-    echo "NAC_MOCK_NET_HMI_READY wait=${i}s"
+    if [ -n "$source" ]; then
+        echo "NAC_MOCK_NET_HMI_READY wait=${i}s source=$source"
+    fi
 
     # The master name must be owned before InternetApplication can complete its
     # broker/session path. The ProfileManagement mock (hmi-start.sh, default on)
