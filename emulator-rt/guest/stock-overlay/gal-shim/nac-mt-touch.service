@@ -1,4 +1,4 @@
-# nac-mt-touch.service --- W64/W66 dedicated unit for the uinput multitouch
+# nac-mt-touch.service --- W64/W66/W67 dedicated unit for the uinput multitouch
 # touchscreen (QEMU stock lane only; staged by run-native-qemu.sh --stock-os
 # when NAC_STOCK_MT_TOUCH=1, pulled in by the zz-nac-0mt-touch.conf drop-in's
 # Wants=/After= on wayland.service).
@@ -16,10 +16,17 @@
 #     exactly as long as the unit, with stdio redirected to a tmpfs log -
 #     no ExecStartPre background-child or inherited-pipe-fd hazards, and
 #     Restart=on-failure re-creates the device if the bridge ever dies.
-#   * Ordering: Type=notify + the script's systemd-notify --ready (sent
-#     only after /dev/input/nac-touch0 exists, and also on the fail-open
-#     path) releases wayland.service's After= edge with the node ready;
-#     nac-input-seat.sh's marker-gated poll is the fallback.
+#   * Ordering (W67): Type=simple plus the ExecStartPre marker below. The
+#     previous Type=notify design is unusable on the shipped systemd v204,
+#     whose readiness helper has no --pid option and exits before systemd
+#     can inspect the sender PID's cgroup ("Cannot find unit for notify
+#     message of PID ..."), so it is gone. On v204 systemd runs
+#     ExecStartPre= synchronously BEFORE releasing this unit's After= edge
+#     to wayland.service, so /run/nac-input/mt-touch-active is guaranteed
+#     present before nac-input-seat.sh starts; that script already polls
+#     cleanly behind the marker until /dev/input/nac-touch0 is linked, and
+#     falls back to the tablet node immediately if nac-mt-touch.sh removes
+#     the marker on its fail-open path.
 #
 # Fail-open by construction: nac-mt-touch.sh exits 0 without a node when
 # anything is unavailable, and the seat script then binds the W63 tablet.
@@ -31,10 +38,9 @@ After=nac-prepare.service
 Before=wayland.service
 
 [Service]
-Type=notify
-NotifyAccess=all
+Type=simple
+ExecStartPre=/bin/sh -c 'mkdir -p /run/nac-input && : > /run/nac-input/mt-touch-active'
 ExecStart=/bin/sh /run/nac-full/nac-mt-touch.sh
-TimeoutStartSec=60s
 Restart=on-failure
 RestartSec=2s
 KillMode=control-group

@@ -41,15 +41,24 @@ role link, the dedicated nac-mt-touch.service (wayland.service's shipped
 restrict.conf drops CAP_SYS_MODULE), and the seat script's marker-gated
 MT poll.
 
+W67 additions pin the Wave 66 live-run failures: the ARM bridge is a
+statically linked musl binary (the dynamic glibc-2.18 build segfaulted
+inside the shipped Continental eglibc), the USB HID source lookup polls
+for up to $WAIT seconds instead of one race-prone check, and the unit is
+Type=simple with the mt-touch-active marker created by ExecStartPre
+(the shipped systemd v204 readiness path cannot find the sender unit).
+
 Offline only: no QEMU run, no firmware byte read or written beyond the
 read-only shipped tree, no host-side input injection. `vehicle_tested=false`,
 `installable=false`, `installability_verified=false`.
 """
 import os
+import re
 import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -308,20 +317,80 @@ class GuestScripts(unittest.TestCase):
                  'NAC_MT_UINPUT': str(tree / 'dev/uinput'),
                  'NAC_MT_SOURCE': str(tree / 'dev/input/absent'),
                  'NAC_MT_BRIDGE': str(bridge),
+                 'NAC_MT_SYSFS_INPUT': str(tree / 'sys/input'),
+                 'NAC_MT_DEV_INPUT': str(tree / 'dev/input'),
                  'NAC_MT_WAIT': '1',
                  'NAC_MT_DIR': str(tree / 'run/nac-input'),
                  'PATH': '/bin:/usr/bin'},
             capture_output=True, text=True, timeout=60)
         out = log.read_text()
+        # W67: the no-source failure is only reported once the bounded
+        # poll has expired (WAIT=1 -> waited=1s), not on the first check.
         self.assertIn('NAC_MT_TOUCH state=no-source', out)
+        self.assertIn('waited=1s', out)
+        self.assertIn('NAC_MT_TOUCH_DONE', out)
+
+    def test_helper_waits_for_the_delayed_sysfs_tablet_source(self):
+        """W67: USB HID probing races the source lookup (Wave 66 Slot 3).
+
+        The sysfs tablet device only appears ~2 s into the run; the
+        bounded poll must resolve it (waited>=1s) and go on to start the
+        bridge, instead of failing open with state=no-source on the
+        first check.
+        """
+        tree = self._tree()
+        log = self.tmp / 'console.log'
+        (tree / 'dev/uinput').write_text('')
+        role = tree / 'dev/input/nac-touch0'
+        bridge = self.tmp / 'bridge-stub'
+        bridge.write_text('#!/bin/sh\nsleep 0.3\ntouch "%s"\nsleep 2\n' % role)
+        bridge.chmod(0o755)
+
+        def appear():
+            name_file = tree / 'sys/input/event3/device/name'
+            name_file.parent.mkdir(parents=True, exist_ok=True)
+            name_file.write_text('QEMU USB Tablet\n')
+            (tree / 'dev/input/event3').write_text('')
+
+        timer = threading.Timer(2, appear)
+        timer.start()
+        try:
+            subprocess.run(
+                ['sh', str(MT_SCRIPT)],
+                env={**os.environ,
+                     'NAC_MT_LOG': str(log),
+                     'NAC_MT_RULES_SRC': str(MT_RULES),
+                     'NAC_MT_RULES_DIR': str(tree / 'run/udev/rules.d'),
+                     'NAC_MT_UINPUT': str(tree / 'dev/uinput'),
+                     'NAC_MT_SOURCE': str(tree / 'dev/input/nac-tablet0'),
+                     'NAC_MT_ROLE': str(role),
+                     'NAC_MT_BRIDGE': str(bridge),
+                     'NAC_MT_BRIDGE_LOG': str(self.tmp / 'bridge.log'),
+                     'NAC_MT_SYSFS_INPUT': str(tree / 'sys/input'),
+                     'NAC_MT_DEV_INPUT': str(tree / 'dev/input'),
+                     'NAC_MT_WAIT': '10',
+                     'NAC_MT_DIR': str(tree / 'run/nac-input'),
+                     'PATH': '/bin:/usr/bin'},
+                capture_output=True, text=True, timeout=60)
+        finally:
+            timer.cancel()
+        out = log.read_text()
+        self.assertNotIn('state=no-source', out)
+        resolved = re.search(
+            r'source-resolved devnode=.* via=sysfs waited=(\d+)s', out)
+        self.assertIsNotNone(resolved, out)
+        self.assertGreaterEqual(int(resolved.group(1)), 1)
+        self.assertIn('NAC_MT_TOUCH bridge=started', out)
+        self.assertIn('NAC_MT_TOUCH state=ready', out)
         self.assertIn('NAC_MT_TOUCH_DONE', out)
 
     def test_helper_wires_the_bridge_and_resolves_the_role_node(self):
         """Bridge stub creates the role node, like uinput+udev would.
 
         W66: the script now waits on the bridge (dedicated-unit foreground
-        model), so the stub sleeps briefly; READY must be signalled via the
-        notify stub and the active marker must survive the ready path.
+        model), so the stub sleeps briefly. W67: the unit is Type=simple and
+        sends no readiness notification; the active marker must survive the
+        ready path so the seat script's marker-gated poll can bind the node.
         """
         tree = self._tree()
         log = self.tmp / 'console.log'
@@ -331,10 +400,6 @@ class GuestScripts(unittest.TestCase):
         bridge = self.tmp / 'bridge-stub'
         bridge.write_text('#!/bin/sh\nsleep 0.3\ntouch "%s"\nsleep 2\n' % role)
         bridge.chmod(0o755)
-        notify_args = self.tmp / 'notify.args'
-        notify = self.tmp / 'notify-stub'
-        notify.write_text('#!/bin/sh\nprintf \'%%s\' "$*" > "%s"\n' % notify_args)
-        notify.chmod(0o755)
         subprocess.run(
             ['sh', str(MT_SCRIPT)],
             env={**os.environ,
@@ -346,7 +411,6 @@ class GuestScripts(unittest.TestCase):
                  'NAC_MT_ROLE': str(role),
                  'NAC_MT_BRIDGE': str(bridge),
                  'NAC_MT_BRIDGE_LOG': str(self.tmp / 'bridge.log'),
-                 'NAC_MT_NOTIFY': str(notify),
                  'NAC_MT_WAIT': '5',
                  'NAC_MT_DIR': str(tree / 'run/nac-input'),
                  'PATH': '/bin:/usr/bin'},
@@ -357,8 +421,8 @@ class GuestScripts(unittest.TestCase):
         self.assertIn('NAC_MT_TOUCH state=ready', out)
         self.assertIn(f'NAC_MT_TOUCH node={role} source=udev', out)
         self.assertIn('NAC_MT_TOUCH_DONE', out)
-        self.assertIn('NAC_MT_TOUCH notify=ready', out)
-        self.assertIn('--ready', notify_args.read_text())
+        # W67 Type=simple: no readiness notification is sent any more.
+        self.assertNotIn('notify=ready', out)
         self.assertTrue((tree / 'run/nac-input/mt-touch-active').exists())
 
     def test_helper_loads_uinput_via_absolute_loader_chain(self):
@@ -595,19 +659,39 @@ class GuestScripts(unittest.TestCase):
                       generated)
 
     def test_mt_dedicated_unit_orders_before_wayland(self):
-        """W66: bridge in its own Type=notify unit (CAP_SYS_MODULE); the
-        wayland drop-in only pulls+orders it, no ExecStartPre anywhere."""
+        """W66/W67: bridge in its own Type=simple unit (CAP_SYS_MODULE);
+        the wayland drop-in only pulls+orders it. W67 dropped Type=notify:
+        the shipped systemd v204 readiness path cannot find the sender
+        unit, so the unit instead creates the mt-touch-active marker in
+        ExecStartPre (run synchronously before the After= edge to
+        wayland.service is released) and the script sends no notification.
+        """
         conf = MT_CONF.read_text()
         self.assertIn('Wants=nac-mt-touch.service', conf)
         self.assertIn('After=nac-mt-touch.service', conf)
         self.assertNotIn('ExecStartPre=', conf)
         unit = MT_UNIT.read_text()
-        self.assertIn('Type=notify', unit)
-        self.assertIn('NotifyAccess=all', unit)
+        # functional (non-comment) lines only: the header comment still
+        # explains why the old Type=notify design was dropped
+        unit_code = '\n'.join(
+            ln for ln in unit.splitlines() if not ln.lstrip().startswith('#'))
+        self.assertIn('Type=simple', unit_code)
+        self.assertNotIn('Type=notify', unit_code)
+        self.assertNotIn('NotifyAccess', unit_code)
+        self.assertNotIn('systemd-notify', unit_code)
+        self.assertIn(
+            "ExecStartPre=/bin/sh -c 'mkdir -p /run/nac-input && "
+            ": > /run/nac-input/mt-touch-active'", unit_code)
         self.assertIn('Before=wayland.service', unit)
         self.assertIn('ExecStart=/bin/sh /run/nac-full/nac-mt-touch.sh', unit)
         self.assertIn('KillMode=control-group', unit)
         self.assertIn('Restart=on-failure', unit)
+        self.assertIn('RestartSec=2s', unit)
+        # and the script itself carries no readiness-notification call
+        script = MT_SCRIPT.read_text()
+        self.assertNotIn('systemd-notify', script)
+        self.assertNotIn('NAC_MT_NOTIFY', script)
+        self.assertNotIn('notify_ready', script)
         # the seat binding stays wayland.service's ExecStartPre
         self.assertIn('ExecStartPre=/bin/sh /run/nac-full/nac-input-seat.sh',
                       INPUT_CONF.read_text())
@@ -669,12 +753,18 @@ class LauncherWiring(unittest.TestCase):
 
 
 class BuildScript(unittest.TestCase):
-    def test_build_script_is_shell_clean_and_targets_the_shipped_abi(self):
+    def test_build_script_is_shell_clean_and_targets_static_musl(self):
+        """W67: the ARM bridge is statically linked musl, not a dynamic
+        glibc-2.18 binary bound to the shipped Continental libc (that
+        build segfaulted inside the shipped eglibc in Wave 66 Slot 4)."""
         proc = subprocess.run(['sh', '-n', str(BRIDGE_BUILD)],
                               capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         text = BRIDGE_BUILD.read_text()
-        self.assertIn('arm-linux.3.10.0-gnueabihf.2.18', text)
+        self.assertIn('-target arm-linux-musleabihf', text)
+        self.assertIn('-static', text)
+        self.assertIn('-mcpu=cortex_a9', text)
+        self.assertNotIn('arm-linux.3.10.0-gnueabihf.2.18', text)
         self.assertIn('NAC_MT_OUT', text)
         self.assertIn('NAC_MT_HOST_OUT', text)
 

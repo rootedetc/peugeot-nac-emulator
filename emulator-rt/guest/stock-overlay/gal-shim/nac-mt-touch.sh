@@ -3,8 +3,10 @@
 #
 # Runs as the MAIN process of the dedicated nac-mt-touch.service (staged by
 # run-native-qemu.sh --stock-os when NAC_STOCK_MT_TOUCH=1;
-# Type=notify, Before=wayland.service, pulled in by the
-# zz-nac-0mt-touch.conf drop-in's Wants=/After=). It closes the last input gap
+# Type=simple, Before=wayland.service, pulled in by the
+# zz-nac-0mt-touch.conf drop-in's Wants=/After=; the unit's ExecStartPre
+# creates the /run/nac-input/mt-touch-active marker before this script runs).
+# It closes the last input gap
 # proven in notes/re/w64-winston-input-caps-2026-12-13.md:
 #
 #   * Winston never creates a wl_pointer for an absolute-position device:
@@ -50,16 +52,30 @@
 #      default capability set, and as a long-running main process it also
 #      removes the ExecStartPre background-child / inherited-fd lifecycle
 #      hazard: this script stays foreground (`wait`) for the unit's whole
-#      life, the bridge's stdio goes to a tmpfs log, and READY is signalled
-#      with systemd-notify only after the role node exists, so
-#      wayland.service's After= edge starts the compositor with the node
-#      already bound (nac-input-seat.sh additionally polls, marker-gated).
+#      life and the bridge's stdio goes to a tmpfs log.
+#
+# W67 corrections (Wave 66 gated runs):
+#
+#   3. Type=simple, not Type=notify: the shipped systemd v204 readiness
+#      helper has no --pid option and exits before systemd can inspect the
+#      sender PID's cgroup ("Cannot find unit for notify message of PID
+#      ..."), so no readiness notification is sent from this script at all.
+#      Ordering instead comes from the unit's ExecStartPre=, which systemd
+#      v204 runs synchronously BEFORE releasing After=nac-mt-touch.service
+#      to wayland.service: /run/nac-input/mt-touch-active is therefore
+#      guaranteed present before nac-input-seat.sh starts, and that script
+#      polls cleanly behind the marker until /dev/input/nac-touch0 is
+#      linked (falling back immediately if this script removes the marker
+#      on its fail-open path).
+#   4. The USB HID source is waited for, not probed once: in Slot 3 the
+#      QEMU USB Tablet had not finished probing when this script first
+#      looked, so a single check failed open with state=no-source. The
+#      source lookup below now polls for up to $WAIT seconds.
 #
 # Everything is RAM-only (/run, /dev); fail-open: on any failure the script
-# removes its active marker, signals READY (so wayland.service is never
-# held) and exits 0 without creating a node, and nac-input-seat.sh then
-# falls back to the W63 tablet role node exactly as before. QEMU-lane-only
-# (vehicle_tested=false, installable=false).
+# removes its active marker and exits 0 without creating a node, and
+# nac-input-seat.sh then falls back to the W63 tablet role node exactly as
+# before. QEMU-lane-only (vehicle_tested=false, installable=false).
 set -u
 # NAC_MT_PATH overridable only so the offline tests can stub loaders (e.g. a
 # fake `insmod`) ahead of the guest dirs; the guest lane runs the default.
@@ -85,38 +101,23 @@ SYSFS_INPUT=${NAC_MT_SYSFS_INPUT:-/sys/class/input}
 DEV_INPUT=${NAC_MT_DEV_INPUT:-/dev/input}
 MODULE_SYSFS=${NAC_MT_MODULE_SYSFS:-/sys/module}
 UINPUT_SYSFS=${NAC_MT_UINPUT_SYSFS:-/sys/class/misc/uinput/dev}
-NOTIFY=${NAC_MT_NOTIFY:-/usr/bin/systemd-notify}
 ACTIVE_MARKER=$DIR/mt-touch-active
 BRIDGE_LOG=${NAC_MT_BRIDGE_LOG:-$DIR/mt-bridge.log}
 
-# systemd-notify is best-effort: present in the shipped rootfs
-# (/usr/bin/systemd-notify), absent on the host-side test tree. READY must
-# be signalled on BOTH the ready and the fail-open exit paths, otherwise a
-# Type=notify unit holds wayland.service until TimeoutStartSec.
-notify_ready() {
-    if [ -x "$NOTIFY" ]; then
-        if "$NOTIFY" --ready >/dev/null 2>&1; then
-            echo "NAC_MT_TOUCH notify=ready"
-        else
-            echo "NAC_MT_TOUCH notify=failed"
-        fi
-    fi
-}
-
 # Fail-open exit: drop the active marker first (so nac-input-seat.sh takes
 # the tablet fallback immediately instead of polling for a node that will
-# never come), then release wayland.service via READY.
+# never come), then exit 0.
 finish_fail() {
     rm -f "$ACTIVE_MARKER" 2>/dev/null
-    notify_ready
     echo "NAC_MT_TOUCH_DONE"
     exit 0
 }
 
-# The active marker is written before any wait: nac-input-seat.sh keys its
-# bounded MT-node poll off it, and by the time the seat script runs its own
-# udev steps the marker is long written. The dedicated unit's READY edge
-# makes the poll a belt-and-braces fallback, not the primary ordering.
+# The active marker is written before any wait: the unit's ExecStartPre
+# already created it before this script started (synchronous on systemd
+# v204, ahead of the After= edge to wayland.service), and re-creating it
+# here keeps the marker correct when the script is run standalone.
+# nac-input-seat.sh keys its bounded MT-node poll off it.
 mkdir -p "$DIR" 2>/dev/null
 if : > "$ACTIVE_MARKER" 2>/dev/null; then
     echo "NAC_MT_TOUCH active-marker path=$ACTIVE_MARKER"
@@ -282,19 +283,34 @@ fi
 # The seat script has not run yet, so the W63 role node
 # /dev/input/nac-tablet0 may not exist: fall back to the same sysfs name
 # scan that script uses (QEMU usb-tablet -> hid-generic -> evdev).
-if [ ! -e "$SOURCE" ]; then
+#
+# W67: USB HID enumeration races this lookup (Wave 66 Slot 3 checked once
+# before the tablet probed and failed open with state=no-source), so poll
+# for up to $WAIT seconds, re-checking $SOURCE and re-scanning sysfs each
+# second, and only fail open when the wait expires.
+n=0
+while [ "$n" -lt "$WAIT" ]; do
+    if [ -e "$SOURCE" ]; then
+        echo "NAC_MT_TOUCH source-resolved source=$SOURCE waited=${n}s"
+        break
+    fi
     for sysfs in "$SYSFS_INPUT"/event*; do
         [ -r "$sysfs/device/name" ] || continue
         case "$(cat "$sysfs/device/name" 2>/dev/null)" in
             *Tablet*|*tablet*)
-                echo "NAC_MT_TOUCH source-resolved devnode=$DEV_INPUT/${sysfs##*/} via=sysfs"
-                SOURCE=$DEV_INPUT/${sysfs##*/}
+                devnode=$DEV_INPUT/${sysfs##*/}
+                [ -e "$devnode" ] || continue
+                SOURCE=$devnode
+                echo "NAC_MT_TOUCH source-resolved devnode=$SOURCE via=sysfs waited=${n}s"
                 break ;;
         esac
     done
-fi
+    [ -e "$SOURCE" ] && break
+    sleep 1
+    n=$((n + 1))
+done
 if [ ! -e "$SOURCE" ]; then
-    echo "NAC_MT_TOUCH state=no-source path=$SOURCE"
+    echo "NAC_MT_TOUCH state=no-source path=$SOURCE waited=${n}s"
     finish_fail
 fi
 
@@ -372,7 +388,6 @@ fi
 echo "NAC_MT_TOUCH state=ready node=$RESOLVED bridge_pid=$BRIDGE_PID"
 echo "NAC_MT_TOUCH_SOURCE $SOURCE"
 echo "NAC_MT_TOUCH_DONE"
-notify_ready
 
 # Stay foreground for the unit's lifetime: the bridge is the long-running
 # process, this shell is its tracked parent. A bridge exit propagates its

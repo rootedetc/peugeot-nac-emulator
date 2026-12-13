@@ -3,19 +3,24 @@
 #
 # Two artefacts from one source (emulator-rt/guest-src/nac_mt_touch_bridge.c):
 #
-#   * ARM  (default): arm-linux-gnueabihf, glibc 2.18 ABI, cortex_a9, linked
-#     against the SHIPPED libc so it runs unmodified on the stock rootfs. This
-#     is the binary run-native-qemu.sh packs into the W64 RAM cpio.
+#   * ARM  (default): statically linked ARM musl (arm-linux-musleabihf),
+#     cortex_a9. This is the binary run-native-qemu.sh packs into the W64
+#     RAM cpio. The bridge is a standalone syscall-only utility
+#     (/dev/input/event* -> /dev/uinput), and the static musl build carries
+#     no dynamic loader and no dependence on the shipped Continental libc
+#     ABI at all.
 #   * HOST (NAC_MT_HOST_OUT=...): the same source built for this machine, used
 #     by tests/test_nac_mt_touch_bridge.py to execute `--replay` and assert the
 #     exact emitted MT-protocol-B event stream offline (no QEMU, no guest).
+#
+# W67: the previous dynamic glibc-2.18 build crashed inside the shipped
+# Continental eglibc 2.18 on the Wave 66 live runs (SIGSEGV in Slot 4), so
+# the ARM artefact is now static musl instead of a guest-libc-linked binary.
 #
 # The bridge is RAM-only guest tooling for the QEMU lane; nothing here touches
 # firmware, NAND, eMMC or SWL bytes (vehicle_tested=false, installable=false).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-FW="$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
-[ -d "$FW" ] || FW=/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
 ZIG="$ROOT/tools/zig/zig"
 [ -x "$ZIG" ] || ZIG=/Users/marko/Documents/peugeot/tools/zig/zig
 SRC="$ROOT/emulator-rt/guest-src/nac_mt_touch_bridge.c"
@@ -28,12 +33,11 @@ export ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache T
 
 mkdir -p "${OUT%/*}"
 
-# --- ARM guest binary (shipped libc, like the other guest helpers) ----------
-# zig cc supplies the glibc-2.18 crt/entry objects and the 2.18 symbol-version
-# stubs for this triple, so the binary binds to the SHIPPED
-# /lib/ld-linux-armhf.so.3 + /lib/libc-2.18.so at run time with no extra
-# library of its own (the other guest helpers use the same ABI).
-"$ZIG" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
+# --- ARM guest binary (static musl, no guest libc ABI dependency) -----------
+# The bridge only ever opens /dev/input/event* and /dev/uinput and issues
+# ioctls/writes, so a fully static musl binary runs on the stock rootfs
+# without any dynamic loader or shipped-libc ABI compatibility requirement.
+"$ZIG" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -Os -static \
     -fno-stack-protector -fno-unwind-tables \
     -fno-asynchronous-unwind-tables \
     -o "$OUT" "$SRC"
