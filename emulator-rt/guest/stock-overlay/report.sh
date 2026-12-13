@@ -23,8 +23,59 @@ export COLUMNS=1000
 
 exec >/dev/console 2>&1
 
-echo "NAC_FULLOS_REPORT_BEGIN pid=$$ uptime=$(cut -d' ' -f1 /proc/uptime)"
+report_begin=$(cut -d' ' -f1 /proc/uptime)
+echo "NAC_FULLOS_REPORT_BEGIN pid=$$ uptime=$report_begin"
 echo "NAC_FULLOS_HOSTNAME name=$(hostname 2>/dev/null)"
+
+# ---- W63: lane-aware wait budgets for the three journal waits ---------------
+# Three bounded waits below exist to catch a marker that may still arrive. In
+# the GAL-shim / stock-wayland lane (`run-native-qemu.sh --stock-os` with
+# NAC_STOCK_GAL_SHIM=1, lane marker /run/nac-full/with-gal-shim) none of them
+# can ever be satisfied, and the measured Slot 3/4 consoles showed them eating
+# 62 s + 58 s + 26 s of a ~183 s report:
+#   * nac-mock-*.service log to the serial tty, not the journal, so
+#     `journalctl -u` returns nothing -> all four MOCK_READY rows are line=-
+#     and the 12 x 5 s wait is pure dead time;
+#   * the native-fb stream bridge is deliberately NOT staged in that lane, so
+#     NAC_RT_STREAM_CONNECTED / NAC_NATIVE_FB_FRAME never appear -> the second
+#     12 x 5 s wait is pure dead time;
+#   * /tmp/crash_reports does not exist in the stock lane -> crash-extract.sh
+#     burned its 20 x 1 s wait.
+# Only the budgets change: every evidence row (MULTIUSER, UNIT, FAILED, PROC,
+# NAME, MOCK_READY, HMI_STREAM, CRASH_REPORT, REPORT_DONE) still prints. Without
+# the marker each budget keeps its historical value, so the legacy Xvfb lane
+# (NAC_STOCK_GAL_SHIM=0) is byte-for-byte unchanged.
+report_shim=0
+if [ -e /run/nac-full/with-gal-shim ]; then report_shim=1; fi
+if [ "$report_shim" = 1 ]; then
+    report_mode=shim
+    journal_iters=${NAC_FULLOS_REPORT_JOURNAL_ITERS:-2}
+    journal_step=${NAC_FULLOS_REPORT_JOURNAL_STEP:-2}
+    crash_wait=${NAC_FULLOS_CRASH_WAIT:-2}
+else
+    report_mode=legacy
+    journal_iters=${NAC_FULLOS_REPORT_JOURNAL_ITERS:-12}
+    journal_step=${NAC_FULLOS_REPORT_JOURNAL_STEP:-5}
+    crash_wait=${NAC_FULLOS_CRASH_WAIT:-20}
+fi
+
+# Bounded wait for a journal marker. The loop shape is unchanged (the check,
+# then one sleep per iteration), so the legacy lane still caps at
+# 12 x 5 s = 60 s; prints the iteration count actually used.
+report_journal_wait() {
+    _unit=$1
+    _pat=$2
+    _n=0
+    while [ "$_n" -lt "$journal_iters" ]; do
+        if /usr/bin/journalctl -u "$_unit" --no-pager -n 500 2>/dev/null |
+                grep -qE "$_pat"; then
+            break
+        fi
+        _n=$((_n + 1))
+        sleep "$journal_step"
+    done
+    echo "$_n"
+}
 
 # Bounded wait for systemd to finish its initial transaction. systemd 204
 # answers "running" or "degraded"; both are a finished transaction. TCG boots
@@ -415,15 +466,11 @@ done
 # journal. Wait briefly for the W2 readiness marker, then print the exact lines
 # to the console as evidence that the mock owns its real interfaces.
 if [ -x /usr/bin/journalctl ]; then
-    i=0
-    while [ "$i" -lt 12 ]; do
-        if /usr/bin/journalctl -u nac-mock-vehicle.service --no-pager -n 400 2>/dev/null |
-                grep -q 'NAC_MOCK_VEHICLE_READY'; then
-            break
-        fi
-        i=$((i + 1))
-        sleep 5
-    done
+    mock_attempts=$(report_journal_wait nac-mock-vehicle.service \
+        'NAC_MOCK_VEHICLE_READY')
+    echo "NAC_FULLOS_REPORT_STEP step=mock_journal_wait mode=${report_mode}" \
+         "attempts=${mock_attempts} interval=${journal_step}s" \
+         "budget=$((journal_iters * journal_step))s"
     mock_line() {
         unit=$1
         marker=$2
@@ -485,16 +532,15 @@ proc_state date-and-time
     # before the host stops the boot. The fb0 lane (run-native-qemu.sh
     # --stock-os) never opens a TCP stream: its frames go straight to /dev/fb0,
     # so its marker NAC_NATIVE_FB_FRAME is the equivalent "bridge is live" fact.
-    i=0
-    while [ "$i" -lt 12 ]; do
-        if /usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
-                --no-pager -n 500 2>/dev/null |
-                grep -qE 'NAC_RT_STREAM_CONNECTED|NAC_NATIVE_FB_FRAME'; then
-            break
-        fi
-        i=$((i + 1))
-        sleep 5
-    done
+    # The gal-shim lane stages NO bridge at all (run-native-qemu.sh prints
+    # native_fb_bridge=excluded, NAC_FULLOS_FB_BRIDGE reports bridge_pids=none),
+    # so there the wait can never be satisfied and uses the short budget.
+    stream_attempts=$(report_journal_wait \
+        ovip-sys-hmi-uifwkappprocess.service \
+        'NAC_RT_STREAM_CONNECTED|NAC_NATIVE_FB_FRAME')
+    echo "NAC_FULLOS_REPORT_STEP step=stream_journal_wait mode=${report_mode}" \
+         "attempts=${stream_attempts} interval=${journal_step}s" \
+         "budget=$((journal_iters * journal_step))s"
     stream_line=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
         --no-pager -n 500 2>/dev/null | grep -a 'NAC_RT_STREAM_CONNECTED' | tail -n 1)
     if [ -n "$stream_line" ]; then
@@ -575,7 +621,7 @@ echo "NAC_FULLOS_HMIAFKW_END"
 
 # Crash report members (the stock crashDump tarballs) and DLT display logs.
 if [ -x /run/nac-full/crash-extract.sh ]; then
-    /run/nac-full/crash-extract.sh
+    NAC_FULLOS_CRASH_WAIT="$crash_wait" /run/nac-full/crash-extract.sh
 fi
 echo "NAC_FULLOS_DLT_BEGIN"
 ls -l /tmp/dltoffline 2>/dev/null | head -n 20
@@ -612,6 +658,15 @@ if ! /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
     verdict=no-master
 fi
 echo "NAC_FULLOS_READY verdict=${verdict} failed_units=${failed_count}"
+
+# W63: one row that makes the next run self-measuring instead of reconstructed.
+# begin/end are /proc/uptime seconds, so report_span_s brackets everything above
+# (Slot 3 W62: begin=60.25 end=~236, ~176 s, dominated by the two 12 x 5 s
+# journal waits and the 20 x 1 s crash wait this revision bounds per lane).
+report_end=$(cut -d' ' -f1 /proc/uptime)
+echo "NAC_FULLOS_REPORT_SPAN begin=${report_begin} end=${report_end}" \
+     "mode=${report_mode} journal_budget=$((journal_iters * journal_step))s" \
+     "crash_budget=${crash_wait}s"
 
 echo "NAC_FULLOS_REPORT_DONE"
 exit 0
