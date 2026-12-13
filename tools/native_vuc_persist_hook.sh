@@ -25,6 +25,15 @@ case $nac_vuc_persist in
             echo "native_vuc_persist_hook.sh requires tmp and assets" >&2
             return 2
         fi
+        gal_shim_arg=
+        case ${NAC_STOCK_GAL_SHIM:-0} in
+            0) ;;
+            1) gal_shim_arg=--gal-shim ;;
+            *)
+                echo "NAC_STOCK_GAL_SHIM must be 0 or 1" >&2
+                return 2
+                ;;
+        esac
         persist_dir=$tmp/vuc-persist
         mkdir -p "$persist_dir" || return 1
         ntw_ko=$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
@@ -35,7 +44,7 @@ case $nac_vuc_persist in
             --out-dir "$persist_dir" \
             --mask-list "$assets/emulator-rt/guest/stock-overlay/mask.list" \
             --ntw-ko "$ntw_ko" \
-            --device sda || return $?
+            --device sda $gal_shim_arg || return $?
         NAC_VUC_PERSIST_CPIO=$persist_dir/vuc-persist.cpio.gz
         # Bus 3 is reserved by run-native-qemu.sh for usb-tablet; bus 0 is
         # free in the sabrelite machine's native stock argv.

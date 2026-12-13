@@ -335,7 +335,8 @@ def _newc_archive(entries):
     return bytes(output)
 
 
-def build_stock_overlay(out_dir, mask_list, ntw_ko, device='sda', size_mib=8):
+def build_stock_overlay(out_dir, mask_list, ntw_ko, device='sda', size_mib=8,
+                        gal_shim=False):
     """Stage a stock-OS VUC/persist overlay and disposable backing image.
 
     ``ntw.ko`` is copied byte-for-byte from the read-only stock rootfs into
@@ -346,6 +347,8 @@ def build_stock_overlay(out_dir, mask_list, ntw_ko, device='sda', size_mib=8):
     if out_dir.exists() and any(out_dir.iterdir()):
         raise FileExistsError('refusing to overwrite staged output in %s' % out_dir)
     removed = {'Data-mnt\\x2dwt.mount', 'Data-mnt-wt.service'}
+    if gal_shim:
+        removed.add('wayland.service')
     mask_lines = Path(mask_list).read_text().splitlines()
     effective_mask = ''.join(line + '\n' for line in mask_lines
                              if line not in removed)
@@ -410,6 +413,8 @@ def main(argv=None):
     p_stage.add_argument('--ntw-ko', required=True)
     p_stage.add_argument('--device', default='sda')
     p_stage.add_argument('--size-mib', type=int, default=8)
+    p_stage.add_argument('--gal-shim', action='store_true',
+                         help='preserve the GAL shim unmask of wayland.service')
     p_frame = sub.add_parser('frame', help='encode one frame and print its hex')
     p_frame.add_argument('--payload-hex', required=True)
     p_frame.add_argument('--sof', required=True)
@@ -427,7 +432,8 @@ def main(argv=None):
     elif args.cmd == 'stage':
         staged = build_stock_overlay(args.out_dir, args.mask_list, args.ntw_ko,
                                      device=args.device,
-                                     size_mib=args.size_mib)
+                                     size_mib=args.size_mib,
+                                     gal_shim=args.gal_shim)
         print('NAC_VUC_PERSIST_IMAGE=%s' % staged['image'])
         print('NAC_VUC_PERSIST_CPIO=%s' % staged['cpio'])
         print('NAC_VUC_PERSIST_DEVICE=%s' % staged['device'])

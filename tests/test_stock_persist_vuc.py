@@ -145,8 +145,9 @@ class UdevRuleTests(unittest.TestCase):
 class StockOverlayTests(unittest.TestCase):
     """The appended RAM cpio and its separate snapshot-backed disk."""
 
-    def stage(self, out):
-        return spv.build_stock_overlay(out, MASK_LIST, NTW_KO)
+    def stage(self, out, gal_shim=False):
+        return spv.build_stock_overlay(out, MASK_LIST, NTW_KO,
+                                       gal_shim=gal_shim)
 
     def test_stages_mount_and_vuc_files_without_touching_source_artifacts(self):
         import tempfile
@@ -175,6 +176,8 @@ class StockOverlayTests(unittest.TestCase):
                              members['nac-full/mask.list'].decode())
             self.assertIn('Data-mnt\\x2dwt-public-efs.mount',
                           members['nac-full/mask.list'].decode())
+            self.assertIn('wayland.service',
+                          members['nac-full/mask.list'].decode().splitlines())
             rule = members['nac-full/scripts/nac-vuc-persist.rules'].decode()
             self.assertIn('KERNEL=="sda"', rule)
             self.assertIn('SYMLINK+="persist"', rule)
@@ -197,20 +200,49 @@ class StockOverlayTests(unittest.TestCase):
                        ).read_text()
         stock_home = (REPO / 'emulator-rt/guest/stock-overlay/stock-home.sh'
                       ).read_text()
+        source_unit = (OVERLAY / 'nac-vuc-persist.service').read_text()
         self.assertIn('/run/nac-full/modules/ntw.ko', helper)
         self.assertIn('/sys/module/ntw', helper)
         self.assertIn('/dev/vuc_key', helper)
         self.assertIn('/dev/vuc_can', helper)
-        self.assertIn('Before=local-fs-pre.target Data-mnt\\x2dwt.mount', unit)
-        self.assertIn('Before=local-fs-pre.target Data-mnt\\x2dwt.mount '
-                      'nac-vuc-key.service', unit)
-        self.assertLess(helper.index('modprobe ntw'),
-                        helper.index('while [ ! -c /dev/vuc_key ]'))
+        self.assertIn('Before=Data-mnt\\x2dwt.mount', unit)
+        self.assertNotIn('local-fs-pre.target', unit)
+        self.assertNotIn('nac-vuc-key.service', unit)
+        self.assertIn('StandardOutput=journal+console', unit)
+        self.assertIn('StandardError=journal+console', unit)
+        self.assertIn('ExecStart=/bin/sh /run/nac-full/nac-vuc-persist.sh',
+                      unit)
+        self.assertIn('RULE_SRC=/run/nac-full/nac-vuc-persist.rules', helper)
+        self.assertIn('/nac-full/scripts/. /run/nac-full/', key_service)
+        self.assertIn('if [ -c /dev/vuc_key ] || [ -p /dev/vuc_key ]',
+                      helper)
+        self.assertLess(helper.index('NAC_VUC_PERSIST_READY'),
+                        helper.index('if [ -c /dev/vuc_key ] || '
+                                     '[ -p /dev/vuc_key ]'))
+        self.assertLess(helper.index('ln -s "$DEVICE_PATH" /dev/persist'),
+                        helper.index('if [ -c /dev/vuc_key ] || '
+                                     '[ -p /dev/vuc_key ]'))
         self.assertIn('ConditionPathExists=!/dev/vuc_key', key_service)
         self.assertIn('ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key',
                       key_service)
         self.assertIn('exec 9<>/dev/vuc_key', key_service)
         self.assertIn('node=/dev/vuc_key', stock_home)
+        self.assertNotIn('local-fs-pre.target', source_unit)
+        self.assertNotIn('nac-vuc-key.service', source_unit)
+
+    def test_gal_shim_unmasks_wayland_in_persist_archive_only_for_gal_mode(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            normal = self.stage(Path(tmp) / 'normal')
+            gal = self.stage(Path(tmp) / 'gal', gal_shim=True)
+            normal_mask = newc_members(
+                Path(normal['cpio']).read_bytes())['nac-full/mask.list'].decode()
+            gal_mask = newc_members(
+                Path(gal['cpio']).read_bytes())['nac-full/mask.list'].decode()
+        self.assertIn('wayland.service', normal_mask.splitlines())
+        self.assertNotIn('wayland.service', gal_mask.splitlines())
+        self.assertNotIn('Data-mnt\\x2dwt.mount', gal_mask)
+        self.assertNotIn('Data-mnt-wt.service', gal_mask)
 
     def test_stage_refuses_to_overwrite_a_preexisting_persist_backing(self):
         import tempfile
@@ -292,6 +324,29 @@ class StockOverlayTests(unittest.TestCase):
             self.assertEqual('-device', tokens[2])
             self.assertEqual('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
                              tokens[3])
+
+    def test_hook_forwards_gal_shim_mask_mode(self):
+        import tempfile
+        command = (
+            'set -e; mode=stock; tmp="$2"; assets="$3"; '
+            '. "$1"; printf "CPIO=%s\\n" "$vuc_cpio"')
+        for gal_shim, wayland_masked in (('0', True), ('1', False)):
+            with self.subTest(gal_shim=gal_shim):
+                with tempfile.TemporaryDirectory() as tmp:
+                    env = dict(os.environ, NAC_STOCK_VUC_PERSIST='1',
+                               NAC_STOCK_GAL_SHIM=gal_shim)
+                    result = subprocess.run(
+                        ['sh', '-c', command, 'sh', str(HOOK), tmp,
+                         str(REPO)],
+                        env=env, text=True, capture_output=True, check=True)
+                    cpio_path = next(
+                        line.partition('=')[2]
+                        for line in result.stdout.splitlines()
+                        if line.startswith('CPIO='))
+                    mask = newc_members(Path(cpio_path).read_bytes())[
+                        'nac-full/mask.list'].decode().splitlines()
+                    self.assertEqual(wayland_masked,
+                                     'wayland.service' in mask)
 
     def test_run_native_prepare_only_uses_real_hook_and_default_stays_inert(self):
         # End-to-end seam check (no boot): NAC_STOCK_VUC_PERSIST=1 must make

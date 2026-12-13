@@ -10,41 +10,6 @@ RULE_DST=/run/udev/rules.d/60-nac-vuc-persist.rules
 
 echo "NAC_VUC_PERSIST_BEGIN device=$DEVICE_PATH snapshot=on"
 
-if [ ! -d /sys/module/ntw ]; then
-    if [ -x /sbin/modprobe ]; then
-        /sbin/modprobe ntw || :
-    elif [ -x /bin/kmod ]; then
-        /bin/kmod modprobe ntw || :
-    fi
-    if [ ! -d /sys/module/ntw ] && [ -r /run/nac-full/modules/ntw.ko ]; then
-        if [ -x /sbin/insmod ]; then
-            /sbin/insmod /run/nac-full/modules/ntw.ko
-        elif [ -x /bin/busybox ]; then
-            /bin/busybox insmod /run/nac-full/modules/ntw.ko
-        fi
-    fi
-fi
-if [ ! -d /sys/module/ntw ]; then
-    echo "NAC_VUC_PERSIST_FAIL reason=ntw-not-loaded module=ntw.ko"
-    exit 1
-fi
-echo "NAC_VUC_PERSIST_NTW loaded=1 module=ntw.ko"
-
-i=0
-while [ ! -c /dev/vuc_key ] && [ "$i" -lt "$WAIT" ]; do
-    sleep 1
-    i=$((i + 1))
-done
-if [ ! -c /dev/vuc_key ]; then
-    echo "NAC_VUC_PERSIST_FAIL reason=vuc-key-absent waited=${i}s"
-    exit 1
-fi
-if [ ! -c /dev/vuc_can ]; then
-    echo "NAC_VUC_PERSIST_FAIL reason=vuc-can-absent"
-    exit 1
-fi
-echo "NAC_VUC_PERSIST_VUC key=/dev/vuc_key can=/dev/vuc_can state=ready"
-
 if [ ! -r "$RULE_SRC" ]; then
     echo "NAC_VUC_PERSIST_FAIL reason=udev-rule-missing path=$RULE_SRC"
     exit 1
@@ -81,3 +46,32 @@ fi
 
 echo "NAC_VUC_PERSIST_DEVICE path=/dev/persist target=$DEVICE_PATH fs=ext4"
 echo "NAC_VUC_PERSIST_READY"
+
+if [ -c /dev/vuc_key ] || [ -p /dev/vuc_key ]; then
+    if [ ! -d /sys/module/ntw ]; then
+        if [ -x /sbin/modprobe ]; then
+            /sbin/modprobe ntw || :
+        elif [ -x /bin/kmod ]; then
+            /bin/kmod modprobe ntw || :
+        fi
+        if [ ! -d /sys/module/ntw ] && [ -r /run/nac-full/modules/ntw.ko ]; then
+            if [ -x /sbin/insmod ]; then
+                /sbin/insmod /run/nac-full/modules/ntw.ko
+            elif [ -x /bin/busybox ]; then
+                /bin/busybox insmod /run/nac-full/modules/ntw.ko
+            fi
+        fi
+    fi
+    if [ -d /sys/module/ntw ]; then
+        echo "NAC_VUC_PERSIST_NTW loaded=1 module=ntw.ko"
+    else
+        echo "NAC_VUC_PERSIST_VUC state=unavailable reason=ntw-not-loaded"
+    fi
+    if [ -c /dev/vuc_can ]; then
+        echo "NAC_VUC_PERSIST_VUC key=/dev/vuc_key can=/dev/vuc_can state=ready"
+    else
+        echo "NAC_VUC_PERSIST_VUC state=unavailable reason=vuc-can-absent"
+    fi
+else
+    echo "NAC_VUC_PERSIST_VUC state=unavailable node=/dev/vuc_key"
+fi
