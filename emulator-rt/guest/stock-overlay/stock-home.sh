@@ -32,19 +32,12 @@ master_reader() {
     return 1
 }
 
-# setRunupComplete() creates this RAM file. A broker reply alone cannot
-# establish that the internal application's zone/player runup finished.
-wait_runup() {
-    elapsed=0
-    while [ ! -f /tmp/uifwk.internalapp.runup_complete ]; do
-        if [ "$elapsed" -ge "$1" ]; then
-            echo "NAC_STOCK_HOME_RUNUP=timeout wait=${elapsed}s"
-            return 1
-        fi
-        sleep 1
-        elapsed=$((elapsed+1))
-    done
-    echo "NAC_STOCK_HOME_RUNUP wait=${elapsed}s"
+# zonesChanged can try the file before runup, and QFile errors are
+# unchecked. Observe it without delaying the single press or the report.
+sample_runup() {
+    marker=absent
+    [ ! -f /tmp/uifwk.internalapp.runup_complete ] || marker=present
+    echo "NAC_STOCK_HOME_RUNUP_MARKER=$marker phase=$1"
 }
 
 press_home() {
@@ -84,7 +77,7 @@ press_home() {
 /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
     --dest=org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker.sltLUCEnable \
     >/dev/null && echo NAC_STOCK_WAYLAND_LUC_ENABLE=1 || echo NAC_STOCK_WAYLAND_LUC_ENABLE=0
-wait_runup 30 || :
+sample_runup before
 if [ -r /tmp/nac/libNacSignalSniff.so ]; then
     NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
         LD_PRELOAD=/tmp/nac/libNacSignalSniff.so /bin/busybox true &
@@ -93,3 +86,4 @@ if [ -r /tmp/nac/libNacSignalSniff.so ]; then
 fi
 press_home
 if [ -n "$observer" ]; then wait "$observer" || :; fi
+sample_runup after

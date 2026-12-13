@@ -24,7 +24,7 @@
 #   NAC_MOCK_NAV_AUTOSTART=1      start NavigationApp at boot
 #   NAC_MOCK_NET_AUTOSTART=1      start InternetApplication at boot
 #   NAC_MOCK_NAV_NET_AUTOSHOW=1   requestShow the autostarted app at boot
-#   NAC_MOCK_NAV_NET_HMI_WAIT=240 cap: wait for stock runup or diagnostic swap
+#   NAC_MOCK_NAV_NET_HMI_WAIT=240 cap: wait for stock screen key or diagnostic swap
 #   NAC_MOCK_NAV_NET_ENV_WAIT=240 cap: wait for Xvfb + eth0 10.0.2.15
 #   NAC_MOCK_NAV_NET_XVFB=auto    display the env wait requires:
 #                                 auto (default) = Xvfb, except when the
@@ -481,14 +481,19 @@ nac_mock_w4_worker() {
     nac_mock_w4_net_stack
     echo "NAC_MOCK_NET_STACK=end"
 
-    # Stock Wayland has no diagnostic EGL hook log. Use the notification
-    # created by CHMIInternalApplicationMain::setRunupComplete instead.
+    # Stock Wayland has no diagnostic EGL hook log. The next step
+    # consumes the screen key. Its existence says nothing about pixels,
+    # occupied slots or internal application runup.
     i=0
     source=egl
-    [ ! -e "$NAC_MOCK_W4_SHIM_MARKER" ] || source=runup
+    [ ! -e "$NAC_MOCK_W4_SHIM_MARKER" ] || source=screen_key
     while :; do
-        if [ "$source" = runup ]; then
-            [ -f /tmp/uifwk.internalapp.runup_complete ] && break
+        if [ "$source" = screen_key ]; then
+            if nac_mock_w4_keyfile >/dev/null; then
+                echo "NAC_MOCK_NET_KEY_FOUND wait=${i}s source=$source"
+                source=
+                break
+            fi
         elif grep -q 'NAC_RT_HOOK_eglSwapBuffers' /tmp/nac-combined-hmi.log \
                 /tmp/nac-rt-hmi.log 2>/dev/null; then
             break

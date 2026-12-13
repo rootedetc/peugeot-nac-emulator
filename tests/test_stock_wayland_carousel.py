@@ -119,24 +119,25 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             finally:
                 os.close(fd)
 
-    def test_runup_timeout_is_nonfatal_and_home_is_still_pressed(self):
+    def test_runup_marker_is_observed_without_gating_home(self):
         home = (STAGE_SH.parent / 'stock-home.sh').read_text()
         with tempfile.TemporaryDirectory() as tmp:
             marker = Path(tmp) / 'runup'
             script = home.split('/usr/bin/dbus-send')[0].replace(
                 '/tmp/uifwk.internalapp.runup_complete', str(marker))
-            script += '\nwait_runup 0 || :\necho PRESS\n'
+            script += '\nsample_runup before\n'
             def run():
-                return subprocess.check_output(['sh', '-c', script], text=True)
-            self.assertIn('NAC_STOCK_HOME_RUNUP=timeout wait=0s\nPRESS', run())
+                return subprocess.check_output(['sh', '-c', script], text=True, timeout=2)
+            self.assertIn('RUNUP_MARKER=absent phase=before', run())
             self.assertFalse(marker.exists())
             marker.touch()
-            self.assertIn('RUNUP wait=0s\nPRESS', run())
-        self.assertIn('NAC_STOCK_HOME_RUNUP=timeout wait=${elapsed}s', home)
-        self.assertLess(home.index('wait_runup 30 || :'), home.index('\npress_home\n'))
+            self.assertIn('RUNUP_MARKER=present phase=before', run())
+        self.assertNotIn('wait_runup', home)
+        self.assertLess(home.index('sample_runup before'), home.index('\npress_home\n'))
+        self.assertLess(home.index('\npress_home\n'), home.index('sample_runup after'))
         self.assertIn('NAC_SHMSHOW_WAIT_SECS=0', home)
 
-    def test_stock_net_wait_uses_runup_not_egl_and_reports_timeout(self):
+    def test_stock_net_wait_uses_screen_key_without_claiming_runup(self):
         g = STAGE_SH.parent
         def block(path):
             return path.read_text().split('# Stock Wayland has no diagnostic')[1].split(
@@ -144,15 +145,20 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         code = block(g / 'scripts/mocks/40-nav-internet.sh')
         self.assertEqual(code, block(g.parent / 'services.d/40-nav-internet.sh'))
         with tempfile.TemporaryDirectory() as tmp:
-            marker = Path(tmp) / 'runup'
-            script = code.replace('/tmp/uifwk.internalapp.runup_complete', str(marker))
-            def run():
+            hook = (g / 'scripts/mocks/40-nav-internet.sh').read_text()
+            lookup = hook[hook.index('nac_mock_w4_keyfile()'):].split('\n}', 1)[0] + '\n}\n'
+            script = (lookup + code).replace('/tmp/', tmp + '/')
+            def run(shim=True):
                 return subprocess.check_output(['sh', '-c', script], text=True,
-                    env=dict(os.environ, NAC_MOCK_W4_SHIM_MARKER=tmp,
-                             NAC_MOCK_NAV_NET_HMI_WAIT='0'))
-            self.assertIn('HMI_TIMEOUT wait=0s source=runup', run())
-            marker.touch()
-            self.assertIn('HMI_READY wait=0s source=runup', run())
+                    env=dict(os.environ, TMPDIR=tmp, NAC_MOCK_W4_SHIM_MARKER=(
+                        tmp if shim else tmp + '/missing'), NAC_MOCK_NAV_NET_HMI_WAIT='0'))
+            self.assertIn('HMI_TIMEOUT wait=0s source=screen_key', run())
+            (Path(tmp) / 'qipc_sharedmemory_shmscreensuifwkovip123').touch()
+            self.assertIn('KEY_FOUND wait=0s source=screen_key', run())
+            self.assertNotIn('HMI_READY', run())
+            self.assertIn('HMI_TIMEOUT wait=0s source=egl', run(False))
+            (Path(tmp) / 'nac-rt-hmi.log').write_text('NAC_RT_HOOK_eglSwapBuffers')
+            self.assertIn('HMI_READY wait=0s source=egl', run(False))
 
     def test_post_report_monitor_has_no_input_or_framebuffer_writes(self):
         self.assertIn('After=nac-report.service', self.stage_text)
