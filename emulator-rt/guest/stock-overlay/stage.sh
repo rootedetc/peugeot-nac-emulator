@@ -104,6 +104,73 @@ else
         $BB cp -a "$overlay_src" "$overlay_dst" 2>/dev/null ||
             echo "NAC_FULLOS_STAGE_OVERLAY_FAIL file=$rel"
     done
+    if $BB test "$stock_gal" = 1; then
+        # Restore only the non-display virtualization-boundary ordering, bus,
+        # QML import path, and TCG watchdog/timeout allowances that the skipped
+        # W5 zz-nac-qemu.conf drop-ins carried. Never override ExecStart or
+        # -platform here: the shipped units stay on stock -platform wayland.
+        $BB mkdir -p \
+            /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d \
+            /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d \
+            /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d \
+            /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d \
+            /run/nac-etc-systemd/nac-broker.service.d 2>/dev/null
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf
+[Unit]
+After=nac-prepare.service dbus.service node-state-manager.service node-startup-controller.service ovip-core-ssw-application-framework.service ovip-core-ssw-display-manager.service wayland.service nac-datetimedisp.service
+[Service]
+Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+WatchdogSec=1800s
+TimeoutSec=3600s
+TimeoutStopSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-stock-wayland.conf
+[Unit]
+After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwksurfacemanager.service ovip-sys-hmi-uifwkmasterprocess.service ovip-core-ssw-carinfo.service nac-hmi-assets.service
+Wants=ovip-core-ssw-carinfo.service
+[Service]
+Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+WatchdogSec=1800s
+TimeoutStartSec=3600s
+TimeoutStopSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d/zz-nac-stock-wayland.conf
+[Unit]
+After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service
+[Service]
+Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
+Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework
+Environment=HOME=/home/root
+Environment=XDG_RUNTIME_DIR=/tmp
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+WatchdogSec=1800s
+TimeoutSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d/zz-nac-stock-wayland.conf
+[Unit]
+After=nac-prepare.service dbus.service wayland.service ovip-core-ssw-display-manager.service ovip-sys-hmi-uifwkmasterprocess.service
+[Service]
+Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
+Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework
+Environment=HOME=/home/root
+Environment=XDG_RUNTIME_DIR=/tmp
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+WatchdogSec=1800s
+TimeoutStartSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/nac-broker.service.d/zz-nac-stock-carousel.conf
+[Service]
+ExecStartPost=/bin/sh -c 'export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket; /usr/bin/dbus-send --system --type=method_call --print-reply --reply-timeout=3000 --dest=org.ovip.uifwk /Public/Broker org.ovip.uifwk.clientbroker.sltLUCEnable >/dev/null 2>&1 && echo NAC_STOCK_WAYLAND_LUC_ENABLE=1 || echo NAC_STOCK_WAYLAND_LUC_ENABLE=0; if [ -r /tmp/nac/libNacDbusCall.so ]; then NAC_DBUS_CALL="org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:HMIInternalApplication|i:32" LD_PRELOAD=/tmp/nac/libNacDbusCall.so /usr/bin/timeout 15 /bin/busybox true >/dev/null 2>&1 && echo NAC_STOCK_WAYLAND_HOME_CMD=0x20 || echo NAC_STOCK_WAYLAND_HOME_CMD=err; fi'
+EOF
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=5"
+    fi
+
     echo "NAC_FULLOS_STAGE_ETC overlay=1 dirs=$($BB ls -d /run/nac-etc-systemd/*.d 2>/dev/null | $BB wc -l | $BB tr -d ' ')"
     if $BB test -f /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf; then
         echo "NAC_FULLOS_STAGE_ETC hmi_dropin=1"
@@ -180,7 +247,11 @@ fi
 if $BB test "$stock_gal" = 1; then
     # Either packed tree can supply a bridge even without the fb0 append.
     $BB rm -f /tmp/nac/libNacStreamBridge.so || exit 1
-    echo "NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1"
+    # Enable the PCL DateTimeDisp + CExtTemperature telecoding fixture so
+    # SettingsSharedMemory::getDateTimeDisp() is TRUE and the stock TimeGroup /
+    # OutsideTemperatureGroup render clock and outside temperature.
+    : > /run/nac-full/with-datetimedisp
+    echo "NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1 datetimedisp=1"
 elif $BB test -e /nac-full/with-display; then
     : > /run/nac-software-compose
     echo "NAC_FULLOS_STAGE_COMPOSE=software marker=/run/nac-software-compose"

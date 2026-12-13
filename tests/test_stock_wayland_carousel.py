@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Offline regression tests for W63 stock-Wayland centre carousel & statusline readiness.
+
+Verifies the virtualization-boundary drop-ins and PCL DateTimeDisp marker
+staged by `emulator-rt/guest/stock-overlay/stage.sh` when `NAC_STOCK_GAL_SHIM=1`
+(`with-gal-shim` present). Offline only — no QEMU, no firmware bytes touched.
+vehicle_tested=false, installable=false, installability_verified=false.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+STAGE_SH = ROOT / 'emulator-rt/guest/stock-overlay/stage.sh'
+BUILD_GAL_SHIM = ROOT / 'tools/build_gal_shim_overlay.py'
+
+
+class StockWaylandCarouselStaging(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.stage_text = STAGE_SH.read_text(encoding='utf-8')
+
+    def test_stage_sh_posix_syntax_and_initramfs_busybox_rules(self) -> None:
+        res = subprocess.run(['sh', '-n', str(STAGE_SH)], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        # Firmware initramfs ash has no arithmetic expansion $(( )) in executable lines.
+        non_comment = '\n'.join(
+            line for line in self.stage_text.splitlines()
+            if not line.lstrip().startswith('#')
+        )
+        self.assertNotIn('$((', non_comment)
+
+    def test_stock_wayland_dropins_present_and_preserve_stock_execstart(self) -> None:
+        units = (
+            'ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf',
+            'ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-stock-wayland.conf',
+            'ovip-sys-hmi-systemapp.service.d/zz-nac-stock-wayland.conf',
+            'ovip-sys-hmi-uifwksurfacemanager.service.d/zz-nac-stock-wayland.conf',
+        )
+        for rel in units:
+            pattern = (
+                r'\$BB cat <<\'EOF\' > /run/nac-etc-systemd/'
+                + re.escape(rel)
+                + r'\n(.*?)\nEOF'
+            )
+            m = re.search(pattern, self.stage_text, re.S)
+            self.assertIsNotNone(m, f'missing drop-in heredoc for {rel}')
+            body = m.group(1)
+            # Never override ExecStart or -platform in stock-wayland mode.
+            self.assertNotIn('ExecStart', body, f'{rel} must not override ExecStart')
+            self.assertNotIn('offscreen', body, f'{rel} must not force offscreen')
+            self.assertIn('Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1', body)
+            self.assertIn('Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)
+            self.assertIn('Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)
+            self.assertIn('WatchdogSec=1800s', body)
+
+    def test_master_before_hmi_and_datetimedisp_ordering(self) -> None:
+        self.assertIn('nac-datetimedisp.service', self.stage_text)
+        m_app = re.search(
+            r'ovip-sys-hmi-uifwkappprocess\.service\.d/zz-nac-stock-wayland\.conf\n(.*?)\nEOF',
+            self.stage_text,
+            re.S,
+        )
+        self.assertIsNotNone(m_app)
+        app_body = m_app.group(1)
+        self.assertIn('ovip-sys-hmi-uifwkmasterprocess.service', app_body)
+        self.assertIn('wayland.service', app_body)
+        self.assertIn('ovip-core-ssw-carinfo.service', app_body)
+
+    def test_broker_stock_carousel_home_trigger_uses_stock_dbus_methods(self) -> None:
+        m = re.search(
+            r'nac-broker\.service\.d/zz-nac-stock-carousel\.conf\n(.*?)\nEOF',
+            self.stage_text,
+            re.S,
+        )
+        self.assertIsNotNone(m, 'missing nac-broker stock carousel drop-in')
+        body = m.group(1)
+        self.assertIn('org.ovip.uifwk.clientbroker.sltLUCEnable', body)
+        self.assertIn('org.ovip.uifwk.clientbroker.sltForceInputNotification|V:s:HMIInternalApplication|i:32', body)
+
+    def test_datetimedisp_marker_enabled_in_stock_gal_mode(self) -> None:
+        self.assertIn(': > /run/nac-full/with-datetimedisp', self.stage_text)
+        self.assertIn('NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1 datetimedisp=1', self.stage_text)
+
+    def test_build_gal_shim_overlay_already_refreshes_stage_sh(self) -> None:
+        text = BUILD_GAL_SHIM.read_text(encoding='utf-8')
+        self.assertIn("for script in ('stage.sh', 'prepare.sh', 'report.sh'):", text)
+
+
+if __name__ == '__main__':
+    unittest.main()
