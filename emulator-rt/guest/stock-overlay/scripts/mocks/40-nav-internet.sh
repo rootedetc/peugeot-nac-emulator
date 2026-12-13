@@ -26,6 +26,13 @@
 #   NAC_MOCK_NAV_NET_AUTOSHOW=1   requestShow the autostarted app at boot
 #   NAC_MOCK_NAV_NET_HMI_WAIT=240 cap: wait for the HMI's first swap first
 #   NAC_MOCK_NAV_NET_ENV_WAIT=240 cap: wait for Xvfb + eth0 10.0.2.15
+#   NAC_MOCK_NAV_NET_XVFB=auto    display the env wait requires:
+#                                 auto (default) = Xvfb, except when the
+#                                   gal-shim marker is present (stock
+#                                   wayland owns the display and
+#                                   nac-xvfb.service is condition-skipped)
+#                                 1 = always require Xvfb (legacy lane)
+#                                 0 = never require it (stock wayland)
 #   NAC_MOCK_NAV_NET_SHOW_WAIT=90 cap: wait for the app's registry slot
 #   NAC_MOCK_NAV_NET_MAX_SLOTS=200 slots printed by a dump
 #   NAC_MOCK_NAV_DATA=...         navengine data dir
@@ -48,6 +55,17 @@ NAC_MOCK_NAV_STACK=${NAC_MOCK_NAV_STACK:-1}
 NAC_MOCK_NAV_AUTOSTART=${NAC_MOCK_NAV_AUTOSTART:-0}
 NAC_MOCK_NET_AUTOSTART=${NAC_MOCK_NET_AUTOSTART:-0}
 NAC_MOCK_NAV_NET_AUTOSHOW=${NAC_MOCK_NAV_NET_AUTOSHOW:-0}
+# Display requirement of the environment wait (see nac_mock_w4_env_wait).
+# NAC_STOCK_GAL_SHIM=1 boots the stock Wayland compositor and
+# condition-skips nac-xvfb.service on purpose (build_gal_shim_overlay.py
+# packs ConditionPathExists=!/run/nac-full/with-gal-shim on that unit and
+# scopes the 1:1 libGAL shim to wayland.service), so /tmp/.X11-unix/X0 is
+# never created in that lane. Requiring it spent the whole 240 s cap before
+# the net/nav hooks were ready on every shim run. The marker is the in-guest
+# fact; the two paths are overridable for tests only.
+NAC_MOCK_NAV_NET_XVFB=${NAC_MOCK_NAV_NET_XVFB:-auto}
+NAC_MOCK_W4_SHIM_MARKER=${NAC_MOCK_W4_SHIM_MARKER:-/run/nac-full/with-gal-shim}
+NAC_MOCK_W4_X11_SOCKET=${NAC_MOCK_W4_X11_SOCKET:-/tmp/.X11-unix/X0}
 
 # The helper lives next to this hook in the initramfs payload.
 NAC_MOCK_W4_SO=${NAC_MOCK_W4_SO:-/tmp/nac/services.d/libNacShmShow.so}
@@ -243,6 +261,61 @@ nac_mock_w4_trigger_loop() {
     done
 }
 
+# Is an X server part of this lane's display path?
+#   0 (true)  -> Xvfb is expected; legacy hmi/combined behaviour, unchanged
+#   1 (false) -> the stock Wayland compositor owns the display and
+#                nac-xvfb.service is condition-skipped (gal-shim lane)
+nac_mock_w4_xvfb_required() {
+    case "${NAC_MOCK_NAV_NET_XVFB:-auto}" in
+        0) return 1 ;;
+        1) return 0 ;;
+    esac
+    if [ -e "${NAC_MOCK_W4_SHIM_MARKER:-/run/nac-full/with-gal-shim}" ]; then
+        return 1
+    fi
+    return 0
+}
+
+# 1) Bounded wait for the display and for the slirp network address. The
+#    legacy lane (NAC_MOCK_NAV_NET_XVFB=1, or auto without the gal-shim marker)
+#    keeps the original contract exactly: the loop breaks only when
+#    /tmp/.X11-unix/X0 exists AND eth0 answers 10.0.2.15, and the marker stays
+#    "NAC_MOCK_NET_ENV_READY xvfb=<0|1> net=<0|1> wait=<n>s".
+#    In the stock-wayland lane Xvfb is intentionally absent, so requiring its
+#    socket burned the full 240 s cap on every shim run; the display half of the
+#    requirement is already satisfied by the compositor there and the marker
+#    reports it as xvfb=n/a instead of claiming a socket that must not exist.
+nac_mock_w4_env_wait() {
+    xneed=1
+    nac_mock_w4_xvfb_required || xneed=0
+    if [ "$xneed" = 1 ]; then
+        xstate=0
+    else
+        xstate=n/a
+        echo "NAC_MOCK_NET_ENV_DISPLAY mode=stock-wayland xvfb=skipped reason=with-gal-shim"
+    fi
+    i=0
+    while [ "$i" -lt "$NAC_MOCK_NAV_NET_ENV_WAIT" ]; do
+        xok=0; nok=0
+        if [ "$xneed" = 1 ]; then
+            if [ -S "${NAC_MOCK_W4_X11_SOCKET:-/tmp/.X11-unix/X0}" ]; then
+                xok=1
+            fi
+            xstate=$xok
+        else
+            # The stock compositor owns the display: the X half is satisfied.
+            xok=1
+        fi
+        if ifconfig eth0 2>/dev/null | grep -q '10\.0\.2\.15'; then nok=1; fi
+        if [ "$xok" = 1 ] && [ "$nok" = 1 ]; then
+            break
+        fi
+        i=$((i+1))
+        sleep 1
+    done
+    echo "NAC_MOCK_NET_ENV_READY xvfb=$xstate net=$nok wait=${i}s"
+}
+
 nac_mock_w4_worker() {
     echo "NAC_MOCK_NET_HOOK=1"
     echo "NAC_MOCK_NAV_HOOK=1"
@@ -255,18 +328,9 @@ nac_mock_w4_worker() {
     nac_mock_w4_trigger_loop &
     echo "NAC_MOCK_NET_WATCH=apps,nav"
 
-    # 1) wait for the software display and the slirp network (hmi mode brings
-    #    them up after the hooks; combined mode before them).
-    i=0
-    while [ "$i" -lt "$NAC_MOCK_NAV_NET_ENV_WAIT" ]; do
-        xok=0; nok=0
-        [ -S /tmp/.X11-unix/X0 ] && xok=1
-        if ifconfig eth0 2>/dev/null | grep -q '10\.0\.2\.15'; then nok=1; fi
-        [ "$xok" = 1 ] && [ "$nok" = 1 ] && break
-        i=$((i+1))
-        sleep 1
-    done
-    echo "NAC_MOCK_NET_ENV_READY xvfb=$xok net=$nok wait=${i}s"
+    # 1) wait for the display and the slirp network (hmi mode brings them up
+    #    after the hooks; combined mode before them). See nac_mock_w4_env_wait.
+    nac_mock_w4_env_wait
 
     # 2) wait for the HMI's first real swap so Qt/fontconfig init is serialised
     #    (combined lane does the same before starting app children).

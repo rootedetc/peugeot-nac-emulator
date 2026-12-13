@@ -26,6 +26,7 @@ installable=false, installability_verified=false.
 import os
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -700,6 +701,127 @@ class ClosureChecker(unittest.TestCase):
         for candidate in ('gcoSURF_ResolveRect', 'gcoOS_GetDisplayByIndex',
                           'gcoOS_WaitSignal'):
             self.assertIn(f'first-call candidate: {candidate}', r.stdout)
+
+
+HOOKS = (ROOT / 'emulator-rt/guest/stock-overlay/scripts/mocks/40-nav-internet.sh',
+         ROOT / 'emulator-rt/guest/services.d/40-nav-internet.sh')
+
+
+def hook_function(path, name):
+    """The exact shell function body `name` from a guest hook file.
+
+    The hooks start the mock services and are not sourceable in a unit test, so
+    every assertion below runs the real function text in a stub environment
+    (same technique as tests/test_wifi_control_mode.py).
+    """
+    text = path.read_text()
+    start = text.index(f'{name}() {{')
+    end = text.index('\n}\n', start) + 3
+    return text[start:end]
+
+
+class MockNetEnvWaitShimAware(unittest.TestCase):
+    """The mock net/nav environment wait must not wait for Xvfb in shim mode.
+
+    `NAC_STOCK_GAL_SHIM=1` boots the stock Wayland compositor and
+    condition-skips `nac-xvfb.service` (build_gal_shim_overlay.py packs
+    `ConditionPathExists=!/run/nac-full/with-gal-shim` on that unit), so
+    /tmp/.X11-unix/X0 is never created. The old unconditional
+    `[ -S /tmp/.X11-unix/X0 ]` requirement therefore burned the whole
+    NAC_MOCK_NAV_NET_ENV_WAIT cap (240 s) on every gated shim run, and it does
+    so twice per boot because nac-mock-net.service and nac-mock-nav.service
+    both source this hook. The legacy Xvfb lane must keep the old contract.
+    """
+
+    def _wait(self, hook, marker=None, xvfb=None, cap='2', net='10.0.2.15',
+              socket_present=False):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            fake = tmpdir / 'ifconfig'
+            body = '#!/bin/sh\n'
+            body += 'echo "eth0      Link encap:Ethernet"\n' if net else 'exit 1\n'
+            if net:
+                body += f'echo "          inet addr:{net}  Bcast:10.0.2.255"\n'
+            fake.write_text(body)
+            fake.chmod(0o755)
+            sock_path = tmpdir / 'X0'
+            hold = None
+            if socket_present:
+                hold = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                hold.bind(str(sock_path))
+            env = {
+                'PATH': f'{tmpdir}:/usr/bin:/bin:/usr/sbin:/sbin',
+                'NAC_MOCK_NAV_NET_ENV_WAIT': cap,
+                'NAC_MOCK_W4_SHIM_MARKER': str(tmpdir / 'with-gal-shim'),
+                'NAC_MOCK_W4_X11_SOCKET': str(sock_path),
+            }
+            if marker:
+                (tmpdir / 'with-gal-shim').write_text('1\n')
+            if xvfb is not None:
+                env['NAC_MOCK_NAV_NET_XVFB'] = xvfb
+            script = (hook_function(hook, 'nac_mock_w4_xvfb_required') + '\n' +
+                      hook_function(hook, 'nac_mock_w4_env_wait') + '\n' +
+                      'nac_mock_w4_env_wait\n')
+            try:
+                r = subprocess.run(['sh', '-c', script], env=env,
+                                   capture_output=True, text=True, timeout=120)
+            finally:
+                if hold is not None:
+                    hold.close()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return r.stdout
+
+    def test_legacy_lane_still_requires_the_x_socket(self):
+        for hook in HOOKS:
+            with self.subTest(hook=hook.name, path=str(hook.parent)):
+                out = self._wait(hook, cap='2')
+                # Requirement unchanged: no socket -> the cap is consumed.
+                self.assertIn('NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=2s', out)
+                self.assertNotIn('NAC_MOCK_NET_ENV_DISPLAY', out)
+
+    def test_legacy_lane_breaks_immediately_when_socket_and_net_are_up(self):
+        for hook in HOOKS:
+            with self.subTest(hook=hook.name, path=str(hook.parent)):
+                out = self._wait(hook, cap='5', socket_present=True)
+                self.assertIn('NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=0s', out)
+                self.assertNotIn('NAC_MOCK_NET_ENV_DISPLAY', out)
+
+    def test_shim_lane_does_not_wait_for_the_disabled_xvfb(self):
+        for hook in HOOKS:
+            with self.subTest(hook=hook.name, path=str(hook.parent)):
+                out = self._wait(hook, marker=True, cap='240')
+                self.assertIn('NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s', out)
+                self.assertIn('NAC_MOCK_NET_ENV_DISPLAY mode=stock-wayland '
+                              'xvfb=skipped reason=with-gal-shim', out)
+
+    def test_shim_lane_still_waits_for_the_slirp_address(self):
+        for hook in HOOKS:
+            with self.subTest(hook=hook.name, path=str(hook.parent)):
+                out = self._wait(hook, marker=True, cap='1', net=None)
+                self.assertIn('NAC_MOCK_NET_ENV_READY xvfb=n/a net=0 wait=1s', out)
+
+    def test_explicit_override_wins_over_the_marker(self):
+        for hook in HOOKS:
+            with self.subTest(hook=hook.name, path=str(hook.parent)):
+                # Legacy lane may be forced back on (byte-identical contract).
+                out = self._wait(hook, marker=True, xvfb='1', cap='1')
+                self.assertIn('NAC_MOCK_NET_ENV_READY xvfb=0 net=1 wait=1s', out)
+                # ... and the X requirement may be dropped without the marker.
+                out = self._wait(hook, xvfb='0', cap='5')
+                self.assertIn('NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s', out)
+
+    def test_worker_uses_the_guard_and_the_marker_matches_the_shim_overlay(self):
+        overlay = (ROOT / 'tools/build_gal_shim_overlay.py').read_text()
+        # The guard mirrors the exact marker the shim overlay condition-ships.
+        self.assertIn('ConditionPathExists=!/run/nac-full/with-gal-shim', overlay)
+        for hook in HOOKS:
+            text = hook.read_text()
+            self.assertIn('nac_mock_w4_env_wait\n', text)
+            self.assertIn(
+                'NAC_MOCK_W4_SHIM_MARKER=${NAC_MOCK_W4_SHIM_MARKER:'
+                '-/run/nac-full/with-gal-shim}', text)
+            # The unconditional X-socket requirement is gone from the worker.
+            self.assertNotIn('[ -S /tmp/.X11-unix/X0 ] && xok=1', text)
 
 
 if __name__ == '__main__':
