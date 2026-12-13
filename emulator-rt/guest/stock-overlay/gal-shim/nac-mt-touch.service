@@ -32,6 +32,7 @@ Before=wayland.service
 
 [Service]
 Type=notify
+NotifyAccess=all
 ExecStart=/bin/sh /run/nac-full/nac-mt-touch.sh
 TimeoutStartSec=60s
 Restart=on-failure

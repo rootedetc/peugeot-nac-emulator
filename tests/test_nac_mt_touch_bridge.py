@@ -603,6 +603,7 @@ class GuestScripts(unittest.TestCase):
         self.assertNotIn('ExecStartPre=', conf)
         unit = MT_UNIT.read_text()
         self.assertIn('Type=notify', unit)
+        self.assertIn('NotifyAccess=all', unit)
         self.assertIn('Before=wayland.service', unit)
         self.assertIn('ExecStart=/bin/sh /run/nac-full/nac-mt-touch.sh', unit)
         self.assertIn('KillMode=control-group', unit)
