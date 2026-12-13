@@ -223,12 +223,13 @@ class StockOverlayTests(unittest.TestCase):
             env.update({'NAC_STOCK_VUC_PERSIST': '0'})
             command = (
                 'set -e; mode=stock; tmp="$2"; assets="$3"; '
-                '. "$1"; printf "ARGS=%s\\nCPIO=%s\\n" '
-                '"$NAC_VUC_PERSIST_QEMU_ARGS" "$NAC_VUC_PERSIST_CPIO"')
+                '. "$1"; printf "ARGS=%s\\nCPIO=%s\\nVARGS=%s\\nVCPIO=%s\\n" '
+                '"$NAC_VUC_PERSIST_QEMU_ARGS" "$NAC_VUC_PERSIST_CPIO" '
+                '"$vuc_qemu_args" "$vuc_cpio"')
             result = subprocess.run(
                 ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
                 env=env, text=True, capture_output=True, check=True)
-            self.assertIn('ARGS=\nCPIO=\n', result.stdout)
+            self.assertIn('ARGS=\nCPIO=\nVARGS=\nVCPIO=\n', result.stdout)
             self.assertEqual([], list(Path(tmp).iterdir()))
 
             env['NAC_STOCK_VUC_PERSIST'] = '1'
@@ -239,12 +240,81 @@ class StockOverlayTests(unittest.TestCase):
             self.assertIn('-device usb-storage,drive=nacvucpersist',
                           result.stdout)
             lines = dict(line.split('=', 1) for line in result.stdout.splitlines()
-                         if line.startswith(('ARGS=', 'CPIO=')))
+                         if line.startswith(('ARGS=', 'CPIO=', 'VARGS=', 'VCPIO=')))
+            # Compatibility glue: both namings must agree exactly.
+            self.assertEqual(lines['ARGS'], lines['VARGS'])
+            self.assertEqual(lines['CPIO'], lines['VCPIO'])
             self.assertTrue(Path(lines['CPIO']).is_file())
             image = Path(tmp) / 'vuc-persist/mnt-wt.img'
             with image.open('rb') as handle:
                 handle.seek(1024 + 56)
                 self.assertEqual(b'\x53\xef', handle.read(2))
+
+    def test_hook_vuc_qemu_args_word_splits_to_expected_argv(self):
+        # run-native-qemu.sh consumes vuc_qemu_args via intentional word
+        # splitting (`set -- $vuc_qemu_args "$@"`): the multi-flag string must
+        # split into exactly the -drive/-device argv, with no quoting needed.
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            command = (
+                'set -e; mode=stock; tmp="$2"; assets="$3"; . "$1"; '
+                'set -- $vuc_qemu_args; '
+                'for a in "$@"; do printf "[%s]\\n" "$a"; done')
+            result = subprocess.run(
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                env=dict(os.environ, NAC_STOCK_VUC_PERSIST='1'),
+                text=True, capture_output=True, check=True)
+            tokens = [line[1:-1] for line in result.stdout.splitlines()
+                      if line.startswith('[')]
+            self.assertEqual(4, len(tokens), result.stdout)
+            self.assertEqual('-drive', tokens[0])
+            self.assertIn('mnt-wt.img', tokens[1])
+            self.assertIn('snapshot=on', tokens[1])
+            self.assertEqual('-device', tokens[2])
+            self.assertEqual('usb-storage,drive=nacvucpersist', tokens[3])
+
+    def test_run_native_prepare_only_uses_real_hook_and_default_stays_inert(self):
+        # End-to-end seam check (no boot): NAC_STOCK_VUC_PERSIST=1 must make
+        # run-native-qemu.sh source the real hook and pick up its cpio/args;
+        # without the flag the hook line must not appear at all, keeping the
+        # default --stock-os assembly unchanged.
+        import shutil
+        import tempfile
+        if not shutil.which('dtc') or not shutil.which('cpio'):
+            self.skipTest('requires dtc and cpio')
+        if not ((REPO / 'emulator-rt/images/rt-stock-full.cpio.gz').is_file()
+                and (REPO / 'firmware/w4-44.07.33.32/emulator/images/'
+                     'board-rt.dtb').is_file()
+                and (REPO / 'tools/zig/zig').is_file()):
+            self.skipTest('requires local stock assets in this checkout')
+        base_env = os.environ.copy()
+        for key in ('NAC_STOCK_VUC_PERSIST', 'NAC_STOCK_VUC_HOOK',
+                    'NAC_STOCK_GAL_SHIM', 'NAC_STOCK_GALCORE_STUB',
+                    'NAC_STOCK_LVDS', 'NAC_STOCK_INPUT', 'NAC_STOCK_MT_TOUCH'):
+            base_env.pop(key, None)
+        base_env['NAC_ASSETS'] = str(REPO)
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(base_env, NAC_STOCK_VUC_PERSIST='1')
+            res = subprocess.run(
+                ['sh', 'run-native-qemu.sh', '--stock-os', '--prepare-only'],
+                cwd=str(REPO), env=env, capture_output=True, text=True,
+                timeout=300)
+            self.assertEqual(0, res.returncode, res.stderr)
+            self.assertIn('NAC_STOCK_VUC_PERSIST hook=', res.stdout)
+            self.assertIn('vuc-persist.cpio.gz', res.stdout)
+            self.assertNotIn('cpio=none', res.stdout)
+            self.assertNotIn('args=none', res.stdout)
+            self.assertIn('-drive file=', res.stdout)
+            self.assertIn('snapshot=on', res.stdout)
+            self.assertIn('-device usb-storage,drive=nacvucpersist',
+                          res.stdout)
+
+            res = subprocess.run(
+                ['sh', 'run-native-qemu.sh', '--stock-os', '--prepare-only'],
+                cwd=str(REPO), env=base_env, capture_output=True, text=True,
+                timeout=300)
+            self.assertEqual(0, res.returncode, res.stderr)
+            self.assertNotIn('NAC_STOCK_VUC_PERSIST hook=', res.stdout)
 
     def test_hook_rejects_invalid_flag_and_non_stock_mode(self):
         for flag, mode, expected in (('2', 'stock', 'must be 0 or 1'),

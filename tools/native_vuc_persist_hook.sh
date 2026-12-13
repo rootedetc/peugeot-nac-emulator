@@ -2,6 +2,14 @@
 # Source from run-native-qemu.sh after mode, tmp and assets are set.
 # Outputs are empty by default, so the existing initrd and QEMU argv are
 # unchanged unless NAC_STOCK_VUC_PERSIST=1 is explicitly selected.
+# Both namings are exposed, kept identical: the NAC_VUC_PERSIST_* exports
+# (older direct-sourcing callers/tests) and vuc_cpio / vuc_qemu_args (the
+# run-native-qemu.sh contract). vuc_qemu_args is a single space-separated
+# string that the launcher intentionally word-splits (`set -- $vuc_qemu_args`),
+# so its values must contain no spaces, quotes or globs (the $tmp paths here
+# never do).
+vuc_qemu_args=
+vuc_cpio=
 NAC_VUC_PERSIST_QEMU_ARGS=
 NAC_VUC_PERSIST_CPIO=
 
@@ -36,4 +44,9 @@ case $nac_vuc_persist in
         return 2
         ;;
 esac
+# Compatibility glue: mirror the canonical NAC_VUC_PERSIST_* outputs onto the
+# vuc_cpio / vuc_qemu_args names run-native-qemu.sh reads, so sourcing this
+# hook serves both contracts (empty on the default path, staged on opt-in).
+vuc_cpio=$NAC_VUC_PERSIST_CPIO
+vuc_qemu_args=$NAC_VUC_PERSIST_QEMU_ARGS
 export NAC_VUC_PERSIST_QEMU_ARGS NAC_VUC_PERSIST_CPIO
