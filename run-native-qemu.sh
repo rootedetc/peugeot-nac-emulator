@@ -536,7 +536,7 @@ if [ "$home_trace_plugin" = 1 ]; then
     set -- -plugin "file=$tmp/home-trace.so,out=$NAC_HOME_PLUGIN_OUT" "$@"
 fi
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
-    set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off"
+    set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
 fi
 # Lane 3 VUC/persist argv: empty unless NAC_STOCK_VUC_PERSIST=1 sourced a hook
 # that set it, so the default command line is exactly the one every earlier
