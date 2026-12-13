@@ -1,6 +1,6 @@
 # P0 native stock LVDS runs — sanitized evidence summaries (2026-12-13)
 
-Twelve P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
+Fourteen P0 stock-OS witness runs (`tools/native_p0_witness.py`, mode
 `stock-os-p0`, headless QMP + `snapshot=on`), preserved here as SANITIZED
 SUMMARIES ONLY — the raw consoles/PNGs stay in `/tmp` (not committed; no raw
 logs in the repo). Every summary carries the witness + launcher SHA-256 the
@@ -26,6 +26,8 @@ of every run.
 | `p0-input-fast-slot3.json` | /tmp/w63-p0-input-fast-slot3 | 9dbf1388 | `e8e06762…` (yes) | **p0-genuine-compositing** / input no-claim (seat-bound, content target) · 58.3 s report · 0 vsync timeouts |
 | `p0-homefifo-slot3.json` | /tmp/w64-p0-homefifo-slot3 | caa61162 | `e8e06762…` (yes) | **p0-genuine-compositing** (HOME chrome: 19 °C, 12:14, both icons, both sidebars; nonblack=338098) / input no-claim · HOME FIFO reply type=2 · 0 vsync timeouts |
 | `p0-homefifo-diag-slot4.json` | /tmp/w64-p0-homefifo-diag-slot4 | caa61162 | `e8e06762…` (yes) | **p0-genuine-compositing** (diag lane: 1280×720 centre surfaces blitted but black; nonblack=4256) / input no-claim · HOME FIFO reply type=2 · 0 vsync timeouts |
+| `p0-touch-slot3.json` | /tmp/w68-p0-touch-slot3 | d1b14a05 | `46f508ee…` (yes) | **p0-genuine-compositing** / input no-claim · MT press+release reached seat 1 · 1 978 px change, all in the left status line, none at the click target · 0 failed units · 0 vsync timeouts |
+| `p0-touch-diag-slot4.json` | /tmp/w68-p0-touch-diag-slot4 | d1b14a05 | `46f508ee…` (yes) | **p0-genuine-compositing** / input no-claim · MT press+release reached seat 1 · **50 900 px one-frame stock UI response** (apps-bar highlight + `LOADING…` dialog), gone by post-2 · 0 failed units · 0 vsync timeouts |
 
 Runs 1–2 are the native stock LVDS boots at fe7105cb; runs A/B are the
 NAC_STOCK_LVDS default-vs-opt-out pair at c5cf0eca (A: LVDS platform match
@@ -350,3 +352,99 @@ built from the post-`caa61162` `nac_gal_soft2d.c` (`bytes=69252`, sha256
 the pre-`caa61162` `7949d644…`, and it carries the `590f06d4`
 stock-CommandReader HOME markers. Both shims match the W62 values on the EGL
 side (`libNacWaylandEgl` `a71f2032…`).
+
+## Wave 68 — End-to-End Touch Response (d1b14a05)
+
+Two further runs (Slot 3 default, Slot 4 diag), both `snapshot=on`, both
+`commit_under_test=d1b14a05`, both `verdict=p0-genuine-compositing`,
+`report_timeout=false`, `0` tracked failed units, `0`
+`mxs wait for vsync timeout` lines, `NAC_MOCK_NET_ENV_READY xvfb=n/a net=1
+wait=0s` twice. What they add is a **measured input path end to end**: a QMP
+`usb-tablet` click, translated by the RAM-only MT bridge into a real
+multitouch point on the seat the shipped compositor reads.
+
+vehicle_tested=false · installable=false · installability_verified=false ·
+rootfs `sha_match=true` (`6c83c8b1…`) in both runs. Committed PNGs are
+in-emulator QMP screendumps of `/dev/fb0` — no host-side drawing, no
+pre-rendered assets, no host compositing.
+
+### The path that is now proven
+
+`/dev/input/event3` (`NAC MT Touch`, the kernel-bound usb-tablet node,
+`tablet_device_index=3`) → uinput **`/dev/input/nac-touch0`** (static
+RAM-only bridge, identity `0..32767` map, no rescaling) → seat 1
+(`NAC_INPUT_SEAT seat=1 device=/dev/input/nac-touch0 state=bound`,
+`input[1] = /dev/input/nac-touch0`) → **`NAC_MT_TOUCH_EMIT press` and
+`NAC_MT_TOUCH_EMIT release` with the exact QMP abs coordinates**
+(30889,6426 in Slot 3; 1861,6471 in Slot 4). Up to the seat's evdev node,
+delivery is a measured fact on this lane, not an inference.
+
+### Slot 3 — touch delivered, no UI response
+
+Click at `(1809, 141)` (right Settings sidebar, target pixel RGB 237,237,255,
+`on_content=true`). The 7 baseline frames are byte-identical
+(`anim_floor_px=0`) and the 3 post frames are byte-identical to each other,
+so the only motion is a single 1 978 px change (2 213 px on the witness's own
+raw-byte-triplet metric) confined to bounding box x 60–151, y 25–163 — i.e.
+**the left status line**: the outside-temperature glyphs (935 px) and the
+apps/cards icon (1 043 px) are cleared to black or to the panel colour. The
+right sidebar, where the click landed, is byte-identical. So the change is
+spatially unrelated to the click *and* under the 20 000 px floor:
+`causal=false`, `pass=false`, `input.verdict=no-claim`. Honest reading: a
+coincident de-render of two stock status-line widgets in a static composite,
+not a touch reaction.
+
+### Slot 4 diag — touch delivered, and the stock UI answers once
+
+Click at `(109, 142)` (left apps bar). `post-1` differs from the
+byte-identical baseline by **50 900 px**, partitioned exactly:
+
+| Region | Changed px | What it is |
+|---|---:|---|
+| left apps bar, x 0–319 | 34 625 | a dark-blue highlighted panel appears behind the existing glyphs (the same region holds 35 559 non-black px in `post-1`; 934 px of glyph edges are unchanged in place) |
+| centre, x 320–1599 | 14 112 | a **genuine stock dialog**: bordered 989×586 box at x 465–1453, y 67–652, title bar separated at y 153, title `LOADING...`, body `The module is loading.` |
+| right status, x 1600–1919 | 2 163 | the clock/gears glyphs of the baseline are *cleared* and not redrawn in this frame |
+
+Here the response is spatially consistent — the click is inside the apps bar
+that lights up, and the same frame opens a stock dialog in the centre. It is
+still **not** counted as causal, for a reason in the data rather than a
+caveat: the response lasts exactly one frame. `post-2` and `post-3` are back
+to the 4 130-non-black baseline composite (dialog auto-dismissed, highlight
+cleared), and the witness takes the **minimum** diff over baseline × post
+pairs, which is `1` px. `causal=false`, `pass=false`,
+`input.verdict=no-claim` stay as they are, and the 50 900 px effect is
+recorded as measured.
+
+### Committed frames
+
+| File | Source frame | Size | SHA-256 | Content |
+|---|---|---|---|---|
+| `p0-touch-slot3-post1.png` | `/tmp/w68-p0-touch-slot3/post-1.png` (byte-identical to post-2/post-3) | 1920×720, 307 874 B | `2b316a4a739a88d4…` | post-click composite: both sidebars lit, left status-line `19` digits and apps icon cleared; centre black; `nonblack=337163` (recount 168 267 / 0 / 168 896) |
+| `p0-touch-diag-slot4-post1.png` | `/tmp/w68-p0-touch-diag-slot4/post-1.png` (the only response frame) | 1920×720, 33 147 B | `fac8bd21fa9202dd…` | left apps bar highlighted + centre `LOADING… / The module is loading.` dialog; right status empty; `nonblack=49671` (recount 35 559 / 14 112 / 0) |
+
+The Slot-3 PNG differs from the already-committed
+`p0-homefifo-slot3-pre1.png` by exactly those 1 978 px, so it is committed as
+a new frame rather than reused; the Slot-4 baseline frames are byte-identical
+to each other and are **not** committed (only the response frame is).
+
+### Still open — do not over-read
+
+- **The two runs disagree**: Slot 3 shows no reaction to a delivered touch,
+  Slot 4 shows a one-frame reaction. Only `diag=0/1` and the click target
+  differ between them; that is not enough to explain the difference.
+- **The dialog's dismissal is unexplained.** Whether the stock module times
+  the dialog out, or the client drops the surface, is not in these consoles —
+  there is no panel/surface lifecycle marker for it.
+- **`post-1` is not an additive repaint**: it loses the right status glyphs,
+  which the single "50 900 px" number hides.
+- The run predates HEAD: the pinned launcher blob (`46f508ee…`) is the
+  `e6a64c61..e0d0008f` state and is `b34df4d5…` at HEAD, so W69 is not
+  covered here. `commit_under_test=d1b14a05` is derived, not read — see each
+  summary's `provenance.commit_boundary_note` (the pair is byte-identical at
+  `e6a64c61`, `d1b14a05`, `78fab6c5`, `e0d0008f`; the `d1b14a05` broker with
+  0 `NAC_FULLOS_BROKER_SKIP` lines excludes `e6a64c61`, the surviving
+  `NAC_STOCK_HOME_RUNUP_MARKER` excludes `e0d0008f`, `78fab6c5` is docs-only).
+- **Per-client surface lifecycle is still not observable** (no `UISM Surf` /
+  `zones.uifwk` lines), and no frame cadence is measurable from 3 post
+  frames, so "the touch reached seat 1 and the stock UI answered once" is the
+  strongest claim this evidence supports.

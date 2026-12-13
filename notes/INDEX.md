@@ -74,7 +74,8 @@ at nac-exploit-lab.
 | `notes/re-2026-11-28.md` | HmiAfwk in-process correction, navcore provider, climate/media/settings D-Bus map, host-draw audit |
 | `notes/STATUS-2026-11-27.md` | Previous board: verified state, blockers B1–B6, known traps (still the detail reference) |
 | `notes/INDEX.md` | This file |
-| `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready generic handover prompt for a cloud AI + detail || `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md` | Mistral Vibe Cloud-specific paste-ready prompt (offline-first: REA/specs/code, runtime pending) |
+| `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready generic handover prompt for a cloud AI + detail |
+| `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md` | Mistral Vibe Cloud-specific paste-ready prompt (offline-first: REA/specs/code, runtime pending) |
 | `notes/HANDOVER-DELTA-2026-11-27.md` | Session handoff log; **the "HANDOFF TO A LOCAL AI" block at the top is the newest session summary** (env recipes, next commands, traps), continuation blocks 4–5 below it |
 | `notes/HANDOVER-DELTA-2026-11-28.md` | Sandbox bring-up + lane-health session (2026-11-28): QEMU/Zig without root, sbx boot bench 107.9 s, the 4-vCPU MTTCG RCU-stall/app-abort reproduction on Debian QEMU 10 and 7.2, and the patient SMP=1 recipe |
 | `notes/MISTRAL-PROJECT-INSTRUCTIONS.md` | Standing project instructions for Mistral (put in project settings, applies every session) |
@@ -90,6 +91,42 @@ at nac-exploit-lab.
 | `notes/RE-LUC-CHAIN-2026-11-26.md` | RE dossier for the master/NSC/NSM/LUC/persistence chain (incl. recovered RCT format) |
 | `REPOS.md`, `ASSETS.md`, `FIRMWARE.md`, `RELEASE-ASSETS.md` | Third-party inventory, required assets, firmware, release assets |
 | `HANDOFF.md`, `README.md` | Entry points (HANDOFF has a 2026-11-27 START HERE block; older sections historical) |
+
+## Waves 61–68 — native stock-OS / P0 lane notes (2026-12-12 → 2026-12-13)
+
+Lane note → sanitized runtime summary in
+`evidence/p0-native-lvds-2026-12-13/` (see that directory's `README.md` for the
+run table and the W61–W68 sections). All of these are offline RE / triage /
+design notes unless the row says otherwise; none of them carries a runtime
+verdict of its own.
+
+| Note | What it is |
+|---|---|
+| `notes/re/gal-physaddr-2026-12-13.md` | **Wave 61 (GAL):** review and correction of the 1 MiB-step synthetic GAL address allocator introduced by the white-producer fix, before real multi-surface compositing. |
+| `notes/re/lcdif-vsync-2026-12-13.md` | **W62-F (display/kernel):** root cause of the `MXCFB_WAIT_FOR_VSYNC` timeouts (`CTRL1.VSYNC_EDGE_IRQ_EN`, bit 12) and the QEMU `imx6ul-lcdif` VSYNC model patch (`aa7fd015`). |
+| `notes/re/w62-stock-wayland-timeline-2026-12-13.md` | **W62 (stock Wayland):** sanitized `--stock-os` Wayland / SurfaceManager / broker timeline with per-PID state transitions and session facts. |
+| `notes/re/w63-centre-carousel-2026-12-13.md` | **W63 (centre UI):** why only the bare blue sidebars rendered on the Mesa lane — centre carousel `HMI_2115` and statusline widget root cause. |
+| `notes/re/w63-mesa-client-audit-2026-12-13.md` | **W63 (client stack):** `libNacWaylandEgl` ABI pins and the multi-client audit of the Mesa softpipe client stack. |
+| `notes/re/w63-wayland-input-2026-12-13.md` | **W63-J (input):** why the `usb-tablet` clicked nothing and the seat-bound (`/dev/input/nac-tablet0`) fix that followed. |
+| `notes/re/w64-astra-carousel-rootcause-2026-12-13.md` | **W64 (HOME ingress):** the stock HOME ingress mismatch and why the centre stays blank (168 267 / 0 / 167 624 px recount). |
+| `notes/re/w64-winston-input-caps-2026-12-13.md` | **W64-O (input):** Winston evdev capability classification, Qt5 touch/pointer handling, and the multitouch fix. |
+| `notes/re/w65-centre-1280-2026-12-13.md` | **W65 (centre surfaces):** the 1280×720 centre surfaces are compositor-ready but upstream-empty; stock carousel show wiring. |
+| `notes/re/w66-shm-screens-rootcause-2026-12-13.md` | **W66 (screens):** stock Wayland runup and screen ownership — the empty detached registry in `libHmiScreenManager registerScreen`. |
+| `notes/re/w68-touch-triage-2026-12-13.md` | **W68-X (touch triage):** Wave 67 triage — bridge bound clean, `0..32767` scaling proven correct, click target had no widget, emits were unobservable; basis for the bounded `NAC_MT_TOUCH_EMIT` observability the Wave 68 runs use. |
+| `notes/re/w68-runup-carousel-2026-12-13.md` | **W68 (HOME timing):** native HOME timing and the screen key; why the runup marker cannot diagnose the blocked branch. |
+| `notes/re/w68-carousel-disasm-2026-12-13.md` | **W68 (disassembly):** offline ARM disassembly of `libHMIInternalApplication` / `libHMIMasterLib` / `libHmiAfwkService` for the HOME runup and the black panel. |
+
+### 2026-12-12 RE notes not listed above (now indexed)
+
+| Note | What it is |
+|---|---|
+| `notes/re/native-p0-witness-2026-12-12.md` | The P0 acceptance witness itself (`tools/native_p0_witness.py`): frame/input/report gates, offline logic tests, what it refuses to claim. |
+| `notes/re/native-p0-witness-interrupt-2026-12-12.md` | P0 witness interruption record (Slot 3 stale-lock recovery) — **no runtime verdict is claimed for any run named in it**. |
+| `notes/re/nav-post-fdwatch-2026-12-12.md` | Nav post-FDWatch: NavKitApp is clean; the remaining gate is NavigationApp's own crash (Slot 8 evidence). |
+| `notes/re/nav-mapstatus-crash-2026-12-12.md` | `requestMapVisibilityStatus+0xc8`: the null is the `IMapUpdateMapUpdate` service-client interface (names the object `nav-post-fdwatch` §4 left open). |
+| `notes/re/nav-zero-crash-render-2026-12-12.md` | Nav zero-crash run: why there is still no frame, and the next render lever (Slot 8, wave 47). |
+| `notes/re/carplay-s3-next-2026-12-12.md` | CarPlay S3 `owned_interface=false` root cause on the Slot 5 run (boot is clean; the exported-interface witness fails). |
+| `notes/re/gpt-clock-audit-2026-12-12.md` | RE note: GPT clock audit (offline, from logs/JSON already committed under `evidence/`). |
 
 ## 2026-11-29 fleet output (current lane notes)
 

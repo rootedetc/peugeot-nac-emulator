@@ -1,0 +1,381 @@
+{
+  "schema": "p0-lvds-evidence-summary/1",
+  "run": "p0-touch-diag-slot4",
+  "description": "Wave 68 Milestone #4 Slot 4 (diag lane, same derived commit): the same QMP touch at pixel 109,142 (left apps bar) is forwarded by the MT bridge as /dev/input/nac-touch0 press AND release, and this time the shipped UI visibly answers in the next frame - post-1 differs from the byte-stable baseline by 50900 px, of which 34625 px are the left apps bar gaining a highlighted panel and 14112 px are a genuine stock dialog box (bordered 989x586 box at the centre, title 'LOADING...', body 'The module is loading.') that did not exist before the click. The response is transient: post-2 and post-3 are back to the 4130-non-black baseline composite (dialog auto-dismissed, highlight cleared), so the witness's own metric (raw-byte triplets) reports post_click_min_px=1 -> causal=false, pass=false. 0 tracked failed units, 0 vsync timeouts, sha_match=true, 807 'gal:' trace lines. This is the first lane where a delivered touch has a visible, stock, spatially-consistent UI effect, and it is still not counted as causal by the witness rule.",
+  "source_dir": "/tmp/w68-p0-touch-diag-slot4 (unsanitized original; console.log and the 21 other PNG frames are deliberately NOT committed; post-1.png is copied to p0-touch-diag-slot4-post1.png)",
+  "commit_under_test": "d1b14a05",
+  "provenance": {
+    "witness_sha256": "32b6119a67d57c7aec66c13dd13c6d4f56193357a33be8bfea126481f5bb49b8",
+    "run_native_qemu_sh_sha256": "46f508eeb39d1e6c103791252fb2e749c22df09c580f4be6b13624b22fe4bef0",
+    "witness_tool": "tools/native_p0_witness.py",
+    "launcher_sha256_recorded_by_run": "46f508eeb39d1e6c103791252fb2e749c22df09c580f4be6b13624b22fe4bef0",
+    "commit_boundary_note": "The run dir records no git SHA. The two pinned blobs (witness 32b6119a..., launcher 46f508ee...) are byte-identical at e6a64c61, d1b14a05, 78fab6c5 and e0d0008f, so the pair alone does not separate those four commits; the pin comes from content. This console carries the d1b14a05 broker (0 NAC_FULLOS_BROKER_SKIP lines, real sltAddStatusLineGroup calls for the time and outside-temperature WHD groups), which is exactly what d1b14a05 changes in broker.sh/stage.sh/build_gal_shim_overlay.py and what e6a64c61 still skips. e0d0008f is excluded because it removes the NAC_STOCK_HOME_RUNUP_MARKER line from stock-home.sh while this console prints it (phase=before and phase=after); 78fab6c5 is docs-only over d1b14a05, so guest bytes are identical either way. HEAD (d5039b76) and 9eed840c are excluded on the launcher blob (b34df4d5... at those commits). Both W68 touch runs pin to the same commit.",
+    "libgal_shim_sha256": "17e0225b7921ef8e7a98685b4d46caf58e9681b20e0bcf53770d8e0185d026a5",
+    "nac_wayland_egl_so_sha256": "64d7a7ca614d5cf9e8bdfbf5da1c082d6e41af21ef4dcf0fcecdc0742eedcb42",
+    "gal_shim_cpio_marker": "NAC_GAL_SHIM_CPIO mode=shim out=<run-tmp>/gal.cpio.gz members=68 mask_src=base mask_removed=wayland.service bytes=69211 libgal_sha256=17e0225b... wayland_egl_sha256=64d7a7ca... refreshed=7",
+    "worktree_observed_in_console": "/Users/marko/.zeron/worktrees/peugeot/swift-maple (the guest-src paths the launcher printed)"
+  },
+  "honesty_invariants": {
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false
+  },
+  "mode": "stock-os-p0",
+  "display": "none",
+  "slot": "Slot 4",
+  "qemu": {
+    "pid": 50400,
+    "snapshot_on": true,
+    "gate": {
+      "held": true,
+      "slot": "4",
+      "slot_pref": "4",
+      "slots": "10"
+    },
+    "argv_summary": "<host>/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -qmp unix:<gate-run>/q.sock,server=on,wait=off -kernel <firmware>/emulator/images/zImage -dtb <run-tmp>/nac-native/board.dtb -initrd <run-tmp>/nac-native/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=<firmware>/emulator/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "argv_sha256": "fe394a4f74afd8edc858305868475b00cd06c073b67b8fff64160470e0300a02",
+    "note": "argv_sha256 is computed here over the exact argv string recorded in result.json.qemu_observed.argv with whitespace normalised to single spaces; the two W68 runs differ in the QMP socket path, so their argv hashes differ."
+  },
+  "flags": {
+    "NAC_STOCK_LVDS": "1 (platform=conti,lvds_display_driver status=okay)",
+    "NAC_STOCK_GAL_SHIM": "1 (native_fb_bridge=excluded mode=genuine-stock-display diag=1)",
+    "NAC_STOCK_INPUT": "1 (seat-1 overlay: udev role rule + generated compositor.conf + wayland.service drop-in; members=8 mt_touch=1)",
+    "mt_touch_bridge": "on (RAM-only static bridge: /dev/input/event3 'NAC MT Touch' -> uinput node /dev/input/nac-touch0, identity 0..32767 map)",
+    "stock_home_fifo": "on (stock CommandReader fed a complete vehicle HOME frame through a RAM FIFO; markers NAC_STOCK_HOME_HK REPLY ok type=2, NAC_STOCK_HOME_WRITE=0f01240501)",
+    "stock_home_runup_marker": "absent in both phases (NAC_STOCK_HOME_RUNUP_MARKER=absent phase=before / phase=after)",
+    "stock_carousel_show": "on (NAC_STOCK_CAROUSEL_SHOW NAC_SHMSHOW_SHM shmid=131076 bytes=838560 slots=1000 stride=728)",
+    "qemu_lcdif_vsync_model": "on (tools/patches/qemu-11.1.4-lcdif-vsync.patch, aa7fd015)",
+    "NAC_STOCK_WAYLAND_LUC_ENABLE": "1",
+    "mesa_wayland_clients": "on, unchanged from the W62 lane (Mesa 13.0.6 softpipe + libNacWaylandEgl drop-in for the HMI clients; console marker NAC_GAL_BIND mesa_client=/tmp/nac-mesa-client wayland_egl=staged)"
+  },
+  "fast_report": {
+    "span_marker": "NAC_FULLOS_REPORT_SPAN begin=144.89 end=209.52 mode=shim journal_budget=4s crash_budget=2s",
+    "span_guest_s": 64.63,
+    "baseline": "58.3 s on the W63 fast lane (p0-input-fast-slot3); the W64 HOME-FIFO lanes measured 69.42 s / 69.56 s",
+    "bounded_waits": "every remaining wait is bounded; the largest is the broker master wait",
+    "max_wait_s": 65,
+    "mock_net_env_wait": "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s, twice (nac-mock-net + nac-mock-nav) - the 240 s X-wait is absent",
+    "detail": "guest seconds between the begin and end stamps of NAC_FULLOS_REPORT_SPAN; wall_s is host seconds for the whole witness run and is not comparable to the guest span"
+  },
+  "vsync": {
+    "qemu_patch": "tools/patches/qemu-11.1.4-lcdif-vsync.patch (aa7fd015)",
+    "mxs_wait_for_vsync_timeout_lines": 0,
+    "mxcfb_wait_for_vsync_timer_expired_lines": 0,
+    "baseline_before_patch_per_slot": "303x slot 3 / 318x slot 4 recorded in the patch header",
+    "detail": "case-insensitive counts over the whole uncommitted console"
+  },
+  "stock_wayland_hmi": {
+    "markers": [
+      "NAC_STOCK_WAYLAND_LUC_ENABLE=1",
+      "NAC_DATETIMEDISP_DONE ok=1 app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 temp=1",
+      "NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker sig=i arg0=i:0"
+    ],
+    "datetimedisp_done_ok1": true,
+    "sgnShowInternalPanel": "observed once (arg0=i:0)",
+    "detail": "presence only; the same HOME/status-line ingress as Slot 3"
+  },
+  "touch_bridge": {
+    "source_device": "/dev/input/event3 name=\"NAC MT Touch\" (the kernel-bound QEMU usb-tablet node; tablet_device_index=3)",
+    "uinput_device": "/dev/input/nac-touch0 (created through /dev/uinput by the RAM-only static bridge)",
+    "markers": [
+      "NAC_MT_TOUCH_BEGIN pid=1617",
+      "NAC_MT_TOUCH rules=installed path=/run/udev/rules.d/62-nac-mt-touch.rules",
+      "NAC_MT_TOUCH input-core=insmod .../kernel/drivers/input/input-core.ko",
+      "NAC_MT_TOUCH uinput=loaded loader=input-core:/sbin/insmod",
+      "NAC_MT_TOUCH source-resolved devnode=/dev/input/event3 via=sysfs waited=1s",
+      "NAC_MT_TOUCH device=created name=NAC MT Touch uinput=/dev/uinput source=/dev/input/event3",
+      "NAC_MT_TOUCH map src_x=0,32767 src_y=0,32767 dst_x=32767 dst_y=32767",
+      "NAC_MT_TOUCH node=/dev/input/nac-touch0 source=udev waited=1s",
+      "NAC_MT_TOUCH state=ready node=/dev/input/nac-touch0 bridge_pid=2240",
+      "NAC_MT_TOUCH_SOURCE /dev/input/event3",
+      "NAC_MT_TOUCH_DONE"
+    ],
+    "seat1_device": "/dev/input/nac-touch0",
+    "seat_bound": true,
+    "detail": "same bridge and seat wiring as Slot 3; the only seat difference is that this console also carries two 'seat #2 not in filter, ignoring' lines and one ignore-evdev warning about /dev/input/keys0 (absent in Slot 3)"
+  },
+  "mt_emit": {
+    "press_marker": "NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+    "release_marker": "NAC_MT_TOUCH_EMIT release n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+    "press_and_release_observed": true,
+    "src_x": 1861,
+    "src_y": 6471,
+    "tid": 0,
+    "coords_match_qmp_abs": true,
+    "detail": "the QMP click sent abs (1861, 6471) for pixel (109, 142); the bridge printed the same values for press and release"
+  },
+  "ui_response": {
+    "baseline_frames": ["pre-1", "pre-2", "pre-3", "control-1", "control-2", "control-3", "probe-1"],
+    "baseline_frames_byte_identical": true,
+    "no_click_animation_floor_px": 0,
+    "post_1_diff_px_pil": 50900,
+    "post_1_nonblack": 49671,
+    "post_1_nonblack_by_region": {"left_x_0_319": 35559, "centre_x_320_1599": 14112, "right_x_1600_1919": 0},
+    "post_1_diff_by_region": {"left_apps_bar_x_0_319": 34625, "centre_dialog_x_320_1599": 14112, "right_status_x_1600_1919": 2163},
+    "apps_bar_highlight": "the left apps bar (x 0..318, y 57..200) gains a dark-blue highlighted panel behind the existing glyphs: the same region holds 35559 non-black px in post-1, of which 34625 px changed and 934 px of pre-frame glyph edges are unchanged in place",
+    "dialog": {
+      "present": true,
+      "frame": "post-1",
+      "box_px": {"x0": 465, "x1": 1453, "y0": 67, "y1": 652, "w": 989, "h": 586},
+      "title_separator_y": 153,
+      "title_text": "LOADING...",
+      "body_text": "The module is loading.",
+      "px_new": 14112,
+      "provenance": "read directly from the committed PNG p0-touch-diag-slot4-post1.png; the box borders are single 2 px runs at x=465/466, x=1452/1453 and y=67/68, y=153/154, y=651/652, i.e. a title bar plus body, and the two text lines are stock UI text - nothing here is host-drawn"
+    },
+    "right_status_cleared_px": 2163,
+    "post_2_post_3_back_to_baseline": true,
+    "transient_detail": "the response lasts exactly one captured frame: post-2 and post-3 are byte-identical to the baseline composite again (dialog auto-dismissed, apps-bar highlight cleared), so the delta measured across the whole post triple collapses to 1 px",
+    "threshold_px": 20000,
+    "detail": "unlike Slot 3 this is a spatially consistent response: the click at (109,142) is inside the apps bar that lights up, and the same frame opens a stock dialog in the centre. It is still not counted as causal, for a reason that is in the data, not a caveat: the witness takes the MINIMUM diff over baseline x post pairs, and because the dialog dismissed by post-2 that minimum is 1 px. The 50900 px effect is recorded here as measured, with causal=false and pass=false unchanged."
+  },
+  "input": {
+    "click": {
+      "x": 109,
+      "y": 142,
+      "abs": [1861, 6471],
+      "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet only (kernel-bound evdev node; the index is LVDS-dependent and recorded in input.delivery_evidence.tablet_device_index). No host-side input shortcut, no GUI, no guest script."
+    },
+    "delivery_evidence": {
+      "tablet_device_index": 3,
+      "kernel_bind": true,
+      "hid_generic": true,
+      "seat_bound": true,
+      "seat1_device": "/dev/input/nac-touch0",
+      "compositor_config": "/run/nac-input/compositor.conf"
+    },
+    "path_evidence": {
+      "markers": [
+        "NAC_INPUT_SEAT_BEGIN pid=2466",
+        "NAC_INPUT_SEAT rules=installed path=/run/udev/rules.d/61-nac-input-tablet.rules",
+        "NAC_INPUT_SEAT udevadm=present path=/usr/bin/udevadm",
+        "NAC_INPUT_SEAT node=/dev/input/nac-touch0 source=mt-bridge role=/dev/input/nac-touch0",
+        "NAC_INPUT_SEAT seat=1 device=/dev/input/nac-touch0 state=bound",
+        "NAC_INPUT_SEAT config=/run/nac-input/compositor.conf plugin=ok",
+        "NAC_INPUT_SEAT_SOURCE /etc/wayland/compositor.conf",
+        "NAC_INPUT_SEAT_LINE 30:input[1] = /dev/input/nac-touch0",
+        "NAC_INPUT_SEAT_LINE 31:input[2] = /dev/input/handwriting0",
+        "NAC_INPUT_SEAT_DONE"
+      ],
+      "seat_devices": {
+        "1": "/dev/input/nac-touch0"
+      },
+      "seat1_device": "/dev/input/nac-touch0",
+      "seat_bound": true,
+      "state": "bound",
+      "config": "/run/nac-input/compositor.conf",
+      "client_seat_filter_ignored": [
+        "seat #2 not in filter, ignoring",
+        "seat #2 not in filter, ignoring"
+      ],
+      "ignore_evdev_warnings": [
+        "ignore-evdev: Could not determine device number of /dev/input/keys0: No such file or directory"
+      ]
+    },
+    "click_target": {
+      "x": 109,
+      "y": 142,
+      "pixel": [237, 237, 255],
+      "on_content": true,
+      "detail": "target pixel is rendered content (apps/cards icon area of the left bar); window_nonblack_frac=0.2315, window_edge_frac=0.0817"
+    },
+    "pointer_probe": {
+      "from_px": [109, 142],
+      "to_px": [96, 96],
+      "to_abs": [1639, 4375],
+      "baseline_tag": "control-3",
+      "delta_px": 0,
+      "verdict": "no-change",
+      "detail": "abs-move alone changed nothing, expected on a wl_touch-only seat where hover carries no touch point"
+    },
+    "qmp_errors": [],
+    "causality": {
+      "anim_floor_px": 0,
+      "post_click_min_px": 1,
+      "causal": false,
+      "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+      "min_px_note": "post_click_min_px is the witness's own metric - diff_pixels() compares raw PNG file bytes in 3-byte chunks and it takes the MINIMUM over all baseline x post pairs. Post-1 alone differs by 50854 on that metric (50900 by PIL); post-2 and post-3 differ by 1, so the triple's minimum is 1 and the rule fails."
+    },
+    "verdict": "no-claim",
+    "reason": "a visible one-frame stock UI response was measured after the touch, but it is not sustained across the post triple, so the witness keeps the input verdict at no-claim"
+  },
+  "verdict": {
+    "pass": false,
+    "rendering": "p0-genuine-compositing",
+    "input": "no-claim",
+    "report_timeout": false,
+    "last_confirmed_stage": "NAC_FULLOS_REPORT_DONE",
+    "wall_s": 265.8,
+    "input_phase_started": "report-done",
+    "detail": "pass=false because the input gate needs a sustained post-click response; the one-frame response in post-1 is recorded as measured evidence, not as a pass"
+  },
+  "report_stack": {
+    "failed_units": [],
+    "failed_unit_count": 0,
+    "failed_units_caveat": "bluetooth.service still enters failed state (5 clean 'entered failed state' lines plus 1 spliced onto a gal: line) and is in KNOWN_FAILED_UNITS; 'NAC_FULLOS_FAILED_COUNT n=0' and 'NAC_FULLOS_READY verdict=no-systemd failed_units=0' agree with the empty tracked list",
+    "multi_user_active": "active",
+    "report_watch_uptime_s": 154.85,
+    "report_stall_lines": [
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s",
+      "NAC_MOCK_VEHICLE_REGISTER n=7 ids=NAC_DATETIMEDISP_PAS wait=0s owned=1",
+      "NAC_MOCK_NET_KEY_FOUND wait=63s source=screen_key",
+      "NAC_MOCK_NET_KEY_FOUND wait=65s source=screen_key",
+      "NAC_FULLOS_BROKER_MASTER owner=1 wait=26s",
+      "NAC_FULLOS_BROKER_HMI hmi=3168 internal_service=1 wait=0s",
+      "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s"
+    ],
+    "report_stall_max_wait_s": 65,
+    "report_stall_n_waits": 9,
+    "stage_timeline": [
+      {"marker": "NAC_FULLOS_INITRD_ROOT", "at_s": 6.1, "line": "NAC_FULLOS_INITRD_ROOTFS mounted=1"},
+      {"marker": "NAC_FULLOS_STAGE_DONE", "at_s": 14.2, "line": "NAC_FULLOS_STAGE_DONE"},
+      {"marker": "NAC_FULLOS_PREPARE_DONE", "at_s": 26.3, "line": "NAC_FULLOS_PREPARE_DONE"},
+      {"marker": "NAC_FULLOS_NET_READY", "at_s": 28.3, "line": "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"},
+      {"marker": "NAC_FULLOS_HMI_ASSETS_DONE", "at_s": 38.4, "line": "NAC_FULLOS_HMI_ASSETS_DONE"},
+      {"marker": "NAC_FULLOS_MULTIUSER", "at_s": 149.2, "line": "NAC_FULLOS_MULTIUSER active=active"},
+      {"marker": "NAC_FULLOS_REPORT_DONE", "at_s": 213.4, "line": "NAC_FULLOS_REPORT_DONE"}
+    ]
+  },
+  "hmi_status_127_resolved": {
+    "status_127_lines": 0,
+    "broker_hmi_wait_line": "NAC_FULLOS_BROKER_HMI hmi=3168 internal_service=1 wait=0s",
+    "hmi_unit_state": "active/running",
+    "detail": "the W61 status=127 defect stays absent on the diag lane too"
+  },
+  "display_stack_observer": {
+    "wayland_active": true,
+    "winston_pid": 2553,
+    "surfacemgr_pid": 3152,
+    "dispmgr_pid": 1657,
+    "dispmgr_samples": 4,
+    "dispmgr_active_states": ["activating", "active", "active", "active", "active"],
+    "dispmgr_sustained": true,
+    "dispmgr_device_opens": ["/dev/lvds_ts", "/dev/ttymxc4"],
+    "dispmgr_done": true,
+    "names_owned": {"com.contiautomotive.DisplayManager": true},
+    "procs": {
+      "NodeStateManager": 1694,
+      "node-startup-controller": 1693,
+      "ApplicationFwkCore": 2198,
+      "UIFwkMasterProcess": 2591,
+      "HMIInternalApplication": 3168,
+      "HMISystemApplication": 3156,
+      "CarInfo": 2194,
+      "date-and-time": 2197,
+      "DispMgrDaemon": 1657,
+      "DisplayConfigurationService": 1653,
+      "SurfaceManager": 3152,
+      "wayland-viv-compositor": 2553,
+      "winston": 0,
+      "dbus-daemon": 1583
+    },
+    "units": {
+      "multi-user.target": "active",
+      "nac-prepare.service": "active",
+      "nac-xvfb.service": "inactive",
+      "dbus.service": "active",
+      "node-state-manager.service": "active",
+      "node-startup-controller.service": "active",
+      "ovip-sys-hmi-start-luc.service": "active",
+      "ovip-core-ssw-application-framework.service": "active",
+      "ovip-core-ssw-display-config.service": "active",
+      "ovip-core-ssw-display-manager.service": "active",
+      "ovip-sys-hmi-uifwksurfacemanager.service": "active",
+      "wayland.service": "active",
+      "ovip-sys-hmi-uifwkmasterprocess.service": "active",
+      "ovip-sys-hmi-uifwkappprocess.service": "active",
+      "ovip-sys-hmi-systemapp.service": "active",
+      "ovip-core-ssw-carinfo.service": "active",
+      "date-and-time.service": "active",
+      "dlt.service": "active",
+      "nac-hmi-assets.service": "active",
+      "nac-broker.service": "active",
+      "ovip-sys-conn-carplayapplication.service": "inactive"
+    },
+    "bus_names": {
+      "org.freedesktop.DBus": true,
+      "org.ovip.uifwk": true,
+      "org.ovip.uifwk.hmilc": true,
+      "com.ovip.uifwk.internalApplicationService": true,
+      "org.genivi.NodeStateManager": true,
+      "org.freedesktop.systemd1": true,
+      "com.contiautomotive.InfrastructureServices.DateAndTime": true,
+      "com.contiautomotive.carinfo": true,
+      "com.ovip.carplay.CarPlayQtService": false,
+      "com.contiautomotive.DisplayConfigurationService": false,
+      "com.contiautomotive.DisplayManager": true,
+      "com.ovip.afw.ApplicationExecutionControl": true,
+      "com.contiautomotive.sensor": true,
+      "com.contiautomotive.sensorserver": true
+    },
+    "note": "winston_pid is the compositor process the observer matched; procs.winston=0 is the separate name-based probe and stays 0 in every run of this lane"
+  },
+  "frames": {
+    "n_frames": 22,
+    "frames_exact_dims": true,
+    "frames_lit": true,
+    "frames_uniform_white": [],
+    "by_tag_geometry_nonblack": [
+      {"tag": "pre", "w": 1920, "h": 720, "nonblack": 4130, "count": 3},
+      {"tag": "control", "w": 1920, "h": 720, "nonblack": 4130, "count": 3},
+      {"tag": "probe", "w": 1920, "h": 720, "nonblack": 4130, "count": 1},
+      {"tag": "post", "w": 1920, "h": 720, "nonblack": 49671, "count": 1},
+      {"tag": "post", "w": 1920, "h": 720, "nonblack": 4130, "count": 2},
+      {"tag": "diag", "w": 640, "h": 480, "nonblack": 1044, "count": 1},
+      {"tag": "diag", "w": 1920, "h": 720, "nonblack": 0, "count": 11}
+    ],
+    "detail": "22 frames. The 7 baseline frames (pre-1..3, control-1..3, probe-1) are byte-identical sparse 1920x720 composites with nonblack=4130 (status-line glyphs only: 1967 px left, 2163 px right, 0 in the centre). post-1 is the response frame (nonblack=49671); post-2 and post-3 are back to 4130. diag-01 is the 640x480 boot splash (nonblack=1044) and diag-02..12 are dark 1920x720 frames (nonblack=0). No frame is uniform white."
+  },
+  "committed_frame": {
+    "path": "p0-touch-diag-slot4-post1.png",
+    "source_frame": "/tmp/w68-p0-touch-diag-slot4/post-1.png (the only response frame; post-2/post-3 are byte-identical to the baseline frames and are NOT committed)",
+    "sha256": "fac8bd21fa9202dd11c07130405d0c036b54602f1f7260f258b2f58a335f0985",
+    "w": 1920,
+    "h": 720,
+    "bytes": 33147,
+    "nonblack": 49671,
+    "content": "post-click response frame: the left apps bar carries a dark-blue highlighted panel with the apps/cards icon, and a stock bordered dialog sits in the centre with the title 'LOADING...' and the body 'The module is loading.'; the right status area is empty in this frame (the clock/gears glyphs of the baseline are not redrawn here)",
+    "independent_recount": "non-black recount done here with PIL: 35559 px in x 0..319, 14112 px in x 320..1599, 0 px in x 1600..1919 (sum 49671, matching the witness). Diff against the byte-identical baseline frame: 50900 px total = 34625 left + 14112 centre + 2163 right (the right-side glyphs cleared).",
+    "note": "In-emulator QMP screendump of /dev/fb0 (no host-side drawing, no pre-rendered asset, no host compositing). Committed because it is the only frame in either W68 run that shows a delivered touch producing real stock UI - and because the transience (it disappears by post-2) is the fact that keeps causal=false."
+  },
+  "console_diagnostics": {
+    "console_bytes": 206595,
+    "console_lines": 3676,
+    "mxsfb_wait_for_vsync_timeout": 0,
+    "mxcfb_wait_for_vsync_timer_expired": 0,
+    "undefined_symbol": 0,
+    "symbol_lookup_error": 0,
+    "dlopen": 0,
+    "libegl_mentions": 0,
+    "libgles_mentions": 0,
+    "wl_shm_mentions": 0,
+    "qwayland_mentions": 0,
+    "gal_trace_lines": 807,
+    "mt_touch_marker_lines": 25,
+    "bluetooth_failed_state_lines": 6,
+    "status_127_lines": 0,
+    "seat_filter_ignored_lines": 2,
+    "note": "case-insensitive counts over the whole uncommitted console; diag=1 so the Soft2D shim logs 807 'gal:' trace lines on this lane. No symbol/EGL/dlopen diagnostic at all, which is weak evidence rather than proof of a clean client bind"
+  },
+  "rootfs_integrity": {
+    "path": "<firmware>/images/rootfs-sd.img",
+    "sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha_match": true,
+    "snapshot_on": true
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "QEMU SIGTERMed at the end of the witness run and no descendant was left running"
+  },
+  "open_items": [
+    "the stock UI response is real but transient: it is present in post-1 and gone by post-2 (dialog auto-dismissed, apps-bar highlight cleared), so the witness's minimum-over-post-pairs metric is 1 px and causal stays false",
+    "why the dialog dismisses within one frame gap is not answered by this evidence - it could be the stock module's own timeout, or the client dropping the surface; the console carries no marker for the panel lifecycle",
+    "the right status area is blank in post-1 (2163 px of clock/gears glyphs cleared and not redrawn), which the 50900 px total hides inside its 'diff' number - the response frame is not a strictly additive repaint",
+    "the two runs disagree on the outcome (Slot 3 shows no reaction at all, Slot 4 shows a one-frame reaction); only the lane flag diag=0/1 and the click target differ between them, and that is not enough to explain the difference",
+    "the run predates HEAD (launcher blob 46f508ee... is the e6a64c61..e0d0008f state, b34df4d5... at HEAD), so it does not cover the W69 changes, and per-client surface lifecycle is still not observable (no UISM Surf / zones.uifwk lines)"
+  ]
+}
