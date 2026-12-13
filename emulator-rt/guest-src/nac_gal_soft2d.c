@@ -381,6 +381,8 @@ static void surf_bind_address(struct shim_surf *s, gctUINT32 physical) {
 struct shim_2d {
     struct shim_surf *target;      /* blit destination (fb) — sticky        */
     struct shim_surf *source;      /* most recent source candidate          */
+    gctUINT32 target_offset;       /* byte offset into target (fb page pan) */
+    gctUINT32 source_offset;       /* byte offset into source               */
     gctUINT32 pending_target_addr; /* SetTarget address not yet resolved    */
     struct gcsRECT src_rect;       /* gco2D_SetSource                       */
     struct gcsRECT clip;           /* gco2D_SetClipping (dest space)        */
@@ -1207,11 +1209,15 @@ gceSTATUS gcoSURF_SetBuffer(gcoSURF Surf, gctUINT32 Type, gctUINT32 Format,
     if (g_2d.pending_target_addr && Physical &&
         resolve_surface(g_2d.pending_target_addr) == s) {
         g_2d.target = s;                       /* deferred target bind */
+        g_2d.target_offset = (g_2d.pending_target_addr > s->physical)
+            ? (g_2d.pending_target_addr - s->physical) : 0;
         g_2d.pending_target_addr = 0;
     } else if (!g_2d.target && Logical) {
         g_2d.target = s;                       /* first SetBuffer = fb (init order) */
+        g_2d.target_offset = 0;
     } else if (Logical) {
         g_2d.source = s;                       /* later buffers = blit sources */
+        g_2d.source_offset = 0;
     }
     eng_unlock();
     if (g_trace == -1)
@@ -1237,8 +1243,10 @@ gceSTATUS gcoSURF_MapUserSurface(gcoSURF Surf, gctUINT32 Assembler,
     eng_lock();
     if (Physical != 0xFFFFFFFFu && resolve_surface(Physical) == s) {
         g_2d.target = s;
+        g_2d.target_offset = 0;
     } else if (Memory) {
         g_2d.source = s;
+        g_2d.source_offset = 0;
     }
     eng_unlock();
     if (g_trace == -1)
@@ -1363,8 +1371,8 @@ gceSTATUS gcoSURF_Destroy(gcoSURF Surf, ...) {
     if (!surf_valid(Surf)) return GCVSTATUS_OK;
     if (--s->refcount > 0) return GCVSTATUS_OK;
     eng_lock();
-    if (g_2d.target == s) g_2d.target = 0;
-    if (g_2d.source == s) g_2d.source = 0;
+    if (g_2d.target == s) { g_2d.target = 0; g_2d.target_offset = 0; }
+    if (g_2d.source == s) { g_2d.source = 0; g_2d.source_offset = 0; }
     for (i = 0; i < s_count; i++)
         if (s_tab[i] == s) { s_tab[i] = 0; break; }
     if (s->phys_size) gal_phys_free(s->physical);   /* recycle the range */
@@ -1423,6 +1431,8 @@ gceSTATUS gco2D_SetTarget(gco2D Engine, gctUINT32 Address, gctUINT32 Stride,
     t = resolve_surface(Address);
     if (t) {
         g_2d.target = t;
+        g_2d.target_offset = (t->physical && Address > t->physical)
+            ? (Address - t->physical) : 0;
         g_2d.pending_target_addr = 0;
     } else {
         g_2d.pending_target_addr = Address;
@@ -1468,7 +1478,11 @@ gceSTATUS gco2D_SetGenericSource(gco2D Engine,
     g_2d.gen_src_w = (int)Width;
     g_2d.gen_src_h = (int)Height;
     s = resolve_surface(address);
-    if (s) g_2d.source = s;
+    if (s) {
+        g_2d.source = s;
+        g_2d.source_offset = (s->physical && address > s->physical)
+            ? (address - s->physical) : 0;
+    }
     eng_unlock();
     if (g_trace == -1)
         g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
@@ -1543,10 +1557,15 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
     dst = g_2d.target;
     src = g_2d.source;
     if (dst && src) {
+        struct shim_surf src_view = *src, dst_view = *dst;
+        if (src_view.logical && g_2d.source_offset)
+            src_view.logical += g_2d.source_offset;
+        if (dst_view.logical && g_2d.target_offset)
+            dst_view.logical += g_2d.target_offset;
         for (i = 0; i < NumRects && Rects; i++) {
             if (!rect_ok(&Rects[i])) continue;
-            if (!rect_ok(&g_2d.src_rect)) blit_region(src, dst, &Rects[i], &Rects[i]);
-            else                           blit_region(src, dst, &g_2d.src_rect, &Rects[i]);
+            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i]);
+            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i]);
         }
     } else if (dst && !src) {
         /* unbound source: no pixels, no fill — visible failure only
@@ -1590,11 +1609,19 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
     }
     if (g_noblit) return GCVSTATUS_OK;
     eng_lock();
+    gctUINT32 src_off = 0, dst_off = 0;
     src = SrcAddresses && SrcCount ? resolve_surface(SrcAddresses[0]) : 0;
-    if (!src) src = g_2d.source;
+    if (src && src->physical && SrcAddresses[0] > src->physical)
+        src_off = SrcAddresses[0] - src->physical;
+    if (!src) { src = g_2d.source; src_off = g_2d.source_offset; }
     dst = DstAddresses && DstCount ? resolve_surface(DstAddresses[0]) : 0;
-    if (!dst) dst = g_2d.target;
+    if (dst && dst->physical && DstAddresses[0] > dst->physical)
+        dst_off = DstAddresses[0] - dst->physical;
+    if (!dst) { dst = g_2d.target; dst_off = g_2d.target_offset; }
     if (src && dst) {
+        struct shim_surf src_view = *src, dst_view = *dst;
+        if (src_view.logical && src_off) src_view.logical += src_off;
+        if (dst_view.logical && dst_off) dst_view.logical += dst_off;
         if (rect_ok(SrcRect)) sr = *SrcRect; else sr = g_2d.src_rect;
         if (rect_ok(DstRect)) dr = *DstRect;
         else {
@@ -1603,7 +1630,7 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
             dr.left = 0; dr.top = 0; dr.right = sw; dr.bottom = sh;
         }
         if (rect_ok(&sr) && rect_ok(&dr))
-            blit_region(src, dst, &sr, &dr);
+            blit_region(&src_view, &dst_view, &sr, &dr);
         if (g_trace == 1) {
             trace_once("gal: filterblit\n");
             trace_hex("gal:   src-phys=", src->physical);

@@ -834,6 +834,62 @@ static void test_setwindow_sets_height_after_setbuffer(void) {
     CHECK(dmem[0] == 0xABABABABu && dmem[7] == 0xABABABABu && dmem[8] == 0u);
 }
 
+/* ------------------------------------------------------------------ */
+/* 25. Double-buffered fb page-1 offset (pan=0,720 regression)         */
+/*     When Winston composites into page 1 (smem_start + page_bytes),  */
+/*     both gco2D_SetTarget+Blit and gco2D_FilterBlitEx2 must write    */
+/*     at logical + (addr - physical), leaving page 0 untouched.       */
+/* ------------------------------------------------------------------ */
+static void test_double_buffer_page1_offset(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const gctUINT32 fb_w = 16, fb_h = 8, fb_stride = 16 * 4;
+    const gctUINT32 page_bytes = fb_stride * fb_h;
+    const gctUINT32 fb_phys = 0x40000000u;
+    const gctUINT32 page1_phys = fb_phys + page_bytes;
+    const gctUINT32 src_phys = 0x70001000u, src_stride = 4 * 4;
+    unsigned char *fbmem, *srcmem;
+    struct gcsRECT rect = { 0, 0, 4, 4 };
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, fb_w, fb_h, 1, 6, 211, 8, &fb) == 0);
+    fbmem = calloc(2, page_bytes);
+    CHECK(fbmem != 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, fb_stride, fbmem, fb_phys) == 0);
+
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    srcmem = calloc(1, 4 * 4 * 4);
+    CHECK(srcmem != 0);
+    memset(srcmem, 0x5A, 4 * 4 * 4);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, src_stride, srcmem, src_phys) == 0);
+
+    /* Path A: gco2D_SetTarget(page1) + gco2D_Blit */
+    CHECK(gco2D_SetTarget(eng, page1_phys, fb_stride, 0, fb_w) == 0);
+    CHECK(gco2D_SetGenericSource(eng, &src_phys, 1, &src_stride, 1,
+                                 0, 212, 0, 4, 4) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0x00);                         /* page 0 untouched */
+    CHECK(fbmem[page_bytes] == 0x5A);                /* page 1 written */
+    CHECK(fbmem[page_bytes + 3 * fb_stride + 3 * 4] == 0x5A);
+
+    /* Path B: gco2D_FilterBlitEx2 with DstAddresses[0] = page1 */
+    memset(fbmem, 0, 2 * page_bytes);
+    memset(srcmem, 0x3C, 4 * 4 * 4);
+    g_2d.target = 0;
+    g_2d.target_offset = 0;
+    CHECK(gco2D_FilterBlitEx2(eng,
+                              &src_phys, 1, &src_stride, 1, 0, 212, 0, 4, 4,
+                              &rect,
+                              &page1_phys, 1, &fb_stride, 1, 0, 211, 0,
+                              fb_w, fb_h, &rect, 0) == 0);
+    CHECK(fbmem[0] == 0x00);                         /* page 0 untouched */
+    CHECK(fbmem[page_bytes] == 0x3C);                /* page 1 written */
+    CHECK(fbmem[page_bytes + 3 * fb_stride + 3 * 4] == 0x3C);
+
+    free(fbmem);
+    free(srcmem);
+}
+
 int main(void) {
     test_version_query();
     test_init_local_display_info();
@@ -861,6 +917,7 @@ int main(void) {
     test_surf_table_reuse_beyond_max();
     test_clip_preserves_src_mapping();
     test_setwindow_sets_height_after_setbuffer();
+    test_double_buffer_page1_offset();
 
     printf("nac_gal_soft2d: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
