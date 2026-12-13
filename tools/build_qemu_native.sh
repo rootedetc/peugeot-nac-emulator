@@ -9,7 +9,9 @@ if [ ! -e "$src" ]; then
 fi
 cd "$src"
 test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
-for patch in "$here/patches/qemu-imx6-gpt-3mhz.patch" "$here/patches/qemu-11.1.4-lcdif.patch"; do
+for patch in "$here/patches/qemu-imx6-gpt-3mhz.patch" \
+             "$here/patches/qemu-11.1.4-lcdif.patch" \
+             "$here/patches/qemu-11.1.4-lcdif-vsync.patch"; do
     git apply --reverse --check "$patch" 2>/dev/null || git apply "$patch"
 done
 mkdir -p build-arm

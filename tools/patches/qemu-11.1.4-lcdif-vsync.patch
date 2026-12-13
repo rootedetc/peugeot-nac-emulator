@@ -1,0 +1,144 @@
+NAC emulator: model the LCDIF VSYNC edge interrupt Linux mxsfb waits on
+
+`tools/patches/qemu-11.1.4-lcdif.patch` puts QEMU's `imx6ul-lcdif` at the i.MX6
+IPU1 address (0x02400000, GIC SPI 6) so the unmodified stock kernel's `mxsfb`
+driver has a scanout. Upstream's model, however, only implements
+`CTRL1.CUR_FRAME_DONE_IRQ` (bit 9 / enable bit 13); the guest's wildcard
+`mxsfb_ioctl(MXCFB_WAIT_FOR_VSYNC)` arms `CTRL1.VSYNC_EDGE_IRQ_EN` (bit 12) and
+waits for `CTRL1.VSYNC_EDGE_IRQ` (bit 8), so the interrupt never fires and every
+vsync wait burns the driver's 500-jiffy (HZ=500 -> 1 s) timeout and returns
+-ETIME. On the native stock-OS lanes that is the console's
+`mxsfb 2400000.lcdif: mxs wait for vsync timeout` +
+`MXCFB_WAIT_FOR_VSYNC: Timer expired` pair at a 1.003 s cadence (318x slot 4,
+303x slot 3), which throttles winston's vsync-worker/barrier repaint loop to
+~1 fps.
+
+This patch:
+  * adds the VSYNC edge status/enable pair to CTRL1;
+  * raises the (level, IRQ_TYPE_LEVEL_HIGH) line for whichever status bit the
+    guest has enabled instead of only CUR_FRAME_DONE;
+  * latches the VSYNC edge on every frame boundary while its enable is set, and
+    the CUR_FRAME_DONE status unconditionally;
+  * makes the 16 ms frame timer free running while CTRL.RUN is set, so an
+    un-acked CUR_FRAME_DONE status (Linux only acks it when it asked for a flip)
+    can no longer stop the frame clock/VSYNC edges forever.
+
+No DTB change is needed: `tools/native-lcdif.dtsi` already declares
+`interrupts = <0 6 4>` (SPI 6, level high), which matches the patch that
+connects LCDIF IRQ 0 to `FSL_IMX6_IPU1_SYNC_IRQ`. Emulator lane only; no shipped
+kernel, DTB or binary byte changes, `vehicle_tested=false`,
+`installable=false`. Rebuild: `QEMU_SRC=/tmp/nac-native-11.1.4 sh
+tools/build_qemu_native.sh`.
+
+--- a/hw/display/imx6ul_lcdif.c
++++ b/hw/display/imx6ul_lcdif.c
+@@ -24,7 +24,9 @@
+     FIELD(CTRL, RUN, 0, 1)
+     FIELD(CTRL, WORD_LENGTH, 8, 2)
+ REG32(CTRL1, 0x10)
++    FIELD(CTRL1, VSYNC_EDGE_IRQ, 8, 1)
+     FIELD(CTRL1, CUR_FRAME_DONE_IRQ, 9, 1)
++    FIELD(CTRL1, VSYNC_EDGE_IRQ_EN, 12, 1)
+     FIELD(CTRL1, CUR_FRAME_DONE_IRQ_EN, 13, 1)
+     FIELD(CTRL1, BYTE_PACKING_FORMAT, 16, 4)
+ REG32(V4_TRANSFER_COUNT, 0x30)
+@@ -75,13 +77,6 @@
+     return FIELD_EX32(ctrl, CTRL, RUN);
+ }
+ 
+-static inline bool imx6ul_lcdif_frame_done_pending(IMX6ULLCDIFState *s)
+-{
+-    uint32_t ctrl1 = s->regs[IMX6UL_LCDIF_REG_CTRL1];
+-
+-    return FIELD_EX32(ctrl1, CTRL1, CUR_FRAME_DONE_IRQ);
+-}
+-
+ static void imx6ul_lcdif_schedule_frame(IMX6ULLCDIFState *s)
+ {
+     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+@@ -91,8 +86,16 @@
+ 
+ static void imx6ul_lcdif_maybe_schedule_frame(IMX6ULLCDIFState *s)
+ {
+-    if (imx6ul_lcdif_is_running(s) && !imx6ul_lcdif_frame_done_pending(s)) {
+-        imx6ul_lcdif_schedule_frame(s);
++    /*
++     * The panel scans out as long as CTRL.RUN is set, so the frame clock keeps
++     * ticking whether or not a previous CUR_FRAME_DONE status bit was acked:
++     * Linux's mxsfb only acks that bit when it asked for a flip, and a latched
++     * bit must not stop VSYNC edges (MXCFB_WAIT_FOR_VSYNC waits on them).
++     */
++    if (imx6ul_lcdif_is_running(s)) {
++        if (!timer_pending(s->frame_timer)) {
++            imx6ul_lcdif_schedule_frame(s);
++        }
+     } else {
+         timer_del(s->frame_timer);
+     }
+@@ -101,10 +104,12 @@
+ static void imx6ul_lcdif_update_irq(IMX6ULLCDIFState *s)
+ {
+     uint32_t ctrl1 = s->regs[IMX6UL_LCDIF_REG_CTRL1];
+-    bool level = FIELD_EX32(ctrl1, CTRL1, CUR_FRAME_DONE_IRQ_EN) &&
+-                 FIELD_EX32(ctrl1, CTRL1, CUR_FRAME_DONE_IRQ);
++    bool frame_done = FIELD_EX32(ctrl1, CTRL1, CUR_FRAME_DONE_IRQ_EN) &&
++                      FIELD_EX32(ctrl1, CTRL1, CUR_FRAME_DONE_IRQ);
++    bool vsync_edge = FIELD_EX32(ctrl1, CTRL1, VSYNC_EDGE_IRQ_EN) &&
++                      FIELD_EX32(ctrl1, CTRL1, VSYNC_EDGE_IRQ);
+ 
+-    qemu_set_irq(s->irq, level);
++    qemu_set_irq(s->irq, frame_done || vsync_edge);
+ }
+ 
+ static void imx6ul_lcdif_frame_done(IMX6ULLCDIFState *s)
+@@ -116,6 +121,24 @@
+     imx6ul_lcdif_update_irq(s);
+ }
+ 
++/*
++ * One frame boundary of the free-running panel clock. CUR_FRAME_DONE is
++ * latched unconditionally (a buffer switch or a frame end latches it in
++ * hardware); the VSYNC edge is latched only while the guest has that interrupt
++ * enabled, so an edge recorded while the enable was off cannot complete the
++ * next wait before a real frame boundary happens.
++ */
++static void imx6ul_lcdif_frame_tick(IMX6ULLCDIFState *s)
++{
++    uint32_t ctrl1 = s->regs[IMX6UL_LCDIF_REG_CTRL1];
++
++    ctrl1 = FIELD_DP32(ctrl1, CTRL1, CUR_FRAME_DONE_IRQ, 1);
++    ctrl1 = FIELD_DP32(ctrl1, CTRL1, VSYNC_EDGE_IRQ,
++                       FIELD_EX32(ctrl1, CTRL1, VSYNC_EDGE_IRQ_EN));
++    s->regs[IMX6UL_LCDIF_REG_CTRL1] = ctrl1;
++    imx6ul_lcdif_update_irq(s);
++}
++
+ static void imx6ul_lcdif_draw_line_rgb565(void *opaque, uint8_t *dst,
+                                           const uint8_t *src, int width,
+                                           int dststep)
+@@ -226,11 +249,12 @@
+ {
+     IMX6ULLCDIFState *s = opaque;
+ 
+-    if (!imx6ul_lcdif_is_running(s) || imx6ul_lcdif_frame_done_pending(s)) {
++    if (!imx6ul_lcdif_is_running(s)) {
+         return;
+     }
+ 
+-    imx6ul_lcdif_frame_done(s);
++    imx6ul_lcdif_frame_tick(s);
++    imx6ul_lcdif_schedule_frame(s);
+ }
+ 
+ static uint64_t imx6ul_lcdif_read(void *opaque, hwaddr offset, unsigned size)
+@@ -379,9 +403,7 @@
+     s->invalidate = true;
+ 
+     imx6ul_lcdif_update_irq(s);
+-    if (imx6ul_lcdif_is_running(s) &&
+-        !imx6ul_lcdif_frame_done_pending(s) &&
+-        !timer_pending(s->frame_timer)) {
++    if (imx6ul_lcdif_is_running(s) && !timer_pending(s->frame_timer)) {
+         imx6ul_lcdif_schedule_frame(s);
+     }
+ 

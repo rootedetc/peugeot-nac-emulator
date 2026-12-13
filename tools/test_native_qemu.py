@@ -144,7 +144,15 @@ class NativeQemu(unittest.TestCase):
         for name, tokens in [
             ('qemu-imx6-gpt-3mhz.patch', ['+    CLK_HIGH_DIV']),
             ('qemu-11.1.4-lcdif.patch', ['TYPE_IMX6UL_LCDIF', 'FSL_IMX6_IPU_1_ADDR',
-                                         'FSL_IMX6_IPU1_SYNC_IRQ', 'select IMX6UL_LCDIF'])]:
+                                         'FSL_IMX6_IPU1_SYNC_IRQ', 'select IMX6UL_LCDIF']),
+            # W62: linux mxsfb waits on CTRL1.VSYNC_EDGE_IRQ (bit 8) for
+            # MXCFB_WAIT_FOR_VSYNC; upstream's model only had CUR_FRAME_DONE,
+            # so every vsync wait timed out after 1 s.
+            ('qemu-11.1.4-lcdif-vsync.patch', ['+    FIELD(CTRL1, VSYNC_EDGE_IRQ, 8, 1)',
+                                              '+    FIELD(CTRL1, VSYNC_EDGE_IRQ_EN, 12, 1)',
+                                              'bool vsync_edge',
+                                              'imx6ul_lcdif_frame_tick',
+                                              'timer_pending'])]:
             self.assertIn(name, build)
             patch = ROOT / 'tools/patches' / name
             subprocess.run(['git', 'apply', '--stat', patch], cwd=ROOT, check=True,
