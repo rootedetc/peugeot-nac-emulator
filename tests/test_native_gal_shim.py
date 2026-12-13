@@ -210,8 +210,10 @@ class GuestUnitsStatic(unittest.TestCase):
 
     def test_bind_script_mounts_over_stock_lib_only(self):
         text = (SHIM_DIR / 'gal-bind.sh').read_text()
-        self.assertIn('mount --bind /tmp/nac/libGAL.so /usr/lib/libGAL.so',
+        self.assertIn('ln -sf /tmp/nac/libGAL.so /tmp/nac/gal-shim/libGAL.so',
                       text)
+        self.assertNotIn('mount --bind /tmp/nac/libGAL.so /usr/lib/libGAL.so',
+                         text)
         # Skip path when the shim is not staged (stub-only boots stay clean).
         self.assertIn('reason=shim-absent', text)
 
@@ -369,6 +371,8 @@ journalctl() { echo "ioctl failed"; }
                 'nac-full/scripts/with-gal-shim',
                 'nac-full/scripts/gal-bind.sh',
                 'nac-full/run/systemd/system/nac-gal-bind.service',
+                'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
+                'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
                 'nac-full/run/systemd/system/nac-full-os.target.d/'
                 'zz-gal-shim.conf',
                 'nac-full/helpers/libGAL.so',
@@ -473,6 +477,8 @@ class LauncherAssembly(unittest.TestCase):
                            'nac-full/scripts/galcore-stub.sh',
                            'nac-full/run/systemd/system/nac-galcore-stub.service',
                            'nac-full/run/systemd/system/nac-gal-bind.service',
+                'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
+                'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
                            'nac-full/mask.list'):
                 self.assertIn(f'NAC_GAL_SHIM_MEMBER {member}', r.stdout)
 
@@ -617,6 +623,8 @@ class ClosureChecker(unittest.TestCase):
     def _run(self, *args):
         return subprocess.run(
             [sys.executable, str(ROOT / 'tools/check_gal_client_closure.py'),
+             '--root', str(self.ROOTFS),
+             '--client', str(self.ROOTFS / 'usr/bin/ovip/HMIInternalApplication/HMIInternalApplication'),
              *args], capture_output=True, text=True, timeout=300)
 
     def test_shim_missing_vs_vendor_complete(self):

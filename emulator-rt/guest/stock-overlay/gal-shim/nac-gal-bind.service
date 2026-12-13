@@ -10,7 +10,7 @@
 # run-native-qemu.sh with NAC_STOCK_GAL_SHIM=1 and inert unless the image
 # carries /run/nac-full/with-gal-shim.
 [Unit]
-Description=NAC software libGAL bind over /usr/lib/libGAL.so (QEMU-only)
+Description=NAC compositor-scoped software libGAL staging (QEMU-only)
 ConditionPathExists=/run/nac-full/with-gal-shim
 After=nac-galcore-stub.service
 Before=wayland.service

@@ -162,6 +162,23 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             members.append((prefix + script, (OVERLAY / script).read_bytes(), 0o755))
         members.append(('nac-full/run/systemd/system/nac-xvfb.service.d/zz-gal.conf',
                         b'[Unit]\nConditionPathExists=!/run/nac-full/with-gal-shim\n', 0o644))
+        # Scope the 32-symbol software libGAL.so shim strictly to
+        # wayland.service via LD_LIBRARY_PATH=/tmp/nac/gal-shim instead of
+        # globally bind-mounting /usr/lib/libGAL.so (which breaks EGL/GLES
+        # Wayland clients with status=127 due to 297 missing gco* symbols).
+        members.append((
+            'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
+            b'[Service]\nEnvironment=LD_LIBRARY_PATH=/tmp/nac/gal-shim\n', 0o644))
+        # Bound nac-broker.service waits in shim mode so a slow/failed HMI
+        # unit cannot hold nac-report.service (After=nac-broker.service) past
+        # the 180s witness deadline (report_timeout).
+        members.append((
+            'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
+            b'[Service]\n'
+            b'Environment=NAC_FULLOS_BROKER_SECS=30\n'
+            b'Environment=NAC_FULLOS_BROKER_MASTER_SECS=45\n'
+            b'Environment=NAC_FULLOS_BROKER_HMI_SECS=45\n'
+            b'TimeoutStartSec=120s\n', 0o644))
         # glibc's "files" trace prints load bases even if Winston dies
         # before report.sh can sample maps. Keep serial traffic opt-in.
         if os.environ.get('NAC_STOCK_GAL_TRACE') == '1':
