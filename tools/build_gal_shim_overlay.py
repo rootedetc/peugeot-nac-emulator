@@ -27,6 +27,15 @@ disappear with the QEMU snapshot):
                           copy, so the only way to unmask is to replace the
                           packed mask.list)
 
+  shim mode also REFRESHES the guest scripts from `stock-overlay/` so a
+  source-only fix takes effect on a cached base image without a full
+  `tools/prepare_rt.py` rebuild (see REFRESHED_SCRIPTS): stage.sh,
+  scripts/prepare.sh, scripts/report.sh and the W2-W4 mock hooks under
+  scripts/mocks/ (sourced by `nac-mock-*.service` as
+  `. /run/nac-full/mocks/<name>.sh`, staged by stage.sh from
+  /nac-full/scripts). A stale cached 40-nav-internet.sh is what kept the
+  240 s `NAC_MOCK_NET_ENV_READY` Xvfb wait alive after its fix landed.
+
   NAC_STOCK_DISPMGR_TRACE=1 adds the passive dispmgr-watch observer;
   NAC_STOCK_REPORT_TRACE=1 adds the passive report-watch observer
   (report unit/timer/broker/HMI status — why the stock report has not
@@ -37,6 +46,11 @@ The mask.list is extracted from the BASE image when the base carries it (the
 authoritative packed copy, including the NAC_RT_DATETIME_DAEMON conditional);
 otherwise it falls back to the stock-overlay source with an explicit
 mask_src=overlay-source marker (a stale base — the lead should rebuild it).
+The lookup walks EVERY archive of the concatenated initramfs: the packed stock
+image is `<firmware initramfs><nac-full overlay>`, and a single-archive read
+(stock_full_boot.cpio_parse) stops on the block padding between the two, so it
+only ever sees the firmware half — that is why earlier runs recorded
+mask_src=overlay-source even though the base carried the packed copy.
 
 Usage:
   python3 tools/build_gal_shim_overlay.py --mode stub --base BASE --out OUT.cpio.gz
@@ -58,11 +72,33 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
-from stock_full_boot import Builder, cpio_parse, OVERLAY  # noqa: E402
+from stock_full_boot import (Builder, cpio_parse, OVERLAY,  # noqa: E402
+                             MAGIC, TRAILER)
 
 SHIM_DIR = OVERLAY / 'gal-shim'
 MASK_MEMBER = 'nac-full/mask.list'
 WAYLAND_UNIT = 'wayland.service'
+
+# Guest scripts the appended overlay REFRESHES from the worktree even when the
+# base image is a cached build (run-native-qemu.sh boots the cached
+# emulator-rt/images/rt-stock-full.cpio.gz, so a source-only fix otherwise only
+# takes effect after a full tools/prepare_rt.py rebuild). Later initramfs
+# members win by name, so packing these here is enough:
+#   nac-full/stage.sh              initramfs stage (copies /nac-full/scripts to
+#                                  /run/nac-full and the helpers to /tmp/nac)
+#   nac-full/scripts/prepare.sh    environment/prepare stage
+#   nac-full/scripts/report.sh     the W5 witness report (nac-report.service)
+# and the W2-W4 mock hooks, which nac-mock-*.service sources from the staged
+# copy (`. /run/nac-full/mocks/40-nav-internet.sh`). A stale cached
+# 40-nav-internet.sh is why the 240 s `NAC_MOCK_NET_ENV_READY` Xvfb wait kept
+# appearing after its shim-aware fix (87599a35) had landed.
+REFRESHED_SCRIPTS = (
+    ('nac-full/stage.sh', 'stage.sh'),
+    ('nac-full/scripts/prepare.sh', 'prepare.sh'),
+    ('nac-full/scripts/report.sh', 'report.sh'),
+)
+MOCK_DIR_MEMBER = 'nac-full/scripts/mocks'
+MOCK_DIR_SOURCE = 'scripts/mocks'
 
 # Target drop-ins (same pattern as stock_full_boot.CARPLAY_UNIT_TARGET_DROPIN):
 # the pull-in that puts the units into the boot transaction. The stub drop-in
@@ -130,13 +166,78 @@ MESA_WAYLAND_DROPIN_BODY = (
 )
 
 
+def iter_all_members(data: bytes):
+    """Yield the records of EVERY archive in a concatenated newc initramfs.
+
+    Linux unpacks concatenated initramfs archives in order, and the packed
+    stock image is `<firmware initramfs><nac-full overlay>`. stock_full_boot's
+    cpio_parse() stops on the first bytes that are not a newc header (the block
+    padding between the archives), so a single-archive read only ever sees the
+    firmware half and can never find an `nac-full/...` member (that is why
+    earlier assembly summaries reported mask_src=overlay-source).
+    """
+    pos = 0
+    while pos + 110 <= len(data):
+        while pos < len(data) and data[pos:pos + 1] == b'\0':
+            pos += 1
+        if pos + 110 > len(data) or data[pos:pos + 6] != MAGIC:
+            return
+        for rec in cpio_parse(data, pos):
+            yield rec
+        pos = _archive_end(data, pos)
+
+
+def _archive_end(data: bytes, start: int) -> int:
+    """Offset just past the newc archive that starts at `start` (its trailer)."""
+    pos = start
+    while pos + 110 <= len(data):
+        if data[pos:pos + 6] != MAGIC:
+            return pos
+        fields = [int(data[pos + 6 + i * 8:pos + 6 + (i + 1) * 8], 16)
+                  for i in range(13)]
+        namesize, size = fields[11], fields[6]
+        name = data[pos + 110:pos + 110 + namesize - 1].decode('latin-1')
+        body = pos + 110 + namesize
+        body += (-body) % 4
+        end = body + size
+        end += (-end) % 4
+        pos = end
+        if name == TRAILER:
+            return pos
+    return pos
+
+
 def extract_member(base: Path, name: str) -> bytes | None:
     """One member body from the (gzipped, concatenated) base initramfs."""
     data = gzip.decompress(base.read_bytes())
-    for rec in cpio_parse(data):
+    for rec in iter_all_members(data):
         if rec['name'] == name:
             return rec['body']
     return None
+
+
+def refreshed_script_members() -> list[tuple[str, bytes]]:
+    """(member name, source bytes) for every guest script the overlay refreshes.
+
+    stage.sh/prepare.sh/report.sh plus every W2-W4 mock hook under
+    `stock-overlay/scripts/mocks/` (a new mock hook is covered automatically).
+    A missing source is a hard error: packing a half-stale script silently is
+    exactly the failure this list exists to prevent.
+    """
+    members = []
+    for member, rel in REFRESHED_SCRIPTS:
+        source = OVERLAY / rel
+        if not source.is_file():
+            raise SystemExit(f'refresh source missing: '
+                             f'{source.relative_to(ROOT)}')
+        members.append((member, source.read_bytes()))
+    mocks = sorted((OVERLAY / MOCK_DIR_SOURCE).glob('*.sh'))
+    if not mocks:
+        raise SystemExit('refresh source missing: '
+                         f'{(OVERLAY / MOCK_DIR_SOURCE).relative_to(ROOT)}/*.sh')
+    for source in mocks:
+        members.append((f'{MOCK_DIR_MEMBER}/{source.name}', source.read_bytes()))
+    return members
 
 
 def filter_mask(text: str) -> tuple[str, list[str]]:
@@ -175,16 +276,20 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
 
     summary = {'mode': mode, 'mask_src': None, 'mask_removed': [],
                'members': [], 'libgal_sha256': None,
-               'wayland_egl_sha256': None}
+               'wayland_egl_sha256': None, 'refreshed': []}
     if mode == 'shim':
         if libgal is None or not libgal.is_file():
             raise SystemExit('shim mode requires --libgal pointing at the '
                              'built libGAL.so '
                              '(emulator-rt/guest-src/build_gal_soft2d.sh)')
-        # Override cached W5 staging even on a previously built display base.
-        for script in ('stage.sh', 'prepare.sh', 'report.sh'):
-            prefix = 'nac-full/' if script == 'stage.sh' else 'nac-full/scripts/'
-            members.append((prefix + script, (OVERLAY / script).read_bytes(), 0o755))
+        # Override cached W5 staging (stage.sh/prepare.sh/report.sh) and the
+        # cached W2-W4 mock hooks even on a previously built base, so a
+        # source-only fix lands without a full prepare_rt.py rebuild. The mock
+        # hooks are the ones nac-mock-*.service sources from the staged copy
+        # (. /run/nac-full/mocks/40-nav-internet.sh).
+        for member, body in refreshed_script_members():
+            members.append((member, body, 0o755))
+            summary['refreshed'].append(member)
         members.append(('nac-full/run/systemd/system/nac-xvfb.service.d/zz-gal.conf',
                         b'[Unit]\nConditionPathExists=!/run/nac-full/with-gal-shim\n', 0o644))
         # Scope the 32-symbol software libGAL.so shim strictly to
@@ -320,10 +425,14 @@ def main() -> int:
         line += f' libgal_sha256={summary["libgal_sha256"]}'
     if summary['wayland_egl_sha256']:
         line += f' wayland_egl_sha256={summary["wayland_egl_sha256"]}'
+    if summary['refreshed']:
+        line += f' refreshed={len(summary["refreshed"])}'
     print(line)
     if args.print_listing:
         for name in summary['members']:
             print(f'NAC_GAL_SHIM_MEMBER {name}')
+        for name in summary['refreshed']:
+            print(f'NAC_GAL_SHIM_REFRESHED {name}')
     return 0
 
 

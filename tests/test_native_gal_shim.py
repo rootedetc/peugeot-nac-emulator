@@ -378,6 +378,11 @@ journalctl() { echo "ioctl failed"; }
                 'zz-gal-shim.conf',
                 'nac-full/helpers/libGAL.so',
                 'nac-full/mask.list',
+                # W63: the refreshed guest scripts + W2-W4 mock hooks, so a
+                # source-only fix lands on a cached base image.
+                'nac-full/scripts/mocks/20-vehicle-status.sh',
+                'nac-full/scripts/mocks/30-radio-audio.sh',
+                'nac-full/scripts/mocks/40-nav-internet.sh',
                 'nac-full/run/systemd/system/'
                 'ovip-sys-hmi-uifwkappprocess.service.d/zz-mesa-wayland.conf',
                 'nac-full/run/systemd/system/'
@@ -488,6 +493,116 @@ journalctl() { echo "ioctl failed"; }
                 'shim', base, self._libgal(tmp), out)
             self.assertEqual(summary['mask_src'], 'overlay-source')
             self.assertEqual(summary['mask_removed'], ['wayland.service'])
+
+    def _write_concatenated_base(self, tmp, mask_body: bytes) -> Path:
+        """A base shaped like the real one: firmware archive + overlay archive.
+
+        `emulator-rt/images/rt-stock-full.cpio.gz` is
+        `<firmware initramfs><nac-full overlay>` (each written by cpio/newc and
+        block-padded); Linux unpacks both and later members win.
+        stock_full_boot.cpio_parse() stops on the first bytes that are not a
+        newc header, i.e. on the padding between the two archives, so it only
+        ever sees the firmware half - which is exactly why the mask lookup used
+        to miss the packed copy.
+        """
+        import gzip
+        firmware = stock_full_boot.Builder()
+        firmware.add_file('init', b'#!/bin/sh\n', 0o755)
+        overlay = stock_full_boot.Builder()
+        overlay.add_file('nac-full/mask.list', mask_body)
+        overlay.add_file('nac-full/scripts/mocks/40-nav-internet.sh',
+                         b'#!/bin/sh\n# stale cached W4 hook\n'
+                         b'nac_mock_w4_xvfb_required() { return 0; }\n', 0o755)
+        path = Path(tmp) / 'concatenated-base.cpio.gz'
+        # cpio -o pads each archive to a 512-byte block; the padding is what
+        # stops the single-archive parser (stock_full_boot.cpio_parse).
+        path.write_bytes(gzip.compress(firmware.finish() + b'\0' * 512 +
+                                       overlay.finish(), mtime=0))
+        return path
+
+    def test_mask_lookup_walks_the_concatenated_base_archives(self):
+        """The authoritative packed mask.list lives in the SECOND archive."""
+        import gzip
+        mask_body = (b'# packed copy\nwayland.service\n'
+                     b'ovip-core-ssw-window-manager.service\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_concatenated_base(tmp, mask_body)
+            # The single-archive read (stock_full_boot.cpio_parse, which stops
+            # at the inter-archive padding) only ever sees the firmware half;
+            # every nac-full member lives in the second archive.
+            whole = gzip.decompress(base.read_bytes())
+            first_half = [rec['name']
+                          for rec in stock_full_boot.cpio_parse(whole)]
+            self.assertNotIn('nac-full/mask.list', first_half)
+            self.assertIn('init', first_half)
+            # The walker reaches the packed overlay copy ...
+            self.assertEqual(
+                build_gal_shim_overlay.extract_member(base, 'nac-full/mask.list'),
+                mask_body)
+            # ... so the authoritative packed mask.list is used, not the
+            # overlay-source fallback.
+            out = Path(tmp) / 'gal.cpio.gz'
+            summary = build_gal_shim_overlay.build_overlay_cpio(
+                'shim', base, self._libgal(tmp), out)
+            self.assertEqual(summary['mask_src'], 'base')
+            self.assertEqual(summary['mask_removed'], ['wayland.service'])
+
+    def test_shim_cpio_refreshes_the_stale_mock_net_hook(self):
+        """W63: a cached base must not keep the old 240 s Xvfb wait alive.
+
+        `nac-mock-*.service` sources the STAGED copy
+        (`. /run/nac-full/mocks/40-nav-internet.sh`, i.e. /nac-full/scripts/
+        mocks from the image, copied by stage.sh). The appended gal cpio is
+        unpacked last, so packing the worktree copy here overrides the cached
+        member without a full prepare_rt.py rebuild.
+        """
+        import gzip
+        source = (ROOT / 'emulator-rt/guest/stock-overlay/scripts/mocks/'
+                         '40-nav-internet.sh').read_bytes()
+        self.assertIn(b'NAC_MOCK_W4_SHIM_MARKER', source)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_concatenated_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            summary = build_gal_shim_overlay.build_overlay_cpio(
+                'shim', base, self._libgal(tmp), out)
+            for member in ('nac-full/scripts/mocks/40-nav-internet.sh',
+                           'nac-full/scripts/mocks/20-vehicle-status.sh',
+                           'nac-full/scripts/mocks/30-radio-audio.sh',
+                           'nac-full/stage.sh',
+                           'nac-full/scripts/prepare.sh',
+                           'nac-full/scripts/report.sh'):
+                self.assertIn(member, summary['refreshed'])
+            # Later members win at boot: the last record for the name is the
+            # worktree copy, not the stale cached one.
+            last = {}
+            for rec in stock_full_boot.cpio_parse(
+                    gzip.decompress(out.read_bytes())):
+                if stat.S_ISREG(rec['mode']):
+                    last[rec['name']] = rec
+            hook = last['nac-full/scripts/mocks/40-nav-internet.sh']
+            self.assertEqual(hook['body'], source)
+            self.assertIn(b'NAC_MOCK_NET_ENV_DISPLAY', hook['body'])
+            self.assertEqual(hook['mode'] & 0o111, 0o111)
+            # The refreshed report.sh is the fixed one, and every mock hook
+            # source that exists in the tree is packed.
+            self.assertEqual(
+                last['nac-full/scripts/report.sh']['body'],
+                (ROOT / 'emulator-rt/guest/stock-overlay/report.sh')
+                .read_bytes())
+            packed_mocks = {name for name in last
+                            if name.startswith('nac-full/scripts/mocks/')}
+            tree_mocks = {f'nac-full/scripts/mocks/{p.name}'
+                          for p in (ROOT / 'emulator-rt/guest/stock-overlay/'
+                                           'scripts/mocks').glob('*.sh')}
+            self.assertEqual(packed_mocks, tree_mocks)
+            # Stub mode carries none of them (its job is the device node).
+            out_stub = Path(tmp) / 'stub.cpio.gz'
+            stub = build_gal_shim_overlay.build_overlay_cpio(
+                'stub', base, None, out_stub)
+            self.assertEqual(stub['refreshed'], [])
+            stub_names = {rec['name'] for rec in stock_full_boot.cpio_parse(
+                gzip.decompress(out_stub.read_bytes()))}
+            self.assertFalse(any('mocks/' in name for name in stub_names))
 
 
 class LauncherAssembly(unittest.TestCase):
@@ -822,6 +937,144 @@ class MockNetEnvWaitShimAware(unittest.TestCase):
                 '-/run/nac-full/with-gal-shim}', text)
             # The unconditional X-socket requirement is gone from the worker.
             self.assertNotIn('[ -S /tmp/.X11-unix/X0 ] && xok=1', text)
+
+
+REPORT = ROOT / 'emulator-rt/guest/stock-overlay/report.sh'
+CRASH_EXTRACT = ROOT / 'emulator-rt/guest/stock-overlay/crash-extract.sh'
+
+
+def source_block(path, start, end):
+    """The exact shell text from `start` through `end` in a guest script."""
+    text = path.read_text()
+    first = text.index(start)
+    last = text.index(end, first) + len(end)
+    return text[first:last]
+
+
+class ReportLaneWaitBudget(unittest.TestCase):
+    """W63: report.sh's three journal waits must not run to bound in the
+    GAL-shim / stock-wayland lane.
+
+    The Slot 3 W62 console (`/tmp/w62-p0-mesa-slot3`) brackets the report at
+    uptime 60.25 s (BEGIN) to ~236 s (DONE) with three bound-exhausted waits:
+    the mock readiness wait (`NAC_FULLOS_MOCK_READY … line=-` for all four
+    units, 62 s), the HMI stream wait (`NAC_FULLOS_HMI_STREAM connected=0
+    line=-`, 58 s) and crash-extract's 20 x 1 s absence wait (26 s). The markers
+    those waits poll for cannot appear in that lane (the mocks log to the serial
+    tty, the native-fb bridge is not staged), so only the budgets change. The
+    legacy Xvfb lane must keep 12 x 5 s / 20 s exactly.
+    """
+
+    def _run_wait(self, marker_found=False, shim=True, override=None):
+        """Run the real report_journal_wait() with stubbed journalctl/sleep."""
+        script = (hook_function(REPORT, 'report_journal_wait') + '\n' +
+                  'report_journal_wait ovip-sys-hmi-uifwkappprocess.service '
+                  "'NAC_RT_STREAM_CONNECTED|NAC_NATIVE_FB_FRAME'\n")
+        env = {
+            'PATH': '/usr/bin:/bin:/usr/sbin:/sbin',
+            'report_shim': '1' if shim else '0',
+        }
+        if shim:
+            env.update({'journal_iters': '2', 'journal_step': '2'})
+        else:
+            env.update({'journal_iters': '12', 'journal_step': '5'})
+        if override:
+            env.update(override)
+        prelude = ('journalctl() { '
+                   + ('echo "NAC_NATIVE_FB_FRAME frame=1"; ' if marker_found
+                      else ':; ') + '}\n'
+                   'sleep() { echo "SLEPT $1"; }\n'
+                   'export -f journalctl 2>/dev/null || true\n'
+                   # report.sh calls /usr/bin/journalctl by absolute path; point
+                   # that at the stub through a shell function is impossible, so
+                   # the stub is injected by rewriting the call.
+                   '')
+        script = script.replace('/usr/bin/journalctl', 'journalctl')
+        r = subprocess.run(['sh', '-c', prelude + script], env=env,
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        sleeps = [line for line in r.stdout.splitlines()
+                  if line.startswith('SLEPT ')]
+        return r.stdout.strip().splitlines()[-1], sleeps
+
+    def test_shim_lane_uses_the_short_journal_budget(self):
+        attempts, sleeps = self._run_wait(shim=True)
+        self.assertEqual(attempts, '2')
+        self.assertEqual(sleeps, ['SLEPT 2', 'SLEPT 2'])
+
+    def test_legacy_lane_keeps_the_60s_journal_budget(self):
+        attempts, sleeps = self._run_wait(shim=False)
+        self.assertEqual(attempts, '12')
+        self.assertEqual(sleeps, ['SLEPT 5'] * 12)
+
+    def test_a_present_marker_breaks_the_wait_immediately(self):
+        for shim in (True, False):
+            with self.subTest(shim=shim):
+                attempts, sleeps = self._run_wait(marker_found=True, shim=shim)
+                self.assertEqual(attempts, '0')
+                self.assertEqual(sleeps, [])
+
+    def test_lane_budgets_and_the_legacy_defaults_are_pinned(self):
+        text = REPORT.read_text()
+        # The lane marker is the one build_gal_shim_overlay.py ships.
+        self.assertIn('[ -e /run/nac-full/with-gal-shim ]', text)
+        self.assertIn('journal_iters=${NAC_FULLOS_REPORT_JOURNAL_ITERS:-2}',
+                      text)
+        self.assertIn('journal_iters=${NAC_FULLOS_REPORT_JOURNAL_ITERS:-12}',
+                      text)
+        self.assertIn('journal_step=${NAC_FULLOS_REPORT_JOURNAL_STEP:-5}',
+                      text)
+        self.assertIn('crash_wait=${NAC_FULLOS_CRASH_WAIT:-20}', text)
+        self.assertIn('crash_wait=${NAC_FULLOS_CRASH_WAIT:-2}', text)
+        # The two journal waits go through the shared bounded helper.
+        self.assertEqual(text.count('report_journal_wait '), 2)
+        # crash-extract.sh keeps its evidence rows with the shorter budget.
+        crash = CRASH_EXTRACT.read_text()
+        for row in ('NAC_FULLOS_CRASH_REPORT_BEGIN',
+                    'NAC_FULLOS_CRASH_REPORT_WAIT',
+                    'NAC_FULLOS_CRASH_REPORT state=absent',
+                    'NAC_FULLOS_CRASH_REPORT_END'):
+            self.assertIn(row, crash)
+
+    def test_every_required_witness_row_survives_the_shorter_budgets(self):
+        text = REPORT.read_text()
+        for row in ('NAC_FULLOS_UNIT', 'NAC_FULLOS_PROC', 'NAC_FULLOS_NAME',
+                    'NAC_FULLOS_FAILED', 'NAC_FULLOS_MULTIUSER',
+                    'NAC_FULLOS_MOCK_READY', 'NAC_FULLOS_HMI_STREAM',
+                    'NAC_FULLOS_READY', 'NAC_FULLOS_REPORT_DONE'):
+            self.assertIn(row, text)
+        # New self-measuring rows (additive, never a replacement).
+        for row in ('NAC_FULLOS_REPORT_STEP step=mock_journal_wait',
+                    'NAC_FULLOS_REPORT_STEP step=stream_journal_wait',
+                    'NAC_FULLOS_REPORT_SPAN'):
+            self.assertIn(row, text)
+        # report.sh still forwards the crash budget to crash-extract.sh.
+        self.assertIn('NAC_FULLOS_CRASH_WAIT="$crash_wait"', text)
+
+    def test_crash_extract_budget_is_lane_aware_and_env_overridable(self):
+        block = source_block(CRASH_EXTRACT, 'crash_wait=${NAC_FULLOS_CRASH_WAIT',
+                             'esac\n')
+        for marker_file, override, expected in (
+                ('missing', None, '20'),
+                ('present', None, '2'),
+                ('missing', 'NAC_FULLOS_CRASH_WAIT=7', '7'),
+                # Report-forwarded garbage falls back to the lane default.
+                ('present', 'NAC_FULLOS_CRASH_WAIT=abc', '2'),
+                ('missing', 'NAC_FULLOS_CRASH_WAIT=', '20'),):
+            with self.subTest(marker=marker_file, override=override):
+                script = block.replace('/run/nac-full/with-gal-shim', './marker')
+                with tempfile.TemporaryDirectory() as tmp:
+                    if marker_file == 'present':
+                        Path(tmp, 'marker').write_text('1\n')
+                    env = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin'}
+                    if override:
+                        key, value = override.split('=', 1)
+                        env[key] = value
+                    r = subprocess.run(['sh', '-c', script + 'echo "$crash_wait"'],
+                                       cwd=tmp, env=env, capture_output=True,
+                                       text=True, timeout=60)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertEqual(r.stdout.strip(), expected)
 
 
 if __name__ == '__main__':
