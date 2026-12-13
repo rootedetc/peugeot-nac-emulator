@@ -17,10 +17,12 @@ fi
 mkdir -p /run/udev/rules.d
 cp "$RULE_SRC" "$RULE_DST"
 if [ -x /usr/bin/udevadm ]; then
-    /usr/bin/udevadm control --reload-rules
+    /usr/bin/udevadm control --reload-rules || :
     /usr/bin/udevadm trigger --action=add --subsystem-match=block \
-        --sysname-match="$DEVICE"
-    /usr/bin/udevadm settle --timeout=10
+        --sysname-match="$DEVICE" || :
+    if ! /usr/bin/udevadm settle --timeout=10; then
+        echo "NAC_VUC_PERSIST_SETTLE state=timeout device=$DEVICE_PATH"
+    fi
 fi
 
 i=0

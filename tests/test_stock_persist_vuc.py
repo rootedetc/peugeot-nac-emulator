@@ -410,6 +410,41 @@ class StockOverlayTests(unittest.TestCase):
             with self.subTest(script=script.name):
                 subprocess.run(['sh', '-n', str(script)], check=True)
 
+    def test_udevadm_settle_timeout_does_not_abort_before_wait_loop(self):
+        import tempfile
+        helper = (OVERLAY / 'nac-vuc-persist.sh').read_text()
+        self.assertIn('if ! /usr/bin/udevadm settle --timeout=10; then', helper)
+        self.assertIn('NAC_VUC_PERSIST_SETTLE state=timeout', helper)
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            rule_src = t / 'nac-vuc-persist.rules'
+            rule_src.write_text('KERNEL=="sda", SYMLINK+="persist"\n')
+            udev_dst_dir = t / 'rules.d'
+            fake_udevadm = t / 'udevadm'
+            fake_udevadm.write_text(
+                '#!/bin/sh\n'
+                'if [ "$1" = settle ]; then exit 1; fi\n'
+                'exit 0\n'
+            )
+            fake_udevadm.chmod(0o755)
+            patched = (
+                helper
+                .replace('/run/nac-full/nac-vuc-persist.rules', str(rule_src))
+                .replace('/run/udev/rules.d/60-nac-vuc-persist.rules',
+                         str(udev_dst_dir / '60-nac-vuc-persist.rules'))
+                .replace('/run/udev/rules.d', str(udev_dst_dir))
+                .replace('/usr/bin/udevadm', str(fake_udevadm))
+                .replace('/dev/$DEVICE', str(t / 'missing-sda'))
+            )
+            res = subprocess.run(
+                ['sh', '-c', patched],
+                env=dict(os.environ, NAC_VUC_PERSIST_WAIT='1'),
+                capture_output=True, text=True, timeout=10)
+            self.assertEqual(1, res.returncode)
+            self.assertIn('NAC_VUC_PERSIST_SETTLE state=timeout', res.stdout)
+            self.assertIn('NAC_VUC_PERSIST_FAIL reason=block-device-absent',
+                          res.stdout)
+
 
 class FrameEncodingTests(unittest.TestCase):
     """The vuc_sim / RTP frame encoder and validator."""
