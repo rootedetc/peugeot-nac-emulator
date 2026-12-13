@@ -25,11 +25,16 @@ installable=false, installability_verified=false.
 """
 import os
 import re
+import fnmatch
+import io
+import posixpath
 import shutil
 import socket
 import stat
+import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -1085,6 +1090,87 @@ class ReportLaneWaitBudget(unittest.TestCase):
 class MesaWaylandHardening(unittest.TestCase):
     """W66-U: 0x0 ABI, explicit Mesa staging, and general client coverage."""
 
+    @staticmethod
+    def _elf_needed(data):
+        if data[:4] != b'\x7fELF':
+            raise AssertionError('expected ELF binary')
+        endian = '<' if data[5] == 1 else '>'
+        elf_class = data[4]
+        header_fmt = 'HHIIIIIHHHHHH' if elf_class == 1 else 'HHIQQQIHHHHHH'
+        header = struct.unpack_from(endian + header_fmt, data, 16)
+        section_offset, section_size, section_count = (
+            header[5], header[10], header[11])
+        section_fmt = 'IIIIIIIIII' if elf_class == 1 else 'IIQQQQIIQQ'
+        sections = [
+            struct.unpack_from(endian + section_fmt,
+                               data, section_offset + i * section_size)
+            for i in range(section_count)
+        ]
+        needed = []
+        for section in sections:
+            if section[1] != 6:
+                continue
+            strings_section = sections[section[6]]
+            strings = data[strings_section[4]:
+                           strings_section[4] + strings_section[5]]
+            entry_size = 8 if elf_class == 1 else 16
+            entry_fmt = 'II' if elf_class == 1 else 'QQ'
+            for offset in range(section[4],
+                                section[4] + section[5], entry_size):
+                tag, value = struct.unpack_from(
+                    endian + entry_fmt, data, offset)
+                if tag == 1:
+                    end = strings.find(b'\0', value)
+                    needed.append(strings[value:end].decode('ascii'))
+        return needed
+
+    @staticmethod
+    def _mesa_deb_files():
+        files = {}
+        links = {}
+        for deb in (ROOT / 'emulator-rt/debs').glob('*.deb'):
+            archive = deb.read_bytes()
+            offset = 8
+            while offset + 60 <= len(archive):
+                header = archive[offset:offset + 60]
+                member_name = header[:16].decode('ascii').strip().rstrip('/')
+                member_size = int(header[48:58].decode('ascii').strip())
+                member = archive[offset + 60:offset + 60 + member_size]
+                offset += 60 + member_size + (member_size & 1)
+                if not member_name.startswith('data.tar'):
+                    continue
+                with tarfile.open(fileobj=io.BytesIO(member), mode='r:*') as data_tar:
+                    for entry in data_tar.getmembers():
+                        name = posixpath.normpath(entry.name.lstrip('./'))
+                        if not name.startswith(('usr/lib/arm-linux-gnueabihf/',
+                                                'lib/')):
+                            continue
+                        if entry.isfile():
+                            files[name] = data_tar.extractfile(entry).read()
+                        elif entry.issym() or entry.islnk():
+                            link = entry.linkname
+                            if link.startswith('./usr/'):
+                                target = link[2:]
+                            elif link.startswith('/'):
+                                target = link.lstrip('/')
+                            else:
+                                target = posixpath.normpath(
+                                    posixpath.join(posixpath.dirname(name), link))
+                            links[name] = target
+        for _ in range(len(links) + 1):
+            for name, target in links.items():
+                if target in files:
+                    files[name] = files[target]
+        return {posixpath.basename(name): data for name, data in files.items()}
+
+    @staticmethod
+    def _stock_lib_names():
+        rootfs = ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'
+        if not rootfs.is_dir():
+            rootfs = Path('/Users/marko/Documents/peugeot/firmware/'
+                          'w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
+        return {path.name for path in rootfs.rglob('*.so*')}
+
     def test_shell_scripts_parse(self):
         for path in (
             ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/gal-bind.sh',
@@ -1105,6 +1191,7 @@ class MesaWaylandHardening(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             elf = arm.read_bytes()
             self.assertTrue(elf.startswith(b'\x7fELF'))
+            self.assertEqual(self._elf_needed(elf), ['libc.so.6'])
             for symbol in (
                 b'wl_egl_window_create',
                 b'wl_egl_window_destroy',
@@ -1155,17 +1242,140 @@ class MesaWaylandHardening(unittest.TestCase):
             r = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_lazy_backend_guard_and_zero_sized_windows(self):
+        source = ROOT / 'emulator-rt/guest-src/nac_wayland_egl.c'
+        with tempfile.TemporaryDirectory() as tmp:
+            test_c = Path(tmp) / 'wlegl_guard_test.c'
+            test_c.write_text(
+                '#include <assert.h>\n'
+                '#include <stdint.h>\n'
+                '#include <string.h>\n'
+                'static int mock_vivante;\n'
+                'void *nac_test_dlsym(void *, const char *);\n'
+                '#define dlsym nac_test_dlsym\n'
+                f'#include "{source}"\n'
+                '#undef dlsym\n'
+                'void *nac_test_dlsym(void *handle, const char *name) {\n'
+                '  (void)handle;\n'
+                '  return mock_vivante && strcmp(name, "gcoOS_Construct") == 0\n'
+                '      ? (void *)(uintptr_t)1 : 0;\n'
+                '}\n'
+                'int main(int argc, char **argv) {\n'
+                '  mock_vivante = argc > 1 && strcmp(argv[1], "vivante") == 0;\n'
+                '  struct wl_egl_window *w = wl_egl_window_create(0, 0, 0);\n'
+                '  if (mock_vivante) return w != 0;\n'
+                '  assert(w && w->width == 0 && w->height == 0);\n'
+                '  wl_egl_window_resize(w, 0, 0, -2, 3);\n'
+                '  assert(w->width == 0 && w->height == 0);\n'
+                '  assert(w->dx == -2 && w->dy == 3);\n'
+                '  wl_egl_window_destroy(w);\n'
+                '  w = wl_egl_window_create(0, -1, -2);\n'
+                '  assert(w && w->width == -1 && w->height == -2);\n'
+                '  wl_egl_window_resize(w, -3, 0, 0, 0);\n'
+                '  assert(w->width == -3 && w->height == 0);\n'
+                '  wl_egl_window_destroy(w);\n'
+                '  return 0;\n'
+                '}\n'
+            )
+            exe = Path(tmp) / 'wlegl_guard_test'
+            build = subprocess.run(
+                ['cc', '-O2', '-o', str(exe), str(test_c)],
+                capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            mesa = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(mesa.returncode, 0, mesa.stderr)
+            vivante = subprocess.run(
+                [str(exe), 'vivante'], capture_output=True, text=True)
+            self.assertEqual(vivante.returncode, 0, vivante.stderr)
+            self.assertIn(
+                'NAC_WLEGL_BACKEND mismatched '
+                'reason=vivante-libgal-loaded',
+                vivante.stderr)
+        source_text = source.read_text()
+        self.assertNotIn('__attribute__((constructor))', source_text)
+        self.assertIn('dlsym && dlsym(RTLD_DEFAULT, "gcoOS_Construct")',
+                      source_text)
+
+    def test_mesa_elf_transitive_needed_closure(self):
+        mesa = self._mesa_deb_files()
+        stock = self._stock_lib_names()
+        allowed_patterns = (
+            'libEGL.so*', 'libGLESv2.so*', 'libglapi.so*', 'libgbm.so*',
+            'libdrm*.so*', 'libLLVM-3.8.so*', 'libstdc++.so*', 'libgcc_s.so*',
+            'libX11-xcb.so*', 'libX11.so*', 'libXau.so*', 'libXdmcp.so*',
+            'libxcb*.so*', 'libxshmfence.so*', 'libbsd.so*', 'libedit.so*',
+            'libelf*.so*', 'libexpat.so*', 'libffi.so*', 'libsensors.so*',
+            'libtinfo.so*', 'libz.so*',
+        )
+        script = (SHIM_DIR / 'gal-bind.sh').read_text()
+        allowlist = next(
+            line for line in script.splitlines()
+            if line.strip().startswith('libEGL.so*|'))
+        for pattern in allowed_patterns:
+            self.assertIn(pattern, allowlist)
+        for excluded in ('libwayland-client.so.0',
+                         'libwayland-server.so.0', 'libfreetype.so.6'):
+            self.assertNotIn(excluded, allowlist)
+
+        pending = [
+            'libEGL.so.1', 'libGLESv2.so.2', 'swrast_dri.so',
+        ]
+        self.assertTrue(all(name in mesa for name in pending),
+                        f'Mesa package files missing roots: {pending}')
+        visited = set()
+        while pending:
+            name = pending.pop()
+            if name in visited:
+                continue
+            visited.add(name)
+            data = mesa[name]
+            for dependency in self._elf_needed(data):
+                if any(fnmatch.fnmatchcase(dependency, pattern)
+                       for pattern in allowed_patterns):
+                    self.assertIn(
+                        dependency, mesa,
+                        f'allowlisted DT_NEEDED {dependency} is absent from Mesa packages')
+                    pending.append(dependency)
+                else:
+                    self.assertIn(
+                        dependency, stock,
+                        f'unallowlisted DT_NEEDED {dependency} is absent from stock rootfs')
+
+        for name in ('libLLVM-3.8.so.1', 'swrast_dri.so',
+                     'libstdc++.so.6'):
+            self.assertIn(b'GLIBCXX_3.4.20', mesa[name], name)
+        stock_stdlib = next(
+            (path for path in (
+                Path('/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/'
+                     'unpacked/rootfs-nand/ubifs-root/lib/libstdc++.so.6.0.19'),
+                ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/'
+                'lib/libstdc++.so.6.0.19',
+            ) if path.is_file()),
+            None)
+        self.assertIsNotNone(stock_stdlib, 'stock libstdc++.so.6.0.19 missing')
+        self.assertNotIn(b'GLIBCXX_3.4.20', stock_stdlib.read_bytes())
+
     def test_gal_bind_uses_explicit_allowlist(self):
         text = (SHIM_DIR / 'gal-bind.sh').read_text()
-        self.assertIn('libEGL.so*', text)
-        self.assertIn('libGLESv2.so*', text)
-        self.assertIn('libglapi.so*', text)
-        self.assertIn('libgbm.so*', text)
-        self.assertIn('libdrm*.so*', text)
-        self.assertIn('libLLVM-3.8.so*', text)
-        self.assertNotIn('libwayland-client.so*|libwayland-server.so*', text)
-        self.assertNotIn('libstdc++.so*', text)
-        self.assertNotIn('libgcc_s.so*', text)
+        allowlist = next(
+            line for line in text.splitlines()
+            if line.strip().startswith('libEGL.so*|'))
+        self.assertIn('libGLESv2.so*', allowlist)
+        self.assertIn('libglapi.so*', allowlist)
+        self.assertIn('libgbm.so*', allowlist)
+        self.assertIn('libdrm*.so*', allowlist)
+        self.assertIn('libLLVM-3.8.so*', allowlist)
+        for pattern in (
+            'libstdc++.so*', 'libgcc_s.so*', 'libX11-xcb.so*',
+            'libX11.so*', 'libXau.so*', 'libXdmcp.so*', 'libxcb*.so*',
+            'libxshmfence.so*', 'libbsd.so*', 'libedit.so*', 'libelf*.so*',
+            'libexpat.so*', 'libffi.so*', 'libsensors.so*', 'libtinfo.so*',
+            'libz.so*',
+        ):
+            self.assertIn(pattern, allowlist)
+        self.assertNotIn('libwayland-client.so*', allowlist)
+        self.assertNotIn('libwayland-server.so*', allowlist)
+        self.assertNotIn('libfreetype.so*', allowlist)
 
     def test_general_stock_qt_units_and_wayland_isolation(self):
         units = build_gal_shim_overlay.discover_mesa_wayland_client_units()

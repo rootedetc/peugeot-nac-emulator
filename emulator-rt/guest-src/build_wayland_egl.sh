@@ -48,11 +48,11 @@ trap 'rm -f "$work/wlegl.o" "$work/libNacWaylandEgl.so"; rmdir "$work"' EXIT
 if [ "${NAC_WAYLAND_EGL_HOST:-0}" = "1" ]; then
     if [ "$(uname -s)" = "Darwin" ]; then
         host_name=$(basename "$OUT")
-        "${CC:-cc}" -DNAC_WLEGL_HOST_SMOKE=1 -O2 -dynamiclib -fPIC \
+        "${CC:-cc}" -O2 -dynamiclib -fPIC \
             -Wl,-install_name,@rpath/"$host_name" \
             -o "$work/libNacWaylandEgl.so" "$SRC"
     else
-        "${CC:-cc}" -DNAC_WLEGL_HOST_SMOKE=1 -O2 -fPIC -shared \
+        "${CC:-cc}" -O2 -fPIC -shared \
             -Wl,-soname,libNacWaylandEgl.so \
             -o "$work/libNacWaylandEgl.so" "$SRC"
     fi

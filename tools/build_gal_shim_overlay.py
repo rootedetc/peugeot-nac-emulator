@@ -166,7 +166,13 @@ def discover_mesa_wayland_client_units() -> tuple[str, ...]:
     """
     rootfs = os.environ.get('NAC_GAL_ROOTFS')
     if not rootfs:
-        rootfs = str(ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
+        candidates = (
+            ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root',
+            Path('/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/'
+                 'unpacked/rootfs-nand/ubifs-root'),
+        )
+        rootfs = str(next((path for path in candidates if path.is_dir()),
+                          candidates[0]))
     root = Path(rootfs)
     found = set(MESA_WAYLAND_CLIENT_UNITS_DEFAULT)
     markers = (

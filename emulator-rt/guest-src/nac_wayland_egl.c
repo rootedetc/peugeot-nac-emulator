@@ -21,8 +21,8 @@ extern void free(void *ptr);
 extern long write(int fd, const void *buf, size_t count);
 extern void *dlsym(void *handle, const char *name)
     __attribute__((weak));
-#ifndef RTLD_NEXT
-#define RTLD_NEXT ((void *)-1)
+#ifndef RTLD_DEFAULT
+#define RTLD_DEFAULT ((void *)0)
 #endif
 
 struct wl_surface;
@@ -41,7 +41,7 @@ struct wl_egl_window {
     void (*destroy_window_callback)(void *);
 };
 
-static int nac_wlegl_mesa_backend = 1;
+static volatile int nac_wlegl_backend_state;
 
 static void nac_wlegl_write(const char *text) {
     size_t n = 0;
@@ -52,46 +52,24 @@ static void nac_wlegl_write(const char *text) {
     (void)write(2, text, n);
 }
 
-static int nac_wlegl_text_has_mesa(const char *text) {
-    if (!text) {
-        return 0;
-    }
-    while (*text) {
-        if ((*text == 'M' || *text == 'm') &&
-            (text[1] == 'e' || text[1] == 'E') &&
-            (text[2] == 's' || text[2] == 'S') &&
-            (text[3] == 'a' || text[3] == 'A')) {
-            return 1;
+static int nac_wlegl_backend_is_safe(void) {
+    int state = nac_wlegl_backend_state;
+    if (state == 0) {
+        if (__sync_bool_compare_and_swap(&nac_wlegl_backend_state, 0, 2)) {
+            state = dlsym && dlsym(RTLD_DEFAULT, "gcoOS_Construct") ? -1 : 1;
+            nac_wlegl_backend_state = state;
+            if (state < 0) {
+                nac_wlegl_write(
+                    "NAC_WLEGL_BACKEND mismatched reason=vivante-libgal-loaded\n");
+            }
+        } else {
+            state = nac_wlegl_backend_state;
         }
-        text++;
     }
-    return 0;
-}
-
-__attribute__((constructor))
-static void nac_wlegl_check_backend(void) {
-#ifndef NAC_WLEGL_HOST_SMOKE
-    const char *(*egl_query_string)(void *dpy, int name);
-    const char *vendor = 0;
-    const char *version = 0;
-
-    egl_query_string = (const char *(*)(void *, int))
-        dlsym(RTLD_NEXT, "eglQueryString");
-    if (!egl_query_string) {
-        nac_wlegl_mesa_backend = 0;
-        nac_wlegl_write("NAC_WLEGL_BACKEND mismatched reason=eglQueryString-unresolved\n");
-        return;
+    while (state == 2) {
+        state = nac_wlegl_backend_state;
     }
-    vendor = egl_query_string((void *)0, 0x3053);
-    version = egl_query_string((void *)0, 0x3054);
-    if (!nac_wlegl_text_has_mesa(vendor) &&
-        !nac_wlegl_text_has_mesa(version)) {
-        nac_wlegl_mesa_backend = 0;
-        nac_wlegl_write("NAC_WLEGL_BACKEND mismatched reason=non-mesa-libegl vendor/version\n");
-    } else {
-        nac_wlegl_write("NAC_WLEGL_BACKEND mesa=1\n");
-    }
-#endif
+    return state > 0;
 }
 
 #ifdef NAC_WLEGL_ARM32_LAYOUT
@@ -106,7 +84,7 @@ _Static_assert(__builtin_offsetof(struct wl_egl_window, destroy_window_callback)
 struct wl_egl_window *wl_egl_window_create(struct wl_surface *surface,
                                            int width, int height) {
     struct wl_egl_window *win;
-    if (!nac_wlegl_mesa_backend) {
+    if (!nac_wlegl_backend_is_safe()) {
         return 0;
     }
     win = (struct wl_egl_window *)calloc(1, sizeof(*win));
@@ -120,7 +98,7 @@ struct wl_egl_window *wl_egl_window_create(struct wl_surface *surface,
 }
 
 void wl_egl_window_destroy(struct wl_egl_window *egl_window) {
-    if (!egl_window || !nac_wlegl_mesa_backend) {
+    if (!egl_window || !nac_wlegl_backend_is_safe()) {
         return;
     }
     if (egl_window->destroy_window_callback) {
@@ -131,7 +109,7 @@ void wl_egl_window_destroy(struct wl_egl_window *egl_window) {
 
 void wl_egl_window_resize(struct wl_egl_window *egl_window,
                           int width, int height, int dx, int dy) {
-    if (!egl_window || !nac_wlegl_mesa_backend) {
+    if (!egl_window || !nac_wlegl_backend_is_safe()) {
         return;
     }
     egl_window->width = width;
@@ -145,7 +123,7 @@ void wl_egl_window_resize(struct wl_egl_window *egl_window,
 
 void wl_egl_window_get_attached_size(struct wl_egl_window *egl_window,
                                      int *width, int *height) {
-    if (!egl_window || !nac_wlegl_mesa_backend) {
+    if (!egl_window || !nac_wlegl_backend_is_safe()) {
         return;
     }
     if (width) {

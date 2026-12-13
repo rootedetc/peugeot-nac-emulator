@@ -34,13 +34,14 @@ fi
 
 # Stage only the Mesa runtime libraries needed by softpipe/swrast over wl_shm.
 # This is intentionally not a copy of /usr/lib/arm-linux-gnueabihf: stock
-# libwayland-client/server, libstdc++, libgcc_s, and libfreetype remain
-# unshadowed, matching Winston and stock Qt5.
+# libwayland-client/server and libfreetype remain unshadowed, matching Winston
+# and stock Qt5. Mesa's C++ and unwind runtimes are included to satisfy LLVM's
+# GLIBCXX_3.4.20 requirement; stock rootfs only provides GLIBCXX_3.4.19.
 if [ -d /tmp/nac/mesa/lib ] && mkdir -p /tmp/nac-mesa-client; then
     for library in /tmp/nac/mesa/lib/*; do
         [ -e "$library" ] || continue
         case "${library##*/}" in
-            libEGL.so*|libGLESv2.so*|libglapi.so*|libgbm.so*|libdrm*.so*|libLLVM-3.8.so*)
+            libEGL.so*|libGLESv2.so*|libglapi.so*|libgbm.so*|libdrm*.so*|libLLVM-3.8.so*|libstdc++.so*|libgcc_s.so*|libX11-xcb.so*|libX11.so*|libXau.so*|libXdmcp.so*|libxcb*.so*|libxshmfence.so*|libbsd.so*|libedit.so*|libelf*.so*|libexpat.so*|libffi.so*|libsensors.so*|libtinfo.so*|libz.so*)
                 ln -sf "$library" /tmp/nac-mesa-client/ 2>/dev/null
                 ;;
         esac
