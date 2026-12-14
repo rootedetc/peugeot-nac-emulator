@@ -95,11 +95,30 @@ press_home() {
     fi
     # Match the existing vehicle witness hotkey handshake. A successful
     # method return alone says nothing about the HMI's UserOn state.
-    reply=$(NAC_DBUS_CALL_WAIT_MS=5000 \
-        NAC_DBUS_CALL='org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication' \
-        LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true)
-    echo "NAC_STOCK_HOME_HK $reply"
-    case "$reply" in 'REPLY ok '*) ;; *) return 0 ;; esac
+    if [ "${NAC_STOCK_HOME_CALL:-0}" = 1 ]; then
+        home_helper=/run/nac-full/libNacHomeCall.so
+        if [ ! -s "$home_helper" ] || [ ! -r "$home_helper" ]; then
+            echo NAC_STOCK_HOME_SKIP=missing_home_call
+            return 0
+        fi
+        echo NAC_STOCK_HOME_CALL=private
+        home_rc=0
+        reply=$(NAC_DBUS_CALL_WAIT_MS=5000 \
+            NAC_DBUS_CALL='org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication' \
+            LD_PRELOAD="$home_helper" /bin/busybox true) || home_rc=$?
+        echo "NAC_STOCK_HOME_HK $reply"
+        if [ "$home_rc" != 0 ] || [ "$reply" != 'REPLY ok type=2' ]; then
+            echo "NAC_STOCK_HOME_SKIP=handshake rc=$home_rc"
+            return 0
+        fi
+    else
+        # Preserve the base helper's historical stdout-only handshake.
+        reply=$(NAC_DBUS_CALL_WAIT_MS=5000 \
+            NAC_DBUS_CALL='org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication' \
+            LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true)
+        echo "NAC_STOCK_HOME_HK $reply"
+        case "$reply" in 'REPLY ok '*) ;; *) return 0 ;; esac
+    fi
     if write_frame; then
         if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] || [ -r /run/nac-full/home-watch.sh ]; then
             read -r stamp rest < /proc/uptime || stamp=unknown

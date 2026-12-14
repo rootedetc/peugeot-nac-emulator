@@ -710,6 +710,29 @@ int main(void) {
             self.assertIn(b'exec 9<>/dev/vuc_key; /run/nac-full/nac-vuc-watch; '
                           b'while :; do /bin/sleep 3600; done', unit)
 
+    def test_private_home_call_requires_pinned_helper(self):
+        import gzip
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_concatenated_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            lib = self._libgal(tmp)
+            helper = lib.with_name('libNacHomeCall.so')
+            def packed(flag):
+                with mock.patch.dict(os.environ, {'NAC_STOCK_HOME_CALL': flag}):
+                    build_gal_shim_overlay.build_overlay_cpio('shim', base, lib, out)
+                return {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                    gzip.decompress(out.read_bytes()))}
+            with self.assertRaisesRegex(SystemExit, 'libNacHomeCall'):
+                packed('1')
+            helper.write_bytes(b'old send-only helper')
+            with self.assertRaisesRegex(SystemExit, 'libNacHomeCall'):
+                packed('1')
+            members = packed('0')
+            self.assertNotIn('nac-full/scripts/libNacHomeCall.so', members)
+            broker = 'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf'
+            self.assertNotIn(b'NAC_STOCK_HOME_CALL', members[broker])
+
     def test_home_watch_is_independent_and_opt_in(self):
         import gzip
         from unittest import mock
@@ -901,7 +924,7 @@ class LauncherAssembly(unittest.TestCase):
 
     def test_broker_lifecycle_opt_in_validation(self):
         for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
-                    'NAC_STOCK_HOME_TRACE', 'NAC_STOCK_HOME_RETRY',
+                    'NAC_STOCK_HOME_TRACE', 'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL',
                     'NAC_STOCK_VUC_WATCH', 'NAC_STOCK_HOME_BUS'):
             with self.subTest(var=var):
                 bad = sh(str(LAUNCHER), '--stock-os', '--prepare-only',

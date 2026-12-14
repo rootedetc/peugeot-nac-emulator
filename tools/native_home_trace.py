@@ -7,6 +7,10 @@ import sys
 
 HEADER = Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')
 SOURCE = Path(__file__).with_suffix('.c')
+# The trace declares how many instruction sites were instrumented, so a trace
+# from an older observer cannot be read as "the guest never ran that stage".
+SITES = 34
+ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 PINS = {
     'qemu': 'b26357050cc1934e221c417086518ce48971bce317e365cc61efa77e64aae78c',
     'header': '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9',
@@ -21,6 +25,8 @@ PINS = {
         'b3dd9081676e12ff9ce16e60e750a0c100db7199f56487a4748ac966e8ebc607',
     'lib/libc.so.6': 'dfe6371966bc0cb94fdf1531943e423279235743aa670bba7fbfc41a661316cc',
     'lib/libpthread.so.0': '8060ea8b9872da8d16eb306d0e390811d75596dd1b8bc5ed6e364e1bb82dec32',
+    'usr/lib/ovip/UIFramework/ScreenManager/libHmiScreenManager.so.1.0.0':
+        'c39051c79f12341fa387b40da2f516ffb798df21eea35303ee65bb6f5ca96d25',
     'usr/lib/ovip/UIFramework/HMIMasterLib/libHMIMasterLib.so.1.0.0':
         '0af842e06f2786a920c6edd688b252c8bf7b32e5286521f37a0b0f53cbf979ec',
 }
@@ -66,11 +72,52 @@ def parse_scan(line, seq, accepted):
                         for name, i in [('32/0/178', 0), ('2/0/9773', 6)]}}
 
 
+def mapping_provenance(trace):
+    """master_code logs each (site, code) once, before its first callback.
+
+    ScreenManager shares the PCs but never dispatches a registration callback.
+    Earlier provider-only prefixes need no broker mapping.
+    """
+    seen = set()
+    entered = False
+    for line in trace.splitlines():
+        if line.startswith('mapping'):
+            match = re.fullmatch(r'mapping site=(24|31) code=(master|screen)', line)
+            if not match or match.groups() in seen:
+                return False
+            seen.add(match.groups())
+        elif line.startswith('entry'):
+            if ('31', 'master') not in seen or not re.fullmatch(r'entry broker=[1-4]', line):
+                return False
+            entered = True
+        elif re.fullmatch(r'reg [0-9]+ [12] broker', line):
+            if not entered or ('24', 'master') not in seen:
+                return False
+    return True
+
+
 def registration_summary(trace, events):
-    """Report only a prefix of the pinned numeric path, never a service cause."""
+    """Report only a prefix of the pinned numeric path, never a service cause.
+
+    'outbound' is the provider's NoReply send; 'broker_slot_entry' only marks
+    that the master's ClientBroker slot ran before the first HOME scan. Neither
+    attributes a numeric row to a service reply or a dropped message.
+    """
     unknown = {'coverage': 'incomplete'}
     if len(events) != 2 or any('scan' not in e for e in events):
         return unknown
+    armed = ARMED.match(trace)
+    if not armed or armed['sites'] != str(SITES) or not mapping_provenance(trace):
+        return unknown
+    entries = 0
+    for line in trace.splitlines():
+        if line.startswith('scan seq='):
+            break
+        match = re.fullmatch(r'entry broker=([1-4])', line)
+        if match:
+            if int(match[1]) != entries + 1:
+                return unknown
+            entries += 1
     paths = [[], []]
     snapshots = []
     serial = 0
@@ -102,7 +149,8 @@ def registration_summary(trace, events):
                     expected = ['request', 'deferred', 'available', 'replay']
                 else:
                     return unknown
-                expected += ['provider', 'broker', 'master', 'appended', 'removed']
+                expected += ['provider', 'outbound', 'broker', 'master',
+                             'appended', 'removed']
                 stages = [x for x in path if x != 'unavailable']
                 if stages != expected[:len(stages)]:
                     return unknown
@@ -119,7 +167,8 @@ def registration_summary(trace, events):
             return unknown
     if len(snapshots) != 2:
         return unknown
-    return {'coverage': 'numeric-path', 'at_home': snapshots}
+    return {'coverage': 'numeric-path', 'at_home': snapshots,
+            'broker_slot_entry': entries > 0}
 
 
 def summarize(trace, console, observed):
@@ -130,7 +179,7 @@ def summarize(trace, console, observed):
     if not observed or not observed.get('snapshot_on') or not re.search(
             r'(?:^| )-plugin file=[^, ]+/home-trace\.so,out=', observed.get('argv') or ''):
         return unknown('plugin-or-snapshot-unobserved')
-    if not trace.startswith('armed api=7\n'):
+    if not ARMED.match(trace):
         return unknown('not-armed')
     if 'stop reason=' in trace:
         return unknown('trace-stopped')
@@ -142,14 +191,17 @@ def summarize(trace, console, observed):
         return unknown('missing-or-ambiguous-master-or-descriptor')
     pid, fd = pids.pop(), fds.pop()
     events = []
-    for line in trace.splitlines()[1:]:
+    # Slot-entry markers may fall inside a HOME window; they are not rows.
+    lines = [s for s in trace.splitlines()
+             if not re.fullmatch(r'entry broker=[1-4]|mapping site=(?:24|31) code=(?:master|screen)|gap-site site=[0-9]+', s)]
+    for line in lines[1:]:
         match = re.fullmatch(r'home seq=([1-8]) pid=(\d+) tid=([1-9]\d*) fd=(\d+) count=5', line)
         if not match:
             continue
         seq, reader, tid, descriptor = match.groups()
         if reader != pid or descriptor != fd or int(pid) <= 0:
             return unknown('identity-mismatch')
-        rows = [s for s in trace.splitlines() if s.split()[1:2] == ['seq=' + seq]]
+        rows = [s for s in lines if s.split()[1:2] == ['seq=' + seq]]
         if rows[:2] != [f'begin seq={seq} fd={fd}', line]:
             return unknown('sequence-mismatch')
         if len(events) >= 2:
@@ -173,8 +225,15 @@ def summarize(trace, console, observed):
         if scan is not None:
             event['scan'] = scan
         events.append(event)
-    if not events:
-        return unknown('no-verified-home-return')
+    if not events or not mapping_provenance(trace):
+        result = unknown('no-verified-home-return' if not events else 'mapping-provenance')
+        result['registration'] = {'coverage': 'incomplete'}
+        result['partial'] = {
+            'events': events,
+            'records': [line for line in lines[1:] if re.fullmatch(
+                r'reg [0-9]{1,2} [012] [a-z0-9]+', line)][:64],
+        }
+        return result
     return {'attributed': True, 'events': events,
             'registration': registration_summary(trace, events)}
 

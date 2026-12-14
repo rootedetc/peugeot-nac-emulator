@@ -51,6 +51,20 @@ class BusEnd(unittest.TestCase):
             self.assertEqual(self.run_wait(ARMED, budget=65)['missing_reason'], 'host-wait-limit')
 
 
+class MappingProvenance(unittest.TestCase):
+    def test_first_hits_are_site_specific(self):
+        enter = 'mapping site=31 code=master\nentry broker=1\n'
+        broker = 'mapping site=24 code=master\nreg 11 1 broker\n'
+        screen = 'mapping site=31 code=screen\nmapping site=24 code=screen\n'
+        self.assertTrue(h.mapping_provenance(screen + enter + broker + 'reg 14 2 broker\n'))
+        self.assertTrue(h.mapping_provenance('reg 5 1 outbound\n'))
+        for bad in (broker + enter, screen + 'entry broker=1\n', enter + 'reg 11 1 broker\n',
+                    enter + broker + 'mapping site=24 code=unknown\n',
+                    enter + broker + 'mapping site=31 code=master\n'):
+            with self.subTest(trace=bad):
+                self.assertFalse(h.mapping_provenance(bad))
+
+
 @unittest.skipUnless(h.HEADER.exists() and sys.platform == 'darwin', 'macOS QEMU 11.1.4 headers')
 class Plugin(unittest.TestCase):
     def test_callbacks_and_attribution(self):
@@ -64,12 +78,44 @@ class Plugin(unittest.TestCase):
             def run(mode):
                 return subprocess.check_output([fixture,str(mode)], text=True)
 
+            for mode in (47, 48, 49):
+                trace = run(mode)
+                self.assertIn('reg-gap', trace)
+                self.assertNotIn(' outbound', trace)
             for mode, expected in enumerate(('filter-rejected','filter-emitted',
                                              'hotkeys-disabled','event-guard-blocked')):
                 result = h.summarize(run(mode), CONSOLE, OBSERVED)
                 self.assertEqual(result['events'][0]['disposition'], expected)
+            def mapping(mode, page):
+                return subprocess.check_output([fixture,str(mode)], input=page).decode()
+            for mode in (50, 54, 55, 56):
+                self.assertIn('stop reason=mapping', mapping(mode, bytes(4096)))
+            root = (Path(os.environ.get('NAC_ASSETS', ROOT)) /
+                    'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
+            if root.is_dir():
+                for name, label in [('HMIMasterLib/libHMIMasterLib', 'master'),
+                                    ('ScreenManager/libHmiScreenManager', 'screen')]:
+                    path = root / 'usr/lib/ovip/UIFramework' / (name+'.so.1.0.0')
+                    page = path.read_bytes()[0x6b000:0x6c000]
+                    trace = mapping(50, page)
+                    for site in (31, 24):
+                        self.assertIn(f'mapping site={site} code={label}', trace)
+                    self.assertNotIn('stop reason=', trace)
+                    self.assertEqual('entry broker=1' in trace, label=='master')
+                    self.assertNotIn('entry broker=', mapping(57, page))
+                    for mode in (52, 53, 54, 55, 56):
+                        self.assertIn('stop reason=mapping', mapping(mode, page))
+            # Lifecycle fixture bypasses master_code. Supply the two first-hit
+            # records explicitly where that callback would have logged them.
+            def mapped(first):
+                return re.sub(r'(?m)^reg \d+ [12] broker$', lambda m:
+                              'mapping site=24 code=master\n' + m[0],
+                              first.replace('entry broker=1\n',
+                                            'mapping site=31 code=master\nentry broker=1\n'),
+                              count=1)
+
             def pair(mode):
-                first = run(mode)
+                first = mapped(run(mode))
                 second = first[first.index('begin seq='):].replace('seq=1', 'seq=2')
                 n = first.count('\nreg ') + 1
                 second = re.sub(r'reg [0-9]+ 0 home1', f'reg {n} 0 home2', second)
@@ -78,19 +124,68 @@ class Plugin(unittest.TestCase):
             def lifecycle(trace):
                 return h.summarize(trace, CONSOLE, OBSERVED)['registration']
 
-            for mode, missing in [(40, 'available'), (41, 'replay'), (42, 'broker'),
-                                  (43, None)]:
+            direct = lifecycle(pair(60))
+            self.assertEqual(direct['coverage'], 'numeric-path')
+            for row in direct['at_home'][0].values():
+                self.assertEqual(row['observed'], ['request', 'ready', 'direct',
+                                                   'provider', 'outbound'])
+            for mode in (61, 62, 63, 64):
+                self.assertIn('reg-gap', run(mode))
+                self.assertEqual(lifecycle(pair(mode)), {'coverage': 'incomplete'})
+            for mode, missing, entry in [(40, 'available', False), (41, 'replay', False),
+                                         (42, 'outbound', False), (45, 'broker', True),
+                                         (46, None, True)]:
                 result = lifecycle(pair(mode))
                 self.assertEqual(result['coverage'], 'numeric-path')
+                self.assertEqual(result['broker_slot_entry'], entry)
                 for snapshot in result['at_home']:
                     for row in snapshot.values():
                         self.assertEqual(row.get('first_unobserved'), missing)
-                        if mode == 43:
+                        if mode == 46:
                             self.assertEqual(row['observed'][-2:], ['appended', 'removed'])
-            for bad in (run(40), pair(44), pair(43).replace('removed', 'appended'),
-                        pair(40).replace('reg 2 ', 'reg 3 '), pair(40) + 'reg-gap\n'):
+            good = pair(46)
+            screen = 'mapping site=31 code=screen\n'
+            self.assertEqual(lifecycle(good + screen), lifecycle(good))
+            for marker in ('mapping site=31 code=master\n', 'mapping site=24 code=master\n'):
+                for damaged in (good.replace(marker, ''), good.replace(marker, '') + marker,
+                                good.replace(marker, marker * 2),
+                                good.replace(marker, marker.replace('master', 'screen')),
+                                good.replace(marker, marker.replace('master', 'unknown'))):
+                    with self.subTest(marker=marker, trace=damaged):
+                        result = h.summarize(damaged, CONSOLE, OBSERVED)
+                        self.assertFalse(result['attributed'])
+                        self.assertEqual(result['registration'], {'coverage': 'incomplete'})
+                        self.assertEqual(len(result['partial']['events']), 2)
+                        self.assertNotIn('at_home', result['registration'])
+            for damaged in (re.sub(r'(?m)^mapping .*\n', '', good),
+                            good.replace('code=master', 'code=screen')):
+                self.assertEqual(lifecycle(damaged), {'coverage': 'incomplete'})
+            partial = h.summarize(good.split('begin seq=')[0], CONSOLE, OBSERVED)
+            self.assertFalse(partial['attributed'])
+            self.assertTrue(any(line.endswith(' appended') for line in
+                                partial['partial']['records']))
+            late = pair(46).replace('entry broker=1\n', '') + 'entry broker=1\n'
+            self.assertEqual(lifecycle(late), {'coverage': 'incomplete'})
+            self.assertEqual(lifecycle(pair(43)), {'coverage': 'incomplete'})
+            # A slot-entry marker may land inside a HOME window; it must neither
+            # break sequence attribution nor be counted as a row.
+            inside = mapped(run(45)).splitlines()
+            begin = next(i for i, s in enumerate(inside) if s.startswith('begin seq=1'))
+            inside = '\n'.join(inside[:begin+1] + ['entry broker=2']
+                               + inside[begin+1:]) + '\n'
+            self.assertEqual(h.summarize(inside, CONSOLE, OBSERVED)['events'][0]
+                             ['disposition'], 'filter-rejected')
+            for bad in (run(40), pair(44), pair(46).replace('removed', 'appended'),
+                        pair(40).replace('reg 2 ', 'reg 3 '), pair(40) + 'reg-gap\n',
+                        pair(46).replace('entry broker=1\n', 'entry broker=2\n')):
                 self.assertEqual(lifecycle(bad), {'coverage': 'incomplete'})
-            self.assertEqual(run(27), 'armed api=7\n')
+            self.assertEqual(run(27), f'armed api=7 sites={h.SITES}\n')
+            # A trace from an observer without the send/slot probes still
+            # attributes scans, but never claims a registration stage is absent.
+            for older in (pair(46).replace('armed api=7 sites=34\n', 'armed api=7\n'),
+                          pair(46).replace('sites=34', 'sites=31')):
+                self.assertTrue(h.summarize(older, CONSOLE, OBSERVED)['attributed'])
+                self.assertEqual(lifecycle(older), {'coverage': 'incomplete'})
             for damaged in (run(0).replace('rows=1', 'rows=0'),
                             run(0).replace('rows=1', 'rows=513'),
                             run(0).replace('done seq=1', '')):
@@ -141,9 +236,11 @@ class Plugin(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 h.build(out,firmware,out)
         root = firmware / 'unpacked/rootfs-nand/ubifs-root'
-        images = [(root / name).read_bytes() for name in h.PINS if '/' in name]
+        # The ScreenManager pin validates the excluded mapping separately.
+        images = [(root / name).read_bytes() for name in h.PINS
+                  if '/' in name and '/ScreenManager/' not in name]
         sites = re.findall(r'\{(0x[\da-f]+),(0x[\da-f]+)\}', h.SOURCE.read_text())
-        self.assertEqual(len(sites), 35)
+        self.assertEqual(len(sites), h.SITES + 5)
         for pc, word in sites:
             matches = []
             for data in images:

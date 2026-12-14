@@ -196,6 +196,13 @@ if [ "$home_trace" = 1 ] && [ "$gal_shim" != 1 ]; then
     exit 2
 fi
 export NAC_STOCK_HOME_TRACE="$home_trace"
+home_call=${NAC_STOCK_HOME_CALL:-0}
+case $home_call in 0|1) ;; *) echo "NAC_STOCK_HOME_CALL must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$home_call" = 1 ] && [ "$gal_shim" != 1 ]; then
+    echo "NAC_STOCK_HOME_CALL=1 requires NAC_STOCK_GAL_SHIM=1" >&2
+    exit 2
+fi
+export NAC_STOCK_HOME_CALL="$home_call"
 home_retry=${NAC_STOCK_HOME_RETRY:-0}
 case $home_retry in 0|1) ;; *) echo "NAC_STOCK_HOME_RETRY must be 0 or 1" >&2; exit 2 ;; esac
 if [ "$home_retry" = 1 ] && [ "$gal_shim" != 1 ]; then
@@ -378,6 +385,17 @@ EOF
             NAC_GAL_SOFT2D_OUT="$tmp/gal/libGAL.so" \
                 sh emulator-rt/guest-src/build_gal_soft2d.sh
             libgal_arg="--libgal $tmp/gal/libGAL.so"
+            if [ "$home_call" = 1 ]; then
+                # Match prepare_rt.build_dbus_call without changing the base
+                # archive or the helper used by broker registration replays.
+                rootfs="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+                "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
+                    -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \
+                    -fPIC -c emulator-rt/guest-src/nac_dbus_call.c -o "$tmp/gal/home-call.o"
+                "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both \
+                    --allow-shlib-undefined -o "$tmp/gal/libNacHomeCall.so" "$tmp/gal/home-call.o" \
+                    "$rootfs/usr/lib/libdbus-1.so.3" "$rootfs/lib/libc.so.6"
+            fi
             if [ "$home_bus" = 1 ]; then
                 gio="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib"
                 "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \

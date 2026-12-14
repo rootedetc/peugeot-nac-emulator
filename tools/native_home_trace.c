@@ -1,5 +1,7 @@
 /* QEMU 11.1.4 ARM system plugin. Read-only callbacks on stock instructions.
- * Never log addresses, command buffers or arbitrary guest data. */
+ * Never log addresses, command buffers or arbitrary guest data.
+ * OUTBOUND and ENTER only report that two stock instructions ran, so a run
+ * that never forwards a numeric row still shows which side stopped first. */
 #include <qemu-plugin.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,8 +14,11 @@ _Static_assert(QEMU_PLUGIN_VERSION == 7, "requires QEMU plugin API 7");
 enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             FILTER, LIST, PRED, RET, EMIT, NEXT, LENGTH, FINISH, RESULT, DONE,
             FIRST, SECOND, LOOKUP, AVAILABLE, DIRECT, REPLAY, PROVIDER,
-            BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, COUNT };
+            BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, OUTBOUND, ENTER, DIRECT_RET, REPLAY_RET,
+            COUNT };
 static const struct { uint32_t pc, word; } sites[COUNT] = {
+    [DIRECT_RET]  = {0x375f83dc,0xe59d5004},
+    [REPLAY_RET]  = {0x375fb7ec,0xe5974008},
     [FIRST]       = {0x3790de78,0xebffac2a},
     [SECOND]      = {0x3790de88,0xebffac26},
     [LOOKUP]      = {0x375f8288,0xe250a000},
@@ -27,6 +32,10 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [APPENDED]    = {0x37770380,0xe1a01008},
     [REMOVE]      = {0x377709fc,0xe2890018},
     [REMOVED]     = {0x37770a4c,0xe2544001},
+    /* uifwk::CommandManagerImpl::registerInputCommand() NoReply send. */
+    [OUTBOUND]    = {0x376f6b98,0xebffa8cd},
+    /* ClientBroker::sltRegisterInputCommand() entry, before decoding rows. */
+    [ENTER]       = {0x3778b12c,0xe92d4ff0},
     [BEFORE]      = {0x3776e97c,0xebffba09}, /* bl read@plt */
     [LIBC_TLS]    = {0x3504abb8,0xe242cd13}, /* after mrc TPIDRURO -> r2 */
     [PTHREAD_TLS] = {0x350ee760,0xe242cd13},
@@ -114,10 +123,17 @@ static bool load(Cpu *cpu, uint32_t addr, void *dest, unsigned n)
            load_page(cpu,addr+left,(unsigned char *)dest+left,n-left);
 }
 
-/* Only numeric HOME signatures leave these callbacks. Never follow the
- * display-context list, inspect D-Bus traffic or write guest memory. */
+/* Only numeric HOME signatures leave row events here; the slot-entry marker
+ * and the provider send line are keyed to a signature already recorded.
+ * Never follow the display-context list, inspect D-Bus traffic or write guest
+ * memory. */
 static struct {
-    unsigned hits, records, requested, pending, erase;
+    unsigned hits, records, requested, pending, erase, entries, provided;
+    uint32_t caller_sp, caller_lr, lookup_sp;
+    uint64_t lookup_slot;
+    unsigned ready;
+    uint64_t caller_slot;
+    bool entered, sent;
     uint64_t client, manager, frame, erase_frame;
     uint32_t iface, input, output;
     bool closed, failed;
@@ -152,6 +168,34 @@ static bool registration(Cpu *cpu, enum site site, uint32_t sp)
     uint32_t a,b,self,in[7],out[3],client,lr;
     uint64_t physical;
     if (++life.hits>8192 || !reg(cpu,R0,&self)) return false;
+    /* The master's broker slot is reported as a marker, never a row event:
+     * the QDBusVariants are not decoded yet, so it cannot be attributed to a
+     * numeric row. Four entries show that the slot runs without flooding. */
+    if (site==ENTER) {
+        if (life.entries<4) fprintf(logfile,"entry broker=%u\n",++life.entries);
+        return true;
+    }
+    /* The two BLX sites preserve SP. The pinned prologue saves nine
+     * registers then allocates 436 bytes. LR is at entry SP-4. Use the
+     * physical stack slot across CPU migration, never a vCPU as a TID. */
+    if (site==DIRECT_RET || site==REPLAY_RET || site==OUTBOUND) {
+        if (!life.provided) return true;
+        if (!ram(life.caller_sp-4,&physical) || physical!=life.caller_slot)
+            return false;
+        if (site!=OUTBOUND) {
+            if (sp!=life.caller_sp || sites[site].pc!=life.caller_lr) return false;
+            life.provided=0;
+            life.entered=false;
+            return true;
+        }
+        if (!life.entered || sp!=life.caller_sp-472 ||
+            !load(cpu,sp+468,&lr,4) || lr!=life.caller_lr) return false;
+        life.entered=false;
+        life.sent=true;
+        return record(life.provided,"outbound");
+    }
+    if (life.provided && (site==REPLAY || site==DIRECT ||
+                          (site==PROVIDER && (life.entered || life.sent)))) return false;
     if (site==AVAILABLE) {
         if (!life.requested) return true;
         if (!reg(cpu,R7,&client) || !ram(client,&physical)) return false;
@@ -184,7 +228,7 @@ static bool registration(Cpu *cpu, enum site site, uint32_t sp)
     if ((a&3) || (b&3) || !load(cpu,a,in,sizeof in) || !load(cpu,b,out,sizeof out))
         return false;
     unsigned kind=signature(in,out);
-    if (!kind) return site!=FIRST && site!=SECOND;
+    if (!kind) return site!=FIRST && site!=SECOND && !(site==PROVIDER && life.provided);
     switch (site) {
     case FIRST: case SECOND:
         if (kind!=(site==FIRST ? 1u : 2u) || life.requested+1!=kind ||
@@ -199,15 +243,34 @@ static bool registration(Cpu *cpu, enum site site, uint32_t sp)
             !reg(cpu,R7,&client) || !ram(client,&physical) || physical!=life.client ||
             !load(cpu,sp+308,&lr,4) || lr!=sites[kind==1 ? FIRST : SECOND].pc+4)
             return false;
+        if (self && !ram(sp+308,&life.lookup_slot)) return false;
+        life.lookup_sp=sp;
+        life.ready=self ? kind : 0;
         life.iface=self;
         return record(kind,self ? "ready" : "deferred");
     case REPLAY: case DIRECT:
-        if (!reg(cpu,R7,&client) || !ram(client,&physical) || physical!=life.client ||
-            !self || self!=life.iface) return false;
+        if (!self || self!=life.iface) return false;
+        if (site==DIRECT) {
+            /* 0x375f82f4 may repurpose r7 as sp+20 after LOOKUP. Bind
+             * DIRECT to that validated frame and its original arguments. */
+            if (life.ready!=kind || life.lookup_sp!=sp || a!=life.input || b!=life.output ||
+                !ram(sp+308,&physical) || physical!=life.lookup_slot ||
+                !load(cpu,sp+308,&lr,4) || lr!=sites[kind==1 ? FIRST : SECOND].pc+4)
+                return false;
+            life.ready=0;
+        } else if (!reg(cpu,R7,&client) || !ram(client,&physical) ||
+                   physical!=life.client) return false;
+        if (sp<472 || !ram(sp-4,&life.caller_slot)) return false;
+        life.sent=false;
+        life.caller_sp=sp;
+        life.caller_lr=sites[site].pc+4;
+        life.provided=kind;
         return record(kind,site==REPLAY ? "replay" : "direct");
     case PROVIDER:
-        if (!reg(cpu,LR,&lr) || (lr!=sites[REPLAY].pc+4 && lr!=sites[DIRECT].pc+4)
-            || !self || self!=life.iface) return false;
+        if (life.provided!=kind || !reg(cpu,LR,&lr) || lr!=life.caller_lr ||
+            sp!=life.caller_sp || !ram(sp-4,&physical) || physical!=life.caller_slot ||
+            !self || self!=life.iface) return false;
+        life.entered=true;
         return record(kind,"provider");
     case BROKER:
         return record(kind,"broker");
@@ -311,9 +374,56 @@ static void stop(const char *reason)
     fprintf(logfile,"stop reason=%s\n",reason);
 }
 
+/* Both stock ELF executable segments start at 0x37720000. Identify
+ * code contents, not a PID or an ELF pathname. Tags describe translated
+ * instructions only. Revalidate the executing mapping on every hit. */
+enum { SCREEN_TAG=64, INVALID_TAG=128 };
+_Static_assert(COUNT<64, "site tag overlap");
+static unsigned mapping_hits, mapping_seen;
+static unsigned instruction_tag(unsigned site, size_t size, uint32_t word)
+{
+    if (size==4 && word==sites[site].word) return 0;
+    if (size==4 && ((site==ENTER && word==0xe3c40001) ||
+                    (site==BROKER && word==0xe59d3040))) return SCREEN_TAG;
+    return INVALID_TAG;
+}
+
+static bool master_code(Cpu *cpu, unsigned site, unsigned tag)
+{
+    static const char *const hashes[] = {
+        "fc0294aea3d631ab88f89951bc3703e9fb4e63e3549a4bdb0712f5d1a3e11f95",
+        "87482ae6d2b0b0d9f2fb840e5319e07988dc37b59b2e728176d17e2c113b6838"
+    };
+    uint32_t pc=sites[site].pc, base=pc&~4095u, word;
+    uint64_t before, after, at;
+    unsigned char page[4096];
+    if (++mapping_hits>8192 || tag==INVALID_TAG || !ram(base,&before) ||
+        (before&4095) || !load_page(cpu,base,page,sizeof page) ||
+        !ram(pc,&at) || at!=before+(pc-base) ||
+        !ram(base,&after) || after!=before) goto fail;
+    memcpy(&word,page+(pc-base),4);
+    if (instruction_tag(site,4,word)!=tag) goto fail;
+    unsigned screen=tag==SCREEN_TAG;
+    char *digest=g_compute_checksum_for_data(G_CHECKSUM_SHA256,page,sizeof page);
+    bool ok=digest && !strcmp(digest,hashes[screen]);
+    g_free(digest);
+    if (!ok) goto fail;
+    unsigned bit=1u<<((site==ENTER)*2+screen);
+    if (!(mapping_seen&bit)) {
+        mapping_seen|=bit;
+        fprintf(logfile,"mapping site=%u code=%s\n",site,screen?"screen":"master");
+    }
+    return !screen;
+fail:
+    fprintf(logfile,"mapping site=%u code=unknown\n",site);
+    stop("mapping");
+    return false;
+}
+
 static void execute(unsigned cpu_id, void *data)
 {
-    enum site site = GPOINTER_TO_UINT(data);
+    unsigned token=GPOINTER_TO_UINT(data);
+    enum site site = token & 63;
     if (g_atomic_int_get(&stopped) || (site < FIRST && site != BEFORE && !g_atomic_int_get(&active)))
         return;
     if (cpu_id >= G_N_ELEMENTS(cpus)) return;
@@ -326,9 +436,13 @@ static void execute(unsigned cpu_id, void *data)
     if (g_atomic_int_get(&stopped)) goto out;
     gint64 now = g_get_monotonic_time();
     if (now >= deadline) { stop("deadline"); goto out; }
+    if ((site==ENTER || site==BROKER) && !master_code(cpu,site,token&~63u)) goto out;
     if (!reg(cpu,SP,&sp)) { stop("sp"); goto out; }
     if (site>=FIRST) {
-        if (!life.closed && !life.failed && !registration(cpu,site,sp)) gap();
+        if (!life.closed && !life.failed && !registration(cpu,site,sp)) {
+            fprintf(logfile,"gap-site site=%u\n",(unsigned)site);
+            gap();
+        }
         goto out;
     }
     if (site == BEFORE) {
@@ -401,7 +515,7 @@ static void execute(unsigned cpu_id, void *data)
         fprintf(logfile,"guard seq=%u allowed=%u\n",sequence,r0);
         break;
     case FILTER:
-        if (life.pending || life.erase || !same_manager(r0)) gap();
+        if (life.pending || life.erase || life.provided || !same_manager(r0)) gap();
         if (!life.failed && !record(0,homes==1 ? "home1" : "home2")) gap();
         if (homes==2) life.closed=true;
         if (call.phase!=GUARD || !call.guard || !reg(cpu,R1,&r1) || r1!=5 ||
@@ -447,8 +561,8 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
     /* Include a preceding page for a TB crossing a page boundary. */
     if (!(start>=0x35049000 && start<=0x3504abb8) &&
         !(start>=0x350ed000 && start<=0x350ee760) &&
-        !(start>=0x375f7000 && start<=0x375fb7e8) &&
-        !(start>=0x376f5000 && start<=0x376f64f0) &&
+        !(start>=0x375f7000 && start<=0x375fb7ec) &&
+        !(start>=0x376f5000 && start<=0x376f6b98) &&
         !(start>=0x3778a000 && start<=0x3778b478) &&
         !(start>=0x3790c000 && start<=0x3790de88) &&
         !(start>=0x3776d000 && start<=0x37771d60)) return;
@@ -459,15 +573,19 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
         for (unsigned j=0;j<COUNT;j++) {
             if (pc!=sites[j].pc) continue;
             uint32_t word=0;
-            if (qemu_plugin_insn_size(insn)!=4 ||
-                qemu_plugin_insn_data(insn,&word,4)!=4 || word!=sites[j].word) {
+            size_t size=qemu_plugin_insn_size(insn);
+            if (size==4 && qemu_plugin_insn_data(insn,&word,4)!=4) size=0;
+            unsigned tag=instruction_tag(j,size,word);
+            if (tag && j!=ENTER && j!=BROKER) {
                 g_mutex_lock(&lock);
+                if (!g_atomic_int_get(&stopped))
+                    fprintf(logfile,"opcode-site site=%u\n",j);
                 stop("opcode");
                 g_mutex_unlock(&lock);
                 return;
             }
             qemu_plugin_register_vcpu_insn_exec_cb(insn,execute,QEMU_PLUGIN_CB_R_REGS,
-                                                   GUINT_TO_POINTER(j));
+                                                   GUINT_TO_POINTER(j|tag));
         }
     }
 }
@@ -503,7 +621,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     if (fd<0 || !(logfile=fdopen(fd,"w"))) return -1;
     setvbuf(logfile,NULL,_IONBF,0);
     deadline=g_get_monotonic_time()+420000000;
-    fprintf(logfile,"armed api=7\n");
+    fprintf(logfile,"armed api=7 sites=%u\n",(unsigned)COUNT);
     qemu_plugin_register_vcpu_init_cb(id,init_cpu,NULL);
     qemu_plugin_register_vcpu_tb_trans_cb(id,translate,NULL);
     return 0;

@@ -11,7 +11,10 @@ static uint8_t bytes[] = {15, 1, 36, 5, 1};
 #define LINE 0x70500100
 static uint32_t input[7]={15,0,36,5,0,123,1}, output[3]={32,0,178};
 static bool bad_opcode;
-static uint32_t caller;
+static uint32_t caller, saved_lr;
+static uint8_t code[4096];
+static int mode;
+static unsigned translations;
 #define CLIENT 0x70502000
 #define MANAGER 0x70503000
 #define IFACE 0x70504000
@@ -25,6 +28,8 @@ bool qemu_plugin_read_register(struct qemu_plugin_register *h, GByteArray *buf)
 bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 {
     *p=0x10000000+(a&0xfffff);
+    if (a==0x3778b000 && ++translations>=3 && mode==55) *p+=4096;
+    if (a==STACK-4 && mode==49 && life.entered) *p+=4096;
     return true;
 }
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
@@ -36,7 +41,10 @@ bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
             return true;
         }
     }
-    if (a==STACK+308 && n==4) g_byte_array_append(buf,(void *)&caller,n);
+    if (a==0x3778b000 && n==sizeof code && mode!=56)
+        g_byte_array_append(buf,code,n);
+    else if (a==STACK-4 && n==4) g_byte_array_append(buf,(void *)&saved_lr,n);
+    else if (a==STACK+308 && n==4) g_byte_array_append(buf,(void *)&caller,n);
     else if (a==LINE && n==sizeof input) g_byte_array_append(buf,(void *)input,n);
     else if (a==LINE+28 && n==sizeof output) g_byte_array_append(buf,(void *)output,n);
     else if (a==STACK-24 && n==sizeof saved) g_byte_array_append(buf,(void *)saved,n);
@@ -50,17 +58,36 @@ static void step(enum site s, unsigned depth, unsigned r0)
 {
     regs[SP]=STACK-depth;
     regs[R0]=r0;
-    execute(0,GUINT_TO_POINTER(s));
+    /* Lifecycle-only cases isolate registration from the mapping checks.
+     * Modes 50+ exercise the actual execution callback with stock pages. */
+    if (mode<50 && (s==ENTER || s==BROKER)) {
+        if (!life.failed && !registration(&cpus[0],s,regs[SP])) gap();
+    } else execute(0,GUINT_TO_POINTER(s));
 }
 int main(int argc, char **argv)
 {
     assert(argc==2);
-    int mode=atoi(argv[1]);
+    mode=atoi(argv[1]);
     logfile=stdout;
-    puts("armed api=7");
+    printf("armed api=7 sites=%u\n",(unsigned)COUNT);
     deadline=g_get_monotonic_time()+1000000;
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
+    if (mode>=50 && mode<60) {
+        assert(fread(code,1,sizeof code,stdin)==sizeof code);
+        if (mode==53) code[17]^=1;
+        regs[SP]=STACK;
+        for (unsigned i=0;i<2;i++) {
+            enum site site=i ? BROKER : ENTER;
+            uint32_t word;
+            memcpy(&word,code+(sites[site].pc&4095),4);
+            unsigned tag=instruction_tag(site,mode==54 ? 2 : 4,word);
+            if (mode==52) tag^=SCREEN_TAG;
+            if (mode==57) life.failed=true;
+            execute(0,GUINT_TO_POINTER(site|tag));
+        }
+        return 0;
+    }
     if (mode>=40) {
         for (unsigned i=0;i<2;i++) {
             enum site source=i ? SECOND : FIRST;
@@ -70,16 +97,34 @@ int main(int argc, char **argv)
             regs[R7]=CLIENT;
             caller=sites[source].pc+4+(mode==44);
             step(source,0,CLIENT);
-            step(LOOKUP,0,0);
+            step(LOOKUP,0,mode>=60 ? IFACE : 0);
+            if (mode>=60) {
+                regs[R7]=STACK+20;
+                if (mode==61) caller++;
+                step(DIRECT,mode==62 ? 8 : 0,IFACE);
+                saved_lr=regs[LR]=sites[DIRECT].pc+4;
+                step(PROVIDER,0,IFACE);
+                step(OUTBOUND,472,0);
+                if (mode==63) step(OUTBOUND,472,0);
+                step(mode==64 ? REPLAY_RET : DIRECT_RET,0,0);
+            }
         }
-        if (mode!=40) step(AVAILABLE,0,IFACE);
-        if (mode>=42) for (unsigned i=0;i<2;i++) {
+        if (mode!=40 && mode<60) step(AVAILABLE,0,IFACE);
+        if (mode==45 || mode==46) step(ENTER,0,0);
+        if (mode>=42 && mode<60) for (unsigned i=0;i<2;i++) {
             input[6]=!i; output[0]=i ? 2 : 32; output[2]=i ? 9773 : 178;
             regs[R1]=LINE; regs[R2]=LINE+28;
             step(REPLAY,0,IFACE);
             regs[LR]=sites[REPLAY].pc+4;
             step(PROVIDER,0,IFACE);
-            if (mode==42) continue;
+            saved_lr=regs[LR]+(mode==47);
+            if (mode!=42) step(OUTBOUND,mode==48 ? 468 : 472,0);
+            step(REPLAY_RET,0,0);
+            if (mode==42) {
+                step(OUTBOUND,472,0);
+                continue;
+            }
+            if (mode==45) continue;
             regs[R2]=LINE; regs[R3]=LINE+28;
             step(BROKER,0,CLIENT);
             step(MASTER,0,MANAGER);

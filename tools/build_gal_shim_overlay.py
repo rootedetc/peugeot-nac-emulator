@@ -384,7 +384,7 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             b'TimeoutStartSec=120s\n'
         )
         for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
-                        'NAC_STOCK_HOME_RETRY'):
+                        'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL'):
             opt_val = os.environ.get(opt_var, '0')
             if opt_val not in ('0', '1'):
                 raise SystemExit(f'{opt_var} must be 0 or 1 (got {opt_val!r})')
@@ -401,6 +401,15 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 b'[Service]\nEnvironment=LD_DEBUG=files\n'
                 b'Environment=NAC_GAL_SOFT2D_TRACE=1\n'
                 b'StandardError=tty\nTTYPath=/dev/console\n', 0o644))
+        if os.environ.get('NAC_STOCK_HOME_CALL') == '1':
+            helper = libgal.with_name('libNacHomeCall.so')
+            body = helper.read_bytes() if helper.is_file() else b''
+            digest = hashlib.sha256(body).hexdigest()
+            # Exact ARM build of the reply-waiting, pipe-flushing constructor.
+            if digest != '752ca7395ee0f9f9d7b62f7f341424989d8a31940f5f8a1025fc27498955b0a4':
+                raise SystemExit('missing or unsupported libNacHomeCall.so')
+            members.append(('nac-full/scripts/libNacHomeCall.so', body, 0o755))
+            summary['home_call_sha256'] = digest
         if os.environ.get('NAC_STOCK_HOME_BUS') == '1':
             watch = libgal.with_name('nac-home-bus')
             if not watch.is_file():
@@ -573,6 +582,8 @@ def main() -> int:
         line += f' libgal_sha256={summary["libgal_sha256"]}'
     if summary['wayland_egl_sha256']:
         line += f' wayland_egl_sha256={summary["wayland_egl_sha256"]}'
+    if summary.get('home_call_sha256'):
+        line += f' home_call_sha256={summary["home_call_sha256"]}'
     if summary['refreshed']:
         line += f' refreshed={len(summary["refreshed"])}'
     print(line)
