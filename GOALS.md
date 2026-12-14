@@ -16,7 +16,7 @@ read-only-backing overlay exception in `AGENTS.md`.
 
 The numbered capabilities the emulator must reach. Each row names its
 acceptance test and where its evidence lives. Status column is mirrored from
-`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-13.md`); this table is the goal board, STATUS is the live
+`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-14.md`); this table is the goal board, STATUS is the live
 queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
 fixtures, fake units, fake phone) so the REAL UI renders real screens;
 host-drawn UI presented as progress is forbidden and gets reverted (G8).
@@ -121,11 +121,11 @@ The owner accepts roughly 46–47 s for now and has de-prioritized further speed
 optimization in favor of end-to-end UI functionality; the formally stated
 ≤45 s goal above remains unmet unless explicitly revised.
 
-**Current focus (2026-12-13):** Wave 73 restored genuine stock compositing
-in three native P0 runs. The centre stayed black before touch, and every
-run recorded `pass=false`. The next witness must track stock Master HOME
-receipt through `HMI_2115` and correlate framebuffer page selection with
-the visible result. See the [current board](notes/STATUS-2026-12-13.md).
+**Current focus (2026-12-14):** Trace stock HOME through the Master to
+`HMI_2115` and verify the carousel on stock scanout. Wave 81 reached
+registration provider entry with an empty HOME filter list, and Wave 82
+hit the observer's opcode guard. Both witnesses reported `pass=false`.
+See the [current board](notes/STATUS-2026-12-14.md).
 The prior Wave 71 assignments were Slot 3:
 retained 6-tile `HMI_2115` carousel plus a Settings tap response on
 `/dev/fb0`; Slot 5: VUC/persist `/dev/persist` ready plus the boot stall

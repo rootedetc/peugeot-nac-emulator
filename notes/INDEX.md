@@ -34,7 +34,7 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-14.md` | **Current board (authoritative):** HEAD `a7cfc2eb` on `zeron/multi-agent-repo-orchestration`, origin/main still `12e3ad69` until promotion. Carousel acceptance red; centre 6-tile carousel still black; Witness pass=false; ~65% overall. Waves 71–81 evidence points to an empty HOME filter list in Waves 80–81 and stops before unobserved broker forwarding. |
+| `notes/STATUS-2026-12-14.md` | **Current board (authoritative).** Carousel acceptance red. Waves 80–81 saw empty stock HOME filter lists. Wave 82 reached the stock guest report and the opt-in observer stopped on its opcode guard. |
 | `notes/STATUS-2026-12-13.md` | **Historical/detailed evidence:** Waves 61–81 evidence detail. Waves 71–81 include empty HOME filter lists and the stop at unobserved broker forwarding; pass=false; superseded as the current board by 2026-12-14. |
 | `notes/STATUS-2026-12-12.md` | **Prior board:** 2026-12-12 milestones — G2/D3 5-of-6 counted stock HOME passes, NavKit crash counters cleared to 0, CarPlay S3 service active + AEC `onLaunchApplication(5)` `rc=0` probe, Native QEMU LCDIF framebuffer verified live (sidebars; centre UI black) + unmodified stock systemd boot (17/20 units), Climate G4 keys live, Media G5 ownership, Wave 60 pivot to hardware-boundary virtualization, ~65% overall. |
 | `notes/STATUS-2026-12-11.md` | **Prior board:** December 11 Waves 12–14, `mms.service` ownership breakthrough, and carry-forward queue. |
