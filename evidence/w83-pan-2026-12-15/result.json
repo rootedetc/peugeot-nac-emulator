@@ -1,0 +1,69 @@
+{
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "gate": {
+    "held": true,
+    "slot": "4",
+    "slot_pref": "4",
+    "slots": "10"
+  },
+  "wall_s": 214.5,
+  "finalized": true,
+  "pass": false,
+  "report_timeout": false,
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "observed only when verified below"
+  },
+  "base": "ce2f03c32787dc6cd5926e77d09b4b9e8bf630a4",
+  "snapshot_on": true,
+  "gate_pid": 79879,
+  "qemu_pid": 79991,
+  "both_pids_absent_and_slot_lock_released": true,
+  "stream_ports": "5855-5862 checked for slot 4, no TCP stream used",
+  "rootfs_before_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "command": "NAC_GAL_SOFT2D_SRC=\"$out/trace.c\" NAC_STOCK_GAL_TRACE=1 NAC_STOCK_HOME_CALL=1 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=4 NAC_STOCK_GAL_SHIM=1 NAC_STOCK_GALCORE_STUB=1 NAC_STOCK_LVDS=1 NAC_STOCK_INPUT=1 NAC_STOCK_MT_TOUCH=1 NAC_STOCK_HOME_PLUGIN=1 NAC_STOCK_HOME_TRACE=1 NAC_STOCK_HOME_BUS=1 NAC_STOCK_HOME_RETRY=1 NAC_STOCK_VUC_WATCH=1 NAC_STOCK_NSM_ADVANCE=0 NAC_STOCK_VUC_PERSIST=0 sh tools/qemu_gate.sh python3 \"$out/probe.py\" --out \"$out/witness\" --deadline 360 --click-x 109 --click-y 142",
+  "sha256": {
+    "trace.c": "16e5d766f0ae0c8e3438b6419270e8cc1ea96c16afc1b085efed285e998c8c5e",
+    "probe.py": "f961147ca5a0efcef68f0614de536dd48653c0e84df60e74f59fc6c09d7bb455",
+    "pan.log": "103b074082be806ed68e6835b09e70e92f3c4c91f55360720cf567268a0e35f4",
+    "console.log": "96afb901be69e23544932f65ddaea6c3bf4866d215a2eaaba92749678066f4c1",
+    "result.json": "7118cca5535dd750bb758ecfe780b1f8305f112abce4dc9a2145de17a8809549",
+    "test.so": "d9a1f5cc565b664f9d3eb1caeafc83bdcf48ff3f65f669a60fd47d0431932279"
+  },
+  "click_xy": [
+    109,
+    142
+  ],
+  "input": {
+    "delivery_evidence": {
+      "tablet_device_index": 3,
+      "kernel_bind": true,
+      "hid_generic": true,
+      "seat_bound": true,
+      "seat1_device": "/dev/input/nac-touch0",
+      "compositor_config": "/run/nac-input/compositor.conf"
+    },
+    "qmp_errors": [],
+    "verdict": "no-claim"
+  },
+  "causality": {
+    "anim_floor_px": 0,
+    "post_click_per_frame_px": [
+      51035,
+      16297,
+      16297
+    ],
+    "reaction_class": "transient-reaction",
+    "causal": false
+  },
+  "home_signals": 2,
+  "lcdif_samples": 1582,
+  "max_sample_gap_ms": 133,
+  "centre_events": 13,
+  "whd_centre_rgb_counts": {
+    "0": 22
+  }
+}

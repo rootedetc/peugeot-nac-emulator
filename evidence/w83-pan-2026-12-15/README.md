@@ -1,0 +1,12 @@
+# W83 centre loss before LCDIF scanout
+
+One gated slot 4 boot on ce2f03c3. The probe was an opt-in temporary GAL shim source override and QMP wrapper. No runtime change is committed. Result is **pass=false**. No carousel or click acceptance.
+
+All 13 centre FilterBlits targeted x=[320,1600), with zero source and destination byte offsets. The probe read the offset-adjusted source via fetch_px just after blit_region and counted RGB in both 1280×720 destination centres before returning. Alpha counts mean nonzero, without measuring opacity. Source and destination are successive reads, not an atomic snapshot.
+
+* Six initial ARGB sources had 14,112 coloured pixels, all with nonzero alpha. Three page 0 calls left 14,112 coloured pixels there. All three page 1 calls left that page black. Seven later calls with 7,175 coloured source pixels left the same 14,112/0 counts on pages 0/1. This localizes a loss to the software composition path before scanout. Check g_2d.clip against dr.top=720 and effective write bounds in blit_region next. Clip state and actual store counts were not measured.
+* All six baseline/control QMP captures read page 1 (0x45c46000), with lit edges and black centre. The pointer-only probe and three post-click captures read page 0 (0x45700000), with identical centre RGB hashes and 14,112 coloured pixels. Visual inspection of probe-1 shows the stock LOADING panel. The page switch preceded the press. Guest MT emitted press and release, but the transient change does not establish click causality.
+* lcdif.csv groups consecutive identical CUR_BUF/NEXT_BUF reads at 0x02400040/50. Times are host milliseconds from the first QMP sample. Polling can miss short flips. Console byte counts bracket receipt of each final page count, not guest execution. guest-pan.csv also records guest uptime. The QMP poller stopped on socket close after capture, before HOME bus observation ended. The last blit has only a lower time bound. No register state is inferred for it.
+* scanout.csv covers all 1920×720 QMP captures, excluding two 640×480 boot frames. Counts are nonblack RGB. Hashes cover saved PNG files or, in centre-hashes.csv, decoded centre RGB bytes. Local command inputs and raw images remain outside Git. The test.so hash also matched the overlay build. Slot 4 ports were checked free, with QMP over a private Unix socket and no TCP streams.
+
+vehicle_tested=false, installable=false, installability_verified=false
