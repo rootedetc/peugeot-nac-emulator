@@ -1,0 +1,166 @@
+{
+  "window": {
+    "pass": true,
+    "gate": {
+      "held": true,
+      "slot": "5",
+      "slot_pref": "5",
+      "slots": "10"
+    },
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false,
+    "cleanup": {
+      "sigterm_sent": true,
+      "verified_no_descendants": true,
+      "detail": "observed only when verified below"
+    },
+    "wall_s": 217.6,
+    "rendering_verdict": "p0-genuine-compositing",
+    "input_verdict": "causal",
+    "qmp_errors": [],
+    "damage_ltrb": {
+      "0 720 1920 1440": 3,
+      "0 0 1920 720": 2,
+      "320 0 1600 720": 7,
+      "320 720 1600 1440": 5,
+      "0 0 320 720": 12,
+      "0 720 320 1440": 12,
+      "1600 720 1920 1440": 8,
+      "1600 0 1920 720": 10,
+      "320 720 1280 1440": 1
+    },
+    "bounded_page1": 29,
+    "bounded_page0": 31,
+    "base_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "base_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "snapshot_on": true,
+    "console_sha256": "bb8df27c4f4a0e47f642625b46e281aa402dd26897400bece107d18c2da7f68c",
+    "result_sha256": "596f5da34eba978237961615a1ba4025b0853b355e7c89306cc7ee636bbeccdf",
+    "shim_sha256": "7267622884b650c87182aba4078de03138101f83ee7e064f99d4b0c01ab0f090",
+    "mt_events": [
+      [
+        "press",
+        1,
+        1861,
+        6471
+      ],
+      [
+        "release",
+        1,
+        1861,
+        6471
+      ]
+    ],
+    "rgb_diff_pixels": {
+      "control-3": {
+        "control-1": 0,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 55619,
+        "post-2": 20988,
+        "post-3": 20988,
+        "pre-1": 0,
+        "pre-2": 0,
+        "pre-3": 0,
+        "probe-1": 0
+      },
+      "probe-1": {
+        "control-1": 0,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 55619,
+        "post-2": 20988,
+        "post-3": 20988,
+        "pre-1": 0,
+        "pre-2": 0,
+        "pre-3": 0,
+        "probe-1": 0
+      }
+    },
+    "bounded": 60,
+    "invalid": 0,
+    "home_signals": 2,
+    "calls": 60
+  },
+  "strict": {
+    "pass": false,
+    "gate": {
+      "held": true,
+      "slot": "5",
+      "slot_pref": "5",
+      "slots": "10"
+    },
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false,
+    "cleanup": {
+      "sigterm_sent": true,
+      "verified_no_descendants": true,
+      "detail": "observed only when verified below"
+    },
+    "wall_s": 212.7,
+    "rendering_verdict": "p0-genuine-compositing",
+    "input_verdict": "no-claim",
+    "qmp_errors": [],
+    "damage_ltrb": {
+      "320 0 1600 720": 2,
+      "0 720 320 1440": 6,
+      "0 0 320 720": 4,
+      "1600 0 1920 720": 4,
+      "1600 720 1920 1440": 3
+    },
+    "bounded_page1": 9,
+    "bounded_page0": 10,
+    "base_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "base_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "snapshot_on": true,
+    "console_sha256": "1d9b22ed8e7710789d6e56204903f8fc2c4f1a2ed35ef7f0bbf4c20ab17b0a4c",
+    "result_sha256": "f6cd034cf79cb0ca90aad2227cb0fb506eae3b796271dd76aa9d103119f54b57",
+    "shim_sha256": "7267622884b650c87182aba4078de03138101f83ee7e064f99d4b0c01ab0f090",
+    "mt_events": [
+      [
+        "press",
+        1,
+        1861,
+        6471
+      ],
+      [
+        "release",
+        1,
+        1861,
+        6471
+      ]
+    ],
+    "rgb_diff_pixels": {
+      "control-3": {
+        "control-1": 0,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 48736,
+        "post-2": 14112,
+        "post-3": 14112,
+        "pre-1": 0,
+        "pre-2": 0,
+        "pre-3": 0,
+        "probe-1": 15144
+      },
+      "probe-1": {
+        "control-1": 15144,
+        "control-2": 15144,
+        "control-3": 15144,
+        "post-1": 34624,
+        "post-2": 1032,
+        "post-3": 1032,
+        "pre-1": 15144,
+        "pre-2": 15144,
+        "pre-3": 15144,
+        "probe-1": 0
+      }
+    },
+    "bounded": 19,
+    "invalid": 0,
+    "home_signals": 2,
+    "calls": 34
+  }
+}
