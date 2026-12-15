@@ -1474,13 +1474,15 @@ gceSTATUS gcoSURF_ReferenceSurface(gcoSURF Surf) {
 gceSTATUS gcoSURF_Destroy(gcoSURF Surf, ...) {
     struct shim_surf *s = (struct shim_surf *)Surf;
     int i;
-    if (!surf_valid(Surf)) return GCVSTATUS_OK;
-    if (--s->refcount > 0) return GCVSTATUS_OK;
     eng_lock();
+    /* Check registry membership before reading the handle: a second destroy
+     * may receive an already freed pointer. */
+    for (i = 0; i < s_count; i++) if (s_tab[i] == s && s) break;
+    if (i == s_count) { eng_unlock(); return GCVSTATUS_OK; }
+    if (--s->refcount > 0) { eng_unlock(); return GCVSTATUS_OK; }
     if (g_2d.target == s) { g_2d.target = 0; g_2d.target_offset = 0; }
     if (g_2d.source == s) { g_2d.source = 0; g_2d.source_offset = 0; }
-    for (i = 0; i < s_count; i++)
-        if (s_tab[i] == s) { s_tab[i] = 0; break; }
+    s_tab[i] = 0;
     if (s->phys_size) gal_phys_free(s->physical);   /* recycle the range */
     eng_unlock();
     if (s->owned && s->logical) free(s->logical);
