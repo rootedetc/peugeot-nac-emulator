@@ -890,98 +890,268 @@ static void test_double_buffer_page1_offset(void) {
     free(srcmem);
 }
 
-/* Two 12x4 pages, padded to 14 pixels. Nonuniform data catches any
- * renormalization to the damage rectangle, including on the memcpy path. */
-static void test_filter_damage(void) {
-    gcoSURF src = 0, dst = 0;
-    gco2D eng = 0;
-    gctUINT32 sa = 0x70001000, da = 0x40000000, ss = 16, ds = 56;
-    gctUINT32 pixels[8], storage[114], *fb = storage + 1;
-    struct gcsRECT sr = {0,0,4,2}, dr = {2,0,10,4}, sub = {2,1,6,4};
-    struct gcsRECT clip = {0,0,2,4}, full = {0,0,4,2};
-    const gctUINT32 guard = 0xababababu;
-    int x,y,page;
+/* ------------------------------------------------------------------ */
+/* 26. FilterBlitEx2 damage (DstSubRect) — generic separate window.   */
+/*     Fixture: 4x2 source (stride 4px) into a 12x8 destination       */
+/*     viewed at 14px stride (padded), nonuniform pixels so any      */
+/*     renormalization to the damage rectangle is caught, including  */
+/*     on the 1:1 memcpy path.  Source rect is always {0,0,4,2} in    */
+/*     fd_expect(); the destination rect varies per scenario.        */
+/*     Modes (NAC_GAL_FILTER_DAMAGE): unset/"1" = WINDOW (separate    */
+/*     filter window, engine clip not applied), "strict" = window    */
+/*     intersected with the engine clip, "0"/unknown = legacy        */
+/*     (damage ignored, ordinary clip). NULL subrect = legacy path   */
+/*     in every mode.  See nac_gal_soft2d.c filter_window().         */
+/* ------------------------------------------------------------------ */
+static gcoSURF fd_src, fd_dst;
+static gco2D fd_eng;
+static gctUINT32 fd_pixels[8], fd_storage[114];
+static gctUINT32 fd_sa, fd_da, fd_ss, fd_ds;
+#define FD_GUARD 0xababababu
+
+static void fd_setup(void) {
+    int i;
     nac_gal_soft2d_test_reset();
-    gcoHAL_Get2DEngine(0,&eng);
-    gcoSURF_Construct(0,12,8,1,6,212,8,&dst);
-    gcoSURF_SetBuffer(dst,6,212,ds,fb,da);
-    gcoSURF_Construct(0,4,2,1,6,212,8,&src);
-    gcoSURF_SetBuffer(src,6,212,ss,pixels,sa);
-    for (x=0; x<8; ++x) pixels[x] = 0xff000001u + x;
-    memset(storage,0xab,sizeof(storage));
-    gco2D_SetClipping(eng,&clip);
-#define FILTER(damage) CHECK(gco2D_FilterBlitEx2(eng, &sa,1,&ss,1,0,212,0,4,2, \
-        &sr,&da,1,&ds,1,0,212,0,12,8,&dr,damage)==0)
-    CHECK(setenv("NAC_GAL_FILTER_DAMAGE","0",1)==0);
-    FILTER(&sub);
-    CHECK(fb[14+4]==guard);
-    CHECK(setenv("NAC_GAL_FILTER_DAMAGE","strict",1)==0);
-    FILTER(&sub); /* Horizontal edge contact. */
-    clip=(struct gcsRECT){0,4,12,8};
-    gco2D_SetClipping(eng,&clip);
-    FILTER(&sub); /* Vertical edge contact. */
-    for (x=0; x<114; ++x) CHECK(storage[x]==guard);
-    clip=(struct gcsRECT){5,2,9,4};
-    gco2D_SetClipping(eng,&clip);
-    FILTER(&sub);
-    for (y=0; y<8; ++y) for (x=0; x<14; ++x) {
-        int inside = x>=5 && x<8 && y>=2 && y<4;
-        CHECK(fb[y*14+x]==(inside ? pixels[(y/2)*4+(x-2)/2] : guard));
-    }
-    memset(storage,0xab,sizeof(storage));
-    clip=(struct gcsRECT){0,0,2,4};
-    gco2D_SetClipping(eng,&clip);
-    CHECK(setenv("NAC_GAL_FILTER_DAMAGE","1",1)==0);
-    FILTER(0);
-    CHECK(fb[14+4]==guard);
-    for (page=0; page<2; ++page) {
-        memset(storage,0xab,sizeof(storage));
-        dr.top=page*4; dr.bottom=dr.top+4;
-        FILTER(&sub);
-        for (y=0; y<8; ++y) for (x=0; x<14; ++x) {
-            int inside = x>=4 && x<8 && y>dr.top && y<dr.bottom;
-            CHECK(fb[y*14+x]==(inside ? pixels[((y-dr.top)/2)*4+(x-2)/2] : guard));
+    fd_eng = 0; fd_src = 0; fd_dst = 0;
+    fd_sa = 0x70001000u; fd_da = 0x40000000u; fd_ss = 16; fd_ds = 56;
+    CHECK(gcoHAL_Get2DEngine(0, &fd_eng) == 0);
+    CHECK(gcoSURF_Construct(0, 12, 8, 1, 6, 212, 8, &fd_dst) == 0);
+    CHECK(gcoSURF_SetBuffer(fd_dst, 6, 212, fd_ds, fd_storage + 1, fd_da) == 0);
+    CHECK(gcoSURF_Construct(0, 4, 2, 1, 6, 212, 8, &fd_src) == 0);
+    CHECK(gcoSURF_SetBuffer(fd_src, 6, 212, fd_ss, fd_pixels, fd_sa) == 0);
+    for (i = 0; i < 8; i++) fd_pixels[i] = 0xff000001u + (gctUINT32)i;
+}
+static void fd_guard(void) { memset(fd_storage, 0xab, sizeof(fd_storage)); }
+static void fd_filter(struct gcsRECT sr, struct gcsRECT dr,
+                      const struct gcsRECT *sub) {
+    CHECK(gco2D_FilterBlitEx2(fd_eng, &fd_sa, 1, &fd_ss, 1, 0, 212, 0, 4, 2,
+                              &sr, &fd_da, 1, &fd_ds, 1, 0, 212, 0, 12, 8,
+                              &dr, sub) == 0);
+}
+/* fb = fd_storage+1 at 14px stride.  Inside win: the pixel the ORIGINAL
+ * dr scaling maps there; outside (and in the stride padding): guard. */
+static void fd_expect(struct gcsRECT dr, struct gcsRECT win) {
+    int x, y;
+    for (y = 0; y < 8; y++) for (x = 0; x < 14; x++) {
+        gctUINT32 want = FD_GUARD;
+        if (x >= win.left && x < win.right && y >= win.top && y < win.bottom) {
+            int sx = (x - dr.left) * 4 / (dr.right - dr.left);
+            int sy = (y - dr.top) * 2 / (dr.bottom - dr.top);
+            want = fd_pixels[sy * 4 + sx];
         }
+        CHECK(fd_storage[1 + y * 14 + x] == want);
     }
-    /* A subsequent ordinary blit still sees the original left-strip clip. */
-    memset(storage,0xab,sizeof(storage));
-    gco2D_SetTarget(eng,da,ds,0,12);
-    gco2D_SetGenericSource(eng,&sa,1,&ss,1,0,212,0,4,2);
-    gco2D_SetSource(eng,&sr);
-    gco2D_Blit(eng,1,&full,204,204,212);
-    CHECK(fb[1]==pixels[1] && fb[2]==guard);
-    /* Partial overlap must still limit writes, even for disjoint damage. */
-    memset(storage,0xab,sizeof(storage));
-    dr=full;
-    sub=(struct gcsRECT){2,0,4,2};
-    FILTER(&sub);
-    CHECK(fb[2]==guard && fb[3]==guard);
-    FILTER(&full);
-    CHECK(fb[1]==pixels[1] && fb[2]==guard);
-    /* Offset into the final row, right edge, oversize relative damage. */
-    memset(storage,0xab,sizeof(storage));
-    da+=7*ds;
-    dr=(struct gcsRECT){10,0,14,2};
-    sub=(struct gcsRECT){1,0,9,3};
-    FILTER(&sub);
-    for (x=0; x<114; ++x)
-        CHECK(storage[x]==(x==1+7*14+11 ? pixels[1] : guard));
-    memset(storage,0xab,sizeof(storage));
-    da+=ds;
-    FILTER(&full);
-    da-=ds;
-    sa+=ss;
-    FILTER(&full);
-    sa-=ss;
-    sub.right=sub.left;
-    FILTER(&sub);
-    for (x=0; x<114; ++x) CHECK(storage[x]==guard);
-    CHECK(unsetenv("NAC_GAL_FILTER_DAMAGE")==0);
-#undef FILTER
+    CHECK(fd_storage[0] == FD_GUARD && fd_storage[113] == FD_GUARD);
+}
+static void fd_mode(const char *v) {
+    if (v) CHECK(setenv("NAC_GAL_FILTER_DAMAGE", v, 1) == 0);
+    else   CHECK(unsetenv("NAC_GAL_FILTER_DAMAGE") == 0);
+}
+static void fd_clip(struct gcsRECT c) { CHECK(gco2D_SetClipping(fd_eng, &c) == 0); }
+
+static void test_filter_damage(void) {
+    struct gcsRECT sr = {0,0,4,2};
+    struct gcsRECT dr = {2,0,10,4};            /* scaled 8x4 */
+    struct gcsRECT sub = {2,1,6,4};            /* window {4,1,8,4} */
+    struct gcsRECT win = {4,1,8,4};
+    struct gcsRECT empty = {0,0,0,0};
+    struct gcsRECT full_dr = {2,0,10,4};
+    fd_mode(0);
+    fd_setup();
+
+    /* Default (unset) = WINDOW: a disjoint engine clip does not limit
+     * the separate filter window. */
+    fd_clip((struct gcsRECT){0,0,2,4});
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, win);
+
+    /* WINDOW ("1"): partial and containing clips are likewise not
+     * applied to explicit-damage FilterBlitEx2 (W85); geometry is
+     * never used to infer clip staleness. */
+    fd_mode("1");
+    fd_clip((struct gcsRECT){5,2,9,4});
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, win);
+    fd_clip((struct gcsRECT){0,0,12,8});
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, win);
+
+    /* WINDOW, vertical page-style disjointness: dest on the next page
+     * row band, clip covering only the previous band. */
+    { struct gcsRECT dr1 = {2,4,10,8}, win1 = {4,5,8,8};
+      fd_clip((struct gcsRECT){0,0,12,4});
+      fd_guard(); fd_filter(sr, dr1, &sub); fd_expect(dr1, win1); }
+
+    /* STRICT: window intersected with the engine clip. */
+    fd_mode("strict");
+    fd_clip((struct gcsRECT){0,0,2,4});        /* horizontal edge contact */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+    fd_clip((struct gcsRECT){0,4,12,8});       /* vertical edge contact */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+    fd_clip((struct gcsRECT){5,2,9,4});        /* partial overlap */
+    fd_guard(); fd_filter(sr, dr, &sub);
+    fd_expect(dr, (struct gcsRECT){5,2,8,4});
+    fd_clip((struct gcsRECT){0,0,12,8});       /* containing */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, win);
+    fd_clip((struct gcsRECT){0,0,12,1});       /* disjoint above window */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+
+    /* Explicit disjoint damage: zero writes in WINDOW and STRICT. */
+    fd_mode("1");
+    fd_clip((struct gcsRECT){0,0,12,8});
+    fd_guard();
+    fd_filter(sr, dr, &(struct gcsRECT){8,0,12,4});   /* left == dr.right */
+    fd_expect(dr, empty);
+    fd_guard();
+    fd_filter(sr, dr, &(struct gcsRECT){0,4,4,8});    /* top == dr.bottom */
+    fd_expect(dr, empty);
+    fd_mode("strict");
+    fd_guard();
+    fd_filter(sr, dr, &(struct gcsRECT){8,0,12,4});
+    fd_expect(dr, empty);
+
+    /* Partial-edge damage on the unscaled 1:1 (memcpy) path. */
+    fd_mode(0);
+    fd_clip((struct gcsRECT){0,0,12,8});
+    { struct gcsRECT d = {2,1,6,3};
+      fd_guard(); fd_filter(sr, d, &(struct gcsRECT){1,0,4,2});
+      fd_expect(d, (struct gcsRECT){3,1,6,3});        /* left trim */
+      fd_guard(); fd_filter(sr, d, &(struct gcsRECT){0,1,4,2});
+      fd_expect(d, (struct gcsRECT){2,2,6,3});        /* top trim */
+      fd_guard(); fd_filter(sr, d, &(struct gcsRECT){0,0,2,2});
+      fd_expect(d, (struct gcsRECT){2,1,4,3});        /* right trim */
+      fd_guard(); fd_filter(sr, d, &(struct gcsRECT){0,0,4,1});
+      fd_expect(d, (struct gcsRECT){2,1,6,2});        /* bottom trim */
+      fd_guard(); fd_filter(sr, d, &(struct gcsRECT){0,0,4,2});
+      fd_expect(d, d);                                /* full */ }
+
+    /* Downscaled damage still samples through the original scaling:
+     * dst x=1 of a 2-wide dest maps to src x=2, not src x=1. */
+    { struct gcsRECT d = {0,0,2,1};
+      fd_guard(); fd_filter(sr, d, &(struct gcsRECT){1,0,2,1});
+      fd_expect(d, (struct gcsRECT){1,0,2,1}); }
+
+    /* Oversize damage is clamped to DstRect (then to the view). */
+    fd_guard(); fd_filter(sr, dr, &(struct gcsRECT){6,2,20,20});
+    fd_expect(dr, (struct gcsRECT){8,2,10,4});
+
+    /* Legacy "0" and unknown values: damage ignored entirely, the
+     * ordinary engine clip applies on the loose-view path. */
+    fd_mode("0");
+    fd_clip((struct gcsRECT){0,0,2,4});        /* edge-disjoint clip */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+    fd_clip((struct gcsRECT){0,0,12,8});       /* containing: full dr */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, full_dr);
+    fd_clip((struct gcsRECT){5,2,9,4});        /* partial ordinary clip */
+    fd_guard(); fd_filter(sr, dr, &sub);
+    fd_expect(dr, (struct gcsRECT){5,2,9,4});
+    fd_mode("bogus");
+    fd_clip((struct gcsRECT){0,0,12,8});
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, full_dr);
+
+    /* NULL DstSubRect is unchanged in every mode: ordinary engine
+     * clip strictly applies, damage machinery is not engaged. */
+    { const char *modes[] = {0, "1", "strict", "0"};
+      unsigned m;
+      for (m = 0; m < sizeof(modes) / sizeof(modes[0]); m++) {
+          fd_mode(modes[m]);
+          fd_clip((struct gcsRECT){5,2,9,4});
+          fd_guard(); fd_filter(sr, dr, 0);
+          fd_expect(dr, (struct gcsRECT){5,2,9,4});
+          fd_clip((struct gcsRECT){0,0,2,4});
+          fd_guard(); fd_filter(sr, dr, 0);
+          fd_expect(dr, empty);
+      } }
+    fd_mode(0);
+    CHECK(gco2D_SetClipping(fd_eng, 0) == 0);  /* no clip: full dr */
+    fd_guard(); fd_filter(sr, dr, 0); fd_expect(dr, full_dr);
+
+    /* A subsequent ordinary Blit still sees the original clip. */
+    fd_guard();
+    fd_clip((struct gcsRECT){0,0,2,4});
+    CHECK(gco2D_SetTarget(fd_eng, fd_da, fd_ds, 0, 12) == 0);
+    CHECK(gco2D_SetGenericSource(fd_eng, &fd_sa, 1, &fd_ss, 1, 0, 212, 0, 4, 2) == 0);
+    CHECK(gco2D_SetSource(fd_eng, &sr) == 0);
+    CHECK(gco2D_Blit(fd_eng, 1, &sr, 204, 204, 212) == 0);
+    CHECK(fd_storage[1 + 1] == fd_pixels[1] && fd_storage[1 + 2] == FD_GUARD);
+
+    /* View/allocation rejection under WINDOW: bad offsets and
+     * out-of-view source rects reject the whole call (zero writes),
+     * and unresolved addresses do NOT fall back to bound surfaces. */
+    fd_mode("1");
+    fd_clip((struct gcsRECT){0,0,12,8});
+    { gctUINT32 save = fd_da; int x;
+      fd_da = save + 4;                        /* not whole-row */
+      fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+      fd_da = save + 8 * fd_ds;                /* offset past last row */
+      fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+      fd_da = save;
+      /* Offset into the final row: window clamped to the 1-row view
+       * and to the surface right edge; oversize damage included. */
+      fd_da = save + 7 * fd_ds;
+      fd_guard();
+      fd_filter(sr, (struct gcsRECT){10,0,14,2},
+                &(struct gcsRECT){1,0,9,3});
+      for (x = 0; x < 114; x++)
+          CHECK(fd_storage[x] == (x == 1 + 7 * 14 + 11 ? fd_pixels[1] : FD_GUARD));
+      fd_da = save; }
+    { gctUINT32 save = fd_sa;
+      fd_sa = save + 4;                        /* not whole-row */
+      fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+      fd_sa = save; }
+    fd_guard();                                /* src rect beyond view */
+    fd_filter((struct gcsRECT){0,0,5,2}, dr, &sub); fd_expect(dr, empty);
+    { gctUINT32 save = fd_da;
+      fd_da = 0x12345000u;                     /* unresolved: no fallback */
+      fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+      fd_da = save; }
+    { gctUINT32 save = fd_sa;
+      fd_sa = 0x12345000u;
+      fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+      fd_sa = save; }
+    /* Valid whole-row source offset: row 1 becomes the 1-row view. */
+    { gctUINT32 save = fd_sa; int x;
+      fd_sa = save + fd_ss;
+      fd_guard();
+      fd_filter((struct gcsRECT){0,0,4,1}, (struct gcsRECT){2,0,6,1},
+                &(struct gcsRECT){0,0,4,1});
+      for (x = 0; x < 114; x++)
+          CHECK(fd_storage[x] == ((x >= 1 + 2 && x < 1 + 6)
+                 ? fd_pixels[4 + (x - 1 - 2)] : FD_GUARD));
+      fd_sa = save; }
+
+    /* Legacy "0" keeps its fallback binding for unresolved addresses:
+     * damage ignored, bound target/source used, ordinary clip. */
+    fd_mode("0");
+    fd_clip((struct gcsRECT){0,0,12,8});
+    { gctUINT32 save = fd_da;
+      fd_da = 0x12345000u;
+      fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, full_dr);
+      fd_da = save; }
+
+    /* Invalid damage rectangles reject the call under WINDOW. */
+    fd_mode("1");
+    fd_clip((struct gcsRECT){0,0,12,8});
+    fd_guard();
+    fd_filter(sr, dr, &(struct gcsRECT){1,0,1,4});   /* empty: right==left */
+    fd_expect(dr, empty);
+    fd_guard();
+    fd_filter(sr, dr, &(struct gcsRECT){0,0,32769,4});
+    fd_expect(dr, empty);
+    fd_guard();
+    fd_filter(sr, dr, &(struct gcsRECT){-1,0,4,2});
+    fd_expect(dr, empty);
+
+    fd_mode(0);
     nac_gal_soft2d_test_reset();
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    /* argv[1] == "filter" runs only test_filter_damage(), so the new
+     * damage cases can be exercised isolated under ASan/UBSan (the
+     * full suite has a pre-existing double-destroy UAF at baseline). */
+    if (argc > 1 && !strcmp(argv[1], "filter")) {
+        test_filter_damage();
+        printf("nac_gal_soft2d filter: %d checks, %d failures\n", checks, failures);
+        return failures ? 1 : 0;
+    }
     test_filter_damage();
     test_version_query();
     test_init_local_display_info();
