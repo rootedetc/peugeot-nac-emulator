@@ -1,0 +1,152 @@
+{
+  "baseline": {
+    "pass": false,
+    "gate": {
+      "held": true,
+      "slot": "3",
+      "slot_pref": "3",
+      "slots": "10"
+    },
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false,
+    "cleanup": {
+      "sigterm_sent": true,
+      "verified_no_descendants": true,
+      "detail": "observed only when verified below"
+    },
+    "wall_s": 212.8,
+    "damage_ltrb": {},
+    "base_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "base_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "snapshot_on": true,
+    "console_sha256": "e51f3caafa68b522293a4feaf53feb4d3ac19b88791e30e088b463bb52fcc183",
+    "result_sha256": "42a97d05bfbbc58120aed8102d4b1f90478bd5c3bd3b78a79a7f0090526cff83",
+    "shim_sha256": "12f8f0b2659239d45fedb1017a99bc00b7e1923fec1aa6ffd1b4a5193d79d3fe",
+    "mt_events": [
+      [
+        "press",
+        1,
+        1861,
+        6471
+      ],
+      [
+        "release",
+        1,
+        1861,
+        6471
+      ]
+    ],
+    "rgb_diff_pixels": {
+      "control-3": {
+        "control-1": 335891,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 0,
+        "post-2": 0,
+        "post-3": 0,
+        "pre-1": 335891,
+        "pre-2": 335891,
+        "pre-3": 335891,
+        "probe-1": 0
+      },
+      "probe-1": {
+        "control-1": 335891,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 0,
+        "post-2": 0,
+        "post-3": 0,
+        "pre-1": 335891,
+        "pre-2": 335891,
+        "pre-3": 335891,
+        "probe-1": 0
+      }
+    },
+    "witness_input": "no-claim",
+    "qmp_errors": [],
+    "bounded": 0,
+    "invalid": 0,
+    "home_signals": 2
+  },
+  "candidate": {
+    "pass": true,
+    "gate": {
+      "held": true,
+      "slot": "3",
+      "slot_pref": "3",
+      "slots": "10"
+    },
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false,
+    "cleanup": {
+      "sigterm_sent": true,
+      "verified_no_descendants": true,
+      "detail": "observed only when verified below"
+    },
+    "wall_s": 213.0,
+    "damage_ltrb": {
+      "0 720 1920 1440": 3,
+      "0 0 1920 720": 2,
+      "320 0 1600 720": 6,
+      "320 720 1600 1440": 5,
+      "0 0 320 720": 12,
+      "0 720 320 1440": 12,
+      "1600 720 1920 1440": 8,
+      "1600 0 1920 720": 10,
+      "320 720 1280 1440": 1
+    },
+    "base_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "base_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "snapshot_on": true,
+    "console_sha256": "eba0a974815d7c7b456f0e9f6f725dc959a3ab4ea8af5664e2b0f71b99aecce8",
+    "result_sha256": "db3696cfe8f39486ab264154b940a67d6ca12a483739bda5a176fde3d9d04e0d",
+    "shim_sha256": "414fc66c66816d1b720d6673d37cfebd31222aae8c812813fe62b64a076cdb70",
+    "mt_events": [
+      [
+        "press",
+        1,
+        1861,
+        6471
+      ],
+      [
+        "release",
+        1,
+        1861,
+        6471
+      ]
+    ],
+    "rgb_diff_pixels": {
+      "control-3": {
+        "control-1": 0,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 55619,
+        "post-2": 55619,
+        "post-3": 20988,
+        "pre-1": 0,
+        "pre-2": 0,
+        "pre-3": 0,
+        "probe-1": 0
+      },
+      "probe-1": {
+        "control-1": 0,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 55619,
+        "post-2": 55619,
+        "post-3": 20988,
+        "pre-1": 0,
+        "pre-2": 0,
+        "pre-3": 0,
+        "probe-1": 0
+      }
+    },
+    "witness_input": "causal",
+    "qmp_errors": [],
+    "bounded": 59,
+    "invalid": 0,
+    "home_signals": 2
+  }
+}
