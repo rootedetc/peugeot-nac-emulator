@@ -314,15 +314,16 @@ journalctl() { echo "main process exited, status=127/NOTFOUND"; }
         with tempfile.TemporaryDirectory() as tmp:
             base = self._write_synthetic_base(tmp, b'wayland.service\n')
             out = Path(tmp) / 'gal.cpio.gz'
-            for mode, flag in [('shim', '0'), ('stub', '1'), ('shim', '1')]:
+            for mode, flag in [('shim', '0'), ('stub', '1'), ('shim', '1'),
+                               ('stub', 'strict'), ('shim', 'strict'), ('shim', 'bad')]:
                 with patch.dict(os.environ, NAC_STOCK_GAL_FILTER_DAMAGE=flag):
                     build_gal_shim_overlay.build_overlay_cpio(
                         mode, base, self._libgal(tmp), out)
                 files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
                     gzip.decompress(out.read_bytes()))}
-                self.assertEqual(name in files, mode == 'shim' and flag == '1')
+                self.assertEqual(name in files, mode == 'shim' and flag in ('1', 'strict'))
                 if name in files:
-                    self.assertIn(b'NAC_GAL_FILTER_DAMAGE=1', files[name])
+                    self.assertIn(f'NAC_GAL_FILTER_DAMAGE={flag}'.encode(), files[name])
 
     def test_dispmgr_observer(self):
         import gzip

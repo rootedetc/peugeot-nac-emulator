@@ -915,6 +915,22 @@ static void test_filter_damage(void) {
     CHECK(setenv("NAC_GAL_FILTER_DAMAGE","0",1)==0);
     FILTER(&sub);
     CHECK(fb[14+4]==guard);
+    CHECK(setenv("NAC_GAL_FILTER_DAMAGE","strict",1)==0);
+    FILTER(&sub); /* Horizontal edge contact. */
+    clip=(struct gcsRECT){0,4,12,8};
+    gco2D_SetClipping(eng,&clip);
+    FILTER(&sub); /* Vertical edge contact. */
+    for (x=0; x<114; ++x) CHECK(storage[x]==guard);
+    clip=(struct gcsRECT){5,2,9,4};
+    gco2D_SetClipping(eng,&clip);
+    FILTER(&sub);
+    for (y=0; y<8; ++y) for (x=0; x<14; ++x) {
+        int inside = x>=5 && x<8 && y>=2 && y<4;
+        CHECK(fb[y*14+x]==(inside ? pixels[(y/2)*4+(x-2)/2] : guard));
+    }
+    memset(storage,0xab,sizeof(storage));
+    clip=(struct gcsRECT){0,0,2,4};
+    gco2D_SetClipping(eng,&clip);
     CHECK(setenv("NAC_GAL_FILTER_DAMAGE","1",1)==0);
     FILTER(0);
     CHECK(fb[14+4]==guard);

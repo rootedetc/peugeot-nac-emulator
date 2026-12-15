@@ -732,7 +732,7 @@ static int intersect_rect(struct gcsRECT *r, const struct gcsRECT *limit) {
  * FBIOPAN_DISPLAY on the real /dev/fb0. */
 static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                         const struct gcsRECT *sr_in, const struct gcsRECT *dr_in,
-                        const struct gcsRECT *damage) {
+                        const struct gcsRECT *damage, int strict_clip) {
     struct gcsRECT sr = *sr_in, dr = *dr_in;
     int sw, sh, orig_dw, orig_dh, dw, dh, x, y;
     if (!src || !dst || !src->logical || !dst->logical) return;
@@ -749,11 +749,12 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         dr.right = dr_in->left + relative.right;
         dr.bottom = dr_in->top + relative.bottom;
         if (!intersect_rect(&dr, &bounds)) return;
-        /* Test the stale-clip hypothesis only for a completely disjoint
-         * original destination. Never discard an overlapping engine clip,
-         * even when it excludes all the requested damage. */
-        if (g_2d.has_clip && intersect_rect(&clipped, &g_2d.clip) &&
-            !intersect_rect(&dr, &clipped)) return;
+        /* Only the W83 comparison may discard a disjoint engine clip. */
+        if (g_2d.has_clip) {
+            if (intersect_rect(&clipped, &g_2d.clip)) {
+                if (!intersect_rect(&dr, &clipped)) return;
+            } else if (strict_clip) return;
+        }
         trace_once("gal: filter damage bounded\n");
         trace_hex("gal: damage x0=", dr.left);
         trace_hex("gal: damage y0=", dr.top);
@@ -1605,8 +1606,8 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
             dst_view.logical += g_2d.target_offset;
         for (i = 0; i < NumRects && Rects; i++) {
             if (!rect_ok(&Rects[i])) continue;
-            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i], 0);
-            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i], 0);
+            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i], 0, 0);
+            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i], 0, 0);
         }
     } else if (dst && !src) {
         /* unbound source: no pixels, no fill — visible failure only
@@ -1644,7 +1645,8 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
     (void)SrcFormat; (void)SrcRotation; (void)SrcWidth; (void)SrcHeight;
     (void)DstStrides; (void)DstStrideCount; (void)DstTiling; (void)DstFormat;
     const char *opt = DstSubRect ? getenv("NAC_GAL_FILTER_DAMAGE") : 0;
-    int compare = opt && !strcmp(opt, "1");
+    int strict_clip = opt && !strcmp(opt, "strict");
+    int compare = strict_clip || (opt && !strcmp(opt, "1"));
     (void)DstRotation; (void)DstWidth; (void)DstHeight;
     if (g_noblit == -1) {
         g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
@@ -1687,7 +1689,7 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
             dr.left = 0; dr.top = 0; dr.right = sw; dr.bottom = sh;
         }
         if (rect_ok(&sr) && rect_ok(&dr))
-            blit_region(&src_view, &dst_view, &sr, &dr, compare ? DstSubRect : 0);
+            blit_region(&src_view, &dst_view, &sr, &dr, compare ? DstSubRect : 0, strict_clip);
         if (g_trace == 1) {
             trace_once("gal: filterblit\n");
             trace_hex("gal:   src-phys=", src->physical);

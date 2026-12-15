@@ -393,10 +393,11 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         members.append((
             'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
             broker_dropin, 0o644))
-        if os.environ.get('NAC_STOCK_GAL_FILTER_DAMAGE') == '1':
+        damage = os.environ.get('NAC_STOCK_GAL_FILTER_DAMAGE')
+        if damage in ('1', 'strict'):
             members.append((
                 'nac-full/run/systemd/system/wayland.service.d/zz-gal-damage.conf',
-                b'[Service]\nEnvironment=NAC_GAL_FILTER_DAMAGE=1\n', 0o644))
+                f'[Service]\nEnvironment=NAC_GAL_FILTER_DAMAGE={damage}\n'.encode(), 0o644))
         # glibc's "files" trace prints load bases even if Winston dies
         # before report.sh can sample maps. Keep serial traffic opt-in.
         if os.environ.get('NAC_STOCK_GAL_TRACE') == '1':
