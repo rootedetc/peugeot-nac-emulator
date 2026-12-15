@@ -1,0 +1,159 @@
+{
+  "strict": {
+    "pass": false,
+    "gate": {
+      "held": true,
+      "slot": "3",
+      "slot_pref": "3",
+      "slots": "10"
+    },
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false,
+    "cleanup": {
+      "sigterm_sent": true,
+      "verified_no_descendants": true,
+      "detail": "observed only when verified below"
+    },
+    "wall_s": 215.1,
+    "damage_ltrb": {
+      "0 0 1920 720": 2,
+      "320 0 1600 720": 7,
+      "0 0 320 720": 12,
+      "1600 0 1920 720": 10
+    },
+    "base_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "base_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "snapshot_on": true,
+    "console_sha256": "0e1918cb1c4fc048f40b581f28ac79b91dc9b826672198196e0b2465cf279386",
+    "result_sha256": "dc06a84ba2ac39ee28dcc7f94ced2e117530eda01e6f33114f02de4c503011ae",
+    "shim_sha256": "0bb024f20fb5b76bdb8914bdb5e8f9772de936ce9a9a429a9c1c6f34cb63a051",
+    "mt_events": [
+      [
+        "press",
+        1,
+        1861,
+        6471
+      ],
+      [
+        "release",
+        1,
+        1861,
+        6471
+      ]
+    ],
+    "rgb_diff_pixels": {
+      "control-3": {
+        "control-1": 350003,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 0,
+        "post-2": 0,
+        "post-3": 0,
+        "pre-1": 350003,
+        "pre-2": 350003,
+        "pre-3": 350003,
+        "probe-1": 0
+      },
+      "probe-1": {
+        "control-1": 350003,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 0,
+        "post-2": 0,
+        "post-3": 0,
+        "pre-1": 350003,
+        "pre-2": 350003,
+        "pre-3": 350003,
+        "probe-1": 0
+      }
+    },
+    "witness_input": "no-claim",
+    "qmp_errors": [],
+    "bounded": 31,
+    "invalid": 0,
+    "home_signals": 2,
+    "calls": 60,
+    "exit": 1
+  },
+  "mode1": {
+    "pass": true,
+    "gate": {
+      "held": true,
+      "slot": "3",
+      "slot_pref": "3",
+      "slots": "10"
+    },
+    "vehicle_tested": false,
+    "installable": false,
+    "installability_verified": false,
+    "cleanup": {
+      "sigterm_sent": true,
+      "verified_no_descendants": true,
+      "detail": "observed only when verified below"
+    },
+    "wall_s": 213.6,
+    "damage_ltrb": {
+      "320 720 1600 1440": 6,
+      "320 0 1600 720": 5,
+      "0 720 320 1440": 6,
+      "0 0 320 720": 6,
+      "1600 0 1920 720": 4,
+      "1600 720 1920 1440": 5,
+      "320 0 1280 720": 1
+    },
+    "base_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "base_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "snapshot_on": true,
+    "console_sha256": "1afd9abe9c2a6e376d2e7d1a3f8439dd2d3c92c213497475705c49237ff04dfc",
+    "result_sha256": "00e66f673c049f0a9b9af8044da2bf09e4f7b8562fcdfa0a3e1f389cc73a22a1",
+    "shim_sha256": "0bb024f20fb5b76bdb8914bdb5e8f9772de936ce9a9a429a9c1c6f34cb63a051",
+    "mt_events": [
+      [
+        "press",
+        1,
+        1861,
+        6471
+      ],
+      [
+        "release",
+        1,
+        1861,
+        6471
+      ]
+    ],
+    "rgb_diff_pixels": {
+      "control-3": {
+        "control-1": 0,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 55612,
+        "post-2": 55612,
+        "post-3": 20988,
+        "pre-1": 0,
+        "pre-2": 0,
+        "pre-3": 0,
+        "probe-1": 0
+      },
+      "probe-1": {
+        "control-1": 0,
+        "control-2": 0,
+        "control-3": 0,
+        "post-1": 55612,
+        "post-2": 55612,
+        "post-3": 20988,
+        "pre-1": 0,
+        "pre-2": 0,
+        "pre-3": 0,
+        "probe-1": 0
+      }
+    },
+    "witness_input": "causal",
+    "qmp_errors": [],
+    "bounded": 33,
+    "invalid": 0,
+    "home_signals": 2,
+    "calls": 33,
+    "exit": 0
+  }
+}
