@@ -1,0 +1,34 @@
+--- a/emulator-rt/guest-src/nac_gal_soft2d.c
++++ b/emulator-rt/guest-src/nac_gal_soft2d.c
+@@ -1120,0 +1121,23 @@
++/* Temporary observational override. Linux ARM EABI gettid. */
++extern long syscall(long, ...);
++static void engine85(char kind, void *pc, void *engine, void *slot,
++                     const struct gcsRECT *a, const struct gcsRECT *b,
++                     const struct gcsRECT *c) {
++    char buf[192]="ENG85 ";
++    const struct gcsRECT *rs[3]={a,b,c};
++    unsigned v[17]={(unsigned)syscall(224), (unsigned)pc, (unsigned)engine,
++                    (unsigned)slot, (!!a)+2*(!!b)+4*(!!c)};
++    int i,j,n=6;
++    for(i=0;i<3;i++) if(rs[i]){
++        v[5+i*4]=rs[i]->left; v[6+i*4]=rs[i]->top;
++        v[7+i*4]=rs[i]->right; v[8+i*4]=rs[i]->bottom;
++    }
++    buf[n++]=kind;
++    for(i=0;i<17;i++){
++        buf[n++]=' ';
++        for(j=28;j>=0;j-=4) buf[n++]="0123456789abcdef"[(v[i]>>j)&15];
++    }
++    buf[n++]='\n';
++    write(2,buf,n);
++}
++#define ENG85(k,e,s,a,b,c) engine85(k,__builtin_return_address(0),e,s,a,b,c)
+@@ -1125,0 +1149 @@
++    ENG85('G',Engine?*Engine:0,Engine,0,0,0);
+@@ -1498,0 +1523 @@
++    ENG85('C',Engine,0,Clip,0,0);
+@@ -1598,0 +1624 @@
++    ENG85('B',Engine,0,g_2d.has_clip?&g_2d.clip:0,NumRects?Rects:0,0);
+@@ -1656,0 +1683 @@
++    ENG85('F',Engine,0,g_2d.has_clip?&g_2d.clip:0,DstRect,DstSubRect);
