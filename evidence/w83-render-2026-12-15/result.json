@@ -1,0 +1,200 @@
+{
+  "base": "8fc40da220b40b932e78f48cf091723191f614c7",
+  "cleanup_verified": true,
+  "command": "NAC_STOCK_GAL_TRACE=1 NAC_STOCK_HOME_CALL=1 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=4 NAC_STOCK_GAL_SHIM=1 NAC_STOCK_GALCORE_STUB=1 NAC_STOCK_LVDS=1 NAC_STOCK_INPUT=1 NAC_STOCK_MT_TOUCH=1 NAC_STOCK_HOME_PLUGIN=1 NAC_STOCK_HOME_TRACE=1 NAC_STOCK_HOME_BUS=1 NAC_STOCK_HOME_RETRY=1 NAC_STOCK_VUC_WATCH=1 NAC_STOCK_NSM_ADVANCE=0 NAC_STOCK_VUC_PERSIST=0 sh tools/qemu_gate.sh python3 tools/native_p0_witness.py --out \"$out/witness\" --deadline 360 --click-x 109 --click-y 142",
+  "frames": {
+    "control-1.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "control-2.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "control-3.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-02.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-03.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-04.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-05.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-06.png": {
+      "nonblack_left_center_right": [
+        168267,
+        0,
+        167624
+      ]
+    },
+    "diag-07.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-08.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-09.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "diag-10.png": {
+      "nonblack_left_center_right": [
+        168267,
+        0,
+        167624
+      ]
+    },
+    "diag-11.png": {
+      "nonblack_left_center_right": [
+        168267,
+        0,
+        167624
+      ]
+    },
+    "diag-12.png": {
+      "nonblack_left_center_right": [
+        168267,
+        0,
+        167624
+      ]
+    },
+    "post-1.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "post-2.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "post-3.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    },
+    "pre-1.png": {
+      "nonblack_left_center_right": [
+        168267,
+        0,
+        167624
+      ]
+    },
+    "pre-2.png": {
+      "nonblack_left_center_right": [
+        168267,
+        0,
+        167624
+      ]
+    },
+    "pre-3.png": {
+      "nonblack_left_center_right": [
+        168267,
+        0,
+        167624
+      ]
+    },
+    "probe-1.png": {
+      "nonblack_left_center_right": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "home_bus_ms": [
+    51275,
+    60589
+  ],
+  "input_verdict": "no-claim",
+  "installability_verified": false,
+  "installable": false,
+  "network": "-nic none, private Unix QMP",
+  "observations": [
+    "Both filters accepted and both commands reached CCarouselHandler. DLT ticks 512790, 514727, 631468 show command 1, sltShowLoadingPanel(), command 2.",
+    "All 28 traced 1920x720 owned sources had zero centre RGB. 23 had 335891 nonblack pixels outside x=[320,1600).",
+    "Of 60 FilterBlit records, 13 target that centre across both pages. Five between HOME signals in console order counted 14112 each. Later one counted 14112 and seven counted 7175. Counts do not establish opacity, ownership, effective source offset or scanout.",
+    "All 21 WHD captures had zero centre RGB. Pan changed from y=0 to 720 by guest t=143.60. All 30 paired row 360-363 samples retained distinct stable page hashes. Probe, post and controls were black. No proof of panel identity or blackout cause."
+  ],
+  "rootfs_before_after_sha256": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "sha256": {
+    "console.log": "db1ce2a111db880d1921b75333660cdcd4b234e72ad4d3b19aae071d6ba8c873",
+    "control-1.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "control-2.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "control-3.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-01.png": "b36bf5bf2903666d944c8a69abac63a0a07e20c88b3f9237180b439e4c83d072",
+    "diag-02.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-03.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-04.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-05.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-06.png": "5d6a6b5da00ab5208b8144db334ce6c53ae211834634123b5b7d80a4e433d086",
+    "diag-07.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-08.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-09.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "diag-10.png": "4a339e9c7e95ed415b293801343f77618a7858890bad5befd9bf42056a5f74f5",
+    "diag-11.png": "4a339e9c7e95ed415b293801343f77618a7858890bad5befd9bf42056a5f74f5",
+    "diag-12.png": "4a339e9c7e95ed415b293801343f77618a7858890bad5befd9bf42056a5f74f5",
+    "home-trace.local": "dc95404209f3121ab9745dadfc44f9623370e44083d89f6a83d7338ca0d81242",
+    "post-1.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "post-2.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "post-3.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "pre-1.png": "4a339e9c7e95ed415b293801343f77618a7858890bad5befd9bf42056a5f74f5",
+    "pre-2.png": "4a339e9c7e95ed415b293801343f77618a7858890bad5befd9bf42056a5f74f5",
+    "pre-3.png": "4a339e9c7e95ed415b293801343f77618a7858890bad5befd9bf42056a5f74f5",
+    "probe-1.png": "5379ffe9facec51f3cf27cfc15761406e41722dc82298fe475ab6a76f619cc54",
+    "result.json": "9ddc49017bfa569657eb4c0797b38e3a24323392575fc3cb2c4bf1edf96695af"
+  },
+  "slot": 4,
+  "snapshot_on_observed": true,
+  "vehicle_tested": false,
+  "witness_pass": false
+}
