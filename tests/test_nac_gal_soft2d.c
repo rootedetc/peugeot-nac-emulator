@@ -890,7 +890,83 @@ static void test_double_buffer_page1_offset(void) {
     free(srcmem);
 }
 
+/* Two 12x4 pages, padded to 14 pixels. Nonuniform data catches any
+ * renormalization to the damage rectangle, including on the memcpy path. */
+static void test_filter_damage(void) {
+    gcoSURF src = 0, dst = 0;
+    gco2D eng = 0;
+    gctUINT32 sa = 0x70001000, da = 0x40000000, ss = 16, ds = 56;
+    gctUINT32 pixels[8], storage[114], *fb = storage + 1;
+    struct gcsRECT sr = {0,0,4,2}, dr = {2,0,10,4}, sub = {2,1,6,4};
+    struct gcsRECT clip = {0,0,2,4}, full = {0,0,4,2};
+    const gctUINT32 guard = 0xababababu;
+    int x,y,page;
+    nac_gal_soft2d_test_reset();
+    gcoHAL_Get2DEngine(0,&eng);
+    gcoSURF_Construct(0,12,8,1,6,212,8,&dst);
+    gcoSURF_SetBuffer(dst,6,212,ds,fb,da);
+    gcoSURF_Construct(0,4,2,1,6,212,8,&src);
+    gcoSURF_SetBuffer(src,6,212,ss,pixels,sa);
+    for (x=0; x<8; ++x) pixels[x] = 0xff000001u + x;
+    memset(storage,0xab,sizeof(storage));
+    gco2D_SetClipping(eng,&clip);
+#define FILTER(damage) CHECK(gco2D_FilterBlitEx2(eng, &sa,1,&ss,1,0,212,0,4,2, \
+        &sr,&da,1,&ds,1,0,212,0,12,8,&dr,damage)==0)
+    CHECK(setenv("NAC_GAL_FILTER_DAMAGE","0",1)==0);
+    FILTER(&sub);
+    CHECK(fb[14+4]==guard);
+    CHECK(setenv("NAC_GAL_FILTER_DAMAGE","1",1)==0);
+    FILTER(0);
+    CHECK(fb[14+4]==guard);
+    for (page=0; page<2; ++page) {
+        memset(storage,0xab,sizeof(storage));
+        dr.top=page*4; dr.bottom=dr.top+4;
+        FILTER(&sub);
+        for (y=0; y<8; ++y) for (x=0; x<14; ++x) {
+            int inside = x>=4 && x<8 && y>dr.top && y<dr.bottom;
+            CHECK(fb[y*14+x]==(inside ? pixels[((y-dr.top)/2)*4+(x-2)/2] : guard));
+        }
+    }
+    /* A subsequent ordinary blit still sees the original left-strip clip. */
+    memset(storage,0xab,sizeof(storage));
+    gco2D_SetTarget(eng,da,ds,0,12);
+    gco2D_SetGenericSource(eng,&sa,1,&ss,1,0,212,0,4,2);
+    gco2D_SetSource(eng,&sr);
+    gco2D_Blit(eng,1,&full,204,204,212);
+    CHECK(fb[1]==pixels[1] && fb[2]==guard);
+    /* Partial overlap must still limit writes, even for disjoint damage. */
+    memset(storage,0xab,sizeof(storage));
+    dr=full;
+    sub=(struct gcsRECT){2,0,4,2};
+    FILTER(&sub);
+    CHECK(fb[2]==guard && fb[3]==guard);
+    FILTER(&full);
+    CHECK(fb[1]==pixels[1] && fb[2]==guard);
+    /* Offset into the final row, right edge, oversize relative damage. */
+    memset(storage,0xab,sizeof(storage));
+    da+=7*ds;
+    dr=(struct gcsRECT){10,0,14,2};
+    sub=(struct gcsRECT){1,0,9,3};
+    FILTER(&sub);
+    for (x=0; x<114; ++x)
+        CHECK(storage[x]==(x==1+7*14+11 ? pixels[1] : guard));
+    memset(storage,0xab,sizeof(storage));
+    da+=ds;
+    FILTER(&full);
+    da-=ds;
+    sa+=ss;
+    FILTER(&full);
+    sa-=ss;
+    sub.right=sub.left;
+    FILTER(&sub);
+    for (x=0; x<114; ++x) CHECK(storage[x]==guard);
+    CHECK(unsetenv("NAC_GAL_FILTER_DAMAGE")==0);
+#undef FILTER
+    nac_gal_soft2d_test_reset();
+}
+
 int main(void) {
+    test_filter_damage();
     test_version_query();
     test_init_local_display_info();
     test_get_2d_engine();

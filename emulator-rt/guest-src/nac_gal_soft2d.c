@@ -700,25 +700,66 @@ static gctUINT32 count_src_nonblack(const struct shim_surf *s,
     return count;
 }
 
+/* W83 comparison only. A bus reservation may include synthetic padding
+ * or a guessed second page. Neither is evidence of accessible memory.
+ * Require whole-row offsets and stay inside declared surface storage. */
+static int filter_view(struct shim_surf *v, gctUINT32 offset) {
+    gctUINT32 rows;
+    if (!v->logical || v->stride <= 0 || v->w <= 0 || v->h <= 0 ||
+        v->w > 32768 || v->h > 32768 || v->bpp < 8 || v->bpp > 32 ||
+        v->bpp % 8 || v->w * (v->bpp / 8) > v->stride ||
+        (gctUINT32)v->stride > softdiv(MAX_ALLOC, (gctUINT32)v->h))
+        return 0;
+    rows = softdiv(offset, (gctUINT32)v->stride);
+    if (rows >= (gctUINT32)v->h || rows * (gctUINT32)v->stride != offset)
+        return 0;
+    v->logical += offset;
+    v->h -= (int)rows;
+    return 1;
+}
+
+static int intersect_rect(struct gcsRECT *r, const struct gcsRECT *limit) {
+    if (r->left < limit->left) r->left = limit->left;
+    if (r->top < limit->top) r->top = limit->top;
+    if (r->right > limit->right) r->right = limit->right;
+    if (r->bottom > limit->bottom) r->bottom = limit->bottom;
+    return rect_ok(r);
+}
+
 /* Blit one source rect into one destination rect (scaled, clipped, blended).
  * This is the whole 2D pipeline: the plugin records state with the setters
  * and executes with Blit/FilterBlitEx2, then presents with its own
  * FBIOPAN_DISPLAY on the real /dev/fb0. */
 static void blit_region(struct shim_surf *src, struct shim_surf *dst,
-                        const struct gcsRECT *sr_in, const struct gcsRECT *dr_in) {
+                        const struct gcsRECT *sr_in, const struct gcsRECT *dr_in,
+                        const struct gcsRECT *damage) {
     struct gcsRECT sr = *sr_in, dr = *dr_in;
     int sw, sh, orig_dw, orig_dh, dw, dh, x, y;
     if (!src || !dst || !src->logical || !dst->logical) return;
     if (!rect_ok(&sr) || !rect_ok(&dr)) return;
     trace_whd_input(src);
     orig_dw = dr.right - dr.left; orig_dh = dr.bottom - dr.top;
-    if (g_2d.has_clip) {
-        if (dr.left   < g_2d.clip.left)   dr.left   = g_2d.clip.left;
-        if (dr.top    < g_2d.clip.top)    dr.top    = g_2d.clip.top;
-        if (dr.right  > g_2d.clip.right)  dr.right  = g_2d.clip.right;
-        if (dr.bottom > g_2d.clip.bottom) dr.bottom = g_2d.clip.bottom;
-        if (!rect_ok(&dr)) return;
-    }
+    if (damage) {
+        struct gcsRECT bounds = {0, 0, dst->w, dst->h};
+        struct gcsRECT clipped = dr;
+        struct gcsRECT relative = {0, 0, orig_dw, orig_dh};
+        if (!intersect_rect(&relative, damage)) return;
+        dr.left += relative.left;
+        dr.top += relative.top;
+        dr.right = dr_in->left + relative.right;
+        dr.bottom = dr_in->top + relative.bottom;
+        if (!intersect_rect(&dr, &bounds)) return;
+        /* Test the stale-clip hypothesis only for a completely disjoint
+         * original destination. Never discard an overlapping engine clip,
+         * even when it excludes all the requested damage. */
+        if (g_2d.has_clip && intersect_rect(&clipped, &g_2d.clip) &&
+            !intersect_rect(&dr, &clipped)) return;
+        trace_once("gal: filter damage bounded\n");
+        trace_hex("gal: damage x0=", dr.left);
+        trace_hex("gal: damage y0=", dr.top);
+        trace_hex("gal: damage x1=", dr.right);
+        trace_hex("gal: damage y1=", dr.bottom);
+    } else if (g_2d.has_clip && !intersect_rect(&dr, &g_2d.clip)) return;
     sw = sr.right - sr.left; sh = sr.bottom - sr.top;
     dw = dr.right - dr.left; dh = dr.bottom - dr.top;
     /* fast path: 1:1, same format, no alpha, no scaling → row memcpy */
@@ -1564,8 +1605,8 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
             dst_view.logical += g_2d.target_offset;
         for (i = 0; i < NumRects && Rects; i++) {
             if (!rect_ok(&Rects[i])) continue;
-            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i]);
-            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i]);
+            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i], 0);
+            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i], 0);
         }
     } else if (dst && !src) {
         /* unbound source: no pixels, no fill — visible failure only
@@ -1602,7 +1643,9 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
     (void)Engine; (void)SrcStrides; (void)SrcStrideCount; (void)SrcTiling;
     (void)SrcFormat; (void)SrcRotation; (void)SrcWidth; (void)SrcHeight;
     (void)DstStrides; (void)DstStrideCount; (void)DstTiling; (void)DstFormat;
-    (void)DstRotation; (void)DstWidth; (void)DstHeight; (void)DstSubRect;
+    const char *opt = DstSubRect ? getenv("NAC_GAL_FILTER_DAMAGE") : 0;
+    int compare = opt && !strcmp(opt, "1");
+    (void)DstRotation; (void)DstWidth; (void)DstHeight;
     if (g_noblit == -1) {
         g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
         if (g_trace == -1) g_trace = getenv("NAC_GAL_SOFT2D_TRACE") ? 1 : 0;
@@ -1613,15 +1656,29 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
     src = SrcAddresses && SrcCount ? resolve_surface(SrcAddresses[0]) : 0;
     if (src && src->physical && SrcAddresses[0] > src->physical)
         src_off = SrcAddresses[0] - src->physical;
-    if (!src) { src = g_2d.source; src_off = g_2d.source_offset; }
+    if (!compare && !src) { src = g_2d.source; src_off = g_2d.source_offset; }
     dst = DstAddresses && DstCount ? resolve_surface(DstAddresses[0]) : 0;
     if (dst && dst->physical && DstAddresses[0] > dst->physical)
         dst_off = DstAddresses[0] - dst->physical;
-    if (!dst) { dst = g_2d.target; dst_off = g_2d.target_offset; }
+    if (!compare && !dst) { dst = g_2d.target; dst_off = g_2d.target_offset; }
     if (src && dst) {
         struct shim_surf src_view = *src, dst_view = *dst;
-        if (src_view.logical && src_off) src_view.logical += src_off;
-        if (dst_view.logical && dst_off) dst_view.logical += dst_off;
+        if (compare) {
+            if (!rect_ok(SrcRect) || !rect_ok(DstRect) || !rect_ok(DstSubRect) ||
+                !src->physical || !dst->physical ||
+                SrcAddresses[0] < src->physical || DstAddresses[0] < dst->physical ||
+                !filter_view(&src_view, src_off) || !filter_view(&dst_view, dst_off) ||
+                SrcRect->right > src_view.w || SrcRect->bottom > src_view.h) {
+                trace_once("gal: filter damage invalid view\n");
+                trace_hex("gal: source rows=", src->h);
+                trace_hex("gal: target rows=", dst->h);
+                eng_unlock();
+                return GCVSTATUS_OK;
+            }
+        } else {
+            if (src_view.logical && src_off) src_view.logical += src_off;
+            if (dst_view.logical && dst_off) dst_view.logical += dst_off;
+        }
         if (rect_ok(SrcRect)) sr = *SrcRect; else sr = g_2d.src_rect;
         if (rect_ok(DstRect)) dr = *DstRect;
         else {
@@ -1630,7 +1687,7 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
             dr.left = 0; dr.top = 0; dr.right = sw; dr.bottom = sh;
         }
         if (rect_ok(&sr) && rect_ok(&dr))
-            blit_region(&src_view, &dst_view, &sr, &dr);
+            blit_region(&src_view, &dst_view, &sr, &dr, compare ? DstSubRect : 0);
         if (g_trace == 1) {
             trace_once("gal: filterblit\n");
             trace_hex("gal:   src-phys=", src->physical);
