@@ -393,8 +393,16 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         members.append((
             'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
             broker_dropin, 0o644))
+        # NAC_GAL_FILTER_DAMAGE matrix (guest): unset/"1" = WINDOW (default
+        # separate filter window), "strict" = window intersected with the
+        # engine clip, "0" = legacy opt-out (damage ignored). Unset packs
+        # no drop-in (the guest default is WINDOW); any set value,
+        # including "0", is propagated explicitly so the opt-out survives.
         damage = os.environ.get('NAC_STOCK_GAL_FILTER_DAMAGE')
-        if damage in ('1', 'strict'):
+        if damage is not None and damage not in ('0', '1', 'strict'):
+            raise SystemExit(
+                f'NAC_STOCK_GAL_FILTER_DAMAGE must be 0, 1 or strict (got {damage!r})')
+        if damage is not None:
             members.append((
                 'nac-full/run/systemd/system/wayland.service.d/zz-gal-damage.conf',
                 f'[Service]\nEnvironment=NAC_GAL_FILTER_DAMAGE={damage}\n'.encode(), 0o644))

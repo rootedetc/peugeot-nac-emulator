@@ -700,9 +700,10 @@ static gctUINT32 count_src_nonblack(const struct shim_surf *s,
     return count;
 }
 
-/* W83 comparison only. A bus reservation may include synthetic padding
- * or a guessed second page. Neither is evidence of accessible memory.
- * Require whole-row offsets and stay inside declared surface storage. */
+/* Damage-aware FilterBlitEx2 view validation. A bus reservation may
+ * include synthetic padding or a guessed second page. Neither is evidence
+ * of accessible memory. Require whole-row offsets and stay inside declared
+ * surface storage. */
 static int filter_view(struct shim_surf *v, gctUINT32 offset) {
     gctUINT32 rows;
     if (!v->logical || v->stride <= 0 || v->w <= 0 || v->h <= 0 ||
@@ -726,35 +727,98 @@ static int intersect_rect(struct gcsRECT *r, const struct gcsRECT *limit) {
     return rect_ok(r);
 }
 
+/* ------------------------------------------------------------------ */
+/* FilterBlitEx2 damage (DstSubRect) modes — NAC_GAL_FILTER_DAMAGE.    */
+/* Applies only when DstSubRect is non-NULL; a NULL subrectangle keeps */
+/* the legacy loose-view path and ordinary engine-clip semantics.     */
+/*                                                                    */
+/*   unset / "1"  WINDOW (default, generic): the translated damage    */
+/*                rectangle forms a separate destination window,      */
+/*                intersected only with DstRect and the destination   */
+/*                surface/view bounds. The ordinary engine clip is    */
+/*                NOT applied and no staleness is inferred from       */
+/*                geometry. Source sampling keeps the original        */
+/*                DstRect scaling.                                    */
+/*   "strict"     STRICT: the same window additionally intersected    */
+/*                with the engine clip; a disjoint clip yields zero   */
+/*                writes. Control for the hardware question below.    */
+/*   "0" / other  OFF (legacy): DstSubRect ignored entirely, loose    */
+/*                views/fallback binding, ordinary clip applies.      */
+/*                                                                    */
+/* Basis: W85 executed the shipped software filter path (libGAL       */
+/* @0x36288d64 via @0x36289b1c) under disjoint/partial/containing     */
+/* ordinary clips: it neither read nor changed the engine-clip copies */
+/* (engine+0x25b8, source-zero+0x434 rel. engine) and programmed the  */
+/* translated damage into a separate window at engine+0x12a8, while   */
+/* the ordinary clip path (@0x362a57a4) programs engine+0x1260.      */
+/* Unverified: whether a previously programmed 0x1260 constrains the */
+/* 0x12a8 window in real hardware rasterization. WINDOW is therefore  */
+/* the software-verified default with explicit =0 (legacy) and        */
+/* =strict opt-outs; a gated pixel-readback comparison across clip    */
+/* states is the remaining witness (see evidence/w86-filter-generic). */
+/* ------------------------------------------------------------------ */
+enum filter_damage_mode {
+    FILTER_DAMAGE_OFF = 0,
+    FILTER_DAMAGE_WINDOW = 1,
+    FILTER_DAMAGE_STRICT = 2
+};
+
+static int filter_damage_mode(const struct gcsRECT *sub) {
+    const char *opt;
+    if (!sub) return FILTER_DAMAGE_OFF;
+    opt = getenv("NAC_GAL_FILTER_DAMAGE");
+    if (!opt || !strcmp(opt, "1")) return FILTER_DAMAGE_WINDOW;
+    if (!strcmp(opt, "strict")) return FILTER_DAMAGE_STRICT;
+    return FILTER_DAMAGE_OFF;          /* "0" and unknown values: legacy */
+}
+
+/* Separate filter destination window (never the ordinary engine clip
+ * unless strict): translated = DstRect origin + DstSubRect corners
+ * (stock fallback @0x36289b1c adds left/top to both corners), then
+ * intersect with DstRect and the destination view bounds
+ * [0,w) x [0,h). Returns 0 (zero writes) when any intersection is
+ * empty or either input rectangle is invalid. */
+static int filter_window(const struct shim_surf *dst,
+                         const struct gcsRECT *dst_rect,
+                         const struct gcsRECT *sub_rect, int strict,
+                         struct gcsRECT *out) {
+    struct gcsRECT bounds = { 0, 0, dst->w, dst->h };
+    struct gcsRECT win;
+    /* Validate first: rect_ok bounds every coordinate to [0,32768], so
+     * the translated sums below cannot overflow. */
+    if (!rect_ok(dst_rect) || !rect_ok(sub_rect)) return 0;
+    if (dst->w <= 0 || dst->h <= 0) return 0;
+    win.left = dst_rect->left + sub_rect->left;
+    win.top = dst_rect->top + sub_rect->top;
+    win.right = dst_rect->left + sub_rect->right;
+    win.bottom = dst_rect->top + sub_rect->bottom;
+    if (!intersect_rect(&win, dst_rect)) return 0;
+    if (!intersect_rect(&win, &bounds)) return 0;
+    if (strict && g_2d.has_clip && !intersect_rect(&win, &g_2d.clip)) return 0;
+    *out = win;
+    return 1;
+}
+
 /* Blit one source rect into one destination rect (scaled, clipped, blended).
  * This is the whole 2D pipeline: the plugin records state with the setters
  * and executes with Blit/FilterBlitEx2, then presents with its own
  * FBIOPAN_DISPLAY on the real /dev/fb0. */
 static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                         const struct gcsRECT *sr_in, const struct gcsRECT *dr_in,
-                        const struct gcsRECT *damage, int strict_clip) {
+                        const struct gcsRECT *damage, int damage_mode) {
     struct gcsRECT sr = *sr_in, dr = *dr_in;
     int sw, sh, orig_dw, orig_dh, dw, dh, x, y;
     if (!src || !dst || !src->logical || !dst->logical) return;
     if (!rect_ok(&sr) || !rect_ok(&dr)) return;
     trace_whd_input(src);
     orig_dw = dr.right - dr.left; orig_dh = dr.bottom - dr.top;
-    if (damage) {
-        struct gcsRECT bounds = {0, 0, dst->w, dst->h};
-        struct gcsRECT clipped = dr;
-        struct gcsRECT relative = {0, 0, orig_dw, orig_dh};
-        if (!intersect_rect(&relative, damage)) return;
-        dr.left += relative.left;
-        dr.top += relative.top;
-        dr.right = dr_in->left + relative.right;
-        dr.bottom = dr_in->top + relative.bottom;
-        if (!intersect_rect(&dr, &bounds)) return;
-        /* Only the W83 comparison may discard a disjoint engine clip. */
-        if (g_2d.has_clip) {
-            if (intersect_rect(&clipped, &g_2d.clip)) {
-                if (!intersect_rect(&dr, &clipped)) return;
-            } else if (strict_clip) return;
-        }
+    if (damage && damage_mode != FILTER_DAMAGE_OFF) {
+        /* Separate filter window (see filter_window): source sampling
+         * below still uses the ORIGINAL dr_in extent (orig_dw/orig_dh),
+         * never renormalized to this window. */
+        if (!filter_window(dst, dr_in, damage,
+                           damage_mode == FILTER_DAMAGE_STRICT, &dr))
+            return;
         trace_once("gal: filter damage bounded\n");
         trace_hex("gal: damage x0=", dr.left);
         trace_hex("gal: damage y0=", dr.top);
@@ -1606,8 +1670,8 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
             dst_view.logical += g_2d.target_offset;
         for (i = 0; i < NumRects && Rects; i++) {
             if (!rect_ok(&Rects[i])) continue;
-            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i], 0, 0);
-            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i], 0, 0);
+            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i], 0, FILTER_DAMAGE_OFF);
+            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i], 0, FILTER_DAMAGE_OFF);
         }
     } else if (dst && !src) {
         /* unbound source: no pixels, no fill — visible failure only
@@ -1624,8 +1688,10 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
 /* Plugin @0x6a60 and stock libGAL @0x36255c90 use 22 arguments.
  * The source address array arrives in r1, the destination array at
  * [sp+0x1c], and the source/destination rectangles at [sp+0x18/0x40].
- * This software path handles packed single-plane buffers and the
- * source/destination rectangles. It currently ignores the subrectangle.
+ * DstSubRect (arg22) is the relative damage rectangle: see the
+ * filter_damage_mode/filter_window block above for the exact generic
+ * semantics and the NAC_GAL_FILTER_DAMAGE flag matrix. A NULL
+ * DstSubRect preserves the pre-existing behaviour unchanged.
  */
 gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
                              const gctUINT32 *SrcAddresses, gctUINT32 SrcCount,
@@ -1644,9 +1710,8 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
     (void)Engine; (void)SrcStrides; (void)SrcStrideCount; (void)SrcTiling;
     (void)SrcFormat; (void)SrcRotation; (void)SrcWidth; (void)SrcHeight;
     (void)DstStrides; (void)DstStrideCount; (void)DstTiling; (void)DstFormat;
-    const char *opt = DstSubRect ? getenv("NAC_GAL_FILTER_DAMAGE") : 0;
-    int strict_clip = opt && !strcmp(opt, "strict");
-    int compare = strict_clip || (opt && !strcmp(opt, "1"));
+    int damage_mode = filter_damage_mode(DstSubRect);
+    int compare = damage_mode != FILTER_DAMAGE_OFF;
     (void)DstRotation; (void)DstWidth; (void)DstHeight;
     if (g_noblit == -1) {
         g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
@@ -1689,7 +1754,8 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
             dr.left = 0; dr.top = 0; dr.right = sw; dr.bottom = sh;
         }
         if (rect_ok(&sr) && rect_ok(&dr))
-            blit_region(&src_view, &dst_view, &sr, &dr, compare ? DstSubRect : 0, strict_clip);
+            blit_region(&src_view, &dst_view, &sr, &dr,
+                        compare ? DstSubRect : 0, damage_mode);
         if (g_trace == 1) {
             trace_once("gal: filterblit\n");
             trace_hex("gal:   src-phys=", src->physical);
