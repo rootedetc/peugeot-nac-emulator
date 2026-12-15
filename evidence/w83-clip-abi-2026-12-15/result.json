@@ -1,0 +1,27 @@
+{
+  "gate": {
+    "held": true,
+    "slot": "3",
+    "slot_pref": "3",
+    "slots": "10"
+  },
+  "pass": false,
+  "finalized": true,
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "wall_s": 212.8,
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "observed only when verified below"
+  },
+  "snapshot_on": true,
+  "base_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "base_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "console_sha256": "e51f3caafa68b522293a4feaf53feb4d3ac19b88791e30e088b463bb52fcc183",
+  "shim_sha256": "12f8f0b2659239d45fedb1017a99bc00b7e1923fec1aa6ffd1b4a5193d79d3fe",
+  "trace_sha256": "cb0ac67f56931753d4bc469876e280b61062881b3d28586d7abf1f89ccf732cd",
+  "command": "NAC_GAL_SOFT2D_SRC=\"$out/trace.c\" NAC_STOCK_GAL_TRACE=1 NAC_STOCK_HOME_CALL=1 NAC_QEMU_SLOTS=10 NAC_QEMU_MAX_HOST_SLOTS=3 NAC_QEMU_SLOT_PREF=3 NAC_STOCK_GAL_SHIM=1 NAC_STOCK_GALCORE_STUB=1 NAC_STOCK_LVDS=1 NAC_STOCK_INPUT=1 NAC_STOCK_MT_TOUCH=1 NAC_STOCK_HOME_PLUGIN=1 NAC_STOCK_HOME_TRACE=1 NAC_STOCK_HOME_BUS=1 NAC_STOCK_HOME_RETRY=1 NAC_STOCK_VUC_WATCH=1 NAC_STOCK_NSM_ADVANCE=0 NAC_STOCK_VUC_PERSIST=0 sh tools/qemu_gate.sh python3 \"$out/probe.py\" --out \"$out/witness\" --deadline 360 --click-x 109 --click-y 142",
+  "commit": "c3cf401aa40bcf04aaab787cc71f2febb851a629"
+}

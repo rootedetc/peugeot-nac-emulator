@@ -1,0 +1,29 @@
+--- a/emulator-rt/guest-src/nac_gal_soft2d.c
++++ b/emulator-rt/guest-src/nac_gal_soft2d.c
+@@ -1453,8 +1453,18 @@
+     return GCVSTATUS_OK;
+ }
+
++static void abi83(char tag,gco2D e,const struct gcsRECT *a,const struct gcsRECT *b,const struct gcsRECT *c){
++ char buf[160]="ABI83 "; int p=6,i,j; const struct gcsRECT *rs[3]={a,b,c};
++ gctUINT32 v[14]={(gctUINT32)(unsigned long)e, (!!a)+2*(!!b)+4*(!!c)};
++ for(i=0;i<3;i++) if(rs[i]){
++ v[2+i*4]=rs[i]->left; v[3+i*4]=rs[i]->top; v[4+i*4]=rs[i]->right; v[5+i*4]=rs[i]->bottom;}
++ buf[p++]=tag;
++ for(i=0;i<14;i++){buf[p++]=' ';for(j=28;j>=0;j-=4)buf[p++]="0123456789abcdef"[(v[i]>>j)&15];}
++ buf[p++]='\n';write(2,buf,p);
++}
+ gceSTATUS gco2D_SetClipping(gco2D Engine, const struct gcsRECT *Clip, ...) {
+     (void)Engine;
++    abi83('C',Engine,Clip,0,0);
+     if (Clip && rect_ok(Clip)) { g_2d.clip = *Clip; g_2d.has_clip = 1; }
+     else                       g_2d.has_clip = 0;
+     return GCVSTATUS_OK;
+@@ -1602,6 +1612,7 @@
+     (void)Engine; (void)SrcStrides; (void)SrcStrideCount; (void)SrcTiling;
+     (void)SrcFormat; (void)SrcRotation; (void)SrcWidth; (void)SrcHeight;
+     (void)DstStrides; (void)DstStrideCount; (void)DstTiling; (void)DstFormat;
++    abi83('F',Engine,g_2d.has_clip?&g_2d.clip:0,DstRect,DstSubRect);
+     (void)DstRotation; (void)DstWidth; (void)DstHeight; (void)DstSubRect;
+     if (g_noblit == -1) {
+         g_noblit = getenv("NAC_GAL_SOFT2D_NOBLIT") ? 1 : 0;
