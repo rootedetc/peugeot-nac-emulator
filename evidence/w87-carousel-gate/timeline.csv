@@ -1,0 +1,259 @@
+arm,tick,kind,app,ctx,in_window,msg
+a0,290608,panel,UIMP,FWKT,0,[CBlackPanel]::ctor]
+a0,290661,state,UIMP,FWKT,0,[CBlackPanel]: zonesChangedImpl]
+a0,290715,panel,UIMP,FWKT,0,[CBlackPanel]: setPopupZoneState state: 0]
+a0,290908,input,UIMP,FWKT,0,CommandReader::ctor() /dev/vuc_key descriptor: 21]
+a0,305831,input,UIAP,HMCL,0,HMIMasterClientLib::ctor clientName: HMI InternalApp ID = HMI InternalApp-#-#]
+a0,307393,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged()]
+a0,307396,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+a0,318436,screen,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/MenuPopup_GeneralMenuLogic.qml , HMI_2115_MenuPo"
+a0,318457,screen,UIAP,FWKT,0,void CCarouselHandler::registerInputCommands()]
+a0,318481,screen,UIAP,HMCL,0,"[HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 1 ) , out: "
+a0,318509,screen,UIAP,CMgr,0,"CommandManagerImpl[#-#]::registerInputCommand( STEERING_ALL , FACEPLATE_ALL , INFO_FMUX_MENU , PRESS_TYPE_SP , AUDIO_CTX_NONE , ( HMI_2115_MenuPopup_G"
+a0,324207,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_TryLater.qml , ONOFF_0017_TryLate"
+a0,324214,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_PleaseWait.qml , ONOFF_0017_Pleas"
+a0,362978,state,UIMP,Zone,0,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,363045,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a0,363169,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::secondStageInitialization() runup stage 2 started]
+a0,471408,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0,471415,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a0,471424,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0,471440,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 1 )]"
+a0,471445,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0,471694,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,472831,panel,UIAP,FWKT,1,CHMIInternalApplicationMain::sltShowLoadingPanel()]
+a0,472832,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a0,526647,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( ONOFF_0017_ModuleIsCharging.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoin"
+a0,526814,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,526915,input,UIAP,FWKT,1,"qrc:/UiKit/private/SystemCommandsPrivate.qml:13:1: module ""HMICommandMgr"" is not installed]"
+a0,526933,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: ONOFF_0017_ModuleIsCharging.qml]
+a0,526936,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,526947,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a0,529329,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( LWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a0,529413,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: LWHDScreenUILogicZ5.qml]
+a0,529414,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,529415,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a0,529723,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( RWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a0,529805,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,529807,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: RWHDScreenUILogicZ5.qml]
+a0,529828,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::createRunupCompleteNotificationFile() once ]
+a0,529836,state,UIAP,IApS,1,virtual void uifwk::InternalAppImpl::sltSetFirstTimeRunupIsDone()]
+a0,529849,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation started]
+a0,529851,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a0,529985,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a0,530000,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a0,530052,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,570169,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,589201,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0,589205,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a0,589208,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0,589214,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 2 )]"
+a0,589218,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0,589331,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0,602441,input,UIAP,HMCL,1,[HMIMasterClientLib[ HMI InternalApp ]::sgnInitializeLanguage(...)]]
+a0b,301683,panel,UIMP,FWKT,0,[CBlackPanel]::ctor]
+a0b,301715,state,UIMP,FWKT,0,[CBlackPanel]: zonesChangedImpl]
+a0b,301739,panel,UIMP,FWKT,0,[CBlackPanel]: setPopupZoneState state: 0]
+a0b,301966,input,UIMP,FWKT,0,CommandReader::ctor() /dev/vuc_key descriptor: 21]
+a0b,320614,input,UIAP,HMCL,0,HMIMasterClientLib::ctor clientName: HMI InternalApp ID = HMI InternalApp-#-#]
+a0b,325086,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged()]
+a0b,325093,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+a0b,332974,screen,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/MenuPopup_GeneralMenuLogic.qml , HMI_2115_MenuPo"
+a0b,333004,screen,UIAP,FWKT,0,void CCarouselHandler::registerInputCommands()]
+a0b,333056,screen,UIAP,HMCL,0,"[HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 1 ) , out: "
+a0b,333098,screen,UIAP,CMgr,0,"CommandManagerImpl[#-#]::registerInputCommand( STEERING_ALL , FACEPLATE_ALL , INFO_FMUX_MENU , PRESS_TYPE_SP , AUDIO_CTX_NONE , ( HMI_2115_MenuPopup_G"
+a0b,340830,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_TryLater.qml , ONOFF_0017_TryLate"
+a0b,340855,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_PleaseWait.qml , ONOFF_0017_Pleas"
+a0b,373069,state,UIMP,Zone,0,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,373157,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a0b,373370,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::secondStageInitialization() runup stage 2 started]
+a0b,476899,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0b,476907,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a0b,476918,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0b,476928,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 1 )]"
+a0b,476934,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0b,477187,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,478047,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,478096,panel,UIAP,FWKT,1,CHMIInternalApplicationMain::sltShowLoadingPanel()]
+a0b,478097,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a0b,522581,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( ONOFF_0017_ModuleIsCharging.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoin"
+a0b,522766,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,522817,input,UIAP,FWKT,1,"qrc:/UiKit/private/SystemCommandsPrivate.qml:13:1: module ""HMICommandMgr"" is not installed]"
+a0b,522838,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: ONOFF_0017_ModuleIsCharging.qml]
+a0b,522959,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,522971,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a0b,525608,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( LWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a0b,525731,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,525733,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: LWHDScreenUILogicZ5.qml]
+a0b,525736,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a0b,526068,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( RWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a0b,526213,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,526268,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: RWHDScreenUILogicZ5.qml]
+a0b,526290,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::createRunupCompleteNotificationFile() once ]
+a0b,526300,state,UIAP,IApS,1,virtual void uifwk::InternalAppImpl::sltSetFirstTimeRunupIsDone()]
+a0b,526310,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation started]
+a0b,526321,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a0b,575882,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,584488,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a0b,584509,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a0b,584928,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0b,584934,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a0b,584936,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0b,584938,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 2 )]"
+a0b,584988,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a0b,585025,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a0b,603313,input,UIAP,HMCL,1,[HMIMasterClientLib[ HMI InternalApp ]::sgnInitializeLanguage(...)]]
+a1,306801,panel,UIMP,FWKT,0,[CBlackPanel]::ctor]
+a1,306841,state,UIMP,FWKT,0,[CBlackPanel]: zonesChangedImpl]
+a1,306858,panel,UIMP,FWKT,0,[CBlackPanel]: setPopupZoneState state: 0]
+a1,307015,input,UIMP,FWKT,0,CommandReader::ctor() /dev/vuc_key descriptor: 21]
+a1,319720,input,UIAP,HMCL,0,HMIMasterClientLib::ctor clientName: HMI InternalApp ID = HMI InternalApp-#-#]
+a1,320608,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged()]
+a1,320611,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+a1,331702,screen,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/MenuPopup_GeneralMenuLogic.qml , HMI_2115_MenuPo"
+a1,331710,screen,UIAP,FWKT,0,void CCarouselHandler::registerInputCommands()]
+a1,331730,screen,UIAP,HMCL,0,"[HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 1 ) , out: "
+a1,331753,screen,UIAP,CMgr,0,"CommandManagerImpl[#-#]::registerInputCommand( STEERING_ALL , FACEPLATE_ALL , INFO_FMUX_MENU , PRESS_TYPE_SP , AUDIO_CTX_NONE , ( HMI_2115_MenuPopup_G"
+a1,337617,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_TryLater.qml , ONOFF_0017_TryLate"
+a1,337624,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_PleaseWait.qml , ONOFF_0017_Pleas"
+a1,369778,state,UIMP,Zone,0,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,369826,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a1,369910,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::secondStageInitialization() runup stage 2 started]
+a1,569117,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a1,569123,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a1,569134,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a1,569148,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 1 )]"
+a1,569154,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a1,569431,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,570230,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,570283,panel,UIAP,FWKT,1,CHMIInternalApplicationMain::sltShowLoadingPanel()]
+a1,570283,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a1,615727,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( ONOFF_0017_ModuleIsCharging.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoin"
+a1,615810,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,615913,input,UIAP,FWKT,1,"qrc:/UiKit/private/SystemCommandsPrivate.qml:13:1: module ""HMICommandMgr"" is not installed]"
+a1,615950,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: ONOFF_0017_ModuleIsCharging.qml]
+a1,616085,input,UIAP,HMCL,1,[HMIMasterClientLib[ HMI InternalApp ]::sgnInitializeLanguage(...)]]
+a1,616161,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,616177,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a1,618531,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( LWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a1,618702,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,618724,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: LWHDScreenUILogicZ5.qml]
+a1,618734,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a1,619056,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( RWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a1,619264,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,619320,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: RWHDScreenUILogicZ5.qml]
+a1,619329,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::createRunupCompleteNotificationFile() once ]
+a1,619339,state,UIAP,IApS,1,virtual void uifwk::InternalAppImpl::sltSetFirstTimeRunupIsDone()]
+a1,619376,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation started]
+a1,619378,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a1,665467,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a1,677882,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a1,677898,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a1,678046,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a1,678047,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a1,678049,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a1,678051,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 2 )]"
+a1,678056,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a1,678146,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,285428,panel,UIMP,FWKT,0,[CBlackPanel]::ctor]
+a2,285461,state,UIMP,FWKT,0,[CBlackPanel]: zonesChangedImpl]
+a2,285478,panel,UIMP,FWKT,0,[CBlackPanel]: setPopupZoneState state: 0]
+a2,285632,input,UIMP,FWKT,0,CommandReader::ctor() /dev/vuc_key descriptor: 21]
+a2,307155,input,UIAP,HMCL,0,HMIMasterClientLib::ctor clientName: HMI InternalApp ID = HMI InternalApp-#-#]
+a2,309024,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged()]
+a2,309030,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+a2,316297,screen,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/MenuPopup_GeneralMenuLogic.qml , HMI_2115_MenuPo"
+a2,316320,screen,UIAP,FWKT,0,void CCarouselHandler::registerInputCommands()]
+a2,316353,screen,UIAP,HMCL,0,"[HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 1 ) , out: "
+a2,316386,screen,UIAP,CMgr,0,"CommandManagerImpl[#-#]::registerInputCommand( STEERING_ALL , FACEPLATE_ALL , INFO_FMUX_MENU , PRESS_TYPE_SP , AUDIO_CTX_NONE , ( HMI_2115_MenuPopup_G"
+a2,322991,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_TryLater.qml , ONOFF_0017_TryLate"
+a2,323014,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_PleaseWait.qml , ONOFF_0017_Pleas"
+a2,355954,state,UIMP,Zone,0,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,356009,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a2,356242,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::secondStageInitialization() runup stage 2 started]
+a2,547841,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a2,547851,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a2,547862,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a2,547870,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 1 )]"
+a2,547873,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a2,548058,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,548131,panel,SETT,LUCS,1,LUCHandler::sltShowMainScreen( 2 )]
+a2,548134,screen,SETT,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a2,548921,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,602208,input,UIAP,HMCL,1,[HMIMasterClientLib[ HMI InternalApp ]::sgnInitializeLanguage(...)]]
+a2,604906,screen,SETT,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( SETTINGS_0003SkinLogic.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x:"
+a2,609980,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,610009,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,610020,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a2,610158,screen,SETT,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: SETTINGS_0003SkinLogic.qml]
+a2,614512,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( LWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a2,614665,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,614671,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: LWHDScreenUILogicZ5.qml]
+a2,614672,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a2,614990,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( RWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a2,615190,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,615197,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: RWHDScreenUILogicZ5.qml]
+a2,615208,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::createRunupCompleteNotificationFile() once ]
+a2,615215,state,UIAP,IApS,1,virtual void uifwk::InternalAppImpl::sltSetFirstTimeRunupIsDone()]
+a2,615231,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation started]
+a2,615233,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a2,615254,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a2,615274,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a2,615314,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,638965,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a2,668077,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a2,668078,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a2,668081,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a2,668082,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 3 )]"
+a2,668084,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a3,295414,panel,UIMP,FWKT,0,[CBlackPanel]::ctor]
+a3,295451,state,UIMP,FWKT,0,[CBlackPanel]: zonesChangedImpl]
+a3,295475,panel,UIMP,FWKT,0,[CBlackPanel]: setPopupZoneState state: 0]
+a3,295644,input,UIMP,FWKT,0,CommandReader::ctor() /dev/vuc_key descriptor: 21]
+a3,336800,input,UIAP,HMCL,0,HMIMasterClientLib::ctor clientName: HMI InternalApp ID = HMI InternalApp-#-#]
+a3,338586,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged()]
+a3,338590,input,UIAP,HMCL,0,HMIMasterClientLib::sltICommandManagerChanged(): (re-)registering 0 input commands]
+a3,341236,state,UIMP,Zone,0,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,343220,screen,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/MenuPopup_GeneralMenuLogic.qml , HMI_2115_MenuPo"
+a3,343234,screen,UIAP,FWKT,0,void CCarouselHandler::registerInputCommands()]
+a3,343258,screen,UIAP,HMCL,0,"[HMIMasterClientLib[ HMI InternalApp ]::sltRegisterInputCommand(in: SInputLine( 15 , 0 , 36 , 5 , 0 , ( HMI_2115_MenuPopup_GeneralMenu ) , 1 ) , out: "
+a3,343284,screen,UIAP,CMgr,0,"CommandManagerImpl[#-#]::registerInputCommand( STEERING_ALL , FACEPLATE_ALL , INFO_FMUX_MENU , PRESS_TYPE_SP , AUDIO_CTX_NONE , ( HMI_2115_MenuPopup_G"
+a3,347764,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_TryLater.qml , ONOFF_0017_TryLate"
+a3,347771,panel,UIAP,Scrn,0,"tid:0x…: [ScreenManager::registerScreen( 1 , <qml>/ONOFF_0017_PleaseWait.qml , ONOFF_0017_Pleas"
+a3,378769,state,UIMP,Zone,0,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,378878,state,UIAP,FWKT,0,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a3,593197,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a3,593207,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a3,593220,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a3,593235,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 1 )]"
+a3,593243,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a3,593549,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,593639,panel,SETT,LUCS,1,LUCHandler::sltShowMainScreen( 2 )]
+a3,593646,screen,SETT,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a3,594424,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,602197,input,UIAP,HMCL,1,[HMIMasterClientLib[ HMI InternalApp ]::sgnInitializeLanguage(...)]]
+a3,649851,screen,SETT,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( SETTINGS_0003SkinLogic.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x:"
+a3,657680,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,657680,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,657689,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a3,657801,screen,SETT,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: SETTINGS_0003SkinLogic.qml]
+a3,661376,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( LWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a3,661492,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,661493,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: LWHDScreenUILogicZ5.qml]
+a3,661494,screen,UIAP,Scrn,1,tid:0x…: ScreenManager::requestShow with token]
+a3,661738,screen,UIAP,Scrn,1,"tid:0x…: [ZoneManagementUser::requestShow( RWHDScreenUILogicZ5.qml opaqueRegions: ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: -1"
+a3,661814,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,661814,screen,UIAP,Scrn,1,tid:0x…: [ZoneManagementUser::requestShow(result= SR_SHOWN_FOCUSED )] for screen: RWHDScreenUILogicZ5.qml]
+a3,661819,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::createRunupCompleteNotificationFile() once ]
+a3,661827,state,UIAP,IApS,1,virtual void uifwk::InternalAppImpl::sltSetFirstTimeRunupIsDone()]
+a3,661834,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation started]
+a3,661836,state,UIAP,FWKT,1,void CHMIInternalApplicationMain::sltPlayerStateChanged(videoplayer::state::PlaybackState): Welcome animation finished]
+a3,661855,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a3,661863,panel,UIAP,SShm,1,SettingsSharedMemory::getBlackPanelRequest : 4]
+a3,661956,state,UIAP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,680482,state,UIMP,Zone,1,tid:0x…: ZoneSpy::sltZonesChanged( /tmp/ovip.uifwk.zones.monitor )]
+a3,695877,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a3,695881,input,UIAP,HMCL,1,"[HMIMasterClientLib[ HMI InternalApp ]::sgnInputCmdReceived(out: SOutputLine( 32 , 0 , 178 ) , param: SExtraParam( 5 , TRUE ) ]]"
+a3,695885,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
+a3,695889,input,UIAP,FWKT,1,"CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 3 )]"
+a3,695892,input,UIAP,CMgr,1,"CommandManagerImpl[#-#]::inputCmdReceived( INTER_HMI_OPEN_Z0SELECTION , APP_COMMAND_NONE , 178 , 5 , TRUE )]"
