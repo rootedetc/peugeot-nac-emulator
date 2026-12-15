@@ -72,6 +72,50 @@ class HomeWatch(unittest.TestCase):
             window.write_text('unknown 133.78\n')
             self.assertIn('mode=fallback', run(1920058))
 
+    def test_lifecycle_bucket_and_launcher_patterns(self):
+        # W87: applicationStarted/Paused and onEnterUserOnState/VisualOffState
+        # lines classify as "life" with their own retention bucket (16 outside
+        # the HOME window, not the state bucket's 4). Launcher replay/cache
+        # lines and the handler's unsupported-command warning classify input.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'window').write_text('100.00 110.00\n')
+            (root / 'uptime').write_text('120.00 0.00\n')
+            script = (WATCH.read_text().split('sample()')[0]
+                      .replace('/run/nac-home-window', str(root / 'window'))
+                      .replace('/tmp/dltoffline', tmp)
+                      .replace('/proc/uptime', str(root / 'uptime'))
+                      .replace('/usr/bin/timeout -t 15 /usr/bin/dlt-convert -a', 'cat'))
+
+            def row(ticks, text, ctx='FWKT', app='UIAP'):
+                return (f'1 2026/11/24 12:12:00.000000 {ticks} 002 ECU1 {app} '
+                        f'{ctx} log info V 1 [ {text}]\n')
+
+            rows = (
+                row(500000, 'void CHMIInternalApplicationMain::applicationStarted()') * 20 +
+                row(1050000, 'void CHMIInternalApplicationMain::applicationPaused()') +
+                row(1060000, 'void CCarouselHandler::onEnterUserOnState()') +
+                row(1070000, 'void CCarouselHandler::onEnterVisualOffState()') +
+                row(1150000, 'void Launcher::triggerCachedKey()', 'FWKT', 'UIMP') +
+                row(1160000, 'void Launcher::processInputEvent(int, bool)', 'FWKT', 'UIMP') +
+                row(1170000, 'unsuported hmi command') +
+                row(1190000, 'noise', 'DATS'))
+            (root / 'one.dlt').write_text(rows)
+            out = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'],
+                                          text=True, timeout=3)
+            self.assertIn('mode=window', out)
+            self.assertEqual(
+                out.count('void CHMIInternalApplicationMain::applicationStarted()'), 16)
+            self.assertEqual(out.count('NAC_HOME_DLT life '), 19)
+            self.assertIn('applicationPaused()', out)
+            self.assertIn('onEnterUserOnState()', out)
+            self.assertIn('onEnterVisualOffState()', out)
+            self.assertEqual(out.count('NAC_HOME_DLT input '), 3)
+            self.assertIn('triggerCachedKey()', out)
+            self.assertIn('processInputEvent(int, bool)', out)
+            self.assertIn('unsuported hmi command', out)
+            self.assertNotIn(' noise', out)
+
     def test_retained_log_and_page_samples(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -117,7 +161,7 @@ class HomeWatch(unittest.TestCase):
             out = run(script)
             self.assertEqual(out.count('NAC_HOME_DLT input '), 32)
             self.assertEqual(out.count('decoder_rc=0 matches=43'), 2)
-            for kind in ('state', 'panel', 'screen'):
+            for kind in ('life', 'panel', 'screen'):
                 self.assertIn('NAC_HOME_DLT ' + kind, out)
             self.assertNotIn('clock noise', out)
             self.assertIn('before=0,720 after=0,720', out)
