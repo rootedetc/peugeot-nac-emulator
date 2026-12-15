@@ -1,0 +1,285 @@
+{
+ "base_commit": "e2d6727e (W84 FILTER_DAMAGE files from 464541b4 on 943aebf5)",
+ "slot": 4,
+ "rootfs_sha256_expected": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+ "vehicle_tested": false,
+ "installable": false,
+ "installability_verified": false,
+ "arms": {
+  "a0": {
+   "nsm_advance": 0,
+   "settings_start": 0,
+   "witness_exit": 0,
+   "witness_pass": true,
+   "rendering": "p0-genuine-compositing",
+   "input": "causal",
+   "home_bus_signals": 2,
+   "nsm_node_state_final": 2,
+   "nsm_fully_operational": false,
+   "settings_marker": [
+    "NAC_STOCK_SETTINGS=skipped"
+   ],
+   "handler_cmd32_ticks": [
+    471440,
+    589214
+   ],
+   "centre_shown_focused_screens": [
+    "ONOFF_0017_ModuleIsCharging.qml"
+   ],
+   "hmi2115_requestshow_count": 0,
+   "showloadingpanel_count": 1,
+   "closeLoadingPanel/dlt": 0,
+   "loadingPanelWasHidden_dlt": 0,
+   "triggerCachedKey_dlt": 0,
+   "UserOn_dlt": 0,
+   "applicationStarted_dlt": 0,
+   "centre_rgb": {
+    "pre-1": 14112,
+    "control-3": 14112,
+    "probe-1": 14112,
+    "post-1": 7175,
+    "post-2": 7175,
+    "post-3": 7175
+   },
+   "cur_buf_page": {
+    "pre-1": "0x45700000",
+    "control-3": "0x45700000",
+    "probe-1": "0x45c46000",
+    "post-1": "0x45700000",
+    "post-3": "0x45c46000"
+   },
+   "filter_damage_bounded": 29,
+   "gal_filterblit_records": 58,
+   "snapshot_on_observed": true,
+   "rootfs_before_after_match": true,
+   "cleanup_verified": true,
+   "wall_s": 214.0,
+   "artifact_sha256": {
+    "witness/result.json": "25fe898874e755edad8cb9dae5e6cbb1fbf331aef488e0d6be288f689ea1d3a8",
+    "witness/console.log": "7940985b0923851c24e66716b976cea9afa7f86e069ba0f25353ea9c616479cd",
+    "pan.log": "1af66cf37d890e92db7c3f73ad298c46f0b8babacb365ee257c14d5bf08aec78"
+   },
+   "raw_dir_local_only": "/tmp/w84fact-a0.tkZNOq"
+  },
+  "a1": {
+   "nsm_advance": 1,
+   "settings_start": 0,
+   "witness_exit": 0,
+   "witness_pass": true,
+   "rendering": "p0-genuine-compositing",
+   "input": "causal",
+   "home_bus_signals": 2,
+   "nsm_node_state_final": 5,
+   "nsm_fully_operational": true,
+   "settings_marker": [
+    "NAC_STOCK_SETTINGS=skipped"
+   ],
+   "handler_cmd32_ticks": [
+    569148,
+    678051
+   ],
+   "centre_shown_focused_screens": [
+    "ONOFF_0017_ModuleIsCharging.qml"
+   ],
+   "hmi2115_requestshow_count": 0,
+   "showloadingpanel_count": 1,
+   "closeLoadingPanel/dlt": 0,
+   "loadingPanelWasHidden_dlt": 0,
+   "triggerCachedKey_dlt": 0,
+   "UserOn_dlt": 0,
+   "applicationStarted_dlt": 0,
+   "centre_rgb": {
+    "pre-1": 14112,
+    "control-3": 14112,
+    "probe-1": 14112,
+    "post-1": 7175,
+    "post-2": 7175,
+    "post-3": 7175
+   },
+   "cur_buf_page": {
+    "pre-1": "0x45700000",
+    "control-3": "0x45c46000",
+    "probe-1": "0x45c46000",
+    "post-1": "0x45700000",
+    "post-3": "0x45c46000"
+   },
+   "filter_damage_bounded": 60,
+   "gal_filterblit_records": 120,
+   "snapshot_on_observed": true,
+   "rootfs_before_after_match": true,
+   "cleanup_verified": true,
+   "wall_s": 215.8,
+   "artifact_sha256": {
+    "witness/result.json": "572ac3aa799607180e4abcb231cc34e1820beb7d3c7f85b71916b05ebb769a66",
+    "witness/console.log": "1a0f23f5432f9780dc1656190b6f0b5c25826d05055c75a63ab20ed369415fe9",
+    "pan.log": "d11fafc5c274a38c666197d9932eaad4e263f04b9a701776712e8952bea6006a"
+   },
+   "raw_dir_local_only": "/tmp/w84fact-a1.RwXk8R"
+  },
+  "a2": {
+   "nsm_advance": 0,
+   "settings_start": 1,
+   "witness_exit": 0,
+   "witness_pass": true,
+   "rendering": "p0-genuine-compositing",
+   "input": "causal",
+   "home_bus_signals": 2,
+   "nsm_node_state_final": 2,
+   "nsm_fully_operational": false,
+   "settings_marker": [
+    "NAC_STOCK_SETTINGS=queued owner=1 waits=2"
+   ],
+   "handler_cmd32_ticks": [
+    547870,
+    668082
+   ],
+   "centre_shown_focused_screens": [
+    "SETTINGS_0003SkinLogic.qml"
+   ],
+   "hmi2115_requestshow_count": 0,
+   "showloadingpanel_count": 0,
+   "closeLoadingPanel/dlt": 0,
+   "loadingPanelWasHidden_dlt": 0,
+   "triggerCachedKey_dlt": 0,
+   "UserOn_dlt": 0,
+   "applicationStarted_dlt": 0,
+   "centre_rgb": {
+    "pre-1": 34912,
+    "control-3": 34912,
+    "probe-1": 34912,
+    "post-1": 0,
+    "post-2": 7175,
+    "post-3": 7175
+   },
+   "cur_buf_page": {
+    "pre-1": "0x45c46000",
+    "control-3": "0x45700000",
+    "probe-1": "0x45700000",
+    "post-1": "0x45c46000",
+    "post-3": "0x45700000"
+   },
+   "filter_damage_bounded": 62,
+   "gal_filterblit_records": 124,
+   "snapshot_on_observed": true,
+   "rootfs_before_after_match": true,
+   "cleanup_verified": true,
+   "wall_s": 213.4,
+   "artifact_sha256": {
+    "witness/result.json": "2ff71d9b658cb2a51f70bde1ffdb24711134f9404a92b8950dbedaf7707589f0",
+    "witness/console.log": "cdf3eb2cb91e664c0b9c641b46651f19f2dcac0800f3b4ddd8d477d963132bdb",
+    "pan.log": "f9c558254e823ac9bb9c76ed40912286da029305f2f5659244bf3656c077480f"
+   },
+   "raw_dir_local_only": "/tmp/w84fact-a2.FCpb4L"
+  },
+  "a3": {
+   "nsm_advance": 1,
+   "settings_start": 1,
+   "witness_exit": 1,
+   "witness_pass": false,
+   "rendering": "p0-genuine-compositing",
+   "input": "no-claim",
+   "home_bus_signals": 2,
+   "nsm_node_state_final": 5,
+   "nsm_fully_operational": true,
+   "settings_marker": [
+    "NAC_STOCK_SETTINGS=queued owner=1 waits=2"
+   ],
+   "handler_cmd32_ticks": [
+    593235,
+    695889
+   ],
+   "centre_shown_focused_screens": [
+    "SETTINGS_0003SkinLogic.qml"
+   ],
+   "hmi2115_requestshow_count": 0,
+   "showloadingpanel_count": 0,
+   "closeLoadingPanel/dlt": 0,
+   "loadingPanelWasHidden_dlt": 0,
+   "triggerCachedKey_dlt": 0,
+   "UserOn_dlt": 0,
+   "applicationStarted_dlt": 0,
+   "centre_rgb": {
+    "pre-1": 0,
+    "control-3": 0,
+    "probe-1": 0,
+    "post-1": 7175,
+    "post-2": 7175,
+    "post-3": 7175
+   },
+   "cur_buf_page": {
+    "pre-1": "0x45700000",
+    "control-3": "0x45700000",
+    "probe-1": "0x45700000",
+    "post-1": "0x45700000",
+    "post-3": "0x45c46000"
+   },
+   "filter_damage_bounded": 45,
+   "gal_filterblit_records": 90,
+   "snapshot_on_observed": true,
+   "rootfs_before_after_match": true,
+   "cleanup_verified": true,
+   "wall_s": 214.7,
+   "artifact_sha256": {
+    "witness/result.json": "3191b7c8060224a3c8458faf6e8fc39a4b14f16a12f9bc2ae78f28d73f30d867",
+    "witness/console.log": "18b5ebd66d8925e1eee15f7ea49aa4993f15a787062a7d1b33e527895554e037",
+    "pan.log": "29ca589f3aec649b4a53ddb498bf5dada20121a1e44b5343518fe391919c667d"
+   },
+   "raw_dir_local_only": "/tmp/w84fact-a3.PuZHdJ"
+  },
+  "a0b": {
+   "nsm_advance": 0,
+   "settings_start": 0,
+   "witness_exit": 0,
+   "witness_pass": true,
+   "rendering": "p0-genuine-compositing",
+   "input": "causal",
+   "home_bus_signals": 2,
+   "nsm_node_state_final": 2,
+   "nsm_fully_operational": false,
+   "settings_marker": [
+    "NAC_STOCK_SETTINGS=skipped"
+   ],
+   "handler_cmd32_ticks": [
+    476928,
+    584938
+   ],
+   "centre_shown_focused_screens": [
+    "ONOFF_0017_ModuleIsCharging.qml"
+   ],
+   "hmi2115_requestshow_count": 0,
+   "showloadingpanel_count": 1,
+   "closeLoadingPanel/dlt": 0,
+   "loadingPanelWasHidden_dlt": 0,
+   "triggerCachedKey_dlt": 0,
+   "UserOn_dlt": 0,
+   "applicationStarted_dlt": 0,
+   "centre_rgb": {
+    "pre-1": 14112,
+    "control-3": 14112,
+    "probe-1": 14112,
+    "post-1": 7175,
+    "post-2": 7175,
+    "post-3": 7175
+   },
+   "cur_buf_page": {
+    "pre-1": "0x45c46000",
+    "control-3": "0x45c46000",
+    "probe-1": "0x45700000",
+    "post-1": "0x45c46000",
+    "post-3": "0x45700000"
+   },
+   "filter_damage_bounded": 33,
+   "gal_filterblit_records": 66,
+   "snapshot_on_observed": true,
+   "rootfs_before_after_match": true,
+   "cleanup_verified": true,
+   "wall_s": 215.8,
+   "artifact_sha256": {
+    "witness/result.json": "c89206093c63994a24697efc75ebda6a54fb5086933bbff5ae69436cdf392db6",
+    "witness/console.log": "fe69ed44327b52ddbf0508d2b2a02ca77126f0d781b09f58ebea416ed51dde0c",
+    "pan.log": "0997344bfc13fb8f43c0abfa0c9634862e9e4248826253734ab010e7cc39d769"
+   },
+   "raw_dir_local_only": "/tmp/w84fact-a0b.u20HrO"
+  }
+ }
+}
