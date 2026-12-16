@@ -30,13 +30,14 @@ gh release download boot-assets -R rootedetc/peugeot-nac-emulator   # all assets
 tools/fetch_boot_bundle.sh                                        # bundle only + verify/unpack
 tools/fetch_prebuilt_initrd.sh                                    # prebuilt rt*.cpio.gz + verify
 tools/setup_remote.sh                                             # Zig from release, Python deps
-NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py                # or use the prebuilt initrds
-./run-real.sh --skip-build                                        # macOS; Linux needs T0 headless
+sh tools/qemu_gate.sh ./run-real.sh                               # macOS, with the staged prebuilt initrds
 ```
 
 `tools/fetch_boot_bundle.sh` verifies the bundle SHA-256 by default
 (`NAC_BOOT_SHA256` overrides). `tools/setup_remote.sh` tries the release Zig
 asset first, then ziglang.org.
+For an Ubuntu source rebuild, the patched native QEMU and the separate stock
+initrd, see [Linux x86_64 build and boot](ASSETS.md#linux-x86_64-build-and-boot).
 
 ## QEMU
 

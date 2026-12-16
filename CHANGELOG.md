@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-16 — Linux x86_64 bring-up
+
+- Built the patched QEMU 11.1.4 native lane on Ubuntu 24.04. The launcher
+  defaults to headless on Linux, keeps Cocoa on macOS, and honors
+  `NAC_RT_SMP` (default four). The multitouch builder can use Zig from
+  `NAC_ASSETS` in a separate worktree.
+- Captured the shipped [six-tile carousel](evidence/linux-x86-bringup-2026-12-16/combined-carousel-navigation.png)
+  in the Linux combined lane. Matching `run-real.sh`, the six-tile witness
+  now defaults to deterministic ProfileManagement while preserving an
+  explicit caller override. Navigation launched without a qualifying app
+  frame or HOME dispatch.
+- Captured [stock native scanout and touch](evidence/linux-x86-bringup-2026-12-16/README.md)
+  on Linux. The centre stayed on Loading and the guest report did not
+  complete. Trimmed process lookup overhead in the guest report without
+  changing its timeout or acceptance rules.
+- The native witness requires complete pre-click, control and post-click
+  windows and checks run-owned processes even after launcher reparenting.
+  The Media witness uses app-local SOURCES coordinates and requires a
+  successful, unredirected jukebox completion for acceptance. A real Media
+  screen and a listed device were observed; browsing and playback were not.
+- Updated [Linux setup](ASSETS.md#linux-x86_64-build-and-boot), fixture lookup,
+  and test isolation. The [status board](notes/STATUS-2026-12-14.md) records
+  remaining blockers; no new counted HOME pass was added.
+
 ## 2026-12-14 — Wave 81 checkpoint
 
 - Recorded the verified Wave 81 morning handoff on the

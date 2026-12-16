@@ -34,7 +34,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-14.md` | **Current board (authoritative).** Carousel acceptance red. Waves 80–81 saw empty stock HOME filter lists. Wave 82 reached the stock guest report and the opt-in observer stopped on its opcode guard. |
+| `notes/STATUS-2026-12-14.md` | **Current board (updated 2026-12-16).** Linux x86_64 combined carousel and native stock scanout verified separately; native carousel, Navigation frame and Media browsing remain open. Includes Wave 80–87 history and Linux follow-ups. |
+| `evidence/linux-x86-bringup-2026-12-16/README.md` | Linux reference captures and run limits: combined carousel, shipped Media screen, and native stock touch before/after. |
 | `notes/STATUS-2026-12-13.md` | **Historical/detailed evidence:** Waves 61–81 evidence detail. Waves 71–81 include empty HOME filter lists and the stop at unobserved broker forwarding; pass=false; superseded as the current board by 2026-12-14. |
 | `notes/STATUS-2026-12-12.md` | **Prior board:** 2026-12-12 milestones — G2/D3 5-of-6 counted stock HOME passes, NavKit crash counters cleared to 0, CarPlay S3 service active + AEC `onLaunchApplication(5)` `rc=0` probe, Native QEMU LCDIF framebuffer verified live (sidebars; centre UI black) + unmodified stock systemd boot (17/20 units), Climate G4 keys live, Media G5 ownership, Wave 60 pivot to hardware-boundary virtualization, ~65% overall. |
 | `notes/STATUS-2026-12-11.md` | **Prior board:** December 11 Waves 12–14, `mms.service` ownership breakthrough, and carry-forward queue. |

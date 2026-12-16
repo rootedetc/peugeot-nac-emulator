@@ -159,6 +159,58 @@ them into `emulator-rt/guest/mesa/` at build time.
 - **macOS only:** Xcode command-line tools (`swiftc` for the AppKit viewer).
   Linux/remote uses a headless runner (see `CODEX-REMOTE-PROMPT.md`).
 
+### Linux x86_64 build and boot
+
+The Ubuntu 24.04 reference uses `cc`, `make`, Ninja, `pkg-config`, Python 3
+with `venv`, GLib, Pixman, zlib, `dtc`, `cpio`, `zstd`, and `debugfs`.
+Install the libslirp development package before building if the same QEMU
+will run the combined lane (`-netdev help` should list `user`). For example:
+
+```sh
+sudo apt install build-essential git ninja-build pkg-config python3-venv \
+  libglib2.0-dev libpixman-1-dev zlib1g-dev libslirp-dev \
+  device-tree-compiler cpio zstd e2fsprogs
+```
+
+Stage the hash-checked [boot bundle and Linux Zig 0.14.1](RELEASE-ASSETS.md),
+then run `python3 tools/check_assets.py --staged` and
+`python3 tools/check_rootfs_image.py`. The minimal bundle can use the prebuilt
+diagnostic initrd. A source rebuild also needs the guest pthread and
+persistence libraries. If missing, copy their real contents from the pinned
+SD image with read-only `debugfs`; dump the referents, not the symlinks:
+
+```sh
+fw=firmware/w4-44.07.33.32
+image="$fw/emulator/images/rootfs-sd.img"
+tree="$fw/unpacked/rootfs-nand/ubifs-root"
+test -s "$tree/lib/libpthread.so.0" || \
+  debugfs -R "dump /lib/libpthread-2.18.so $tree/lib/libpthread.so.0" "$image"
+test -s "$tree/usr/lib/libpersistence_client_library.so.7" || \
+  debugfs -R "dump /usr/lib/libpersistence_client_library.so.7.3.10 $tree/usr/lib/libpersistence_client_library.so.7" "$image"
+NAC_RT_MINIMAL=1 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
+```
+
+Build QEMU and the full stock initrd, then run the selected lane through the gate:
+
+```sh
+sh tools/build_qemu_native.sh
+PYTHONPATH=tools python3 -c 'from stock_full_boot import build_image; build_image(with_display=True)'
+sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui --headless
+```
+
+For the headless combined witness, use the same QEMU binary if built with
+libslirp:
+
+```sh
+NAC_QEMU="$HOME/nac-qemu-native/qemu-system-arm" NAC_RT_STREAM_PARK=0 \
+  sh tools/qemu_gate.sh env SIX_TILES=media \
+  SIX_EVIDENCE=evidence/my-linux-media python3 -u tools/six_tile_witness.py
+```
+
+The boot bundle is not the full host-side fixture tree. Some contract tests
+also read unpacked firmware files or the shipped UI data archive. Firmware,
+initrds, and owner map data remain local.
+
 ## 4. Remote environment without the firmware (no mount needed)
 
 A remote runner can work in two modes:
@@ -181,7 +233,7 @@ gh release download boot-assets -R rootedetc/peugeot-nac-emulator
 ./tools/setup_remote.sh                  # Python deps + Zig from the release
 NAC_RT_ASSETS_STAGED=1 python3 tools/prepare_rt.py
 python3 tools/check_assets.py --staged
-./run-real.sh --skip-build               # macOS; Linux needs T0 headless
+sh tools/qemu_gate.sh ./run-real.sh       # macOS; use the headless witness on Linux
 ```
 
 Assets and hashes are in `RELEASE-ASSETS.md`: `nac-boot-bundle.tar.zst`

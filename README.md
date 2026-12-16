@@ -12,21 +12,41 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board (2026-12-14):** [`notes/STATUS-2026-12-14.md`](notes/STATUS-2026-12-14.md)
+**Current board (updated 2026-12-16):** [`notes/STATUS-2026-12-14.md`](notes/STATUS-2026-12-14.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
-**P0 native stock-OS:** real stock chrome and measured touch reactions exist,
-but the centre 6-tile carousel is still black. Waves 80–81 show an empty HOME
-filter list and stop before broker forwarding; witness `pass=false`.
+## Linux x86_64 bring-up — 2026-12-16
+
+Patched QEMU 11.1.4 runs the shipped ARMv7 kernel and HMI on Ubuntu 24.04
+using TCG. The two display paths have different results:
+
+- **Combined lane:** the shipped six-tile carousel renders. The first
+  Navigation tap reached Qt and launched the app, but the witness saw no
+  Navigation frame and did not dispatch HOME.
+- **Native stock Wayland:** the shipped clock, temperature, Settings icon
+  and a left-sidebar touch highlight appeared on the emulated LCDIF. The
+  centre remained on **Loading…** and the guest report did not finish.
+- **Media:** the shipped app opened and the stock service listed the
+  jukebox. Populated rows, source selection and playback remain unverified.
+
+![Linux combined lane: shipped six-tile carousel with Navigation highlighted](evidence/linux-x86-bringup-2026-12-16/combined-carousel-navigation.png)
+
+[Native touch: before](evidence/linux-x86-bringup-2026-12-16/native-stock-before-touch.png) ·
+[after](evidence/linux-x86-bringup-2026-12-16/native-stock-after-touch.png) ·
+[Media capture](evidence/linux-x86-bringup-2026-12-16/combined-media.png) ·
+[Run notes](evidence/linux-x86-bringup-2026-12-16/README.md)
 
 ## How far along are we? (~65% overall)
 
-In plain English: **the real car OS boots on a Mac, shows the real home screen, and 5 of the 6 main car apps now complete their full journey — open the real app, use it, and return to the home screen — with the car's own HOME button path**. Navigation's crash counters now read zero and its MapUpdate mock path is verified, but the tile itself is not yet counted, so 6/6 is not yet claimed. What is still missing is wiring up the car's background data services (so apps show rich content instead of empty states), Navigation's map screen, and getting cold boot under 45 seconds.
+Across the recorded runs, **five tiles have passed the counted stock HOME
+return**: Media, Drive, Apps, Settings and Phone. Those passes predate the
+Linux bring-up. Navigation, richer app data, a complete native stock boot
+and the ≤45 s cold-boot target are still open.
 
 | Area | Progress | Plain-English status |
 |---|---:|---|
 | **Boot & Home Screen (G1)** | **75%** | Real Linux kernel, rootfs, carousel and sidebars boot and respond to mouse-as-touch at a real-time 1.0x clock: **64.9 s** with `NAC_RT_FAST_BOOT=1` (was 204.1 s, 3.1x faster; now the `run-real.sh` default). Occasional startup stalls and the ≤45 s target are still open. |
-| **Opening Apps & HOME (G2/D3)** | **85%** | **5 of 6 tiles PASS counted stock HOME**: Media, Drive, Apps, Settings and Phone each open with real frames, receive the stock vehicle input command 0x20, and return to the carousel with a counted `requestShow` (`open=true`, `home=true`, `show_delta=1`, `verdict=pass`). Navigation remains: its crash counters are cleared to 0, but it still exits before bus ownership. |
+| **Opening Apps & HOME (G2/D3)** | **85%** | **5 of 6 tiles pass counted stock HOME**: Media, Drive, Apps, Settings and Phone. The Linux Navigation run reached Qt and started NavigationApp, but no qualifying frame or counted HOME return followed. |
 | **Clock & Temperature Bar (G3)** | **90%** | Real clock and temperature text render in the shipped UI ([accepted capture](evidence/statusline-2026-12-06/window-b-run1/VERDICT.md)). The misplaced right-sidebar gear fix is verified at runtime (`NAC_RT_STATUSBAR_RW_POS observed=1600`, `left_gear_zone=0`, `right_gear_zone=743`: the double gear is gone). |
 | **Climate / AC (G4)** | **60%** | Real Climate screen renders, owns its D-Bus service, consumes mock sensor signals, and reads `ST_CLIM_TYPE_CFG=1`, `ST_CLIM_TYPING_CFG=1`, and `ST_CLIM_AC_MAX_CFG=1` live through the real PCL + diagnosis path. Interactive controls next. |
 | **Media / Radio (G5)** | **55%** | Media app opens, stock writer creates a valid track DB, and shipped `/usr/bin/mms` owns `com.contiautomotive.Multimedia`; the real jukebox device answers `ListDevices` (`jukebox` / `plug:default` / `int32 513`) and `MediaApplication` opens on it. Browsing/playback next. |
@@ -41,12 +61,12 @@ In plain English: **the real car OS boots on a Mac, shows the real home screen, 
 |---|---|---|
 | Real firmware boot | **Partial** | Real carousel and sidebars render on healthy boots; intermittent master startup failures remain. A stock-lane zero-failed-unit run is documented, not guaranteed every boot. |
 | Boot budget | **≤45 s unmet** | The GPT 3 MHz clock fix gives a true 1.0x real-time guest clock; `NAC_RT_FAST_BOOT=1` cut carousel time from 204.1 s to **64.9 s** (3.1x; `evidence/boot-bench/gpt3mhz-astra-fast-1.json`). Still above the 45 s goal. |
-| Native QEMU (Cocoa display) | **Verified live (sidebars only)** | `run-native-qemu.sh` uses a QEMU 11.1.4 build with a LCDIF Cocoa display (`ef943b82`/`ed22bd8a`, `evidence/native-qemu-2026-12-12-slot2/`): 1920×720, 335,891 non-black pixels at `fb_frame=56.9s`, native `usb-tablet` touch on `/dev/input/event0`. Honest limit: the capture shows the left/right sidebars while the centre UI remains black — the stock Wayland/Vivante stack does not yet render on the native `/dev/fb0`. `--stock-os` also boots the unmodified stock `/sbin/init` (`systemd`, 17/20 watched units active, `fb0_lit=false`; `evidence/native-stock-os-2026-12-12-slot2/`). |
+| Native QEMU LCDIF | **Partial stock UI** | `run-native-qemu.sh` uses patched QEMU 11.1.4 with Cocoa on macOS and a headless capture path on Linux. A four-vCPU Linux run rendered stock UI and reacted to touch but did not complete the guest report or show the native carousel. |
 | CarPlay S3 | **Service active, DIPO seeded** | S3 variants + DIPO are seeded (`CARPLAY_CFG main=2002 mapped=1`). Interface ownership is still unproven. |
 | Upstream watch | **Read-only scan** | [`notes/UPSTREAM-WATCH-2026-12-12.md`](notes/UPSTREAM-WATCH-2026-12-12.md): `open-my-nac` (ESP32-S3 USB jailbreak, new geometries) and `psa_NAC-emulator` (also uses a GPT 3 MHz clock). Not evidence that anything works here. |
 | Shipped apps and HOME | **5 of 6 tiles pass counted stock HOME** | Media, Drive, Apps, Settings and Phone each pass the counted stock-HOME proof (`open=true`, `home=true`, `show_delta=1`, `verdict=pass`, `ROOTFS_SHA_MATCH=YES`). Navigation is the only uncounted tile. |
 | Clock and temperature | **Visible in shipped UI** | [An accepted shared-window capture](evidence/statusline-2026-12-06/window-b-run1/VERDICT.md) shows both. The mock outside-temperature sensor path remains unproven. |
-| Navigation | **Crash-free with the MapUpdate mock** | NavKit's two crash counters (`0x38f8b2cc`, `0x3823a168`) read 0 with early shipped FDWatcher init, and with the `com.tomtom.mapupdate.MapUpdate` mock answering, both NavKit and NavigationApp run a full crash-free session. The real map frame is still pending. |
+| Navigation | **Launched; no app frame** | On Linux, NavigationApp called MapUpdate and created an EGL surface; the broker watch did not observe `sgnShowMainScreen("navapp.service")`. The first app frame and real map remain unverified. |
 | Climate, Media, Settings, Phone, Internet | **Incomplete data journeys** | Opening an app or owning a provider does not prove realistic content, playback, climate or connectivity. See the [goal table](GOALS.md#0-g-list--the-11-bar-canonical). |
 | Instant boot | **Experimental; usable resume unproven** | VM snapshots can be created, but the measured resume attempts stalled; no fresh post-restore interaction or five-second claim (§7.17). |
 | Screen inventory and input bar | **Tools available** | The offline screen inventory and input-bar tooling do not themselves prove complete runtime journeys. |
@@ -69,7 +89,9 @@ image under KVM would require a new kernel, device tree and drivers — a port,
 not a faster VM. No full-system ARMv7 translator with near-native performance
 was found.
 
-The practical execution path is **TCG**. QEMU savevm/loadvm is being
+The practical execution path is **TCG**. The Linux x86_64 host translates
+ARMv7 instructions to x86_64; KVM cannot accelerate this cross-architecture
+guest. The i.MX6 machine and firmware stay the same. QEMU savevm/loadvm is being
 investigated as an additional speed path, but a usable restored session is not
 yet proven. Details: `notes/virtualization-2026-11-28.md`.
 
@@ -87,9 +109,8 @@ GPU/IPU, and still 2–4× slower than native.
 
 - Boot the real OS and interact with the carousel on a healthy run; both
   sidebar surfaces can render.
-- Run the same real OS in a native Mac Cocoa window (`run-native-qemu.sh`,
-  LCDIF framebuffer verified live — sidebars only; centre UI still black), and
-  boot the unmodified stock `/sbin/init` (systemd) with `--stock-os`.
+- Boot the unmodified stock `/sbin/init` with `run-native-qemu.sh --stock-os`.
+  Use Cocoa on macOS or headless LCDIF captures on Linux.
 - Open the shipped Media, Phone, Settings, Drive and Apps binaries and see
   their real first frames, and complete the full open-use-return journey: the
   stock HOME path counts a new carousel `requestShow` on all five (5/6 tiles;
@@ -100,10 +121,9 @@ GPU/IPU, and still 2–4× slower than native.
 - Inspect every boot/run step through the guest console, HMI log, app logs,
   D-Bus watch and evidence PNG/PPM files.
 
-The apps currently look sparse because their data services are missing, not
-because the screen is pre-rendered. Every captured pixel is a `glReadPixels`
-of the shipped process's own GL surface; the host only places, crops and scales
-the stream.
+The apps currently look sparse because their data services are incomplete.
+The combined lane captures the shipped processes' GL surfaces and composes
+them on the host. The native stock lane captures the emulated LCDIF scanout.
 
 ## What is being worked on
 
@@ -121,10 +141,9 @@ evidence.
 
 ## Blockers that need data or a decision
 
-- **Nav map.** The owner-supplied map archive is available and was staged
-  read-only for a diagnostic run, but NavKit still crashed. The extracted
-  `ROOT.NDS` layout is a hypothesis, not proof of a working map; see the board
-  and [`ASSETS.md`](ASSETS.md). Map bytes stay outside git.
+- **Nav map.** The owner map archive was staged read-only on an earlier host;
+  it is not staged on Linux. The `ROOT.NDS` layout is unverified. See
+  [`ASSETS.md`](ASSETS.md); map bytes stay outside git.
 - **Boot and resume.** The ≤45 s cold-boot target and usable instant resume
   remain unmet. Faster entry pacing has only branch-level experimental evidence.
 - **Firmware/assets are not in git.** The kernel, rootfs, app data and Zig
@@ -132,12 +151,14 @@ evidence.
 
 ## Quick start
 
-Requirements: macOS or Linux, Python 3, QEMU `qemu-system-arm` (7.2+; 11.x
-tested), Zig 0.14.1 at `tools/zig/zig`, and the firmware assets.
+Requirements: macOS or Linux, Python 3, QEMU `qemu-system-arm`, Zig 0.14.1
+at `tools/zig/zig`, and the firmware assets. The reference Linux native build
+uses patched QEMU 11.1.4 and `dtc`; the combined lane also needs libslirp.
+See [Linux setup and assets](ASSETS.md#linux-x86_64-build-and-boot).
+
+On macOS, after staging the assets:
 
 ```sh
-# 0. host setup and assets (firmware is not in git)
-sh tools/setup_remote.sh
 python3 tools/check_assets.py --staged
 
 # 1. build the guest runtime (builds the ARM bridge/helpers, packs the initrd)
@@ -159,9 +180,9 @@ NAC_RT_VEHICLE=ice sh tools/qemu_gate.sh ./run-real.sh
 sh tools/qemu_gate.sh ./run-real.sh --app
 ```
 
-If the assets are missing, use the owner's private boot bundle
-(`tools/fetch_boot_bundle.sh`) or the public firmware source and layout in
-`FIRMWARE.md`. QEMU runs only through `tools/qemu_gate.sh`. Use one guest for
+If the assets are missing, use the owner's private boot bundle or the unpacked
+asset layout in [`ASSETS.md`](ASSETS.md). QEMU runs only through
+`tools/qemu_gate.sh`. Use one guest for
 isolated validation. The owner Mac supports ten numbered slots, but current
 validation waves should use at most three guests to avoid contention (two
 during builds), with a separate worktree and port range for each guest.

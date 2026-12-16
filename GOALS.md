@@ -1,6 +1,6 @@
 # GOALS — canonical project goals, Definition of Done, and operating plan
 
-**Status:** plan of record · **last consolidated:** 2026-12-13 ·
+**Status:** plan of record · **last consolidated:** 2026-12-16 ·
 **Owner:** vehicle owner (`rootedetc`) · **repo:** private monorepo
 `https://github.com/rootedetc/peugeot-nac-emulator`
 
@@ -20,6 +20,15 @@ acceptance test and where its evidence lives. Status column is mirrored from
 queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
 fixtures, fake units, fake phone) so the REAL UI renders real screens;
 host-drawn UI presented as progress is forbidden and gets reverted (G8).
+
+**Linux checkpoint (2026-12-16):** The combined lane reached the shipped
+carousel and delivered the first Navigation tap to Qt. Navigation started
+but produced no qualifying frame or counted HOME return. The native stock
+lane rendered the loading panel, status chrome and a touch highlight on
+LCDIF, but neither the six-tile carousel nor `REPORT_DONE`. Media opens and
+the shipped service lists the jukebox; browsing and playback remain open.
+Existing counted HOME acceptance stays at 5/6. See the [current board](notes/STATUS-2026-12-14.md)
+and [Linux captures](evidence/linux-x86-bringup-2026-12-16/README.md).
 
 | # | Capability | Est. % | Acceptance | Evidence / status |
 |---|---|---:|---|---|
@@ -273,7 +282,7 @@ that will become its future repo. If unsure, ask/record in
 ## 7. Where to start
 
 1. This file.
-2. `notes/STATUS-2026-12-13.md` — current verified state and priorities.
+2. `notes/STATUS-2026-12-14.md` — current verified state and priorities (updated 2026-12-16).
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — gate and evidence discipline.
 5. `notes/UPSTREAM-WATCH-2026-11-27.md` — external context (what exists publicly).
