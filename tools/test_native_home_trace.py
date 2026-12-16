@@ -530,9 +530,9 @@ class Plugin(unittest.TestCase):
         # Relocated AEC callbacks key on a page-relative opcode and full page.
         aec = re.findall(r'\{(0x[0-9a-f]+),(0x[0-9a-f]+),"(\w+)","([0-9a-f]{64})"\}',
                          h.SOURCE.read_text())
-        self.assertEqual(len(aec), 50)
+        self.assertEqual(len(aec), 64)
         pages = {}
-        for path in ('bin/ovip/HMIInternalApplication/HMIInternalApplication',
+        for path in ('bin/NodeStateManager', 'lib/libNodeStateMachine.so', 'bin/ovip/HMIInternalApplication/HMIInternalApplication',
                      'lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so',
                      'lib/ovip/AppFwk/Core/private/Extensions/libAEC.so',
                      'lib/ovip/AppFwk/Core/libControlService.so',
@@ -558,6 +558,10 @@ class Plugin(unittest.TestCase):
         # exact image-relative offset and page, including interior TB sites.
         extensions = root / 'usr/lib/ovip/AppFwk/Core/private/Extensions'
         for start, library, names in (
+            (50, root / 'usr/lib/libNodeStateMachine.so',
+             'sem_update session_write product_pack nsm_set nsm_result '
+             'rtp_open rtp_read rtp_return onuser_event onuser_entry onuser_dispatch'),
+            (62, root / 'usr/lib/libNodeStateMachine.so', 'rtp_write rtp_written'),
             (28, 'libAEC.so', 'backend_session policy_session policy_change manager_change '
              'manager_available service_available service_get manager_get startup_change '
              'registration_pack registration_send manager_ready'),
@@ -574,3 +578,14 @@ class Plugin(unittest.TestCase):
         literal, = struct.unpack_from('<I', data, 0xc75c)
         session = 0xc4e0 + 8 + literal
         self.assertEqual(data[session:session+17], b'ProductLcSession\0')
+
+        manager = (root / 'usr/bin/NodeStateManager').read_bytes()
+        self.assertEqual(aec[61][:3], ('0x17414', '0xe5849204', 'session_init'))
+        self.assertEqual(manager[0x1d488:0x1d499], b'ProductLcSession\0')
+        self.assertEqual(struct.unpack_from('<I', manager, 0x1cd68)[0], 0x25488)
+        self.assertEqual(struct.unpack_from('<I', manager, 0xf3b0)[0], 0xe3a09001)
+        machine = (root / 'usr/lib/libNodeStateMachine.so').read_bytes()
+        self.assertEqual(machine[0x23b78:0x23b85], b'/dev/vuc_sys\0')
+        literal, = struct.unpack_from('<I', machine, 0x11710)
+        session = 0x1153c + 8 + literal
+        self.assertEqual(machine[session:session+17], b'ProductLcSession\0')

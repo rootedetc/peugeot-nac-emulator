@@ -645,6 +645,20 @@ static const struct { unsigned off, word; const char *name, *hash; } aec_sites[]
     {0x118a8,0xe92d4030,"lc_signal","2431e518e4050f381a96243e620f546894208133a09ba2ff708292e6ef74a855"},
     {0xae14,0xe92d47f0,"lc_client","c00c48c6e5653cd3bbd84d538a1f5d2120df35441ee097db4e573948567a4291"},
     {0xba38,0xe59f32cc,"lc_service","4569a1304845f1dc50da1ede6c005ff5faf243ac6a6d4d335f0004cdbdc20e0c"},
+    {0x1141c,0xe92d0070,"sem_update","b97529a1d9df9ff701e51c0f0bb0b19a4b33c3ec2a81fab0f8b3dd9be232a2d9"},
+    {0x114b4,0xe92d40f0,"session_write","b97529a1d9df9ff701e51c0f0bb0b19a4b33c3ec2a81fab0f8b3dd9be232a2d9"},
+    {0x11538,0xe59f01d0,"product_pack","b97529a1d9df9ff701e51c0f0bb0b19a4b33c3ec2a81fab0f8b3dd9be232a2d9"},
+    {0x11564,0xebffe95b,"nsm_set","b97529a1d9df9ff701e51c0f0bb0b19a4b33c3ec2a81fab0f8b3dd9be232a2d9"},
+    {0x11568,0xe3500001,"nsm_result","b97529a1d9df9ff701e51c0f0bb0b19a4b33c3ec2a81fab0f8b3dd9be232a2d9"},
+    {0x14db0,0xe5942008,"rtp_open","65b6d8c7254a5113ffa7a39e4906a788f61f1cba4b2a3523d6cd1ca150823381"},
+    {0x14f24,0xebffdb87,"rtp_read","65b6d8c7254a5113ffa7a39e4906a788f61f1cba4b2a3523d6cd1ca150823381"},
+    {0x14f28,0xe5942008,"rtp_return","65b6d8c7254a5113ffa7a39e4906a788f61f1cba4b2a3523d6cd1ca150823381"},
+    {0x15ca0,0xebffd63c,"onuser_event","f61b538e63ed8b4ab51614f9e999ee30b6ac9e788f7d4d72d16b22edda11c190"},
+    {0xdb60,0xe92d4010,"onuser_entry","0a55da1a0932d41406cca0098c6614b6b2db3686fc4cf0990f1574f296959f9c"},
+    {0x12618,0xe59f3074,"onuser_dispatch","e637d04e890c5ba3290d2067e6934e9dca977d6343b2d11a2b99ff4e5ed78ef4"},
+    {0x17414,0xe5849204,"session_init","4e2500703c18baeacf61c4f962ce42647fccaf7ab992c7bd20589f1eb9e53b61"},
+    {0x13a74,0xebffe368,"rtp_write","116597fd9c635a3453e8e1acdb9b6dc79c69f3619c205f9754933fa94f435923"},
+    {0x13a78,0xe5943008,"rtp_written","116597fd9c635a3453e8e1acdb9b6dc79c69f3619c205f9754933fa94f435923"},
 };
 _Static_assert(G_N_ELEMENTS(aec_sites)<=64,"tag overflow");
 static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
@@ -751,6 +765,15 @@ static void life_hit(unsigned id,void *data)
         fprintf(logfile,"aec_producer event=%s us=%" G_GINT64_FORMAT
                 " homes=%u cpu=%u pc=%08x verified=%u translated_match=%u",
                 aec_sites[j].name,g_get_monotonic_time(),homes,id,pc,verified,matched);
+        if(j>=50){
+            uint32_t r0,r1,lr;
+            if(reg(cpu,R0,&r0) && reg(cpu,R1,&r1) && reg(cpu,LR,&lr))
+                fprintf(logfile," r0=%u r1=%u lr=%08x bias=%08x",r0,r1,lr,pc-aec_sites[j].off);
+            if(j>=52 && j<=54 && reg(cpu,R7,&arg)) fprintf(logfile," value=%u",arg);
+        }
+        if(j==62 && reg(cpu,R2,&arg)) fprintf(logfile," length=%u",arg);
+        if(j==61 && reg(cpu,R8,&arg) && reg(cpu,R9,&state))
+            fprintf(logfile," name_ptr=%08x initial=%u",arg,state);
         if((j<=31 || j==36) && reg(cpu,R1,&arg)){
             if(j!=31) fprintf(logfile," enum=%u",arg);
             else if(load(cpu,arg,&state,4)) fprintf(logfile," enum=%u",state);
