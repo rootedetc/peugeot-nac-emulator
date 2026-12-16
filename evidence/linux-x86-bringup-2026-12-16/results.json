@@ -25,6 +25,8 @@
     "input_verdict": "causal",
     "control_drift_pixels": 0,
     "post_click_changed_pixels": [34631, 55619, 55619],
+    "usb_host_tablet_bound": true,
+    "guest_reported_no_gadget_for": ["ci_hdrc.0", "ci_hdrc.1", "ci_hdrc.2"],
     "guest_cleanup_verified": true,
     "native_carousel_verified": false,
     "pass": true

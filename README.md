@@ -138,8 +138,11 @@ not establish full virtualization.
 - **Storage and vehicle I/O:** snapshot-safe emulated storage and `/dev/persist`,
   VUC/CAN, and the I2C/SPI and other side channels used by stock services.
 - **Audio, connectivity and USB:** stock audio/radio, simulated Bluetooth and
-  telephony, Ethernet, and USB OTG device roles. CarPlay service ownership and
-  a real authenticated phone session are separate milestones.
+  telephony, Ethernet, and USB OTG device roles. The Linux stock guest binds
+  the USB tablet in host mode, but its i.MX6 controllers report no gadget
+  support. Host passthrough would enumerate an iPhone in the opposite USB
+  role; it doesn't supply the guest gadget needed for wired CarPlay.
+  CarPlay service ownership and an authenticated phone session remain separate.
 - **End-to-end acceptance:** six counted stock HOME returns, realistic app
   data through stock interfaces, a shipped navigation map frame, and a
   machine-checkable run that preserves evidence and verifies snapshot safety.
