@@ -27,8 +27,13 @@ What it does in the guest (console commands, data/control only):
      evidence (launch pid vs D-Bus owner pid, /proc cmdline/comm/status) and
      the B13/B19 framed export of the climate app log + mock logs (collected by
      tools/guest_artifact_export.py into <out>/app-logs/ and <out>/guest-logs/).
+  5. opt-in --control: ONE NACI click at an already-measured point, then the
+     fail-closed verdict from the verified app-log export (named hit) plus a
+     fresh, different frame. Queued alone is never a claim; the control state
+     is never derived from pixels.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -330,6 +335,350 @@ def bands(frame):
     return out
 
 
+# ---- one named control (opt-in, diagnostic only) ---------------------------
+# Until 2026-12-16 the witness could OPEN the AC screen but had no way to touch
+# it: the frame rule accepts the app's own stream, and the run then ends. The
+# guest bridge already carries the host's NACI input to the app window (the
+# climate tile is started with libNacStreamBridge.so and
+# NAC_RT_STREAM=<host>:<port>), and the host viewer already routes a burst to a
+# named stream (`queue_click_burst_stream`), so the missing piece was purely
+# host-side and climate-specific. The point is NEVER defaulted here: it is read
+# from the run's own QML-tree dump (WindowManager::dumpQmlTree rows in the
+# exported DLT, e.g. `class: LabelToggleButton_QMLTYPE_13 ... w: 528 h: 97` and
+# the `PrimaryScreen ... x: 320 y: 0 w: 1280 h: 720` placement), so a control
+# click is a measured target and not a guess. Coordinates are the CLIMATE
+# STREAM's own frame space: the app screen sits at x=320 in the 1920-wide
+# frame, so app-local x maps to stream x = app x + 320; y is unchanged.
+#
+# FAIL-CLOSED CONTRACT (2026-12-16 review): queuing a burst is not a control.
+# The first version exited 0 whenever the host accepted the burst, even with no
+# named hit, no fresh frame and identical pixels. A control run now claims ONLY
+# when all three are attested:
+#
+#   1. the burst was queued to a live climate stream (host side);
+#   2. the app's OWN log, exported and sha256-verified by the finish dump
+#      (app-logs/climate.log from /tmp/nac-tile-apps/climate.log), carries a
+#      delivered release at the requested point followed by a NAC_RT_HIT for
+#      the requested name/class with vis=1 en=1;
+#   3. a NEW frame arrived after the click and it differs from the pre-click
+#      frame.
+#
+# The console is deliberately NOT the source: its NAC_TILE_CLIMATE_REPORT
+# `applog` tail is taken BEFORE the click, so console `NAC_RT_*` lines are
+# stale by construction. The response is recorded as a REPAINT observation; the
+# control STATE is never claimed, because no pixel change identifies a state
+# (the shipped ClimateApplication's QML items are also mostly anonymous, so a
+# hit that names neither the requested objectName nor the requested class is a
+# no-claim, not a pass). Anything short of the three facts exits 2 with an
+# explicit CONTROL_NO_CLAIM and keeps the screen/export evidence of the run.
+
+# The bridge's own lines, verbatim (`NAC_RT_HIT x=.. y=.. depth=.. cls=..
+# name=.. vis=.. en=..`, emulator-rt/guest-src/nac_stream_bridge.c).
+CONTROL_HIT_RE = re.compile(
+    r'^NAC_RT_HIT x=(?P<x>-?\d+) y=(?P<y>-?\d+) depth=(?P<depth>-?\d+) '
+    r'cls=(?P<cls>\S+) name=(?P<name>\S+) vis=(?P<vis>-?\d+) '
+    r'en=(?P<en>-?\d+)\s*$')
+CONTROL_RELEASE_RE = re.compile(
+    r'^NAC_RT_INJECT type=2 x=(?P<x>\d+) y=(?P<y>\d+)\b')
+CONTROL_NO_WINDOW = 'NAC_RT_INJECT_NO_WINDOW'
+# The guest names the climate app's stderr source in the export manifest; the
+# attested file is the launcher's per-tile log, never the combined-app log.
+CLIMATE_APP_LOG = 'climate.log'
+CLIMATE_APP_SOURCE = '/tmp/nac-tile-apps/climate.log'
+
+
+def parse_control(text):
+    """'NAME=X,Y' -> (NAME, X, Y); None for "no control requested".
+
+    Raises ValueError (argparse turns it into a usage error) for anything else,
+    so a malformed --control fails before QEMU starts. NAME is one token: an
+    objectName (`obj:` in the run's dumpQmlTree rows) or a QML class (`cls` in a
+    hit line). Coordinates are the climate stream's frame space and must be
+    non-negative; an out-of-frame point is refused at click time instead of
+    being clamped onto a different control.
+    """
+    if text is None:
+        return None
+    text = text.strip()
+    if not text:
+        raise ValueError('--control is empty (expected NAME=X,Y)')
+    name, sep, point = text.partition('=')
+    name = name.strip()
+    xs, comma, ys = point.partition(',')
+    if not sep or not name or not comma or not ys.strip():
+        raise ValueError('--control expects NAME=X,Y (got %r)' % text)
+    if name == '-' or any(c.isspace() for c in name):
+        raise ValueError('--control NAME must be one non-empty token, not %r'
+                         % name)
+    try:
+        x, y = int(xs), int(ys)
+    except ValueError:
+        raise ValueError(
+            '--control coordinates must be integers (got %r)' % text)
+    if x < 0 or y < 0:
+        raise ValueError(
+            '--control coordinates must be non-negative (got %d,%d)' % (x, y))
+    return name, x, y
+
+
+def hit_probe_default(control, env):
+    """'1' when a control click needs the hit probe and the caller left it unset.
+
+    NAC_RT_HIT_PROBE makes the bridge log the QQuick item under the delivered
+    release (`NAC_RT_HIT ... cls=... name=...`). That line, in the app's own
+    log, is the only record of WHICH item the click reached, so a named control
+    click is a measured fact rather than a coordinate claim. An explicit caller
+    value always wins; no control means no change to the run's environment.
+    """
+    if control is None or env.get('NAC_RT_HIT_PROBE'):
+        return None
+    return '1'
+
+
+def pixel_diff(before, after):
+    """Changed-pixel count between two climate frames, None when incomparable.
+
+    Absent or differently sized frames stay None (unknown), never 0: a run that
+    lost the stream must not read as "the control did nothing".
+    """
+    out = {'before_nb': None, 'after_nb': None, 'changed': None,
+           'frame_changed': None}
+    if before is not None:
+        out['before_nb'] = nonblack(before)
+    if after is not None:
+        out['after_nb'] = nonblack(after)
+    if (before is None or after is None
+            or (before.width, before.height) != (after.width, after.height)):
+        return out
+    a, b = before.pixels, after.pixels
+    if len(a) != len(b):
+        return out
+    out['changed'] = sum(1 for i in range(0, len(a), 3)
+                         if a[i:i + 3] != b[i:i + 3])
+    out['frame_changed'] = 0 if a == b else 1
+    return out
+
+
+def control_step(server, out, control, *, poll=None, settle=6.0,
+                 sleep=None, tag='control'):
+    """Queue ONE NACI click at a named, already-visible climate control.
+
+    Data/input only: the guest receives the same move/press/release burst a
+    mouse produces and the shipped QML decides what happens. Nothing here
+    writes to the screen, calls a D-Bus slot directly or names a screen. The
+    return value keeps only raw facts (queued flag, fresh-frame flag,
+    before/after pixel diff); it is NEVER a pass on its own - control_verdict()
+    decides, and only the attested app export can prove delivery.
+
+    A point outside the stream frame is refused instead of handed to the
+    viewer: ``map_input`` clamps, so an out-of-bounds point would silently land
+    on a different control at the frame edge.
+    """
+    name, x, y = control
+    if poll is None:
+        poll = lambda: None  # noqa: E731 - test hook
+    if sleep is None:
+        sleep = time.sleep
+
+    def frames():
+        return getattr(server, 'stream_frames', {}) or {}
+
+    # Prime the reader first: drain any frame rendered before the click, so the
+    # "before" sample is the newest pre-click picture and a frame that arrives
+    # after the burst is attributable to the click window.
+    try:
+        poll()
+    except Exception:  # noqa: BLE001 - a poll error must not hide the diff
+        pass
+    before = frames().get('climate')
+    queued = False
+    reason = None
+    if before is None:
+        reason = 'no_frame'
+    elif not (0 <= x < before.width and 0 <= y < before.height):
+        reason = 'point_out_of_frame'
+    else:
+        queue = getattr(server, 'queue_click_burst_stream', None)
+        if queue is None:
+            reason = 'no_burst_api'
+        elif not queue('climate', x, y):
+            reason = 'naci_burst_rejected'
+        else:
+            queued = True
+    deadline = time.monotonic() + max(0.0, settle)
+    # At least one poll always runs, so a zero settle still samples the frame
+    # the click produced (the stream is only updated by poll()).
+    while True:
+        try:
+            poll()
+        except Exception:  # noqa: BLE001 - a poll error must not hide the diff
+            pass
+        if time.monotonic() >= deadline:
+            break
+        sleep(0.05)
+    after = frames().get('climate')
+    fresh = before is not None and after is not None and after.sequence > before.sequence
+    d = pixel_diff(before, after)
+    lines = [
+        f'CLIMATE CONTROL name={name} stream=climate x={x} y={y} '
+        f'queued={int(queued)}' + (f' reason={reason}' if reason else ''),
+        f'CLIMATE CONTROL_DIFF before_nb={d["before_nb"]} '
+        f'after_nb={d["after_nb"]} changed={d["changed"]} '
+        f'frame_changed={d["frame_changed"]} fresh_frame={int(fresh)}',
+    ]
+    Path(out).mkdir(parents=True, exist_ok=True)
+    (Path(out) / f'climate-control-{tag}.txt').write_text(
+        '\n'.join(lines) + '\n')
+    for line in lines:
+        print(line, flush=True)
+    return {'name': name, 'x': x, 'y': y, 'queued': queued,
+            'queued_reason': reason, 'fresh_frame': fresh, **d}
+
+
+def attested_hit(manifest, control):
+    """The named hit as attested by the VERIFIED climate app-log export.
+
+    The only trustworthy record of what the click reached is the app's own
+    stderr: the bridge writes NAC_RT_INJECT/NAC_RT_HIT there, the launcher
+    keeps it at /tmp/nac-tile-apps/climate.log, and the finish dump exports it
+    as a sha256-verified frame. The console is not used (its applog tail is
+    pre-click and therefore stale). Returns a dict whose ``status`` is
+    ``verified`` only for a release at the exact point followed by a
+    ``NAC_RT_HIT`` naming the requested objectName or class with vis=1 en=1.
+    Everything else is a named no-claim.
+    """
+    name, x, y = control
+    files = ((manifest or {}).get('app_logs') or {}).get('files') or {}
+    rec = files.get(CLIMATE_APP_LOG) or {}
+    out = {'status': 'no-export', 'source': rec.get('source'),
+           'path': rec.get('path'), 'hit': None, 'release': None,
+           'no_window': 0, 'hits': []}
+    if rec.get('status') != 'exported':
+        out['status'] = 'export_%s' % (rec.get('status') or 'no-data')
+        return out
+    if not rec.get('path'):
+        out['status'] = 'export_no-path'
+        return out
+    source = rec.get('source') or ''
+    if source != CLIMATE_APP_SOURCE:
+        out['status'] = 'export_wrong_source'
+        return out
+    try:
+        data = Path(rec['path']).read_bytes()
+    except OSError:
+        out['status'] = 'export_unreadable'
+        return out
+    if (rec.get('truncated') or len(data) != rec.get('file_bytes')
+            or hashlib.sha256(data).hexdigest() != rec.get('sha256')):
+        out['status'] = 'export_unverified'
+        return out
+    lines = data.decode('utf-8', errors='replace').splitlines()
+    out['no_window'] = sum(1 for l in lines if l.startswith(CONTROL_NO_WINDOW))
+    release = None
+    hits = []
+    reason = None
+    saw_point_hit = False
+    for line in lines:
+        m = CONTROL_RELEASE_RE.match(line)
+        if m:
+            release = (int(m.group('x')), int(m.group('y')))
+            continue
+        h = CONTROL_HIT_RE.match(line)
+        if not h:
+            continue
+        hits.append(line)
+        hx, hy = int(h.group('x')), int(h.group('y'))
+        if (hx, hy) != (x, y):
+            continue
+        saw_point_hit = True
+        out['hit'] = line
+        if release != (x, y):
+            reason = 'hit_unattributed'
+            continue
+        if name not in (h.group('name'), h.group('cls')):
+            reason = 'hit_mismatch'
+            continue
+        if h.group('vis') != '1' or h.group('en') != '1':
+            reason = 'hit_not_visible'
+            continue
+        out['status'] = 'verified'
+        out['release'] = 'NAC_RT_INJECT type=2 x=%d y=%d' % (x, y)
+        out['hits'] = hits[-5:]
+        return out
+    out['hits'] = hits[-5:]
+    if not hits:
+        out['status'] = 'hit_not_observed'
+    elif not saw_point_hit:
+        out['status'] = 'hit_elsewhere'
+    else:
+        out['status'] = reason or 'hit_not_observed'
+    return out
+
+
+def control_verdict(step, attest):
+    """Raw click facts + the attested export -> an explicit claim or no-claim.
+
+    ``state`` is ALWAYS ``no-claim``: a repaint is a response observation, not a
+    control state (identical pixels are not "nothing happened" either, and any
+    pixel change could be an unrelated repaint). ``claim=delivered`` therefore
+    means exactly: the burst was accepted, the app's attested log proves the
+    release reached the named item, and a fresh, different frame followed.
+    """
+    step = step or {}
+    attest = attest or {}
+    status = attest.get('status')
+    delivered = bool(step.get('queued') and status == 'verified'
+                     and step.get('fresh_frame') and step.get('frame_changed'))
+    if not step.get('queued'):
+        reason = step.get('queued_reason') or 'naci_burst_rejected'
+    elif status != 'verified':
+        reason = 'delivery_%s' % (status or 'unproven')
+    elif not step.get('fresh_frame'):
+        reason = 'no_fresh_frame'
+    elif step.get('changed') is None:
+        reason = 'frame_incomparable'
+    elif not step.get('frame_changed'):
+        reason = 'no_repaint'
+    else:
+        reason = 'named_hit_attested_and_repaint'
+    if not step.get('fresh_frame'):
+        response = 'no_fresh_frame'
+    elif step.get('frame_changed'):
+        response = 'repaint_observed'
+    else:
+        response = 'frame_unchanged'
+    return {'claim': 'delivered' if delivered else 'no-claim',
+            'delivery': 'verified' if status == 'verified' else 'unproven',
+            'response': response, 'state': 'no-claim', 'reason': reason}
+
+
+def finish_control(step, attest, out, tag):
+    """Append the export attestation + verdict to the control evidence file."""
+    attest = attest or {}
+    verdict = control_verdict(step, attest)
+    lines = [
+        'CLIMATE CONTROL_EXPORT status=%s source=%s path=%s' % (
+            attest.get('status') or 'no-data',
+            attest.get('source') or '-', attest.get('path') or '-'),
+        'CLIMATE CONTROL_RELEASE %s' % (attest.get('release') or '-'),
+        'CLIMATE CONTROL_HIT %s' % (attest.get('hit') or '-'),
+        'CLIMATE CONTROL_NO_WINDOW count=%d' % (attest.get('no_window') or 0),
+    ]
+    for line in (attest.get('hits') or []):
+        lines.append('CLIMATE CONTROL_HIT_TAIL ' + line)
+    lines.append(
+        'CLIMATE CONTROL_VERDICT name=%s claim=%s delivery=%s response=%s '
+        'state=%s reason=%s' % (
+            (step or {}).get('name'), verdict['claim'], verdict['delivery'],
+            verdict['response'], verdict['state'], verdict['reason']))
+    path = Path(out) / f'climate-control-{tag}.txt'
+    with path.open('a') as fh:
+        fh.write('\n'.join(lines) + '\n')
+    for line in lines:
+        print(line, flush=True)
+    return verdict
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
@@ -364,7 +713,31 @@ def main():
                          'extra.cmd while the console is busy). serial: the old '
                          'tail/grep probes; keep them off unless a run has '
                          'console room to spare.')
+    ap.add_argument('--control', default=None, metavar='NAME=X,Y',
+                    help='OPT-IN DIAGNOSTIC: after the accepted climate frame, '
+                         'click ONE named visible control through the real NACI '
+                         'path. X,Y are the climate stream frame coordinates '
+                         '(the app screen sits at x=320, so app-local x + 320) '
+                         'and must be inside the frame (out-of-frame points are '
+                         'refused, never clamped). NAME is the item\'s objectName '
+                         '(`obj:` in the run\'s dumpQmlTree rows) or its QML '
+                         'class (`cls` in a hit line) - take both from the run\'s '
+                         'own dump; this option never guesses. Switches the '
+                         'bridge hit probe on. The run exits 0 only when the '
+                         'sha256-verified climate app log shows a delivered '
+                         'release at that point followed by a NAC_RT_HIT naming '
+                         'NAME with vis=1 en=1 AND a fresh, different frame '
+                         'followed; otherwise it exits 2 with CONTROL_NO_CLAIM. '
+                         'The control STATE is never claimed from pixels; the '
+                         'captured screen and export evidence is always kept.')
     a = ap.parse_args()
+    try:
+        control = parse_control(a.control)
+    except ValueError as exc:
+        ap.error(str(exc))
+    if control is not None and a.mode == 'app':
+        ap.error('--control needs the combined lane: the stock show marker and '
+                 'the climate stream frame are what make the click a claim')
     # Explicit CLI ports win over the slot window (qemu_slots is the source of
     # truth for everything else). Kept as globals because the module-level
     # constants are computed at import, before argparse runs.
@@ -658,9 +1031,37 @@ def main():
                     send_cmd('grep -aE "Interface found|DBus service config OK'
                              '|ClimateService" /tmp/nac-tile-apps/climate.log')
                     time.sleep(a.settle)
+                    # Opt-in: click ONE named visible control, then capture the
+                    # frame the click produced. Without --control the run's
+                    # behaviour and evidence are unchanged.
+                    if control is not None:
+                        state['control'] = control_step(
+                            server, out, control, poll=server.poll,
+                            settle=a.settle, tag='02-climate')
+                        # The pre-click frame object is stale by design; the
+                        # final capture must be the frame the click produced.
+                        frame = ((getattr(server, 'stream_frames', {}) or {})
+                                 .get('climate')) or frame
                     snapshot(server, frame, '02-climate-final')
-                    collect_guest_evidence(console, send_cmd, out, poll_child,
-                                           '02-climate-final')
+                    manifest = collect_guest_evidence(
+                        console, send_cmd, out, poll_child, '02-climate-final')
+                    # The verdict needs the attested export, so it is decided
+                    # only after the finish dump: queued is not a control.
+                    if control is not None:
+                        verdict = finish_control(
+                            state['control'], attested_hit(manifest, control),
+                            out, '02-climate')
+                        print(
+                            'CLIMATE CONTROL_%s name=%s claim=%s delivery=%s '
+                            'response=%s state=%s reason=%s open=accepted' % (
+                                'CLAIM' if verdict['claim'] == 'delivered'
+                                else 'NO_CLAIM',
+                                control[0], verdict['claim'],
+                                verdict['delivery'], verdict['response'],
+                                verdict['state'], verdict['reason']),
+                            flush=True)
+                        if verdict['claim'] != 'delivered':
+                            return 2
                     return 0
 
             if elapsed > a.secs:
@@ -790,6 +1191,12 @@ def main():
                   'NAC_RT_PCL_FIXTURE'):
         if _seed in env_backup:
             os.environ[_seed] = env_backup[_seed]
+    # A --control run needs the bridge's own record of WHICH QQuick item the
+    # release landed on (see hit_probe_default): without it the click is an
+    # unreviewable coordinate. No --control, or a caller-set value => untouched.
+    _probe = hit_probe_default(control, env_backup)
+    if _probe is not None:
+        os.environ['NAC_RT_HIT_PROBE'] = _probe
     if a.mode == 'app':
         os.environ['NAC_RT_APP'] = ('/usr/bin/ovip/Vehicle/ClimateApplication/'
                                     'ClimateApplication')

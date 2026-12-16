@@ -76,7 +76,16 @@ class LauncherContract(unittest.TestCase):
             'NAC_TILE_WORK': str(self.work),
             'NAC_TILE_NAC_DIR': str(self.nac),
         })
-        script = 'set -e\n. "$LAUNCHER"\n' + body
+        # The launcher mirrors the decisive climate markers to /dev/console
+        # (cconsole). On the owner Mac that node is writable by the user; on a
+        # non-root Linux host it is not, and since the script runs with `set -e`
+        # the redirection failure aborts the body before any D-Bus assertion can
+        # run (measured: "cannot create /dev/console: Permission denied"). Skip
+        # ONLY the console mirror when the node is not writable: the D-Bus
+        # destination/interface assertions this class makes are unchanged, and a
+        # writable /dev/console (the Mac lane) still exercises the real function.
+        guard = 'if [ ! -w /dev/console ]; then cconsole() { :; }; fi\n'
+        script = 'set -e\n. "$LAUNCHER"\n' + guard + body
         return subprocess.run(
             ['/bin/sh', '-c', script],
             env=dict(env, LAUNCHER=str(LAUNCHER)),
