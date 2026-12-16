@@ -2469,6 +2469,9 @@ def main() -> int:
         # The passive watcher is read-only and gives the HOME/evidence dump the
         # master's own signals; without it a HOME claim has no bus evidence.
         'NAC_RT_DBUS_WATCH': '1',
+        # Match run-real.sh: deterministic profile delivery avoids the
+        # observed pre-carousel Master stall. An explicit 0 keeps stock mode.
+        'NAC_PROFILE_DET': '1',
         'NAC_RT_APPS': 'auto', 'NAC_RT_SIDEBAR_SETTINGS_APP': '0',
         'NAC_RT_GROUP_PLUGINS': 'internal',
         'NAC_RT_HMI_TAIL': '0',
