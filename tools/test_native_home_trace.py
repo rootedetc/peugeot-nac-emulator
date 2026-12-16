@@ -83,7 +83,12 @@ class Plugin(unittest.TestCase):
                 raw = app[0x3000:0x6000]+lib[0x6000:0x7000]+lib[0xa000:0xb000]
                 def observe(data):
                     return subprocess.check_output([fixture,'90'],input=data)
-                self.assertIn(b'image=internal', observe(raw))
+                for mode, identity, equal in [('90', 'internal', 1), ('91', 'unknown', 0)]:
+                    lines = subprocess.check_output([fixture, mode], input=raw).decode().splitlines()
+                    for event, field in [('reply', ''), ('system_key', f' key_equal={equal}'), ('system', ' state=2')]:
+                        row, = [line for line in lines if f'event={event} ' in line]
+                        self.assertIn(f'image={identity}', row)
+                        self.assertTrue(row.endswith(field), row)
                 self.assertIn(b'image=unknown', subprocess.check_output([fixture,'91'], input=raw))
                 for i in range(5):
                     damaged = bytearray(raw)
@@ -284,7 +289,7 @@ class Plugin(unittest.TestCase):
         # Relocated AEC callbacks key on a page-relative opcode and full page.
         aec = re.findall(r'\{(0x[0-9a-f]+),(0x[0-9a-f]+),"(\w+)","([0-9a-f]{64})"\}',
                          h.SOURCE.read_text())
-        self.assertEqual(len(aec), 27)
+        self.assertEqual(len(aec), 28)
         pages = {}
         for path in ('bin/ovip/HMIInternalApplication/HMIInternalApplication',
                      'lib/ovip/AppFwk/Core/libControlService.so',

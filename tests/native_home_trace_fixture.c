@@ -35,6 +35,11 @@ bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 }
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
 {
+    if ((mode==90 || mode==91) && a==STACK+0x85c && n==4) {
+        uint32_t saved=mode==90 ? 0x106ff0 : 0x106ff4;
+        g_byte_array_append(buf,(void *)&saved,n);
+        return true;
+    }
     if ((mode==90 || mode==91) && n==4096 && (a==0x206000 || a==0x10a000 || a==0x106000 || (a>=0xb000 && a<=0xd000))) {
         g_byte_array_append(buf,image_pages[a==0x10a000 ? 4 : (a==0x106000 || a==0x206000) ? 3 : (a-0xb000)/4096],n);
         return true;
@@ -82,6 +87,11 @@ int main(int argc, char **argv)
         assert(fread(image_pages,1,sizeof image_pages,stdin)==sizeof image_pages);
         regs[LR]=0x10ad90;
         life_hit(0,GSIZE_TO_POINTER(mode==90 ? 0x106002 : 0x206002));
+        regs[SP]=STACK;
+        regs[R0]=mode-90;
+        regs[R1]=2;
+        life_hit(0,GSIZE_TO_POINTER(0x106000 | 27));
+        life_hit(0,GSIZE_TO_POINTER(0x106000 | 5));
         return 0;
     }
     if (mode>=70) {

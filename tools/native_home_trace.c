@@ -622,6 +622,7 @@ static const struct { unsigned off, word; const char *name, *hash; } aec_sites[]
     {0xacb8,0xe59d0014,"cleanup","116323d4e632653f105cf727bb825869c4dafb203017b25aeb155dda22e803be"},
     {0x6fb8,0xebfffac3,"available","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
     {0x6eb4,0xe59d6888,"context","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x6a68,0xe3500000,"system_key","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
 };
 _Static_assert(G_N_ELEMENTS(aec_sites)<=32,"tag overflow");
 static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
@@ -660,6 +661,12 @@ static bool aec_return_page(Cpu *cpu,unsigned j,uint32_t *page)
         break;
     case 19: case 24:
         if(!load(cpu,sp-4,&ret,4)) return false;
+        break;
+    case 5: case 27:
+        /* update pushes 9 words then reserves 2096+12 bytes.
+         * Saved LR is at SP+2140, returning to registration +0x6ff0. */
+        off=0x6ff0;
+        if(sp>UINT32_MAX-0x85f || !load(cpu,sp+0x85c,&ret,4)) return false;
         break;
     case 4:
         off=0x6ff0;
@@ -741,6 +748,7 @@ static void life_hit(unsigned id,void *data)
                     fprintf(logfile," saved=%08x",lr);
             }
         }
+        if(j==27 && reg(cpu,R0,&a)) fprintf(logfile," key_equal=%u",a==0);
         if(j==5 && reg(cpu,R1,&a)) fprintf(logfile," state=%u",a);
         if(j==6 && reg(cpu,R1,&a) && reg(cpu,R4,&b)) fprintf(logfile," prior=%u state=%u",a,b);
         if(j==12 && reg(cpu,R0,&a)) fprintf(logfile," loaded=%u",!!a);
