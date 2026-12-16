@@ -1783,6 +1783,56 @@ def ext_temp_row(roots, pair) -> Row:
                 required=False, detail=detail)
 
 
+def _media_open_claim_moment(result: dict, mot) -> str | None:
+    """Return the moment named by a supported result, if it is consistent."""
+    verdict_moments = {f'open-at-{moment}': moment for moment in mot.MOMENTS}
+    verdict = result.get('verdict')
+    if not isinstance(verdict, str):
+        return None
+    if verdict in verdict_moments:
+        moment = verdict_moments[verdict]
+        return moment if result.get('first_moment') == moment else None
+    if verdict in mot.MOMENTS:
+        moment = verdict
+        return (moment if result.get('first_moment') in (None, moment)
+                else None)
+    if verdict == 'reached':
+        moment = result.get('first_moment')
+        return moment if moment in mot.MOMENTS else None
+    return None
+
+
+def _media_open_success_in_moment(result: dict, moment: str, mot) -> bool:
+    """Validate a claimed moment using the producer's parsed observations.
+
+    `media_open_trigger` owns the log grammar and success predicate. The
+    aggregator extracts only recorded completion lines from that moment, then
+    asks its existing parser to validate the jukebox path and rc=0 contract.
+    """
+    observations = result.get('observations')
+    if not isinstance(observations, dict):
+        return False
+    events = observations.get(moment)
+    if not isinstance(events, list):
+        return False
+
+    lines = []
+    for event in events:
+        if not isinstance(event, dict) or event.get('source') != 'cas_seed':
+            continue
+        if event.get('kind') == 'open_done':
+            line = event.get('line')
+            if isinstance(line, str):
+                lines.append(line)
+        elif event.get('kind') == 'open_req':
+            done = event.get('done')
+            if (isinstance(done, dict) and done.get('source') == 'cas_seed'
+                    and done.get('kind') == 'open_done'
+                    and isinstance(done.get('line'), str)):
+                lines.append(done['line'])
+    return mot.accept_line_open('\n'.join(lines))
+
+
 def media_open_trigger_row(roots, pair) -> Row:
     """The media CAS open-trigger discriminator (G5's static-vs-runtime split)."""
     title = 'media: shipped reader opens the mock library DB'
@@ -1827,22 +1877,26 @@ def media_open_trigger_row(roots, pair) -> Row:
                             'reason': 'no media-open-trigger.json: the three '
                                       'moment samples are not in the console'},
                         con))
+    checked = []
+    for d, r, p in results:
+        moment = _media_open_claim_moment(r, MOT) if isinstance(r, dict) else None
+        success = bool(moment and _media_open_success_in_moment(r, moment, MOT))
+        checked.append((d, r, p, moment, success))
     detail = {'runs': [{'dir': rel(d), 'verdict': (r or {}).get('verdict'),
+                        'successful_open_moment': moment if success else None,
                         'reason': (r or {}).get('reason') or (r or {}).get('next')}
-                       for d, r, _ in results]}
-    for want in ('reached', 'launch', 'sources', 'select'):
-        hit = [x for x in results if (x[1] or {}).get('verdict') == want]
-        if hit:
-            d, r, p = hit[0]
+                       for d, r, _, moment, success in checked]}
+    for d, r, p, moment, success in checked:
+        if success:
             return _row('media_open', title, PASS,
-                        'shipped reader opened the DB at moment=%s'
-                        % r.get('first_moment'), _evidence(p, 'media_open_trigger'),
-                        required=False, detail=detail)
-    d, r, p = results[0]
+                        'shipped reader completed a successful jukebox DB open '
+                        'at moment=%s' % moment,
+                        _evidence(p, 'media_open_trigger'), required=False,
+                        detail=detail)
+    d, r, p, _, _ = checked[0]
     return _row('media_open', title, NO_CLAIM,
-                'verdict=%s %s' % ((r or {}).get('verdict'),
-                                   ((r or {}).get('next')
-                                    or (r or {}).get('reason') or '')[:160]),
+                'verdict=%s; no successful jukebox completion was verified '
+                'in the claimed moment' % (r or {}).get('verdict'),
                 _evidence(p, 'media_open_trigger'), required=False, detail=detail)
 
 

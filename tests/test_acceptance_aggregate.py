@@ -766,6 +766,87 @@ class TestD10(unittest.TestCase):
         self.assertEqual(row.verdict, A.NOT_RUN, row.reason)
 
 
+class TestMediaOpenTriggerAggregate(unittest.TestCase):
+    """G5's open row needs the producer's successful moment observation."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='agg-media-open-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.old_roots = A._CURRENT_ROOTS
+        A._CURRENT_ROOTS = []
+        self.addCleanup(setattr, A, '_CURRENT_ROOTS', self.old_roots)
+
+    def row(self, result):
+        run = self.tmp / 'media-open-run1'
+        run.mkdir(exist_ok=True)
+        (run / 'media-open-trigger.json').write_text(json.dumps(result))
+        return A.media_open_trigger_row([self.tmp], {'media_open': [run]})
+
+    @staticmethod
+    def classify(samples):
+        import media_open_trigger as MOT
+        return MOT.classify_moments(samples)
+
+    def test_current_successful_completion_verdict_passes_at_each_moment(self):
+        import media_open_trigger as MOT
+        done = ('NAC_CAS_SEED open_done n=1 '
+                'path=/var/lib/mms/jukebox.db rc=0 clean=0\n')
+        for index, moment in enumerate(MOT.MOMENTS):
+            samples = {m: (done if i >= index else '')
+                       for i, m in enumerate(MOT.MOMENTS)}
+            result = self.classify(samples)
+
+            with self.subTest(moment=moment):
+                row = self.row(result)
+                self.assertEqual(result['verdict'], 'open-at-' + moment)
+                self.assertEqual(row.verdict, A.PASS, row.reason)
+                self.assertIn('moment=' + moment, row.reason)
+                self.assertEqual(row.detail['runs'][0]
+                                 ['successful_open_moment'], moment)
+
+    def test_non_jukebox_completion_is_not_success_proof(self):
+        import media_open_trigger as MOT
+        other_db = ('NAC_CAS_SEED open_done n=1 '
+                    'path=/var/lib/mms/USBMassStorage.db rc=0 clean=0\n')
+        result = MOT.classify_moments({m: other_db for m in MOT.MOMENTS})
+
+        row = self.row(result)
+
+        self.assertEqual(result['verdict'], 'no-success')
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+    def test_legacy_labels_without_completion_proof_remain_no_claim(self):
+        for verdict in ('reached', 'launch', 'sources', 'select'):
+            with self.subTest(verdict=verdict):
+                row = self.row({'verdict': verdict, 'first_moment': verdict,
+                                'counts': {'launch': 1, 'sources': 1,
+                                           'select': 1}})
+                self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+    def test_success_in_another_moment_does_not_support_claim(self):
+        done = ('NAC_CAS_SEED open_done n=1 '
+                'path=/var/lib/mms/jukebox.db rc=0 clean=0\n')
+        result = self.classify({'launch': '', 'sources': done, 'select': done})
+        result['verdict'] = 'open-at-launch'
+        result['first_moment'] = 'launch'
+
+        row = self.row(result)
+
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+    def test_request_or_failed_completion_is_not_success_proof(self):
+        import media_open_trigger as MOT
+        request = 'NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db\n'
+        failed = ('NAC_CAS_SEED open_done n=1 '
+                  'path=/var/lib/mms/jukebox.db rc=-1 clean=0\n')
+        result = MOT.classify_moments({m: request + failed for m in MOT.MOMENTS})
+
+        row = self.row(result)
+
+        self.assertEqual(result['verdict'], 'no-success')
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+
 class TestLaneVerdicts(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix='agg-lane-'))
