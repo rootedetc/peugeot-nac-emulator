@@ -35,6 +35,10 @@ observe_dlt() {
                 # a few times per boot, mostly before the HOME window, where the
                 # old state bucket kept only 4 rows. W87 carousel-gate observer.
                 if (line ~ /applicationstarted|applicationpaused|useron|visualoff/) kind="life"
+                # Keep the shipped ControlService observer separate so an
+                # early registration is retained when input logs are busy.
+                else if ($8=="CTLS" && ($7=="UIMP" || $7=="UIAP") &&
+                         line ~ /onregistrationfinished|onavailableupdatesforapplication|oncallerror|systemstate|notifyclienttochangestate/) kind="control"
                 else if (line ~ /commandreceived|readcommand|triggercommand|acceptinput|sswfilter|hmicommand|vuc_key|unsuported|triggercachedkey|processinputevent/) kind="input"
                 else if (line ~ /runup|zoneschanged|playerstate/) kind="state"
                 else if (line ~ /fallbackluc|luctimedout|showmainscreen|internalpanel|blackpanel|loadingpanel/) kind="panel"
@@ -45,7 +49,7 @@ observe_dlt() {
                 inside = valid && timed && $4+0 >= low && $4+0 <= high
                 # Bound both candidate sets before validating the file clock.
                 if (++seen[kind] <= 16) fallback[total]=1
-                if (++bucket[kind,inside] <= (inside ? 12 : (kind=="life" ? 16 : 4))) selected[total]=1
+                if (++bucket[kind,inside] <= (inside ? 12 : (kind=="life" || kind=="control" ? 16 : 4))) selected[total]=1
                 if (total in fallback || total in selected)
                     rows[total]=kind " " substr($0,1,280)
             }

@@ -96,6 +96,9 @@ class HomeWatch(unittest.TestCase):
                 row(1050000, 'void CHMIInternalApplicationMain::applicationPaused()') +
                 row(1060000, 'void CCarouselHandler::onEnterUserOnState()') +
                 row(1070000, 'void CCarouselHandler::onEnterVisualOffState()') +
+                row(600000, 'CControlService:onRegistrationFinished called', 'CTLS', 'UIMP') +
+                row(1080000, 'CControlService:onAvailableUpdatesForApplication: get update call failed!', 'CTLS', 'UIMP') +
+                row(1080000, 'onRegistrationFinished unrelated', 'OTHER', 'UIMP') +
                 row(1150000, 'void Launcher::triggerCachedKey()', 'FWKT', 'UIMP') +
                 row(1160000, 'void Launcher::processInputEvent(int, bool)', 'FWKT', 'UIMP') +
                 row(1170000, 'unsuported hmi command') +
@@ -110,6 +113,9 @@ class HomeWatch(unittest.TestCase):
             self.assertIn('applicationPaused()', out)
             self.assertIn('onEnterUserOnState()', out)
             self.assertIn('onEnterVisualOffState()', out)
+            self.assertEqual(out.count('NAC_HOME_DLT control '), 2)
+            self.assertIn('get update call failed!', out)
+            self.assertNotIn('onRegistrationFinished unrelated', out)
             self.assertEqual(out.count('NAC_HOME_DLT input '), 3)
             self.assertIn('triggerCachedKey()', out)
             self.assertIn('processInputEvent(int, bool)', out)
