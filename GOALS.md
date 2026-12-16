@@ -24,8 +24,9 @@ host-drawn UI presented as progress is forbidden and gets reverted (G8).
 **Linux checkpoint (2026-12-16):** The combined lane reached the shipped
 carousel and delivered the first Navigation tap to Qt. Navigation started
 but produced no qualifying frame or counted HOME return. The native stock
-lane rendered the loading panel, status chrome and a touch highlight on
-LCDIF, but neither the six-tile carousel nor `REPORT_DONE`. Media opens and
+repeat passed the P0 compositing and touch witness with `REPORT_DONE` and
+zero failed units. It reached the shipped Empty list panel; the native
+six-tile carousel remains unverified. Media opens and
 the shipped service lists the jukebox; browsing and playback remain open.
 Existing counted HOME acceptance stays at 5/6. See the [current board](notes/STATUS-2026-12-14.md)
 and [Linux captures](evidence/linux-x86-bringup-2026-12-16/README.md).

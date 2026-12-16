@@ -12,9 +12,10 @@
   explicit caller override. Navigation launched without a qualifying app
   frame or HOME dispatch.
 - Captured [stock native scanout and touch](evidence/linux-x86-bringup-2026-12-16/README.md)
-  on Linux. The centre stayed on Loading and the guest report did not
-  complete. Trimmed process lookup overhead in the guest report without
-  changing its timeout or acceptance rules.
+  on Linux. The initial report did not complete. After the report process
+  lookup optimization, a four-vCPU repeat passed P0 with zero failed units,
+  causal touch, and `REPORT_DONE` at 303.9 s. The native carousel remains
+  unverified; the report timeout and acceptance rules were not changed.
 - The native witness requires complete pre-click, control and post-click
   windows and checks run-owned processes even after launcher reparenting.
   The Media witness uses app-local SOURCES coordinates and requires a

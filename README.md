@@ -23,16 +23,17 @@ using TCG. The two display paths have different results:
 - **Combined lane:** the shipped six-tile carousel renders. The first
   Navigation tap reached Qt and launched the app, but the witness saw no
   Navigation frame and did not dispatch HOME.
-- **Native stock Wayland:** the shipped clock, temperature, Settings icon
-  and a left-sidebar touch highlight appeared on the emulated LCDIF. The
-  centre remained on **Loading…** and the guest report did not finish.
+- **Native stock Wayland:** the four-vCPU repeat passed the P0 witness with
+  genuine composition, causal touch and zero failed units. The report finished
+  at 303.9 s and the shipped panel reached **Empty list**. The native six-tile
+  carousel and the boot budget are still open.
 - **Media:** the shipped app opened and the stock service listed the
   jukebox. Populated rows, source selection and playback remain unverified.
 
 ![Linux combined lane: shipped six-tile carousel with Navigation highlighted](evidence/linux-x86-bringup-2026-12-16/combined-carousel-navigation.png)
 
-[Native touch: before](evidence/linux-x86-bringup-2026-12-16/native-stock-before-touch.png) ·
-[after](evidence/linux-x86-bringup-2026-12-16/native-stock-after-touch.png) ·
+[Native touch: before](evidence/linux-x86-bringup-2026-12-16/native-stock-pass-before.png) ·
+[after](evidence/linux-x86-bringup-2026-12-16/native-stock-pass-after.png) ·
 [Media capture](evidence/linux-x86-bringup-2026-12-16/combined-media.png) ·
 [Run notes](evidence/linux-x86-bringup-2026-12-16/README.md)
 
@@ -60,8 +61,8 @@ and the ≤45 s cold-boot target are still open.
 | Area | State | Notes |
 |---|---|---|
 | Real firmware boot | **Partial** | Real carousel and sidebars render on healthy boots; intermittent master startup failures remain. A stock-lane zero-failed-unit run is documented, not guaranteed every boot. |
-| Boot budget | **≤45 s unmet** | The GPT 3 MHz clock fix gives a true 1.0x real-time guest clock; `NAC_RT_FAST_BOOT=1` cut carousel time from 204.1 s to **64.9 s** (3.1x; `evidence/boot-bench/gpt3mhz-astra-fast-1.json`). Still above the 45 s goal. |
-| Native QEMU LCDIF | **Partial stock UI** | `run-native-qemu.sh` uses patched QEMU 11.1.4 with Cocoa on macOS and a headless capture path on Linux. A four-vCPU Linux run rendered stock UI and reacted to touch but did not complete the guest report or show the native carousel. |
+| Boot budget | **≤45 s unmet** | On the owner Mac, the GPT 3 MHz clock and `NAC_RT_FAST_BOOT=1` cut carousel time from 204.1 s to **64.9 s** (3.1x; `evidence/boot-bench/gpt3mhz-astra-fast-1.json`). The Linux native report time is a separate measurement. |
+| Native QEMU LCDIF | **Linux P0 witness pass** | `run-native-qemu.sh` uses patched QEMU 11.1.4 with Cocoa on macOS and a headless capture path on Linux. The four-vCPU Linux repeat completed the guest report with genuine UI and a sustained touch response. Native carousel acceptance remains open. |
 | CarPlay S3 | **Service active, DIPO seeded** | S3 variants + DIPO are seeded (`CARPLAY_CFG main=2002 mapped=1`). Interface ownership is still unproven. |
 | Upstream watch | **Read-only scan** | [`notes/UPSTREAM-WATCH-2026-12-12.md`](notes/UPSTREAM-WATCH-2026-12-12.md): `open-my-nac` (ESP32-S3 USB jailbreak, new geometries) and `psa_NAC-emulator` (also uses a GPT 3 MHz clock). Not evidence that anything works here. |
 | Shipped apps and HOME | **5 of 6 tiles pass counted stock HOME** | Media, Drive, Apps, Settings and Phone each pass the counted stock-HOME proof (`open=true`, `home=true`, `show_delta=1`, `verdict=pass`, `ROOTFS_SHA_MATCH=YES`). Navigation is the only uncounted tile. |
@@ -182,10 +183,10 @@ sh tools/qemu_gate.sh ./run-real.sh --app
 
 If the assets are missing, use the owner's private boot bundle or the unpacked
 asset layout in [`ASSETS.md`](ASSETS.md). QEMU runs only through
-`tools/qemu_gate.sh`. Use one guest for
-isolated validation. The owner Mac supports ten numbered slots, but current
-validation waves should use at most three guests to avoid contention (two
-during builds), with a separate worktree and port range for each guest.
+`tools/qemu_gate.sh`. The owner Mac supports ten numbered slots (two during
+runtime builds), with a separate worktree and port range for each guest.
+Use one guest for Linux timing comparisons; Linux capacity has not been
+qualified for ten slots.
 
 Host-only checks (no QEMU):
 

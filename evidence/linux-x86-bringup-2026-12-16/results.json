@@ -1,0 +1,65 @@
+{
+  "date": "2026-12-16",
+  "vehicle_tested": false,
+  "installable": false,
+  "rootfs_sha256_matched_before_and_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "native_stock_initial": {
+    "run": "nac-linux-stock-slot2.3tU8DB",
+    "smp_observed": 4,
+    "snapshot_on_observed": true,
+    "base_fd_read_only_observed": true,
+    "report_begin_guest_s": 282.06,
+    "report_done": false,
+    "display_manager_sustained": true,
+    "post_click_changed_pixels": [34625, 34625, 34625],
+    "guest_and_gate_cleaned_up": true,
+    "pass": false
+  },
+  "native_stock_repeat": {
+    "run": "nac-linux-stock-report-repeat.eTxEnB",
+    "smp_observed": 4,
+    "snapshot_on_observed": true,
+    "report_done_host_s": 303.9,
+    "failed_units": [],
+    "rendering_verdict": "p0-genuine-compositing",
+    "input_verdict": "causal",
+    "control_drift_pixels": 0,
+    "post_click_changed_pixels": [34631, 55619, 55619],
+    "guest_cleanup_verified": true,
+    "native_carousel_verified": false,
+    "pass": true
+  },
+  "combined_navigation": {
+    "run": "nac-linux-nav-det.E7ZbzT",
+    "snapshot_on_observed": null,
+    "carousel_host_s": 201.7,
+    "master_owned": true,
+    "bridge_loaded_in_exported_log": true,
+    "stream_connected_in_exported_log": true,
+    "app_swap_observed": false,
+    "app_frame_pixels": 0,
+    "open": false,
+    "home_dispatches": 0,
+    "pass": false
+  },
+  "combined_media": {
+    "run": "nac-linux-media-witness.QcZrI5",
+    "snapshot_on_observed": true,
+    "jukebox_device": "jukebox",
+    "jukebox_device_type": 513,
+    "jukebox_db_bytes": 31744,
+    "open": true,
+    "home": false,
+    "cas_open_observed": false,
+    "open_and_after_sources_frames_identical": true,
+    "pass": false
+  },
+  "capture_sha256": {
+    "combined-carousel-navigation.png": "d7cc8b9ebc8e5d54394773b30a0696c214fd2ed259d7051f2992285b2def53be",
+    "combined-media.png": "13a711e71c5633053968af02fde357ef58efa244b035412ca8c72d7199bbb94b",
+    "native-stock-after-touch.png": "34904d8b1927d269961ec222ab7527ea5f4598cb80215e63cf470fe038279588",
+    "native-stock-before-touch.png": "332bcef80fd4f8265dde83d63787ebfce9311225930458c62b8293af879da1db",
+    "native-stock-pass-after.png": "a2ee9db39984f8dc7895aa631228246bacdc036eec4f2bcc22098cebdf3ae36b",
+    "native-stock-pass-before.png": "7e2031d4603049fe177d0be3a6033e247e580f88d6093d99a84b6154f90fb0aa"
+  }
+}
