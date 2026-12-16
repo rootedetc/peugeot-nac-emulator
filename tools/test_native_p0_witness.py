@@ -14,6 +14,9 @@ click-target pixel sampling, the abs-move pointer probe, the seat-binding
 console parse and the verdict/reason ladder. The only reused fixture line is
 the shipped `compositor.conf` key set, copied verbatim from the rootfs.
 """
+from contextlib import redirect_stdout
+import io
+import json
 from pathlib import Path
 import os
 import re
@@ -1646,6 +1649,69 @@ class ReactionWiring(unittest.TestCase):
             i = w.classify_input(facts, True, False, [],
                                  target={'on_content': True})
             self.assertEqual(i['verdict'], w.I_NO_CLAIM)
+
+
+class InputCaptureWindow(unittest.TestCase):
+    def run_witness(self, missing):
+        class CaptureQmp:
+            def __init__(self, path):
+                pass
+
+            def screendump(self, path):
+                if path.stem in missing:
+                    return {'error': {'desc': 'capture failed'}}
+                # A stable baseline followed by a 20,200 px difference.
+                pixel = (b'\xff\x00\x00' if path.stem.startswith('post-')
+                         else b'\x00\x00\x00')
+                path.write_bytes(b'P6\n200 101\n255\n' + pixel * 20200)
+                return {'return': {}}
+
+            def send(self, events):
+                return {'return': {}}
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / 'result'
+            rootfs = root / 'rootfs-sd.img'
+            rootfs.write_bytes(b'fixture')
+            socket_dir = root / 'socket'
+            socket_dir.mkdir()
+            (socket_dir / 'q.sock').touch()
+            proc = mock.Mock(pid=123, stdout=io.BytesIO())
+            proc.poll.return_value = None
+            report = console(**GOOD)
+            with mock.patch.object(sys, 'argv', ['w', '--out', str(out)]), \
+                    mock.patch.dict(os.environ, NAC_QEMU_GATE_HELD='1', clear=True), \
+                    mock.patch.object(w.tempfile, 'mkdtemp', return_value=str(socket_dir)), \
+                    mock.patch.object(w, '_find_rootfs_path', return_value=rootfs), \
+                    mock.patch.object(w.subprocess, 'Popen', return_value=proc), \
+                    mock.patch.object(w.os, 'killpg'), \
+                    mock.patch.object(w.signal, 'signal'), \
+                    mock.patch.object(w.time, 'sleep'), \
+                    mock.patch.object(w, 'qemu_descendants', return_value=[]), \
+                    mock.patch.object(w, 'follow_text', side_effect=[''] + [report] * 8), \
+                    mock.patch.object(w, 'Qmp', CaptureQmp), redirect_stdout(io.StringIO()):
+                rc = w.main()
+            self.assertEqual(rc, 1)  # No QEMU argv or real-sized scanout.
+            return json.loads((out / 'result.json').read_text())
+
+    def test_incomplete_window_cannot_claim_sustained_input(self):
+        for missing in (('pre-2',), ('control-3',), ('post-2', 'post-3')):
+            with self.subTest(missing=missing):
+                result = self.run_witness(missing)
+                self.assertEqual(result['input']['verdict'], w.I_NOT_MEASURED)
+                self.assertEqual(result['input']['reason'], 'incomplete-capture-window')
+                self.assertEqual(result['input']['missing_frames'], list(missing))
+                self.assertNotIn('input_causality', result)
+                self.assertIn('post-1', [f['tag'] for f in result['frames']])
+
+    def test_complete_windows_can_measure_sustained_input(self):
+        result = self.run_witness(())
+        self.assertEqual(result['input']['verdict'], w.I_CAUSAL)
+        self.assertEqual(result['input_causality']['post_click_min_px'], 20200)
 
 
 class SpawnEnvDispmgrTrace(unittest.TestCase):

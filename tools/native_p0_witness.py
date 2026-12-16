@@ -43,7 +43,8 @@ Input evidence is layered, and only the last layer passes (W63):
     libwayland-client `seat #N not in filter, ignoring` lines and the
     compositor's own `ignore-evdev:` config warnings;
   * `input_causality`: the scanout change beyond the animation floor — the
-    only input pass. Its per-frame post-click diffs vs control-3, their
+    only input pass. All three pre-click, control, and post-click captures
+    are required. Its per-frame post-click diffs vs control-3, their
     max, the per-frame diff bboxes and `reaction_class` are diagnostic
     visibility only: a transient (large but auto-dismissed) or localized
     (small but sustained) reaction is reported as such and NEVER passes —
@@ -1462,6 +1463,7 @@ def main():
     interrupted = None
     causal = None
     input_measured = False
+    missing_input_frames = []
     diag_count = 0
     stage_timeline = []   # [{marker, at_s}] first sighting per stage marker
 
@@ -1628,10 +1630,12 @@ def main():
             extra = [probe_frame] if probe_frame else []
             frames = base + control + extra + post + frames  # diag last
             result['frames'] = frames
-            if not click_sent:
-                causal = None
-                input_measured = False
-            elif len(base) >= 2 and post:
+            captured_tags = {f['tag'] for f in base + control + post}
+            missing_input_frames = [f'{window}-{i}'
+                                    for window in ('pre', 'control', 'post')
+                                    for i in range(1, 4)
+                                    if f'{window}-{i}' not in captured_tags]
+            if click_sent and not missing_input_frames:
                 pairs = [(base[i], base[j])
                          for i in range(len(base))
                          for j in range(i + 1, len(base))]
@@ -1642,15 +1646,8 @@ def main():
                                  for a, b in pairs) if pairs else 0
                 post_px = min(diff_pixels(a['path'], b['path'])
                               for a in base + control for b in post)
-                # per-frame visibility vs control-3 (the last no-click
-                # control frame; preceding_frame fallback only when no
-                # control frame landed, recorded via the baseline tag).
-                # Diagnostic only: the sustained gate below is unchanged.
-                post_baseline = next(
-                    (f for f in control if f.get('tag') == 'control-3'),
-                    None)
-                if post_baseline is None:
-                    post_baseline = preceding_frame(base, control)
+                # Diagnostic visibility vs the last no-click control frame.
+                post_baseline = control[-1]
                 post_evidence = build_post_click_evidence(post_baseline,
                                                           post)
                 causal = sustained_causal(post_px, anim_floor)
@@ -1763,6 +1760,9 @@ def main():
                          path=parse_input_path(text),
                          target=result.get('click_target'),
                          pointer_probe=result.get('pointer_probe'))
+    if missing_input_frames:
+        inp.update(reason='incomplete-capture-window',
+                   missing_frames=missing_input_frames)
     for f in frames:
         ppm_path = Path(f['path'])
         if not ppm_path.is_absolute():
