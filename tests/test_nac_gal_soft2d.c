@@ -892,11 +892,11 @@ static void test_double_buffer_page1_offset(void) {
 
 /* ------------------------------------------------------------------ */
 /* 26. FilterBlitEx2 damage (DstSubRect) — generic separate window.   */
-/*     Fixture: 4x2 source (stride 4px) into a 12x8 destination       */
+/*     Fixture: 4x2 source (stride 4px) into a 12x16 allocation      */
 /*     viewed at 14px stride (padded), nonuniform pixels so any      */
 /*     renormalization to the damage rectangle is caught, including  */
-/*     on the 1:1 memcpy path.  Source rect is always {0,0,4,2} in    */
-/*     fd_expect(); the destination rect varies per scenario.        */
+/*     on the 1:1 memcpy path.  The 16-row allocation allows a page-1 */
+/*     view offset while retaining an 8-row destination view.        */
 /*     Modes (NAC_GAL_FILTER_DAMAGE): unset/"1" = WINDOW (separate    */
 /*     filter window, engine clip not applied), "strict" = window    */
 /*     intersected with the engine clip, "0"/unknown = legacy        */
@@ -905,17 +905,17 @@ static void test_double_buffer_page1_offset(void) {
 /* ------------------------------------------------------------------ */
 static gcoSURF fd_src, fd_dst;
 static gco2D fd_eng;
-static gctUINT32 fd_pixels[8], fd_storage[114];
+static gctUINT32 fd_pixels[8], fd_storage[226];
 static gctUINT32 fd_sa, fd_da, fd_ss, fd_ds;
 #define FD_GUARD 0xababababu
 
-static void fd_setup(void) {
+static void fd_setup(int dst_height) {
     int i;
     nac_gal_soft2d_test_reset();
     fd_eng = 0; fd_src = 0; fd_dst = 0;
     fd_sa = 0x70001000u; fd_da = 0x40000000u; fd_ss = 16; fd_ds = 56;
     CHECK(gcoHAL_Get2DEngine(0, &fd_eng) == 0);
-    CHECK(gcoSURF_Construct(0, 12, 8, 1, 6, 212, 8, &fd_dst) == 0);
+    CHECK(gcoSURF_Construct(0, 12, dst_height, 1, 6, 212, 8, &fd_dst) == 0);
     CHECK(gcoSURF_SetBuffer(fd_dst, 6, 212, fd_ds, fd_storage + 1, fd_da) == 0);
     CHECK(gcoSURF_Construct(0, 4, 2, 1, 6, 212, 8, &fd_src) == 0);
     CHECK(gcoSURF_SetBuffer(fd_src, 6, 212, fd_ss, fd_pixels, fd_sa) == 0);
@@ -928,20 +928,29 @@ static void fd_filter(struct gcsRECT sr, struct gcsRECT dr,
                               &sr, &fd_da, 1, &fd_ds, 1, 0, 212, 0, 12, 8,
                               &dr, sub) == 0);
 }
-/* fb = fd_storage+1 at 14px stride.  Inside win: the pixel the ORIGINAL
- * dr scaling maps there; outside (and in the stride padding): guard. */
-static void fd_expect(struct gcsRECT dr, struct gcsRECT win) {
+/* fb = fd_storage+1 at 14px stride. Check both 8-row pages; inside win,
+ * the pixel the original source/destination mapping selects is expected. */
+static void fd_expect_view(struct gcsRECT sr, struct gcsRECT dr,
+                           struct gcsRECT win, int src_row_offset,
+                           int dst_row_offset) {
     int x, y;
-    for (y = 0; y < 8; y++) for (x = 0; x < 14; x++) {
+    for (y = 0; y < 16; y++) for (x = 0; x < 14; x++) {
+        int view_y = y - dst_row_offset;
         gctUINT32 want = FD_GUARD;
-        if (x >= win.left && x < win.right && y >= win.top && y < win.bottom) {
-            int sx = (x - dr.left) * 4 / (dr.right - dr.left);
-            int sy = (y - dr.top) * 2 / (dr.bottom - dr.top);
+        if (x >= win.left && x < win.right &&
+            view_y >= win.top && view_y < win.bottom) {
+            int sx = sr.left + (x - dr.left) *
+                     (sr.right - sr.left) / (dr.right - dr.left);
+            int sy = src_row_offset + sr.top + (view_y - dr.top) *
+                     (sr.bottom - sr.top) / (dr.bottom - dr.top);
             want = fd_pixels[sy * 4 + sx];
         }
         CHECK(fd_storage[1 + y * 14 + x] == want);
     }
-    CHECK(fd_storage[0] == FD_GUARD && fd_storage[113] == FD_GUARD);
+    CHECK(fd_storage[0] == FD_GUARD && fd_storage[225] == FD_GUARD);
+}
+static void fd_expect(struct gcsRECT dr, struct gcsRECT win) {
+    fd_expect_view((struct gcsRECT){0,0,4,2}, dr, win, 0, 0);
 }
 static void fd_mode(const char *v) {
     if (v) CHECK(setenv("NAC_GAL_FILTER_DAMAGE", v, 1) == 0);
@@ -957,7 +966,7 @@ static void test_filter_damage(void) {
     struct gcsRECT empty = {0,0,0,0};
     struct gcsRECT full_dr = {2,0,10,4};
     fd_mode(0);
-    fd_setup();
+    fd_setup(8);
 
     /* Default (unset) = WINDOW: a disjoint engine clip does not limit
      * the separate filter window. */
@@ -981,9 +990,13 @@ static void test_filter_damage(void) {
 
     /* STRICT: window intersected with the engine clip. */
     fd_mode("strict");
-    fd_clip((struct gcsRECT){0,0,2,4});        /* horizontal edge contact */
+    fd_clip((struct gcsRECT){0,0,4,8});        /* right edge touches win.left */
     fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
-    fd_clip((struct gcsRECT){0,4,12,8});       /* vertical edge contact */
+    fd_clip((struct gcsRECT){8,0,12,8});       /* left edge touches win.right */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+    fd_clip((struct gcsRECT){0,0,12,1});       /* bottom edge touches win.top */
+    fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+    fd_clip((struct gcsRECT){0,4,12,8});       /* top edge touches win.bottom */
     fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
     fd_clip((struct gcsRECT){5,2,9,4});        /* partial overlap */
     fd_guard(); fd_filter(sr, dr, &sub);
@@ -992,6 +1005,27 @@ static void test_filter_damage(void) {
     fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, win);
     fd_clip((struct gcsRECT){0,0,12,1});       /* disjoint above window */
     fd_guard(); fd_filter(sr, dr, &sub); fd_expect(dr, empty);
+
+    /* Scaled strict damage on page 1 with the source starting at row 1.
+     * The clipped window remains sampled against the original dr mapping:
+     * destination x=5 maps to source x=1, not damage-relative x=0. */
+    { struct gcsRECT sr1 = {0,0,4,1};
+      fd_setup(16);
+      fd_mode("strict");
+      fd_sa += fd_ss;
+      fd_da += 8 * fd_ds;
+      fd_clip((struct gcsRECT){5,2,8,4});
+      fd_guard();
+      fd_filter(sr1, dr, &sub);
+      fd_expect_view(sr1, dr, (struct gcsRECT){5,2,8,4}, 1, 8);
+      CHECK(fd_storage[1 + 10 * 14 + 5] == fd_pixels[5]);
+      CHECK(fd_storage[1 + 10 * 14 + 6] == fd_pixels[6]);
+      CHECK(fd_storage[1 + 10 * 14 + 7] == fd_pixels[6]);
+      CHECK(fd_storage[1 + 11 * 14 + 5] == fd_pixels[5]);
+      CHECK(fd_storage[1 + 11 * 14 + 6] == fd_pixels[6]);
+      CHECK(fd_storage[1 + 11 * 14 + 7] == fd_pixels[6]);
+      fd_setup(8);
+      fd_mode("strict"); }
 
     /* Explicit disjoint damage: zero writes in WINDOW and STRICT. */
     fd_mode("1");
