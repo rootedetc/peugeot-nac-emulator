@@ -9,8 +9,8 @@ refuses to start without NAC_QEMU_GATE_HELD=1):
 
 It boots the stock-OS lane headless and verifies, from runtime artifacts only:
 
-  1. the OBSERVED qemu command line carries snapshot=on (read back from the
-     spawned descendant's argv, never assumed);
+  1. the OBSERVED qemu command line attaches the independently hashed
+     rootfs-sd.img as the `nacroot` raw SD drive with snapshot=on;
   2. stock /sbin/init (systemd) reached multi-user and printed the unmodified
      report.sh table (NAC_FULLOS_REPORT_* markers);
   3. wayland.service is active with a live wayland-viv-compositor process
@@ -82,15 +82,16 @@ Cleanup and locking discipline:
     gate's stale lock is the lead's separate manual operation, not cleanup.
 
 Overall pass (exit 0) = rendering p0-genuine-compositing AND input causal AND
-verified cleanup AND finalized. Every pixel fact is a QEMU screendump of the
-real scanout; every process/name fact is an unmodified report.sh marker.
-Offline fixtures can never produce pass=true.
+verified rootfs identity/hash AND verified cleanup AND finalized. Every pixel
+fact is a QEMU screendump of the real scanout; every process/name fact is an
+unmodified report.sh marker. Offline fixtures can never produce pass=true.
 """
 import argparse
 import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import socket
 import subprocess
@@ -160,6 +161,7 @@ WANT_NAMES = ('com.contiautomotive.DisplayManager',)
 R_NOT_MEASURED = 'not-measured'   # partial/durable state only, never a pass
 R_NO_SNAPSHOT = 'snapshot-not-observed'
 R_NO_REPORT = 'no-report'
+R_ROOTFS = 'rootfs-integrity-not-verified'
 R_BRIDGE = 'bridge-output'
 R_NO_MULTIUSER = 'no-multiuser'
 R_NO_COMPOSITOR = 'no-compositor'
@@ -310,16 +312,142 @@ def find_first_genuine_ui_frame(frames):
 
 
 def _find_rootfs_path():
-    """Locate the read-only rootfs-sd.img used by run-native-qemu.sh."""
+    """Resolve the same rootfs path as run-native-qemu.sh."""
     assets = os.environ.get('NAC_ASSETS')
-    candidates = []
-    if assets:
-        candidates.append(Path(assets) / 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img')
-    candidates.append(ROOT / 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img')
-    for p in candidates:
-        if p.is_file():
-            return p
-    return None
+    if not assets:
+        assets = str(ROOT)
+        if not (ROOT / 'firmware').is_dir():
+            home = os.environ.get('HOME')
+            if home:
+                assets = str(Path(home) / 'Documents/peugeot')
+    assets_path = Path(assets)
+    if not assets_path.is_absolute():
+        assets_path = ROOT / assets_path
+    path = assets_path / 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img'
+    return path.resolve() if path.is_file() else None
+
+
+def _qemu_option_arguments(argv, option):
+    """Extract option values from the observed ps command line.
+
+    `ps` renders argv as text rather than a NUL-delimited vector. Rejoining
+    non-option tokens preserves paths containing spaces while stopping at the
+    next QEMU option. Ambiguous or malformed text is treated as no evidence.
+    """
+    try:
+        tokens = shlex.split(argv)
+    except (TypeError, ValueError):
+        return []
+    values = []
+    i = 0
+    while i < len(tokens):
+        if tokens[i] != option:
+            i += 1
+            continue
+        i += 1
+        if i >= len(tokens) or tokens[i].startswith('-'):
+            continue
+        fields = [tokens[i]]
+        i += 1
+        while i < len(tokens) and not tokens[i].startswith('-'):
+            fields.append(tokens[i])
+            i += 1
+        values.append(' '.join(fields))
+    return values
+
+
+def _qemu_drive_arguments(argv):
+    return _qemu_option_arguments(argv, '-drive')
+
+
+def inspect_rootfs_drive(argv, rootfs_path):
+    """Check that observed QEMU argv attaches the independently hashed rootfs.
+
+    Snapshot is accepted only on the exact expected image drive, not from an
+    unrelated extra drive elsewhere in the command line.
+    """
+    result = {
+        'observed': False,
+        'path': None,
+        'path_match': False,
+        'id': None,
+        'format': None,
+        'snapshot': None,
+        'snapshot_on': False,
+        'sd_device_attached': False,
+        'verified': False,
+        'matching_drive_count': 0,
+    }
+    if not argv or not rootfs_path:
+        return result
+    try:
+        expected = Path(rootfs_path).resolve(strict=True)
+    except (OSError, RuntimeError):
+        return result
+
+    matches = []
+    for drive in _qemu_drive_arguments(argv):
+        options = {}
+        for field in drive.split(','):
+            key, sep, value = field.partition('=')
+            if sep:
+                options[key] = value
+        drive_path = options.get('file')
+        if not drive_path:
+            continue
+        try:
+            path_match = Path(drive_path).resolve(strict=True) == expected
+        except (OSError, RuntimeError):
+            path_match = False
+        if path_match:
+            matches.append(options)
+
+    result['matching_drive_count'] = len(matches)
+    if len(matches) != 1:
+        return result
+    drive = matches[0]
+    attached = [
+        device for device in _qemu_option_arguments(argv, '-device')
+        if device.split(',')[0] == 'sd-card'
+        and 'drive=nacroot' in device.split(',')[1:]
+    ]
+    sd_device_attached = len(attached) == 1
+    result.update(
+        observed=True,
+        path=drive.get('file'),
+        path_match=True,
+        id=drive.get('id'),
+        format=drive.get('format'),
+        snapshot=drive.get('snapshot'),
+        snapshot_on=(drive.get('id') == 'nacroot'
+                     and drive.get('snapshot') == 'on'
+                     and sd_device_attached),
+        sd_device_attached=sd_device_attached,
+    )
+    result['verified'] = (
+        drive.get('id') == 'nacroot'
+        and drive.get('format') == 'raw'
+        and drive.get('snapshot') == 'on'
+        and sd_device_attached
+    )
+    return result
+
+
+def assess_rootfs_integrity(rootfs_path, sha_before, sha_after, argv):
+    """Require a stable independent hash and the matching observed QEMU drive."""
+    sha_match = bool(
+        isinstance(sha_before, str)
+        and re.fullmatch(r'[0-9a-f]{64}', sha_before)
+        and sha_before == sha_after
+    )
+    drive = inspect_rootfs_drive(argv, rootfs_path)
+    return {
+        'sha256_before': sha_before,
+        'sha256_after': sha_after,
+        'sha_match': sha_match,
+        'qemu_drive': drive,
+        'verified': bool(sha_match and drive['verified']),
+    }
 
 
 def build_spawn_env(environ=None, qmp_path=None):
@@ -914,7 +1042,8 @@ def qemu_descendants(root_pid):
     return found
 
 
-def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
+def classify_rendering(facts, frames, snapshot_observed, dispmgr=None,
+                       rootfs_integrity=None):
     """Pure rendering verdict ladder; no side effects, no pass fabrication.
 
     The report gate is FIRST after snapshot: pre-report diagnostic frames are
@@ -939,6 +1068,12 @@ def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
         'bridge_frame': facts['bridge_frame'],
         'multi_user_active': facts['multi_user_active'],
         'snapshot_observed': bool(snapshot_observed),
+        'rootfs_integrity_verified': bool(
+            rootfs_integrity
+            and rootfs_integrity.get('verified') is True
+            and rootfs_integrity.get('sha_match') is True
+            and (rootfs_integrity.get('qemu_drive') or {}).get('verified')
+            is True),
         'unexpected_failed_units': [u for u in facts['failed_units']
                                     if u not in KNOWN_FAILED_UNITS],
     }
@@ -951,6 +1086,8 @@ def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
         ('DisplayManager name row', 'com.contiautomotive.DisplayManager' in
          facts['names']),
         ('NAC_DISPMGR sample rows', c['dispmgr_samples'] > 0),
+        ('rootfs hash and observed drive identity',
+         c['rootfs_integrity_verified']),
     ) if not v]
     accept_frames = [f for f in frames if not f.get('pre_report')]
     eval_frames = accept_frames if accept_frames else frames
@@ -972,6 +1109,8 @@ def classify_rendering(facts, frames, snapshot_observed, dispmgr=None):
     elif not facts['report_done']:
         # fail closed: diagnostic/pre-report frames do not substitute
         verdict = R_NO_REPORT
+    elif not c['rootfs_integrity_verified']:
+        verdict = R_ROOTFS
     elif facts['bridge_frame']:
         verdict = R_BRIDGE
     elif c['multi_user_active'] != 'active':
@@ -1220,6 +1359,8 @@ def main():
             'sha256_before': rootfs_sha_before,
             'sha256_after': None,
             'sha_match': None,
+            'qemu_drive': None,
+            'verified': None,
         },
         'witness': sha256(Path(__file__)),
         'run_native_qemu_sh': sha256(ROOT / 'run-native-qemu.sh'),
@@ -1270,12 +1411,13 @@ def main():
     th.start()
 
     def observe_qemu():
-        """Record the OBSERVED qemu argv (snapshot=on proof), or None."""
+        """Record observed QEMU argv and its rootfs-drive identity, or None."""
         desc = qemu_descendants(proc.pid)
         if desc:
             pid, argv = desc[0]
-            return {'pid': pid, 'argv': argv,
-                    'snapshot_on': 'snapshot=on' in argv}
+            drive = inspect_rootfs_drive(argv, rootfs_path)
+            return {'pid': pid, 'argv': argv, 'rootfs_drive': drive,
+                    'snapshot_on': drive['snapshot_on']}
         return None
 
     def flush_partial():
@@ -1575,9 +1717,16 @@ def main():
             result['home_bus'] = final_bus
     facts = parse_p0_console(text)
     if observed is None:
-        observed = {'pid': None, 'argv': None, 'snapshot_on': False}
+        observed = {'pid': None, 'argv': None, 'snapshot_on': False,
+                    'rootfs_drive': inspect_rootfs_drive(None, rootfs_path)}
+    rootfs_after = None
+    if rootfs_path and rootfs_path.is_file():
+        rootfs_after = sha256(rootfs_path)
+    integrity = assess_rootfs_integrity(
+        rootfs_path, rootfs_sha_before, rootfs_after, observed.get('argv'))
+    result['rootfs_integrity'].update(integrity)
     rendering = classify_rendering(facts, frames, observed.get('snapshot_on'),
-                                   parse_dispmgr(text))
+                                   parse_dispmgr(text), integrity)
     inp = classify_input(facts, input_measured, causal, qmp_errors,
                          path=parse_input_path(text),
                          target=result.get('click_target'),
@@ -1594,13 +1743,6 @@ def main():
             ppm_path.unlink()
         except (ValueError, OSError):
             pass
-
-    if rootfs_path and rootfs_path.is_file():
-        rootfs_sha_after = sha256(rootfs_path)
-        result['rootfs_integrity']['sha256_after'] = rootfs_sha_after
-        result['rootfs_integrity']['sha_match'] = (
-            rootfs_sha_before is not None
-            and rootfs_sha_before == rootfs_sha_after)
 
     result.update(
         qemu_observed=observed,
@@ -1625,6 +1767,7 @@ def main():
     result['finalized'] = True
     result['pass'] = bool(rendering['verdict'] == R_OK
                           and inp['verdict'] == I_CAUSAL
+                          and result['rootfs_integrity']['verified']
                           and result['cleanup']['verified_no_descendants']
                           and not result['interrupted'])
     result['phase'] = 'done'

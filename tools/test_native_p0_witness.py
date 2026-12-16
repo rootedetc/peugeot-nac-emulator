@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -119,6 +120,11 @@ class AbsScaling(unittest.TestCase):
 # dispmgr-watch fixture: >=2 ActiveState samples, all active = sustained
 DISPMGR_SUSTAINED = {'samples': 2, 'active_states': ['active', 'active'],
                      'bus_names': {}, 'device_opens': set(), 'done': True}
+ROOTFS_INTEGRITY_OK = {
+    'sha_match': True,
+    'qemu_drive': {'verified': True},
+    'verified': True,
+}
 
 
 class RenderLadder(unittest.TestCase):
@@ -130,7 +136,8 @@ class RenderLadder(unittest.TestCase):
         return facts, w.classify_rendering(
             facts, kw.get('frames', frames_ok()),
             kw.get('snapshot', True),
-            kw.get('dispmgr', DISPMGR_SUSTAINED))
+            kw.get('dispmgr', DISPMGR_SUSTAINED),
+            kw.get('rootfs_integrity', ROOTFS_INTEGRITY_OK))
 
     def test_genuine(self):
         _, v = self.render(**GOOD)
@@ -140,6 +147,11 @@ class RenderLadder(unittest.TestCase):
     def test_snapshot_not_observed_blocks_pass(self):
         _, v = self.render(snapshot=False, **GOOD)
         self.assertEqual(v['verdict'], w.R_NO_SNAPSHOT)
+
+    def test_missing_rootfs_integrity_blocks_render_pass(self):
+        _, v = self.render(rootfs_integrity=None, **GOOD)
+        self.assertEqual(v['verdict'], w.R_ROOTFS)
+        self.assertFalse(v['rootfs_integrity_verified'])
 
     def test_bridge_output_fails_even_when_everything_else_is_green(self):
         _, v = self.render(bridge_frame=True, **GOOD)
@@ -180,7 +192,8 @@ class RenderLadder(unittest.TestCase):
         facts = w.parse_p0_console(console(
             names={'com.contiautomotive.DisplayManager': True}, **{
                 k: v for k, v in GOOD.items() if k != 'names'}))
-        v = w.classify_rendering(facts, frames_ok(), True, DISPMGR_SUSTAINED)
+        v = w.classify_rendering(facts, frames_ok(), True, DISPMGR_SUSTAINED,
+                                 ROOTFS_INTEGRITY_OK)
         self.assertNotIn('DisplayConfigurationService', str(v['names_owned']))
         self.assertNotIn('DisplayManager name row', v['missing_evidence'])
 
@@ -803,11 +816,119 @@ class ReportWatchAndFrameSelectionTests(unittest.TestCase):
             {'tag': 'diag-01', 'w': 640, 'h': 480, 'nonblack': 1044,
              'uniform_white': False, 'pre_report': True},
         ] + [dict(f, pre_report=False) for f in frames_ok()]
-        v = w.classify_rendering(facts, frames, True, DISPMGR_SUSTAINED)
+        v = w.classify_rendering(facts, frames, True, DISPMGR_SUSTAINED,
+                                 ROOTFS_INTEGRITY_OK)
         self.assertEqual(v['verdict'], w.R_OK)
         self.assertTrue(v['frames_exact_dims'])
         self.assertTrue(v['frames_lit'])
 
+
+class RootfsIntegrity(unittest.TestCase):
+    def test_launcher_asset_fallback_matches_native_script(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / 'checkout'
+            home = Path(td) / 'home'
+            fallback = home / 'Documents/peugeot'
+            expected = (fallback / 'firmware/w4-44.07.33.32/emulator/images'
+                        / 'rootfs-sd.img')
+            expected.parent.mkdir(parents=True)
+            expected.write_bytes(b'rootfs')
+            root.mkdir()
+            with mock.patch.object(w, 'ROOT', root), mock.patch.dict(
+                    os.environ,
+                    {'HOME': str(home), 'NAC_ASSETS': ''}, clear=True):
+                self.assertEqual(w._find_rootfs_path(), expected.resolve())
+
+    def test_explicit_assets_do_not_fall_back_to_checkout(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / 'checkout'
+            explicit = Path(td) / 'assets'
+            root_firmware = root / 'firmware'
+            root_firmware.mkdir(parents=True)
+            expected = (root_firmware / 'w4-44.07.33.32/emulator/images'
+                        / 'rootfs-sd.img')
+            expected.parent.mkdir(parents=True)
+            expected.write_bytes(b'wrong image')
+            with mock.patch.object(w, 'ROOT', root), mock.patch.dict(
+                    os.environ,
+                    {'HOME': td, 'NAC_ASSETS': str(explicit)}, clear=True):
+                self.assertIsNone(w._find_rootfs_path())
+
+    def test_observed_rootfs_drive_requires_path_id_format_and_snapshot(self):
+        with tempfile.TemporaryDirectory() as td:
+            rootfs = Path(td) / 'root fs.img'
+            rootfs.write_bytes(b'firmware')
+            argv = (f'qemu-system-arm -drive file={rootfs},if=none,id=nacroot,'
+                    'format=raw,snapshot=on -device sd-card,drive=nacroot,'
+                    'bus=sd-bus -drive file=/tmp/other.img,'
+                    'if=none,id=extra,format=raw,snapshot=on')
+            drive = w.inspect_rootfs_drive(argv, rootfs)
+            self.assertTrue(drive['path_match'])
+            self.assertTrue(drive['snapshot_on'])
+            self.assertTrue(drive['sd_device_attached'])
+            self.assertTrue(drive['verified'])
+            self.assertEqual(drive['id'], 'nacroot')
+            self.assertEqual(drive['format'], 'raw')
+
+    def test_snapshot_on_on_another_drive_does_not_prove_rootfs_snapshot(self):
+        with tempfile.TemporaryDirectory() as td:
+            rootfs = Path(td) / 'rootfs.img'
+            rootfs.write_bytes(b'firmware')
+            argv = ('qemu-system-arm -drive file=/tmp/other.img,if=none,'
+                    'id=nacroot,format=raw,snapshot=on '
+                    '-device sd-card,drive=nacroot,bus=sd-bus')
+            drive = w.inspect_rootfs_drive(argv, rootfs)
+            self.assertFalse(drive['path_match'])
+            self.assertFalse(drive['snapshot_on'])
+            self.assertFalse(drive['verified'])
+            integrity = w.assess_rootfs_integrity(
+                rootfs, 'a' * 64, 'a' * 64, argv)
+            self.assertFalse(integrity['verified'])
+            facts = w.parse_p0_console(console(**GOOD))
+            verdict = w.classify_rendering(
+                facts, frames_ok(), drive['snapshot_on'], DISPMGR_SUSTAINED,
+                integrity)
+            self.assertNotEqual(verdict['verdict'], w.R_OK)
+
+    def test_drive_identity_and_stable_independent_hash_are_both_required(self):
+        with tempfile.TemporaryDirectory() as td:
+            rootfs = Path(td) / 'rootfs.img'
+            rootfs.write_bytes(b'firmware')
+            argv = (f'qemu-system-arm -drive file={rootfs},if=none,id=nacroot,'
+                    'format=raw,snapshot=on '
+                    '-device sd-card,drive=nacroot,bus=sd-bus')
+            before = w.sha256(rootfs)
+            stable = w.assess_rootfs_integrity(
+                rootfs, before, before, argv)
+            rootfs.write_bytes(b'changed firmware')
+            after = w.sha256(rootfs)
+            changed = w.assess_rootfs_integrity(
+                rootfs, before, after, argv)
+            missing = w.assess_rootfs_integrity(
+                rootfs, None, after, argv)
+            facts = w.parse_p0_console(console(**GOOD))
+            changed_verdict = w.classify_rendering(
+                facts, frames_ok(), True, DISPMGR_SUSTAINED, changed)
+            self.assertTrue(stable['verified'])
+            self.assertFalse(changed['verified'])
+            self.assertFalse(missing['verified'])
+            self.assertEqual(changed_verdict['verdict'], w.R_ROOTFS)
+
+    def test_malformed_or_ambiguous_rootfs_drive_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            rootfs = Path(td) / 'rootfs.img'
+            rootfs.write_bytes(b'firmware')
+            one_drive = (f'-drive file={rootfs},if=none,id=nacroot,'
+                         'format=raw,snapshot=on '
+                         '-device sd-card,drive=nacroot,bus=sd-bus')
+            for argv in (None, one_drive.replace('snapshot=on', 'snapshot=off'),
+                         one_drive + ' ' + one_drive,
+                         one_drive.replace('drive=nacroot', 'drive=other'),
+                         one_drive.replace('id=nacroot', 'id=other'),
+                         one_drive.replace('format=raw', 'format=qcow2')):
+                with self.subTest(argv=argv):
+                    drive = w.inspect_rootfs_drive(argv, rootfs)
+                    self.assertFalse(drive['verified'])
 
 LAUNCHER = ROOT / 'run-native-qemu.sh'
 HELPER = ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/nac-input-seat.sh'

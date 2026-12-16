@@ -67,20 +67,31 @@ records the full rendering evidence and completes, so the first gated smoke
 stays runnable.
 
 **Verdict ladders** (pure, offline-tested):
-- rendering: `snapshot-not-observed` → `no-report` → `bridge-output` →
+- rendering: `snapshot-not-observed` → `no-report` →
+  `rootfs-integrity-not-verified` → `bridge-output` →
   `no-multiuser` → `no-compositor` → `compositor-partial` →
   `display-names-unowned` → `unexpected-failed-units` → `frame-dimensions` →
   `p0-genuine-compositing`;
 - input (independent): `not-measured` / `no-claim` / `causal`.
 
 **Enforced postconditions and policy (Luna review):**
-- **Snapshot:** the tool reads back the OBSERVED argv of its spawned
-  `qemu-system-arm` descendant (`ps` ancestry walk, pid-scoped to this run)
-  and requires `snapshot=on` in it — assumed/recorded values are not accepted.
+- **Rootfs identity and snapshot:** the tool reads the OBSERVED argv of its
+  spawned `qemu-system-arm` descendant (`ps` ancestry walk, pid-scoped to this
+  run). It requires exactly one `-drive` whose resolved `file=` path matches
+  the independently hashed `rootfs-sd.img`, `id=nacroot`, `format=raw`, and
+  `snapshot=on`, plus exactly one `sd-card` device attached to `nacroot`.
+  The rootfs SHA-256 must be present and equal before and after the run;
+  snapshot text on another drive is not evidence. The asset-path resolver
+  follows `NAC_ASSETS` and the launcher's `$HOME/Documents/peugeot` fallback.
+  These checks establish observed argv identity and stable host-file bytes,
+  not guest mount provenance or a general guarantee that firmware writes are
+  impossible.
 - **Exact dimensions:** every captured screendump must be exactly 1920x720
   and lit; a dark or wrong-size capture fails the rendering ladder.
 - **Ownership + multi-user:** `multi-user.target` must report `active` and
-  both DisplayManager names must be owned; either failure blocks the pass.
+  `com.contiautomotive.DisplayManager` must be owned. The
+  DisplayConfigurationService lifecycle is observed from samples but does not
+  request a well-known name.
 - **Failed-unit policy:** bluetooth-class hardware-absence failures
   (`bluetooth.service`, `conn_recovery@bluetooth.service`, per
   `notes/re/native-stock-os-gaps-2026-12-12.md` P4) are recorded but do not
@@ -90,13 +101,14 @@ stays runnable.
   unverified cleanup fails the run. The gate keeper is the backstop.
 
 **Overall pass** (`exit 0`) = rendering verdict `p0-genuine-compositing` AND
-input verdict `causal` AND verified cleanup.
+input verdict `causal` AND verified cleanup AND verified rootfs identity/hash.
 
-**Snapshot/cleanup checks recorded in `result.json`:** `qemu_observed`
-(pid + full argv + `snapshot_on` read back from the live process),
-`cleanup` (`verified_no_descendants`, escalation log), sha256 of the witness +
-`run-native-qemu.sh`. The `snapshot=on` constant in run-native-qemu.sh is
-additionally asserted by `tools/test_native_qemu.py`.
+**Snapshot/integrity/cleanup checks recorded in `result.json`:** `qemu_observed`
+(pid + full argv + rootfs-drive fields and drive-specific `snapshot_on`),
+`rootfs_integrity` (before/after SHA-256, hash match, QEMU drive identity and
+verified result), `cleanup` (`verified_no_descendants`, escalation log), and
+sha256 of the witness + `run-native-qemu.sh`. The launcher snapshot setting
+is additionally checked offline by `tools/test_native_qemu.py`.
 
 Exact gate command for the lead (pick a free slot, ports shift by 100/slot):
 
@@ -138,14 +150,15 @@ fail-closed behaviour, and the current baseline would fail exactly that way.
 
 ## 4. Offline tests
 
-`tools/test_native_p0_witness.py` — 30 tests, all green offline (`python3
-tools/test_native_p0_witness.py`): parser (incl. tablet delivery evidence),
+`tools/test_native_p0_witness.py` — 145 tests, all green offline (`python3 -m
+unittest tools.test_native_p0_witness` at the current revision): parser (incl.
+tablet delivery evidence),
 abs-coordinate scaling (0..0x7FFF), click-batch shape, the full rendering
-ladder (snapshot-not-observed / bridge / masked / no-multiuser / partial /
-names-unowned / known-vs-unexpected failed units / dark / wrong dimensions /
-no-report / missing-rows), the independent input ladder (causal / no-claim
-without delivery / no-claim without causality / not-measured), frame diff,
-gate refusal, `snapshot=on` + `NAC_NATIVE_QMP` passthrough in
+ladder (snapshot-not-observed / rootfs identity and hash / bridge / masked /
+no-multiuser / partial / names-unowned / known-vs-unexpected failed units /
+dark / wrong dimensions / no-report / missing-rows), the independent input
+ladder (causal / no-claim without delivery / no-claim without causality /
+not-measured), frame diff, gate refusal, `snapshot=on` + `NAC_NATIVE_QMP` passthrough in
 run-native-qemu.sh, `input-send-event` presence in the lead's
 `~/nac-qemu-native/qemu-system-arm` (string scan, no QEMU started), and a
 regression over the REAL committed baseline console
