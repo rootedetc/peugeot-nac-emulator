@@ -1,0 +1,59 @@
+aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=loaded hmi=0 calls=0 homes=0 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0
+aec_sites event=register hmi=0 calls=0 homes=0 control_pages=111 bias=73c18000 cpu=1 got=73c1d800 lr=36c29c8c sp=7ee1dbe8
+aec_sites event=dispatch hmi=0 calls=0 homes=0 control_pages=111 bias=73c18000 cpu=3 got=73c1d800 lr=73c22d7c sp=7ee1f368 self=0158c500 id=000000000000001e ctx=7ee1f374
+aec_sites event=plt_load hmi=0 calls=0 homes=0 bias=73c18000 cpu=3 got=73c1d800 lr=73c22d90 sp=7ee1f368 self=0158c500 id=000000000000001e ctx=7ee1f374
+aec_sites event=reply hmi=0 calls=0 homes=0 control_pages=111 bias=73c18000 cpu=3 got=73c1ee80 lr=73c22d90 sp=7ee1f368 self=0158c500 id=000000000000001e ctx=7ee1f374
+aec_sites event=context hmi=0 calls=0 homes=0 bias=73c18000 cpu=3 got=73c1ee80 lr=73c22d90 sp=7ee1eae0 saved=73c22d90
+aec_sites event=id_branch hmi=0 calls=0 homes=0 bias=73c18000 cpu=3 got=73c1ee80 lr=350365c8 sp=7ee1eae0 saved=73c22d90
+aec_sites event=id_valid hmi=0 calls=0 homes=0 bias=73c18000 cpu=3 got=73c1ee80 lr=350365c8 sp=7ee1eae0
+aec_sites event=available hmi=0 calls=0 homes=0 bias=73c18000 cpu=3 got=73c1ee80 lr=350365c8 sp=7ee1eae0
+aec_sites event=forward hmi=0 calls=0 homes=0 control_pages=111 bias=73c18000 cpu=2 got=73c1ee80 lr=73c1efe4 sp=7ee1eae0 saved=73c22d90
+aec_sites event=update hmi=0 calls=0 homes=0 control_pages=111 bias=73c18000 cpu=2 got=73c1ee80 lr=73c1eff0 sp=7ee1eae0
+aec_sites event=reply_pop hmi=0 calls=0 homes=0 bias=73c18000 cpu=2 got=73c1ee80 lr=73c1f028 sp=7ee1f344 resume=73c22d90
+aec_sites event=continuation hmi=0 calls=0 homes=0 bias=73c18000 cpu=1 got=73c1ee80 lr=73c1f028 sp=7ee1f368
+aec_sites event=cleanup hmi=0 calls=0 homes=0 bias=73c18000 cpu=1 got=73c1ee80 lr=73c1f028 sp=7ee1f368
+aec_sites event=entry hmi=1 calls=0 homes=0
+aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=loaded hmi=0 calls=0 homes=0 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0
+aec_sites event=register hmi=0 calls=0 homes=0 control_pages=111 bias=73ae9000 cpu=0 got=73aee800 lr=36c29c8c sp=7e8e6e60
+aec_reject site=dispatch count=1 base=73c22000
+aec_reject site=plt_load count=1 base=73c1d000
+aec_reject site=context count=1 base=73c1e000
+aec_reject site=id_branch count=1 base=73c1e000
+aec_reject site=id_valid count=1 base=73c1f000
+aec_reject site=available count=1 base=73c1e000
+aec_sites event=carousel_control hmi=1 calls=1 homes=0
+carousel event=registration homes=0 cpu=0
+aec_reject site=forward count=1 base=73c1e000
+aec_sites event=continuation hmi=0 calls=0 homes=0 bias=73ae9000 cpu=3 got=73aefe80 lr=73af0028 sp=7e8e8418
+aec_sites event=cleanup hmi=0 calls=0 homes=0 bias=73ae9000 cpu=3 got=73aefe80 lr=73af0028 sp=7e8e8418
+aec_sites event=lifecycle_call hmi=1 calls=1 homes=0
+aec_sites event=loaded hmi=1 calls=1 homes=0 loaded=1
+aec_sites event=metadata_call hmi=1 calls=1 homes=0
+aec_reject site=dispatch count=2 base=73c22000
+aec_reject site=plt_load count=2 base=73c1d000
+aec_reject site=context count=2 base=73c1e000
+aec_reject site=id_branch count=2 base=73c1e000
+aec_reject site=id_valid count=2 base=73c1f000
+aec_reject site=available count=2 base=73c1e000
+aec_reject site=forward count=2 base=73c1e000
+aec_reject site=continuation count=1 base=73af3000
+aec_reject site=cleanup count=1 base=73af3000
+carousel event=handler homes=1 cpu=3
+carousel event=gate homes=1 cpu=3
+carousel event=return_path homes=1 cpu=3
+carousel event=runup homes=1 cpu=0
+carousel event=runup homes=1 cpu=0
+aec_sites event=loaded hmi=0 calls=0 homes=2 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=2
+aec_sites event=id_branch hmi=0 calls=0 homes=2 bias=735e9000 cpu=3 got=735efe80 lr=350365c8 sp=747ef160 saved=735f3d90
+aec_sites event=id_valid hmi=0 calls=0 homes=2 bias=735e9000 cpu=3 got=735efe80 lr=350365c8 sp=747ef160
+aec_sites event=available hmi=0 calls=0 homes=2 bias=735e9000 cpu=3 got=735efe80 lr=350365c8 sp=747ef160
+carousel event=handler homes=2 cpu=3
+carousel event=gate homes=2 cpu=3
+carousel event=return_path homes=2 cpu=3
+aec_reject site=continuation count=2 base=73af3000
+aec_reject site=cleanup count=2 base=73af3000
