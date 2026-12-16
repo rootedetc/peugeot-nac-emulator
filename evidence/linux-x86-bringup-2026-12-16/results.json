@@ -78,6 +78,14 @@
     "owned_interface": false,
     "pass": false
   },
+  "carplay_mdns_followup": {
+    "run": "nac-linux-carplay-config.SsjWcX",
+    "ram_config_stage_ok": true,
+    "receiver_config_verified": false,
+    "mdnsd_active": true,
+    "dipo_start_exit": 1,
+    "owned_interface": false
+  },
   "native_stock_vuc": {
     "run": "nac-linux-stock-vuc.OEoY1h",
     "usb_medium_device": "/dev/sda",
