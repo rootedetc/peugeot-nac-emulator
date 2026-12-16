@@ -639,6 +639,42 @@ static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
     g_free(d);
     return ok;
 }
+/* A translated block may carry another mapping's VA. Derive a candidate
+ * independently from the ARM return chain, then recheck the code pages.
+ * After pop, SP-4 is only residual stack data, never proof on its own. */
+static bool aec_return_page(Cpu *cpu,unsigned j,uint32_t *page)
+{
+    uint32_t sp,ret,off=0xad90;
+    if(!reg(cpu,SP,&sp)) return false;
+    switch(j){
+    case 1: off=0xad7c; /* previous QByteArray BL */
+        /* fall through */
+    case 18: case 2:
+        if(!reg(cpu,LR,&ret)) return false;
+        break;
+    case 3: case 20: case 21: case 22: case 25: case 26:
+        if(!load(cpu,sp+0x884,&ret,4)) return false;
+        break;
+    case 23:
+        if(!load(cpu,sp+32,&ret,4)) return false;
+        break;
+    case 19: case 24:
+        if(!load(cpu,sp-4,&ret,4)) return false;
+        break;
+    case 4:
+        off=0x6ff0;
+        if(!reg(cpu,LR,&ret)) return false;
+        break;
+    default: return false;
+    }
+    uint32_t bias=ret-off;
+    if((bias&4095) || bias<0x10000 || bias>=0xbffe0000 ||
+       !life_page(cpu,bias+0xa000,aec_sites[1].hash) ||
+       !life_page(cpu,bias+0x6000,aec_sites[2].hash)) return false;
+    *page=bias+(aec_sites[j].off&~4095u);
+    return true;
+}
+
 static void life_hit(unsigned id,void *data)
 {
     unsigned long v=GPOINTER_TO_SIZE(data);
@@ -646,11 +682,16 @@ static void life_hit(unsigned id,void *data)
     if(id>=G_N_ELEMENTS(cpus)) return;
     Cpu *cpu=&cpus[id];
     g_mutex_lock(&lock);
-    if(life_page(cpu,base,aec_sites[j].hash)){
+    unsigned translated=base;
+    bool matched=life_page(cpu,base,aec_sites[j].hash);
+    if(!matched && aec_return_page(cpu,j,&base))
+        matched=life_page(cpu,base,aec_sites[j].hash);
+    if(matched){
         /* Report page identity only. A mapping does not identify a PID. */
         bool hmi=life_page(cpu,0xb000,aec_sites[16].hash);
         bool calls=life_page(cpu,0xd000,aec_sites[11].hash);
         fprintf(logfile,"aec_sites event=%s hmi=%u calls=%u homes=%u",aec_sites[j].name,hmi,calls,homes);
+        if(base!=translated) fprintf(logfile," candidate=return_chain translated=%08x",translated);
         if (j<=8 || j==14 || j==15) {
             uint32_t bias=base-(aec_sites[j].off&~4095u);
             fprintf(logfile," control_pages=%u%u%u",
@@ -684,7 +725,7 @@ static void life_hit(unsigned id,void *data)
         static unsigned rejected[G_N_ELEMENTS(aec_sites)];
         unsigned n=++rejected[j];
         if(!(n&(n-1))) fprintf(logfile,"aec_reject site=%s count=%u base=%08x\n",
-                               aec_sites[j].name,n,base);
+                               aec_sites[j].name,n,translated);
     }
     g_mutex_unlock(&lock);
 }
