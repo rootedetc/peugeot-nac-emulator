@@ -12,10 +12,10 @@ mouse-as-touch. No pre-rendered screens and no host-drawn UI.
 > reference
 > [`notes/instant-boot-2026-11-28.md`](notes/instant-boot-2026-11-28.md).
 
-**Current board (updated 2026-12-16):** [`notes/STATUS-2026-12-14.md`](notes/STATUS-2026-12-14.md)
+**Current board (updated 2026-12-17):** [`notes/STATUS-2026-12-14.md`](notes/STATUS-2026-12-14.md)
 **Goals and rules:** [`GOALS.md`](GOALS.md) · **Doc index:** [`notes/INDEX.md`](notes/INDEX.md)
 
-## Linux x86_64 bring-up — 2026-12-16
+## Linux x86_64 bring-up — 2026-12-16 (updated 2026-12-17)
 
 Patched QEMU 11.1.4 runs the shipped ARMv7 kernel and HMI on Ubuntu 24.04
 using TCG. The two display paths have different results:
@@ -26,15 +26,27 @@ using TCG. The two display paths have different results:
 - **Native stock Wayland:** the four-vCPU repeat passed the P0 witness with
   genuine composition, causal touch and zero failed units. The report finished
   at 303.9 s and the shipped panel reached **Empty list**. The native six-tile
-  carousel and the boot budget are still open.
+  carousel, Navigation ordinary show/first frame, VUC/persistence, and the boot
+  budget are still open.
+- **Climate (2026-12-17):** verified a genuine 1920×720 distinct raw app stream
+  (accepted frame, 15,737 non-black pixels) and `com.ovip.hmi.ClimateService`
+  ownership (`pid=3115`) with matching base rootfs SHA-256. Interactive
+  controls remain unproven.
 - **Media:** the shipped app opened and the stock service listed the
   jukebox. Populated rows, source selection and playback remain unverified.
+- **Applications:** launched and connected on Linux, but the frame fell below
+  the witness threshold and `InternetDataService` did not register.
+- **Settings:** a separate Linux run opened the shipped primary screen with
+  34,912 content pixels. The Options subview and counted HOME return remain
+  unverified.
 
 ![Linux combined lane: shipped six-tile carousel with Navigation highlighted](evidence/linux-x86-bringup-2026-12-16/combined-carousel-navigation.png)
 
 [Native touch: before](evidence/linux-x86-bringup-2026-12-16/native-stock-pass-before.png) ·
 [after](evidence/linux-x86-bringup-2026-12-16/native-stock-pass-after.png) ·
+[Climate capture](evidence/linux-x86-bringup-2026-12-16/combined-climate.png) ·
 [Media capture](evidence/linux-x86-bringup-2026-12-16/combined-media.png) ·
+[Settings capture](evidence/linux-x86-bringup-2026-12-16/combined-settings.png) ·
 [Run notes](evidence/linux-x86-bringup-2026-12-16/README.md)
 
 ## How far along are we? (~65% overall)

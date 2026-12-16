@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-17 — Linux Climate capture and pre-merge status refresh
+
+- Verified the Linux combined-lane Climate run: genuine 1920×720 raw app stream
+  distinct from HMI (`15,737` non-black pixels, accepted frame),
+  `com.ovip.hmi.ClimateService` owned by `ClimateApplication` (`pid=3115`), and
+  matching base rootfs SHA-256. Interactive controls remain unproven. Staged
+  lossless capture:
+  [`combined-climate.png`](evidence/linux-x86-bringup-2026-12-16/combined-climate.png).
+- Recorded the Linux Applications + Settings witness (`no-claim` / `pass=false`
+  for both tiles): Apps launched, swapped and connected at 2,560 px (below
+  minimum) with `com.ovip.hmi.internet.InternetDataService` absent and no
+  counted HOME return; Settings did not launch in that run.
+- A separate Linux Settings run opened the shipped primary screen, with
+  34,912 content pixels. It did not verify the Options subview or HOME return.
+- Refreshed the [README](README.md),
+  [current status board](notes/STATUS-2026-12-14.md), and
+  [Linux run extract](evidence/linux-x86-bringup-2026-12-16/results.json) ahead
+  of the `main` merge: the Dec 16 native stock P0 pass remains, and the three
+  top priorities remain native carousel stock HOME, Navigation ordinary
+  show/first frame, and VUC/persistence. CarPlay S3 still has no interface
+  owner and remains hardware-separated from USB gadget/MFi requirements (no
+  phone request).
+- Verified native I²C aliases in the composed device tree and the Climate
+  control diagnostics in host tests. Added an opt-in stock PulseAudio null
+  sink and a verified fix for the `/dev/persist` alias race. Those changes
+  still require live guest acceptance; no playback or discard claim follows.
+
 ## 2026-12-16 — Linux x86_64 bring-up
 
 - Built the patched QEMU 11.1.4 native lane on Ubuntu 24.04. The launcher

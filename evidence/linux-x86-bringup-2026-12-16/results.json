@@ -1,5 +1,6 @@
 {
   "date": "2026-12-16",
+  "updated": "2026-12-17",
   "vehicle_tested": false,
   "installable": false,
   "rootfs_sha256_matched_before_and_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
@@ -89,9 +90,61 @@
     "guest_cleanup_verified": true,
     "pass": false
   },
+  "combined_climate": {
+    "date": "2026-12-17",
+    "run": "nac-linux-climate-open.CY6SfL",
+    "runner_exit": 0,
+    "distinct_from_hmi": true,
+    "frame_size": "1920x720",
+    "nonblack_pixels": 15737,
+    "frame_accepted": true,
+    "service_expected": "com.ovip.hmi.ClimateService",
+    "service_owned": true,
+    "owner_pid": 3115,
+    "owner_cmdline": "/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication -platform minimalegl",
+    "interactive_control_verified": false,
+    "rootfs_sha256_match": true
+  },
+  "combined_applications_settings": {
+    "date": "2026-12-17",
+    "run": "nac-linux-applications-settings.SlO4vA",
+    "tag": "app-timeout",
+    "no_claim": true,
+    "pass": false,
+    "rootfs_sha256_match": true,
+    "apps": {
+      "launched": true,
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "connected": true,
+      "pixels": 2560,
+      "open": false,
+      "home": false,
+      "missing_bus": "com.ovip.hmi.internet.InternetDataService",
+      "verdict": "no-claim"
+    },
+    "settings": {
+      "launched": false,
+      "pixels": 0,
+      "open": false,
+      "home": false,
+      "verdict": "no-claim"
+    }
+  },
+  "combined_settings_options_tour": {
+    "run": "nac-linux-settings-options.JT6UZ9",
+    "open": true,
+    "pixels": 34912,
+    "options_subview_verified": false,
+    "home_show_delta": 0,
+    "rootfs_sha256_match": true,
+    "pass": false
+  },
   "capture_sha256": {
     "combined-carousel-navigation.png": "d7cc8b9ebc8e5d54394773b30a0696c214fd2ed259d7051f2992285b2def53be",
+    "combined-climate.png": "3d9d115337d71671d415d0528c9006dedba13bb4cd773597f4ca3c53a6da9ec0",
     "combined-media.png": "13a711e71c5633053968af02fde357ef58efa244b035412ca8c72d7199bbb94b",
+    "combined-settings.png": "5f9353768b102acf3030d42e0a8e081c55d1d4b105aa726d900377286890b5c2",
     "native-stock-after-touch.png": "34904d8b1927d269961ec222ab7527ea5f4598cb80215e63cf470fe038279588",
     "native-stock-before-touch.png": "332bcef80fd4f8265dde83d63787ebfce9311225930458c62b8293af879da1db",
     "native-stock-pass-after.png": "a2ee9db39984f8dc7895aa631228246bacdc036eec4f2bcc22098cebdf3ae36b",

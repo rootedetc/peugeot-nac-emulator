@@ -1,12 +1,12 @@
-# Linux x86_64 bring-up — 2026-12-16
+# Linux x86_64 bring-up — 2026-12-16 (updated 2026-12-17)
 
 Ubuntu 24.04, patched QEMU 11.1.4, ARMv7 `sabrelite` under TCG. The images
 below are direct 1920×720 QEMU witness captures. Saved command lines verify
 `snapshot=on` for the native stock and combined Media runs. The combined
-Navigation run retained matching before/after rootfs hashes but no QEMU
-argument capture. The pinned rootfs SHA-256 matched after each run. The runs
-did not test a vehicle: `vehicle_tested=false`, `installable=false`,
-`installability_verified=false`.
+Navigation, Climate and Applications + Settings runs retained matching
+before/after rootfs hashes without a saved QEMU argument capture. The pinned
+rootfs SHA-256 matched after each run. The runs did not test a vehicle:
+`vehicle_tested=false`, `installable=false`, `installability_verified=false`.
 
 [Machine-readable run extract and capture hashes](results.json). The Media
 hash match is based on comparing its saved before/after SHA-256 values,
@@ -25,6 +25,20 @@ independent of a separate local flag that recorded `0`.
   `plug:default`, type `513`; a 31,744-byte database was observed. The saved
   frames before and after SOURCES and the attempted selection were identical.
   No CAS open, populated rows or playback were proved by the Media browse probe.
+- [Shipped Climate app stream](combined-climate.png) (2026-12-17). Genuine
+  1920×720 raw app stream distinct from the HMI frame (`same_as_hmi=False`),
+  with an accepted frame of 15,737 non-black pixels and
+  `com.ovip.hmi.ClimateService` owned by `ClimateApplication` (`pid=3115`).
+  Interactive controls remain unproven. Before/after rootfs SHA-256 matched.
+- **Applications + Settings** (2026-12-17). Finalized `no-claim` (`pass=false`,
+  `tag=app-timeout`) for both tiles with matching rootfs SHA-256. Apps
+  launched, swapped and connected, but rendered 2,560 pixels (below minimum),
+  lacked `com.ovip.hmi.internet.InternetDataService`, and had no counted HOME
+  return. Settings did not launch in that run (`pixels=0`).
+- [Shipped Settings primary screen](combined-settings.png). In a separate
+  Linux run Settings opened, swapped and connected with 34,912 content
+  pixels. The Options step did not complete and the counted HOME delta was
+  zero. Before/after rootfs hashes matched.
 
 ## Native stock Wayland
 
