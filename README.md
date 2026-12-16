@@ -126,19 +126,27 @@ The apps currently look sparse because their data services are incomplete.
 The combined lane captures the shipped processes' GL surfaces and composes
 them on the host. The native stock lane captures the emulated LCDIF scanout.
 
-## What is being worked on
+## Full-system virtualization
 
-The primary goal is a functional one-to-one VM: 6/6 tiles through counted
-stock HOME (5/6 done), realistic app data through stock interfaces, a real
-navigation map, and reliable startup. Boot speed is a parallel goal. The next
-architectural step (Wave 60) pivots away from 1-by-1 per-app manual patches
-toward genuine hardware/kernel/bus virtualization: a software `libGAL` +
-`/dev/galcore` shim for the stock Wayland compositor (`winston`), `ntw.ko`
-`vuc_sim` VUC devices, a `Data-mnt-wt` `/dev/persist` storage image, and USB
-OTG — the P0–P5 roadmap lives in
-[`notes/re/native-stock-os-gaps-2026-12-12.md`](notes/re/native-stock-os-gaps-2026-12-12.md).
-The [current board](notes/STATUS-2026-12-14.md) owns the live queue and
-evidence.
+The goal is the shipped OS using emulated hardware and ordinary service
+interfaces. The app journeys exercise that system; opening a few apps does
+not establish full virtualization.
+
+- **Boot, display and input:** repeatable headless stock boot, real LCDIF
+  scanout and touch, six-tile native HOME, measured cold-boot budget and
+  usable snapshot resume. Linux has one native P0 compositing/touch pass.
+- **Storage and vehicle I/O:** snapshot-safe emulated storage and `/dev/persist`,
+  VUC/CAN, and the I2C/SPI and other side channels used by stock services.
+- **Audio, connectivity and USB:** stock audio/radio, simulated Bluetooth and
+  telephony, Ethernet, and USB OTG device roles. CarPlay service ownership and
+  a real authenticated phone session are separate milestones.
+- **End-to-end acceptance:** six counted stock HOME returns, realistic app
+  data through stock interfaces, a shipped navigation map frame, and a
+  machine-checkable run that preserves evidence and verifies snapshot safety.
+
+See the [hardware boundary roadmap](notes/re/native-stock-os-gaps-2026-12-12.md),
+the [Definition of Done](GOALS.md#2-definition-of-done-from-end-to-end-goal-2026-11-24md),
+and the [current board](notes/STATUS-2026-12-14.md) for acceptance evidence.
 
 ## Blockers that need data or a decision
 

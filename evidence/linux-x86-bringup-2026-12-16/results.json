@@ -54,6 +54,17 @@
     "open_and_after_sources_frames_identical": true,
     "pass": false
   },
+  "carplay_service_readiness": {
+    "run": "nac-linux-carplay-s3.pzo3VS",
+    "boot_exit": 0,
+    "rootfs_sha256_match": true,
+    "dipo_seed_ok": true,
+    "aec_launch_application_id": 5,
+    "aec_launch_exit": 0,
+    "system_configuration_mapped": true,
+    "owned_interface": false,
+    "pass": false
+  },
   "capture_sha256": {
     "combined-carousel-navigation.png": "d7cc8b9ebc8e5d54394773b30a0696c214fd2ed259d7051f2992285b2def53be",
     "combined-media.png": "13a711e71c5633053968af02fde357ef58efa244b035412ca8c72d7199bbb94b",
