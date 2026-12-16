@@ -1,5 +1,52 @@
 # W87 — six-tile carousel gate discriminator
 
+## AEC discriminator, 2026-12-16
+
+One A0 boot at 1ac5af24 in `/tmp/w87-aec.NVaGit` with the temporary
+`observer.patch` applied, using the recipe below. The earlier compile
+failure in `preflight/` never launched QEMU. No runtime change retained.
+The positive controls were carousel registration, two runup callbacks
+and two HOME sequences. Command 32 bus signals at 51938 and 60502 ms
+targeted PID 2555, matching the console InternalApp mapping. Both handlers
+took gate → return_path. No start, pause or UserOn marker was observed.
+This reproduces the blocked HOME path. It does not locate a failure in AEC.
+
+**Coverage limit.** Zero `aec_sites` records, including zero positive
+ControlService controls. The temporary translation filter covered
+0x30000000–0x3fffffff and executable pages c/d. ControlService is a
+relocatable ELF. Older Settings maps in `evidence/sol-settings/console-final.log`
+place it at 0x6e46a000, outside that filter. Those maps cannot establish
+the current InternalApp base. The broker map allowlist omits ControlService.
+No inference about missing registration, errors, state or signal delivery
+is warranted. Executable page d also lacked an independent control.
+The extra page fingerprint labels a mapping, not a PID.
+
+**Stock chain to instrument.** HMIInternalApplication 0xd58c calls
+ApplicationLifecycle::start. In libBaseClasses, 0x36c2741c calls private
+start when the private object exists. In onStartProcessing the loadServices
+result at 0x36c29c30 gates the metadata virtual call at 0x36c29c88
+(vtable +0x30). In libControlService the constructor writes 3 to +0x34
+at 0x7fa4–ac. Thus an initial 0 differs absent an intervening write.
+Check registerApplication 0x7b60, onCallError 0x7268, reply 0x6e80 and
+forward 0x6fec separately. At 0x6cec r1 is the SystemState value. At
+0x67d8 r1 is prior and r4 requested. Follow 0x68a8 through the LifecycleHandler
+call at 0xd05c to the existing started marker. No boundary fix justified.
+
+`followup.patch` in the same run directory is an **unrun** alternative
+against 1ac5af24, syntax checked with cc -Wall -Wextra -Werror. It scans
+user TBs for offsets and matching opcodes, verifies page hashes, and adds
+the executable start call, service load result, metadata dispatch, constructor
+and error controls. Require positive controls and independent map coverage
+before interpreting silence. Neither patch is part of the default observer.
+
+[Event order](aec-order.txt). Slot 5, snapshot=on, exit 0. P0 passed
+with sustained causal tablet input (109,142). Inspected pre-3 and post-3
+show LOADING → Empty list. Six-tile HOME remains unverified. External
+before/after and witness hashes matched the Tier 2 SHA-256 below. Gate,
+parent and QEMU PIDs gone, no QEMU or slot 5 lock left. See witness/result.json,
+process-after.txt and observed-pids-after.txt. vehicle_tested=false,
+installable=false.
+
 ## Tier 2 A0 witness, 2026-12-16
 
 Tier 1 at `/tmp/w87-life.rgX4IP` retained zero lifecycle rows. Its probe
