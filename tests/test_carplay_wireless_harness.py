@@ -11,6 +11,10 @@ gate is held by another lane:
     default image's observable unit set is unchanged;
   * run_harness.py --dry-run selects the opt-in env and --hold, without booting.
 """
+import contextlib
+import importlib.util
+import io
+import json
 import os
 import re
 import shutil
@@ -19,6 +23,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 HARNESS = ROOT / "tools/carplay-wireless-harness"
@@ -99,13 +104,86 @@ class TestGuestSetupRamOnly(unittest.TestCase):
                     f"write outside RAM: {code} -> {target}")
         self.assertNotRegex(self.text, r">\s*\"?/(usr|lib|opt|firmware)/")
 
-    def test_markers(self):
-        # say() prefixes every evidence line with "CWH "; the host driver waits
-        # on the literal "CWH READY" / "CWH DONE" it produces.
-        self.assertIn('say() { echo "CWH $*"; }', self.text)
-        self.assertIn("CWH_BEGIN", self.text)
-        for emitted in ('say "STEP ', 'say "READY ', 'say "DONE"'):
-            self.assertIn(emitted, self.text)
+    def run_guest(self, *, mdnsd="active", dipo="active", addr="10.0.2.15",
+                  bind=True, capture_exit=0):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for directory in ("bin", "etc", "run/systemd/system", "sys/class/net/eth0",
+                              "tmp/nac", "usr/bin"):
+                (root / directory).mkdir(parents=True, exist_ok=True)
+
+            def stub(path, body):
+                file = root / path
+                file.write_text("#!/bin/sh\n" + body + "\n")
+                file.chmod(0o755)
+
+            stub("bin/systemctl", f'''case "$1:$2" in
+                start:mdnsd.service) [ "{mdnsd}" = active ]; exit $? ;;
+                is-active:mdnsd.service) echo {mdnsd}; [ "{mdnsd}" = active ]; exit $? ;;
+                is-active:oip-pi-dipo.service) echo {dipo}; [ "{dipo}" = active ]; exit $? ;;
+                is-active:*) echo inactive; exit 3 ;;
+                show:*) printf 'LoadState=loaded\\nResult=exit-code\\n' ;;
+            esac''')
+            stub("bin/journalctl", 'test "$1" = -b && echo "diagnostic for $3"')
+            stub("bin/timeout", 'test "$1" = -t || exit 2; shift 2; exec "$@"')
+            stub("bin/ifconfig", f'echo "inet addr:{addr} Mask:255.255.255.0"')
+            stub("bin/mount", "exit 0" if bind else "exit 1")
+            stub("bin/dbus-send", "exit 1")
+            stub("bin/netstat", "exit 1")
+            stub("bin/ps", "exit 1")
+            stub("bin/sleep", f'''if [ "$1" = 15 ]; then
+                i=0
+                while [ "$i" -lt 100 ]; do
+                    grep -q '^CAPTURE_EXIT ' "{root}/run/carplay-wireless/mdns.cap" 2>/dev/null && break
+                    /bin/sleep 0.01
+                    i=$((i + 1))
+                done
+            fi''')
+            stub("usr/bin/conn_DigitalIPodOut", "exit 0")
+            if bind:
+                (root / "etc/airplay.conf").touch()
+            if capture_exit is not None:
+                stub("tmp/nac/cwh_capture", f'''i=0
+                    while [ "$i" -lt 50 ]; do echo packet; i=$((i + 1)); done
+                    echo 'COUNT sent=0 rcvd=0 syn=0 other=0 secs=15 iface=eth0'
+                    exit {capture_exit}''')
+
+            # Run the guest script with redirected guest paths and stubbed OS
+            # commands; it cannot mount or start services on the host.
+            source = re.sub(r"(?<![\w/])/(?:run|etc|sys|proc|tmp|usr/bin/conn_DigitalIPodOut)(?=/|\b)",
+                            lambda m: tmp + m[0], self.text)
+            source = re.sub(r"^export PATH=.*$", f'export PATH="{tmp}/bin:$PATH"', source, flags=re.M)
+            run = subprocess.run(["sh", "-s"], input=source, capture_output=True,
+                                 text=True, timeout=10, check=True)
+        return run.stdout.splitlines()
+
+    def test_ready_requires_two_active_services_address_and_config_bind(self):
+        cases = ({}, {"mdnsd": "inactive"}, {"dipo": "inactive"}, {"dipo": "activating"},
+                 {"addr": ""}, {"addr": "0.0.0.0"}, {"bind": False})
+        for missing in cases:
+            with self.subTest(missing=missing):
+                lines = self.run_guest(capture_exit=None, **missing)
+                ready = [line for line in lines if line.startswith("CWH READY ")]
+                self.assertEqual(ready, [] if missing else [
+                    "CWH READY iface=eth0 guestside=1 radio=absent claim=none prerequisites=1"])
+                self.assertEqual(lines[-1], "CWH DONE")
+
+    def test_failed_start_leaves_passive_properties_and_journal(self):
+        lines = self.run_guest(mdnsd="inactive", dipo="inactive", capture_exit=None)
+        for unit in ("mdnsd.service", "oip-pi-dipo.service", "ovip-sys-conn-carplayapplication.service"):
+            self.assertIn(f"CWH UNIT_PROPERTY {unit} Result=exit-code", lines)
+            self.assertIn(f"CWH UNIT_JOURNAL {unit} diagnostic for {unit}", lines)
+        self.assertIn("CWH UNIT_START mdnsd.service rc=1", lines)
+        self.assertLess(lines.index("CWH UNIT_JOURNAL oip-pi-dipo.service diagnostic for oip-pi-dipo.service"),
+                        next(i for i, line in enumerate(lines) if "fallback=direct_exec" in line))
+
+    def test_capture_exit_and_counts_survive_bounded_output(self):
+        for exit_code, status in ((0, "complete"), (2, "failed")):
+            with self.subTest(exit_code=exit_code):
+                lines = self.run_guest(capture_exit=exit_code)
+                self.assertIn(f"CWH CAPTURE_STATUS state={status} rc={exit_code}", lines)
+                self.assertIn("CWH COUNT sent=0 rcvd=0 syn=0 other=0 secs=15 iface=eth0", lines)
+                self.assertLess(lines.count("packet"), 50)
 
 
 class TestHarnessUnit(unittest.TestCase):
@@ -187,6 +265,51 @@ class TestCaptureHelper(unittest.TestCase):
         # The read-only /etc workaround must be visible in the run's env report.
         self.assertIn("CWH_ALLOW_ROOT_REMOUNT", run.stdout)
         self.assertIn("--no-gate", run.stdout)
+
+
+class TestHarnessConsole(unittest.TestCase):
+    def test_cli_completion_readiness_and_capture_are_independent(self):
+        spec = importlib.util.spec_from_file_location("run_harness", HARNESS / "run_harness.py")
+        driver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(driver)
+        count = "CWH COUNT sent=0 rcvd=0 syn=0"
+        ready = "CWH READY iface=eth0 guestside=1 radio=absent claim=none prerequisites=1"
+        cases = (
+            ("ready", ready, "complete rc=0", count, True, True, False, "stack-silent", 1),
+            ("old-ready", ready.rsplit(" ", 1)[0], "failed rc=2", count,
+             True, False, True, "capture-failed", 0),
+            ("lookalikes", f"journal: {ready}\nCWH READYISH\nCWH DONE_later",
+             "not-finished", count, False, False, True, "no-capture", 2),
+            ("bad-count", "", "complete rc=0", "CWH COUNT sent=0", True, False, False, "no-capture", 1),
+        )
+        for label, marker, status, count_line, done, ready_expected, found, verdict, rc in cases:
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                stock = directory / "fake_boot.py"
+                console = f"{marker}\nCWH CAPTURE_RESULT_BEGIN\n{count_line}\n"
+                console += f"CWH CAPTURE_RESULT_END\nCWH CAPTURE_STATUS state={status}\n"
+                if done:
+                    console += "CWH DONE\n"
+                stock.write_text(
+                    "import pathlib, signal, sys\n"
+                    "out = pathlib.Path(sys.argv[sys.argv.index('--evidence') + 1])\n"
+                    f"(out / 'console.log').write_text({console!r})\n"
+                    "signal.pause()\n")
+                probe_result = "RESULT " + json.dumps({"found": found})
+                (directory / "host_probe.py").write_text(f"print({probe_result!r})\n")
+                argv = ["run_harness.py", "--evidence", tmp, "--wait", "1"]
+                with patch.multiple(driver, STOCK_BOOT=stock, HARNESS=directory), \
+                     patch.object(driver, "qemu_pids", return_value=[]), patch.object(sys, "argv", argv), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(driver.main(), rc)
+                result = json.loads((directory / "summary.json").read_text())
+                self.assertEqual(result["guest_done"], done)
+                self.assertEqual(result["guest_ready"], ready_expected)
+                self.assertEqual(result["probe_found"], found)
+                self.assertEqual(result["stopped"], "cwh-done" if done else "timeout")
+                self.assertEqual(result["capture"]["verdict"], verdict)
+                self.assertEqual(result["capture"]["state"], status.split()[0])
+                self.assertEqual(result["capture"]["present"], verdict == "stack-silent")
 
 
 if __name__ == "__main__":

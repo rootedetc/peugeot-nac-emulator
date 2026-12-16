@@ -24,6 +24,7 @@ iPhone, vehicle_tested=false, installable=false.
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -185,11 +186,13 @@ def main() -> int:
                     if not guest_line.strip():
                         continue
                     emit("GUEST " + guest_line)
-                    if "CWH " in guest_line:
-                        markers.append(guest_line.strip())
-                    if "CWH READY" in guest_line:
+                    marker = guest_line.rstrip("\r")
+                    if marker.startswith("CWH "):
+                        markers.append(marker)
+                    # Older guest images emitted READY unconditionally.
+                    if marker == "CWH READY iface=eth0 guestside=1 radio=absent claim=none prerequisites=1":
                         ready = True
-                    if "CWH DONE" in guest_line:
+                    if marker == "CWH DONE":
                         done = True
             if done:
                 stopped = "cwh-done"
@@ -261,33 +264,38 @@ def main() -> int:
     # no UDP forwarding). A capture with sent>0 and rcvd>0 is the shipped stack
     # answering its own mDNS; COUNT sent>0 rcvd=0 means the stack sends and
     # mdnsd stays silent; sent=0 is a silent stack.
-    capture = {"present": False, "sent": None, "rcvd": None,
-               "syn": None, "line": None}
-    for idx, line in enumerate(markers):
-        if "CAPTURE_RESULT_BEGIN" in line:
-            for following in markers[idx + 1:]:
-                if "CAPTURE_RESULT_END" in following:
-                    break
-                if "COUNT " in following:
-                    capture["present"] = True
-                    capture["line"] = following.strip()
-                    for field in following.split():
-                        if "=" not in field:
-                            continue
-                        key, _, value = field.partition("=")
-                        if key in ("sent", "rcvd", "syn") and value.isdigit():
-                            capture[key] = int(value)
-                    break
-            break
-    if capture["sent"] is not None:
+    capture = {"present": False, "sent": None, "rcvd": None, "syn": None,
+               "line": None, "state": "unknown", "exit_code": None,
+               "verdict": "no-capture"}
+    in_result = False
+    count = None
+    for line in markers:
+        if line == "CWH CAPTURE_RESULT_BEGIN":
+            in_result = True
+        elif line == "CWH CAPTURE_RESULT_END":
+            in_result = False
+        elif in_result and line.startswith("CWH COUNT "):
+            count = re.fullmatch(
+                r"CWH COUNT sent=([0-9]{1,20}) rcvd=([0-9]{1,20}) syn=([0-9]{1,20})(?: .*)?", line)
+        elif line.startswith("CWH CAPTURE_STATUS "):
+            status = re.fullmatch(r"CWH CAPTURE_STATUS state=(complete|failed) rc=([0-9]{1,3})", line)
+            if status:
+                capture["state"], exit_code = status.groups()
+                capture["exit_code"] = int(exit_code)
+            elif line in ("CWH CAPTURE_STATUS state=not-staged", "CWH CAPTURE_STATUS state=not-finished"):
+                capture["state"] = line.partition("=")[2]
+    if capture["state"] == "failed":
+        capture["verdict"] = "capture-failed"
+    elif capture["state"] == "complete" and capture["exit_code"] == 0 and count is not None:
+        capture["present"] = True
+        capture["line"] = count[0]
+        capture["sent"], capture["rcvd"], capture["syn"] = map(int, count.groups())
         if capture["sent"] and capture["rcvd"]:
             capture["verdict"] = "stack-sent-and-mdnsd-answered"
         elif capture["sent"]:
             capture["verdict"] = "stack-sent-mdnsd-silent"
         else:
             capture["verdict"] = "stack-silent"
-    else:
-        capture["verdict"] = "no-capture"
 
     summary = {
         "lane": "stock-systemd rt-stock-full.cpio.gz (firmware initramfs + systemd 204)",
@@ -316,7 +324,8 @@ def main() -> int:
     (args.evidence / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
     print(f"\nharness stopped={stopped} ready={ready} done={done} "
-          f"probe_found={found} qemu_left={summary['qemu_left_behind']}", flush=True)
+          f"capture={capture['verdict']} probe_found={found} "
+          f"qemu_left={summary['qemu_left_behind']}", flush=True)
     print(f"evidence: {args.evidence}", flush=True)
     if not done:
         return 2

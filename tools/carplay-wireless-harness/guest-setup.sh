@@ -25,14 +25,32 @@
 #   5. settle, then report listeners, processes, D-Bus names and the raw
 #      dipo log so the host can tell "advertised" from "NME refused the iface".
 #
-# Markers (grep-able, host driver waits on them):
-#   CWH_BEGIN / CWH_STEP / CWH_* evidence lines / CWH_READY / CWH_DONE
+# CWH DONE marks completion. CWH READY marks observed prerequisites only.
 set -u
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export LANG=C LC_ALL=C
 
 RUNDIR=/run/carplay-wireless
 say() { echo "CWH $*"; }
+
+unit_diagnostics() (
+    unit=$1
+    props=$(timeout -t 3 systemctl show "$unit" -p LoadState -p ActiveState \
+        -p SubState -p Result -p MainPID -p ExecMainCode -p ExecMainStatus 2>&1)
+    say "UNIT_SHOW $unit rc=$?"
+    printf '%s\n' "$props" | head -n 8 | cut -c 1-240 | while IFS= read -r line; do
+        [ -z "$line" ] || say "UNIT_PROPERTY $unit $line"
+    done
+    journal=$(timeout -t 3 journalctl -b -u "$unit" -n 6 --no-pager 2>&1)
+    say "UNIT_JOURNAL_STATUS $unit rc=$?"
+    printf '%s\n' "$journal" | head -n 8 | cut -c 1-240 | while IFS= read -r line; do
+        [ -z "$line" ] || say "UNIT_JOURNAL $unit $line"
+    done
+)
+
+eth0_address() {
+    ifconfig eth0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p' | head -n 1
+}
 
 mkdir -p "$RUNDIR" 2>/dev/null
 echo "CWH_BEGIN pid=$$"
@@ -44,7 +62,7 @@ else
     say "STEP env systemd=0 pid1=$(cat /proc/1/comm 2>/dev/null) (harness expects the stock-systemd lane)"
 fi
 if [ -e /sys/class/net/eth0 ]; then
-    say "NET eth0_present=1 addr=$(ifconfig eth0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p' | head -n 1)"
+    say "NET eth0_present=1 addr=$(eth0_address)"
 else
     say "NET eth0_present=0"
 fi
@@ -84,6 +102,7 @@ cat > /run/airplay.conf <<'EOF'
 CarPlay/WifiTransportName=eth0
 CarPlay/Bonjour/ZeroconfType=DNSResponder
 EOF
+airplay_write_rc=$?
 airplay_bound=0
 if [ "$conf_state" = "present" ]; then
     if mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null; then
@@ -118,7 +137,9 @@ fi
 
 # ------------------------------------------------------------ 3. mdnsd
 systemctl start mdnsd.service 2>/dev/null
+say "UNIT_START mdnsd.service rc=$?"
 say "UNIT mdnsd.service state=$(systemctl is-active mdnsd.service 2>/dev/null)"
+unit_diagnostics mdnsd.service
 if [ -f /var/run/mdnsd.pid ]; then
     say "MDNSD pid=$(cat /var/run/mdnsd.pid 2>/dev/null)"
 fi
@@ -126,8 +147,10 @@ fi
 # ------------------------------------------------- 4. dipo -> libNmeCarPlay
 dipo_state=inactive
 systemctl start oip-pi-dipo.service 2>/dev/null
+say "UNIT_START oip-pi-dipo.service rc=$?"
 dipo_state=$(systemctl is-active oip-pi-dipo.service 2>/dev/null)
 say "UNIT oip-pi-dipo.service state=${dipo_state:-unknown}"
+unit_diagnostics oip-pi-dipo.service
 if [ "$dipo_state" != "active" ] && [ "$dipo_state" != "activating" ]; then
     # The shipped unit Requires=mdnsd wayland mms oip-pi-dynamicfirewall
     # iptables; wayland is masked in this lane and the rest are absent in the
@@ -143,7 +166,9 @@ fi
 
 # ------------------------------------- 5. CarPlayApplication (GUI, best effort)
 systemctl start ovip-sys-conn-carplayapplication.service 2>/dev/null
+say "UNIT_START ovip-sys-conn-carplayapplication.service rc=$?"
 say "UNIT ovip-sys-conn-carplayapplication.service state=$(systemctl is-active ovip-sys-conn-carplayapplication.service 2>/dev/null)"
+unit_diagnostics ovip-sys-conn-carplayapplication.service
 
 # ------------------------------- 6. capture + settle, then report
 # The AF_PACKET capture must run while the stack settles, so it starts here and
@@ -152,12 +177,17 @@ say "UNIT ovip-sys-conn-carplayapplication.service state=$(systemctl is-active o
 CAPTURE_SECS=${CWH_CAPTURE_SECS:-15}
 capture_started=0
 if [ -x /tmp/nac/cwh_capture ]; then
-    /tmp/nac/cwh_capture --iface eth0 --secs "$CAPTURE_SECS" \
-        --tcp-portrange 7000 7100 >"$RUNDIR/mdns.cap" 2>&1 &
+    # Record the exit code alongside output. No wait on the background job:
+    # a missing exit line at the existing readout means completion is unknown.
+    (
+        /tmp/nac/cwh_capture --iface eth0 --secs "$CAPTURE_SECS" --tcp-portrange 7000 7100
+        printf '\nCAPTURE_EXIT pid=%s rc=%s\n' "$$" "$?"
+    ) >"$RUNDIR/mdns.cap" 2>&1 &
     capture_started=1
     say "CAPTURE af_packet=1 bin=/tmp/nac/cwh_capture secs=$CAPTURE_SECS out=$RUNDIR/mdns.cap"
 else
     say "CAPTURE af_packet=0 note=cwh_capture-not-staged"
+    say "CAPTURE_STATUS state=not-staged"
 fi
 
 sleep 20
@@ -214,11 +244,20 @@ done
 say "SOCK_END"
 
 if [ "$capture_started" = "1" ]; then
-    # The capture sleeps CAPTURE_SECS; give it that long, then report it whole.
+    # Keep the existing readout timing. The COUNT footer can be beyond head.
     sleep "$CAPTURE_SECS"
+    capture_rc=$(sed -n "s/^CAPTURE_EXIT pid=$$ rc=\([0-9][0-9]*\)$/\1/p" \
+        "$RUNDIR/mdns.cap" 2>/dev/null | tail -n 1)
     say "CAPTURE_RESULT_BEGIN"
-    cat "$RUNDIR/mdns.cap" 2>/dev/null | head -n 40
+    head -n 40 "$RUNDIR/mdns.cap" 2>/dev/null
+    grep -E '^(COUNT|CAPTURE_ERROR) ' "$RUNDIR/mdns.cap" 2>/dev/null | tail -n 4 |
+        while IFS= read -r line; do say "$line"; done
     say "CAPTURE_RESULT_END"
+    case "$capture_rc" in
+        0) say "CAPTURE_STATUS state=complete rc=0" ;;
+        '') say "CAPTURE_STATUS state=not-finished" ;;
+        *) say "CAPTURE_STATUS state=failed rc=$capture_rc" ;;
+    esac
 fi
 
 if [ -f "$RUNDIR/dipo.log" ]; then
@@ -242,6 +281,20 @@ if [ -d /run/systemd/system ]; then
     say "JOURNAL_END"
 fi
 
-say "READY iface=eth0 guestside=1 radio=absent claim=none"
+# Recheck after the settle window; start requests and a direct DIPO PID are
+# not evidence the shipped units are still active. A successful config bind
+# does not prove the receiver read it, opened a socket or advertised anything.
+mdnsd_final=$(timeout -t 3 systemctl is-active mdnsd.service 2>/dev/null)
+mdnsd_rc=$?
+dipo_final=$(timeout -t 3 systemctl is-active oip-pi-dipo.service 2>/dev/null)
+dipo_rc=$?
+eth0_addr=
+[ ! -e /sys/class/net/eth0 ] || eth0_addr=$(eth0_address)
+say "PREREQUISITES mdnsd=${mdnsd_final:-unknown} mdnsd_rc=$mdnsd_rc dipo=${dipo_final:-unknown} dipo_rc=$dipo_rc eth0_addr=${eth0_addr:-none} airplay_conf_bind=$airplay_bound airplay_conf_write_rc=$airplay_write_rc"
+if [ "$mdnsd_rc:$mdnsd_final" = "0:active" ] && [ "$dipo_rc:$dipo_final" = "0:active" ] &&
+    [ -n "$eth0_addr" ] && [ "$eth0_addr" != "0.0.0.0" ] &&
+    [ "$airplay_bound" = "1" ] && [ "$airplay_write_rc" = "0" ]; then
+    say "READY iface=eth0 guestside=1 radio=absent claim=none prerequisites=1"
+fi
 say "DONE"
 exit 0
