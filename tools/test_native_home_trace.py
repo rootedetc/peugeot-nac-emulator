@@ -54,6 +54,32 @@ class BusEnd(unittest.TestCase):
 
 
 class W87Readout(unittest.TestCase):
+    def test_reads_captured_producer_traces_and_site_policy(self):
+        evidence = ROOT / 'evidence/w87-carousel-gate'
+        wide = (evidence / 'wide-order.txt').read_text()
+        result = h.w87_readout('armed api=7 sites=44\n' + wide)
+        self.assertTrue(result['valid'], result)
+        self.assertEqual(result['observer']['site_policy'], 'carousel-lifecycle')
+        self.assertEqual(result['observer']['sites'], 44)
+        self.assertTrue(result['carousel_observed'])
+
+        # The 34-site producer predates the appended carousel lifecycle probes.
+        legacy = h.w87_readout('armed api=7 sites=34\n')
+        self.assertTrue(legacy['valid'], legacy)
+        self.assertEqual(legacy['observer']['site_policy'], 'legacy-home-registration')
+        self.assertEqual(legacy['carousel_observed'], [])
+        unsupported_event = h.w87_readout(
+            'armed api=7 sites=34\ncarousel event=handler homes=1 cpu=0\n')
+        self.assertFalse(unsupported_event['valid'])
+        self.assertEqual(unsupported_event['reason'],
+                         'carousel-event-outside-site-coverage')
+
+        producer = h.SOURCE.read_text()
+        self.assertIn('if (homes>=2) goto out;', producer)
+        self.assertIn('homes++;', producer)
+        for item in result['carousel_observed']:
+            self.assertLessEqual(item['homes'], 2)
+
     def test_retained_18_site_trace_remains_supported(self):
         fixture = (ROOT / 'evidence/w87-carousel-gate/wide-order.txt').read_text()
         result = h.w87_readout('armed api=7 sites=44\n' + fixture)
@@ -105,7 +131,7 @@ class W87Readout(unittest.TestCase):
         self.assertFalse(unsupported_aec['valid'])
         self.assertEqual(unsupported_aec['reason'], 'unexpected-aec-site-count')
 
-        for sites in ('0', '34', '45', '999'):
+        for sites in ('0', '35', '45', '999'):
             with self.subTest(sites=sites):
                 result = h.w87_readout(f'armed api=7 sites={sites}\n')
                 self.assertFalse(result['valid'])
@@ -121,6 +147,19 @@ class W87Readout(unittest.TestCase):
                          'trace-stopped')
         self.assertEqual(h.w87_readout(base + 'stop reason=unknown\n')['reason'],
                          'malformed-stop-record')
+        for malformed_stop in ('stop reason = deadline', 'stpo reason=deadline'):
+            with self.subTest(malformed_stop=malformed_stop):
+                result = h.w87_readout(base + malformed_stop + '\n')
+                self.assertFalse(result['valid'])
+                self.assertEqual(result['reason'], 'malformed-stop-record')
+        self.assertEqual(h.w87_readout(
+            base + 'aec_armed sites=27\n'
+            'aec_sites event=constructor hmi=0 calls=0 homes=0\n'
+            'aec_siets event=dispatch hmi=1 calls=1 homes=0\n')['reason'],
+            'malformed-aec-record')
+        self.assertEqual(h.w87_readout(
+            base + 'carousle event=handler homes=1 cpu=0\n')['reason'],
+            'malformed-carousel-record')
         self.assertEqual(h.w87_readout(
             base + 'aec_armed sites=27\n'
             'aec_sites event=not-real hmi=0 calls=0 homes=0\n')['reason'],
@@ -138,6 +177,31 @@ class W87Readout(unittest.TestCase):
             base + 'aec_armed sites=27\n'
             'carousel event=show_call homes=x cpu=0\n')['reason'],
             'malformed-carousel-record')
+
+    def test_rejects_impossible_and_unbounded_counts(self):
+        captured = ('armed api=7 sites=44\n' +
+                    (ROOT / 'evidence/w87-carousel-gate/wide-order.txt').read_text())
+        impossible_homes = captured.replace(
+            'carousel event=handler homes=2 cpu=3',
+            'carousel event=handler homes=3 cpu=3', 1)
+        result = h.w87_readout(impossible_homes)
+        self.assertFalse(result['valid'])
+        self.assertEqual(result['reason'], 'malformed-carousel-record')
+
+        huge = '9' * 5000
+        malformed = (
+            f'armed api=7 sites={huge}\n',
+            f'armed api=7 sites=44\naec_armed sites={huge}\n',
+            f'armed api=7 sites=44\naec_armed sites=27\n'
+            f'aec_sites event=dispatch hmi=1 calls=1 homes={huge}\n',
+            f'armed api=7 sites=44\naec_armed sites=27\n'
+            f'aec_reject site=dispatch count={huge} base=12345678\n',
+            f'armed api=7 sites=44\ncarousel event=handler homes={huge} cpu=0\n',
+        )
+        for trace in malformed:
+            with self.subTest(prefix=trace[:60]):
+                result = h.w87_readout(trace)
+                self.assertFalse(result['valid'])
 
     def test_rejects_site_count_mismatch_and_malformed_aec_markers(self):
         context = ('aec_sites event=context hmi=0 calls=0 homes=0 '
@@ -382,6 +446,10 @@ class Plugin(unittest.TestCase):
                 trace = run(mode)
                 self.assertIn('stop reason=' + reason, trace)
                 self.assertFalse(h.summarize(trace, CONSOLE, OBSERVED)['attributed'])
+            for stop in ('stop reason=deadline extra=1\n',
+                         'stpo reason=deadline\n'):
+                self.assertFalse(h.summarize(run(1) + stop, CONSOLE, OBSERVED)
+                                 ['attributed'])
             for bad in (dict(OBSERVED, snapshot_on=False), dict(OBSERVED, argv=None),
                         dict(OBSERVED, argv='qemu -plugin file=/tmp/other.so')):
                 self.assertFalse(h.summarize(run(1), CONSOLE, bad)['attributed'])
