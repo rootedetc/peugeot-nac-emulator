@@ -2,6 +2,10 @@
 
 ## 2026-12-17 — Linux Climate capture and pre-merge status refresh
 
+- Verified that the native stock Wayland CarPlay run starts both shipped
+  mDNS and DIPO services and completes the stock guest report. The CarPlay
+  D-Bus interface still has no owner; no phone session is claimed.
+
 - Verified the Linux combined-lane Climate run: genuine 1920×720 raw app stream
   distinct from HMI (`15,737` non-black pixels, accepted frame),
   `com.ovip.hmi.ClimateService` owned by `ClimateApplication` (`pid=3115`), and

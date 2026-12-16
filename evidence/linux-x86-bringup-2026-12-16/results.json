@@ -86,6 +86,23 @@
     "dipo_start_exit": 1,
     "owned_interface": false
   },
+  "native_wayland_carplay": {
+    "run": "nac-carplay-native.ceOD8f",
+    "mdnsd_active": true,
+    "dipo_active": true,
+    "dipo_start_exit": 0,
+    "dipo_seed_ok": true,
+    "receiver_config_verified": false,
+    "capture_helper_exit": 139,
+    "owned_interface": false,
+    "report_done": true,
+    "rendering_verdict": "p0-genuine-compositing",
+    "input_verdict": "no-claim",
+    "failed_units": ["bluetooth.service"],
+    "rootfs_sha256_match": true,
+    "guest_cleanup_verified": true,
+    "pass": false
+  },
   "native_stock_vuc": {
     "run": "nac-linux-stock-vuc.OEoY1h",
     "usb_medium_device": "/dev/sda",
