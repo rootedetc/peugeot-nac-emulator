@@ -140,6 +140,19 @@
     "rootfs_sha256_match": true,
     "pass": false
   },
+  "native_stock_vuc_alias_repeat": {
+    "run": "vuc2.qkKorA",
+    "usb_medium_snapshot_on_observed": true,
+    "persist_alias": "/dev/persist",
+    "persist_target": "/dev/sda",
+    "persist_ready": true,
+    "vuc_can_node_ready": true,
+    "report_done": false,
+    "rootfs_sha256_match": true,
+    "guest_cleanup_verified": true,
+    "reboot_discard_proved": false,
+    "pass": false
+  },
   "capture_sha256": {
     "combined-carousel-navigation.png": "d7cc8b9ebc8e5d54394773b30a0696c214fd2ed259d7051f2992285b2def53be",
     "combined-climate.png": "3d9d115337d71671d415d0528c9006dedba13bb4cd773597f4ca3c53a6da9ec0",
