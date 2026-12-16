@@ -34,15 +34,16 @@ if [ ! -b "$DEVICE_PATH" ]; then
     echo "NAC_VUC_PERSIST_FAIL reason=block-device-absent path=$DEVICE_PATH waited=${i}s"
     exit 1
 fi
-if [ ! -b /dev/persist ]; then
-    if [ -e /dev/persist ] || [ -L /dev/persist ]; then
-        echo "NAC_VUC_PERSIST_FAIL reason=persist-path-not-block"
-        exit 1
-    fi
-    ln -s "$DEVICE_PATH" /dev/persist
+if [ ! -e /dev/persist ] && [ ! -L /dev/persist ]; then
+    # udev may win during ln. Only the resulting alias determines readiness.
+    ln -s "$DEVICE_PATH" /dev/persist || :
 fi
 if [ ! -b /dev/persist ]; then
     echo "NAC_VUC_PERSIST_FAIL reason=persist-alias-absent"
+    exit 1
+fi
+if [ ! -L /dev/persist ] || ! [ /dev/persist -ef "$DEVICE_PATH" ]; then
+    echo "NAC_VUC_PERSIST_FAIL reason=persist-alias-wrong-target expected=$DEVICE_PATH"
     exit 1
 fi
 
