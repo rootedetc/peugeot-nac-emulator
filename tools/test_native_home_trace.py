@@ -1,4 +1,5 @@
 """Offline-only checks. Do not execute QEMU."""
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -266,3 +267,28 @@ class Plugin(unittest.TestCase):
                     if kind==1 and flags&1 and va <= int(pc,16) < va+length:
                         matches.append(struct.unpack_from('<I',data,offset+int(pc,16)-va)[0])
             self.assertEqual(matches,[int(word,16)],pc)
+
+        # Relocated AEC callbacks key on a page-relative opcode and full page.
+        aec = re.findall(r'\{(0x[0-9a-f]+),(0x[0-9a-f]+),"(\w+)","([0-9a-f]{64})"\}',
+                         h.SOURCE.read_text())
+        self.assertEqual(len(aec), 18)
+        pages = {}
+        for path in ('bin/ovip/HMIInternalApplication/HMIInternalApplication',
+                     'lib/ovip/AppFwk/Core/libControlService.so',
+                     'lib/ovip/AppFwk/Core/libBaseClasses.so',
+                     'lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0'):
+            data = (root / 'usr' / path).read_bytes()
+            phoff, = struct.unpack_from('<I', data, 28)
+            size, n = struct.unpack_from('<HH', data, 42)
+            for i in range(n):
+                kind, offset, va, _, length, _, flags, _ = struct.unpack_from('<8I', data, phoff+size*i)
+                if kind != 1 or not flags & 1:
+                    continue
+                self.assertEqual(offset % 4096, va % 4096)
+                for pos in range(offset & ~4095, offset+length, 4096):
+                    page = data[pos:pos+4096]
+                    pages[hashlib.sha256(page).hexdigest()] = page
+        for off, word, name, digest in aec:
+            self.assertIn(digest, pages, name)
+            actual, = struct.unpack_from('<I', pages[digest], int(off, 16) & 4095)
+            self.assertEqual(actual, int(word, 16), name)

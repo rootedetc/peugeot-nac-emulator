@@ -1,0 +1,34 @@
+aec_armed sites=18
+aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=loaded hmi=0 calls=0 homes=0 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0
+aec_sites event=register hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=dispatch hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=reply hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=forward hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=update hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=loaded hmi=0 calls=0 homes=0 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0
+aec_sites event=register hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=entry hmi=1 calls=0 homes=0
+aec_sites event=carousel_control hmi=1 calls=1 homes=0
+carousel event=registration homes=0 cpu=2
+aec_sites event=reply hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=lifecycle_call hmi=1 calls=1 homes=0
+aec_sites event=loaded hmi=1 calls=1 homes=0 loaded=1
+aec_sites event=metadata_call hmi=1 calls=1 homes=0
+aec_sites event=dispatch hmi=1 calls=1 homes=0 control_pages=111
+home seq=1 count=5
+done seq=1
+carousel event=handler homes=1 cpu=2
+carousel event=gate homes=1 cpu=2
+carousel event=return_path homes=1 cpu=2
+carousel event=runup homes=1 cpu=2
+carousel event=runup homes=1 cpu=2
+home seq=2 count=5
+done seq=2
+aec_sites event=loaded hmi=0 calls=0 homes=2 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=2
+carousel event=handler homes=2 cpu=3
+carousel event=gate homes=2 cpu=3
+carousel event=return_path homes=2 cpu=3

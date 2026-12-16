@@ -592,11 +592,90 @@ out:
     g_mutex_unlock(&lock);
 }
 
+
+static bool aec_enabled;
+static const struct { unsigned off, word; const char *name, *hash; } aec_sites[]={
+    {0x7b60,0xe92d43f0,"register","e87ee0ad2dec4d77abcefc8797cdc9852216c60202702ada7d524b8d75cf0a63"},
+    {0xad8c,0xebffeb5d,"dispatch","116323d4e632653f105cf727bb825869c4dafb203017b25aeb155dda22e803be"},
+    {0x6e80,0xe92d4ff0,"reply","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x6fec,0xebfffb64,"forward","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x6a08,0xe92d4ff0,"update","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x6cec,0xebfffbd3,"system","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x67d8,0xe1510004,"compare","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x68a8,0xebfffbe5,"start","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x68c0,0xebfffc54,"pause","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x505c,0xebfff82c,"started_call","c2b9d350b7da350b77ed1adece82c57193e9a966f6f1bb5d7898fe0f2cc33817"},
+    {0x533c,0xebfff7cb,"paused_call","c2b9d350b7da350b77ed1adece82c57193e9a966f6f1bb5d7898fe0f2cc33817"},
+    {0x558c,0xebfff67d,"lifecycle_call","c2b9d350b7da350b77ed1adece82c57193e9a966f6f1bb5d7898fe0f2cc33817"},
+    {0x9c30,0xe3500000,"loaded","af8263e5b291289e5adbe9ffa46b6340406bf94765ee16c8588d9b8e6366a900"},
+    {0x9c88,0xe12fff38,"metadata_call","af8263e5b291289e5adbe9ffa46b6340406bf94765ee16c8588d9b8e6366a900"},
+    {0x7268,0xe59f3274,"error","e87ee0ad2dec4d77abcefc8797cdc9852216c60202702ada7d524b8d75cf0a63"},
+    {0x7e40,0xe92d47f0,"constructor","e87ee0ad2dec4d77abcefc8797cdc9852216c60202702ada7d524b8d75cf0a63"},
+    {0x3828,0xe3a0b000,"entry","7674937942f8e54385cb66bb58e7903b0898fddab585c10be937324810ab1194"},
+    {0xde78,0xebffac2a,"carousel_control","add0b3e383cfb22b763642027dd6a2cfa3c3db7071dcf23a732321a1e8b6f872"},
+};
+_Static_assert(G_N_ELEMENTS(aec_sites)<=32,"tag overflow");
+static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
+{
+    uint64_t pa,pb;
+    /* The main executable starts below the generic data reader's floor. */
+    if ((base&4095) || base<0x8000 || base>=0xc0000000 ||
+        !qemu_plugin_translate_vaddr(base,&pa) || pa<0x10000000 || pa>=0x50000000)
+        return false;
+    g_byte_array_set_size(cpu->buf,0);
+    if (!qemu_plugin_read_memory_vaddr(base,cpu->buf,4096) || cpu->buf->len!=4096 ||
+        !qemu_plugin_translate_vaddr(base,&pb) || pa!=pb) return false;
+    char *d=g_compute_checksum_for_data(G_CHECKSUM_SHA256,cpu->buf->data,4096);
+    bool ok=d && !strcmp(d,hash);
+    g_free(d);
+    return ok;
+}
+static void life_hit(unsigned id,void *data)
+{
+    unsigned long v=GPOINTER_TO_SIZE(data);
+    unsigned j=v&31,base=v&~4095UL;
+    if(id>=G_N_ELEMENTS(cpus)) return;
+    Cpu *cpu=&cpus[id];
+    g_mutex_lock(&lock);
+    if(life_page(cpu,base,aec_sites[j].hash)){
+        /* Report page identity only. A mapping does not identify a PID. */
+        bool hmi=life_page(cpu,0xb000,aec_sites[16].hash);
+        bool calls=life_page(cpu,0xd000,aec_sites[11].hash);
+        fprintf(logfile,"aec_sites event=%s hmi=%u calls=%u homes=%u",aec_sites[j].name,hmi,calls,homes);
+        if (j<=8 || j==14 || j==15) {
+            uint32_t bias=base-(aec_sites[j].off&~4095u);
+            fprintf(logfile," control_pages=%u%u%u",
+                    life_page(cpu,bias+0x6000,aec_sites[2].hash),
+                    life_page(cpu,bias+0x7000,aec_sites[0].hash),
+                    life_page(cpu,bias+0xa000,aec_sites[1].hash));
+        }
+        uint32_t a,b;
+        if(j==5 && reg(cpu,R1,&a)) fprintf(logfile," state=%u",a);
+        if(j==6 && reg(cpu,R1,&a) && reg(cpu,R4,&b)) fprintf(logfile," prior=%u state=%u",a,b);
+        if(j==12 && reg(cpu,R0,&a)) fprintf(logfile," loaded=%u",!!a);
+        fprintf(logfile,"\n");
+        fflush(logfile);
+    }
+    g_mutex_unlock(&lock);
+}
+
 static void translate(struct qemu_plugin_tb *tb, void *unused)
 {
     (void)unused;
     if (g_atomic_int_get(&stopped)) return;
     uint64_t start=qemu_plugin_tb_vaddr(tb);
+    if (aec_enabled && start>=0x8000 && start<0xc0000000) {
+        for(size_t i=0;i<qemu_plugin_tb_n_insns(tb);i++){
+            struct qemu_plugin_insn *insn=qemu_plugin_tb_get_insn(tb,i);
+            uint32_t pc=qemu_plugin_insn_vaddr(insn),word;
+            for(unsigned j=0;j<G_N_ELEMENTS(aec_sites);j++){
+                if ((pc&4095)!=(aec_sites[j].off&4095) || qemu_plugin_insn_size(insn)!=4 ||
+                    qemu_plugin_insn_data(insn,&word,4)!=4 || word!=aec_sites[j].word) continue;
+                qemu_plugin_register_vcpu_insn_exec_cb(insn,life_hit,QEMU_PLUGIN_CB_R_REGS,
+                    GSIZE_TO_POINTER((pc&~4095u)|j));
+            }
+        }
+    }
     /* Include a preceding page for a TB crossing a page boundary. */
     if (!(start>=0x35049000 && start<=0x3504abb8) &&
         !(start>=0x350ed000 && start<=0x350ee760) &&
@@ -660,8 +739,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     int fd=open(argv[0]+4,O_CREAT|O_EXCL|O_WRONLY,0600);
     if (fd<0 || !(logfile=fdopen(fd,"w"))) return -1;
     setvbuf(logfile,NULL,_IONBF,0);
+    aec_enabled=!g_strcmp0(g_getenv("NAC_STOCK_AEC_TRACE"),"1");
     deadline=g_get_monotonic_time()+420000000;
     fprintf(logfile,"armed api=7 sites=%u\n",(unsigned)COUNT);
+    if (aec_enabled) fprintf(logfile,"aec_armed sites=%u\n",(unsigned)G_N_ELEMENTS(aec_sites));
     qemu_plugin_register_vcpu_init_cb(id,init_cpu,NULL);
     qemu_plugin_register_vcpu_tb_trans_cb(id,translate,NULL);
     return 0;

@@ -1,5 +1,44 @@
 # W87 — six-tile carousel gate discriminator
 
+## Relocation-aware AEC witness, 2026-12-16
+
+One fresh A0 run in `/tmp/w87-wide.LaScgq` on 455eb36f with the trace
+change in this commit. Reused the prior run.sh and probe.py with
+`NAC_STOCK_AEC_TRACE=1` exported. Slot 5, snapshot=on. The observer
+checks translated ARM words at page-relative offsets and rechecks the
+executing page SHA-256 in RAM. The firmware-backed host test checked all
+18 words and page hashes in executable ELF segments. All five tests in
+test_native_home_trace.py passed with NAC_ASSETS set.
+
+[Observed order](wide-order.txt). The executable entry page (hmi) matched
+before the call page (calls) became visible. Both matched at carousel
+registration, the lifecycle start call, successful service load, metadata
+call and registration-finished dispatch. The last event is the BL at
+ControlService +0xad8c to the onRegistrationFinished PLT stub at +0x5b08.
+At that instant control_pages=111 independently matched the reply,
+registration and dispatch pages (+0x6000, +0x7000, +0xa000) at one bias.
+The console maps InternalApp to PID 2561 and both HOME bus signals target
+2561 (51878 and 60611 ms). Page identities alone do not establish PID.
+
+The trace does not show a matching reply entry at +0x6e80. Both observed
+reply entries lack the executable fingerprints and precede the matching
+dispatch. The constructor and register controls also lack these fingerprints,
+despite the later dispatch. Thus the first **observation gap after dispatch**
+is the PLT transfer to the implementation. The actual resolved destination
+and callback coverage there remain unknown. No missing AEC transition,
+failed registration or SystemState value can be inferred. A next passive
+check would compare the PLT destination and return site with the executing
+implementation and count rejected page checks separately.
+
+Both HOME handlers took gate → return_path. Six-tile HOME remains unverified.
+P0 passed separately with sustained causal tablet input at (109,142).
+Inspected pre-3 and post-3 show LOADING → Empty list. Launcher exit 0.
+External and witness SHA-256 values matched before and after:
+`6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d`.
+Gate, witness, wrapper and QEMU PIDs gone, no QEMU or slot 5 lock left.
+See witness/result.json, witness/home-trace.local, process-during.txt,
+cleanup.txt and tests.log. vehicle_tested=false, installable=false.
+
 ## AEC discriminator, 2026-12-16
 
 One A0 boot at 1ac5af24 in `/tmp/w87-aec.NVaGit` with the temporary
