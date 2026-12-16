@@ -415,6 +415,144 @@ def app_log_marker_counts(console_text: str, tile: str) -> dict | None:
             'capture_skip': int(skip) > 0}
 
 
+# ---- attested marker facts from the run's own app-log export ---------------
+# The in-run whole-log read rides the single-slot serial mailbox. When that
+# command is lost, check_tile can only see the bounded ``tail -400`` block. The
+# nav det run 2026-12-16 showed the consequence: nav.log wrote
+# ``NAC_RT_BRIDGE_LOADED`` and ``NAC_RT_STREAM_CONNECTED=10.0.2.2:5557`` on
+# lines 1-4 of 589, the marker dump never ran (the console echoed
+# ``... timeout n`` with the tile name interleaved and no ``SIX_MARK_nav``),
+# the tail block had evicted both lines, and the summary recorded
+# bridge_loaded=false / connected=false for a log that attested both.
+#
+# The finish dump streams the WHOLE guest app log framed with file_bytes /
+# sha256 / status=ok (tools/guest_artifact_export.py). That frame - produced
+# from THIS run's console, one name per tile source - is the earliest point
+# the same boot attests those bytes, so the facts are merged right after the
+# export and before summary.json is written. The patterns accept only the
+# bridge's own emitted lines (emulator-rt/guest-src/nac_stream_bridge.c), never
+# a command echo, a viewer composite or another run's file: the on-disk bytes
+# are re-hashed and must equal the frame's sha256, size and source tile.
+APP_LOG_MARKER_PATTERNS = {
+    'bridge_loaded': re.compile(r'^NAC_RT_BRIDGE_LOADED\r?$', re.M),
+    'stream_connected': re.compile(
+        r'^NAC_RT_STREAM_CONNECTED=(?:\d{1,3}\.){3}\d{1,3}:\d+\r?$', re.M),
+    # same full in-process line tools/frame_provenance.py accepts: a
+    # prefixed viewer/command echo never matches the ``^`` anchor
+    'gl_swap': re.compile(
+        r'^NAC_RT_GLDIAG swap#\d+ draw_fb=\d+ read_fb=\d+ exposed=\d+ '
+        r'renderer=\S+\r?$', re.M),
+    'capture_skip': re.compile(r'^NAC_RT_CAPTURE_SKIP ', re.M),
+}
+
+
+def exported_marker_facts(manifest: dict, tile: str, evidence_dir) -> dict:
+    """Whole-log marker counts from this run's attested app-log export.
+
+    Fail-closed: only a frame that GA verified (status=exported, not
+    truncated) whose on-disk bytes still hash to the frame's sha256, whose
+    size matches and whose guest source is ``/tmp/nac-tile-apps/<tile>.log``
+    yields counts. Everything else returns a named status and no facts, so a
+    caller can record why nothing was merged instead of guessing.
+    """
+    out: dict = {'tile': tile, 'source': 'exported-app-log'}
+    files = ((manifest or {}).get('app_logs') or {}).get('files') or {}
+    entry = files.get(f'{tile}.log')
+    if not entry:
+        out['status'] = 'no-data'
+        out['reason'] = 'this run export has no app-log entry for the tile'
+        return out
+    out['frame'] = {k: entry.get(k) for k in (
+        'status', 'source', 'file_bytes', 'bytes', 'truncated', 'sha256',
+        'chunks')}
+    if entry.get('status') != 'exported':
+        out['status'] = str(entry.get('status') or 'not-exported')
+        out['reason'] = 'app log was not exported (%s)' % out['status']
+        return out
+    if entry.get('truncated'):
+        out['status'] = 'truncated'
+        out['reason'] = ('export kept only the tail; the load/connect lines '
+                         'may have been cut, so no marker is claimed')
+        return out
+    source = str(entry.get('source') or '')
+    if source != f'/tmp/nac-tile-apps/{tile}.log':
+        out['status'] = 'source-mismatch'
+        out['reason'] = 'guest source is not the tile app log: %r' % source
+        return out
+    try:
+        want = Path(evidence_dir).resolve() / 'app-logs' / f'{tile}.log'
+        path = Path(str(entry.get('path') or '')).resolve()
+    except (OSError, RuntimeError) as exc:
+        out['status'] = 'bad-path'
+        out['reason'] = repr(exc)
+        return out
+    if path != want:
+        out['status'] = 'path-outside-evidence'
+        out['reason'] = 'export path %s is not %s' % (path, want)
+        return out
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        out['status'] = 'unreadable'
+        out['reason'] = repr(exc)
+        return out
+    got = hashlib.sha256(data).hexdigest()
+    if (got != entry.get('sha256') or len(data) != entry.get('bytes')
+            or len(data) != entry.get('file_bytes')):
+        out['status'] = 'hash-mismatch'
+        out['reason'] = ('on-disk bytes do not match the frame attestation '
+                         '(sha256=%s bytes=%d)' % (got, len(data)))
+        return out
+    text = data.decode('utf-8', 'replace')
+    out['status'] = 'attested'
+    out['sha256'] = got
+    out['file_bytes'] = len(data)
+    out['counts'] = {key: len(rx.findall(text))
+                     for key, rx in APP_LOG_MARKER_PATTERNS.items()}
+    return out
+
+
+def merge_exported_marker_facts(st: dict, manifest: dict, evidence_dir) -> None:
+    """Merge attested marker facts into the per-tile records.
+
+    Only the four marker booleans move (and only False -> True), plus the
+    contradicted ``no stream connect marker`` error string, which is removed
+    and recorded under the facts. pixels, frame, open_verdict inputs and the
+    HOME fields are deliberately untouched: a log line is provenance for the
+    bridge, never proof that the shipped UI drew a Nav frame (G8), and a
+    viewer composite cannot reach this path because the export is the guest
+    app's own /tmp/nac-tile-apps/<tile>.log, re-hashed here.
+    """
+    for tile in SELECTED:
+        rec = st['tiles'][tile]
+        facts = exported_marker_facts(manifest, tile, evidence_dir)
+        rec['marker_facts'] = facts
+        if facts.get('status') != 'attested':
+            print('SIX %s exported marker facts not merged: %s (%s)'
+                  % (tile, facts.get('status'), facts.get('reason', '-')),
+                  flush=True)
+            continue
+        counts = facts['counts']
+        merged = {}
+        for key in ('bridge_loaded', 'gl_swap', 'capture_skip'):
+            if counts.get(key) and not rec.get(key):
+                rec[key] = True
+                merged[key] = counts[key]
+        if counts.get('stream_connected') and not rec.get('connected'):
+            rec['connected'] = True
+            merged['connected'] = counts['stream_connected']
+        facts['merged'] = merged
+        if rec.get('connected'):
+            stale = [e for e in rec['errors'] if e == 'no stream connect marker']
+            if stale:
+                rec['errors'] = [e for e in rec['errors']
+                                 if e != 'no stream connect marker']
+                facts['errors_reconciled'] = stale
+        print('SIX %s exported marker facts status=attested merged=%s '
+              'sha256=%s' % (tile, json.dumps(merged, sort_keys=True),
+                             facts['sha256']), flush=True)
+
+
 def console_block(text: str, start: str, end: str) -> str:
     """The newest `<start> ... <end>` block in the serial console, or ''."""
     if start not in text:
@@ -802,6 +940,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'home_proof': 'none',
                       'bridge_loaded': False, 'gl_swap': False,
                       'capture_skip': False, 'frame': None,
+                      'app_log_markers': 'unread', 'marker_facts': None,
                       'attempt_errors': [],
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
@@ -861,7 +1000,13 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         dump_console(tag + '-end')
         # The finish dump above also streamed the guest /tmp mock logs and the
         # Media DB frame; write the verified files next to the console copy.
-        collect_guest_artifacts(console(), EV)
+        manifest = collect_guest_artifacts(console(), EV)
+        # Earliest point this boot attests whole app-log bytes: the framed
+        # export just written. Merge the marker facts it proves into the tile
+        # records BEFORE summary.json is built, so a lost serial marker dump
+        # can no longer publish bridge_loaded=false/connected=false for a log
+        # that says otherwise. Frame/HOME verdicts are not recomputed here.
+        merge_exported_marker_facts(st, manifest, EV)
         rcu_stall = 'rcu_preempt detected stalls on CPUs/tasks:' in console()
         # Fail closed on any emulator-drawn page: the payload page
         # (NAC_RT_PAYLOAD_MENU) and the WHD shell sidebars are bridge-rendered
@@ -889,6 +1034,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                        'launched', 'connected', 'connected_frame', 'retries',
                        'home_queued', 'home_focus', 'home_seen', 'home_guest',
                        'home_proof', 'bridge_loaded', 'gl_swap', 'capture_skip',
+                       'app_log_markers', 'marker_facts',
                        'frame', 'attempt_errors', 'errors')} for t in SELECTED},
                    'evidence': str(EV), 'vehicle_tested': False,
                    'installable': False,
@@ -1660,9 +1806,12 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                     return None
                 base = HW.blocks(HW.parse_records(console(), st['hw_token']),
                                  HW.BASELINE)
-                if len(base) < 1 and now - st['hw_base_sent'] < HOME_HW_BASELINE_WAIT:
+                # A BEGIN alone is not enough. The next serial command can
+                # tear the still-arriving PAYLOAD or END line.
+                baseline = hw_count(base) if base and HW.block_complete(base[-1]) else None
+                if baseline is None and now - st['hw_base_sent'] < HOME_HW_BASELINE_WAIT:
                     return None
-                st['home_show_baseline'] = hw_count(base)
+                st['home_show_baseline'] = baseline
                 st['hmi_base'] = st['home_show_baseline']
                 st['hmi_base_ok'] = st['home_show_baseline'] is not None
                 st['hmi_base_sent'] = now
@@ -1805,6 +1954,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 rec['bridge_loaded'] = False
                 rec['gl_swap'] = False
                 rec['capture_skip'] = False
+                rec['app_log_markers'] = 'unread'
+                rec['marker_facts'] = None
                 st['home_retry'] = False
                 for key in ('hmi_base_sent', 'hmi_base', 'hmi_base_ok',
                             'hmi_home_sent', 'home_cmd_sent', 'home_cmd_ok',
