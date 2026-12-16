@@ -56,7 +56,7 @@
 - **URL:** <https://github.com/zeld/psa-update>
 - **License:** Unlicense (`LICENCE.md`).
 - **Snapshot:** pushed 2026-11-03T17:19:59Z; 243★; 3 open issues; latest `503a08e72b` (unchanged vs pinned/prior check).
-- **Functionality:** Rust CLI for PSA/Stellantis update applications (NAC/RCC firmware and map packages); has a `--bypass-cloudfront` option. Open issues: #29 Homebrew support for macOS (updated 2026-12-11), #28 Citroën C3 NAC Wave 2 expired signing certificates on Majestic/CloudFront (updated 2026-11-28), #27 C5 Aircross update not working (updated 2026-11-06). No new code.
+- **Functionality:** Rust CLI for PSA/Stellantis update applications (NAC/RCC firmware and map packages); Open issues: #29 Homebrew support for macOS (updated 2026-12-11), #28 Citroën C3 NAC Wave 2 expired signing certificates on Majestic/CloudFront (updated 2026-11-28), #27 C5 Aircross update not working (updated 2026-11-06). No new code.
 - **Potential contribution:** package/update metadata format and download-path reference for RE work; not runnable in or needed by the emulator. Note issue #28 is an upstream PKI expiry observation, not emulator evidence.
 - **Changes:** none in code; issue #29 still open as of prior notes.
 
@@ -115,7 +115,7 @@
 - **URL:** <https://github.com/morcibacsi/nac-shell-bridge>
 - **License:** GPL-3.0 at repo root (`LICENSE`); **open issue #1** (2026-12-15) from the `open-my-nac` author alleging GPL-2.0-only-derived files (`src/nac_builder.c`, `src/nac_builder.h`, `src/tusb_config.h`, `tools/patch_tusb.py`) were reused and relicensed to GPL-3.0 without authorization, with missing attribution and internal GPL-2.0-only headers. Unresolved at check time.
 - **Snapshot:** created 2026-12-13; pushed 2026-12-13T20:54:22Z; 2★; 1 open issue; latest `6013591033`.
-- **Purpose/defensive relevance (high level):** ESP32-S3 firmware (PlatformIO; Waveshare ESP32-S3-Zero tested; Wave 4 only) that exposes a NAC shell over a Wi-Fi AP through USB gadget descriptors and WebSocket/HTTP. Prior notes classify this alongside access repos; mechanics are not reproduced here. Relevant defensively only as another example of USB-gadget trust-boundary exposure on the AUX/USB path; also a licensing-hygiene caution — do not vendor code with unresolved license provenance.
+- **Purpose/defensive relevance (high level):** Security and access research concerning NAC device interfaces. Prior notes classify this alongside access repos; mechanics are not reproduced here. Relevant defensively only as another example of USB-gadget trust-boundary exposure on the AUX/USB path; also a licensing-hygiene caution — do not vendor code with unresolved license provenance.
 - **Changes:** new; issue #1 opened 2026-12-15.
 
 ## 10. `smeukinou/AugmentedNacWave4` — NEW
@@ -147,7 +147,7 @@
 - **URL:** <https://github.com/ludwig-v/open-my-nac>
 - **License:** GPL-2.0-only (`LICENSE`, plus explicit SPDX-header commit `0a65a1d369` "License: GPL-2.0-only SPDX header on the C sources").
 - **Snapshot:** created 2026-12-09; pushed 2026-12-15T10:44:42Z; 83★; release `1.6.0` (`open-my-nac-v1.6.0.zip`, 2026-12-12); 1 open issue (#6, 2026-12-16: user with a Chinese-market Wave 4 lacking Wi-Fi client support asks whether the workflow can run without the unit joining the ESP32 AP); latest `0a65a1d369`, earlier README updates `726a8809e3`, `ee5cbd565a`.
-- **Purpose/defensive relevance (high level):** ESP32-S3 (16 MB) USB-gadget project enabling a root/SSH/browser terminal path on several NAC families (prebuilt binaries and presets, including `aio2`/Wave 1 presets added since prior watch). Prior notes cover the two USB descriptor geometries (Waves 3/4 vs Waves 2/AIO 1). Treated here as access/security material — no steps reproduced. Defensive relevance: reinforces that unauthenticated/weak USB gadget paths are a recurring trust-boundary risk; the author warns about root SSH blank password, eCall and NAND wear. Also note the licensing conflict reported against `nac-shell-bridge` (issue #1 there); `open-my-nac` is GPL-2.0-only.
+- **Purpose/defensive relevance (high level):** Security and access research concerning multiple NAC families; the project has added support for additional device families since the prior watch. Treated here as access/security material — no steps reproduced. Defensive relevance: reinforces that unauthenticated/weak USB gadget paths are a recurring trust-boundary risk; the author discusses device safety concerns. Also note the licensing conflict reported against `nac-shell-bridge` (issue #1 there); `open-my-nac` is GPL-2.0-only.
 - **Changes:** since 2026-12-12 watch: stars 50→83, license explicitly declared via SPDX commit (2026-12-15), README updated, release 1.6.0 (2026-12-12), new issue #6 (2026-12-16).
 
 ## 13. `Steprant/peugeot-nac-android-auto-fullscreen`
