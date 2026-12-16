@@ -1,0 +1,5 @@
+  PID COMM
+guest and gate PIDs absent
+slot 8 absent
+0
+{'sigterm_sent': True, 'verified_no_descendants': True, 'detail': 'observed only when verified below'} {'path': '/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img', 'sha256_before': '6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d', 'sha256_after': '6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d', 'sha_match': True} causal p0-genuine-compositing True

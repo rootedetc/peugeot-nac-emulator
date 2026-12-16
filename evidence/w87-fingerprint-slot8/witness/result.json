@@ -1,0 +1,723 @@
+{
+  "mode": "stock-os-p0",
+  "display": "none",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "phase": "done",
+  "finalized": true,
+  "interrupted": null,
+  "gate": {
+    "held": true,
+    "slot": "8",
+    "slot_pref": "8",
+    "slots": "10"
+  },
+  "rootfs_integrity": {
+    "path": "/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+    "sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "sha_match": true
+  },
+  "witness": "5751eeb027ca2f24f807f8a08d1f71cf1701e97337605abda096d68c0ef98af4",
+  "run_native_qemu_sh": "8c066a2715114dbf3e4701ed0cdef82bc2c95bfb0d387e73277d09204c096092",
+  "click": {
+    "x": 109,
+    "y": 142,
+    "abs": [
+      1861,
+      6471
+    ],
+    "pointer_probe_px": [
+      96,
+      96
+    ],
+    "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet only (kernel-bound evdev node; the index is LVDS-dependent and recorded in input.delivery_evidence.tablet_device_index). Abs values are the usb-tablet 0..0x7FFF range; no host-side input shortcut. Whether the pixel is interactive is measured, not assumed (click_target)."
+  },
+  "rendering": {
+    "wayland_active": true,
+    "winston_pid": 2489,
+    "dispmgr_pid": 1651,
+    "surfacemgr_pid": 2543,
+    "names_owned": {
+      "com.contiautomotive.DisplayManager": true
+    },
+    "dispmgr_samples": 5,
+    "dispmgr_active_states": [
+      "activating",
+      "active",
+      "active",
+      "active",
+      "active"
+    ],
+    "dispmgr_sustained": true,
+    "dispmgr_device_opens": [
+      "/dev/lvds_ts",
+      "/dev/ttymxc4"
+    ],
+    "dispmgr_done": true,
+    "bridge_frame": false,
+    "multi_user_active": "active",
+    "snapshot_observed": true,
+    "unexpected_failed_units": [],
+    "missing_evidence": [],
+    "frames_exact_dims": true,
+    "frames_lit": true,
+    "frames_uniform_white": [],
+    "verdict": "p0-genuine-compositing"
+  },
+  "input": {
+    "delivery_evidence": {
+      "tablet_device_index": 3,
+      "kernel_bind": true,
+      "hid_generic": true,
+      "seat_bound": true,
+      "seat1_device": "/dev/input/nac-touch0",
+      "compositor_config": "/run/nac-input/compositor.conf"
+    },
+    "qmp_errors": [],
+    "click_target": {
+      "x": 109,
+      "y": 142,
+      "pixel": [
+        237,
+        237,
+        255
+      ],
+      "on_content": true,
+      "detail": "target pixel is rendered content",
+      "window_nonblack_frac": 0.2315,
+      "window_edge_frac": 0.0817
+    },
+    "pointer_probe": {
+      "from_px": [
+        109,
+        142
+      ],
+      "to_px": [
+        96,
+        96
+      ],
+      "to_abs": [
+        1639,
+        4375
+      ],
+      "baseline_tag": "control-3",
+      "delta_px": 0,
+      "verdict": "no-change",
+      "detail": "abs-move alone changed nothing: expected on a wl_touch-only seat, where hover carries no touch point and the MT bridge emits nothing until a press; this does not prove non-delivery"
+    },
+    "path_evidence": {
+      "markers": [
+        "NAC_INPUT_SEAT_BEGIN pid=2402",
+        "NAC_INPUT_SEAT rules=installed path=/run/udev/rules.d/61-nac-input-tablet.rules",
+        "NAC_INPUT_SEAT udevadm=present path=/usr/bin/udevadm",
+        "NAC_INPUT_SEAT node=/dev/input/nac-touch0 source=mt-bridge role=/dev/input/nac-touch0",
+        "NAC_INPUT_SEAT seat=1 device=/dev/input/nac-touch0 state=bound",
+        "NAC_INPUT_SEAT config=/run/nac-input/compositor.conf plugin=ok",
+        "NAC_INPUT_SEAT_SOURCE /etc/wayland/compositor.conf",
+        "NAC_INPUT_SEAT_LINE 30:input[1] = /dev/input/nac-touch0",
+        "NAC_INPUT_SEAT_LINE 31:input[2] = /dev/input/handwriting0",
+        "NAC_INPUT_SEAT_DONE"
+      ],
+      "seat_devices": {
+        "1": "/dev/input/nac-touch0"
+      },
+      "seat1_device": "/dev/input/nac-touch0",
+      "seat_bound": true,
+      "state": "bound",
+      "config": "/run/nac-input/compositor.conf",
+      "client_seat_filter_ignored": [],
+      "ignore_evdev_warnings": [
+        "ignore-evdev: Could not determine device number of /dev/input/keys0: No such file or directory"
+      ],
+      "mt_emits": [
+        "NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471",
+        "NAC_MT_TOUCH_EMIT release n=1 src_x=1861 src_y=6471 mt_x=1861 mt_y=6471"
+      ]
+    },
+    "verdict": "causal",
+    "reason": "scanout changed beyond the no-click animation floor"
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "observed only when verified below"
+  },
+  "home_bus": {
+    "end_seen": true,
+    "wait_s": 45.19,
+    "end_ms": 208913,
+    "closed": 0,
+    "signals": 2,
+    "ignored": 0,
+    "changes": 1,
+    "overflow": 0
+  },
+  "spawn_dispmgr_trace": "1",
+  "stage_timeline": [
+    {
+      "marker": "NAC_FULLOS_INITRD_ENTRY",
+      "at_s": 6.1,
+      "line": "NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1"
+    },
+    {
+      "marker": "NAC_FULLOS_INITRD_ROOT",
+      "at_s": 8.1,
+      "line": "NAC_FULLOS_INITRD_ROOTFS mounted=1"
+    },
+    {
+      "marker": "NAC_FULLOS_STAGE_DONE",
+      "at_s": 14.2,
+      "line": "NAC_FULLOS_STAGE_DONE"
+    },
+    {
+      "marker": "NAC_FULLOS_PREPARE_DONE",
+      "at_s": 22.2,
+      "line": "NAC_FULLOS_PREPARE_DONE"
+    },
+    {
+      "marker": "NAC_FULLOS_NET_READY",
+      "at_s": 24.3,
+      "line": "NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s"
+    },
+    {
+      "marker": "NAC_FULLOS_HMI_ASSETS_DONE",
+      "at_s": 30.3,
+      "line": "NAC_FULLOS_HMI_ASSETS_DONE"
+    },
+    {
+      "marker": "NAC_FULLOS_MULTIUSER",
+      "at_s": 60.6,
+      "line": "NAC_FULLOS_MULTIUSER active=active"
+    },
+    {
+      "marker": "NAC_FULLOS_REPORT_DONE",
+      "at_s": 115.2,
+      "line": "NAC_FULLOS_REPORT_DONE"
+    }
+  ],
+  "qemu_observed": {
+    "pid": 82814,
+    "argv": "/Users/marko/nac-qemu-native/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -qmp unix:/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nacp0t2ggfz_c/q.sock,server=on,wait=off -plugin file=/tmp/nac-native.JACg0ENv/home-trace.so,out=/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/home-trace.local -kernel /Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator/images/zImage -dtb /tmp/nac-native.JACg0ENv/board.dtb -initrd /tmp/nac-native.JACg0ENv/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "snapshot_on": true
+  },
+  "frames": [
+    {
+      "tag": "pre-1",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/pre-1.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/pre-1.png"
+    },
+    {
+      "tag": "pre-2",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/pre-2.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/pre-2.png"
+    },
+    {
+      "tag": "pre-3",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/pre-3.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/pre-3.png"
+    },
+    {
+      "tag": "control-1",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/control-1.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/control-1.png"
+    },
+    {
+      "tag": "control-2",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/control-2.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/control-2.png"
+    },
+    {
+      "tag": "control-3",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/control-3.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/control-3.png"
+    },
+    {
+      "tag": "probe-1",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/probe-1.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/probe-1.png"
+    },
+    {
+      "tag": "post-1",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/post-1.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 42690,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/post-1.png"
+    },
+    {
+      "tag": "post-2",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/post-2.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 9098,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/post-2.png"
+    },
+    {
+      "tag": "post-3",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/post-3.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 9098,
+      "uniform_white": false,
+      "pre_report": false,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/post-3.png"
+    },
+    {
+      "tag": "diag-01",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-01.png",
+      "w": 640,
+      "h": 480,
+      "nonblack": 1044,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-01.png"
+    },
+    {
+      "tag": "diag-02",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-02.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 0,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-02.png"
+    },
+    {
+      "tag": "diag-03",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-03.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 0,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-03.png"
+    },
+    {
+      "tag": "diag-04",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-04.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 0,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-04.png"
+    },
+    {
+      "tag": "diag-05",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-05.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 0,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-05.png"
+    },
+    {
+      "tag": "diag-06",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-06.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 0,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-06.png"
+    },
+    {
+      "tag": "diag-07",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-07.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-07.png"
+    },
+    {
+      "tag": "diag-08",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-08.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-08.png"
+    },
+    {
+      "tag": "diag-09",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-09.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-09.png"
+    },
+    {
+      "tag": "diag-10",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-10.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-10.png"
+    },
+    {
+      "tag": "diag-11",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-11.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-11.png"
+    },
+    {
+      "tag": "diag-12",
+      "path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-12.png",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 16035,
+      "uniform_white": false,
+      "pre_report": true,
+      "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/diag-12.png"
+    }
+  ],
+  "last_confirmed_stage": {
+    "marker": "NAC_FULLOS_REPORT_DONE",
+    "line": "NAC_FULLOS_REPORT_DONE"
+  },
+  "report_timeout": false,
+  "input_phase_started": "report-done",
+  "settle_s": 20.0,
+  "click_target": {
+    "x": 109,
+    "y": 142,
+    "pixel": [
+      237,
+      237,
+      255
+    ],
+    "on_content": true,
+    "detail": "target pixel is rendered content",
+    "window_nonblack_frac": 0.2315,
+    "window_edge_frac": 0.0817
+  },
+  "pointer_probe": {
+    "from_px": [
+      109,
+      142
+    ],
+    "to_px": [
+      96,
+      96
+    ],
+    "to_abs": [
+      1639,
+      4375
+    ],
+    "baseline_tag": "control-3",
+    "delta_px": 0,
+    "verdict": "no-change",
+    "detail": "abs-move alone changed nothing: expected on a wl_touch-only seat, where hover carries no touch point and the MT bridge emits nothing until a press; this does not prove non-delivery"
+  },
+  "input_causality": {
+    "anim_floor_px": 0,
+    "post_click_min_px": 23825,
+    "post_click_per_frame_px": [
+      58563,
+      23825,
+      23825
+    ],
+    "post_click_max_px": 58563,
+    "post_click_bboxes": [
+      [
+        0,
+        22,
+        1600,
+        653
+      ],
+      [
+        320,
+        22,
+        1600,
+        653
+      ],
+      [
+        320,
+        22,
+        1600,
+        653
+      ]
+    ],
+    "post_click_baseline_tag": "control-3",
+    "reaction_class": "sustained-causal",
+    "causal": true,
+    "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+    "comparison": "controlled no-click window (pre + control triples) vs post-click triple; per-frame diffs/bboxes vs control-3 (post_click_baseline_tag)"
+  },
+  "wall_s": 213.4,
+  "home_trace": {
+    "attributed": true,
+    "events": [
+      {
+        "sequence": 1,
+        "disposition": "filter-emitted",
+        "scan": {
+          "rows": 9,
+          "matches": 2,
+          "state": "matched-emission",
+          "outputs": {
+            "32/0/178": {
+              "faceplate": 0,
+              "ssw": 0,
+              "audio": 0,
+              "display-context": 0,
+              "steering-wheel-type": 0,
+              "emitted": 1
+            },
+            "2/0/9773": {
+              "faceplate": 0,
+              "ssw": 0,
+              "audio": 0,
+              "display-context": 1,
+              "steering-wheel-type": 0,
+              "emitted": 0
+            }
+          }
+        }
+      },
+      {
+        "sequence": 2,
+        "disposition": "filter-emitted",
+        "scan": {
+          "rows": 9,
+          "matches": 2,
+          "state": "matched-emission",
+          "outputs": {
+            "32/0/178": {
+              "faceplate": 0,
+              "ssw": 0,
+              "audio": 0,
+              "display-context": 0,
+              "steering-wheel-type": 0,
+              "emitted": 1
+            },
+            "2/0/9773": {
+              "faceplate": 0,
+              "ssw": 0,
+              "audio": 0,
+              "display-context": 1,
+              "steering-wheel-type": 0,
+              "emitted": 0
+            }
+          }
+        }
+      }
+    ],
+    "registration": {
+      "coverage": "numeric-path",
+      "at_home": [
+        {
+          "32/0/178": {
+            "observed": [
+              "request",
+              "ready",
+              "direct",
+              "provider",
+              "outbound",
+              "broker",
+              "master",
+              "appended"
+            ],
+            "retained": true
+          },
+          "2/0/9773": {
+            "observed": [
+              "request",
+              "ready",
+              "direct",
+              "provider",
+              "outbound",
+              "broker",
+              "master",
+              "appended"
+            ],
+            "retained": true
+          }
+        },
+        {
+          "32/0/178": {
+            "observed": [
+              "request",
+              "ready",
+              "direct",
+              "provider",
+              "outbound",
+              "broker",
+              "master",
+              "appended"
+            ],
+            "retained": true
+          },
+          "2/0/9773": {
+            "observed": [
+              "request",
+              "ready",
+              "direct",
+              "provider",
+              "outbound",
+              "broker",
+              "master",
+              "appended"
+            ],
+            "retained": true
+          }
+        }
+      ],
+      "broker_slot_entry": true
+    }
+  },
+  "markers": {
+    "report_done": true
+  },
+  "report_stall": {
+    "lines": [
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s",
+      "NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s",
+      "NAC_FULLOS_BROKER_MASTER owner=1 wait=1s",
+      "NAC_MOCK_NET_KEY_FOUND wait=10s source=screen_key",
+      "NAC_MOCK_NET_KEY_FOUND wait=10s source=screen_key",
+      "NAC_FULLOS_BROKER_HMI hmi=2556 internal_service=1 wait=2s",
+      "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s"
+    ],
+    "max_wait_s": 10,
+    "n_waits": 8
+  },
+  "report_watch": {
+    "samples": 0,
+    "latest": null
+  },
+  "vuc_persist": {
+    "present": false,
+    "lines": [],
+    "stock_lines": [],
+    "persist_lines": [],
+    "n_lines": 0,
+    "ready": false,
+    "failed": false
+  },
+  "multi_user_active": "active",
+  "hmi_unit_failure": {
+    "status_127_lines": [],
+    "broker_hmi_wait_line": "NAC_FULLOS_BROKER_HMI hmi=2556 internal_service=1 wait=2s"
+  },
+  "units": {
+    "multi-user.target": "active",
+    "nac-prepare.service": "active",
+    "nac-xvfb.service": "inactive",
+    "dbus.service": "active",
+    "node-state-manager.service": "active",
+    "node-startup-controller.service": "active",
+    "ovip-sys-hmi-start-luc.service": "active",
+    "ovip-core-ssw-application-framework.service": "active",
+    "ovip-core-ssw-display-config.service": "active",
+    "ovip-core-ssw-display-manager.service": "active",
+    "ovip-sys-hmi-uifwksurfacemanager.service": "active",
+    "wayland.service": "active",
+    "ovip-sys-hmi-uifwkmasterprocess.service": "active",
+    "ovip-sys-hmi-uifwkappprocess.service": "active",
+    "ovip-sys-hmi-systemapp.service": "active",
+    "ovip-core-ssw-carinfo.service": "active",
+    "date-and-time.service": "active",
+    "dlt.service": "active",
+    "nac-hmi-assets.service": "active",
+    "nac-broker.service": "active",
+    "ovip-sys-conn-carplayapplication.service": "unknown"
+  },
+  "procs": {
+    "NodeStateManager": 1786,
+    "node-startup-controller": 1798,
+    "ApplicationFwkCore": 1804,
+    "UIFwkMasterProcess": 2510,
+    "HMIInternalApplication": 2556,
+    "HMISystemApplication": 2547,
+    "CarInfo": 1747,
+    "date-and-time": 1737,
+    "DispMgrDaemon": 1651,
+    "DisplayConfigurationService": 1646,
+    "SurfaceManager": 2543,
+    "wayland-viv-compositor": 2489,
+    "winston": 0,
+    "dbus-daemon": 1606
+  },
+  "names": {
+    "org.freedesktop.DBus": true,
+    "org.ovip.uifwk": true,
+    "org.ovip.uifwk.hmilc": true,
+    "com.ovip.uifwk.internalApplicationService": true,
+    "org.genivi.NodeStateManager": true,
+    "org.freedesktop.systemd1": true,
+    "com.contiautomotive.InfrastructureServices.DateAndTime": true,
+    "com.contiautomotive.carinfo": true,
+    "com.ovip.carplay.CarPlayQtService": false,
+    "com.contiautomotive.DisplayConfigurationService": false,
+    "com.contiautomotive.DisplayManager": true,
+    "com.ovip.afw.ApplicationExecutionControl": true,
+    "com.contiautomotive.sensor": true,
+    "com.contiautomotive.sensorserver": true
+  },
+  "failed_units": [],
+  "bridge_frame_marker": false,
+  "first_genuine_ui_frame": {
+    "tag": "pre-1",
+    "png_path": "/Users/marko/orca/workspaces/peugeot/w87-fingerprint/evidence/w87-fingerprint-slot8/witness/pre-1.png",
+    "w": 1920,
+    "h": 720,
+    "nonblack": 16035,
+    "pre_report": false
+  },
+  "pass": true
+}
