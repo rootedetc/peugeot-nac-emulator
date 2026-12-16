@@ -39,6 +39,8 @@
 #
 # NAC_STOCK_AEC_WATCH=1 (stock only): passive AEC signal capture on the
 # guest console, starting before the stock AFW unit.
+# NAC_STOCK_AUDIO_NULL=1 (stock only): use the shipped null sink with a RAM-only
+# PulseAudio config. The readiness probe checks the native socket and sink.
 # Lane 3 VUC/persist hook (NAC_STOCK_VUC_PERSIST, strict 0|1, --stock-os only):
 # 1 sources tools/native_vuc_persist_hook.sh, which may set vuc_cpio (an extra
 # initramfs archive, appended last) and vuc_qemu_args (extra QEMU argv, e.g. a
@@ -257,6 +259,12 @@ if [ "$aec_watch" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_AEC_WATCH=1 requires --stock-os" >&2
     exit 2
 fi
+audio_null=${NAC_STOCK_AUDIO_NULL:-0}
+case $audio_null in 0|1) ;; *) echo "NAC_STOCK_AUDIO_NULL must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$audio_null" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_AUDIO_NULL=1 requires --stock-os" >&2
+    exit 2
+fi
 # ---- Lane 3 VUC/persist hook (opt-in, --stock-os only) ----------------------
 # Strict 0|1 and inert by default: 0 (or unset) sources nothing, adds no cpio
 # member and no QEMU argv, so the default assembly stays byte-identical. 1 with
@@ -282,7 +290,7 @@ fi
 # One line for --stock-ui (stderr, so the guest serial console on stdout stays
 # clean) and for --print-config, which prints it and exits without the gate,
 # the asset scan or a boot.
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null"
 if [ "$print_config" = 1 ]; then
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
@@ -529,6 +537,23 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         gzip -c "$tmp/aec-watch.cpio" > "$aec_cpio"
         if [ "$prepare_only" = 1 ]; then cpio -it < "$tmp/aec-watch.cpio"; fi
     fi
+    audio_cpio=""
+    if [ "$audio_null" = 1 ]; then
+        audio_dir="$tmp/audio-null/nac-full"
+        audio_units="$audio_dir/run/systemd/system"
+        audio_source=emulator-rt/guest/stock-overlay/audio-null
+        mkdir -p "$audio_dir/scripts" "$audio_units/pulseaudio.service.d" \
+                 "$audio_units/nac-full-os.target.d"
+        cp "$audio_source/nac-stock-audio-null.sh" "$audio_dir/scripts/"
+        cp "$audio_source/pulseaudio.conf" "$audio_units/pulseaudio.service.d/zz-nac-audio-null.conf"
+        cp "$audio_source/nac-full-os.conf" "$audio_units/nac-full-os.target.d/zz-nac-audio-null.conf"
+        (cd "$tmp/audio-null" && find nac-full -print | sort | cpio -o -H newc > "$tmp/audio-null.cpio")
+        audio_cpio="$tmp/audio-null.cpio.gz"
+        gzip -c "$tmp/audio-null.cpio" > "$audio_cpio"
+        if [ "$prepare_only" = 1 ]; then
+            cpio -it < "$tmp/audio-null.cpio" | sed 's/^/NAC_STOCK_AUDIO_NULL_MEMBER /'
+        fi
+    fi
     # Lane 3 VUC/persist hook: sourced only when NAC_STOCK_VUC_PERSIST=1, after
     # every other cpio exists so it can inspect "$tmp"/"$base" if it wants to.
     vuc_cpio=""
@@ -539,7 +564,8 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         echo "NAC_STOCK_VUC_PERSIST hook=$vuc_hook cpio=${vuc_cpio:-none} args=${vuc_qemu_args:-none}"
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
-        ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} > "$tmp/overlay.img"
+        ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
+        ${audio_cpio:+"$audio_cpio"} > "$tmp/overlay.img"
     if [ -n "$vuc_cpio" ]; then
         # Appended LAST so the hook's own files win over every earlier member;
         # with NAC_STOCK_VUC_PERSIST=0 this branch is never taken and the two
