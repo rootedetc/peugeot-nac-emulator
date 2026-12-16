@@ -398,12 +398,25 @@ bus_check com.contiautomotive.sensorserver
 # Process facts (honest: a unit can be active without a live process only for
 # oneshot/RemainAfterExit units; these are the real binaries). /proc/<pid>/comm
 # is limited to 15 bytes, so match the 15-byte prefix of the expected name.
+#
+# Builtins only. The per-PID lookup used to fork `echo | cut` for the prefix
+# and one `cat` per /proc entry, for every pattern (14 patterns per report).
+# The 2026-12-16 console.log reached this block and ended before the
+# compositor rows, so the fork cost is a latency suspect, not a proven cause.
+# `read` replaces the per-PID `cat`; `2>/dev/null` precedes the input
+# redirection so a PID that vanished between the glob and the open only fails
+# the read and is skipped (the -r guard covers the common case). Prefix,
+# first-match order and the NAC_FULLOS_PROC row format are unchanged.
 proc_pid() {
     want=$1
-    short=$(echo "$want" | cut -c1-15)
+    short=$want
+    if [ "${#want}" -gt 15 ]; then
+        _tail=${want#???????????????}
+        short=${want%"$_tail"}
+    fi
     for d in /proc/[0-9]*; do
         [ -r "$d/comm" ] || continue
-        comm=$(cat "$d/comm" 2>/dev/null)
+        IFS= read -r comm 2>/dev/null <"$d/comm" || continue
         case "$comm" in
             "$short"*) echo "${d#/proc/}"; return 0 ;;
         esac

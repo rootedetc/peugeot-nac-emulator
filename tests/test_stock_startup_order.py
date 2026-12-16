@@ -391,5 +391,150 @@ class ReportProbeTest(unittest.TestCase):
                           run.stdout)
 
 
+class ReportProcLookupTest(unittest.TestCase):
+    """report.sh's NAC_FULLOS_PROC lookup is builtins-only.
+
+    The 2026-12-16 stock console reached the PROC block (rows through
+    SurfaceManager, ~line 2077) and ended before the compositor rows. proc_pid()
+    used to fork `echo | cut` for the 15-byte prefix plus one `cat` per /proc
+    entry, for each of the 14 patterns, so the fork cost is a latency suspect
+    (not a proven cause). The block is run here against a /proc-shaped fixture:
+    a known match, a name that is not running, the 15-byte comm truncation,
+    first-match order, and entries that vanish between the glob and the open
+    (dangling symlink, comm that is a directory). Nothing here needs QEMU.
+    """
+
+    START = 'proc_pid() {'
+    END = '# Display-stack provenance'
+    # pid -> comm, exactly as /proc/<pid>/comm holds it (15 bytes max). 0200 and
+    # 0250 share a comm so the first entry in glob order must win.
+    COMMS = {
+        '0100': 'SurfaceManager',
+        '0200': 'HMIInternalAppl',
+        '0250': 'HMIInternalAppl',
+        '0300': 'date-and-time',
+        '0400': 'CarInfo',
+        '0500': 'ApplicationFwkC',
+        '0600': 'winston',
+        '0700': 'dbus-daemon',
+    }
+
+    def _fixture(self, base):
+        proc = base / 'proc'
+        proc.mkdir()
+        for pid, comm in self.COMMS.items():
+            (proc / pid).mkdir()
+            (proc / pid / 'comm').write_text(comm + '\n')
+        # The two hostile entries sit before every match in glob order, so a
+        # lookup that stops or aborts on them loses the whole table.
+        (proc / '0010').symlink_to('/nonexistent')       # vanished pid dir
+        (proc / '0020').mkdir()
+        (proc / '0020' / 'comm').mkdir()                 # comm open/read error
+        for n in range(20):                              # unrelated live procs
+            (proc / f'{2000 + n}').mkdir()
+            (proc / f'{2000 + n}' / 'comm').write_text('kthreadd\n')
+        return proc
+
+    def _block(self, proc):
+        """The real proc_pid() + PROC row loop, pointed at `proc`."""
+        text = REPORT.read_text()
+        first = text.index(self.START)
+        last = text.index(self.END, first)
+        return text[first:last].replace('/proc', str(proc))
+
+    @staticmethod
+    def _fields(row):
+        out = {}
+        for part in row.split(' ')[1:]:
+            key, _, value = part.partition('=')
+            out[key] = value
+        return out
+
+    def _run(self, base, script, path):
+        run = base / 'block.sh'
+        run.write_text('#!/bin/sh\nset -u\n' + script)
+        env = {'PATH': path, 'HOME': str(base), 'LANG': 'C', 'LC_ALL': 'C',
+               'STUB_LOG': str(base / 'cat.log')}
+        return subprocess.run(['/bin/sh', str(run)], capture_output=True,
+                              text=True, env=env, timeout=60)
+
+    def _rows(self, out):
+        lines = [line for line in out.splitlines()
+                 if line.startswith('NAC_FULLOS_PROC ')]
+        return {self._fields(line)['pattern']: self._fields(line)
+                for line in lines}, lines
+
+    def test_match_missing_truncation_and_first_match_order(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            proc = self._fixture(base)
+            stub = base / 'bin'                 # records every cat invocation
+            stub.mkdir()
+            cat = stub / 'cat'
+            cat.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >>"$STUB_LOG"\n'
+                           'exec /bin/cat "$@"\n')
+            cat.chmod(0o755)
+            run = self._run(base, self._block(proc), f'{stub}:/usr/bin:/bin')
+            self.assertEqual(run.returncode, 0, run.stderr)
+            # The vanished/short-circuited entries must not add console noise.
+            self.assertEqual(run.stderr, '')
+            by_pattern, lines = self._rows(run.stdout)
+            self.assertEqual(len(lines), 14)     # every pattern keeps its row
+            for line in lines:
+                self.assertRegex(
+                    line, r'^NAC_FULLOS_PROC pattern=\S+ pid=\d+ comm=\S+$')
+            self.assertEqual(by_pattern['SurfaceManager']['pid'], '0100')
+            self.assertEqual(by_pattern['SurfaceManager']['comm'],
+                             'SurfaceManager')
+            # Not running: the historical pid=0 comm=- row.
+            self.assertEqual(by_pattern['wayland-viv-compositor']['pid'], '0')
+            self.assertEqual(by_pattern['wayland-viv-compositor']['comm'], '-')
+            # 15-byte prefix match, and first match in glob order (0200 wins).
+            self.assertEqual(by_pattern['HMIInternalApplication']['pid'],
+                             '0200')
+            self.assertEqual(by_pattern['HMIInternalApplication']['comm'],
+                             'HMIInternalAppl')
+            # One cat per matched pattern for the row's comm field, and none
+            # per /proc entry: the per-PID sweep itself forked no cat.
+            log = (base / 'cat.log').read_text().splitlines()
+            matched = {f['pid'] for f in by_pattern.values() if f['pid'] != '0'}
+            self.assertEqual(len(matched), 7)
+            self.assertEqual(len(log), len(matched),
+                             f'{len(log)} cat calls: {log[:3]}')
+            self.assertEqual({Path(path).parent.name for path in log}, matched)
+
+    def test_lookup_finds_pids_with_no_external_command_at_all(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            proc = self._fixture(base)
+            empty = base / 'empty'
+            empty.mkdir()
+            run = self._run(base, self._block(proc), str(empty))
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(run.stderr, '')
+            by_pattern, lines = self._rows(run.stdout)
+            self.assertEqual(len(lines), 14)
+            # Same pids as the run with a working PATH: the lookup itself used
+            # only shell builtins (read/case expansions), not cat/cut/echo.
+            self.assertEqual(by_pattern['SurfaceManager']['pid'], '0100')
+            self.assertEqual(by_pattern['HMIInternalApplication']['pid'],
+                             '0200')
+            self.assertEqual(by_pattern['dbus-daemon']['pid'], '0700')
+            self.assertEqual(by_pattern['winston']['pid'], '0600')
+            # Only the row's display field degrades to its existing `?`
+            # fallback, which is the proof no external cat ran here.
+            self.assertEqual(by_pattern['SurfaceManager']['comm'], '?')
+
+    def test_per_pid_cat_and_prefix_pipeline_are_gone(self):
+        block = self._block(Path('/proc'))
+        self.assertIn('IFS= read -r comm 2>/dev/null <"$d/comm" || continue',
+                      block)
+        self.assertNotIn('comm=$(cat "$d/comm', block)
+        self.assertNotIn('cut -c1-15', block)
+        self.assertIn('if [ "${#want}" -gt 15 ]; then', block)
+
+
 if __name__ == '__main__':
     unittest.main()
