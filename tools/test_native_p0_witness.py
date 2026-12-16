@@ -565,6 +565,37 @@ class LockSafety(unittest.TestCase):
 
 
 class DiffPixels(unittest.TestCase):
+    def check_frames(self, left, right, count, box=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / 'a', Path(tmp) / 'b'
+            a.write_bytes(left)
+            b.write_bytes(right)
+            self.assertEqual(w.diff_pixels(a, b), count)
+            self.assertEqual(w.diff_bbox(a, b), box)
+
+    def test_native_scanout(self):
+        header = b'P6\n1920 720\n255\n'
+        self.assertEqual(len(header), 16)
+        frame = header + bytes(1920 * 720 * 3)
+        self.check_frames(frame, frame[:-3] + b'RGB', 1, [1919, 719, 1920, 720])
+        # Blue of one pixel and red of its neighbour share a file-aligned triple.
+        self.check_frames(frame, header + b'\0\0BR' + frame[20:], 2, [0, 0, 2, 1])
+
+    def test_comments_and_binary_whitespace(self):
+        a = b'P6\n2 1\n255\n'
+        b = b'P6\n# capture\n2 # width\n1\n255\n'
+        pixels = b'\n #RGB'
+        self.check_frames(a + pixels, b + pixels, 0)
+        self.check_frames(a + pixels, b + b' #\nRGB', 1, [0, 0, 1, 1])
+
+    def test_incomparable(self):
+        valid = b'P6\n2 1\n255\nabcdef'
+        self.check_frames(valid, valid.replace(b'2 1', b'1 2'), -1)
+        for bad in (valid[:-1], valid + b'x', valid.replace(b'255', b'256'),
+                    valid.replace(b'P6', b'P3'), b'P6\n0 1\n255\n', b'P6\n#'):
+            with self.subTest(bad=bad):
+                self.check_frames(bad, bad, -1)
+
     def test_identical_and_different(self):
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
@@ -588,8 +619,6 @@ class PointerProbe(unittest.TestCase):
     """
 
     def _frame(self, tmp, tag, lit):
-        # 16-px-wide frames: the 12-byte header keeps diff_pixels' 3-byte
-        # stride pixel-aligned for every pixel.
         p = Path(tmp) / f'{tag}.ppm'
         p.write_bytes(b'P6\n16 1\n255\n' + b'\xff\xff\xff' * lit +
                       b'\x00\x00\x00' * (16 - lit))
@@ -1270,8 +1299,6 @@ class PostClickEvidence(unittest.TestCase):
         return {'tag': tag, 'path': str(p)}
 
     def test_per_frame_max_and_bboxes_vs_baseline(self):
-        # 16-px-wide frames: the 12-byte header keeps diff_pixels'
-        # 3-byte stride pixel-aligned (same trick as PointerProbe).
         with tempfile.TemporaryDirectory() as tmp:
             black = [(0, 0, 0)] * 32
             ctl3 = self._write(tmp, 'control-3', 16, 2, list(black))

@@ -560,9 +560,7 @@ class Qmp:
 def diff_pixels(a_path, b_path):
     """Count differing RGB pixels; -1 if frames are not comparable."""
     a, b = Path(a_path).read_bytes(), Path(b_path).read_bytes()
-    if len(a) != len(b) or len(a) == 0:
-        return -1
-    return sum(1 for i in range(0, len(a), 3) if a[i:i + 3] != b[i:i + 3])
+    return _ppm_changes(a, b)[0]
 
 
 def sustained_causal(post_click_min_px, anim_floor_px):
@@ -615,19 +613,52 @@ def ppm_diff_bbox(a_data, b_data):
     truncated body). Identical rows are skipped wholesale, so a
     localized change in a mostly static scanout stays cheap.
     """
-    ma = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', a_data)
-    mb = re.match(rb'P6\s+(\d+)\s+(\d+)\s+(\d+)\s', b_data)
-    if not ma or not mb:
+    return _ppm_changes(a_data, b_data)[1]
+
+
+def _p6_frame(data):
+    """Single 8-bit QMP frame. Consume exactly one separator before RGB."""
+    if not data.startswith(b'P6'):
         return None
-    wa, ha = int(ma.group(1)), int(ma.group(2))
-    wb, hb = int(mb.group(1)), int(mb.group(2))
-    if (wa, ha) != (wb, hb):
+    pos = 2
+    fields = []
+    for _ in range(3):
+        start = pos
+        while pos < len(data):
+            if data[pos] in b' \t\r\n\v\f':
+                pos += 1
+            elif data[pos] == ord('#'):
+                end = re.search(rb'[\r\n]', memoryview(data)[pos:])
+                if not end:
+                    return None
+                pos += end.end()
+            else:
+                break
+        if pos == start:
+            return None
+        start = pos
+        while pos < len(data) and 48 <= data[pos] <= 57:
+            pos += 1
+        if not 1 <= pos - start <= 10:
+            return None
+        fields.append(int(data[start:pos]))
+    width, height, maximum = fields
+    if not width or not height or maximum != 255:
         return None
-    need = wa * ha * 3
-    a_body = a_data[ma.end():ma.end() + need]
-    b_body = b_data[mb.end():mb.end() + need]
-    if len(a_body) != need or len(b_body) != need:
+    if pos >= len(data) or data[pos] not in b' \t\r\n\v\f':
         return None
+    if len(data) - pos - 1 != width * height * 3:
+        return None
+    return width, height, data[pos + 1:]
+
+
+def _ppm_changes(a_data, b_data):
+    a, b = _p6_frame(a_data), _p6_frame(b_data)
+    if not a or not b or a[:2] != b[:2]:
+        return -1, None
+    wa, ha, a_body = a
+    b_body = b[2]
+    count = 0
     x_min, y_min, x_max, y_max = wa, ha, -1, -1
     stride = wa * 3
     for y in range(ha):
@@ -638,13 +669,14 @@ def ppm_diff_bbox(a_data, b_data):
         for x in range(wa):
             off = x * 3
             if row_a[off:off + 3] != row_b[off:off + 3]:
+                count += 1
                 x_min = min(x_min, x)
                 x_max = max(x_max, x)
                 y_min = min(y_min, y)
                 y_max = max(y_max, y)
     if x_max < 0:
-        return None
-    return [x_min, y_min, x_max + 1, y_max + 1]
+        return 0, None
+    return count, [x_min, y_min, x_max + 1, y_max + 1]
 
 
 def diff_bbox(a_path, b_path):
