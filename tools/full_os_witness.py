@@ -14,9 +14,19 @@ Two modes
   verdict, a raw PPM whose SHA-256 matches the summary's pixel proof, a real
   1920x720 frame, the shipped-process GL markers, and (for tiles) a HOME
   verdict proven by a guest-observed carousel show -- never by host focus.
-  A screen that has no evidence fails; nothing is skipped silently.
+  The ``carousel`` row additionally requires that proof unconditionally plus
+  the shipped carousel's own show line: a lit hmi frame, LOADING panel or
+  Empty-list panel is not the six-tile carousel. A screen that has no
+  evidence fails; nothing is skipped silently, and an empty screen request is
+  an error, never a vacuous pass.
   Rows that need a driver the harness does not implement yet are reported as
   UNCOVERED and exit non-zero.
+
+``pass`` covers the requested screen rows only. D0 boot budget, D4-D7
+mock data/service reads, the D8 host-stand-in audit and D10 snapshot/rootfs
+integrity are named in the report's ``criteria.not_asserted`` because this
+tool does not evaluate them (D10 is asserted by
+``tools/acceptance_aggregate.py``); a green run here is not a D1-D10 verdict.
 
 Usage
 -----
@@ -41,6 +51,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+
+import frame_provenance  # noqa: E402  (shared strict PPM/PNG decoder)
 
 ALL_TILES = ('media', 'phone', 'settings', 'drive', 'nav', 'apps')
 
@@ -74,6 +86,17 @@ REQUIRED_SCREENS = tuple(n for n, row in SCREENS.items() if row[2])
 # pre-rendered PNG) is rejected by validation.
 PIXEL_SOURCES = ('glReadPixels',)
 HOME_PROOFS = ('guest-hmi-carousel-show', 'guest-marker')
+# Rows that are a HOME surface *by definition*. `screen.json` is evidence, so
+# its own `requires_home` switch can never be the only gate for these rows:
+# the owner's #1 criterion is the stock six-tile carousel, and a lit hmi frame
+# is not the carousel (the Dec 16 lane reached LOADING/Empty list without it).
+HOME_REQUIRED_SCREENS = ('carousel',)
+# The shipped carousel's own show trace line -- the same line six_tile_witness
+# counts (HOME_SHOW_MARKER -> `MenuPopup_GeneralMenuLogic.qml`). A carousel row
+# must attribute its pixels to that screen, not to any other hmi surface.
+CAROUSEL_SHOW_MARKER = 'requestShow name=MenuPopup_GeneralMenuLogic.qml'
+CAROUSEL_SHOW = re.compile(r'NAC_HMI_TRACE ' + re.escape(CAROUSEL_SHOW_MARKER)
+                           + r' id=0x0*[1-9a-fA-F][0-9a-fA-F]*')
 
 
 # ---------------------------------------------------------------------------
@@ -81,22 +104,20 @@ HOME_PROOFS = ('guest-hmi-carousel-show', 'guest-marker')
 # ---------------------------------------------------------------------------
 
 def read_ppm(path: Path):
-    """Return (width, height, rgb bytes) for a binary P6 PPM, else None."""
+    """Return (width, height, rgb bytes) for a binary P6 PPM, else None.
+
+    Decoding is delegated to the shared strict decoder
+    (tools/frame_provenance.decode_ppm, the one the W87 pixel-comparison audit
+    landed): maxval 255, exact RGB raster length, and exactly one separator
+    after the header. The old `data.split(None, 4)` header split consumed
+    leading whitespace bytes of the first pixel and rejected a legitimate
+    frame as unreadable whenever that pixel began with a whitespace value.
+    """
     try:
-        data = path.read_bytes()
-    except OSError:
+        raster = frame_provenance.decode_ppm(path.read_bytes(), where=str(path))
+    except (OSError, frame_provenance.FrameIntegrityError):
         return None
-    parts = data.split(None, 4)
-    if len(parts) != 5 or parts[0] != b'P6':
-        return None
-    try:
-        width, height = int(parts[1]), int(parts[2])
-    except ValueError:
-        return None
-    rgb = parts[4]
-    if width <= 0 or height <= 0 or len(rgb) != width * height * 3:
-        return None
-    return width, height, rgb
+    return raster.width, raster.height, raster.rgb
 
 
 def ppm_sha256(path: Path):
@@ -205,6 +226,16 @@ def validate_screen_evidence(name: str, directory: Path) -> list[str]:
     # Screens that are a return-to-HOME surface must also prove the guest show.
     if meta.get('requires_home') and meta.get('home_proof') not in HOME_PROOFS:
         fails.append(f'{name}: requires_home with home_proof={meta.get("home_proof")!r}')
+    # The carousel is a HOME surface by definition, so its guest carousel-show
+    # proof is required no matter what the evidence file declares, and the
+    # pixels must be attributed to the shipped carousel screen itself.
+    if name in HOME_REQUIRED_SCREENS:
+        if meta.get('home_proof') not in HOME_PROOFS:
+            fails.append(f'{name}: stock carousel needs home_proof in '
+                         f'{HOME_PROOFS}, got {meta.get("home_proof")!r}')
+        if not any(CAROUSEL_SHOW.fullmatch(str(m)) for m in markers):
+            fails.append(f'{name}: no guest carousel show marker '
+                         f'({CAROUSEL_SHOW_MARKER!r})')
     return fails
 
 
@@ -213,6 +244,12 @@ def validate_matrix(evidence: Path, screen_dirs: dict[str, Path], tiles: dict[st
     """Return {'pass': bool, 'rows': {name: {'status': str, 'fails': [...]}}}."""
     rows = {}
     ok = True
+    if not requested:
+        # An empty request list (e.g. an unset `--screens "$VAR"`) must never
+        # be a vacuous full pass: fail closed with an explicit row.
+        return {'pass': False,
+                'rows': {'<requested>': {'status': 'UNCOVERED',
+                                         'fails': ['no screens requested']}}}
     for name in requested:
         kind = SCREENS.get(name, ('extra', '', True))[0]
         if kind == 'tile':
@@ -308,6 +345,9 @@ def main() -> int:
         bad = [s for s in requested if s not in SCREENS]
         if bad:
             ap.error(f'unknown screen(s): {bad}')
+        if not requested:
+            ap.error('--matrix needs at least one screen row '
+                     '(use --screens all); an empty list is not a pass')
 
     args.evidence.mkdir(parents=True, exist_ok=True)
     results = []
@@ -347,7 +387,19 @@ def main() -> int:
 
     report = {
         'pass': ok, 'level': args.levels, 'targets': tuple(r['target'] for r in results),
+        'screens': list(requested) if args.matrix else None,
         'matrix': matrix, 'results': results,
+        # `pass` covers exactly the requested screen rows below. It is not a
+        # D1-D10 acceptance verdict: the criteria this tool does not evaluate
+        # are named so a green run can never be read as one.
+        'criteria': {
+            'asserted': ['requested screen rows: 1920x720 glReadPixels frame, '
+                         'recomputed pixel hash, shipped-process GL marker, '
+                         'guest HOME/show proof where the row requires it'],
+            'not_asserted': ['D0 boot budget', 'D4-D7 mock data/service reads',
+                             'D8 host-stand-in audit', 'D10 snapshot=on / rootfs '
+                             'integrity'],
+        },
         'vehicle_tested': False, 'installable': False,
         'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
     }
@@ -451,6 +503,51 @@ def run_self_test(verbose=True) -> int:
               'matrix fails closed on a missing screen')
         check(matrix['rows']['media']['status'] == 'PASS',
               'matrix passes the validated tile row')
+
+        # Carousel row: a lit hmi frame is not the stock carousel (reproduced
+        # 2026-12-16: a full matrix PASS with no carousel proof anywhere).
+        car_dir = ev / 'screens' / 'carousel'
+        car_dir.mkdir(parents=True)
+        csha = _write_ppm(car_dir / 'screen.ppm', colour=b'\x30\x40\x50')
+        car = {
+            'screen': 'carousel', 'pass': True, 'threshold': 1000,
+            'ppm': 'screen.ppm',
+            'pixel_proof': {'source': 'glReadPixels', 'stream': 'hmi',
+                            'w': 1920, 'h': 720, 'sha256': csha,
+                            'markers': ['NAC_RT_GLDIAG swap#0 draw_fb=0']},
+        }
+        (car_dir / 'screen.json').write_text(json.dumps(car))
+        check(validate_screen_evidence('carousel', car_dir),
+              'lit hmi frame without a guest carousel show is rejected')
+        car_optout = dict(car, requires_home=False, home_proof='none')
+        (car_dir / 'screen.json').write_text(json.dumps(car_optout))
+        check(validate_screen_evidence('carousel', car_dir),
+              'screen.json cannot opt out of the carousel show proof')
+        car_ok = dict(car_optout, home_proof='guest-hmi-carousel-show',
+                      pixel_proof=dict(car['pixel_proof'], markers=[
+                          'NAC_RT_GLDIAG swap#0 draw_fb=0',
+                          'NAC_HMI_TRACE ' + CAROUSEL_SHOW_MARKER + ' id=0x10']))
+        (car_dir / 'screen.json').write_text(json.dumps(car_ok))
+        check(not validate_screen_evidence('carousel', car_dir),
+              'carousel passes with guest show + shipped-screen marker')
+
+        # An empty screen request (unset --screens "$VAR") is not a pass.
+        check(not validate_matrix(ev, {}, {'media': good}, ())['pass'],
+              'empty screen request cannot pass vacuously')
+
+        # Parser: a raster whose first pixel is a whitespace value must stay
+        # readable (split(None, ...) consumed those bytes before 2026-12-16).
+        ws_dir = ev / 'ws'
+        ws_dir.mkdir()
+        ws_sha = _write_ppm(ws_dir / 'screen.ppm', colour=b'\x20\x20\x20')
+        parsed = read_ppm(ws_dir / 'screen.ppm')
+        check(parsed is not None
+              and parsed[2] == b'\x20\x20\x20' * (1920 * 720)
+              and ppm_sha256(ws_dir / 'screen.ppm')[2] == ws_sha,
+              'whitespace-leading raster is readable and hashes exactly')
+        (ws_dir / 'screen.ppm').write_bytes(b'P6\n2 2\n1000\n' + b'\x10\x20\x30' * 4)
+        check(read_ppm(ws_dir / 'screen.ppm') is None,
+              'non-255 maxval header is rejected')
 
     if verbose:
         print(f'\nFULL-OS SELF-TEST PASS: {len(checks)} checks, 0 QEMU, '
