@@ -530,9 +530,11 @@ class Plugin(unittest.TestCase):
         # Relocated AEC callbacks key on a page-relative opcode and full page.
         aec = re.findall(r'\{(0x[0-9a-f]+),(0x[0-9a-f]+),"(\w+)","([0-9a-f]{64})"\}',
                          h.SOURCE.read_text())
-        self.assertEqual(len(aec), 28)
+        self.assertEqual(len(aec), 50)
         pages = {}
         for path in ('bin/ovip/HMIInternalApplication/HMIInternalApplication',
+                     'lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so',
+                     'lib/ovip/AppFwk/Core/private/Extensions/libAEC.so',
                      'lib/ovip/AppFwk/Core/libControlService.so',
                      'lib/ovip/AppFwk/Core/libBaseClasses.so',
                      'lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0'):
@@ -551,3 +553,24 @@ class Plugin(unittest.TestCase):
             self.assertIn(digest, pages, name)
             actual, = struct.unpack_from('<I', pages[digest], int(off, 16) & 4095)
             self.assertEqual(actual, int(word, 16), name)
+
+        # Producer argument decoding is indexed by callback tag. Pin order,
+        # exact image-relative offset and page, including interior TB sites.
+        extensions = root / 'usr/lib/ovip/AppFwk/Core/private/Extensions'
+        for start, library, names in (
+            (28, 'libAEC.so', 'backend_session policy_session policy_change manager_change '
+             'manager_available service_available service_get manager_get startup_change '
+             'registration_pack registration_send manager_ready'),
+            (40, 'libAppExecControlBackendPlugin.so', 'lc_nsm lc_register lc_registered '
+             'lc_get lc_received lc_changed lc_convert lc_signal lc_client lc_service'),
+        ):
+            data = (extensions / library).read_bytes()
+            for tag, expected in enumerate(names.split(), start):
+                off, _, name, digest = aec[tag]
+                self.assertEqual(name, expected)
+                base = int(off, 16) & ~4095
+                self.assertEqual(hashlib.sha256(data[base:base+4096]).hexdigest(), digest)
+        # ARM PC-relative literal in the backend GetSessionState request.
+        literal, = struct.unpack_from('<I', data, 0xc75c)
+        session = 0xc4e0 + 8 + literal
+        self.assertEqual(data[session:session+17], b'ProductLcSession\0')

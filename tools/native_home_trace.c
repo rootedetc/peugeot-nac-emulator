@@ -65,7 +65,7 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [RESULT]      = {0x37771710,0xe5948010},
     [DONE]        = {0x3776e9d8,0xe5940008}
 };
-enum reg { R0, R1, R2, R6, R5, R7, R8, R3, R4, R9, SP, LR, NREG };
+enum reg { R0, R1, R2, R6, R5, R7, R8, R3, R4, R9, SP, LR, LIVE_PC, NREG };
 typedef struct {
     struct qemu_plugin_register *reg[NREG];
     GByteArray *buf;
@@ -623,8 +623,30 @@ static const struct { unsigned off, word; const char *name, *hash; } aec_sites[]
     {0x6fb8,0xebfffac3,"available","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
     {0x6eb4,0xe59d6888,"context","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
     {0x6a68,0xe3500000,"system_key","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x35e6c,0xe92d4030,"backend_session","6d32155a52356647df7a0550f3aa18e1e12e5c72adc1cc5d3ca28fb41dea1aba"},
+    {0x27f6c,0xe59f3218,"policy_session","5f40816756bc6e784601223e04004de00f810c8bee91a90c014454db037f6be9"},
+    {0x38118,0xe92d4030,"policy_change","ff291f86609886e112e529a2f93b90b4af1a9045b997eb001c8997406678dc64"},
+    {0x21fc8,0xe92d4ff0,"manager_change","e1a259d181cb85a0a6ddd41454bddac50424ab224be32d2efcd28f80ce2e1427"},
+    {0x36600,0xe59fc054,"manager_available","4269dc59a260e68a2bb0eb0677252c157c354d17c517809fea90aaf34a5025e7"},
+    {0x34220,0xe59fc054,"service_available","253319947c9465e7f7823b865b4ab2e6156e10f4640c8117555aede3c66df2e8"},
+    {0x1dcbc,0xe92d4ff0,"service_get","306162c48f6215fa000182564ca6e5d2376ae522ed35a8d670f32d6ff08e909b"},
+    {0x22454,0xe92d4ff0,"manager_get","9b728e0c4d2a7a4ea3fcfda3a3c5ceef0caad21eba6f3820399bc82c6d8820cf"},
+    {0x27d30,0xebffa802,"startup_change","5f40816756bc6e784601223e04004de00f810c8bee91a90c014454db037f6be9"},
+    {0x231a4,0xe1a00009,"registration_pack","442c73d3e5a2ea4138fe1b15b94306c979f873fbe3028a90ddf6fa23e7923f0a"},
+    {0x2320c,0xebffbea6,"registration_send","442c73d3e5a2ea4138fe1b15b94306c979f873fbe3028a90ddf6fa23e7923f0a"},
+    {0x22024,0xe3530000,"manager_ready","9b728e0c4d2a7a4ea3fcfda3a3c5ceef0caad21eba6f3820399bc82c6d8820cf"},
+    {0xb4d4,0xe92d43f0,"lc_nsm","4569a1304845f1dc50da1ede6c005ff5faf243ac6a6d4d335f0004cdbdc20e0c"},
+    {0xb174,0xe92d47f0,"lc_register","4569a1304845f1dc50da1ede6c005ff5faf243ac6a6d4d335f0004cdbdc20e0c"},
+    {0xc778,0xe59f3128,"lc_registered","bea72203128dcef07764b44b2acb88ca8613cc693beb454ff0fcc41523a47afb"},
+    {0xc480,0xe92d47f0,"lc_get","bea72203128dcef07764b44b2acb88ca8613cc693beb454ff0fcc41523a47afb"},
+    {0x9e60,0xe59fc384,"lc_received","09336189319db81f68b1ed04f9ae7be8d9ad578cc18a1925b08d3225e05f3c99"},
+    {0x9998,0xe59fc438,"lc_changed","09336189319db81f68b1ed04f9ae7be8d9ad578cc18a1925b08d3225e05f3c99"},
+    {0x990c,0xe59f307c,"lc_convert","09336189319db81f68b1ed04f9ae7be8d9ad578cc18a1925b08d3225e05f3c99"},
+    {0x118a8,0xe92d4030,"lc_signal","2431e518e4050f381a96243e620f546894208133a09ba2ff708292e6ef74a855"},
+    {0xae14,0xe92d47f0,"lc_client","c00c48c6e5653cd3bbd84d538a1f5d2120df35441ee097db4e573948567a4291"},
+    {0xba38,0xe59f32cc,"lc_service","4569a1304845f1dc50da1ede6c005ff5faf243ac6a6d4d335f0004cdbdc20e0c"},
 };
-_Static_assert(G_N_ELEMENTS(aec_sites)<=32,"tag overflow");
+_Static_assert(G_N_ELEMENTS(aec_sites)<=64,"tag overflow");
 static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
 {
     uint64_t pa,pb;
@@ -702,12 +724,54 @@ static bool internal_image(Cpu *cpu, unsigned j, unsigned base,
 static void life_hit(unsigned id,void *data)
 {
     unsigned long v=GPOINTER_TO_SIZE(data);
-    unsigned j=v&31,base=v&~4095UL;
+    unsigned j=v&63,base=v&~4095UL;
     if(id>=G_N_ELEMENTS(cpus)) return;
     Cpu *cpu=&cpus[id];
     g_mutex_lock(&lock);
     unsigned translated=base;
     bool matched=life_page(cpu,base,aec_sites[j].hash);
+    /* Shared TBs can execute at another mapping. QEMU may report the
+     * block start at an interior instruction. Recover the site using the
+     * translation delta, then require a live page digest in either case. */
+    if(j>=28){
+        uint32_t pc=0,arg,state;
+        bool live=cpu->reg[LIVE_PC] && reg(cpu,LIVE_PC,&pc);
+        uint32_t delta=(uint64_t)v>>32;
+        if(live && (pc&4095)!=(aec_sites[j].off&4095)) pc+=delta;
+        live=live && (pc&4095)==(aec_sites[j].off&4095);
+        bool verified=live && life_page(cpu,pc&~4095u,aec_sites[j].hash);
+        if(!verified){
+            static unsigned misses[G_N_ELEMENTS(aec_sites)];
+            unsigned n=++misses[j];
+            if(!(n&(n-1))) fprintf(logfile,"aec_reject site=%s count=%u pc=%08x translated_match=%u\n",
+                                    aec_sites[j].name,n,pc,matched);
+            g_mutex_unlock(&lock);
+            return;
+        }
+        fprintf(logfile,"aec_producer event=%s us=%" G_GINT64_FORMAT
+                " homes=%u cpu=%u pc=%08x verified=%u translated_match=%u",
+                aec_sites[j].name,g_get_monotonic_time(),homes,id,pc,verified,matched);
+        if((j<=31 || j==36) && reg(cpu,R1,&arg)){
+            if(j!=31) fprintf(logfile," enum=%u",arg);
+            else if(load(cpu,arg,&state,4)) fprintf(logfile," enum=%u",state);
+        }
+        uint32_t sp,lo,hi;
+        if((j==42 || j==44 || j==46 || j==47) && reg(cpu,R1,&arg))
+            fprintf(logfile," arg1=%u",arg);
+        if((j==44 || j==45) && reg(cpu,R2,&arg)) fprintf(logfile," arg2=%u",arg);
+        if(j==45 && reg(cpu,R3,&arg)) fprintf(logfile," arg3=%u",arg);
+        if(j==39 && reg(cpu,R3,&arg)) fprintf(logfile," ready_byte=%u",arg);
+        if((j==37 || j==38) && reg(cpu,SP,&sp)){
+            fprintf(logfile," frame=%08x",sp);
+            if(load(cpu,sp+0x74,&state,4)) fprintf(logfile," context0=%u",state);
+            if(j==37 && reg(cpu,R2,&lo) && reg(cpu,R3,&hi))
+                fprintf(logfile," id=%08x%08x",hi,lo);
+        }
+        fprintf(logfile,"\n");
+        fflush(logfile);
+        g_mutex_unlock(&lock);
+        return;
+    }
     bool translated_ok=matched;
     uint32_t chain=0;
     bool chain_ok=aec_return_page(cpu,j,&chain);
@@ -723,6 +787,7 @@ static void life_hit(unsigned id,void *data)
         fprintf(logfile," image=%s",
                 hmi && calls && internal_image(cpu,j,base,translated_ok,chain_ok,chain)
                 ? "internal" : "unknown");
+        fprintf(logfile," us=%" G_GINT64_FORMAT,g_get_monotonic_time());
         if(base!=translated) fprintf(logfile," candidate=return_chain translated=%08x",translated);
         if (j<=8 || j==14 || j==15) {
             uint32_t bias=base-(aec_sites[j].off&~4095u);
@@ -748,6 +813,10 @@ static void life_hit(unsigned id,void *data)
                     fprintf(logfile," saved=%08x",lr);
             }
         }
+        if(j==2 && reg(cpu,SP,&a) && load(cpu,a,&b,4) && load(cpu,b,&a,4))
+            fprintf(logfile," context0=%u",a);
+        if((j==3 || j==4) && reg(cpu,R1,&a) && load(cpu,a,&b,4))
+            fprintf(logfile," context0=%u",b);
         if(j==27 && reg(cpu,R0,&a)) fprintf(logfile," key_equal=%u",a==0);
         if(j==5 && reg(cpu,R1,&a)) fprintf(logfile," state=%u",a);
         if(j==6 && reg(cpu,R1,&a) && reg(cpu,R4,&b)) fprintf(logfile," prior=%u state=%u",a,b);
@@ -776,7 +845,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
                 if ((pc&4095)!=(aec_sites[j].off&4095) || qemu_plugin_insn_size(insn)!=4 ||
                     qemu_plugin_insn_data(insn,&word,4)!=4 || word!=aec_sites[j].word) continue;
                 qemu_plugin_register_vcpu_insn_exec_cb(insn,life_hit,QEMU_PLUGIN_CB_R_REGS,
-                    GSIZE_TO_POINTER((pc&~4095u)|j));
+                    GSIZE_TO_POINTER(((pc-start)<<32)|(pc&~4095u)|j));
             }
         }
     }
@@ -816,7 +885,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
 static void init_cpu(unsigned id, void *unused)
 {
     (void)unused;
-    static const char *names[NREG]={"r0","r1","r2","r6","r5","r7","r8","r3","r4","r9","sp","lr"};
+    static const char *names[NREG]={"r0","r1","r2","r6","r5","r7","r8","r3","r4","r9","sp","lr","pc"};
     if (id >= G_N_ELEMENTS(cpus)) return;
     GArray *list=qemu_plugin_get_registers();
     Cpu *cpu=&cpus[id];
@@ -825,10 +894,10 @@ static void init_cpu(unsigned id, void *unused)
         qemu_plugin_reg_descriptor d=g_array_index(list,qemu_plugin_reg_descriptor,i);
         for (unsigned j=0;j<NREG;j++)
             if (!g_ascii_strcasecmp(d.name,names[j]) || (j==SP && !strcmp(d.name,"r13"))
-                || (j==LR && !strcmp(d.name,"r14"))) cpu->reg[j]=d.handle;
+                || (j==LIVE_PC && !strcmp(d.name,"r15")) || (j==LR && !strcmp(d.name,"r14"))) cpu->reg[j]=d.handle;
     }
     g_array_free(list,TRUE);
-    for (unsigned j=0;j<NREG;j++) if (!cpu->reg[j]) {
+    for (unsigned j=0;j<NREG;j++) if (j!=LIVE_PC && !cpu->reg[j]) {
         g_mutex_lock(&lock); stop("registers"); g_mutex_unlock(&lock);
         break;
     }
