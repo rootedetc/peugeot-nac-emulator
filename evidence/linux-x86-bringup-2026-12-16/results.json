@@ -20,6 +20,16 @@
     "smp_observed": 4,
     "snapshot_on_observed": true,
     "report_done_host_s": 303.9,
+    "stage_wall_s": {
+      "initrd_entry": 14.6,
+      "initrd_root": 16.6,
+      "stage_done": 35.2,
+      "prepare_done": 68.0,
+      "net_ready": 72.0,
+      "hmi_assets_done": 107.4,
+      "multi_user_active": 245.8,
+      "report_done": 303.9
+    },
     "failed_units": [],
     "rendering_verdict": "p0-genuine-compositing",
     "input_verdict": "causal",
@@ -65,6 +75,18 @@
     "aec_launch_exit": 0,
     "system_configuration_mapped": true,
     "owned_interface": false,
+    "pass": false
+  },
+  "native_stock_vuc": {
+    "run": "nac-linux-stock-vuc.OEoY1h",
+    "usb_medium_device": "/dev/sda",
+    "usb_medium_bytes": 8388608,
+    "automount_set_up": true,
+    "persist_helper_entered": true,
+    "persist_ready": false,
+    "report_done": false,
+    "rootfs_sha256_match": true,
+    "guest_cleanup_verified": true,
     "pass": false
   },
   "capture_sha256": {
