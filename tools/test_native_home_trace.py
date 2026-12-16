@@ -1,5 +1,6 @@
 """Offline-only checks. Do not execute QEMU."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -50,6 +51,71 @@ class BusEnd(unittest.TestCase):
         with patch.object(w.time, 'monotonic', side_effect=[0, 0, 65]), \
                 patch.object(w.time, 'sleep'):
             self.assertEqual(self.run_wait(ARMED, budget=65)['missing_reason'], 'host-wait-limit')
+
+
+class W87Readout(unittest.TestCase):
+    def test_observed_events_only(self):
+        trace = (
+            'armed api=7 sites=44\n'
+            'aec_armed sites=27\n'
+            'aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111\n'
+            'aec_sites event=reply hmi=0 calls=0 homes=0 control_pages=111\n'
+            'carousel event=registration homes=0 cpu=0\n'
+            'carousel event=handler homes=1 cpu=2\n'
+            'carousel event=gate homes=1 cpu=2\n'
+            'carousel event=return_path homes=1 cpu=2\n')
+        result = h.w87_readout(trace)
+        self.assertTrue(result['valid'])
+        self.assertEqual(result['observer']['aec_sites'], 27)
+        self.assertEqual([item['event'] for item in result['aec_observed']],
+                         ['constructor', 'reply'])
+        self.assertEqual([item['event'] for item in result['carousel_observed']],
+                         ['registration', 'handler', 'gate', 'return_path'])
+        self.assertEqual(result['inferences'], [])
+
+        # Missing lifecycle/reply/dispatch records remain unobserved, not absence.
+        incomplete = h.w87_readout(
+            'armed api=7 sites=44\n'
+            'aec_armed sites=27\n'
+            'aec_sites event=dispatch hmi=1 calls=1 homes=0 control_pages=111\n')
+        self.assertTrue(incomplete['valid'])
+        self.assertEqual(incomplete['aec_observed'][0]['event'], 'dispatch')
+
+    def test_stop_reject_and_malformed_records(self):
+        base = 'armed api=7 sites=44\n'
+        self.assertEqual(h.w87_readout(base + 'stop reason=opcode\n')['reason'],
+                         'trace-stopped')
+        self.assertEqual(h.w87_readout(base + 'stop reason=unknown\n')['reason'],
+                         'malformed-stop-record')
+        self.assertEqual(h.w87_readout(
+            base + 'aec_armed sites=27\n'
+            'aec_sites event=not-real hmi=0 calls=0 homes=0\n')['reason'],
+            'malformed-aec-record')
+        self.assertEqual(h.w87_readout(
+            base + 'aec_armed sites=27\n'
+            'aec_reject site=dispatch count=1 base=zzzzzzzz\n')['reason'],
+            'malformed-aec-reject')
+        self.assertEqual(h.w87_readout(
+            base + 'aec_armed sites=27\n'
+            'carousel event=show_call homes=x cpu=0\n')['reason'],
+            'malformed-carousel-record')
+
+    def test_cli_json_and_exit_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / 'good.txt'
+            bad = Path(tmp) / 'bad.txt'
+            good.write_text('armed api=7 sites=44\n'
+                            'aec_armed sites=18\n'
+                            'aec_sites event=dispatch hmi=1 calls=1 homes=0\n')
+            bad.write_text('armed api=7\nstop reason=deadline\n')
+            for path, exitcode in ((good, 0), (bad, 1)):
+                proc = subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/native_home_trace.py'),
+                     '--w87-readout', str(path)],
+                    text=True, capture_output=True)
+                self.assertEqual(proc.returncode, exitcode)
+                result = json.loads(proc.stdout)
+                self.assertEqual(result['valid'], exitcode == 0)
 
 
 class MappingProvenance(unittest.TestCase):

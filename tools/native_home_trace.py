@@ -1,5 +1,11 @@
-"""Pinned macOS QEMU HOME observer build and conservative offline readout."""
+"""Pinned macOS QEMU HOME observer build and conservative offline readout.
+
+The readout validates the opt-in W87 records (lifecycle and relocated AEC
+observations) without inferring transitions from absence. Offline:
+  python3 tools/native_home_trace.py --w87-readout <raw-home-trace-file>
+"""
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -10,11 +16,35 @@ SOURCE = Path(__file__).with_suffix('.c')
 # The trace declares how many instruction sites were instrumented, so a trace
 # from an older observer cannot be read as "the guest never ran that stage".
 SITES = 44
+AEC_SITES = 27
+CAROUSEL_EVENTS = (
+    'registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
+    'gate', 'return_path', 'pass_gate', 'show_call', 'runup',
+)
+AEC_EVENTS = (
+    'register', 'dispatch', 'reply', 'forward', 'update', 'system', 'compare',
+    'start', 'pause', 'started_call', 'paused_call', 'lifecycle_call', 'loaded',
+    'metadata_call', 'error', 'constructor', 'entry', 'carousel_control',
+    'plt_load', 'continuation', 'id_branch', 'id_error', 'id_valid', 'reply_pop',
+    'cleanup', 'available', 'context',
+)
+STOP_REASONS = ('deadline', 'opcode', 'mapping', 'sp', 'limit', 'overlap',
+                'read_abi', 'registers')
+REG_EVENTS = ('request', 'ready', 'direct', 'deferred', 'replay', 'provider',
+              'outbound', 'broker', 'master', 'appended', 'removed',
+              'available', 'unavailable', 'home1', 'home2')
 ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 PINS = {
     'qemu': 'b26357050cc1934e221c417086518ce48971bce317e365cc61efa77e64aae78c',
     'header': '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9',
     'kernel': '6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852',
+    # W87 AEC page hashes pin the executable and both relocated libraries.
+    'usr/bin/ovip/HMIInternalApplication/HMIInternalApplication':
+        'd2d02748b5e54bd6adac6ce6fb5e27bd954f0958cb37cf6a6d9137232ef5d9df',
+    'usr/lib/ovip/AppFwk/Core/libControlService.so':
+        '269d21d02b4560aaeafbddb67cee5e2119f653c38618f165d21840ebff72671d',
+    'usr/lib/ovip/AppFwk/Core/libBaseClasses.so':
+        'dab54fea958d3856cea7b1965cdeee392ebeaff533b7aded17b4265141dd6570',
     'usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1':
         '2bc00a67463cad20bdf6024cbd5638ed434c7a8a3d29a45d999b5d4a0639f8a8',
     'usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0':
@@ -238,5 +268,87 @@ def summarize(trace, console, observed):
             'registration': registration_summary(trace, events)}
 
 
+AEC_EVENT_LINE = re.compile(
+    r'^aec_sites event=([a-z_]+) hmi=([01]) calls=([01]) homes=([0-9]+)'
+    r'(?: control_pages=([01]{3}))?(?: .*)?$')
+AEC_REJECT_LINE = re.compile(
+    r'^aec_reject site=([a-z_]+) count=([1-9][0-9]*) base=([0-9a-f]{8})$')
+CAROUSEL_LINE = re.compile(
+    r'^carousel event=([a-z_]+) homes=([0-9]+) cpu=([0-3])$')
+
+
+def w87_readout(trace):
+    """Validate a W87 raw trace without turning missing events into absence."""
+    lines = trace.splitlines()
+    armed = ARMED.match(trace)
+    if not armed:
+        return {'valid': False, 'reason': 'not-armed'}
+
+    stop = []
+    for line in lines:
+        match = re.fullmatch(r'stop reason=([a-z_]+)', line)
+        if line.startswith('stop reason=') and (not match or match[1] not in STOP_REASONS):
+            return {'valid': False, 'reason': 'malformed-stop-record', 'line': line}
+        if match:
+            stop.append(line)
+    if stop:
+        return {'valid': False, 'reason': 'trace-stopped', 'lines': stop[:8]}
+
+    aec_armed = re.fullmatch(r'aec_armed sites=([0-9]+)', '\n'.join(
+        line for line in lines if line.startswith('aec_armed ')))
+    if aec_armed:
+        aec_count = int(aec_armed[1])
+        if aec_count not in (18, AEC_SITES):
+            return {'valid': False, 'reason': 'unexpected-aec-site-count',
+                    'aec_sites': aec_count}
+    elif any(line.startswith('aec_sites ') or line.startswith('aec_reject ') for line in lines):
+        return {'valid': False, 'reason': 'aec-lines-without-arm'}
+
+    aec = []
+    rejects = []
+    carousel = []
+    for line in lines:
+        if line.startswith('aec_sites '):
+            match = AEC_EVENT_LINE.fullmatch(line)
+            if not match or match[1] not in AEC_EVENTS:
+                return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
+            item = {'event': match[1], 'hmi': int(match[2]),
+                    'calls': int(match[3]), 'homes': int(match[4])}
+            if match[5] is not None:
+                item['control_pages'] = match[5]
+            aec.append(item)
+        elif line.startswith('aec_reject '):
+            match = AEC_REJECT_LINE.fullmatch(line)
+            if not match or match[1] not in AEC_EVENTS:
+                return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
+            rejects.append({'site': match[1], 'count': int(match[2]),
+                            'base': match[3]})
+        elif line.startswith('carousel '):
+            match = CAROUSEL_LINE.fullmatch(line)
+            if not match or match[1] not in CAROUSEL_EVENTS:
+                return {'valid': False, 'reason': 'malformed-carousel-record', 'line': line}
+            carousel.append({'event': match[1], 'homes': int(match[2]),
+                             'cpu': int(match[3])})
+
+    if aec_armed and not aec and not rejects:
+        return {'valid': False, 'reason': 'aec-armed-with-no-records'}
+
+    return {
+        'valid': True,
+        'observer': {'api': 7, 'sites': int(armed['sites'] or SITES),
+                     'aec_sites': int(aec_armed[1]) if aec_armed else None},
+        'aec_observed': aec,
+        'aec_rejected': rejects,
+        'carousel_observed': carousel,
+        'coverage': 'w87-readout',
+        'inferences': [],
+    }
+
+
 if __name__ == '__main__':
-    build(Path.home() / 'nac-qemu-native/qemu-system-arm', *(Path(arg) for arg in sys.argv[1:]))
+    if len(sys.argv) == 3 and sys.argv[1] == '--w87-readout':
+        result = w87_readout(Path(sys.argv[2]).read_text())
+        print(json.dumps(result, sort_keys=True))
+        raise SystemExit(0 if result['valid'] else 1)
+    build(Path.home() / 'nac-qemu-native/qemu-system-arm',
+          *(Path(arg) for arg in sys.argv[1:]))
