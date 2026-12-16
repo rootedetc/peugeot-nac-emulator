@@ -2167,11 +2167,9 @@ def media_moments_enabled() -> bool:
         '', '0', 'no', 'false')
 
 
-# Where the shipped Media screen's SOURCES control sits in the app's own
-# 1920x720 frame space. Run1 (evidence/media-content-2026-12-06/run1) proved
-# the generic viewer route subtracts the 320 px content origin (1490 -> 1170)
-# for a 1920-wide surface, so the click is sent straight to the media stream.
-MEDIA_SOURCES_XY = (int(os.environ.get('SIX_MEDIA_SOURCES_X', '1490')),
+# The direct stream route takes app-local coordinates. In the composed frame
+# SOURCES is at x=1490, including the 320 px left-sidebar offset.
+MEDIA_SOURCES_XY = (int(os.environ.get('SIX_MEDIA_SOURCES_X', '1170')),
                     int(os.environ.get('SIX_MEDIA_SOURCES_Y', '672')))
 # The per-device row: the first source entry under SOURCES. Its exact pixel is
 # not pinned by any evidence yet, so the default is the left column, first row
