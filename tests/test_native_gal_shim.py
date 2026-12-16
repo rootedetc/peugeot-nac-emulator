@@ -44,6 +44,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import stock_full_boot  # noqa: E402  (Builder + cpio_parse for verification)
 import build_gal_shim_overlay  # noqa: E402
+import native_p0_witness  # noqa: E402  (marker parser the witness consumes)
 
 LAUNCHER = ROOT / 'run-native-qemu.sh'
 BUILDER = ROOT / 'emulator-rt/guest-src/build_gal_soft2d.sh'
@@ -245,20 +246,47 @@ class MaskFilterAndCpioAssembly(unittest.TestCase):
             script = files['nac-full/scripts/report-watch.sh'].decode()
             self.assertNotIn('systemctl start', script)
             self.assertNotIn('systemctl restart', script)
+            # Ordering/job/condition fields must ride on `systemctl show`.
+            self.assertIn('systemctl show', script)
             commands = '''sleep() { :; }
-systemctl() { echo ActiveState=active; }
+systemctl() {
+  case "$*" in
+    *multi-user.target*) echo active ;;
+    *) printf '%s\\n' ActiveState=active SubState=start Job=42 \
+         ConditionResult=no \
+         Conditions=ConditionPathExists=/run/nac-full/ready \
+         AssertResult=yes \
+         After="nac-broker.service nac-prepare.service" \
+         Requires=nac-broker.service WantedBy=nac-full-os.target \
+         TriggeredBy=nac-report.timer ExecMainStatus=0 ;;
+  esac
+}
 journalctl() { echo "main process exited, status=127/NOTFOUND"; }
 '''
             result = subprocess.check_output(
                 ['sh', '-c', commands + script.replace(
                     'read -r up rest < /proc/uptime',
-                    'read -r up rest < /dev/null')],
+                    'up=44.93')],
                 text=True)
             self.assertEqual(result.count('NAC_REPORTWATCH_SAMPLE'), 5)
             self.assertIn('NAC_REPORTWATCH_REPORT ActiveState=active', result)
+            self.assertIn('NAC_REPORTWATCH_REPORT Job=42', result)
+            self.assertIn('NAC_REPORTWATCH_REPORT ConditionResult=no', result)
+            self.assertIn('NAC_REPORTWATCH_REPORT After=nac-broker.service,'
+                          'nac-prepare.service', result)
+            self.assertIn('NAC_REPORTWATCH_TIMER TriggeredBy='
+                          'nac-report.timer', result)
             self.assertIn('NAC_REPORTWATCH_JOURNAL', result)
             self.assertIn('status=127', result)
             self.assertIn('NAC_REPORTWATCH_DONE', result)
+            rw = native_p0_witness.parse_report_watch(result)
+            self.assertEqual(rw['samples'], 5)
+            self.assertEqual(rw['latest']['uptime_s'], 44.93)
+            self.assertEqual(rw['latest']['report']['Job'], '42')
+            self.assertEqual(rw['latest']['report']['ConditionResult'], 'no')
+            self.assertEqual(rw['latest']['report']['After'],
+                             'nac-broker.service,nac-prepare.service')
+            self.assertEqual(rw['latest']['multiuser'], 'active')
 
     def _write_synthetic_base(self, tmp, mask_body: bytes) -> Path:
         import gzip

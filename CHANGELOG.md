@@ -23,6 +23,12 @@
 - Updated [Linux setup](ASSETS.md#linux-x86_64-build-and-boot), fixture lookup,
   and test isolation. The [status board](notes/STATUS-2026-12-14.md) records
   remaining blockers; no new counted HOME pass was added.
+- The staged asset check now verifies the stock device tree and runs the
+  pinned Zig version check. Opt-in native report tracing records systemd
+  job, condition and dependency information without changing boot ordering.
+- The CarPlay S3 witness accepts launch and management diagnostics in the
+  order the guest emits them. The recorded S3 run still has no CarPlay
+  interface owner.
 
 ## 2026-12-14 — Wave 81 checkpoint
 

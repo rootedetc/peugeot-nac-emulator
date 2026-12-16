@@ -833,8 +833,13 @@ class ReportWatchAndFrameSelectionTests(unittest.TestCase):
             'NAC_REPORTWATCH_SAMPLE uptime=44.93',
             'NAC_REPORTWATCH_REPORT ActiveState=inactive',
             'NAC_REPORTWATCH_REPORT SubState=dead',
+            'NAC_REPORTWATCH_REPORT Job=42',
+            'NAC_REPORTWATCH_REPORT ConditionResult=no',
+            'NAC_REPORTWATCH_REPORT After=nac-broker.service,'
+            'nac-prepare.service',
             'NAC_REPORTWATCH_TIMER ActiveState=active',
             'NAC_REPORTWATCH_TIMER SubState=waiting',
+            'NAC_REPORTWATCH_TIMER Triggers=nac-report.service',
             'NAC_REPORTWATCH_BROKER ActiveState=activating',
             'NAC_REPORTWATCH_BROKER SubState=start',
             'NAC_REPORTWATCH_HMIUNIT ActiveState=failed',
@@ -844,7 +849,13 @@ class ReportWatchAndFrameSelectionTests(unittest.TestCase):
         rw = w.parse_report_watch(sample)
         self.assertEqual(rw['samples'], 1)
         self.assertEqual(rw['latest']['report']['ActiveState'], 'inactive')
+        self.assertEqual(rw['latest']['report']['Job'], '42')
+        self.assertEqual(rw['latest']['report']['ConditionResult'], 'no')
+        self.assertEqual(rw['latest']['report']['After'],
+                         'nac-broker.service,nac-prepare.service')
         self.assertEqual(rw['latest']['timer']['SubState'], 'waiting')
+        self.assertEqual(rw['latest']['timer']['Triggers'],
+                         'nac-report.service')
         self.assertEqual(rw['latest']['broker']['ActiveState'], 'activating')
         self.assertEqual(rw['latest']['hmiunit']['ActiveState'], 'failed')
         self.assertEqual(rw['latest']['multiuser'], 'active')

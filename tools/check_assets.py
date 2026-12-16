@@ -13,11 +13,14 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FW = ROOT / "firmware" / "w4-44.07.33.32"
 AUTO = FW / "extract/SWL/001315031692686757/Firmware/AUTO"
+ZIG = ROOT / "tools/zig/zig"
+ZIG_VERSION = "0.14.1"
 
 # (path, minimum size, note). Sizes are the reviewed local sizes; a different
 # exact firmware revision may differ, so only the minimum is enforced.
@@ -33,7 +36,7 @@ REQUIRED = (
     (AUTO / "Universes/ui-gm-wvga.tar.gz", 30 * 1024 * 1024, "GM welcome asset"),
     (AUTO / "Universes/ui-pixel-wvga.tar.gz", 100 * 1024 * 1024, "Pixel ambiance assets"),
     (AUTO / "Universes/ui-pixel-hd.tar.gz", 100 * 1024 * 1024, "Pixel_hd WHD sidebar assets"),
-    (ROOT / "tools/zig/zig", 10 * 1024 * 1024, "Zig 0.14.1 toolchain (external)"),
+    (ZIG, 10 * 1024 * 1024, "Zig 0.14.1 toolchain (external)"),
 )
 # Minimal boot bundle (tools/make_boot_bundle.sh): no full unpacked rootfs, no
 # 800 MB universe tars — only the runtime libs, busybox, small tars and the
@@ -42,6 +45,7 @@ STAGED = (
     (FW / "emulator/images/rootfs-sd.img", 900 * 1024 * 1024, "boot SD rootfs"),
     (FW / "emulator/images/zImage", 1 * 1024 * 1024, "kernel"),
     (FW / "emulator/images/board-rt.dtb", 30 * 1024, "diagnostic DT"),
+    (FW / "emulator/images/board-headless.dtb", 30 * 1024, "stock lane DT"),
     (FW / "emulator/images/earlyaudio-dynamic-emmc.cpio", 3 * 1024 * 1024, "stock initramfs"),
     (AUTO / "1010110/NAC_B2/OVIP/readwrite-data.tar.gz", 300 * 1024, "RW data tar"),
     (AUTO / "Universes/ui-app-data-resource.tar.gz", 3 * 1024 * 1024, "app data"),
@@ -55,7 +59,7 @@ STAGED = (
     (ROOT / "emulator-rt/guest/assets/factory-peugeot-welcome.png", 10 * 1024, "staged Peugeot welcome"),
     (ROOT / "emulator-rt/guest/assets/pixel-ambiance/FOND_Utilitaires.png", 1024, "staged Pixel art"),
     (ROOT / "emulator-rt/guest/assets/pixel-whd/FOND_trame_whd.png", 1024, "staged Pixel_hd art"),
-    (ROOT / "tools/zig/zig", 10 * 1024 * 1024, "Zig 0.14.1 toolchain (external)"),
+    (ZIG, 10 * 1024 * 1024, "Zig 0.14.1 toolchain (external)"),
 )
 DEBS = ROOT / "emulator-rt" / "debs"
 OPTIONAL_REPOS = (
@@ -79,6 +83,29 @@ def size(path: Path) -> int:
     return total
 
 
+def zig_problem(path: Path) -> str | None:
+    """Why the Zig toolchain cannot build here, or None when it can.
+
+    Size alone is not enough: a truncated download or a binary for another
+    OS/arch passes the length check and then breaks prepare_rt.py.
+    """
+    if not path.is_file():
+        return "not a regular file"
+    if not os.access(path, os.X_OK):
+        return "not executable"
+    try:
+        proc = subprocess.run([str(path), "version"], capture_output=True,
+                              text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"cannot run ({type(exc).__name__})"
+    version = (proc.stdout or "").strip()
+    if proc.returncode != 0:
+        return f"`zig version` exited {proc.returncode}"
+    if version != ZIG_VERSION:
+        return f"version {version or 'unknown'} != {ZIG_VERSION}"
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repos", action="store_true", help="also check optional repos/")
@@ -92,7 +119,10 @@ def main() -> int:
     for path, minimum, note in required:
         present = path.exists()
         actual = size(path) if present else 0
-        ok = present and actual >= minimum
+        problem = zig_problem(path) if path == ZIG else None
+        ok = present and actual >= minimum and problem is None
+        if problem:
+            note = f"{note}; {problem}"
         print(f"  {'OK  ' if ok else 'MISS'} {path.relative_to(ROOT)}  "
               f"{actual/1024/1024:8.1f} MiB  ({note})")
         if not ok:
