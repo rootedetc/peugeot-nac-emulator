@@ -21,8 +21,9 @@
 # firmware, NAND, eMMC or SWL bytes (vehicle_tested=false, installable=false).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-ZIG="$ROOT/tools/zig/zig"
-[ -x "$ZIG" ] || ZIG=/Users/marko/Documents/peugeot/tools/zig/zig
+ZIG="${NAC_ASSETS:-$ROOT}/tools/zig/zig"
+[ -x "$ZIG" ] || ZIG="$ROOT/tools/zig/zig"
+[ -x "$ZIG" ] || ZIG="$HOME/Documents/peugeot/tools/zig/zig"
 SRC="$ROOT/emulator-rt/guest-src/nac_mt_touch_bridge.c"
 OUT=${NAC_MT_OUT:-$ROOT/emulator-rt/build/nac-mt-touch-bridge}
 HOST_OUT=${NAC_MT_HOST_OUT:-}

@@ -46,6 +46,7 @@
 #
 # Requires the standard prepare_rt.py assets. NAC_ASSETS may point to a
 # populated main checkout when launching from an isolated worktree.
+# NAC_RT_SMP selects 1–4 vCPUs (default 4).
 set -eu
 cd "$(dirname "$0")"
 mode=diag
@@ -83,6 +84,11 @@ esac
 if [ "$scale" -lt 1 ]; then
     echo "run-native-qemu.sh: --scale must be >= 1 (got $scale)" >&2; exit 2
 fi
+smp=${NAC_RT_SMP:-4}
+case $smp in
+    1|2|3|4) ;;
+    *) echo "run-native-qemu.sh: NAC_RT_SMP must be 1, 2, 3 or 4 (got $smp)" >&2; exit 2 ;;
+esac
 case $display_flag in
     ''|cocoa|none) ;;
     *) echo "run-native-qemu.sh: --display must be cocoa or none (got $display_flag)" >&2; exit 2 ;;
@@ -102,14 +108,13 @@ if [ "$stock_ui" = 1 ]; then
            NAC_STOCK_INPUT NAC_STOCK_MT_TOUCH
 fi
 # ---- display / window (resolved early so --print-config can report it) ------
-# Precedence: explicit flag (--headless/--display) > NAC_NATIVE_DISPLAY >
-# default. The default stays the owner's Cocoa window and the exact same argv
-# as before; only --stock-ui on a non-Darwin host falls back to no window.
-display=${NAC_NATIVE_DISPLAY:-cocoa}
-if [ -n "$display_flag" ]; then
-    display=$display_flag
-elif [ "$stock_ui" = 1 ] && [ -z "${NAC_NATIVE_DISPLAY:-}" ]; then
-    if [ "$(uname -s)" != Darwin ]; then display=none; fi
+# Precedence: explicit flag > NAC_NATIVE_DISPLAY > platform default.
+display=${display_flag:-${NAC_NATIVE_DISPLAY:-}}
+if [ -z "$display" ]; then
+    case $(uname -s) in
+        Darwin) display=cocoa ;;
+        *) display=none ;;
+    esac
 fi
 case $display in
     cocoa|cocoa,*) ;;
@@ -269,7 +274,7 @@ fi
 # One line for --stock-ui (stderr, so the guest serial console on stdout stays
 # clean) and for --print-config, which prints it and exits without the gate,
 # the asset scan or a boot.
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale vuc_persist=$vuc_persist"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist"
 if [ "$print_config" = 1 ]; then
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
@@ -563,7 +568,7 @@ if [ -n "${vuc_qemu_args:-}" ]; then
     # shellcheck disable=SC2086
     set -- $vuc_qemu_args "$@"
 fi
-"$qemu" -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G \
+"$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m 1G \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
     -display "$display" -monitor none -serial stdio -nic none "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \

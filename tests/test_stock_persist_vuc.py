@@ -28,10 +28,12 @@ import stock_persist_vuc as spv  # noqa: E402
 MASK_LIST = REPO / 'emulator-rt/guest/stock-overlay/mask.list'
 HOOK = REPO / 'tools/native_vuc_persist_hook.sh'
 OVERLAY = REPO / 'emulator-rt/guest/stock-overlay/vuc-persist'
-NTW_KO = (Path.home() / 'Documents/peugeot/firmware/w4-44.07.33.32/'
-          'unpacked/rootfs-nand/ubifs-root/lib/modules/'
-          '3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/'
-          'kernel/oip/ntw.ko')
+NTW_KO_REL = ('firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/'
+              '3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/'
+              'kernel/oip/ntw.ko')
+NTW_KO = Path(os.environ.get('NAC_ASSETS') or REPO) / NTW_KO_REL
+if not NTW_KO.is_file():
+    NTW_KO = Path.home() / 'Documents/peugeot' / NTW_KO_REL
 
 
 def newc_members(compressed):

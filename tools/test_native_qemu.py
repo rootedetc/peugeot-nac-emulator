@@ -31,7 +31,7 @@ class NativeQemu(unittest.TestCase):
 
     def test_display_and_storage(self):
         script = (ROOT / 'run-native-qemu.sh').read_text()
-        for arg in ('NAC_NATIVE_DISPLAY:-cocoa', '-display "$display"',
+        for arg in ('-display "$display"',
                     'usb-tablet,bus=usb-bus.3', '-nic none',
                     'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'rdinit=/nac/native-init.sh'):
             self.assertIn(arg, script)
@@ -264,13 +264,29 @@ class StockUiErgonomics(unittest.TestCase):
     Every check here is offline: `--print-config` resolves the flags and env
     defaults and exits before the gate, the asset scan or any boot. The lane
     invariants that matter are (a) `--stock-ui` = --stock-os with the proven
-    Stock-UI lanes armed, (b) an explicit value always wins, (c) a plain
-    `--stock-os` run keeps the exact earlier assembly and argv.
+    Stock-UI lanes armed, (b) an explicit value always wins, (c) every lane
+    defaults to the display backend available on its host.
     """
 
     LAUNCHER = ROOT / 'run-native-qemu.sh'
     clean_env = staticmethod(clean_env)
     config = staticmethod(resolve_config)
+
+    def test_default_display_matches_host_for_every_lane(self):
+        expected = 'cocoa' if os.uname().sysname == 'Darwin' else 'none'
+        for args in ((), ('--stock-os',), ('--stock-ui',)):
+            with self.subTest(args=args):
+                self.assertEqual(self.config(*args)['display'], expected)
+
+    def test_native_stock_smp_keeps_default_and_honors_request(self):
+        self.assertEqual(self.config('--stock-os', NAC_RT_SMP='')['smp'], '4')
+        self.assertEqual(self.config('--stock-os', NAC_RT_SMP='1')['smp'], '1')
+        result = subprocess.run(
+            [str(self.LAUNCHER), '--stock-os', '--print-config'],
+            env=self.clean_env(NAC_RT_SMP='5'), capture_output=True, text=True,
+            timeout=120)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('NAC_RT_SMP must be 1, 2, 3 or 4', result.stderr)
 
     def test_stock_ui_arms_the_proven_lanes(self):
         cfg = self.config('--stock-ui')
