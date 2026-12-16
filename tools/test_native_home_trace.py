@@ -60,6 +60,7 @@ class W87Readout(unittest.TestCase):
             'aec_armed sites=27\n'
             'aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111\n'
             'aec_sites event=reply hmi=0 calls=0 homes=0 control_pages=111\n'
+            'aec_sites event=entry hmi=1 calls=0 homes=0\n'
             'carousel event=registration homes=0 cpu=0\n'
             'carousel event=handler homes=1 cpu=2\n'
             'carousel event=gate homes=1 cpu=2\n'
@@ -68,7 +69,9 @@ class W87Readout(unittest.TestCase):
         self.assertTrue(result['valid'])
         self.assertEqual(result['observer']['aec_sites'], 27)
         self.assertEqual([item['event'] for item in result['aec_observed']],
-                         ['constructor', 'reply'])
+                         ['constructor', 'reply', 'entry'])
+        self.assertEqual([item['image'] for item in result['aec_observed']],
+                         ['unknown', 'unknown', 'internal'])
         self.assertEqual([item['event'] for item in result['carousel_observed']],
                          ['registration', 'handler', 'gate', 'return_path'])
         self.assertEqual(result['inferences'], [])
@@ -80,6 +83,30 @@ class W87Readout(unittest.TestCase):
             'aec_sites event=dispatch hmi=1 calls=1 homes=0 control_pages=111\n')
         self.assertTrue(incomplete['valid'])
         self.assertEqual(incomplete['aec_observed'][0]['event'], 'dispatch')
+
+    def test_rejects_malformed_arms_and_unsupported_sites(self):
+        base = 'armed api=7 sites=44\n'
+        for marker in ('aec_armed sites=x',
+                       'aec_armed sites=27 extra=1',
+                       'aec_armed sites=27\naec_armed sites=27'):
+            with self.subTest(marker=marker):
+                result = h.w87_readout(base + marker + '\n')
+                self.assertFalse(result['valid'])
+                self.assertEqual(result['reason'], 'malformed-aec-arm-record')
+
+        unsupported_aec = h.w87_readout(base + 'aec_armed sites=19\n')
+        self.assertFalse(unsupported_aec['valid'])
+        self.assertEqual(unsupported_aec['reason'], 'unexpected-aec-site-count')
+
+        for sites in ('0', '34', '45', '999'):
+            with self.subTest(sites=sites):
+                result = h.w87_readout(f'armed api=7 sites={sites}\n')
+                self.assertFalse(result['valid'])
+                self.assertEqual(result['reason'], 'unexpected-site-count')
+
+        missing_count = h.w87_readout('armed api=7\n')
+        self.assertFalse(missing_count['valid'])
+        self.assertEqual(missing_count['reason'], 'malformed-arm-record')
 
     def test_stop_reject_and_malformed_records(self):
         base = 'armed api=7 sites=44\n'
@@ -95,6 +122,11 @@ class W87Readout(unittest.TestCase):
             base + 'aec_armed sites=27\n'
             'aec_reject site=dispatch count=1 base=zzzzzzzz\n')['reason'],
             'malformed-aec-reject')
+        rejected = h.w87_readout(
+            base + 'aec_armed sites=27\n'
+            'aec_reject site=dispatch count=1 base=1234abcd\n')
+        self.assertTrue(rejected['valid'])
+        self.assertEqual(rejected['aec_rejected'][0]['image'], 'unknown')
         self.assertEqual(h.w87_readout(
             base + 'aec_armed sites=27\n'
             'carousel event=show_call homes=x cpu=0\n')['reason'],
@@ -116,6 +148,13 @@ class W87Readout(unittest.TestCase):
                 self.assertEqual(proc.returncode, exitcode)
                 result = json.loads(proc.stdout)
                 self.assertEqual(result['valid'], exitcode == 0)
+            bad.write_text('armed api=7 sites=45\n')
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / 'tools/native_home_trace.py'),
+                 '--w87-readout', str(bad)],
+                text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 1)
+            self.assertFalse(json.loads(proc.stdout)['valid'])
 
 
 class MappingProvenance(unittest.TestCase):

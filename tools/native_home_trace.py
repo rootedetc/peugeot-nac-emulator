@@ -278,11 +278,23 @@ CAROUSEL_LINE = re.compile(
 
 
 def w87_readout(trace):
-    """Validate a W87 raw trace without turning missing events into absence."""
+    """Validate a W87 trace without inferring missing events or image identity.
+
+    Only a matching HMI page fingerprint attributes an event to the internal
+    image; every other AEC observation remains explicitly unknown.
+    """
     lines = trace.splitlines()
-    armed = ARMED.match(trace)
-    if not armed:
+    armed_lines = [line for line in lines if line.startswith('armed')]
+    if len(armed_lines) != 1:
         return {'valid': False, 'reason': 'not-armed'}
+    armed = re.fullmatch(r'armed api=7 sites=([0-9]+)', armed_lines[0])
+    if not armed:
+        return {'valid': False, 'reason': 'malformed-arm-record',
+                'line': armed_lines[0]}
+    site_count = int(armed[1])
+    if site_count != SITES:
+        return {'valid': False, 'reason': 'unexpected-site-count',
+                'sites': site_count}
 
     stop = []
     for line in lines:
@@ -294,8 +306,14 @@ def w87_readout(trace):
     if stop:
         return {'valid': False, 'reason': 'trace-stopped', 'lines': stop[:8]}
 
-    aec_armed = re.fullmatch(r'aec_armed sites=([0-9]+)', '\n'.join(
-        line for line in lines if line.startswith('aec_armed ')))
+    aec_arm_lines = [line for line in lines if line.startswith('aec_armed')]
+    if len(aec_arm_lines) > 1:
+        return {'valid': False, 'reason': 'malformed-aec-arm-record'}
+    aec_armed = (re.fullmatch(r'aec_armed sites=([0-9]+)', aec_arm_lines[0])
+                 if aec_arm_lines else None)
+    if aec_arm_lines and not aec_armed:
+        return {'valid': False, 'reason': 'malformed-aec-arm-record',
+                'line': aec_arm_lines[0]}
     if aec_armed:
         aec_count = int(aec_armed[1])
         if aec_count not in (18, AEC_SITES):
@@ -313,7 +331,8 @@ def w87_readout(trace):
             if not match or match[1] not in AEC_EVENTS:
                 return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
             item = {'event': match[1], 'hmi': int(match[2]),
-                    'calls': int(match[3]), 'homes': int(match[4])}
+                    'calls': int(match[3]), 'homes': int(match[4]),
+                    'image': 'internal' if match[2] == '1' else 'unknown'}
             if match[5] is not None:
                 item['control_pages'] = match[5]
             aec.append(item)
@@ -322,7 +341,7 @@ def w87_readout(trace):
             if not match or match[1] not in AEC_EVENTS:
                 return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
             rejects.append({'site': match[1], 'count': int(match[2]),
-                            'base': match[3]})
+                            'base': match[3], 'image': 'unknown'})
         elif line.startswith('carousel '):
             match = CAROUSEL_LINE.fullmatch(line)
             if not match or match[1] not in CAROUSEL_EVENTS:
@@ -335,7 +354,7 @@ def w87_readout(trace):
 
     return {
         'valid': True,
-        'observer': {'api': 7, 'sites': int(armed['sites'] or SITES),
+        'observer': {'api': 7, 'sites': site_count,
                      'aec_sites': int(aec_armed[1]) if aec_armed else None},
         'aec_observed': aec,
         'aec_rejected': rejects,
