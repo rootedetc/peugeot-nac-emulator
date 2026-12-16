@@ -54,10 +54,17 @@ class BusEnd(unittest.TestCase):
 
 
 class W87Readout(unittest.TestCase):
+    def test_retained_18_site_trace_remains_supported(self):
+        fixture = (ROOT / 'evidence/w87-carousel-gate/wide-order.txt').read_text()
+        result = h.w87_readout('armed api=7 sites=44\n' + fixture)
+        self.assertTrue(result['valid'], result)
+        self.assertEqual(result['observer']['aec_sites'], 18)
+        self.assertEqual(result['aec_observed'][-1]['event'], 'metadata_call')
+
     def test_observed_events_only(self):
         trace = (
             'armed api=7 sites=44\n'
-            'aec_armed sites=27\n'
+            'aec_armed sites=18\n'
             'aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111\n'
             'aec_sites event=reply hmi=0 calls=0 homes=0 control_pages=111\n'
             'aec_sites event=entry hmi=1 calls=0 homes=0\n'
@@ -67,7 +74,7 @@ class W87Readout(unittest.TestCase):
             'carousel event=return_path homes=1 cpu=2\n')
         result = h.w87_readout(trace)
         self.assertTrue(result['valid'])
-        self.assertEqual(result['observer']['aec_sites'], 27)
+        self.assertEqual(result['observer']['aec_sites'], 18)
         self.assertEqual([item['event'] for item in result['aec_observed']],
                          ['constructor', 'reply', 'entry'])
         self.assertEqual([item['image'] for item in result['aec_observed']],
@@ -79,7 +86,7 @@ class W87Readout(unittest.TestCase):
         # Missing lifecycle/reply/dispatch records remain unobserved, not absence.
         incomplete = h.w87_readout(
             'armed api=7 sites=44\n'
-            'aec_armed sites=27\n'
+            'aec_armed sites=18\n'
             'aec_sites event=dispatch hmi=1 calls=1 homes=0 control_pages=111\n')
         self.assertTrue(incomplete['valid'])
         self.assertEqual(incomplete['aec_observed'][0]['event'], 'dispatch')
@@ -132,13 +139,37 @@ class W87Readout(unittest.TestCase):
             'carousel event=show_call homes=x cpu=0\n')['reason'],
             'malformed-carousel-record')
 
+    def test_rejects_site_count_mismatch_and_malformed_aec_markers(self):
+        context = ('aec_sites event=context hmi=0 calls=0 homes=0 '
+                   'bias=12345678 cpu=0 got=12345678 lr=12345678 '
+                   'sp=12345678 saved=12345678\n')
+        mismatch = h.w87_readout(
+            'armed api=7 sites=44\naec_armed sites=18\n' + context)
+        self.assertFalse(mismatch['valid'])
+        self.assertEqual(mismatch['reason'], 'aec-event-outside-site-count')
+
+        for line in ('aec_sites', 'aec_sites event=constructor hmi=0 calls=0 homes=0 extra=1'):
+            with self.subTest(line=line):
+                result = h.w87_readout(
+                    'armed api=7 sites=44\naec_armed sites=27\n' + line + '\n')
+                self.assertFalse(result['valid'])
+                self.assertEqual(result['reason'], 'malformed-aec-record')
+
+        duplicate_field = h.w87_readout(
+            'armed api=7 sites=44\naec_armed sites=27\n'
+            'aec_sites event=constructor hmi=0 calls=0 homes=0 '
+            'control_pages=111 control_pages=111\n')
+        self.assertFalse(duplicate_field['valid'])
+        self.assertEqual(duplicate_field['reason'], 'malformed-aec-record')
+
     def test_cli_json_and_exit_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             good = Path(tmp) / 'good.txt'
             bad = Path(tmp) / 'bad.txt'
             good.write_text('armed api=7 sites=44\n'
                             'aec_armed sites=18\n'
-                            'aec_sites event=dispatch hmi=1 calls=1 homes=0\n')
+                            'aec_sites event=dispatch hmi=1 calls=1 homes=0 '
+                            'control_pages=111\n')
             bad.write_text('armed api=7\nstop reason=deadline\n')
             for path, exitcode in ((good, 0), (bad, 1)):
                 proc = subprocess.run(

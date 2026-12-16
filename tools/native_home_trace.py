@@ -28,6 +28,7 @@ AEC_EVENTS = (
     'plt_load', 'continuation', 'id_branch', 'id_error', 'id_valid', 'reply_pop',
     'cleanup', 'available', 'context',
 )
+AEC_EVENT_INDEX = {event: index for index, event in enumerate(AEC_EVENTS)}
 STOP_REASONS = ('deadline', 'opcode', 'mapping', 'sp', 'limit', 'overlap',
                 'read_abi', 'registers')
 REG_EVENTS = ('request', 'ready', 'direct', 'deferred', 'replay', 'provider',
@@ -269,12 +270,58 @@ def summarize(trace, console, observed):
 
 
 AEC_EVENT_LINE = re.compile(
-    r'^aec_sites event=([a-z_]+) hmi=([01]) calls=([01]) homes=([0-9]+)'
-    r'(?: control_pages=([01]{3}))?(?: .*)?$')
+    r'^aec_sites event=([a-z_]+) hmi=([01]) calls=([01]) homes=(0|[1-9][0-9]{0,9})'
+    r'(.*)$')
 AEC_REJECT_LINE = re.compile(
     r'^aec_reject site=([a-z_]+) count=([1-9][0-9]*) base=([0-9a-f]{8})$')
 CAROUSEL_LINE = re.compile(
-    r'^carousel event=([a-z_]+) homes=([0-9]+) cpu=([0-3])$')
+    r'^carousel event=([a-z_]+) homes=(0|[1-9][0-9]{0,9}) cpu=([0-3])$')
+UINT32_MAX = 0xffffffff
+
+
+def _aec_event_suffix(index, count, suffix):
+    """Match only the ordered optional fields emitted for this observer site."""
+    if count == 18:
+        fields = ''
+        if index <= 8 or index in (14, 15):
+            fields += r' control_pages=[01]{3}'
+        if index == 5:
+            fields += r'(?: state=(0|[1-9][0-9]{0,9}))?'
+        elif index == 6:
+            fields += r'(?: prior=(0|[1-9][0-9]{0,9}) state=(0|[1-9][0-9]{0,9}))?'
+        elif index == 12:
+            fields += r'(?: loaded=[01])?'
+        match = re.fullmatch(fields, suffix)
+        return match is not None and all(
+            value is None or int(value) <= UINT32_MAX for value in match.groups())
+
+    candidate_sites = {1, 2, 3, 4, 18, 19, 20, 21, 22, 23, 24, 25, 26}
+    fields = ''
+    if index in candidate_sites:
+        fields += r'(?: candidate=return_chain translated=[0-9a-f]{8})?'
+    if index <= 8 or index in (14, 15):
+        fields += r' control_pages=[01]{3}'
+    if index <= 8 or index >= 18:
+        fields += r' bias=[0-9a-f]{8} cpu=[0-3](?: got=[0-9a-f]{8})?(?: lr=[0-9a-f]{8})?'
+        extra = {
+            1: r'(?: self=[0-9a-f]{8} id=[0-9a-f]{16} ctx=[0-9a-f]{8})?',
+            2: r'(?: self=[0-9a-f]{8} id=[0-9a-f]{16} ctx=[0-9a-f]{8})?',
+            3: r'(?: saved=[0-9a-f]{8})?',
+            18: r'(?: self=[0-9a-f]{8} id=[0-9a-f]{16} ctx=[0-9a-f]{8})?',
+            20: r'(?: saved=[0-9a-f]{8})?',
+            23: r'(?: resume=[0-9a-f]{8})?',
+            26: r'(?: saved=[0-9a-f]{8})?',
+        }.get(index, '')
+        fields += rf'(?: sp=[0-9a-f]{{8}}{extra})?'
+    if index == 5:
+        fields += r' state=(0|[1-9][0-9]{0,9})'
+    elif index == 6:
+        fields += r' prior=(0|[1-9][0-9]{0,9}) state=(0|[1-9][0-9]{0,9})'
+    elif index == 12:
+        fields += r' loaded=[01]'
+    match = re.fullmatch(fields, suffix)
+    return match is not None and all(
+        value is None or int(value) <= UINT32_MAX for value in match.groups())
 
 
 def w87_readout(trace):
@@ -287,7 +334,7 @@ def w87_readout(trace):
     armed_lines = [line for line in lines if line.startswith('armed')]
     if len(armed_lines) != 1:
         return {'valid': False, 'reason': 'not-armed'}
-    armed = re.fullmatch(r'armed api=7 sites=([0-9]+)', armed_lines[0])
+    armed = re.fullmatch(r'armed api=7 sites=(0|[1-9][0-9]*)', armed_lines[0])
     if not armed:
         return {'valid': False, 'reason': 'malformed-arm-record',
                 'line': armed_lines[0]}
@@ -309,7 +356,7 @@ def w87_readout(trace):
     aec_arm_lines = [line for line in lines if line.startswith('aec_armed')]
     if len(aec_arm_lines) > 1:
         return {'valid': False, 'reason': 'malformed-aec-arm-record'}
-    aec_armed = (re.fullmatch(r'aec_armed sites=([0-9]+)', aec_arm_lines[0])
+    aec_armed = (re.fullmatch(r'aec_armed sites=(0|[1-9][0-9]*)', aec_arm_lines[0])
                  if aec_arm_lines else None)
     if aec_arm_lines and not aec_armed:
         return {'valid': False, 'reason': 'malformed-aec-arm-record',
@@ -319,32 +366,51 @@ def w87_readout(trace):
         if aec_count not in (18, AEC_SITES):
             return {'valid': False, 'reason': 'unexpected-aec-site-count',
                     'aec_sites': aec_count}
-    elif any(line.startswith('aec_sites ') or line.startswith('aec_reject ') for line in lines):
+    elif any(line.startswith(('aec_sites', 'aec_reject')) for line in lines):
         return {'valid': False, 'reason': 'aec-lines-without-arm'}
 
     aec = []
     rejects = []
     carousel = []
     for line in lines:
-        if line.startswith('aec_sites '):
+        if line.startswith('aec_sites'):
             match = AEC_EVENT_LINE.fullmatch(line)
-            if not match or match[1] not in AEC_EVENTS:
+            if not match or match[1] not in AEC_EVENT_INDEX:
+                return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
+            if int(match[4]) > UINT32_MAX:
+                return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
+            index = AEC_EVENT_INDEX[match[1]]
+            if aec_armed and index >= int(aec_armed[1]):
+                return {'valid': False, 'reason': 'aec-event-outside-site-count',
+                        'line': line, 'aec_sites': int(aec_armed[1])}
+            if not _aec_event_suffix(index, int(aec_armed[1]), match[5]):
                 return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
             item = {'event': match[1], 'hmi': int(match[2]),
                     'calls': int(match[3]), 'homes': int(match[4]),
                     'image': 'internal' if match[2] == '1' else 'unknown'}
-            if match[5] is not None:
-                item['control_pages'] = match[5]
+            control_pages = re.search(r'(?:^| )control_pages=([01]{3})(?: |$)', match[5])
+            if control_pages:
+                item['control_pages'] = control_pages[1]
             aec.append(item)
-        elif line.startswith('aec_reject '):
+        elif line.startswith('aec_reject'):
             match = AEC_REJECT_LINE.fullmatch(line)
-            if not match or match[1] not in AEC_EVENTS:
+            if not match or match[1] not in AEC_EVENT_INDEX:
+                return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
+            index = AEC_EVENT_INDEX[match[1]]
+            if aec_armed and (int(aec_armed[1]) == 18 or index >= int(aec_armed[1])):
+                return {'valid': False, 'reason': 'aec-event-outside-site-count',
+                        'line': line, 'aec_sites': int(aec_armed[1])}
+            if int(match[2]) & (int(match[2]) - 1):
+                return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
+            if int(match[2]) > UINT32_MAX:
                 return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
             rejects.append({'site': match[1], 'count': int(match[2]),
                             'base': match[3], 'image': 'unknown'})
-        elif line.startswith('carousel '):
+        elif line.startswith('carousel'):
             match = CAROUSEL_LINE.fullmatch(line)
             if not match or match[1] not in CAROUSEL_EVENTS:
+                return {'valid': False, 'reason': 'malformed-carousel-record', 'line': line}
+            if int(match[2]) > UINT32_MAX:
                 return {'valid': False, 'reason': 'malformed-carousel-record', 'line': line}
             carousel.append({'event': match[1], 'homes': int(match[2]),
                              'cpu': int(match[3])})
