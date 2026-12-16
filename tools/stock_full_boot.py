@@ -618,6 +618,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
                          source.read_bytes(), mode)
     builder.add_file('nac-full/stage.sh', (OVERLAY / 'stage.sh').read_bytes(), 0o755)
     builder.add_file('nac-full/README.md', (OVERLAY / 'README.md').read_bytes(), 0o644)
+    carplay_harness = os.environ.get('NAC_FULLOS_CARPLAY_HARNESS') == '1'
     builder.add_file('nac-full/mask.list', mask_text(), 0o644)
 
     # Wireless-CarPlay protocol harness (opt-in, RAM-only). Adds the harness
@@ -625,14 +626,16 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     # up, and the nac-full-os.target drop-in that wants it. Nothing is added to
     # the default image: without NAC_FULLOS_CARPLAY_HARNESS=1 the stock lane's
     # unit set and boot are byte-identical to before.
-    if os.environ.get('NAC_FULLOS_CARPLAY_HARNESS') == '1':
+    if carplay_harness:
         harness = ROOT / 'tools/carplay-wireless-harness'
-        for name in ('guest-setup.sh', 'carplay-wireless-harness.service'):
+        for name in ('guest-setup.sh', 'carplay-wireless-harness.service', 'airplay.conf'):
             if not (harness / name).is_file():
                 raise SystemExit(f'{harness / name} is missing')
         builder.add_file(
             'nac-full/scripts/carplay-wireless-harness.sh',
             (harness / 'guest-setup.sh').read_bytes().replace(b'\r\n', b'\n'), 0o755)
+        builder.add_file('nac-full/airplay.conf',
+                         (harness / 'airplay.conf').read_bytes(), 0o644)
         # AF_PACKET mDNS capture helper: the NAC rootfs has no tcpdump and no
         # python, so the guest-side wire evidence comes from this small ARM
         # binary (source: emulator-rt/guest-src/cwh_capture.c). Refusing here is
@@ -899,6 +902,11 @@ def mask_text() -> bytes:
             '# back; each jump makes systemd log "Time has been changed" and the\n'
             '# flood starves the HMI start. Masked for the bounded B4 capture only.\n'
             'date-and-time.service\n')
+    if os.environ.get('NAC_FULLOS_CARPLAY_HARNESS') == '1':
+        # /lib/systemd/system resolves to /etc/systemd/system in the image.
+        # Avoid replacing the only unit definition with a mask in that lane.
+        text = ''.join(line for line in text.splitlines(keepends=True)
+                       if line.split('#', 1)[0].strip() != 'mdnsd.service')
     return text.encode()
 
 

@@ -13,7 +13,7 @@
 #
 # What it does:
 #   0. report the environment it actually got (systemd up? eth0 addressed?);
-#   1. unmask mdnsd.service (the stock overlay masks it) and reload systemd;
+#   1. confirm the RAM-staged receiver configuration;
 #   2. point the NME wifi transport at the emulated eth0 via /etc/airplay.conf
 #      (absent from the RO rootfs; NME's built-in default is eth3);
 #   3. start mdnsd (Apple mDNSResponder), then oip-pi-dipo (conn_DigitalIPodOut
@@ -67,72 +67,16 @@ else
     say "NET eth0_present=0"
 fi
 
-# ------------------------------------------------------- 1. unmask mdnsd
-# The mask is a symlink to /dev/null in the RAM copy of /etc/systemd/system
-# (stage.sh bind-mounts it); removing it writes only to tmpfs.
-for p in /etc/systemd/system/mdnsd.service /run/systemd/system/mdnsd.service; do
-    if [ -L "$p" ]; then
-        tgt=$(readlink "$p" 2>/dev/null)
-        if [ "$tgt" = "/dev/null" ]; then
-            rm -f "$p" && say "STEP unmask path=$p result=removed"
-        else
-            say "STEP unmask path=$p result=not-a-mask target=$tgt"
-        fi
-    fi
-done
-systemctl daemon-reload 2>/dev/null || true
-
 # ------------------------------------------- 2. /etc/airplay.conf -> eth0
-# NME reads /etc/airplay.conf (literal in libNmeCarPlay.so). Its built-in
-# default transport is eth3, which does not exist here. /etc is READ-ONLY in
-# this lane and the file is absent, so pointing NME at eth0 is the only hard
-# part. Two rules learned the hard way (run-1):
-#   * busybox ash treats a redirection error on the special builtin ':' as
-#     FATAL - ": > /etc/airplay.conf" on a read-only /etc killed the whole
-#     harness before mdnsd/dipo/capture. Every write here is therefore wrapped
-#     in a subshell and guarded.
-#   * the run must always continue to the capture, even with no conf at all:
-#     the shipped stack's Bonjour registration is still measurable without it.
-conf_state=absent
-[ -e /etc/airplay.conf ] && conf_state=present
-say "STEP airplay_conf state=$conf_state etc_writable=$([ -w /etc ] && echo 1 || echo 0)"
-cat > /run/airplay.conf <<'EOF'
-# carplay-wireless harness: NME wifi transport on the emulated ethernet.
-# Slash-key namespace taken from libNmeBaseClasses.so defaults.
-CarPlay/WifiTransportName=eth0
-CarPlay/Bonjour/ZeroconfType=DNSResponder
-EOF
-airplay_write_rc=$?
+# The early stage mounts the RAM copy before systemd starts. Compare what
+# the receiver will read to the staged config; missing evidence stays false.
 airplay_bound=0
-if [ "$conf_state" = "present" ]; then
-    if mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null; then
-        airplay_bound=1
-        say "AIRPLAY_CONF bind=1 iface=eth0 target=existing"
-    else
-        say "AIRPLAY_CONF bind=0 note=existing-target-bind-failed"
-    fi
+if cmp -s /run/nac-airplay.conf /etc/airplay.conf &&
+    grep -qx 'CarPlay/WifiTransportName=eth0' /etc/airplay.conf; then
+    airplay_bound=1
+    say "AIRPLAY_CONF bind=1 iface=eth0 target=staged"
 else
-    created=0
-    if [ "${CWH_ALLOW_ROOT_REMOUNT:-0}" = "1" ]; then
-        # The lane runs with snapshot=on: QEMU opens the firmware SD image
-        # read-only and sends guest writes to a throwaway overlay file, so this
-        # cannot write a firmware byte. Recorded either way.
-        if mount -o remount,rw / 2>/dev/null; then
-            if ( : > /etc/airplay.conf ) 2>/dev/null; then created=1; fi
-            mount -o remount,ro / 2>/dev/null
-            say "STEP airplay_conf remount_rw=1 created=$created snapshot_backed=1"
-        else
-            say "STEP airplay_conf remount_rw=0 note=remount-failed"
-        fi
-    else
-        say "STEP airplay_conf remount_rw=skipped note=CWH_ALLOW_ROOT_REMOUNT!=1"
-    fi
-    if [ "$created" = "1" ] && mount --bind /run/airplay.conf /etc/airplay.conf 2>/dev/null; then
-        airplay_bound=1
-        say "AIRPLAY_CONF bind=1 iface=eth0 target=created"
-    else
-        say "AIRPLAY_CONF bind=0 note=no-conf; NME keeps builtin default transport (eth3)"
-    fi
+    say "AIRPLAY_CONF bind=0 note=ram-config-unverified"
 fi
 
 # ------------------------------------------------------------ 3. mdnsd
@@ -290,10 +234,10 @@ dipo_final=$(timeout -t 3 systemctl is-active oip-pi-dipo.service 2>/dev/null)
 dipo_rc=$?
 eth0_addr=
 [ ! -e /sys/class/net/eth0 ] || eth0_addr=$(eth0_address)
-say "PREREQUISITES mdnsd=${mdnsd_final:-unknown} mdnsd_rc=$mdnsd_rc dipo=${dipo_final:-unknown} dipo_rc=$dipo_rc eth0_addr=${eth0_addr:-none} airplay_conf_bind=$airplay_bound airplay_conf_write_rc=$airplay_write_rc"
+say "PREREQUISITES mdnsd=${mdnsd_final:-unknown} mdnsd_rc=$mdnsd_rc dipo=${dipo_final:-unknown} dipo_rc=$dipo_rc eth0_addr=${eth0_addr:-none} airplay_conf_bind=$airplay_bound"
 if [ "$mdnsd_rc:$mdnsd_final" = "0:active" ] && [ "$dipo_rc:$dipo_final" = "0:active" ] &&
     [ -n "$eth0_addr" ] && [ "$eth0_addr" != "0.0.0.0" ] &&
-    [ "$airplay_bound" = "1" ] && [ "$airplay_write_rc" = "0" ]; then
+    [ "$airplay_bound" = "1" ]; then
     say "READY iface=eth0 guestside=1 radio=absent claim=none prerequisites=1"
 fi
 say "DONE"

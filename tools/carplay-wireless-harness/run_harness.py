@@ -103,13 +103,6 @@ def main() -> int:
         "NAC_RT_QUIET_KERNEL": "1",
         "NAC_RT_SMP": env.get("NAC_RT_SMP", "4"),
         "PYTHONDONTWRITEBYTECODE": "1",
-        # /etc is read-only and /etc/airplay.conf is absent, so NME would keep
-        # its built-in eth3 transport. The lane opens the firmware SD image
-        # with snapshot=on (see qemu-argv.txt), so a guest-side remount rw and
-        # the file create land in QEMU's throwaway overlay: no firmware byte is
-        # written. The guest script still reports remount_rw=/created= so the
-        # evidence says what actually happened.
-        "CWH_ALLOW_ROOT_REMOUNT": env.get("CWH_ALLOW_ROOT_REMOUNT", "1"),
     })
     cmd = [sys.executable, "-u", str(STOCK_BOOT),
            "--evidence", str(args.evidence),

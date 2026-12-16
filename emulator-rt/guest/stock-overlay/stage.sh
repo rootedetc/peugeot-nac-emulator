@@ -42,6 +42,26 @@ fi
 
 echo "NAC_FULLOS_STAGE_BEGIN pid=$$"
 
+# The receiver expects /etc/airplay.conf, which is absent in the boot image.
+# Stage it before the nested systemd unit bind, never by remounting root.
+stage_airplay_config() {
+    $BB cp /nac-full/airplay.conf /run/nac-airplay.conf || return 1
+    if $BB test -f /mnt/root/etc/airplay.conf && ! $BB test -L /mnt/root/etc/airplay.conf; then
+        $BB mount --bind /run/nac-airplay.conf /mnt/root/etc/airplay.conf || return 1
+    else
+        $BB mkdir /run/nac-carplay-etc || return 1
+        $BB cp -a /mnt/root/etc/. /run/nac-carplay-etc/ || return 1
+        $BB rm -f /run/nac-carplay-etc/airplay.conf || return 1
+        $BB cp /run/nac-airplay.conf /run/nac-carplay-etc/airplay.conf || return 1
+        $BB mount --bind /run/nac-carplay-etc /mnt/root/etc || return 1
+    fi
+    echo 'NAC_FULLOS_STAGE_AIRPLAY ram_config=1'
+}
+
+if $BB test -f /nac-full/airplay.conf && ! stage_airplay_config; then
+    echo 'NAC_FULLOS_STAGE_AIRPLAY ram_config=0'
+fi
+
 # The GAL overlay is appended to either base. Keep --with-display data
 # archives, but let the shipped systemd units select their Wayland platform.
 stock_gal=0

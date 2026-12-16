@@ -84,9 +84,9 @@ class TestGuestSetupRamOnly(unittest.TestCase):
 
     def test_no_writes_outside_ram(self):
         # Redirections and mount targets must stay in /run or be the runtime
-        # /etc/airplay.conf (bind-mount over a path from the snapshot mount).
+        # /etc/airplay.conf is supplied by the initramfs RAM overlay.
         self.assertIn("RUNDIR=/run/carplay-wireless", self.text)
-        allowed = ("/run/", "/etc/airplay.conf", "/dev/null", "$RUNDIR/")
+        allowed = ("/run/", "/dev/null", "$RUNDIR/")
         for line in self.text.splitlines():
             code = line.strip()
             if code.startswith("#"):
@@ -103,6 +103,7 @@ class TestGuestSetupRamOnly(unittest.TestCase):
                     any(target.startswith(a) for a in allowed),
                     f"write outside RAM: {code} -> {target}")
         self.assertNotRegex(self.text, r">\s*\"?/(usr|lib|opt|firmware)/")
+        self.assertNotIn("remount,rw", self.text)
 
     def run_guest(self, *, mdnsd="active", dipo="active", addr="10.0.2.15",
                   bind=True, capture_exit=0):
@@ -141,7 +142,9 @@ class TestGuestSetupRamOnly(unittest.TestCase):
             fi''')
             stub("usr/bin/conn_DigitalIPodOut", "exit 0")
             if bind:
-                (root / "etc/airplay.conf").touch()
+                config = b"CarPlay/WifiTransportName=eth0\n"
+                (root / "etc/airplay.conf").write_bytes(config)
+                (root / "run/nac-airplay.conf").write_bytes(config)
             if capture_exit is not None:
                 stub("tmp/nac/cwh_capture", f'''i=0
                     while [ "$i" -lt 50 ]; do echo packet; i=$((i + 1)); done
@@ -187,6 +190,15 @@ class TestGuestSetupRamOnly(unittest.TestCase):
 
 
 class TestHarnessUnit(unittest.TestCase):
+    def test_only_the_harness_preserves_the_stock_mdnsd_unit(self):
+        with patch.dict(os.environ, {"NAC_FULLOS_CARPLAY_HARNESS": "0"}):
+            normal = stock_full_boot.mask_text().splitlines(keepends=True)
+        with patch.dict(os.environ, {"NAC_FULLOS_CARPLAY_HARNESS": "1"}):
+            harness = stock_full_boot.mask_text().splitlines(keepends=True)
+        self.assertIn(b'mdnsd.service\n', normal)
+        self.assertEqual(harness, [line for line in normal
+                                   if line != b'mdnsd.service\n'])
+
     def test_unit_parses(self):
         unit = HARNESS / "carplay-wireless-harness.service"
         data = stock_full_boot.parse_unit(unit)
@@ -262,8 +274,7 @@ class TestCaptureHelper(unittest.TestCase):
         self.assertIn("NAC_FULLOS_CARPLAY_HARNESS", run.stdout)
         self.assertIn("stock_full_boot.py", run.stdout)
         self.assertIn("--hold", run.stdout)
-        # The read-only /etc workaround must be visible in the run's env report.
-        self.assertIn("CWH_ALLOW_ROOT_REMOUNT", run.stdout)
+        self.assertNotIn("CWH_ALLOW_ROOT_REMOUNT", run.stdout)
         self.assertIn("--no-gate", run.stdout)
 
 
