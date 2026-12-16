@@ -37,6 +37,8 @@
 # --print-config resolves every flag/env default, prints one line and exits:
 # no gate, no asset scan, no boot (used by tools/test_native_qemu.py).
 #
+# NAC_STOCK_AEC_WATCH=1 (stock only): passive AEC signal capture on the
+# guest console, starting before the stock AFW unit.
 # Lane 3 VUC/persist hook (NAC_STOCK_VUC_PERSIST, strict 0|1, --stock-os only):
 # 1 sources tools/native_vuc_persist_hook.sh, which may set vuc_cpio (an extra
 # initramfs archive, appended last) and vuc_qemu_args (extra QEMU argv, e.g. a
@@ -249,6 +251,12 @@ if [ "$nsm_advance" = 1 ]; then
     if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_NSM_ADVANCE=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
 fi
 export NAC_STOCK_SETTINGS_START="$settings_start" NAC_STOCK_NSM_ADVANCE="$nsm_advance"
+aec_watch=${NAC_STOCK_AEC_WATCH:-0}
+case $aec_watch in 0|1) ;; *) echo "NAC_STOCK_AEC_WATCH must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$aec_watch" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_AEC_WATCH=1 requires --stock-os" >&2
+    exit 2
+fi
 # ---- Lane 3 VUC/persist hook (opt-in, --stock-os only) ----------------------
 # Strict 0|1 and inert by default: 0 (or unset) sources nothing, adds no cpio
 # member and no QEMU argv, so the default assembly stays byte-identical. 1 with
@@ -274,7 +282,7 @@ fi
 # One line for --stock-ui (stderr, so the guest serial console on stdout stays
 # clean) and for --print-config, which prints it and exits without the gate,
 # the asset scan or a boot.
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch"
 if [ "$print_config" = 1 ]; then
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
@@ -502,6 +510,25 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
             echo "NAC_STOCK_INPUT seat=${NAC_INPUT_SEATS:-1} role=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=3"
         fi
     fi
+    aec_cpio=""
+    if [ "$aec_watch" = 1 ]; then
+        aec_dir="$tmp/aec-watch/nac-full"
+        aec_units="$aec_dir/run/systemd/system"
+        afw_dropin=ovip-core-ssw-application-framework.service.d
+        aec_source=emulator-rt/guest/stock-overlay/aec-watch
+        mkdir -p "$aec_dir/helpers" "$aec_units/$afw_dropin"
+        dbus_lib="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3"
+        # Reuse the stock ARM loader's contiguous REL table layout.
+        "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
+            -Wl,-T,emulator-rt/guest-src/nac_home_bus.ld \
+            -o "$aec_dir/helpers/nac-stock-aec-watch" emulator-rt/guest-src/nac_stock_aec_watch.c "$dbus_lib"
+        cp "$aec_source/nac-stock-aec-watch.service" "$aec_units/"
+        cp "$aec_source/zz-nac-aec-watch.conf" "$aec_units/$afw_dropin/"
+        (cd "$tmp/aec-watch" && find nac-full -print | sort | cpio -o -H newc > "$tmp/aec-watch.cpio")
+        aec_cpio="$tmp/aec-watch.cpio.gz"
+        gzip -c "$tmp/aec-watch.cpio" > "$aec_cpio"
+        if [ "$prepare_only" = 1 ]; then cpio -it < "$tmp/aec-watch.cpio"; fi
+    fi
     # Lane 3 VUC/persist hook: sourced only when NAC_STOCK_VUC_PERSIST=1, after
     # every other cpio exists so it can inspect "$tmp"/"$base" if it wants to.
     vuc_cpio=""
@@ -512,7 +539,7 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         echo "NAC_STOCK_VUC_PERSIST hook=$vuc_hook cpio=${vuc_cpio:-none} args=${vuc_qemu_args:-none}"
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
-        ${input_cpio:+"$input_cpio"} > "$tmp/overlay.img"
+        ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} > "$tmp/overlay.img"
     if [ -n "$vuc_cpio" ]; then
         # Appended LAST so the hook's own files win over every earlier member;
         # with NAC_STOCK_VUC_PERSIST=0 this branch is never taken and the two
