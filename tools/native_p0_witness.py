@@ -91,7 +91,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import signal
 import socket
 import subprocess
@@ -327,37 +326,53 @@ def _find_rootfs_path():
     return path.resolve() if path.is_file() else None
 
 
-def _qemu_option_arguments(argv, option):
-    """Extract option values from the observed ps command line.
-
-    `ps` renders argv as text rather than a NUL-delimited vector. Rejoining
-    non-option tokens preserves paths containing spaces while stopping at the
-    next QEMU option. Ambiguous or malformed text is treated as no evidence.
-    """
+def record_hash(path, phase, errors):
     try:
-        tokens = shlex.split(argv)
-    except (TypeError, ValueError):
-        return []
-    values = []
-    i = 0
-    while i < len(tokens):
-        if tokens[i] != option:
-            i += 1
-            continue
-        i += 1
-        if i >= len(tokens) or tokens[i].startswith('-'):
-            continue
-        fields = [tokens[i]]
-        i += 1
-        while i < len(tokens) and not tokens[i].startswith('-'):
-            fields.append(tokens[i])
-            i += 1
-        values.append(' '.join(fields))
-    return values
+        return sha256(path) if path else None
+    except OSError as exc:
+        errors[phase] = str(exc)
+        return None
 
 
-def _qemu_drive_arguments(argv):
-    return _qemu_option_arguments(argv, '-drive')
+def launcher_options(argv):
+    """Recognize the launcher's ps spelling only. ps does not shell-quote."""
+    if not isinstance(argv, str) or not argv or '\n' in argv:
+        return None
+    parts = re.split(r' +(?=-)', argv)
+    if Path(parts[0]).name != 'qemu-system-arm':
+        return None
+    options = {}
+    for part in parts[1:]:
+        key, _, value = part.partition(' ')
+        if key not in {
+                '-M', '-accel', '-smp', '-m', '-device', '-display', '-monitor',
+                '-serial', '-nic', '-plugin', '-qmp', '-kernel', '-dtb',
+                '-initrd', '-append', '-drive'} or not value:
+            return None
+        options.setdefault(key, []).append(value)
+    return options
+
+
+def launcher_fields(fields):
+    options = {}
+    for field in fields:
+        key, sep, value = field.partition('=')
+        if (not sep or not value or key in options
+                or not re.fullmatch(r'[a-zA-Z0-9_-]+', key)
+                or (key != 'file' and re.search(r'\s', value))):
+            return None
+        options[key] = value
+    return options
+
+
+def matches_process(pid, argv, qmp_path):
+    options = launcher_options(argv)
+    if not options or options.get('-qmp') != [
+            f'unix:{qmp_path},server=on,wait=off']:
+        return False
+    comm = subprocess.run(['ps', '-p', str(pid), '-o', 'comm='],
+                          capture_output=True, text=True)
+    return comm.returncode == 0 and Path(comm.stdout.strip()).name == 'qemu-system-arm'
 
 
 def inspect_rootfs_drive(argv, rootfs_path):
@@ -385,33 +400,38 @@ def inspect_rootfs_drive(argv, rootfs_path):
     except (OSError, RuntimeError):
         return result
 
-    matches = []
-    for drive in _qemu_drive_arguments(argv):
-        options = {}
-        for field in drive.split(','):
-            key, sep, value = field.partition('=')
-            if sep:
-                options[key] = value
-        drive_path = options.get('file')
-        if not drive_path:
-            continue
+    args = launcher_options(argv)
+    if not args:
+        return result
+    matches, ids = [], set()
+    for spec in args.get('-drive', []):
+        options = launcher_fields(spec.split(','))
+        if (not options or set(options) != {'file', 'if', 'id', 'format', 'snapshot'}
+                or options['id'] in ids or options['if'] != 'none'
+                or options['snapshot'] != 'on' or options['format'] != 'raw'
+                or ':' in options['file']):
+            return result
+        ids.add(options['id'])
         try:
-            path_match = Path(drive_path).resolve(strict=True) == expected
-        except (OSError, RuntimeError):
-            path_match = False
-        if path_match:
-            matches.append(options)
+            # run-native-qemu.sh changes directory to the repository root.
+            if (ROOT / options['file']).samefile(expected):
+                matches.append(options)
+        except (OSError, ValueError, RuntimeError):
+            return result
 
     result['matching_drive_count'] = len(matches)
     if len(matches) != 1:
         return result
     drive = matches[0]
-    attached = [
-        device for device in _qemu_option_arguments(argv, '-device')
-        if device.split(',')[0] == 'sd-card'
-        and 'drive=nacroot' in device.split(',')[1:]
-    ]
-    sd_device_attached = len(attached) == 1
+    attached = []
+    for spec in args.get('-device', []):
+        model, *fields = spec.split(',')
+        properties = launcher_fields(fields)
+        if not model or properties is None:
+            return result
+        if properties.get('drive') == 'nacroot':
+            attached.append(model)
+    sd_device_attached = attached == ['sd-card']
     result.update(
         observed=True,
         path=drive.get('file'),
@@ -1017,7 +1037,7 @@ def qemu_descendants(root_pid):
     Ancestry-scoped: another lane's QEMU can never appear here, whatever its
     state, because its chain does not lead to this run's child pid.
     """
-    out = subprocess.run(['ps', '-Ao', 'pid=,ppid=,command='],
+    out = subprocess.run(['ps', '-ww', '-Ao', 'pid=,ppid=,command='],
                          stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL).stdout.decode()
     rows, order = {}, []
@@ -1337,7 +1357,8 @@ def main():
     result_path = out / 'result.json'
 
     rootfs_path = _find_rootfs_path()
-    rootfs_sha_before = sha256(rootfs_path) if rootfs_path else None
+    hash_errors = {}
+    rootfs_sha_before = record_hash(rootfs_path, 'before', hash_errors)
 
     result = {
         'mode': 'stock-os-p0',
@@ -1357,13 +1378,15 @@ def main():
         'rootfs_integrity': {
             'path': str(rootfs_path) if rootfs_path else None,
             'sha256_before': rootfs_sha_before,
+            'hash_errors': hash_errors,
             'sha256_after': None,
             'sha_match': None,
             'qemu_drive': None,
             'verified': None,
         },
-        'witness': sha256(Path(__file__)),
-        'run_native_qemu_sh': sha256(ROOT / 'run-native-qemu.sh'),
+        'witness': record_hash(Path(__file__), 'witness', hash_errors),
+        'run_native_qemu_sh': record_hash(
+            ROOT / 'run-native-qemu.sh', 'launcher', hash_errors),
         'click': {'x': args.click_x, 'y': args.click_y,
                   'abs': [to_abs(args.click_x, 1920),
                           to_abs(args.click_y, 720)],
@@ -1383,6 +1406,14 @@ def main():
         'cleanup': {'sigterm_sent': None, 'verified_no_descendants': None,
                     'detail': 'observed only when verified below'},
     }
+    if hash_errors:
+        result.update(phase='done', finalized=True)
+        result['pass'] = False
+        result['rootfs_integrity'].update(verified=False, sha_match=False)
+        result['cleanup']['detail'] = 'hash failure before launch'
+        atomic_write_json(result_path, result)
+        qmp_path.parent.rmdir()
+        return 1
     atomic_write_json(result_path, result)  # durable from the very start
 
     env = build_spawn_env(os.environ, qmp_path)
@@ -1413,8 +1444,10 @@ def main():
     def observe_qemu():
         """Record observed QEMU argv and its rootfs-drive identity, or None."""
         desc = qemu_descendants(proc.pid)
-        if desc:
+        if len(desc) == 1:
             pid, argv = desc[0]
+            if not matches_process(pid, argv, qmp_path):
+                return None
             drive = inspect_rootfs_drive(argv, rootfs_path)
             return {'pid': pid, 'argv': argv, 'rootfs_drive': drive,
                     'snapshot_on': drive['snapshot_on']}
@@ -1719,11 +1752,10 @@ def main():
     if observed is None:
         observed = {'pid': None, 'argv': None, 'snapshot_on': False,
                     'rootfs_drive': inspect_rootfs_drive(None, rootfs_path)}
-    rootfs_after = None
-    if rootfs_path and rootfs_path.is_file():
-        rootfs_after = sha256(rootfs_path)
+    rootfs_after = record_hash(rootfs_path, 'after', hash_errors)
     integrity = assess_rootfs_integrity(
         rootfs_path, rootfs_sha_before, rootfs_after, observed.get('argv'))
+    integrity['verified'] &= observed['rootfs_drive']['verified']
     result['rootfs_integrity'].update(integrity)
     rendering = classify_rendering(facts, frames, observed.get('snapshot_on'),
                                    parse_dispmgr(text), integrity)

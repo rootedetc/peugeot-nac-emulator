@@ -858,9 +858,10 @@ class RootfsIntegrity(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             rootfs = Path(td) / 'root fs.img'
             rootfs.write_bytes(b'firmware')
+            (Path(td) / 'other.img').write_bytes(b'other')
             argv = (f'qemu-system-arm -drive file={rootfs},if=none,id=nacroot,'
                     'format=raw,snapshot=on -device sd-card,drive=nacroot,'
-                    'bus=sd-bus -drive file=/tmp/other.img,'
+                    f'bus=sd-bus -drive file={td}/other.img,'
                     'if=none,id=extra,format=raw,snapshot=on')
             drive = w.inspect_rootfs_drive(argv, rootfs)
             self.assertTrue(drive['path_match'])
@@ -913,6 +914,61 @@ class RootfsIntegrity(unittest.TestCase):
             self.assertFalse(changed['verified'])
             self.assertFalse(missing['verified'])
             self.assertEqual(changed_verdict['verdict'], w.R_ROOTFS)
+
+    def test_launcher_storage_ambiguities(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(w, 'ROOT', Path(td)):
+            root = Path(td) / 'root.img'
+            root.write_bytes(b'base')
+            (Path(td) / 'alias').hardlink_to(root)
+            (Path(td) / 'extra').touch()
+            drive = '-drive file=root.img,if=none,id=nacroot,format=raw,snapshot=on'
+            base = ('qemu-system-arm -M sabrelite -device loader,addr=0x1 '
+                    '-append console=tty root=/dev/mmc ' + drive +
+                    ' -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3')
+            self.assertTrue(w.inspect_rootfs_drive(base, root)['verified'])
+            extra = drive.replace('root.img', 'extra')
+            for bad in [
+                    base + ' ' + extra,
+                    base + ' ' + drive.replace('root.img', 'alias').replace('nacroot', 'alt'),
+                    base + ' -drive', base + ' --drive file=alias',
+                    base + ' -blockdev driver=raw', 'echo ' + base,
+                    base + ' -device usb-storage,drive=nacroot',
+                    base.replace('drive=nacroot', 'drive=alt,drive=nacroot'),
+                    *(base.replace('file=root', key + ',file=root') for key in
+                      ('snapshot=off', 'snapshot=on', 'format=qcow2', 'file=extra',
+                       'id=alt', 'if=none', 'readonly', 'file.filename=extra'))]:
+                with self.subTest(bad=bad):
+                    self.assertFalse(w.inspect_rootfs_drive(bad, root)['verified'])
+
+    def test_process_identity_and_socket(self):
+        argv = '/bin/qemu-system-arm -qmp unix:/run/q,server=on,wait=off'
+        with mock.patch.object(w.subprocess, 'run') as ps:
+            ps.return_value = mock.Mock(returncode=0, stdout='qemu-system-arm')
+            self.assertTrue(w.matches_process(42, argv, '/run/q'))
+            self.assertFalse(w.matches_process(42, argv, '/other'))
+            ps.return_value.stdout = 'sh'
+            self.assertFalse(w.matches_process(42, argv, '/run/q'))
+
+    def test_preflight_hash_failure_finalizes_without_spawn(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / 'out'
+            with mock.patch.object(sys, 'argv', ['w', '--out', str(out)]), \
+                    mock.patch.dict(os.environ, NAC_QEMU_GATE_HELD='1'), \
+                    mock.patch.object(w, '_find_rootfs_path', return_value=Path(td)), \
+                    mock.patch.object(subprocess, 'Popen') as spawn:
+                self.assertEqual(w.main(), 1)
+                spawn.assert_not_called()
+            result = w.json.loads((out / 'result.json').read_text())
+            self.assertTrue(result['finalized'])
+            self.assertFalse(result['pass'])
+            self.assertIn('before', result['rootfs_integrity']['hash_errors'])
+
+    def test_rootfs_hash_errors_are_recorded(self):
+        errors = {}
+        with mock.patch.object(w, 'sha256', side_effect=OSError('read failed')):
+            for phase in ('before', 'after'):
+                self.assertIsNone(w.record_hash('root.img', phase, errors))
+                self.assertEqual(errors[phase], 'read failed')
 
     def test_malformed_or_ambiguous_rootfs_drive_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
