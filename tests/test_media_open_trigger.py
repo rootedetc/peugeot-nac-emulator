@@ -8,7 +8,7 @@ things the gated run depends on, entirely on the host:
      `nac_cas_format_open_req()` from `emulator-rt/guest-src/nac_cas_seed.c`
      natively and checking exact bytes;
   2. the moment classifier in `tools/media_open_trigger.py` accepts and rejects
-     synthetic console logs (accept line, absent, launch-triggered, settings DB,
+     synthetic console logs (completion, attempts, absent, settings DB,
      stat-spy-only, missing sample);
   3. the guest wiring: the launcher stages the fixture before launch and
      preloads both observers, the evidence script has a `media` snapshot mode,
@@ -113,7 +113,7 @@ class FormatterContract(unittest.TestCase):
         self.assertEqual(len(ev), 1)
         self.assertEqual(ev[0]["kind"], "open_req")
         self.assertEqual(ev[0]["path"], "/var/lib/mms/jukebox.db")
-        self.assertTrue(MOT.accept_line_open(line))
+        self.assertFalse(MOT.accept_line_open(line))
 
 
 # --------------------------------------------------------------------------
@@ -131,6 +131,45 @@ STAT_ONLY = ("NAC_STAT_SPY open path=/var/lib/mms/jukebox.db flags=2 "
 
 
 class ClassifierContract(unittest.TestCase):
+    def test_attempts_and_file_observations_are_not_successful_opens(self):
+        failed = DONE.replace('rc=0', 'rc=7')
+        for text in (ACCEPT, ACCEPT + failed, STAT_ONLY,
+                     DONE.replace('jukebox.db', 'other.db')):
+            with self.subTest(text=text):
+                self.assertFalse(MOT.accept_line_open(text))
+                res = MOT.classify_moments({m: text for m in MOT.MOMENTS})
+                self.assertEqual(res['verdict'], 'no-success')
+                self.assertIsNone(res['first_path'])
+                self.assertGreater(res['counts']['launch'], 0)
+                self.assertTrue(res['observations']['launch'])
+
+    def test_open_is_timed_by_successful_completion_not_request(self):
+        res = MOT.classify_moments({'launch': ACCEPT,
+                                    'sources': ACCEPT + DONE,
+                                    'select': ACCEPT + DONE})
+        self.assertEqual(res['verdict'], 'open-at-sources')
+        self.assertTrue(MOT.accept_line_open(ACCEPT + DONE))
+        self.assertEqual(res['first_path'], '/var/lib/mms/jukebox.db')
+
+    def test_unpaired_successful_completion_is_still_evidence(self):
+        res = MOT.classify_moments({m: DONE for m in MOT.MOMENTS})
+        self.assertEqual(res['verdict'], 'open-at-launch')
+        self.assertTrue(MOT.accept_line_open(DONE))
+
+    def test_failed_then_successful_retry_retains_both_outcomes(self):
+        failed = DONE.replace('rc=0', 'rc=-1')
+        succeeded = DONE.replace('n=1', 'n=2')
+        text = ACCEPT + failed + ACCEPT + succeeded
+        res = MOT.classify_moments({m: text for m in MOT.MOMENTS})
+        self.assertEqual(res['verdict'], 'open-at-launch')
+        self.assertEqual([r['done']['rc'] for r in res['observations']['launch']],
+                         [-1, 0])
+
+    def test_custom_directory_still_requires_its_jukebox_db(self):
+        text = DONE.replace('/var/lib/mms/', '/tmp/test-mms/')
+        self.assertTrue(MOT.accept_line_open(text, '/tmp/test-mms/'))
+        self.assertFalse(MOT.accept_line_open(text))
+
     def test_absent_at_all_three_moments_is_never(self):
         res = MOT.classify_moments({m: LAUNCH_LOG for m in MOT.MOMENTS})
         self.assertEqual(res["verdict"], "never")
@@ -138,7 +177,7 @@ class ClassifierContract(unittest.TestCase):
         self.assertEqual(res["counts"], {m: 0 for m in MOT.MOMENTS})
 
     def test_launch_trigger_is_labelled_at_launch(self):
-        res = MOT.classify_moments({m: LAUNCH_LOG + ACCEPT for m in MOT.MOMENTS})
+        res = MOT.classify_moments({m: LAUNCH_LOG + ACCEPT + DONE for m in MOT.MOMENTS})
         self.assertEqual(res["verdict"], "open-at-launch")
         self.assertEqual(res["first_path"], "/var/lib/mms/jukebox.db")
 
@@ -167,10 +206,7 @@ class ClassifierContract(unittest.TestCase):
         self.assertEqual(res["verdict"], "never")
 
     def test_stat_spy_open_alone_is_recorded_but_not_the_accept_line(self):
-        # The function interposer is the accept line. A libc open on the path
-        # is a second witness; on its own it must not be reported as the
-        # interposer's observation, and the verdict still needs the accept
-        # line's own event to be a cas_seed record.
+        # A libc file observation is not the CAS completion marker.
         self.assertFalse(MOT.accept_line_open(LAUNCH_LOG + STAT_ONLY))
         ev = MOT.parse_open_events(LAUNCH_LOG + STAT_ONLY)
         self.assertEqual([e["source"] for e in ev], ["stat_spy"])
@@ -193,7 +229,7 @@ class ClassifierContract(unittest.TestCase):
     def test_cumulative_console_counts_do_not_double_count(self):
         # The console is cumulative; the same line present in all three
         # samples must not read as three separate opens.
-        same = LAUNCH_LOG + ACCEPT
+        same = LAUNCH_LOG + ACCEPT + DONE
         res = MOT.classify_moments({m: same for m in MOT.MOMENTS})
         self.assertEqual(res["verdict"], "open-at-launch")
         self.assertEqual(res["counts"], {m: 1 for m in MOT.MOMENTS})
@@ -439,7 +475,8 @@ class WitnessMomentMachine(unittest.TestCase):
         step(3.0)                       # moment 2: SOURCES click
         step(4.0)                       # still waiting
         if appended_at_sources:
-            self.con['t'] += ACCEPT + DONE
+            self.con['t'] += (ACCEPT + DONE if appended_at_sources is True
+                              else appended_at_sources)
         step(40.0)                      # moment 2 sample
         step(41.0)                      # moment 3: select click
         step(42.0)                      # still waiting
@@ -469,6 +506,11 @@ class WitnessMomentMachine(unittest.TestCase):
         st, _ = self.run_three(False)
         self.assertEqual(st['media_open_trigger']['verdict'], 'never')
         self.assertIn('stock-writer', st['media_open_trigger']['next'])
+
+    def test_request_only_does_not_report_an_open(self):
+        st, _ = self.run_three(ACCEPT)
+        self.assertEqual(st['media_open_trigger']['verdict'], 'no-success')
+        self.assertEqual(st['media_open_trigger']['counts']['sources'], 1)
 
 
 if __name__ == "__main__":

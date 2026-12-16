@@ -14,19 +14,17 @@ moments the discriminator run must separate:
     moment 2  SOURCES via stock focus/activate channel
     moment 3  per-device select on com.contiautomotive.Multimedia.AudioManager
 
-Accept line::
+Successful completion marker::
 
-    NAC_CAS_SEED open_req=/var/lib/mms/<id>.db
+    NAC_CAS_SEED open_done n=<n> path=/var/lib/mms/jukebox.db rc=0 clean=<n>
 
 The verdict rule is deliberately tiny and fail-closed, and is unit-tested
 against synthetic logs without QEMU:
 
-  * a line seen for the first time in moment N proves the open is live and was
-    reached by moment N;
-  * the same line already present at moment 1 means the open is a launch
-    trigger (still live, but a different result);
-  * absent in all three moments = the in-process CAS read is dead code for the
-    local store, and G5 moves to the stock-writer branch.
+  * a successful completion first seen in moment N was reached by moment N;
+  * requests, failed completions and libc file observations are diagnostics,
+    not proof that the reader opened the jukebox database;
+  * absence of observations does not establish that the path is dead code.
 
 Nothing here runs a guest, draws a frame or claims a row. It only classifies
 marker text. `vehicle_tested=false`, `installable=false`.
@@ -35,7 +33,7 @@ from __future__ import annotations
 
 import re
 
-ACCEPT_PREFIX = "NAC_CAS_SEED open_req="
+ACCEPT_PREFIX = "NAC_CAS_SEED open_done"
 DONE_PREFIX = "NAC_CAS_SEED open_done"
 CLOSE_DONE_PREFIX = "NAC_CAS_SEED_NO_REAL"
 STAT_PREFIX = "NAC_STAT_SPY"
@@ -56,8 +54,8 @@ def is_cas_path(path: str, mms_dir: str = DEFAULT_MMS_DIR) -> bool:
     """True for the device CAS DB, False for the settings DB and everything else.
 
     `mms_settings.db` is schema version 2 and is never the media reader's
-    device open (`notes/re/media-mock-contract-2026-12-07.md` §4.2), so an open
-    of it must not satisfy the accept line.
+    device open (`notes/re/media-mock-contract-2026-12-07.md` §4.2), so it
+    is excluded even from device observations.
     """
     if not path:
         return False
@@ -88,6 +86,8 @@ def parse_open_events(text: str, mms_dir: str = DEFAULT_MMS_DIR) -> list[dict]:
         m = _OPEN_DONE_RE.search(line)
         if m:
             path = m.group("path")
+            if not is_cas_path(path, mms_dir):
+                continue
             done_by_n[int(m.group("n"))] = {
                 "source": "cas_seed", "kind": "open_done", "path": path,
                 "rc": int(m.group("rc")), "clean": int(m.group("clean")),
@@ -115,9 +115,16 @@ def parse_open_events(text: str, mms_dir: str = DEFAULT_MMS_DIR) -> list[dict]:
     return out
 
 
+def _successful_open(rec: dict, mms_dir: str) -> bool:
+    done = rec.get("done") if rec.get("kind") == "open_req" else rec
+    return bool(done and done.get("kind") == "open_done"
+                and done.get("path") == mms_dir.rstrip("/") + "/jukebox.db"
+                and done.get("rc") == 0)
+
+
 def accept_line_open(text: str, mms_dir: str = DEFAULT_MMS_DIR) -> bool:
-    """The fail-closed accept rule: a CAS open_req line exists in `text`."""
-    return any(r.get("kind") == "open_req" for r in parse_open_events(text, mms_dir))
+    """Accept only a successful CAS completion for the intended jukebox DB."""
+    return any(_successful_open(r, mms_dir) for r in parse_open_events(text, mms_dir))
 
 
 def classify_moments(samples: dict[str, str], mms_dir: str = DEFAULT_MMS_DIR) -> dict:
@@ -128,12 +135,13 @@ def classify_moments(samples: dict[str, str], mms_dir: str = DEFAULT_MMS_DIR) ->
     means: present in sample N, absent in every earlier sample.
 
     Returns a dict with `verdict` in:
-      * `open-at-launch`  - already open at launch (a launch-time trigger)
+      * `open-at-launch`  - successful completion observed by launch sample
       * `open-at-sources` - first open after the SOURCES activation
       * `open-at-select`  - first open after the per-device select
-      * `never`           - absent in all three (dead code for the local store)
+      * `never`           - no relevant observations in any sample
+      * `no-success`      - observations exist, but do not prove a successful open
       * `no-data`         - a sample is missing; nothing may be claimed
-    plus `first_path`, `first_source` and per-moment counts.
+    plus `first_path`, `first_source`, per-moment counts and observations.
     """
     missing = [m for m in MOMENTS if samples.get(m) is None]
     if missing:
@@ -142,20 +150,16 @@ def classify_moments(samples: dict[str, str], mms_dir: str = DEFAULT_MMS_DIR) ->
 
     per = {m: parse_open_events(samples[m] or "", mms_dir) for m in MOMENTS}
     counts = {m: len(per[m]) for m in MOMENTS}
-    prev = set()
     for m in MOMENTS:
-        seen = {(r.get("kind"), r.get("path")) for r in per[m]}
-        new = seen - prev
-        if new:
-            first = next(r for r in per[m]
-                         if (r.get("kind"), r.get("path")) in new)
+        first = next((r for r in per[m] if _successful_open(r, mms_dir)), None)
+        if first:
             return {"verdict": f"open-at-{m}", "first_moment": m,
                     "first_path": first.get("path"),
                     "first_source": first.get("source"),
-                    "counts": counts}
-        prev = seen
-    return {"verdict": "never", "first_moment": None, "first_path": None,
-            "first_source": None, "counts": counts}
+                    "counts": counts, "observations": per}
+    return {"verdict": "no-success" if any(counts.values()) else "never",
+            "first_moment": None, "first_path": None,
+            "first_source": None, "counts": counts, "observations": per}
 
 
 def moment_summary(rec: dict) -> str:
@@ -169,14 +173,16 @@ def moment_summary(rec: dict) -> str:
 def next_step(verdict: str) -> str:
     """The documented follow-up for each verdict (run plan §6)."""
     return {
-        "open-at-launch": "live: CAS read happens at launch; next = 3-vs-7 row "
+        "open-at-launch": "successful CAS open observed by launch; next = 3-vs-7 row "
                           "differential (contract §5.1-5)",
-        "open-at-sources": "live: SOURCES activation triggers the open; next = "
+        "open-at-sources": "successful CAS open first observed after SOURCES; next = "
                            "3-vs-7 row differential",
-        "open-at-select": "live: per-device select triggers the open; next = "
+        "open-at-select": "successful CAS open first observed after select; next = "
                           "capture the select member and the 3-vs-7 differential",
-        "never": "dead code for the local store: G5 moves to the stock-writer "
-                 "branch (mms indexing /media/datastore_rw/jukebox)",
+        "never": "no CAS open observations; consider the stock-writer branch "
+                 "(mms indexing /media/datastore_rw/jukebox); no dead-code claim",
+        "no-success": "inconclusive: observations did not prove a successful "
+                      "jukebox CAS open; inspect requests, results and file observations",
         "no-data": "inconclusive: a moment sample is missing; re-run, do not claim",
     }.get(verdict, "unclassified")
 
