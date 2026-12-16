@@ -36,13 +36,17 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 
-os.environ.setdefault('SIX_TILES', 'apps')
-
 import g2_combined as G  # noqa: E402
 import home_witness as H  # noqa: E402
 
 TOK = 'c0ffee77'
 TILE = 'apps'
+
+# The imported witness caches its selection and creates its evidence directory.
+# Keep its initial configuration temporary without leaking environment changes.
+_evidence = tempfile.TemporaryDirectory(prefix='g2-import-')
+with patch.dict(os.environ, SIX_TILES=TILE, SIX_EVIDENCE=_evidence.name):
+    import six_tile_witness as SIX  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -169,15 +173,13 @@ def png_bytes(width=1920, height=720, colour=b'\x30\x30\x30'):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix='g2t-'))
+        self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory(prefix='g2t-')))
         self.ev = self.tmp / 'ev'
         self.ev.mkdir()
         self.run_dir = self.tmp / 'run'
         self.run_dir.mkdir()
-        self._env = {k: os.environ.get(k) for k in
-                     ('SIX_TILES', 'SIX_EVIDENCE', 'G2_APP_WAIT')}
-        os.environ['SIX_TILES'] = TILE
-        os.environ['G2_APP_WAIT'] = '300'
+        self.enterContext(patch.dict(os.environ, SIX_TILES=TILE,
+                                    SIX_EVIDENCE=str(self.ev), G2_APP_WAIT='300'))
         # the staged-helper marker is a CONSOLE marker: six_tile_witness.hw_ready
         # matches it in the string the caller passes as `console` (this
         # fixture's) AND records the fact in six_tile_witness.STATE
@@ -185,17 +187,8 @@ class Base(unittest.TestCase):
         self.w.run_dir = str(self.run_dir)
         (self.run_dir / 'console.log').write_text('')
         import six_tile_witness as SIX  # noqa: PLC0415
-        self._prev_run_dir = SIX.STATE.get('run_dir')
+        self.enterContext(patch.dict(SIX.STATE))
         SIX.STATE['run_dir'] = str(self.run_dir)
-
-    def tearDown(self):
-        import six_tile_witness as SIX  # noqa: PLC0415
-        SIX.STATE['run_dir'] = self._prev_run_dir
-        for k, v in self._env.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
 
     # -- console -----------------------------------------------------------
     def set_console(self, text):
@@ -938,9 +931,65 @@ class SummaryCli(unittest.TestCase):
 class CliSafety(unittest.TestCase):
     TOOL = ROOT / 'tools' / 'g2_combined.py'
 
+    def test_drive_import_does_not_break_headless_launch(self):
+        env = dict(os.environ, PYTHONPATH=str(ROOT / 'tests'))
+        env.pop('SIX_TILES', None)
+        env.pop('SIX_EVIDENCE', None)
+        result = subprocess.run(
+            [sys.executable, '-m', 'unittest',
+             'test_app_log_finish_tile.FinishTileSelection.test_single_tile_drive_run_targets_drive_not_apps',
+             'test_g2_combined.CliSafety.test_headless_launch_runs_the_witness_observer'],
+            cwd=ROOT, env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_witness_test_imports_do_not_leak_environment(self):
+        code = '''\
+import importlib, os
+before = dict(os.environ)
+for name in ('test_app_log_finish_tile', 'test_b23_dup_dump_cmd',
+             'test_nav_acceptance', 'test_g2_combined'):
+    importlib.import_module(name)
+    assert dict(os.environ) == before, name
+'''
+        env = dict(os.environ, PYTHONPATH=str(ROOT / 'tests'))
+        env.pop('SIX_TILES', None)
+        env.pop('SIX_EVIDENCE', None)
+        result = subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_boot_fixtures_restore_process_hooks(self):
+        code = '''\
+import io, os, sys, unittest
+import test_g2_combined as test
+import run_visible_emu, six_tile_witness
+env, argv = dict(os.environ), sys.argv
+viewer, popen = run_visible_emu.run_headless_viewer, run_visible_emu.subprocess.Popen
+state, run_t0 = dict(six_tile_witness.STATE), six_tile_witness.RUN_T0
+suite = unittest.TestSuite((
+    test.CliSafety('test_headless_launch_runs_the_witness_observer'),
+    test.LaneEnv('test_boot_applies_the_lane_env_and_forwards_it'),
+))
+result = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+assert result.wasSuccessful(), (result.errors, result.failures)
+assert dict(os.environ) == env
+assert sys.argv is argv
+assert run_visible_emu.run_headless_viewer is viewer
+assert run_visible_emu.subprocess.Popen is popen
+assert six_tile_witness.STATE == state
+assert six_tile_witness.RUN_T0 is run_t0
+'''
+        env = dict(os.environ, PYTHONPATH=str(ROOT / 'tests'))
+        env.pop('SIX_TILES', None)
+        env.pop('SIX_EVIDENCE', None)
+        result = subprocess.run([sys.executable, '-c', code], cwd=ROOT, env=env,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_headless_launch_runs_the_witness_observer(self):
         import headless_witness
         import run_visible_emu
+        import six_tile_witness as SIX
 
         def fake_launch():
             self.assertIn('--headless', sys.argv)
@@ -954,6 +1003,8 @@ class CliSafety(unittest.TestCase):
         with (tempfile.TemporaryDirectory(prefix='g2-cli-', dir='/tmp') as tmp,
               patch.dict(os.environ, {'G2_SKIP_BOOT': '0'}),
               patch.object(sys, 'argv', sys.argv),
+              patch.object(SIX, 'SELECTED', (TILE,)),
+              patch.object(SIX, 'RUN_T0', SIX.RUN_T0),
               patch.object(run_visible_emu, 'main', side_effect=fake_launch),
               patch.object(run_visible_emu, 'run_headless_viewer'),
               patch.object(run_visible_emu.subprocess, 'Popen'),
@@ -1043,6 +1094,8 @@ class LaneEnv(unittest.TestCase):
     def test_boot_applies_the_lane_env_and_forwards_it(self):
         """_boot's pinned set reaches os.environ and qemu_rt3 forwards it."""
         import qemu_rt3  # noqa: PLC0415 - the real forwarder (pure helper)
+        import run_visible_emu
+        import six_tile_witness as SIX
         seen = {}
         drop = tuple(G.LANE_ENV) + tuple(G.LANE_ENV_PINNED)
         base = {k: v for k, v in os.environ.items() if k not in drop}
@@ -1055,6 +1108,10 @@ class LaneEnv(unittest.TestCase):
                         ev=Path(tempfile.mkdtemp(prefix='g2-ev-')))
         finished = []
         with (patch.dict(os.environ, base, clear=True),
+              patch.object(sys, 'argv', sys.argv),
+              patch.object(SIX, 'RUN_T0', SIX.RUN_T0),
+              patch.object(run_visible_emu, 'run_headless_viewer'),
+              patch.object(run_visible_emu.subprocess, 'Popen'),
               patch('run_visible_emu.main', side_effect=fake_main),
               patch.object(G.G2Witness, 'finish',
                            lambda self, tag: finished.append(tag) or 1)):

@@ -19,14 +19,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-# six_tile_witness creates its evidence dir at import; keep it out of the repo.
-os.environ.setdefault('SIX_EVIDENCE', tempfile.mkdtemp(prefix='b20-ev-'))
-os.environ.setdefault('SIX_TILES', 'drive')
-
-import six_tile_witness as SIX  # noqa: E402
+# Keep the import's configuration and evidence outside the surrounding suite.
+_evidence = tempfile.TemporaryDirectory(prefix='b20-ev-')
+with patch.dict(os.environ, SIX_EVIDENCE=_evidence.name, SIX_TILES='drive'):
+    import six_tile_witness as SIX  # noqa: E402
 
 
 class FinishTileSelection(unittest.TestCase):

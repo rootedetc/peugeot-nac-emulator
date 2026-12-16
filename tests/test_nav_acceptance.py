@@ -7,16 +7,17 @@ particular that no combination rounds up to 'proved'.
 """
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-# The module reads a few knobs at import; keep them off the host's real paths.
-os.environ.setdefault("SIX_TILES", "nav")
-os.environ.setdefault("SIX_EVIDENCE", "/tmp/nav-acceptance-unittest")
-
-import six_tile_witness as w  # noqa: E402
+# The module reads knobs at import; do not leak them to the surrounding suite.
+_evidence = tempfile.TemporaryDirectory(prefix='nav-acceptance-')
+with patch.dict(os.environ, SIX_TILES='nav', SIX_EVIDENCE=_evidence.name):
+    import six_tile_witness as w  # noqa: E402
 
 
 def verdict(con: str) -> dict:
