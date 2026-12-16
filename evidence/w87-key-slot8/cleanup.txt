@@ -1,0 +1,13 @@
+  PID COMM
+absent
+slot8-free
+0
+{'sigterm_sent': True, 'verified_no_descendants': True, 'detail': 'observed only when verified below'} {'path': '/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img', 'sha256_before': '6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d', 'sha256_after': '6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d', 'sha_match': True} True
+62:aec_sites event=system_key hmi=0 calls=0 homes=0 image=unknown bias=73284000 cpu=0 got=7328ae80 lr=7328aa68 sp=7ef02280 key_equal=0
+105:aec_sites event=system_key hmi=0 calls=0 homes=0 image=unknown bias=732e9000 cpu=1 got=732efe80 lr=732efa68 sp=7ec01330 key_equal=0
+130:aec_sites event=system_key hmi=1 calls=1 homes=0 image=internal candidate=return_chain translated=7328a000 bias=6d294000 cpu=2 got=6d29ae80 lr=6d29aa68 sp=7e8e6390 key_equal=0
+145:carousel event=gate homes=1 cpu=3
+146:carousel event=return_path homes=1 cpu=3
+169:carousel event=gate homes=2 cpu=1
+170:carousel event=return_path homes=2 cpu=1
+178:aec_sites event=system_key hmi=0 calls=0 homes=2 image=unknown candidate=return_chain translated=7328a000 bias=735e9000 cpu=1 got=735efe80 lr=735efa68 sp=747a4900 key_equal=0
