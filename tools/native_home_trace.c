@@ -613,6 +613,15 @@ static const struct { unsigned off, word; const char *name, *hash; } aec_sites[]
     {0x7e40,0xe92d47f0,"constructor","e87ee0ad2dec4d77abcefc8797cdc9852216c60202702ada7d524b8d75cf0a63"},
     {0x3828,0xe3a0b000,"entry","7674937942f8e54385cb66bb58e7903b0898fddab585c10be937324810ab1194"},
     {0xde78,0xebffac2a,"carousel_control","add0b3e383cfb22b763642027dd6a2cfa3c3db7071dcf23a732321a1e8b6f872"},
+    {0x5b10,0xe5bcf8f0,"plt_load","6bad5ec40c25240ec81b65840501dc84cd30ff40914c275142c6c463f4433c05"},
+    {0xad90,0xeaffffc8,"continuation","116323d4e632653f105cf727bb825869c4dafb203017b25aeb155dda22e803be"},
+    {0x6f4c,0x1a00005e,"id_branch","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x6fa8,0xebfffa9d,"id_error","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x70cc,0xe59d2010,"id_valid","e87ee0ad2dec4d77abcefc8797cdc9852216c60202702ada7d524b8d75cf0a63"},
+    {0x7044,0xe8bd8ff0,"reply_pop","e87ee0ad2dec4d77abcefc8797cdc9852216c60202702ada7d524b8d75cf0a63"},
+    {0xacb8,0xe59d0014,"cleanup","116323d4e632653f105cf727bb825869c4dafb203017b25aeb155dda22e803be"},
+    {0x6fb8,0xebfffac3,"available","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
+    {0x6eb4,0xe59d6888,"context","9437eb8c7aa476003bcc18de0d2a20e69951837aaf779d3a258055960c3b48a2"},
 };
 _Static_assert(G_N_ELEMENTS(aec_sites)<=32,"tag overflow");
 static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
@@ -650,11 +659,32 @@ static void life_hit(unsigned id,void *data)
                     life_page(cpu,bias+0xa000,aec_sites[1].hash));
         }
         uint32_t a,b;
+        if(j<=8 || j>=18){
+            uint32_t bias=base-(aec_sites[j].off&~4095u),sp,lr,got,ctx,lo,hi,self;
+            fprintf(logfile," bias=%08x cpu=%u",bias,id);
+            if(load(cpu,bias+0x16400,&got,4)) fprintf(logfile," got=%08x",got);
+            if(reg(cpu,LR,&lr)) fprintf(logfile," lr=%08x",lr);
+            if(reg(cpu,SP,&sp)){
+                fprintf(logfile," sp=%08x",sp);
+                /* AAPCS: this, alignment hole, uint64, indirect context. */
+                if((j==1 || j==2 || j==18) && reg(cpu,R0,&self) &&
+                   reg(cpu,R2,&lo) && reg(cpu,R3,&hi) && load(cpu,sp,&ctx,4))
+                    fprintf(logfile," self=%08x id=%08x%08x ctx=%08x",self,hi,lo,ctx);
+                if(j==23 && load(cpu,sp+32,&lr,4)) fprintf(logfile," resume=%08x",lr);
+                if((j==3 || j==20 || j==26) && load(cpu,sp+0x884,&lr,4))
+                    fprintf(logfile," saved=%08x",lr);
+            }
+        }
         if(j==5 && reg(cpu,R1,&a)) fprintf(logfile," state=%u",a);
         if(j==6 && reg(cpu,R1,&a) && reg(cpu,R4,&b)) fprintf(logfile," prior=%u state=%u",a,b);
         if(j==12 && reg(cpu,R0,&a)) fprintf(logfile," loaded=%u",!!a);
         fprintf(logfile,"\n");
         fflush(logfile);
+    } else {
+        static unsigned rejected[G_N_ELEMENTS(aec_sites)];
+        unsigned n=++rejected[j];
+        if(!(n&(n-1))) fprintf(logfile,"aec_reject site=%s count=%u base=%08x\n",
+                               aec_sites[j].name,n,base);
     }
     g_mutex_unlock(&lock);
 }

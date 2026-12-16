@@ -271,7 +271,7 @@ class Plugin(unittest.TestCase):
         # Relocated AEC callbacks key on a page-relative opcode and full page.
         aec = re.findall(r'\{(0x[0-9a-f]+),(0x[0-9a-f]+),"(\w+)","([0-9a-f]{64})"\}',
                          h.SOURCE.read_text())
-        self.assertEqual(len(aec), 18)
+        self.assertEqual(len(aec), 27)
         pages = {}
         for path in ('bin/ovip/HMIInternalApplication/HMIInternalApplication',
                      'lib/ovip/AppFwk/Core/libControlService.so',
