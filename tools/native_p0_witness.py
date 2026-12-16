@@ -76,8 +76,9 @@ Durability (hard executor kill can prevent finalization):
     runtime verdict.
 
 Cleanup and locking discipline:
-  - the witness kills ONLY its own spawned process group and verifies only its
-    own qemu-system-arm descendants (ps ancestry walk from its child pid);
+  - the witness signals ONLY its own spawned process group while the launcher
+    PID is still reserved. Cleanup checks the group and run-specific QMP
+    argument even if the launcher has exited and its children were reparented;
   - it NEVER touches gate locks (/tmp/nac-qemu-gate.lock*) and NEVER signals
     gate-holder pids: locking belongs to gate ownership; recovering a dead
     gate's stale lock is the lead's separate manual operation, not cleanup.
@@ -1063,6 +1064,41 @@ def qemu_descendants(root_pid):
     return found
 
 
+def verify_run_cleanup(proc, qmp_path, observed):
+    """Verify that the launcher and run-owned processes are no longer live."""
+    result = {'verified_no_descendants': False}
+    if proc.poll() is None:
+        return dict(result, detail='launcher still running')
+
+    # Reparenting preserves the process group. If QEMU moved out of the
+    # group, its private QMP argument or previously observed PID can still
+    # veto cleanup. A reused PID can veto the verdict but is never signaled.
+    observed_pid = observed['pid'] if observed else None
+    qmp_arg = re.escape(f'unix:{qmp_path},server=on,wait=off')
+    qmp_option = re.compile(rf'(?:^|\s)-qmp\s+{qmp_arg}(?=\s|$)')
+    try:
+        snapshot = subprocess.run(['ps', '-ww', '-Ao', 'pid=,pgid=,stat=,command='],
+                                  capture_output=True, text=True)
+        snapshot.check_returncode()
+        rows = [line.split(None, 3) for line in snapshot.stdout.splitlines()
+                if line.strip()]
+        processes = [(int(pid), int(pgid), stat, argv)
+                     for pid, pgid, stat, argv in rows]
+        if not any(pid == os.getpid() for pid, _, _, _ in processes):
+            raise ValueError('process table is missing the witness')
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        return dict(result, detail=f'cleanup process scan failed: {exc}')
+
+    remaining = sorted(pid for pid, pgid, stat, argv in processes
+                       if not stat.startswith('Z') and
+                       (pgid == proc.pid or pid == observed_pid
+                        or qmp_option.search(argv)))
+    return {'verified_no_descendants': not remaining, 'remaining_pids': remaining,
+            'detail': ('run processes still live' if remaining else
+                       'launcher exited; no live process with run group, '
+                       'QMP argument or observed PID')}
+
+
 def classify_rendering(facts, frames, snapshot_observed, dispmgr=None,
                        rootfs_integrity=None):
     """Pure rendering verdict ladder; no side effects, no pass fabrication.
@@ -1695,13 +1731,14 @@ def main():
         flush_partial()
         interrupted = result['interrupted']
     finally:
-        # Enforced cleanup of OUR OWN process group only. Never gate locks,
-        # never other lanes' QEMUs (qemu_descendants is ancestry-scoped).
+        # start_new_session makes proc.pid the original PGID. Signal only
+        # while Popen has not reaped its child, preventing PGID reuse.
+        cleanup = result['cleanup']
         try:
             if proc.poll() is None:
-                result['cleanup']['sigterm_sent'] = True
-                flush_partial()
                 os.killpg(proc.pid, signal.SIGTERM)
+                cleanup['sigterm_sent'] = True
+                flush_partial()
                 try:
                     proc.wait(30)
                 except subprocess.TimeoutExpired:
@@ -1709,20 +1746,10 @@ def main():
                     proc.wait(10)
         except ProcessLookupError:
             pass
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            cleanup['signal_error'] = str(exc)
         th.join(10)
-        cleanup = result['cleanup']
-        for _ in range(3):
-            left = qemu_descendants(proc.pid)
-            if not left:
-                break
-            cleanup['left_descendants'] = [pid for pid, _ in left]
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait(10)
-            except ProcessLookupError:
-                break
-        cleanup['verified_no_descendants'] = not qemu_descendants(proc.pid)
-        result['cleanup'] = cleanup
+        cleanup.update(verify_run_cleanup(proc, qmp_path, observed))
         result['wall_s'] = round(time.monotonic() - t0, 1)
         flush_partial()
 
@@ -1800,7 +1827,7 @@ def main():
     result['pass'] = bool(rendering['verdict'] == R_OK
                           and inp['verdict'] == I_CAUSAL
                           and result['rootfs_integrity']['verified']
-                          and result['cleanup']['verified_no_descendants']
+                          and result['cleanup']['verified_no_descendants'] is True
                           and not result['interrupted'])
     result['phase'] = 'done'
     atomic_write_json(result_path, result)

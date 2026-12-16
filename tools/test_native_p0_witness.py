@@ -580,6 +580,70 @@ class LockSafety(unittest.TestCase):
         self.assertNotIn(21, fake_descendants(10, rows))
 
 
+class CleanupVerification(unittest.TestCase):
+    def run_after_launcher_exit(self, survivors=(), ps_status=0):
+        launcher_pid = 999991
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            out = root / 'result'
+            rootfs = root / 'rootfs-sd.img'
+            rootfs.write_bytes(b'fixture')
+            socket_dir = root / 'socket'
+            socket_dir.mkdir()
+            qemu = 'qemu-system-arm -M sabrelite'
+            private_arg = f' -qmp unix:{socket_dir}/q.sock,server=on,wait=off'
+            # Survivors have lost their launcher ancestry. The foreign guest
+            # has neither this run's group nor its private QMP argument.
+            rows = [(os.getpid(), 1, os.getpgrp(), 'S', 'witness-fixture'),
+                    (999992, 1, 999992, 'S', 'qemu-system-arm -qmp unix:/other/q.sock')]
+            rows.extend((pid, 1, pgid, stat, qemu + (private_arg if private_qmp else ''))
+                        for pid, pgid, stat, private_qmp in survivors)
+
+            def ps(args, **kwargs):
+                if args[-1] == 'pid=,ppid=,command=':
+                    output = ''.join(f'{pid} {ppid} {argv}\n'
+                                     for pid, ppid, _, _, argv in rows)
+                    return subprocess.CompletedProcess(args, 0, output.encode())
+                self.assertEqual(args[-1], 'pid=,pgid=,stat=,command=')
+                output = ''.join(f'{pid} {pgid} {stat} {argv}\n'
+                                 for pid, _, pgid, stat, argv in rows)
+                return subprocess.CompletedProcess(args, ps_status, output)
+
+            proc = mock.Mock(pid=launcher_pid, stdout=io.BytesIO())
+            proc.poll.return_value = 0
+            with mock.patch.object(sys, 'argv', ['w', '--out', str(out)]), \
+                    mock.patch.dict(os.environ, NAC_QEMU_GATE_HELD='1', clear=True), \
+                    mock.patch.object(w.tempfile, 'mkdtemp', return_value=str(socket_dir)), \
+                    mock.patch.object(w, '_find_rootfs_path', return_value=rootfs), \
+                    mock.patch.object(w.subprocess, 'Popen', return_value=proc), \
+                    mock.patch.object(w.subprocess, 'run', side_effect=ps), \
+                    mock.patch.object(w.os, 'killpg') as killpg, \
+                    mock.patch.object(w.os, 'kill') as kill, \
+                    mock.patch.object(w.signal, 'signal'), redirect_stdout(io.StringIO()):
+                self.assertEqual(w.main(), 1)
+            killpg.assert_not_called()
+            kill.assert_not_called()
+            return json.loads((out / 'result.json').read_text())['cleanup']
+
+    def test_reparented_group_member_blocks_cleanup(self):
+        cleanup = self.run_after_launcher_exit([(999993, 999991, 'S', False)])
+        self.assertIs(cleanup['verified_no_descendants'], False)
+        self.assertEqual(cleanup['remaining_pids'], [999993])
+
+    def test_run_qmp_argument_blocks_cleanup_even_outside_original_group(self):
+        cleanup = self.run_after_launcher_exit([(999993, 999993, 'S', True)])
+        self.assertIs(cleanup['verified_no_descendants'], False)
+        self.assertEqual(cleanup['remaining_pids'], [999993])
+
+    def test_foreign_lane_and_dead_group_members_do_not_block_cleanup(self):
+        cleanup = self.run_after_launcher_exit([(999993, 999991, 'Z', False)])
+        self.assertIs(cleanup['verified_no_descendants'], True)
+
+    def test_failed_process_scan_does_not_verify_cleanup(self):
+        cleanup = self.run_after_launcher_exit(ps_status=1)
+        self.assertIs(cleanup['verified_no_descendants'], False)
+
+
 class DiffPixels(unittest.TestCase):
     def check_frames(self, left, right, count, box=None):
         with tempfile.TemporaryDirectory() as tmp:
