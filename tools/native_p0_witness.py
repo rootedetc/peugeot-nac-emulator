@@ -647,9 +647,13 @@ def _p6_frame(data):
         return None
     if pos >= len(data) or data[pos] not in b' \t\r\n\v\f':
         return None
-    if len(data) - pos - 1 != width * height * 3:
+    # Match frame_provenance.decode_ppm. A bare CR plus a first LF
+    # sample is indistinguishable from truncated CRLF. Fail closed
+    # in that case, never retry with a shorter delimiter.
+    pos += 2 if data.startswith(b'\r\n', pos) else 1
+    if len(data) - pos != width * height * 3:
         return None
-    return width, height, data[pos + 1:]
+    return width, height, data[pos:]
 
 
 def _ppm_changes(a_data, b_data):

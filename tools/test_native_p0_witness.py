@@ -588,6 +588,27 @@ class DiffPixels(unittest.TestCase):
         self.check_frames(a + pixels, b + pixels, 0)
         self.check_frames(a + pixels, b + b' #\nRGB', 1, [0, 0, 1, 1])
 
+    def test_crlf_raster_boundary(self):
+        from frame_provenance import decode_ppm
+        lf = b'P6\n2 1\n255\n'
+        crlf = lf.replace(b'\n', b'\r\n')
+        for first in b' \t\r\n\v\f#':
+            with self.subTest(first=first):
+                pixels = bytes([first]) + b'# RGB'
+                frame = crlf + pixels
+                self.assertEqual(w._p6_frame(frame), (2, 1, decode_ppm(frame).rgb))
+                self.check_frames(lf + pixels, frame, 0)
+                self.check_frames(frame, lf + b'X' + pixels[1:], 1, [0, 0, 1, 1])
+
+    def test_crlf_ambiguity(self):
+        cr = b'P6\n2 1\n255\r'
+        self.check_frames(cr + b'#abcde', cr + b'#abcde', 0)
+        # Bare CR plus LF sample or truncated CRLF frame.
+        ambiguous = cr + b'\nabcde'
+        self.check_frames(ambiguous, ambiguous, -1)
+        extra = cr + b'\nabcdefg'
+        self.check_frames(extra, extra, -1)
+
     def test_incomparable(self):
         valid = b'P6\n2 1\n255\nabcdef'
         self.check_frames(valid, valid.replace(b'2 1', b'1 2'), -1)
