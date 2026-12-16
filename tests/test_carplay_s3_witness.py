@@ -54,6 +54,16 @@ class S3(unittest.TestCase):
         # Duplicated markers fail the strict single-block parse.
         self.assertFalse(owned(GOOD.replace('CPS3_DONE\n', 'CPS3_DONE\n' + DIAG + DIAG)))
 
+    def test_aec_launch_is_not_ownership(self):
+        launch = 'CPS3_AEC_IDS ids=1 5\nCPS3_AEC_LAUNCH app_id=5 rc=0\n'
+        management = 'CPS3_AEC_MGT method name="test"\n'
+        diag = management + 'CPS3_FD fd=3 target=/dev/null\n'
+        sample = GOOD.replace('CPS3_PID', launch + 'CPS3_PID').replace(
+            'CPS3_DONE\n', 'CPS3_DONE\n' + DIAG_JOURNAL + management + DIAG_PROC + diag)
+        self.assertTrue(owned(sample))
+        self.assertFalse(owned(sample.replace('owner=1490', 'owner=0')))
+        self.assertFalse(owned(sample.replace(launch, launch * 2)))
+
     def test_overlay(self):
         builder = Mock()
         env = {'NAC_FULLOS_CARPLAY_S3': '1'}

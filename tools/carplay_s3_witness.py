@@ -18,11 +18,16 @@ def owned(text):
     probe = [line for line in lines if line.startswith('CPS3_')]
     return bool(
         re.fullmatch(
-            r'CPS3_BEGIN\nCPS3_PID main=([1-9]\d*) owner=\1 mapped=1 iface=1\n'
+            r'CPS3_BEGIN\n'
+            r'(?:CPS3_AEC_IDS ids=(?:\d+(?: \d+)*)?\n'
+            r'(?:CPS3_AEC_LAUNCH app_id=\d+ rc=\d+\n)?)?'
+            r'CPS3_PID main=([1-9]\d*) owner=\1 mapped=1 iface=1\n'
             r'CPS3_BUS first=(:\d+\.\d+) last=\2\nCPS3_DONE\n'
             r'(CPS3_JOURNAL_LINES n=\d+\n)?'
             r'(CPS3_JOURNAL .*\n)*'
-            r'(CPS3_PROC state=\S* wchan=\S* bus_fd=[01]\n)?',
+            r'(?:CPS3_AEC_MGT .*\n)*'
+            r'(CPS3_PROC state=\S* wchan=\S* bus_fd=[01]\n)?'
+            r'(?:CPS3_(?:AEC_(?:MGT|APPS|IFACE)|FD) .*\n)*',
             '\n'.join(probe) + '\n')
         and f'NAC_FULLOS_UNIT unit={UNIT} active=active sub=running' in lines
         and f'NAC_FULLOS_NAME name={BUS_NAME} owner=1' in lines
