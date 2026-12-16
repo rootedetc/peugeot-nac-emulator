@@ -35,12 +35,13 @@
  * Markers (one line each, `n=` counts the observer's own calls so a witness
  * can prove freshness instead of scraping an interleaved UART):
  *   NAC_CAS_SEED open_req=/var/lib/mms/<id>.db                  <- accept line
- *   NAC_CAS_SEED open_done n=<n> path=<path> rc=<int> clean=<0|1|-1>
+ *   NAC_CAS_SEED open_done n=<n> path=<path> rc=<int> clean=<0|1|-1> effective=<path> redirect=<0|1>
  *   NAC_CAS_SEED_NO_REAL sym=MMS_DB_open_database
  *
  * Build: emulator-rt/guest-src/build_cas_seed.sh (-nostdlib, guest libc/libdl).
- * The path formatter nac_cas_format_open_req() is also compiled natively by
- * tests/test_media_open_trigger.py, so the accept line is unit-tested offline.
+ * The pure helpers nac_cas_format_open_req(), nac_cas_resolve_target() and
+ * nac_cas_format_open_done() are also compiled natively by
+ * tests/test_media_open_trigger.py, so the marker bytes are unit-tested offline.
  */
 extern void *dlsym(void *, const char *);
 extern char *getenv(const char *);
@@ -68,6 +69,51 @@ int nac_cas_format_open_req(char *buf, unsigned long cap, const char *path)
     } else {
         n = snprintf(buf, cap, "%s%s\n", kNacCasOpenReqPrefix, path);
     }
+    return n > 0 ? n : 0;
+}
+
+static const char *nac_cas_label_path(const char *path)
+{
+    if (!path)
+        return "(null)";
+    if (!path[0])
+        return "(empty)";
+    return path;
+}
+
+/* Pure redirect decision: redirect only when seed is non-empty, differs from
+ * the requested path, and the target is not mms_settings.db. */
+const char *nac_cas_resolve_target(const char *path, const char *seed,
+                                   int *redirect_out)
+{
+    const char *base = path;
+    const char *slash = path ? strrchr(path, '/') : 0;
+    int redirect = 0;
+
+    if (slash)
+        base = slash + 1;
+    if (seed && seed[0] && path && base &&
+        strcmp(base, "mms_settings.db") != 0 && strcmp(path, seed) != 0)
+        redirect = 1;
+    if (redirect_out)
+        *redirect_out = redirect;
+    return redirect ? seed : path;
+}
+
+/* Pure completion formatter: always records both the requested path and the
+ * effective path passed to real_open(), plus an explicit redirect=0|1 flag. */
+int nac_cas_format_open_done(char *buf, unsigned long cap, unsigned long n_call,
+                             const char *path, const char *effective,
+                             int redirect, int rc, int clean)
+{
+    int n;
+    if (!buf || cap < 2)
+        return 0;
+    n = snprintf(buf, cap,
+                 "NAC_CAS_SEED open_done n=%lu path=%s rc=%d clean=%d "
+                 "effective=%s redirect=%d\n",
+                 n_call, nac_cas_label_path(path), rc, clean,
+                 nac_cas_label_path(effective), redirect ? 1 : 0);
     return n > 0 ? n : 0;
 }
 
@@ -110,8 +156,7 @@ static int resolve(void)
 int MMS_DB_open_database(const char *path, void **ppDb)
 {
     const char *seed;
-    const char *base;
-    const char *slash;
+    const char *effective;
     int redirect = 0;
     int rc;
     int clean = -1;
@@ -132,20 +177,13 @@ int MMS_DB_open_database(const char *path, void **ppDb)
 
     /* Opt-in redirect (a LATER rows experiment, not this discriminator). */
     seed = getenv("NAC_RT_CAS_SEED_DB");
-    base = path;
-    slash = path ? strrchr(path, '/') : 0;
-    if (slash)
-        base = slash + 1;
-    if (seed && seed[0] && path && base &&
-        strcmp(base, "mms_settings.db") != 0 && strcmp(path, seed) != 0)
-        redirect = 1;
+    effective = nac_cas_resolve_target(path, seed, &redirect);
 
-    rc = real_open(redirect ? seed : path, ppDb);
+    rc = real_open(effective, ppDb);
     if (real_clean && ppDb && *ppDb)
         clean = real_clean(*ppDb);
-    n = snprintf(buf, sizeof buf,
-                 "NAC_CAS_SEED open_done n=%lu path=%s rc=%d clean=%d\n",
-                 cas_n, path ? path : "(null)", rc, clean);
+    n = nac_cas_format_open_done(buf, sizeof buf, cas_n, path, effective,
+                                 redirect, rc, clean);
     emit(buf, n);
     return rc;
 }

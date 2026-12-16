@@ -789,8 +789,8 @@ class TestMediaOpenTriggerAggregate(unittest.TestCase):
 
     def test_current_successful_completion_verdict_passes_at_each_moment(self):
         import media_open_trigger as MOT
-        done = ('NAC_CAS_SEED open_done n=1 '
-                'path=/var/lib/mms/jukebox.db rc=0 clean=0\n')
+        done = ('NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+                'rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0\n')
         for index, moment in enumerate(MOT.MOMENTS):
             samples = {m: (done if i >= index else '')
                        for i, m in enumerate(MOT.MOMENTS)}
@@ -845,6 +845,137 @@ class TestMediaOpenTriggerAggregate(unittest.TestCase):
 
         self.assertEqual(result['verdict'], 'no-success')
         self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+    def test_explicit_no_redirect_jukebox_open_passes_unambiguously(self):
+        done = ('NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+                'rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0\n')
+        result = self.classify({'launch': '', 'sources': done, 'select': done})
+
+        row = self.row(result)
+
+        self.assertEqual(row.verdict, A.PASS, row.reason)
+        self.assertIn('effective=/var/lib/mms/jukebox.db, redirect=0',
+                      row.reason)
+        self.assertFalse(row.detail['runs'][0]['redirect_ambiguous'])
+        self.assertFalse(row.detail['runs'][0]['redirected'])
+        self.assertEqual(row.detail['runs'][0]['effective_path'],
+                         '/var/lib/mms/jukebox.db')
+
+    def test_redirected_open_cannot_pass_acceptance(self):
+        import media_open_trigger as MOT
+        redirected = ('NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+                      'rc=0 clean=0 effective=/tmp/seed.db redirect=1\n')
+        result = MOT.classify_moments({m: redirected for m in MOT.MOMENTS})
+
+        row = self.row(result)
+
+        self.assertEqual(result['verdict'], 'no-success')
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertIn('redirected', row.reason.lower())
+        self.assertTrue(row.detail['runs'][0]['redirected'])
+
+    def test_forged_open_verdict_with_redirected_observation_is_rejected(self):
+        import media_open_trigger as MOT
+        redirected = ('NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+                      'rc=0 clean=0 effective=/tmp/seed.db redirect=1\n')
+        result = MOT.classify_moments({m: redirected for m in MOT.MOMENTS})
+        result['verdict'] = 'open-at-launch'
+        result['first_moment'] = 'launch'
+
+        row = self.row(result)
+
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertIn('redirected', row.reason.lower())
+
+    def test_legacy_open_done_with_mismatched_launch_seed_db_is_rejected(self):
+        import media_open_trigger as MOT
+        legacy = ('NAC_TILE_CAS_SEED tile=media preload=1 db=/tmp/seed.db\n'
+                  'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+                  'rc=0 clean=0\n')
+        result = MOT.classify_moments({m: legacy for m in MOT.MOMENTS})
+
+        row = self.row(result)
+
+        self.assertEqual(result['verdict'], 'no-success')
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertIn('redirected', row.reason.lower())
+
+    def test_legacy_open_done_preserves_diagnostics_but_is_no_claim(self):
+        done = ('NAC_CAS_SEED open_done n=1 '
+                'path=/var/lib/mms/jukebox.db rc=0 clean=0\n')
+        result = self.classify({'launch': done, 'sources': done, 'select': done})
+
+        row = self.row(result)
+
+        self.assertEqual(result['verdict'], 'open-at-launch')
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertIn('ambiguous', row.reason.lower())
+        self.assertTrue(row.detail['runs'][0]['redirect_ambiguous'])
+        self.assertIsNone(row.detail['runs'][0]['successful_open_moment'])
+        self.assertEqual(row.detail['runs'][0]['observed_open_moment'],
+                         'launch')
+
+    def test_partial_or_malformed_suffix_cannot_pass_acceptance(self):
+        import media_open_trigger as MOT
+        cases = (
+            'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+            'rc=0 clean=0 effective=/var/lib/mms/jukebox.db\n',
+            'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+            'rc=0 clean=0 redirect=0\n',
+            'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+            'rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=2\n',
+            'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+            'rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0 extra=1\n',
+            'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+            'rc=0 clean=0 effective=(null) redirect=0\n',
+            'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+            'rc=0 clean=0 effective=jukebox.db redirect=0\n',
+        )
+        for case in cases:
+            with self.subTest(case=case):
+                result = MOT.classify_moments({m: case for m in MOT.MOMENTS})
+                # Also forge an open-at-launch verdict to verify fail-closed
+                # re-validation in acceptance_aggregate.
+                result['verdict'] = 'open-at-launch'
+                result['first_moment'] = 'launch'
+                row = self.row(result)
+                self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+                self.assertTrue(row.detail['runs'][0]['malformed'])
+                self.assertIsNone(
+                    row.detail['runs'][0]['successful_open_moment'])
+
+    def test_g5_media_rejects_ambiguous_legacy_marker_and_accepts_explicit(self):
+        import sqlite3
+        from tests.test_media_stockwriter import Classifier as SWC
+
+        run = self.tmp / 'g5-stockwriter'
+        run.mkdir(exist_ok=True)
+        db = run / 'jukebox.db'
+        con = sqlite3.connect(db)
+        con.execute('CREATE TABLE basic_track_data (id INT, class INT)')
+        con.executemany('INSERT INTO basic_track_data VALUES (?, ?)',
+                        [(i, 0x100) for i in range(3)])
+        con.commit()
+        con.close()
+
+        (run / 'console-final.log').write_text(SWC.BASE)
+        legacy_row = A.g5_media([self.tmp], [run])
+        self.assertEqual(legacy_row.verdict, A.NO_CLAIM, legacy_row.reason)
+        self.assertIn('ambiguous', legacy_row.reason.lower())
+        self.assertTrue(
+            legacy_row.detail['runs'][0]['reader_redirect_ambiguous'])
+
+        explicit = SWC.BASE.replace(
+            SWC.CAS_DONE,
+            SWC.CAS_DONE + ' effective=/var/lib/mms/jukebox.db redirect=0')
+        (run / 'console-final.log').write_text(explicit)
+        pass_row = A.g5_media([self.tmp], [run])
+        self.assertEqual(pass_row.verdict, A.PASS, pass_row.reason)
+        self.assertFalse(
+            pass_row.detail['runs'][0]['reader_redirect_ambiguous'])
+        self.assertEqual(
+            pass_row.detail['runs'][0]['reader_effective_path'],
+            '/var/lib/mms/jukebox.db')
 
 
 class TestLaneVerdicts(unittest.TestCase):

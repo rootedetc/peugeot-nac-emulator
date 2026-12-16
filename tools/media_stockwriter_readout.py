@@ -59,14 +59,17 @@ import json
 import re
 import sqlite3
 import sys
+from pathlib import Path
+
+_TOOLS_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_DIR)
+import media_open_trigger as MOT  # noqa: E402
 
 ROW_CLASS_AUDIO = 0x100
 MIN_ROWS = 3
 CAS_DB_PREFIX = "/var/lib/mms/"
 _CAS_OPEN_REQ_RE = re.compile(r"^NAC_CAS_SEED open_req=(?P<path>\S+)")
-_CAS_OPEN_DONE_RE = re.compile(
-    r"^NAC_CAS_SEED open_done n=(?P<n>\d+) path=(?P<path>\S+) "
-    r"rc=(?P<rc>-?\d+) clean=(?P<clean>-?\d+)")
 
 
 def _lines(text: str) -> list[str]:
@@ -114,29 +117,49 @@ def cas_open_state(lines: list[str]) -> dict:
     """
     reqs: list[dict] = []
     dones: list[dict] = []
+    seed_db: str | None = None
     for ln in lines:
+        s = MOT.parse_launch_seed_db(ln)
+        if s is not None:
+            seed_db = s
         m = _CAS_OPEN_REQ_RE.search(ln)
         if m and m.group("path").startswith(CAS_DB_PREFIX):
             reqs.append({"path": m.group("path"), "line": ln})
             continue
-        m = _CAS_OPEN_DONE_RE.search(ln)
-        if m and m.group("path").startswith(CAS_DB_PREFIX):
-            dones.append({"path": m.group("path"), "rc": int(m.group("rc")),
-                          "clean": int(m.group("clean")), "line": ln})
+        done = MOT.parse_open_done_line(ln, seed_db=seed_db, anchored=True)
+        if done and done["path"].startswith(CAS_DB_PREFIX):
+            dones.append(done)
     req_paths = {r["path"] for r in reqs}
     matched = [d for d in dones if d["path"] in req_paths]
-    ok = [d for d in matched if d["rc"] == 0]
+    malformed = [d for d in matched if d["rc"] == 0 and d["malformed_suffix"]]
+    redirected = [d for d in matched
+                  if d["rc"] == 0 and not d["malformed_suffix"]
+                  and d["redirect"] is True]
+    ok = [d for d in matched
+          if d["rc"] == 0 and not d["malformed_suffix"]
+          and d["redirect"] is not True]
     failed = [d for d in matched if d["rc"] != 0]
-    last = ok[-1] if ok else (failed[-1] if failed else None)
+    last = (ok[-1] if ok else redirected[-1] if redirected
+            else malformed[-1] if malformed
+            else failed[-1] if failed else None)
     return {
         "requested": bool(reqs),
         "ok": bool(ok),
+        "redirected": bool(redirected),
+        "malformed": bool(malformed),
         "failed": bool(failed),
-        "status": ("opened" if ok else "failed" if failed
+        "status": ("opened" if ok else "redirected" if redirected
+                   else "malformed" if malformed
+                   else "failed" if failed
                    else "requested" if reqs else "none"),
         "req_line": reqs[-1]["line"] if reqs else None,
         "done_line": ok[-1]["line"] if ok else None,
+        "redirect_line": redirected[-1]["line"] if redirected else None,
+        "malformed_line": malformed[-1]["line"] if malformed else None,
         "fail_line": failed[-1]["line"] if failed else None,
+        "effective_path": last["effective_path"] if last else None,
+        "redirect": last["redirect"] if last else None,
+        "redirect_ambiguous": bool(ok and all(d["redirect_ambiguous"] for d in ok)),
         "rc": last["rc"] if last else None,
         "clean": last["clean"] if last else None,
     }
@@ -236,14 +259,21 @@ def classify(console: str, db_path: str | None = None) -> dict:
     cas = cas_open_state(lines)
     out["checks"]["reader_open_requested"] = cas["requested"]
     out["checks"]["reader_open_ok"] = cas["ok"]
+    out["checks"]["reader_open_redirected"] = cas["redirected"]
+    out["checks"]["reader_open_malformed"] = cas["malformed"]
     out["checks"]["reader_open_failed"] = cas["failed"]
     # Kept for consumers of the old key, now with its real meaning: opened,
-    # not merely requested.
+    # not merely requested (and not redirected away from the real DB).
     out["checks"]["reader_opened_db"] = cas["ok"]
     out["reader_status"] = cas["status"]
     out["reader_line"] = cas["req_line"]
     out["reader_done_line"] = cas["done_line"]
+    out["reader_redirect_line"] = cas["redirect_line"]
+    out["reader_malformed_line"] = cas["malformed_line"]
     out["reader_fail_line"] = cas["fail_line"]
+    out["reader_effective_path"] = cas["effective_path"]
+    out["reader_redirect"] = cas["redirect"]
+    out["reader_redirect_ambiguous"] = cas["redirect_ambiguous"]
     out["reader_rc"] = cas["rc"]
     out["reader_clean"] = cas["clean"]
 
@@ -306,9 +336,20 @@ def classify(console: str, db_path: str | None = None) -> dict:
         out["next"] = ("rows exist and the reader's DB open succeeded (rc=0); "
                        "next is the 3-vs-0 row-band pixel differential on the "
                        "Media screen")
+        if cas["redirect_ambiguous"]:
+            out["next"] += (" (note: legacy open_done marker omits effective "
+                            "path/redirect so redirection remains ambiguous)")
     else:
         out["verdict"] = "no-reader"
-        if cas["failed"]:
+        if cas["redirected"]:
+            out["next"] = ("rows exist but the reader's DB open was "
+                           "REDIRECTED (not a real jukebox DB open): %s"
+                           % cas["redirect_line"])
+        elif cas["malformed"]:
+            out["next"] = ("rows exist but the reader's open_done marker has "
+                           "a partial or malformed effective/redirect suffix: "
+                           "%s" % cas["malformed_line"])
+        elif cas["failed"]:
             out["next"] = ("rows exist but the reader's DB open FAILED "
                            "(rc=%s clean=%s): %s"
                            % (cas["rc"], cas["clean"], cas["fail_line"]))

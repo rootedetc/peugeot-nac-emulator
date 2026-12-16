@@ -2269,7 +2269,11 @@ def media_open_moment_step(st, now, server, tile, send, save, console) -> bool:
     if st['stage'] == 13:
         samples = {m: (mom[m].get('text') or '') for m in MOT.MOMENTS}
         result = MOT.classify_moments(samples)
-        result['next'] = MOT.next_step(result['verdict'])
+        result['next'] = MOT.next_step(
+            result['verdict'],
+            redirect_ambiguous=bool(result.get('redirect_ambiguous')),
+            redirected=bool(result.get('redirected_opens')),
+            malformed=bool(result.get('malformed_opens')))
         result['evidence'] = str(EV)
         result['sources_click_queued'] = bool(st.get('mm11_clicked'))
         result['select_click_queued'] = bool(st.get('mm12_clicked'))

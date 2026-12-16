@@ -534,6 +534,74 @@ class Classifier(unittest.TestCase):
             self.assertEqual(out["reader_status"], "requested")
             self.assertFalse(out["checks"]["reader_open_ok"])
 
+    def test_reader_explicit_no_redirect_accepts_unambiguously(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            unredirected = (self.CAS_DONE
+                            + " effective=/var/lib/mms/jukebox.db redirect=0")
+            out = RD.classify(self.BASE.replace(self.CAS_DONE, unredirected), db)
+            self.assertEqual(out["verdict"], "rows-written", out)
+            self.assertEqual(out["reader_effective_path"],
+                             "/var/lib/mms/jukebox.db")
+            self.assertFalse(out["reader_redirect"])
+            self.assertFalse(out["reader_redirect_ambiguous"])
+
+    def test_reader_redirected_open_is_not_a_real_jukebox_open(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            redirected = self.CAS_DONE + " effective=/tmp/seed.db redirect=1"
+            out = RD.classify(self.BASE.replace(self.CAS_DONE, redirected), db)
+            self.assertEqual(out["verdict"], "no-reader", out)
+            self.assertEqual(out["reader_status"], "redirected")
+            self.assertFalse(out["checks"]["reader_open_ok"])
+            self.assertTrue(out["checks"]["reader_open_redirected"])
+            self.assertIn("REDIRECTED", out["next"])
+
+    def test_reader_legacy_marker_with_mismatched_seed_db_is_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            console = ("NAC_TILE_CAS_SEED tile=media preload=1 db=/tmp/seed.db\n"
+                       + self.BASE)
+            out = RD.classify(console, db)
+            self.assertEqual(out["verdict"], "no-reader", out)
+            self.assertEqual(out["reader_status"], "redirected")
+
+    def test_reader_legacy_marker_remains_compatible_and_flagged_ambiguous(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            out = RD.classify(self.BASE, db)
+            self.assertEqual(out["verdict"], "rows-written", out)
+            self.assertTrue(out["reader_redirect_ambiguous"])
+            self.assertIn("ambiguous", out["next"].lower())
+
+    def test_reader_partial_or_malformed_suffix_is_rejected(self):
+        suffixes = (
+            " effective=/var/lib/mms/jukebox.db",
+            " redirect=0",
+            " effective=/var/lib/mms/jukebox.db redirect=2",
+            " effective=/var/lib/mms/jukebox.db redirect=0 extra=1",
+            " effective=(null) redirect=0",
+            " effective=jukebox.db redirect=0",
+            " bogus=1",
+        )
+        with tempfile.TemporaryDirectory() as d:
+            db = os.path.join(d, "jukebox.db")
+            self._db(db, 3)
+            for suffix in suffixes:
+                with self.subTest(suffix=suffix):
+                    out = RD.classify(
+                        self.BASE.replace(self.CAS_DONE, self.CAS_DONE + suffix),
+                        db)
+                    self.assertEqual(out["verdict"], "no-reader", out)
+                    self.assertEqual(out["reader_status"], "malformed")
+                    self.assertFalse(out["checks"]["reader_open_ok"])
+                    self.assertTrue(out["checks"]["reader_open_malformed"])
+                    self.assertIn("malformed", out["next"].lower())
+
     def test_reader_success_after_a_failed_retry_is_an_open(self):
         """openDb retries; a later rc=0 is the successful matching result."""
         with tempfile.TemporaryDirectory() as d:

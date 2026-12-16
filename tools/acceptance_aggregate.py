@@ -1452,14 +1452,31 @@ def g5_media(roots, extra) -> Row:
             rec = {'verdict': 'no-claim', 'reason': 'readout raised: %r' % exc}
         results.append((d, rec, console))
     detail = {'runs': [{'dir': rel(d), 'verdict': r.get('verdict'),
-                        'reason': r.get('reason')} for d, r, _ in results]}
+                        'reader_effective_path': r.get('reader_effective_path'),
+                        'reader_redirect_ambiguous': bool(
+                            r.get('reader_redirect_ambiguous')),
+                        'reason': r.get('reason') or r.get('next')}
+                       for d, r, _ in results]}
     for want in ('rows-written',):
-        hit = [(d, r, c) for d, r, c in results if r.get('verdict') == want]
+        hit = [(d, r, c) for d, r, c in results
+               if r.get('verdict') == want
+               and not r.get('reader_redirect_ambiguous')]
         if hit:
             d, r, c = hit[0]
-            return _row('g5', title, PASS, r.get('reason') or want,
+            return _row('g5', title, PASS, r.get('reason') or r.get('next') or want,
                         _evidence(c, 'tools/media_stockwriter_readout.classify'),
                         paths={'run': rel(d)}, detail=detail)
+    amb = [(d, r, c) for d, r, c in results
+           if r.get('verdict') == 'rows-written'
+           and r.get('reader_redirect_ambiguous')]
+    if amb:
+        d, r, c = amb[0]
+        return _row('g5', title, NO_CLAIM,
+                    'rows-written: legacy open_done marker omits effective '
+                    'path/redirect (redirect_ambiguous=true), so a real '
+                    'unredirected jukebox DB open cannot be claimed',
+                    _evidence(c, 'tools/media_stockwriter_readout.classify'),
+                    paths={'run': rel(d)}, detail=detail)
     # decided-but-not-pass shapes are no-claims; a missing required marker is
     # NOT-RUN (the run did not arm the fixture), per the readout's own words.
     d, r, c = results[0]
@@ -1802,35 +1819,81 @@ def _media_open_claim_moment(result: dict, mot) -> str | None:
     return None
 
 
-def _media_open_success_in_moment(result: dict, moment: str, mot) -> bool:
+def _media_open_moment_status(result: dict, moment: str | None, mot) -> dict:
     """Validate a claimed moment using the producer's parsed observations.
 
     `media_open_trigger` owns the log grammar and success predicate. The
-    aggregator extracts only recorded completion lines from that moment, then
-    asks its existing parser to validate the jukebox path and rc=0 contract.
+    aggregator requires an unambiguous new-format completion (well-formed
+    effective path matching jukebox.db and redirect=0) for acceptance, keeps
+    legacy ambiguous markers visible as NO_CLAIM diagnostics, and rejects
+    redirected or partial/malformed suffixes.
     """
+    target = mot.DEFAULT_MMS_DIR.rstrip('/') + '/jukebox.db'
+    redirected = bool(result.get('redirected_opens'))
+    malformed = bool(result.get('malformed_opens'))
+    base = {'success': False, 'ambiguous': False, 'redirected': redirected,
+            'malformed': malformed, 'effective_path': None}
+    if (result.get('first_redirect') is True
+            or (result.get('first_effective_path') is not None
+                and result.get('first_effective_path') != target)):
+        return {**base, 'redirected': True,
+                'effective_path': result.get('first_effective_path')}
+    if not moment:
+        return base
+
     observations = result.get('observations')
     if not isinstance(observations, dict):
-        return False
+        return base
     events = observations.get(moment)
     if not isinstance(events, list):
-        return False
+        return base
 
-    lines = []
+    verified_eff = None
+    ambiguous_hit = False
     for event in events:
         if not isinstance(event, dict) or event.get('source') != 'cas_seed':
             continue
         if event.get('kind') == 'open_done':
-            line = event.get('line')
-            if isinstance(line, str):
-                lines.append(line)
+            done = event
         elif event.get('kind') == 'open_req':
             done = event.get('done')
-            if (isinstance(done, dict) and done.get('source') == 'cas_seed'
-                    and done.get('kind') == 'open_done'
-                    and isinstance(done.get('line'), str)):
-                lines.append(done['line'])
-    return mot.accept_line_open('\n'.join(lines))
+        else:
+            continue
+        if not (isinstance(done, dict) and done.get('source') == 'cas_seed'
+                and done.get('kind') == 'open_done'):
+            continue
+        if done.get('malformed_suffix'):
+            malformed = True
+            continue
+        eff = done.get('effective_path')
+        if done.get('redirect') is True or (eff is not None and eff != target):
+            redirected = True
+            continue
+        line = done.get('line')
+        if not isinstance(line, str):
+            continue
+        seed_db = done.get('seed_db')
+        parsed = mot.parse_open_done_line(
+            line, seed_db=seed_db if isinstance(seed_db, str) else None)
+        if not parsed:
+            continue
+        if mot._is_malformed_open(parsed, mot.DEFAULT_MMS_DIR):
+            malformed = True
+        elif mot._is_redirected_open(parsed, mot.DEFAULT_MMS_DIR):
+            redirected = True
+        elif mot._successful_open(parsed, mot.DEFAULT_MMS_DIR,
+                                  allow_ambiguous=False):
+            verified_eff = parsed['effective_path']
+        elif mot._successful_open(parsed, mot.DEFAULT_MMS_DIR,
+                                  allow_ambiguous=True):
+            ambiguous_hit = True
+
+    if verified_eff is not None:
+        return {'success': True, 'ambiguous': False, 'redirected': redirected,
+                'malformed': malformed, 'effective_path': verified_eff}
+    return {'success': False, 'ambiguous': ambiguous_hit,
+            'redirected': redirected, 'malformed': malformed,
+            'effective_path': None}
 
 
 def media_open_trigger_row(roots, pair) -> Row:
@@ -1880,20 +1943,56 @@ def media_open_trigger_row(roots, pair) -> Row:
     checked = []
     for d, r, p in results:
         moment = _media_open_claim_moment(r, MOT) if isinstance(r, dict) else None
-        success = bool(moment and _media_open_success_in_moment(r, moment, MOT))
-        checked.append((d, r, p, moment, success))
+        status = (_media_open_moment_status(r, moment, MOT)
+                  if isinstance(r, dict)
+                  else {'success': False, 'ambiguous': False,
+                        'redirected': False, 'malformed': False,
+                        'effective_path': None})
+        checked.append((d, r, p, moment, status))
     detail = {'runs': [{'dir': rel(d), 'verdict': (r or {}).get('verdict'),
-                        'successful_open_moment': moment if success else None,
+                        'successful_open_moment': (moment if st['success']
+                                                   else None),
+                        'observed_open_moment': (
+                            moment if (st['success'] or st['ambiguous'])
+                            else None),
+                        'effective_path': st['effective_path'],
+                        'redirect_ambiguous': st['ambiguous'],
+                        'redirected': st['redirected'],
+                        'malformed': st['malformed'],
                         'reason': (r or {}).get('reason') or (r or {}).get('next')}
-                       for d, r, _, moment, success in checked]}
-    for d, r, p, moment, success in checked:
-        if success:
+                       for d, r, _, moment, st in checked]}
+    for d, r, p, moment, st in checked:
+        if st['success'] and not st['ambiguous']:
             return _row('media_open', title, PASS,
                         'shipped reader completed a successful jukebox DB open '
-                        'at moment=%s' % moment,
+                        'at moment=%s (effective=%s, redirect=0)'
+                        % (moment, st['effective_path']),
                         _evidence(p, 'media_open_trigger'), required=False,
                         detail=detail)
-    d, r, p, _, _ = checked[0]
+    for d, r, p, moment, st in checked:
+        if st['ambiguous']:
+            return _row('media_open', title, NO_CLAIM,
+                        'verdict=%s; legacy open_done marker at moment=%s '
+                        'omits effective path/redirect '
+                        '(redirect_ambiguous=true), so a real unredirected '
+                        'jukebox DB open cannot be claimed'
+                        % ((r or {}).get('verdict'), moment),
+                        _evidence(p, 'media_open_trigger'), required=False,
+                        detail=detail)
+    d, r, p, _, st = checked[0]
+    if any(x[4]['redirected'] for x in checked):
+        return _row('media_open', title, NO_CLAIM,
+                    'verdict=%s; CAS open was redirected and cannot prove a '
+                    'real jukebox DB open' % (r or {}).get('verdict'),
+                    _evidence(p, 'media_open_trigger'), required=False,
+                    detail=detail)
+    if any(x[4]['malformed'] for x in checked):
+        return _row('media_open', title, NO_CLAIM,
+                    'verdict=%s; open_done marker has a partial or malformed '
+                    'effective/redirect suffix and cannot prove a real '
+                    'jukebox DB open' % (r or {}).get('verdict'),
+                    _evidence(p, 'media_open_trigger'), required=False,
+                    detail=detail)
     return _row('media_open', title, NO_CLAIM,
                 'verdict=%s; no successful jukebox completion was verified '
                 'in the claimed moment' % (r or {}).get('verdict'),

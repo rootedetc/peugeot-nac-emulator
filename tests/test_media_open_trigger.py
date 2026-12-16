@@ -48,14 +48,32 @@ WITNESS = ROOT / "tools/six_tile_witness.py"
 # --------------------------------------------------------------------------
 _HARNESS = r"""
 #include <stdio.h>
+#include <stdlib.h>
 extern int nac_cas_format_open_req(char *buf, unsigned long cap, const char *path);
+extern const char *nac_cas_resolve_target(const char *path, const char *seed,
+                                          int *redirect_out);
+extern int nac_cas_format_open_done(char *buf, unsigned long cap,
+                                    unsigned long n_call, const char *path,
+                                    const char *effective, int redirect,
+                                    int rc, int clean);
 int main(int argc, char **argv)
 {
     char buf[640];
     int n;
     if (argc < 3) return 99;
-    n = nac_cas_format_open_req(buf, sizeof buf,
-                                argv[1][0] == 'N' ? 0 : argv[2]);
+    if (argv[1][0] == 'D') {
+        const char *path = argv[2][0] == 'N' ? 0 : argv[3];
+        const char *seed = (argc > 5 && argv[4][0] != 'N') ? argv[5] : 0;
+        int rc = argc > 6 ? atoi(argv[6]) : 0;
+        int clean = argc > 7 ? atoi(argv[7]) : 0;
+        int redirect = 0;
+        const char *eff = nac_cas_resolve_target(path, seed, &redirect);
+        n = nac_cas_format_open_done(buf, sizeof buf, 1, path, eff,
+                                     redirect, rc, clean);
+    } else {
+        n = nac_cas_format_open_req(buf, sizeof buf,
+                                    argv[1][0] == 'N' ? 0 : argv[2]);
+    }
     fwrite(buf, 1, (size_t)(n > 0 ? n : 0), stdout);
     return 0;
 }
@@ -93,6 +111,15 @@ class FormatterContract(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
 
+    def fmt_done(self, path, seed=None, rc=0, clean=0):
+        args = [str(self.exe), "D",
+                "N" if path is None else "R", "" if path is None else path,
+                "N" if seed is None else "R", "" if seed is None else seed,
+                str(rc), str(clean)]
+        r = subprocess.run(args, capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
     def test_accept_line_for_the_shipped_reader_path(self):
         self.assertEqual(self.fmt("/var/lib/mms/jukebox.db"),
                          "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db\n")
@@ -114,6 +141,41 @@ class FormatterContract(unittest.TestCase):
         self.assertEqual(ev[0]["kind"], "open_req")
         self.assertEqual(ev[0]["path"], "/var/lib/mms/jukebox.db")
         self.assertFalse(MOT.accept_line_open(line))
+
+    def test_open_done_formatter_stock_jukebox_no_redirect_accepts(self):
+        for seed in (None, "", "/var/lib/mms/jukebox.db"):
+            with self.subTest(seed=seed):
+                line = self.fmt_done("/var/lib/mms/jukebox.db", seed=seed)
+                self.assertEqual(
+                    line,
+                    "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+                    "rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0\n")
+                self.assertTrue(MOT.accept_line_open(line))
+                ev = MOT.parse_open_events(line)
+                self.assertEqual(ev[0]["effective_path"], "/var/lib/mms/jukebox.db")
+                self.assertFalse(ev[0]["redirect"])
+                self.assertFalse(ev[0]["redirect_ambiguous"])
+
+    def test_open_done_formatter_redirected_records_effective_path_and_rejects(self):
+        line = self.fmt_done("/var/lib/mms/jukebox.db", seed="/tmp/seed.db")
+        self.assertEqual(
+            line,
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=/tmp/seed.db redirect=1\n")
+        self.assertFalse(MOT.accept_line_open(line))
+        ev = MOT.parse_open_events(line)
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["path"], "/var/lib/mms/jukebox.db")
+        self.assertEqual(ev[0]["effective_path"], "/tmp/seed.db")
+        self.assertTrue(ev[0]["redirect"])
+        self.assertFalse(ev[0]["redirect_ambiguous"])
+
+    def test_open_done_formatter_never_redirects_settings_db(self):
+        line = self.fmt_done("/var/lib/mms/mms_settings.db", seed="/tmp/seed.db")
+        self.assertEqual(
+            line,
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/mms_settings.db "
+            "rc=0 clean=0 effective=/var/lib/mms/mms_settings.db redirect=0\n")
 
 
 # --------------------------------------------------------------------------
@@ -169,6 +231,85 @@ class ClassifierContract(unittest.TestCase):
         text = DONE.replace('/var/lib/mms/', '/tmp/test-mms/')
         self.assertTrue(MOT.accept_line_open(text, '/tmp/test-mms/'))
         self.assertFalse(MOT.accept_line_open(text))
+
+    def test_explicit_no_redirect_stock_jukebox_open_accepts_unambiguously(self):
+        done = ("NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+                "rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0\n")
+        text = LAUNCH_LOG + ACCEPT + done
+        self.assertTrue(MOT.accept_line_open(text))
+        res = MOT.classify_moments({m: text for m in MOT.MOMENTS})
+        self.assertEqual(res["verdict"], "open-at-launch")
+        self.assertEqual(res["first_path"], "/var/lib/mms/jukebox.db")
+        self.assertEqual(res["first_effective_path"], "/var/lib/mms/jukebox.db")
+        self.assertFalse(res["first_redirect"])
+        self.assertFalse(res["redirect_ambiguous"])
+        self.assertEqual(res["redirected_opens"], 0)
+
+    def test_redirected_open_cannot_prove_a_real_jukebox_open(self):
+        redirected_cases = (
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=/tmp/seed.db redirect=1\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=/tmp/seed.db redirect=0\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=1\n",
+            "NAC_TILE_CAS_SEED tile=media preload=1 db=/tmp/seed.db\n" + DONE,
+        )
+        for case in redirected_cases:
+            with self.subTest(case=case):
+                text = ACCEPT + case
+                self.assertFalse(MOT.accept_line_open(text))
+                res = MOT.classify_moments({m: text for m in MOT.MOMENTS})
+                self.assertEqual(res["verdict"], "no-success")
+                self.assertIsNone(res["first_path"])
+                self.assertEqual(res["redirected_opens"], 1)
+                self.assertIn("redirected",
+                              MOT.next_step(res["verdict"], redirected=True).lower())
+
+    def test_partial_or_malformed_open_done_suffixes_are_rejected(self):
+        malformed_cases = (
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=/var/lib/mms/jukebox.db\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 redirect=0\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=2\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0 extra=1\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=(null) redirect=0\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=(empty) redirect=0\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 effective=jukebox.db redirect=0\n",
+            "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db "
+            "rc=0 clean=0 bogus=1\n",
+        )
+        for case in malformed_cases:
+            with self.subTest(case=case):
+                text = ACCEPT + case
+                self.assertFalse(MOT.accept_line_open(text))
+                self.assertFalse(MOT.accept_line_open(text, allow_ambiguous=False))
+                res = MOT.classify_moments({m: text for m in MOT.MOMENTS})
+                self.assertEqual(res["verdict"], "no-success")
+                self.assertIsNone(res["first_path"])
+                self.assertEqual(res["malformed_opens"], 1)
+                self.assertIn("malformed",
+                              MOT.next_step(res["verdict"], malformed=True).lower())
+
+    def test_legacy_open_done_remains_readable_and_flagged_ambiguous(self):
+        text = LAUNCH_LOG + ACCEPT + DONE
+        self.assertTrue(MOT.accept_line_open(text))
+        self.assertFalse(MOT.accept_line_open(text, allow_ambiguous=False))
+        res = MOT.classify_moments({m: text for m in MOT.MOMENTS})
+        self.assertEqual(res["verdict"], "open-at-launch")
+        self.assertIsNone(res["first_effective_path"])
+        self.assertIsNone(res["first_redirect"])
+        self.assertTrue(res["redirect_ambiguous"])
+        self.assertIn(
+            "ambiguous",
+            MOT.next_step(res["verdict"],
+                          redirect_ambiguous=res["redirect_ambiguous"]).lower())
 
     def test_absent_at_all_three_moments_is_never(self):
         res = MOT.classify_moments({m: LAUNCH_LOG for m in MOT.MOMENTS})
@@ -511,6 +652,18 @@ class WitnessMomentMachine(unittest.TestCase):
         st, _ = self.run_three(ACCEPT)
         self.assertEqual(st['media_open_trigger']['verdict'], 'no-success')
         self.assertEqual(st['media_open_trigger']['counts']['sources'], 1)
+
+    def test_redirected_open_in_witness_reports_no_success(self):
+        redirected = (
+            ACCEPT
+            + 'NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db '
+            + 'rc=0 clean=0 effective=/tmp/seed.db redirect=1\n'
+        )
+        st, _ = self.run_three(redirected)
+        verdict = st['media_open_trigger']
+        self.assertEqual(verdict['verdict'], 'no-success')
+        self.assertEqual(verdict['redirected_opens'], 1)
+        self.assertIn('redirected', verdict['next'].lower())
 
 
 if __name__ == "__main__":
