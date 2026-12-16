@@ -87,6 +87,43 @@ class W87Readout(unittest.TestCase):
         self.assertEqual(result['observer']['aec_sites'], 18)
         self.assertEqual(result['aec_observed'][-1]['event'], 'metadata_call')
 
+    def test_committed_slot8_captures_match_producer_versions(self):
+        key_trace = (ROOT / 'evidence/w87-key-slot8/witness/home-trace.local').read_text()
+        key_result = h.w87_readout(key_trace)
+        self.assertTrue(key_result['valid'], key_result)
+        self.assertEqual(key_result['observer']['aec_sites'], 28)
+        key_events = [event for event in key_result['aec_observed']
+                      if event['event'] == 'system_key']
+        self.assertEqual(len(key_events), 4)
+        self.assertEqual(key_events[2]['image'], 'internal')
+        self.assertEqual(key_events[2]['key_equal'], 0)
+
+        fingerprint_trace = (
+            ROOT / 'evidence/w87-fingerprint-slot8/witness/home-trace.local').read_text()
+        fingerprint_result = h.w87_readout(fingerprint_trace)
+        self.assertTrue(fingerprint_result['valid'], fingerprint_result)
+        self.assertEqual(fingerprint_result['observer']['aec_sites'], 27)
+        self.assertTrue(any(event['image'] == 'internal'
+                            for event in fingerprint_result['aec_observed']))
+
+    def test_rejects_malformed_image_and_system_key_fields(self):
+        for line in (
+                'aec_sites event=system_key hmi=1 calls=1 homes=0 image=unknown '
+                'bias=12345678 cpu=0 key_equal=2',
+                'aec_sites event=system_key hmi=1 calls=1 homes=0 '
+                'bias=12345678 cpu=0 key_equal=0',
+                'aec_sites event=system_key hmi=1 calls=1 homes=0 image=internal '
+                'bias=12345678 cpu=0 key_equal=0 key_equal=1',
+                'aec_sites event=system_key hmi=0 calls=1 homes=0 image=internal '
+                'bias=12345678 cpu=0 key_equal=0',
+                'aec_sites event=system_key hmi=1 calls=1 homes=0 image=maybe '
+                'bias=12345678 cpu=0 key_equal=0'):
+            with self.subTest(line=line):
+                result = h.w87_readout(
+                    'armed api=7 sites=44\naec_armed sites=28\n' + line + '\n')
+                self.assertFalse(result['valid'])
+                self.assertEqual(result['reason'], 'malformed-aec-record')
+
     def test_observed_events_only(self):
         trace = (
             'armed api=7 sites=44\n'

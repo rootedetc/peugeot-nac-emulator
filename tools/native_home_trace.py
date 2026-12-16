@@ -23,7 +23,8 @@ SITE_POLICIES = {
         ('registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
          'gate', 'return_path', 'pass_gate', 'show_call', 'runup'))},
 }
-AEC_SITES = 27
+AEC_SITES = 28
+PREVIOUS_AEC_SITES = 27
 CAROUSEL_EVENTS = (
     'registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
     'gate', 'return_path', 'pass_gate', 'show_call', 'runup',
@@ -33,7 +34,7 @@ AEC_EVENTS = (
     'start', 'pause', 'started_call', 'paused_call', 'lifecycle_call', 'loaded',
     'metadata_call', 'error', 'constructor', 'entry', 'carousel_control',
     'plt_load', 'continuation', 'id_branch', 'id_error', 'id_valid', 'reply_pop',
-    'cleanup', 'available', 'context',
+    'cleanup', 'available', 'context', 'system_key',
 )
 AEC_EVENT_INDEX = {event: index for index, event in enumerate(AEC_EVENTS)}
 STOP_REASONS = ('deadline', 'opcode', 'mapping', 'sp', 'limit', 'overlap',
@@ -282,7 +283,7 @@ def summarize(trace, console, observed):
 
 AEC_EVENT_LINE = re.compile(
     r'^aec_sites event=([a-z_]+) hmi=([01]) calls=([01]) homes=([0-9]+)'
-    r'(.*)$')
+    r'(?: image=(internal|unknown))?(.*)$')
 AEC_REJECT_LINE = re.compile(
     r'^aec_reject site=([a-z_]+) count=([0-9]+) base=([0-9a-f]{8})$')
 CAROUSEL_LINE = re.compile(
@@ -360,7 +361,7 @@ def _aec_event_suffix(index, count, suffix):
             value is None or _bounded_uint(value, UINT32_MAX) is not None
             for value in match.groups())
 
-    candidate_sites = {1, 2, 3, 4, 18, 19, 20, 21, 22, 23, 24, 25, 26}
+    candidate_sites = {1, 2, 3, 4, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}
     fields = ''
     if index in candidate_sites:
         fields += r'(?: candidate=return_chain translated=[0-9a-f]{8})?'
@@ -384,6 +385,8 @@ def _aec_event_suffix(index, count, suffix):
         fields += r' prior=(0|[1-9][0-9]{0,9}) state=(0|[1-9][0-9]{0,9})'
     elif index == 12:
         fields += r' loaded=[01]'
+    elif index == 27:
+        fields += r'(?: key_equal=[01])?'
     match = re.fullmatch(fields, suffix)
     return match is not None and all(
         value is None or _bounded_uint(value, UINT32_MAX) is not None
@@ -436,7 +439,7 @@ def w87_readout(trace):
         if aec_count is None:
             return {'valid': False, 'reason': 'unexpected-aec-site-count',
                     'aec_sites': aec_armed[1]}
-        if aec_count not in (18, AEC_SITES):
+        if aec_count not in (18, PREVIOUS_AEC_SITES, AEC_SITES):
             return {'valid': False, 'reason': 'unexpected-aec-site-count',
                     'aec_sites': aec_count}
     elif any(kind in ('aec_sites', 'aec_reject')
@@ -455,15 +458,25 @@ def w87_readout(trace):
             if homes is None:
                 return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
             index = AEC_EVENT_INDEX[match[1]]
+            image = match[5]
+            suffix = match[6]
+            if ((aec_count == AEC_SITES and image is None) or
+                    (aec_count == 18 and image is not None) or
+                    (image == 'internal' and (match[2] != '1' or match[3] != '1'))):
+                return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
             if aec_count is not None and index >= aec_count:
                 return {'valid': False, 'reason': 'aec-event-outside-site-count',
                         'line': line, 'aec_sites': aec_count}
-            if not _aec_event_suffix(index, aec_count, match[5]):
+            if not _aec_event_suffix(index, aec_count, suffix):
                 return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
             item = {'event': match[1], 'hmi': int(match[2]),
                     'calls': int(match[3]), 'homes': homes,
-                    'image': 'internal' if match[2] == '1' else 'unknown'}
-            control_pages = re.search(r'(?:^| )control_pages=([01]{3})(?: |$)', match[5])
+                    'image': image if image is not None else
+                    ('internal' if match[2] == '1' else 'unknown')}
+            key_equal = re.search(r'(?:^| )key_equal=([01])(?: |$)', suffix)
+            if key_equal:
+                item['key_equal'] = int(key_equal[1])
+            control_pages = re.search(r'(?:^| )control_pages=([01]{3})(?: |$)', suffix)
             if control_pages:
                 item['control_pages'] = control_pages[1]
             aec.append(item)
