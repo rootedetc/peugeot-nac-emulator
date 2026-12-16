@@ -13,6 +13,7 @@ static uint32_t input[7]={15,0,36,5,0,123,1}, output[3]={32,0,178};
 static bool bad_opcode;
 static uint32_t caller, saved_lr;
 static uint8_t code[4096];
+static uint8_t image_pages[5][4096];
 static int mode;
 static unsigned translations;
 #define CLIENT 0x70502000
@@ -34,6 +35,10 @@ bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 }
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
 {
+    if ((mode==90 || mode==91) && n==4096 && (a==0x206000 || a==0x10a000 || a==0x106000 || (a>=0xb000 && a<=0xd000))) {
+        g_byte_array_append(buf,image_pages[a==0x10a000 ? 4 : (a==0x106000 || a==0x206000) ? 3 : (a-0xb000)/4096],n);
+        return true;
+    }
     for (unsigned i=0;i<5;i++) {
         if (a==predicates[i].pc && n==4) {
             uint32_t word=predicates[i].word+bad_opcode;
@@ -73,6 +78,12 @@ int main(int argc, char **argv)
     deadline=g_get_monotonic_time()+1000000;
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
+    if (mode==90 || mode==91) {
+        assert(fread(image_pages,1,sizeof image_pages,stdin)==sizeof image_pages);
+        regs[LR]=0x10ad90;
+        life_hit(0,GSIZE_TO_POINTER(mode==90 ? 0x106002 : 0x206002));
+        return 0;
+    }
     if (mode>=70) {
         assert(fread(code,1,sizeof code,stdin)==sizeof code);
         enum site site=mode==80 ? FIRST : STARTED+mode-70;

@@ -629,7 +629,7 @@ static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
     uint64_t pa,pb;
     /* The main executable starts below the generic data reader's floor. */
     if ((base&4095) || base<0x8000 || base>=0xc0000000 ||
-        !qemu_plugin_translate_vaddr(base,&pa) || pa<0x10000000 || pa>=0x50000000)
+        !qemu_plugin_translate_vaddr(base,&pa) || (pa&4095) || pa<0x10000000 || pa>=0x50000000)
         return false;
     g_byte_array_set_size(cpu->buf,0);
     if (!qemu_plugin_read_memory_vaddr(base,cpu->buf,4096) || cpu->buf->len!=4096 ||
@@ -675,6 +675,23 @@ static bool aec_return_page(Cpu *cpu,unsigned j,uint32_t *page)
     return true;
 }
 
+/* No cross-event latch. The fixed ET_EXEC text must be present in this
+ * address space. Shared code additionally needs an independent return
+ * chain. A second valid but different mapping is ambiguous. */
+static bool internal_image(Cpu *cpu, unsigned j, unsigned base,
+                           bool translated_ok, bool chain_ok, unsigned chain)
+{
+    if (j>=9 && j<=11) {
+        if (!translated_ok || base!=0xd000) return false;
+    } else if (j==16) {
+        if (!translated_ok || base!=0xb000) return false;
+    } else if (!chain_ok || chain!=base) return false;
+    return life_page(cpu,0xb000,aec_sites[16].hash) &&
+           life_page(cpu,0xc000,"b4ffa193b134c8cedc86f6705fc71bf92508c888524acb6648bcca86aab334e9") &&
+           life_page(cpu,0xd000,aec_sites[11].hash) &&
+           life_page(cpu,base,aec_sites[j].hash);
+}
+
 static void life_hit(unsigned id,void *data)
 {
     unsigned long v=GPOINTER_TO_SIZE(data);
@@ -684,13 +701,21 @@ static void life_hit(unsigned id,void *data)
     g_mutex_lock(&lock);
     unsigned translated=base;
     bool matched=life_page(cpu,base,aec_sites[j].hash);
-    if(!matched && aec_return_page(cpu,j,&base))
+    bool translated_ok=matched;
+    uint32_t chain=0;
+    bool chain_ok=aec_return_page(cpu,j,&chain);
+    if(!matched && chain_ok) {
+        base=chain;
         matched=life_page(cpu,base,aec_sites[j].hash);
+    }
     if(matched){
         /* Report page identity only. A mapping does not identify a PID. */
         bool hmi=life_page(cpu,0xb000,aec_sites[16].hash);
         bool calls=life_page(cpu,0xd000,aec_sites[11].hash);
         fprintf(logfile,"aec_sites event=%s hmi=%u calls=%u homes=%u",aec_sites[j].name,hmi,calls,homes);
+        fprintf(logfile," image=%s",
+                hmi && calls && internal_image(cpu,j,base,translated_ok,chain_ok,chain)
+                ? "internal" : "unknown");
         if(base!=translated) fprintf(logfile," candidate=return_chain translated=%08x",translated);
         if (j<=8 || j==14 || j==15) {
             uint32_t bias=base-(aec_sites[j].off&~4095u);

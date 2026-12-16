@@ -76,6 +76,19 @@ class Plugin(unittest.TestCase):
             subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-Wl,-dead_strip',
                             '-I'+str(h.HEADER.parent), *flags,
                             str(ROOT/'tests/native_home_trace_fixture.c'),'-o',fixture],check=True)
+            if os.environ.get('NAC_ASSETS'):
+                usr = Path(os.environ['NAC_ASSETS']) / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr'
+                app = (usr/'bin/ovip/HMIInternalApplication/HMIInternalApplication').read_bytes()
+                lib = (usr/'lib/ovip/AppFwk/Core/libControlService.so').read_bytes()
+                raw = app[0x3000:0x6000]+lib[0x6000:0x7000]+lib[0xa000:0xb000]
+                def observe(data):
+                    return subprocess.check_output([fixture,'90'],input=data)
+                self.assertIn(b'image=internal', observe(raw))
+                self.assertIn(b'image=unknown', subprocess.check_output([fixture,'91'], input=raw))
+                for i in range(5):
+                    damaged = bytearray(raw)
+                    damaged[i*4096] ^= 1
+                    self.assertNotIn(b'image=internal', observe(damaged))
             def run(mode):
                 return subprocess.check_output([fixture,str(mode)], text=True)
 
