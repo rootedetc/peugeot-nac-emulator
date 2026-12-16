@@ -93,6 +93,21 @@ class Plugin(unittest.TestCase):
             root = (Path(os.environ.get('NAC_ASSETS', ROOT)) /
                     'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
             if root.is_dir():
+                internal = (root / 'usr/lib/ovip/HMIInternal/HMIInternalApplication'
+                            / 'libHMIInternalApplication.so.1.0.0').read_bytes()
+                sites = re.findall(r'\[(\w+)\] = \{0x3790([0-9a-f]{4}),', h.SOURCE.read_text())
+                self.assertEqual(len(sites), 10)
+                for mode, (name, offset) in enumerate(sites + [('registration', 'de78')], 70):
+                    start = 0x20000 + (int(offset, 16) & ~4095)
+                    page = internal[start:start+4096]
+                    self.assertIn(f'carousel event={name.lower()} homes=1 cpu=0',
+                                  mapping(mode, page))
+                    for pos in (17, int(offset, 16) & 4095):
+                        bad = bytearray(page)
+                        bad[pos] ^= 1
+                        trace = mapping(mode, bad)
+                        self.assertIn('stop reason=mapping', trace)
+                        self.assertNotIn('carousel event=', trace)
                 for name, label in [('HMIMasterLib/libHMIMasterLib', 'master'),
                                     ('ScreenManager/libHmiScreenManager', 'screen')]:
                     path = root / 'usr/lib/ovip/UIFramework' / (name+'.so.1.0.0')
@@ -182,8 +197,8 @@ class Plugin(unittest.TestCase):
             self.assertEqual(run(27), f'armed api=7 sites={h.SITES}\n')
             # A trace from an observer without the send/slot probes still
             # attributes scans, but never claims a registration stage is absent.
-            for older in (pair(46).replace('armed api=7 sites=34\n', 'armed api=7\n'),
-                          pair(46).replace('sites=34', 'sites=31')):
+            for older in (pair(46).replace('armed api=7 sites=44\n', 'armed api=7\n'),
+                          pair(46).replace('sites=44', 'sites=31')):
                 self.assertTrue(h.summarize(older, CONSOLE, OBSERVED)['attributed'])
                 self.assertEqual(lifecycle(older), {'coverage': 'incomplete'})
             for damaged in (run(0).replace('rows=1', 'rows=0'),

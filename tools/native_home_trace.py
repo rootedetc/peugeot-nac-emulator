@@ -9,7 +9,7 @@ HEADER = Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')
 SOURCE = Path(__file__).with_suffix('.c')
 # The trace declares how many instruction sites were instrumented, so a trace
 # from an older observer cannot be read as "the guest never ran that stage".
-SITES = 34
+SITES = 44
 ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 PINS = {
     'qemu': 'b26357050cc1934e221c417086518ce48971bce317e365cc61efa77e64aae78c',
@@ -107,7 +107,7 @@ def registration_summary(trace, events):
     if len(events) != 2 or any('scan' not in e for e in events):
         return unknown
     armed = ARMED.match(trace)
-    if not armed or armed['sites'] != str(SITES) or not mapping_provenance(trace):
+    if not armed or armed['sites'] not in ('34', str(SITES)) or not mapping_provenance(trace):
         return unknown
     entries = 0
     for line in trace.splitlines():

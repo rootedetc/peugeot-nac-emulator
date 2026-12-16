@@ -1,0 +1,14 @@
+armed api=7 sites=44
+carousel event=registration homes=0 cpu=3
+home seq=1 count=5
+done seq=1
+carousel event=handler homes=1 cpu=3
+carousel event=gate homes=1 cpu=3
+carousel event=return_path homes=1 cpu=3
+carousel event=runup homes=1 cpu=0
+carousel event=runup homes=1 cpu=0
+home seq=2 count=5
+done seq=2
+carousel event=handler homes=2 cpu=3
+carousel event=gate homes=2 cpu=3
+carousel event=return_path homes=2 cpu=3

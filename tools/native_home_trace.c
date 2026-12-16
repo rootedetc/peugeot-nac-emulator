@@ -15,8 +15,19 @@ enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             FILTER, LIST, PRED, RET, EMIT, NEXT, LENGTH, FINISH, RESULT, DONE,
             FIRST, SECOND, LOOKUP, AVAILABLE, DIRECT, REPLAY, PROVIDER,
             BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, OUTBOUND, ENTER, DIRECT_RET, REPLAY_RET,
+            STARTED, PAUSED, USER_ON, VISUAL_OFF, HANDLER, GATE, RETURN_PATH, PASS_GATE, SHOW_CALL, RUNUP,
             COUNT };
 static const struct { uint32_t pc, word; } sites[COUNT] = {
+    [STARTED] = {0x3790619c,0xe59f3128},
+    [PAUSED] = {0x37906064,0xe59f3120},
+    [USER_ON] = {0x3790d2f0,0xe59f3120},
+    [VISUAL_OFF] = {0x3790d1b8,0xe59f3120},
+    [HANDLER] = {0x3790ca04,0xe59f35e8},
+    [GATE] = {0x3790cb4c,0x1a00001c},
+    [RETURN_PATH] = {0x3790cb50,0xe59d3000},
+    [PASS_GATE] = {0x3790cbc4,0xe1a00009},
+    [SHOW_CALL] = {0x3790cdc4,0xebffb036},
+    [RUNUP] = {0x37906a64,0xe59f322c},
     [DIRECT_RET]  = {0x375f83dc,0xe59d5004},
     [REPLAY_RET]  = {0x375fb7ec,0xe5974008},
     [FIRST]       = {0x3790de78,0xebffac2a},
@@ -388,11 +399,16 @@ static unsigned instruction_tag(unsigned site, size_t size, uint32_t word)
     return INVALID_TAG;
 }
 
-static bool master_code(Cpu *cpu, unsigned site, unsigned tag)
+static bool verified_code(Cpu *cpu, unsigned site, unsigned tag)
 {
     static const char *const hashes[] = {
         "fc0294aea3d631ab88f89951bc3703e9fb4e63e3549a4bdb0712f5d1a3e11f95",
         "87482ae6d2b0b0d9f2fb840e5319e07988dc37b59b2e728176d17e2c113b6838"
+    };
+    static const char *const internal[] = {
+        [0x6] = "60e962889c0122e6aea7b87b07c9ff311ef49f60ee661ef6bb67ce1b2b4fea93",
+        [0xc] = "46bf99e6f679730e0ae430f4867be679ed7808735158e950a4d71cbcda8cfa59",
+        [0xd] = "add0b3e383cfb22b763642027dd6a2cfa3c3db7071dcf23a732321a1e8b6f872",
     };
     uint32_t pc=sites[site].pc, base=pc&~4095u, word;
     uint64_t before, after, at;
@@ -405,9 +421,12 @@ static bool master_code(Cpu *cpu, unsigned site, unsigned tag)
     if (instruction_tag(site,4,word)!=tag) goto fail;
     unsigned screen=tag==SCREEN_TAG;
     char *digest=g_compute_checksum_for_data(G_CHECKSUM_SHA256,page,sizeof page);
-    bool ok=digest && !strcmp(digest,hashes[screen]);
+    bool carousel=site>=STARTED || site==FIRST;
+    const char *expected=carousel ? internal[(pc>>12)&15] : hashes[screen];
+    bool ok=expected && digest && !strcmp(digest,expected);
     g_free(digest);
     if (!ok) goto fail;
+    if (carousel) return true;
     unsigned bit=1u<<((site==ENTER)*2+screen);
     if (!(mapping_seen&bit)) {
         mapping_seen|=bit;
@@ -436,7 +455,27 @@ static void execute(unsigned cpu_id, void *data)
     if (g_atomic_int_get(&stopped)) goto out;
     gint64 now = g_get_monotonic_time();
     if (now >= deadline) { stop("deadline"); goto out; }
-    if ((site==ENTER || site==BROKER) && !master_code(cpu,site,token&~63u)) goto out;
+    if ((site==ENTER || site==BROKER || site==FIRST || site>=STARTED) &&
+        !verified_code(cpu,site,token&~63u)) goto out;
+    /* Serialized with HOME returns. Registration may close before delivery.
+     * RETURN_PATH is a shared epilogue, only meaningful after GATE. */
+    if (site==FIRST || site>=STARTED) {
+        static const char *const names[COUNT] = {
+            [FIRST]="registration",
+            [STARTED]="started",
+            [PAUSED]="paused",
+            [USER_ON]="user_on",
+            [VISUAL_OFF]="visual_off",
+            [HANDLER]="handler",
+            [GATE]="gate",
+            [RETURN_PATH]="return_path",
+            [PASS_GATE]="pass_gate",
+            [SHOW_CALL]="show_call",
+            [RUNUP]="runup",
+        };
+        fprintf(logfile,"carousel event=%s homes=%u cpu=%u\n",names[site],homes,cpu_id);
+        if (site!=FIRST) goto out;
+    }
     if (!reg(cpu,SP,&sp)) { stop("sp"); goto out; }
     if (site>=FIRST) {
         if (!life.closed && !life.failed && !registration(cpu,site,sp)) {
@@ -564,7 +603,8 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
         !(start>=0x375f7000 && start<=0x375fb7ec) &&
         !(start>=0x376f5000 && start<=0x376f6b98) &&
         !(start>=0x3778a000 && start<=0x3778b478) &&
-        !(start>=0x3790c000 && start<=0x3790de88) &&
+        !(start>=0x37905000 && start<=0x37906a64) &&
+        !(start>=0x3790b000 && start<=0x3790de88) &&
         !(start>=0x3776d000 && start<=0x37771d60)) return;
     size_t n=qemu_plugin_tb_n_insns(tb);
     for (size_t i=0;i<n;i++) {

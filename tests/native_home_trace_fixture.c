@@ -41,7 +41,7 @@ bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
             return true;
         }
     }
-    if (a==0x3778b000 && n==sizeof code && mode!=56)
+    if ((a==0x3778b000 || a==0x37906000 || a==0x3790c000 || a==0x3790d000) && n==sizeof code && mode!=56)
         g_byte_array_append(buf,code,n);
     else if (a==STACK-4 && n==4) g_byte_array_append(buf,(void *)&saved_lr,n);
     else if (a==STACK+308 && n==4) g_byte_array_append(buf,(void *)&caller,n);
@@ -59,8 +59,8 @@ static void step(enum site s, unsigned depth, unsigned r0)
     regs[SP]=STACK-depth;
     regs[R0]=r0;
     /* Lifecycle-only cases isolate registration from the mapping checks.
-     * Modes 50+ exercise the actual execution callback with stock pages. */
-    if (mode<50 && (s==ENTER || s==BROKER)) {
+     * Modes 50–59 and 70+ exercise execution with supplied pages. */
+    if ((mode<50 && (s==ENTER || s==BROKER)) || s==FIRST) {
         if (!life.failed && !registration(&cpus[0],s,regs[SP])) gap();
     } else execute(0,GUINT_TO_POINTER(s));
 }
@@ -73,6 +73,17 @@ int main(int argc, char **argv)
     deadline=g_get_monotonic_time()+1000000;
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
+    if (mode>=70) {
+        assert(fread(code,1,sizeof code,stdin)==sizeof code);
+        enum site site=mode==80 ? FIRST : STARTED+mode-70;
+        assert(site<COUNT);
+        uint32_t word;
+        memcpy(&word,code+(sites[site].pc&4095),4);
+        homes=1;
+        life.closed=true;
+        execute(0,GUINT_TO_POINTER(site|instruction_tag(site,4,word)));
+        return 0;
+    }
     if (mode>=50 && mode<60) {
         assert(fread(code,1,sizeof code,stdin)==sizeof code);
         if (mode==53) code[17]^=1;
