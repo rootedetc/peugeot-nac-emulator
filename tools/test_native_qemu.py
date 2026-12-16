@@ -231,6 +231,87 @@ class NativeQemu(unittest.TestCase):
         self.assertIn('lcdif@02400000', tree)
         self.assertIn('clock-frequency = <96590000>', tree)
 
+    I2C_ALIASES = {
+        'i2c0': '/soc/aips-bus@02100000/i2c@021a0000',
+        'i2c1': '/soc/aips-bus@02100000/i2c@021a4000',
+        'i2c2': '/soc/aips-bus@02100000/i2c@021a8000',
+    }
+
+    def test_dtsi_pins_i2c_aliases_to_hardware_addresses(self):
+        """A disabled bus must be absent, not leave 021a8000 named i2c-1.
+
+        The pinned DT aliases gpio/mmc/serial/spi only, so Linux 3.10 numbers
+        the i2c adapters in probe order; disabling 021a4000 (the ADV7182
+        timeout bus) renumbers the surviving 021a8000 to i2c-1, as the native
+        Linux logs show. Pin the three real hardware addresses instead, and
+        keep the disable that removes the timeout storm.
+        """
+        tree = (ROOT / 'tools/native-lcdif.dtsi').read_text()
+        self.assertIn('&{/aliases}', tree)
+        for alias, path in self.I2C_ALIASES.items():
+            self.assertIn('%s = "%s";' % (alias, path), tree)
+        # the timeout fix stays: 021a4000 is still disabled
+        self.assertIn('&{/soc/aips-bus@02100000/i2c@021a4000} {\n'
+                      '    status = "disabled";', tree)
+
+    def test_composed_dtb_aliases_addresses_and_input_bytes(self):
+        """Compose board-rt.dtb + the dtsi exactly as the launcher does.
+
+        Offline only: dtc/fdtget read the composed blob and the pinned input
+        DTB is hashed before and after, so the shipped bytes stay identical.
+        The aliases are DT-verified only -- whether the pinned 3.10 kernel
+        honours i2cN aliases for adapter numbering cannot be proven here.
+        """
+        dtb = ROOT / 'firmware/w4-44.07.33.32/emulator/images/board-rt.dtb'
+        if not dtb.is_file():
+            self.skipTest('pinned board-rt.dtb not present')
+        if not (shutil.which('dtc') and shutil.which('fdtget')):
+            self.skipTest('dtc and fdtget required')
+        import hashlib
+
+        def sha(path):
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        before = sha(dtb)
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            dts = tmp / 'board.dts'
+            out = tmp / 'board.dtb'
+            subprocess.run(['dtc', '-qqq', '-I', 'dtb', '-O', 'dts',
+                            '-o', str(dts), str(dtb)], check=True)
+            with open(dts, 'a') as handle:
+                handle.write((ROOT / 'tools/native-lcdif.dtsi').read_text())
+            subprocess.run(['dtc', '-qqq', '-I', 'dts', '-O', 'dtb',
+                            '-o', str(out), str(dts)], check=True)
+
+            def fdtget(kind, node, prop):
+                return subprocess.check_output(
+                    ['fdtget', '-t', kind, str(out), node, prop],
+                    text=True).strip()
+
+            for alias, path in self.I2C_ALIASES.items():
+                self.assertEqual(fdtget('s', '/aliases', alias), path)
+            # i2c1 names the disabled controller: asking for it yields an
+            # absent bus, never 021a8000 under a wrong controller number.
+            self.assertEqual(fdtget('s', self.I2C_ALIASES['i2c1'], 'status'),
+                             'disabled')
+            self.assertEqual(fdtget('s', self.I2C_ALIASES['i2c0'], 'status'),
+                             'okay')
+            self.assertEqual(fdtget('s', self.I2C_ALIASES['i2c2'], 'status'),
+                             'okay')
+            # the framebuffer lane is untouched by the alias block
+            self.assertEqual(fdtget('s', '/soc/lcdif@02400000', 'compatible'),
+                             'fsl,imx28-lcdif')
+            self.assertEqual(fdtget('i', '/clocks/lcdif-clock',
+                                    'clock-frequency'), '96590000')
+            timing = '/soc/lcdif@02400000/panel/display-timings/timing0'
+            self.assertEqual(fdtget('i', timing, 'hactive'), '1920')
+            self.assertEqual(fdtget('i', timing, 'vactive'), '720')
+            self.assertEqual(fdtget('i', timing, 'clock-frequency'), '96583680')
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(sha(dtb), before)
+
 
 LAUNCHER_SCRIPT = ROOT / 'run-native-qemu.sh'
 

@@ -28,6 +28,26 @@
 &{/soc/aips-bus@02100000/i2c@021a4000} {
     status = "disabled";
 };
+/*
+ * Linux 3.10 numbers the i2c adapters in probe order because the pinned
+ * board-rt.dtb ships no i2cN aliases (it aliases gpio/mmc/serial/spi only).
+ * Disabling 021a4000 above therefore shifts the surviving i2c@021a8000 one id
+ * lower: native Linux logs show it registering as i2c-1, not i2c-2. Pin all
+ * three controllers to their real hardware addresses so a bus number always
+ * names the same silicon -- a request for i2c1 then resolves to the disabled
+ * 021a4000 node (absent) instead of silently naming 021a8000.
+ *
+ * DT-verified only: the aliases are provably present and address-correct in
+ * the composed DTB (tools/test_native_qemu.py composes board-rt.dtb + this
+ * file and reads them back with fdtget). Whether the pinned 3.10 kernel uses
+ * i2cN aliases for adapter numbering cannot be proven offline; the timeout fix
+ * stands on status="disabled" alone, not on these aliases.
+ */
+&{/aliases} {
+    i2c0 = "/soc/aips-bus@02100000/i2c@021a0000";
+    i2c1 = "/soc/aips-bus@02100000/i2c@021a4000";
+    i2c2 = "/soc/aips-bus@02100000/i2c@021a8000";
+};
 
 &{/soc} {
     lcdif@02400000 {
