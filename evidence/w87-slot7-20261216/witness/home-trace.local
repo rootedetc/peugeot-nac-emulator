@@ -1,0 +1,168 @@
+armed api=7 sites=44
+aec_armed sites=27
+aec_reject site=loaded count=1 base=80293000
+aec_reject site=loaded count=2 base=801b1000
+aec_reject site=loaded count=4 base=801b1000
+aec_reject site=loaded count=8 base=801b1000
+aec_reject site=loaded count=16 base=801b1000
+aec_reject site=loaded count=32 base=801b1000
+aec_reject site=loaded count=64 base=76f53000
+aec_reject site=loaded count=128 base=76f53000
+aec_reject site=loaded count=256 base=76f53000
+aec_reject site=loaded count=512 base=76f53000
+aec_reject site=update count=1 base=35070000
+aec_reject site=update count=2 base=35070000
+aec_reject site=update count=4 base=35070000
+aec_reject site=update count=8 base=35070000
+aec_reject site=update count=16 base=35070000
+aec_reject site=update count=32 base=35070000
+aec_reject site=update count=64 base=35070000
+aec_reject site=update count=128 base=35070000
+aec_reject site=loaded count=1024 base=00012000
+aec_reject site=loaded count=2048 base=8015e000
+aec_reject site=reply_pop count=1 base=00018000
+aec_reject site=reply_pop count=2 base=00018000
+aec_reject site=reply_pop count=4 base=00018000
+aec_reject site=reply_pop count=8 base=00018000
+aec_reject site=reply_pop count=16 base=00018000
+aec_reject site=reply_pop count=32 base=00018000
+aec_reject site=reply_pop count=64 base=00018000
+aec_reject site=loaded count=4096 base=34f46000
+aec_reject site=reply_pop count=128 base=00018000
+aec_reject site=constructor count=1 base=737e7000
+aec_reject site=constructor count=2 base=737e7000
+aec_reject site=reply count=1 base=37780000
+aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=loaded hmi=0 calls=0 homes=0 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0
+aec_sites event=register hmi=0 calls=0 homes=0 control_pages=111 bias=73c19000 cpu=1 got=73c1e800 lr=36c29c8c sp=7eb4cbe8
+aec_sites event=dispatch hmi=0 calls=0 homes=0 control_pages=111 bias=73c19000 cpu=2 got=73c1e800 lr=73c23d7c sp=7eb4e368 self=012fbc30 id=000000000000001e ctx=7eb4e374
+aec_sites event=plt_load hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1e800 lr=73c23d90 sp=7eb4e368 self=012fbc30 id=000000000000001e ctx=7eb4e374
+aec_sites event=reply hmi=0 calls=0 homes=0 control_pages=111 bias=73c19000 cpu=2 got=73c1fe80 lr=73c23d90 sp=7eb4e368 self=012fbc30 id=000000000000001e ctx=7eb4e374
+aec_sites event=context hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1fe80 lr=73c23d90 sp=7eb4dae0 saved=73c23d90
+aec_sites event=id_branch hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1fe80 lr=350365c8 sp=7eb4dae0 saved=73c23d90
+aec_sites event=id_valid hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1fe80 lr=350365c8 sp=7eb4dae0
+aec_sites event=available hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1fe80 lr=350365c8 sp=7eb4dae0
+aec_reject site=loaded count=8192 base=355cc000
+aec_reject site=reply_pop count=256 base=35ebf000
+aec_sites event=forward hmi=0 calls=0 homes=0 control_pages=111 bias=73c19000 cpu=2 got=73c1fe80 lr=73c1ffe4 sp=7eb4dae0 saved=73c23d90
+aec_sites event=update hmi=0 calls=0 homes=0 control_pages=111 bias=73c19000 cpu=2 got=73c1fe80 lr=73c1fff0 sp=7eb4dae0
+aec_sites event=reply_pop hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1fe80 lr=73c20028 sp=7eb4e344 resume=73c23d90
+aec_sites event=continuation hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1fe80 lr=73c20028 sp=7eb4e368
+aec_sites event=cleanup hmi=0 calls=0 homes=0 bias=73c19000 cpu=2 got=73c1fe80 lr=73c20028 sp=7eb4e368
+aec_sites event=constructor hmi=0 calls=0 homes=0 control_pages=111
+aec_sites event=loaded hmi=0 calls=0 homes=0 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0
+aec_reject site=register count=1 base=73c20000
+aec_sites event=entry hmi=1 calls=0 homes=0
+aec_reject site=update count=256 base=3514b000
+aec_reject site=reply count=2 base=3797f000
+aec_sites event=dispatch hmi=0 calls=0 homes=0 candidate=return_chain translated=73c23000 control_pages=111 bias=73b7d000 cpu=2 got=73b82800 lr=73b87d7c sp=7ee93418 self=00dbfaa0 id=000000000000000c ctx=7ee93424
+aec_sites event=plt_load hmi=0 calls=0 homes=0 candidate=return_chain translated=73c1e000 bias=73b7d000 cpu=2 got=73b82800 lr=73b87d90 sp=7ee93418 self=00dbfaa0 id=000000000000000c ctx=7ee93424
+aec_sites event=reply hmi=0 calls=0 homes=0 candidate=return_chain translated=73c1f000 control_pages=111 bias=73b7d000 cpu=2 got=73b83e80 lr=73b87d90 sp=7ee93418 self=00dbfaa0 id=000000000000000c ctx=7ee93424
+aec_sites event=context hmi=0 calls=0 homes=0 candidate=return_chain translated=73c1f000 bias=73b7d000 cpu=2 got=73b83e80 lr=73b87d90 sp=7ee92b90 saved=73b87d90
+aec_sites event=id_branch hmi=0 calls=0 homes=0 candidate=return_chain translated=73c1f000 bias=73b7d000 cpu=2 got=73b83e80 lr=350365c8 sp=7ee92b90 saved=73b87d90
+aec_sites event=id_valid hmi=0 calls=0 homes=0 candidate=return_chain translated=73c20000 bias=73b7d000 cpu=2 got=73b83e80 lr=350365c8 sp=7ee92b90
+aec_sites event=available hmi=0 calls=0 homes=0 candidate=return_chain translated=73c1f000 bias=73b7d000 cpu=2 got=73b83e80 lr=350365c8 sp=7ee92b90
+aec_sites event=forward hmi=0 calls=0 homes=0 control_pages=111 bias=73b7d000 cpu=3 got=73b83e80 lr=73b83fe4 sp=7ee92b90 saved=73b87d90
+aec_sites event=update hmi=0 calls=0 homes=0 control_pages=111 bias=73b7d000 cpu=3 got=73b83e80 lr=73b83ff0 sp=7ee92b90
+aec_sites event=reply_pop hmi=0 calls=0 homes=0 candidate=return_chain translated=73c20000 bias=73b7d000 cpu=3 got=73b83e80 lr=73b84028 sp=7ee933f4 resume=73b87d90
+aec_sites event=continuation hmi=0 calls=0 homes=0 candidate=return_chain translated=73c23000 bias=73b7d000 cpu=3 got=73b83e80 lr=73b84028 sp=7ee93418
+aec_sites event=cleanup hmi=0 calls=0 homes=0 candidate=return_chain translated=73c23000 bias=73b7d000 cpu=3 got=73b83e80 lr=73b84028 sp=7ee93418
+aec_sites event=carousel_control hmi=1 calls=1 homes=0
+carousel event=registration homes=0 cpu=1
+reg 1 1 request
+reg 2 1 ready
+reg 3 1 direct
+reg 4 1 provider
+reg 5 1 outbound
+reg 6 2 request
+reg 7 2 ready
+reg 8 2 direct
+reg 9 2 provider
+reg 10 2 outbound
+mapping site=31 code=master
+entry broker=1
+mapping site=24 code=master
+reg 11 1 broker
+reg 12 1 master
+reg 13 1 appended
+entry broker=2
+reg 14 2 broker
+reg 15 2 master
+reg 16 2 appended
+entry broker=3
+entry broker=4
+aec_reject site=reply count=4 base=36ee0000
+aec_reject site=reply_pop count=512 base=35ebf000
+aec_reject site=reply count=8 base=37357000
+aec_reject site=reply count=16 base=37357000
+aec_reject site=reply count=32 base=37357000
+aec_reject site=reply count=64 base=37357000
+aec_reject site=reply count=128 base=37357000
+aec_sites event=lifecycle_call hmi=1 calls=1 homes=0
+aec_sites event=loaded hmi=1 calls=1 homes=0 loaded=1
+aec_sites event=metadata_call hmi=1 calls=1 homes=0
+aec_reject site=register count=2 base=73c20000
+aec_sites event=dispatch hmi=1 calls=1 homes=0 candidate=return_chain translated=73c23000 control_pages=111 bias=6d2ab000 cpu=2 got=6d2b0800 lr=6d2b5d7c sp=7ea40478 self=021c6e18 id=000000000000001d ctx=7ea40484
+aec_sites event=plt_load hmi=1 calls=1 homes=0 candidate=return_chain translated=73c1e000 bias=6d2ab000 cpu=2 got=6d2b0800 lr=6d2b5d90 sp=7ea40478 self=021c6e18 id=000000000000001d ctx=7ea40484
+aec_sites event=reply hmi=1 calls=1 homes=0 candidate=return_chain translated=73c1f000 control_pages=111 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=6d2b5d90 sp=7ea40478 self=021c6e18 id=000000000000001d ctx=7ea40484
+aec_sites event=context hmi=1 calls=1 homes=0 candidate=return_chain translated=73c1f000 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=6d2b5d90 sp=7ea3fbf0 saved=6d2b5d90
+aec_sites event=id_branch hmi=1 calls=1 homes=0 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=350365c8 sp=7ea3fbf0 saved=6d2b5d90
+aec_sites event=id_valid hmi=1 calls=1 homes=0 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=350365c8 sp=7ea3fbf0
+aec_sites event=available hmi=1 calls=1 homes=0 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=350365c8 sp=7ea3fbf0
+aec_sites event=forward hmi=1 calls=1 homes=0 candidate=return_chain translated=73c1f000 control_pages=111 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=6d2b1fe4 sp=7ea3fbf0 saved=6d2b5d90
+aec_sites event=update hmi=1 calls=1 homes=0 candidate=return_chain translated=73c1f000 control_pages=111 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=6d2b1ff0 sp=7ea3fbf0
+aec_sites event=reply_pop hmi=1 calls=1 homes=0 candidate=return_chain translated=73c20000 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=6d2b2028 sp=7ea40454 resume=6d2b5d90
+aec_sites event=continuation hmi=1 calls=1 homes=0 candidate=return_chain translated=73c23000 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=6d2b2028 sp=7ea40478
+aec_sites event=cleanup hmi=1 calls=1 homes=0 candidate=return_chain translated=73c23000 bias=6d2ab000 cpu=2 got=6d2b1e80 lr=6d2b2028 sp=7ea40478
+aec_reject site=reply count=256 base=3797f000
+begin seq=1 fd=21
+home seq=1 pid=2536 tid=2536 fd=21 count=5
+consumer seq=1
+hotkey seq=1 disabled=0
+guard seq=1 allowed=1
+reg 17 0 home1
+scan seq=1 rows=9 0 0 0 0 0 1 0 0 0 1 0 0
+filter seq=1 accepted=1
+done seq=1
+carousel event=handler homes=1 cpu=3
+carousel event=gate homes=1 cpu=3
+carousel event=return_path homes=1 cpu=3
+carousel event=runup homes=1 cpu=3
+carousel event=runup homes=1 cpu=3
+begin seq=2 fd=21
+home seq=2 pid=2536 tid=2536 fd=21 count=5
+consumer seq=2
+hotkey seq=2 disabled=0
+guard seq=2 allowed=1
+reg 18 0 home2
+scan seq=2 rows=9 0 0 0 0 0 1 0 0 0 1 0 0
+filter seq=2 accepted=1
+done seq=2
+aec_reject site=constructor count=4 base=73b84000
+aec_sites event=loaded hmi=0 calls=0 homes=2 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=2
+aec_sites event=register hmi=0 calls=0 homes=2 control_pages=111 bias=735e9000 cpu=2 got=735ee800 lr=36c29c8c sp=747e62b0
+aec_sites event=dispatch hmi=0 calls=0 homes=2 candidate=return_chain translated=73c23000 control_pages=111 bias=735e9000 cpu=2 got=735ee800 lr=735f3d7c sp=747e69e8 self=73e026c0 id=0000000000000005 ctx=747e69f4
+aec_sites event=plt_load hmi=0 calls=0 homes=2 candidate=return_chain translated=73c1e000 bias=735e9000 cpu=2 got=735ee800 lr=735f3d90 sp=747e69e8 self=73e026c0 id=0000000000000005 ctx=747e69f4
+aec_sites event=reply hmi=0 calls=0 homes=2 candidate=return_chain translated=73c1f000 control_pages=111 bias=735e9000 cpu=2 got=735efe80 lr=735f3d90 sp=747e69e8 self=73e026c0 id=0000000000000005 ctx=747e69f4
+aec_sites event=context hmi=0 calls=0 homes=2 candidate=return_chain translated=73c1f000 bias=735e9000 cpu=2 got=735efe80 lr=735f3d90 sp=747e6160 saved=735f3d90
+aec_sites event=id_branch hmi=0 calls=0 homes=2 candidate=return_chain translated=6d2b1000 bias=735e9000 cpu=2 got=735efe80 lr=350365c8 sp=747e6160 saved=735f3d90
+aec_sites event=id_valid hmi=0 calls=0 homes=2 candidate=return_chain translated=6d2b2000 bias=735e9000 cpu=2 got=735efe80 lr=350365c8 sp=747e6160
+aec_sites event=available hmi=0 calls=0 homes=2 candidate=return_chain translated=6d2b1000 bias=735e9000 cpu=2 got=735efe80 lr=350365c8 sp=747e6160
+carousel event=handler homes=2 cpu=2
+carousel event=gate homes=2 cpu=2
+carousel event=return_path homes=2 cpu=2
+mapping site=31 code=screen
+aec_reject site=id_valid count=1 base=62f0e000
+aec_reject site=update count=512 base=3514b000
+aec_reject site=loaded count=16384 base=34f46000
+aec_sites event=forward hmi=0 calls=0 homes=2 candidate=return_chain translated=73c1f000 control_pages=111 bias=735e9000 cpu=3 got=735efe80 lr=735effe4 sp=747e6160 saved=735f3d90
+aec_sites event=update hmi=0 calls=0 homes=2 candidate=return_chain translated=73c1f000 control_pages=111 bias=735e9000 cpu=3 got=735efe80 lr=735efff0 sp=747e6160
+aec_sites event=reply_pop hmi=0 calls=0 homes=2 candidate=return_chain translated=73c20000 bias=735e9000 cpu=3 got=735efe80 lr=735f0028 sp=747e69c4 resume=735f3d90
+aec_sites event=continuation hmi=0 calls=0 homes=2 candidate=return_chain translated=73c23000 bias=735e9000 cpu=3 got=735efe80 lr=735f0028 sp=747e69e8
+aec_sites event=cleanup hmi=0 calls=0 homes=2 candidate=return_chain translated=73c23000 bias=735e9000 cpu=3 got=735efe80 lr=735f0028 sp=747e69e8
+aec_reject site=reply_pop count=1024 base=35ebf000
+aec_reject site=update count=1024 base=37259000
+aec_reject site=reply count=512 base=37357000
