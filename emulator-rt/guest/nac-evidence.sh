@@ -397,7 +397,14 @@ phone_lane_export() {
 # exports above. Read-only; gated to the apps/drive lanes so every other run
 # keeps its old dump byte for byte. Distinct export name so a hypothetical
 # phone+apps run cannot collide with the phone export's frame name.
-APPS_DRIVE_DLT_FILTER_DEFAULT='InternetDBusServer|InternetHMIMain|registered over systemBus|DBus service config|CWifiManagerService|sltGetStatusReplyReceived|wifi proxy|Can.t get wifi|CObcLogic|DRIVE_3515|Hybrid0110|PanelID|STATE_OBC|Received Notification|Segmentation fault'
+# W89: extended with the OBC business-app chain (CObcBusinessApp ctor
+# failure line, initObcParam, the FCT-unit connect, sgnObcNotification) and
+# the CDriveDiagnosisServer getValue refusals - W89 static RE proved the
+# OBC presence gate reads PCL params 33-37 through getValue, and W88's
+# filter dropped the ctor's "Failed to initialize Obc logic parameters"
+# line, making "0 CObcLogic lines" ambiguous between "never subscribed" and
+# "presence check failed".
+APPS_DRIVE_DLT_FILTER_DEFAULT='InternetDBusServer|InternetHMIMain|registered over systemBus|DBus service config|CWifiManagerService|sltGetStatusReplyReceived|wifi proxy|Can.t get wifi|CObcLogic|CObcBusinessApp|ObcBusinessApp|initObcParam|FctUnit|sgnObcNotification|CDriveDiagnosisServer|Invalid parameter|Failed to initialize|DRIVE_3515|Hybrid0110|PanelID|STATE_OBC|Received Notification|Segmentation fault'
 
 apps_drive_dlt_export() {
     _pat=${SIX_APPS_DRIVE_DLT_PATTERN:-$APPS_DRIVE_DLT_FILTER_DEFAULT}

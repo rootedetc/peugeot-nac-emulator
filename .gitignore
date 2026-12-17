@@ -60,3 +60,6 @@ id_rsa*
 # built software libGAL shim (separately delivered nac_gal_soft2d.c; built by
 # emulator-rt/guest-src/build_gal_soft2d.sh — artifact, never committed)
 /emulator-rt/guest/libGAL.so
+
+# watchdog guard shim built by tools/prepare_rt.py — artifact, never committed
+/emulator-rt/guest/libNacWatchdogGuard.so

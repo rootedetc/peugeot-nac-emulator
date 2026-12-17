@@ -832,6 +832,49 @@ def click(server, x: int, y: int) -> bool:
     return ok
 
 
+def tab_probe(server, tile: str, st: dict, rec: dict) -> None:
+    """W89 opt-in sub-panel click probe (default off, evidence only).
+
+    SIX_TAB_CLICKS="x,y;x,y;..." queues real NACI input bursts at each
+    coordinate on the focused tile stream (centre x-zones route to the focused
+    app), saving a PNG before the first click and after each click, and
+    recording the nonblack delta vs the tile's open frame. Written for the
+    DRIVE_3515 TabView tabs (coordinates calibrated from the rendered W88
+    run B frame: tab centres x~670/1040/1420, y~670). It never changes a
+    verdict rule; a click that produces no frame delta is recorded as such.
+    """
+    raw = os.environ.get('SIX_TAB_CLICKS') or ''
+    points = []
+    for part in raw.split(';'):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            xs, ys = part.split(',')
+            points.append((int(xs), int(ys)))
+        except ValueError:
+            print(f'SIX {tile} tab probe: bad coordinate {part!r}', flush=True)
+            return
+    if not points:
+        return
+    base = (rec.get('frame') or {}).get('nonblack', 0)
+    delay = float(os.environ.get('SIX_TAB_CLICK_DELAY', '2.0'))
+    save(server, f'{st["idx"] + 1:02d}-{tile}-tab0-before')
+    results = []
+    for n, (x, y) in enumerate(points, 1):
+        ok = click(server, x, y)
+        time.sleep(delay)
+        info = save(server, f'{st["idx"] + 1:02d}-{tile}-tab{n}-after-{x}-{y}')
+        nonblack = info.get('nonblack', 0)
+        delta = nonblack - base
+        results.append({'xy': [x, y], 'queued': bool(ok),
+                        'nonblack': nonblack, 'delta_vs_open': delta,
+                        'png': info.get('png')})
+        print(f'SIX {tile} tab click #{n} xy=({x},{y}) queued={ok} '
+              f'nonblack={nonblack} delta_vs_open={delta}', flush=True)
+    rec['tab_clicks'] = results
+
+
 # ---- per-app screen tour (notes/screen-tour-2026-12-08.md) ----------------
 # SIX_TOUR_APP=<app> turns one boot into "open every reachable screen of this
 # app" (tools/screen_tour_run.py). The plan comes from the committed
@@ -1746,6 +1789,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 info = save(server, f'{st["idx"] + 1:02d}-{tile}-open')
                 rec['frame'] = info
                 print(f'SIX {tile} open pixels={px} {info} focus={server.focus}', flush=True)
+                if tile == 'drive' and os.environ.get('SIX_TAB_CLICKS'):
+                    tab_probe(server, tile, st, rec)
                 if tile == 'media' and media_moments_enabled():
                     # The open-trigger discriminator
                     # (notes/media-open-trigger-run-2026-12-07.md): record
