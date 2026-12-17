@@ -21,6 +21,7 @@ recovery@.service
 # ---- NAND / eMMC / persistence partitions that do not exist under QEMU ------
 # /dev/ubi0_17 (NAND), /dev/persist, /dev/mmcblk1p2/p3 (eMMC) are absent.
 Data-mnt\x2dwt.mount
+Data-mnt\x2dwt.automount
 Data-mnt-wt.service
 Data-mnt\x2dwt-public-efs.mount
 Data-mnt\x2dwt-public-efs.service

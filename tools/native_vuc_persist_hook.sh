@@ -40,9 +40,18 @@ case $nac_vuc_persist in
         if [ ! -r "$ntw_ko" ]; then
             ntw_ko=$HOME/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
         fi
-        python3 "$assets/tools/stock_persist_vuc.py" stage \
+        if [ -r "${root:-}/tools/stock_persist_vuc.py" ] && \
+           [ -r "${root:-}/emulator-rt/guest/stock-overlay/mask.list" ]; then
+            repo_root=$root
+        elif [ -r "$PWD/tools/stock_persist_vuc.py" ] && \
+             [ -r "$PWD/emulator-rt/guest/stock-overlay/mask.list" ]; then
+            repo_root=$PWD
+        else
+            repo_root=$assets
+        fi
+        python3 "$repo_root/tools/stock_persist_vuc.py" stage \
             --out-dir "$persist_dir" \
-            --mask-list "$assets/emulator-rt/guest/stock-overlay/mask.list" \
+            --mask-list "$repo_root/emulator-rt/guest/stock-overlay/mask.list" \
             --ntw-ko "$ntw_ko" \
             --device sda $gal_shim_arg || return $?
         NAC_VUC_PERSIST_CPIO=$persist_dir/vuc-persist.cpio.gz

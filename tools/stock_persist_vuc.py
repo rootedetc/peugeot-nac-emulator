@@ -252,17 +252,20 @@ def build_persist_image(path, size_mib=8, fs='raw', formatter=None,
 
 
 def _format_ext4(path):
-    """Format ``path`` as ext4 (the shipped mount unit's filesystem)."""
+    """Format ``path`` as ext4 compatible with the shipped Linux 3.10 kernel."""
+    # e2fsprogs 1.47+ enables metadata_csum, 64bit, and orphan_file (0x2000)
+    # by default, which Linux 3.10 rejects with "unsupported optional features".
+    compat_opts = ['-O', '^metadata_csum,^64bit,^orphan_file']
     mkfs = shutil.which('mkfs.ext4')
     if mkfs:
-        command = [mkfs, '-F', '-q', '-L', 'persist', str(path)]
+        command = [mkfs, '-F', '-q', *compat_opts, '-L', 'persist', str(path)]
     else:
         mke2fs = shutil.which('mke2fs')
         if not mke2fs:
             raise RuntimeError('mkfs.ext4 or mke2fs not found; cannot format '
                                'the disposable persist image')
-        command = [mke2fs, '-F', '-t', 'ext4', '-q', '-L', 'persist',
-                   str(path)]
+        command = [mke2fs, '-F', '-t', 'ext4', '-q', *compat_opts, '-L',
+                   'persist', str(path)]
     subprocess.run(command, check=True)
 
 

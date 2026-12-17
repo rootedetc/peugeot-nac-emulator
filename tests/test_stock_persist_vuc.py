@@ -178,6 +178,8 @@ class StockOverlayTests(unittest.TestCase):
                              members['nac-full/mask.list'].decode())
             self.assertIn('Data-mnt\\x2dwt-public-efs.mount',
                           members['nac-full/mask.list'].decode())
+            self.assertIn('Data-mnt\\x2dwt.automount',
+                          members['nac-full/mask.list'].decode().splitlines())
             self.assertIn('wayland.service',
                           members['nac-full/mask.list'].decode().splitlines())
             rule = members['nac-full/scripts/nac-vuc-persist.rules'].decode()
@@ -207,7 +209,10 @@ class StockOverlayTests(unittest.TestCase):
         self.assertIn('/sys/module/ntw', helper)
         self.assertIn('/dev/vuc_key', helper)
         self.assertIn('/dev/vuc_can', helper)
-        self.assertIn('Before=Data-mnt\\x2dwt.mount', unit)
+        self.assertIn('Before=Data-mnt\\x2dwt.mount Data-mnt-wt.service', unit)
+        self.assertIn('/run/data_mnt_wt_mounted', helper)
+        self.assertIn('NAC_VUC_PERSIST_MOUNT', helper)
+        self.assertIn('NAC_VUC_PERSIST_MARKER', helper)
         self.assertNotIn('local-fs-pre.target', unit)
         self.assertNotIn('nac-vuc-key.service', unit)
         self.assertIn('StandardOutput=journal+console', unit)

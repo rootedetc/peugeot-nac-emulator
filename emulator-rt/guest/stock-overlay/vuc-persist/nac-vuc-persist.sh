@@ -2,6 +2,10 @@
 # RAM-only setup for the snapshot-backed stock persist medium and shipped VUC.
 set -eu
 
+if [ -d /run/nac-full ] && [ -w /dev/console ]; then
+    exec >/dev/console 2>&1
+fi
+
 DEVICE=${NAC_VUC_PERSIST_DEVICE:-sda}
 DEVICE_PATH=/dev/$DEVICE
 WAIT=${NAC_VUC_PERSIST_WAIT:-30}
@@ -49,6 +53,32 @@ fi
 
 echo "NAC_VUC_PERSIST_DEVICE path=/dev/persist target=$DEVICE_PATH fs=ext4"
 echo "NAC_VUC_PERSIST_READY"
+
+# Mount the snapshot-backed ext4 persist volume at /Data/mnt-wt, recreate the
+# expected persistence subtrees on it, and publish /run/data_mnt_wt_mounted so
+# Data-mnt-wt.service (poll-for-path 50 /run/data_mnt_wt_mounted) and
+# Data-mnt\x2dwt.mount complete immediately without blocking or failing.
+MOUNT_POINT=${NAC_VUC_PERSIST_MOUNT_POINT:-/Data/mnt-wt}
+MOUNT_MARKER=${NAC_VUC_PERSIST_MOUNT_MARKER:-/run/data_mnt_wt_mounted}
+mkdir -p "$MOUNT_POINT"
+if grep -q " $MOUNT_POINT " /proc/mounts 2>/dev/null; then
+    echo "NAC_VUC_PERSIST_MOUNT path=$MOUNT_POINT state=already"
+else
+    if mount -t ext4 /dev/persist "$MOUNT_POINT"; then
+        echo "NAC_VUC_PERSIST_MOUNT path=$MOUNT_POINT state=mounted"
+    else
+        echo "NAC_VUC_PERSIST_FAIL reason=mount-failed path=$MOUNT_POINT"
+        exit 1
+    fi
+fi
+mkdir -p \
+    "$MOUNT_POINT/public/efs" \
+    "$MOUNT_POINT/shared/public" \
+    "$MOUNT_POINT/shared/group" \
+    "$MOUNT_POINT/msgManager/node" \
+    "$MOUNT_POINT/opkg"
+: >"$MOUNT_MARKER"
+echo "NAC_VUC_PERSIST_MARKER path=$MOUNT_MARKER state=present"
 
 if [ -c /dev/vuc_key ] || [ -p /dev/vuc_key ]; then
     if [ ! -d /sys/module/ntw ]; then
