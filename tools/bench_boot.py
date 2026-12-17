@@ -57,10 +57,19 @@ def any_qemu_alive():
     be acquired, and a stale lock must never be cleared, while a QEMU is still
     running — that is the orphan case that previously allowed two QEMUs.
     """
+    def not_zombie(pid):
+        try:
+            state = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)],
+                                   capture_output=True, text=True, timeout=5)
+            # Unknown or inaccessible state remains a blocker.
+            return not state.stdout.strip().startswith(('Z', 'z'))
+        except (OSError, subprocess.SubprocessError):
+            return True
+
     try:
         out = subprocess.run(['pgrep', '-x', 'qemu-system-arm'],
                              capture_output=True, text=True, timeout=10)
-        return bool(out.stdout.strip())
+        return any(not_zombie(pid) for pid in out.stdout.split())
     except (OSError, subprocess.SubprocessError):
         # pgrep missing: fall back to a /proc scan
         for entry in os.listdir('/proc'):
@@ -68,7 +77,7 @@ def any_qemu_alive():
                 continue
             try:
                 with open(f'/proc/{entry}/comm', 'rb') as f:
-                    if f.read().strip() == b'qemu-system-arm':
+                    if f.read().strip() == b'qemu-system-arm' and not_zombie(entry):
                         return True
             except OSError:
                 continue

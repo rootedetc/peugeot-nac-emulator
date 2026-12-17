@@ -7,6 +7,7 @@ Python lanes (instant-boot included): orphan wait, and stale locks are only
 cleared when no QEMU is alive.
 """
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -20,7 +21,38 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import bench_boot  # noqa: E402
 
 
+class TestShellGateProcessStates(unittest.TestCase):
+    def test_zombies_excluded_but_unknown_states_counted(self):
+        root = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td)
+            (path / 'pgrep').write_text('#!/bin/sh\nprintf "11\\n12\\n13\\n"\n')
+            (path / 'ps').write_text('#!/bin/sh\ncase "$4" in 11) echo Z;; 12) echo S;; 13) exit 1;; esac\n')
+            for name in ('pgrep', 'ps'):
+                (path / name).chmod(0o755)
+            env = dict(os.environ, PATH=td + os.pathsep + os.environ['PATH'])
+            env.pop('NAC_KEEPER_QEMU_PATTERN', None)
+            result = subprocess.check_output(
+                ['sh', '-c', '. tools/qemu_gate_lib.sh; qemu_alive_pids'],
+                cwd=root, env=env, text=True)
+            self.assertEqual(result.splitlines(), ['12', '13'])
+
+
 class TestAnyQemuAlive(unittest.TestCase):
+    def test_only_zombies_do_not_block_but_unknown_states_do(self):
+        def run(args, **kwargs):
+            if args[0] == 'pgrep':
+                return mock.Mock(stdout='11\n12\n', returncode=0)
+            return mock.Mock(stdout={'11': 'Z\n', '12': 'Z+\n'}[args[-1]], returncode=0)
+        with mock.patch('subprocess.run', side_effect=run):
+            self.assertFalse(bench_boot.any_qemu_alive())
+        def unavailable(args, **kwargs):
+            if args[0] == 'pgrep':
+                return mock.Mock(stdout='11\n', returncode=0)
+            raise OSError('ps unavailable')
+        with mock.patch('subprocess.run', side_effect=unavailable):
+            self.assertTrue(bench_boot.any_qemu_alive())
+
     def test_pgrep_result_parsed(self):
         with mock.patch('subprocess.run') as run:
             run.return_value = mock.Mock(stdout='1234\n', returncode=0)
