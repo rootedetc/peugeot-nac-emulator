@@ -567,5 +567,75 @@
       ]
     },
     "limitation": "First HOME event guard blocked, retry marker timeout; runup callbacks later appear in trace but cannot be time-correlated. No launcher decision or hide outcome."
+  },
+  "timed_baseline": {
+    "finalized": true,
+    "p0_pass": true,
+    "rendering": "p0-genuine-compositing",
+    "input": "causal",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 0.01,
+      "end_ms": 271306,
+      "closed": 0,
+      "signals": 2,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "trace_valid": true,
+    "home_panel": {
+      "covered": true,
+      "events": [
+        {
+          "decision": "returned_without_watched_signal",
+          "guard": "verified",
+          "hide_receipt": "unknown",
+          "home_sequence": 1
+        },
+        {
+          "decision": "returned_without_watched_signal",
+          "guard": "verified",
+          "hide_receipt": "unknown",
+          "home_sequence": 2
+        }
+      ]
+    },
+    "timing": {
+      "clock": "host_monotonic",
+      "home_elapsed_us": {
+        "1": 145544002,
+        "2": 178702756
+      },
+      "origin": "plugin_install",
+      "runup": [
+        {
+          "cpu": 3,
+          "elapsed_us": 176056434,
+          "since_home_us": {
+            "1": 30512432
+          }
+        },
+        {
+          "cpu": 3,
+          "elapsed_us": 176067512,
+          "since_home_us": {
+            "1": 30523510
+          }
+        }
+      ],
+      "runup_truncated": false
+    },
+    "retry_wait": {
+      "start_guest_s": 150.56,
+      "marker_found_guest_s": 173.61,
+      "attempts": 21,
+      "retry_write_guest_s": 175.58
+    },
+    "limitation": "The launcher returned without either watched signal; hide receipts remain unknown. Host-monotonic trace timings cannot be directly equated to guest uptime. Loading remained visible."
   }
 }

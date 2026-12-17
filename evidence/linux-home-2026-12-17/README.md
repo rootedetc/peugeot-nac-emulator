@@ -106,6 +106,12 @@ event guard and its retry timed out. Runup callbacks appeared later in the
 trace, but those records have no timing correlation to the retry deadline.
 The launcher decision and hide outcome remain unknown. P0 failed; rootfs
 hashes and cleanup passed. See `panel_boundary`.
+The timed baseline recorded both HOME filter acceptances and verified
+Launcher returns without either watched loading or close signal; hide receipts
+remain unknown. The retry observed the runup marker after 21 polls. P0 and
+rootfs/cleanup checks passed, but the framebuffer still showed loading.
+Host-monotonic trace timing and guest uptime are distinct clocks. See
+`timed_baseline`.
 A subsequent named-zone capture did not observe runup within the retry
 budget; its input verdict was no-claim and it cannot resolve the zone result.
 Rootfs hashes and cleanup passed; see `named_zone_no_retry`.
