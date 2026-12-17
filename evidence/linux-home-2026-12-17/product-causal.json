@@ -415,5 +415,33 @@
     "dlt_post_window_screen_matched": 32,
     "dlt_post_window_screen_retained": 12,
     "limitation": "Trace screen identity is unknown; DLT post-window screen bucket saturated, so final named zone result and stacking are unresolved. Frame shows loading panel."
+  },
+  "named_zone_no_retry": {
+    "finalized": true,
+    "p0_pass": false,
+    "rendering": "p0-genuine-compositing",
+    "input": "no-claim",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 5.04,
+      "end_ms": 259323,
+      "closed": 0,
+      "signals": 0,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "trace_valid": true,
+    "request_show": {
+      "covered": true,
+      "events": [],
+      "home_sequence": null,
+      "skip_reason": null
+    },
+    "limitation": "Runup marker not observed within retry budget; named post-window logs did not contain menu or charging rows. No zone conclusion."
   }
 }

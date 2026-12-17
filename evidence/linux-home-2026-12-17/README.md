@@ -96,3 +96,6 @@ Separately, DLT retained a named HMI_2115 zone-show request after the retry.
 The post-window screen bucket saturated (32 matches, 12 retained), so its
 final result and stacking are unresolved. The framebuffer remained on the
 loading panel. P0 and rootfs/cleanup checks passed; see `show_detail`.
+A subsequent named-zone capture did not observe runup within the retry
+budget; its input verdict was no-claim and it cannot resolve the zone result.
+Rootfs hashes and cleanup passed; see `named_zone_no_retry`.
