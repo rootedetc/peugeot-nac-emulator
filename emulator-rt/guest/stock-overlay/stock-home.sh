@@ -303,7 +303,7 @@ product_reply() {
 }
 
 if [ "${NAC_STOCK_PRODUCT_ONUSER:-0}" = 1 ]; then
-    if [ "${NAC_STOCK_NSM_ADVANCE:-0}" != 0 ] || [ "${NAC_STOCK_SETTINGS_START:-0}" != 0 ]; then
+    if [ "${NAC_STOCK_NSM_ADVANCE:-0}" != 0 ]; then
         echo NAC_STOCK_PRODUCT_ONUSER=conflicting_options
         exit 0
     fi

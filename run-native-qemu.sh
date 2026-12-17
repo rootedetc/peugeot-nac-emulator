@@ -255,10 +255,12 @@ fi
 export NAC_STOCK_SETTINGS_START="$settings_start" NAC_STOCK_NSM_ADVANCE="$nsm_advance"
 product_onuser=${NAC_STOCK_PRODUCT_ONUSER:-0}
 case $product_onuser in 0|1) ;; *) echo "NAC_STOCK_PRODUCT_ONUSER must be 0 or 1" >&2; exit 2 ;; esac
+# Experimental comparison only: opt in to real stock Settings alongside Product OnUser
+# to investigate the persistent loading panel; this is neither proof nor default behavior.
 if [ "$product_onuser" = 1 ]; then
     if [ "$mode" != stock ] || [ "$gal_shim" != 1 ] || [ "$home_trace" != 1 ] ||
-       [ "$nsm_advance" != 0 ] || [ "$settings_start" != 0 ]; then
-        echo "NAC_STOCK_PRODUCT_ONUSER requires stock OS, GAL shim and HOME trace, with NSM advance and Settings start disabled" >&2
+       [ "$nsm_advance" != 0 ]; then
+        echo "NAC_STOCK_PRODUCT_ONUSER requires stock OS, GAL shim and HOME trace, with NSM advance disabled" >&2
         exit 2
     fi
 fi

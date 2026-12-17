@@ -153,15 +153,31 @@ write_frame() { echo frame >> writes; }
             self.assertEqual((directory / 'writes').read_text().splitlines(), ['frame'])
             self.assertFalse((directory / 'pending').exists())
 
+    def test_guest_option_guard_allows_settings_but_rejects_nsm(self):
+        script = HOME.read_text()
+        guard = script[script.index('if [ "${NAC_STOCK_PRODUCT_ONUSER'):
+                       script.index('if [ "${NAC_STOCK_NSM_ADVANCE:-0}" = 1 ]; then')]
+        for nsm, allowed in (('0', True), ('1', False)):
+            with self.subTest(nsm=nsm):
+                result = subprocess.run(
+                    ['sh', '-c', guard + '\necho continued'], text=True,
+                    capture_output=True, check=True,
+                    env=dict(os.environ, NAC_STOCK_PRODUCT_ONUSER='1',
+                             NAC_STOCK_SETTINGS_START='1', NAC_STOCK_NSM_ADVANCE=nsm),
+                )
+                self.assertEqual('continued' in result.stdout, allowed)
+                self.assertEqual('conflicting_options' in result.stdout, not allowed)
+
     def test_launcher_rejects_unsupported_combinations(self):
         for args, overrides in (
             ([], {'NAC_STOCK_GAL_SHIM': '0', 'NAC_STOCK_HOME_TRACE': '0'}),
             (['--stock-os'], {'NAC_STOCK_GAL_SHIM': '0', 'NAC_STOCK_HOME_TRACE': '0'}),
             (['--stock-os'], {'NAC_STOCK_HOME_TRACE': '0'}),
             (['--stock-os'], {'NAC_STOCK_NSM_ADVANCE': '1'}),
-            (['--stock-os'], {'NAC_STOCK_SETTINGS_START': '1'}),
             (['--stock-os'], {'NAC_STOCK_PRODUCT_ONUSER': 'yes'}),
             (['--stock-os'], {}),
+            (['--stock-os'], {'NAC_STOCK_SETTINGS_START': '1'}),
+            (['--stock-os'], {'NAC_STOCK_SETTINGS_START': '1', 'NAC_STOCK_NSM_ADVANCE': '1'}),
             (['--stock-os'], {'NAC_STOCK_HOME_RETRY': '1'}),
         ):
             with self.subTest(args=args, overrides=overrides):
@@ -172,7 +188,8 @@ write_frame() { echo frame >> writes; }
                     ['sh', './run-native-qemu.sh', '--print-config', *args],
                     cwd=ROOT, env=env, text=True, capture_output=True, timeout=5,
                 )
-                if args and (not overrides or overrides == {'NAC_STOCK_HOME_RETRY': '1'}):
+                if args and (not overrides or overrides in ({'NAC_STOCK_HOME_RETRY': '1'},
+                                                        {'NAC_STOCK_SETTINGS_START': '1'})):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('mode=stock', result.stdout)
                 else:
