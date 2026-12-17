@@ -1724,6 +1724,64 @@ evict_one() {   # tile-to-keep    victim=
     echo "NAC_TILE_APP_EVICT tile=$victim pid=$p"
 }
 
+# W89 fix (ev-panel watcher): the shipped DriveApplication writes its
+# panel-registration lines through DLT, so they land in the DLT catcher log
+# (/tmp/nac-dlt-receive.log), NOT in the app's stdout redirect
+# ($work/drive.log) the old watcher grepped. The shipped wording is also not
+# uniform: Hybrid0110PanelID logs "NOT registered" while other panels log
+# "is not registered", and W88 run B (evidence/w88-apps-drive-2026-12-18-slot7)
+# showed the state flip inside one run ("NOT registered" at t+0s, then
+# "is registered:" at t+60s when the config plane arrived). So: read the DLT
+# catcher log first (stdout as fallback), match all three shipped wordings,
+# let the LATEST marker line win, and emit a marker on every transition plus
+# a FINAL summary instead of exiting on the first match (a first-match exit
+# would have claimed ABSENT while the app later registered the panel).
+# Diagnostic only: it never changes the app. $1=work dir $2=tile
+# $3=window seconds $4=DLT catcher log path.
+ev_panel_watch() {
+    _epw_work=$1; _epw_tile=$2; _epw_max=${3:-120}
+    _epw_dlt=${4:-/tmp/nac-dlt-receive.log}
+    _epw_bb=${NAC_TILE_BUSYBOX:-/bin/busybox}
+    _epw_i=0
+    _epw_last=""
+    while [ "$_epw_i" -lt "$_epw_max" ]; do
+        _epw_line=$($_epw_bb grep -E 'Hybrid0110PanelID (is registered|NOT registered|is not registered)' \
+            "$_epw_dlt" 2>/dev/null | $_epw_bb tail -1)
+        if [ -z "$_epw_line" ]; then
+            _epw_line=$($_epw_bb grep -E 'Hybrid0110PanelID (is registered|NOT registered|is not registered)' \
+                "$_epw_work/$_epw_tile.log" 2>/dev/null | $_epw_bb tail -1)
+        fi
+        case "$_epw_line" in
+            *"Hybrid0110PanelID is registered"*) _epw_state=present ;;
+            *Hybrid0110PanelID*) _epw_state=absent ;;
+            *) _epw_state="" ;;
+        esac
+        if [ -n "$_epw_state" ] && [ "$_epw_state" != "$_epw_last" ]; then
+            if [ "$_epw_state" = present ]; then
+                echo "NAC_TILE_EV_PANEL_PRESENT tile=$_epw_tile profile=ice"
+            else
+                echo "NAC_TILE_EV_PANEL_ABSENT tile=$_epw_tile profile=ice"
+            fi
+            _epw_last=$_epw_state
+        fi
+        if [ -s "$_epw_work/$_epw_tile.log" ] && ! kill -0 "$(cat "$_epw_work/$_epw_tile.pid" 2>/dev/null)" 2>/dev/null; then
+            if [ -z "$_epw_last" ]; then
+                echo "NAC_TILE_EV_PANEL_UNKNOWN tile=$_epw_tile reason=app_exited"
+            else
+                echo "NAC_TILE_EV_PANEL_FINAL tile=$_epw_tile profile=ice state=$_epw_last reason=app_exited"
+            fi
+            return 0
+        fi
+        _epw_i=$((_epw_i+1))
+        sleep 1
+    done
+    if [ -z "$_epw_last" ]; then
+        echo "NAC_TILE_EV_PANEL_UNKNOWN tile=$_epw_tile reason=no_marker_${_epw_max}s"
+    else
+        echo "NAC_TILE_EV_PANEL_FINAL tile=$_epw_tile profile=ice state=$_epw_last reason=window_${_epw_max}s"
+    fi
+}
+
 start_one() {   # tile
     t=$1
     bin=$(field "$t" bin)
@@ -2027,30 +2085,13 @@ start_one() {   # tile
     fi
     # ICE gate assertion (owner's car is not an EV): the shipped Drive app
     # registers its hybrid panels only when the vehicle-data/telecoding plane
-    # says hybrid present. With NAC_RT_EV_ENABLED=0 that plane stays non-EV; this
-    # bounded watcher proves the shipped app did not register them (real app
-    # log, no QML patching). Diagnostic only: it never changes the app.
+    # says hybrid present. With NAC_RT_EV_ENABLED=0 that plane stays non-EV;
+    # this bounded watcher proves what the shipped app actually registered
+    # (real app log, no QML patching). Diagnostic only: it never changes the
+    # app. W89: delegated to ev_panel_watch (DLT catcher log + shipped wording
+    # variants + latest-line-wins transitions; see the function comment).
     if [ "$t" = drive ] && [ "${NAC_RT_EV_ENABLED:-1}" = "0" ]; then
-        (
-            i=0
-            while [ "$i" -lt 60 ]; do
-                if grep -q 'Hybrid0110PanelID is registered' "$work/drive.log" 2>/dev/null; then
-                    echo "NAC_TILE_EV_PANEL_PRESENT tile=drive profile=ice"
-                    exit 0
-                fi
-                if grep -q 'Hybrid0110PanelID is not registered' "$work/drive.log" 2>/dev/null; then
-                    echo "NAC_TILE_EV_PANEL_ABSENT tile=drive profile=ice"
-                    exit 0
-                fi
-                if [ -s "$work/drive.log" ] && ! kill -0 "$(cat "$work/$t.pid" 2>/dev/null)" 2>/dev/null; then
-                    echo "NAC_TILE_EV_PANEL_UNKNOWN tile=drive reason=app_exited"
-                    exit 0
-                fi
-                i=$((i+1))
-                sleep 1
-            done
-            echo "NAC_TILE_EV_PANEL_UNKNOWN tile=drive reason=no_marker_60s"
-        ) &
+        ev_panel_watch "$work" "$t" "${NAC_TILE_EV_PANEL_WINDOW:-120}" /tmp/nac-dlt-receive.log &
     fi
 }
 
