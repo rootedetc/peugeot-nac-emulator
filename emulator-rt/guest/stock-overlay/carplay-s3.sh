@@ -179,16 +179,18 @@ if [ -d "$dlt_dir" ]; then
     if [ -n "$newest" ]; then
         echo "CPS3_DLT_FILE name=$newest bytes=$(wc -c <"$dlt_dir/$newest" 2>/dev/null | tr -d ' ')"
         # The storage format is binary; recover the payload text with strings
-        # when present, else grep -a. Filter to the app's own channels so the
-        # dump stays bounded and readable: where the shipped app stopped init.
+        # when present, else grep -a. Filter to the CarPlay app's OWN log
+        # strings (its startup chatter: "CarPlayApp:", "CPAL_", "applogic
+        # started", "Gui Application is starting") so HMI noise cannot push
+        # them out of the bounded window; absence is reported, never assumed.
         if command -v strings >/dev/null 2>&1; then
             strings "$dlt_dir/$newest" 2>/dev/null |
-                grep -Ei 'carplay|cpal|applogic|gui application|atp|dlopen|library|dbus|availab|dipo|qsf|servicefw' |
-                tail -40 | cut -c1-200 | sed 's/^/CPS3_DLT /'
+                grep -aiE 'carplay|cpal|applogic|gui application' |
+                head -60 | cut -c1-200 | sed 's/^/CPS3_DLT /'
         else
-            grep -aEi 'carplay|cpal|applogic|gui application|atp|dlopen|library|dbus|availab|dipo|qsf|servicefw' \
+            grep -aEi 'carplay|cpal|applogic|gui application' \
                 "$dlt_dir/$newest" 2>/dev/null |
-                tail -40 | cut -c1-200 | sed 's/^/CPS3_DLT /'
+                head -60 | cut -c1-200 | sed 's/^/CPS3_DLT /'
         fi
     fi
 else
