@@ -384,7 +384,7 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             b'TimeoutStartSec=120s\n'
         )
         for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
-                        'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL',
+                        'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL', 'NAC_STOCK_HOME_DEFERRED',
                         'NAC_STOCK_PRODUCT_ONUSER'):
             opt_val = os.environ.get(opt_var, '0')
             if opt_val not in ('0', '1'):
@@ -455,6 +455,19 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                  b'ExecStart=\nExecStart=/bin/sh -c "exec 9<>/dev/vuc_key; '
                  b'/run/nac-full/nac-vuc-watch; while :; do /bin/sleep 3600; done"\n',
                  0o644),
+            ])
+        if os.environ.get('NAC_STOCK_HOME_DEFERRED') == '1':
+            if os.environ.get('NAC_STOCK_HOME_RETRY') == '1':
+                raise SystemExit('deferred HOME conflicts with HOME retry')
+            units = 'nac-full/run/systemd/system/'
+            members.extend([
+                (units + 'nac-full-os.target.d/zz-home-deferred.conf',
+                 b'[Unit]\nWants=nac-home-deferred.service\n', 0o644),
+                (units + 'nac-home-deferred.service',
+                 b'[Unit]\nDefaultDependencies=no\nAfter=nac-broker.service\n'
+                 b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
+                 b'Environment=NAC_STOCK_HOME_DEFERRED=1\n'
+                 b'ExecStart=/usr/bin/timeout -t 70 -s KILL /bin/sh /run/nac-full/stock-home.sh deferred\n', 0o644),
             ])
         if os.environ.get('NAC_STOCK_HOME_RETRY') == '1':
             # Run alongside the report so waiting cannot defer its start.

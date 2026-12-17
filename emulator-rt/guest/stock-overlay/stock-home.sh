@@ -95,10 +95,10 @@ sample_runup() {
     echo "NAC_STOCK_HOME_RUNUP_MARKER=$marker phase=$1"
 }
 
-press_home() {
+home_handshake() {
     if [ ! -p "$node" ] || ! master_reader; then
         echo NAC_STOCK_HOME_SKIP=no_master_fifo
-        return
+        return 1
     fi
     # Match the existing vehicle witness hotkey handshake. A successful
     # method return alone says nothing about the HMI's UserOn state.
@@ -106,7 +106,7 @@ press_home() {
         home_helper=/run/nac-full/libNacHomeCall.so
         if [ ! -s "$home_helper" ] || [ ! -r "$home_helper" ]; then
             echo NAC_STOCK_HOME_SKIP=missing_home_call
-            return 0
+            return 1
         fi
         echo NAC_STOCK_HOME_CALL=private
         home_rc=0
@@ -116,7 +116,7 @@ press_home() {
         echo "NAC_STOCK_HOME_HK $reply"
         if [ "$home_rc" != 0 ] || [ "$reply" != 'REPLY ok type=2' ]; then
             echo "NAC_STOCK_HOME_SKIP=handshake rc=$home_rc"
-            return 0
+            return 1
         fi
     else
         # Preserve the base helper's historical stdout-only handshake.
@@ -124,8 +124,12 @@ press_home() {
             NAC_DBUS_CALL='org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication' \
             LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true)
         echo "NAC_STOCK_HOME_HK $reply"
-        case "$reply" in 'REPLY ok '*) ;; *) return 0 ;; esac
+        case "$reply" in 'REPLY ok '*) ;; *) return 1 ;; esac
     fi
+    return 0
+}
+
+home_write() {
     if write_frame; then
         if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] || [ -r /run/nac-full/home-watch.sh ]; then
             read -r stamp rest < /proc/uptime || stamp=unknown
@@ -153,6 +157,33 @@ press_home() {
         echo "NAC_STOCK_CAROUSEL_SHOW_SKIP reason=shm-show-helper-missing"
     fi
 }
+
+press_home() {
+    home_handshake && home_write
+    return 0
+}
+
+# A separate service starts after broker startup, so the marker producer is free.
+if [ "${1:-}" = deferred ]; then
+    [ "${NAC_STOCK_HOME_DEFERRED:-0}" = 1 ] || exit 0
+    [ -f /run/nac-home-deferred.pending ] || exit 0
+    rm /run/nac-home-deferred.pending || exit 0
+    i=0
+    while [ ! -f "$runup" ] && [ "$i" -lt 60 ]; do
+        sleep 1
+        i=$((i+1))
+    done
+    if [ ! -f "$runup" ]; then
+        echo NAC_HOME_DEFERRED=marker_timeout
+    elif [ ! -p "$node" ] || ! master_reader; then
+        echo NAC_HOME_DEFERRED=no_master_fifo
+    elif [ ! -f "$runup" ]; then
+        echo NAC_HOME_DEFERRED=marker_lost
+    else
+        home_write
+    fi
+    exit 0
+fi
 
 # Observe NSM without taking ownership of stock sessions.
 nsm_read() {
@@ -341,7 +372,17 @@ fi
 if [ "${NAC_STOCK_PRODUCT_ONUSER:-0}" = 1 ] && ! product_onuser; then
     echo NAC_STOCK_PRODUCT_ONUSER=unconfirmed_home_skipped
 else
-    press_home
+    if [ "${NAC_STOCK_HOME_DEFERRED:-0}" = 1 ]; then
+        if mkdir /run/nac-home-deferred.attempted 2>/dev/null; then
+            if home_handshake; then
+                : > /run/nac-home-deferred.pending || echo NAC_HOME_DEFERRED=arm_failed
+            fi
+        else
+            echo NAC_HOME_DEFERRED=already_attempted
+        fi
+    else
+        press_home
+    fi
 fi
 if [ -n "$observer" ]; then wait "$observer" || :; fi
 sample_runup after
