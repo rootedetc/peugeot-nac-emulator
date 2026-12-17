@@ -35,6 +35,21 @@ bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 }
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
 {
+    if (mode>=110) {
+        static const uint32_t bases[]={0x37771000,0x3779c000,0x37906000};
+        for (unsigned i=0;i<G_N_ELEMENTS(bases);i++) {
+            if (a==bases[i] && n==4096) {
+                g_byte_array_append(buf,image_pages[i],n);
+                return true;
+            }
+        }
+        if (n==4 && (a==STACK-92 || a==STACK-180)) {
+            uint32_t value=a==STACK-180 ? 0x12405 : sites[PANEL_INPUT].pc+4;
+            if (mode==116) value++;
+            g_byte_array_append(buf,(void *)&value,n);
+            return true;
+        }
+    }
     if (mode>=92 && n==4096) {
         static const uint32_t bases[]={0x3790c000,0x37756000,0x37745000,0x3773b000};
         for (unsigned i=0;i<G_N_ELEMENTS(bases);i++) {
@@ -117,6 +132,28 @@ int main(int argc, char **argv)
     deadline=g_get_monotonic_time()+1000000;
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
+    if (mode>=110) {
+        assert(fread(image_pages,4096,3,stdin)==3);
+        homes=sequence=1;
+        call.phase=RESULT;
+        call.sp=STACK;
+        assert(ram(STACK,&call.physical));
+        call.expires=deadline;
+        g_atomic_int_set(&active,1);
+        puts("home seq=1 pid=91 tid=91 fd=22 count=5");
+        puts("filter seq=1 accepted=0");
+        regs[R1]=mode==114 ? 0x1241f : 0x12405;
+        step(PANEL_INPUT,88,0);
+        regs[R1]=1;
+        regs[SP]=STACK-(mode==115 ? 188 : 184);
+        enum site decision=mode==111 ? PANEL_CLOSE : PANEL_LOADING;
+        execute(0,GUINT_TO_POINTER(decision | (mode==112 ? INVALID_TAG : 0)));
+        step(DONE,0,0);
+        if (mode==113) panel.expires=0;
+        step(PANEL_HIDDEN,0,0);
+        step(PANEL_HIDDEN,0,0);
+        return 0;
+    }
     if (mode>=92) {
         assert(fread(image_pages,4096,4,stdin)==4);
         cpus[1]=cpus[0];

@@ -412,6 +412,25 @@ class RequestShow(unittest.TestCase):
             self.assertFalse(h.w87_readout(trace)['valid'], trace)
         self.assertFalse(h.w87_readout('armed api=7 sites=44\n')['request_show']['covered'])
 
+    def test_home_panel_readout(self):
+        arm = f'armed api=7 sites={h.SITES}\n'
+        home = 'home seq=1 pid=91 tid=91 fd=22 count=5\n'
+        base = arm + home + 'filter seq=1 accepted=0\ndone seq=1\n'
+        decision = 'home_panel event=loading seq=1\n'
+        hidden = 'home_panel event=hidden_in_window seq=1\n'
+        result = h.w87_readout(base + decision + hidden)
+        self.assertEqual(result['home_panel']['events'], [
+            {'home_sequence': 1, 'decision': 'loading', 'hide_receipt': 'observed_in_window'},
+        ])
+        self.assertEqual(h.w87_readout(base)['home_panel']['events'][0]['decision'], 'unknown')
+        legacy = base.replace(f'sites={h.SITES}', f'sites={h.DETAIL_SITES}')
+        self.assertFalse(h.w87_readout(legacy)['home_panel']['covered'])
+        for trace in (legacy + decision, base + hidden, base + decision * 2,
+                      base + decision + hidden * 2, arm + home + decision,
+                      base + decision.replace('seq=1', 'seq=2'),
+                      base + decision + home.replace('seq=1', 'seq=2') + hidden):
+            self.assertFalse(h.w87_readout(trace)['valid'], trace)
+
     def test_pinned_frames_and_page_rejection(self):
         default_header = h.HEADER if sys.platform == 'darwin' else h.LINUX_HEADER
         header = Path(os.environ.get('NAC_QEMU_PLUGIN_HEADER', str(default_header)))
@@ -441,6 +460,32 @@ class RequestShow(unittest.TestCase):
 
             def run(mode, data=b''.join(pages)):
                 return subprocess.check_output([fixture, str(mode)], input=data).decode()
+
+            def panel_page(suffix, offset):
+                name = next(name for name in h.PINS if name.endswith(suffix))
+                image = (root / name).read_bytes()
+                self.assertEqual(hashlib.sha256(image).hexdigest(), h.PINS[name])
+                return image[offset:offset+4096]
+
+            master = 'libHMIMasterLib.so.1.0.0'
+            panel_pages = (panel_page(master, 0x51000) + panel_page(master, 0x7c000) +
+                           panel_page('libHMIInternalApplication.so.1.0.0', 0x26000))
+            for mode, decision, receipt in (
+                (110, 'loading', 'observed_in_window'), (111, 'close', 'observed_in_window'),
+                (112, 'unknown', 'unknown'), (113, 'loading', 'unknown'),
+                (114, 'unknown', 'unknown'), (115, 'unknown', 'unknown'),
+                (116, 'unknown', 'unknown'),
+            ):
+                with self.subTest(mode=mode):
+                    outcome = h.w87_readout(run(mode, panel_pages))['home_panel']['events'][0]
+                    self.assertEqual((outcome['decision'], outcome['hide_receipt']),
+                                     (decision, receipt))
+            for page in range(3):
+                damaged = bytearray(panel_pages)
+                damaged[page * 4096 + 4095] ^= 1
+                outcome = h.w87_readout(run(110, damaged))['home_panel']['events'][0]
+                self.assertEqual(outcome['decision'], 'loading' if page == 2 else 'unknown')
+                self.assertEqual(outcome['hide_receipt'], 'unknown')
 
             def events(trace):
                 return re.findall(r'^request_show event=(call|entry|return|skip) ', trace, re.M)

@@ -16,7 +16,8 @@ enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             FIRST, SECOND, LOOKUP, AVAILABLE, DIRECT, REPLAY, PROVIDER,
             BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, OUTBOUND, ENTER, DIRECT_RET, REPLAY_RET,
             STARTED, PAUSED, USER_ON, VISUAL_OFF, HANDLER, GATE, RETURN_PATH, PASS_GATE, SHOW_CALL, RUNUP,
-            SHOW_ENTRY, SHOW_RESUME, SHOW_LOCAL, SHOW_EXTERNAL, SHOW_LOOKUP, SHOW_ITEM, COUNT };
+            SHOW_ENTRY, SHOW_RESUME, SHOW_LOCAL, SHOW_EXTERNAL, SHOW_LOOKUP, SHOW_ITEM,
+            PANEL_INPUT, PANEL_LOADING, PANEL_CLOSE, PANEL_HIDDEN, COUNT };
 _Static_assert(COUNT <= 64, "site tag overflow");
 static const struct { uint32_t pc, word; } sites[COUNT] = {
     [STARTED] = {0x3790619c,0xe59f3128},
@@ -34,6 +35,11 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [SHOW_EXTERNAL] = {0x37756814,0xeb011e74},
     [SHOW_LOOKUP] = {0x37745d00,0xe2508000},
     [SHOW_ITEM] = {0x3773bc74,0xe3500000},
+    [PANEL_INPUT] = {0x37771830,0xebffa7d2},
+    [PANEL_LOADING] = {0x3779c014,0xebff0484},
+    /* Second close call, after the stock close(2) call returns. */
+    [PANEL_CLOSE] = {0x3779c4ec,0xebff014a},
+    [PANEL_HIDDEN] = {0x37906774,0xe59f3130},
     [RUNUP] = {0x37906a64,0xe59f322c},
     [DIRECT_RET]  = {0x375f83dc,0xe59d5004},
     [REPLAY_RET]  = {0x375fb7ec,0xe5974008},
@@ -537,6 +543,74 @@ static void observe_show_detail(Cpu *cpu, enum site site, unsigned tag, gint64 n
     }
 }
 
+/* Launcher runs inside triggerCommand. The hidden slot is asynchronous
+ * and has no command ID, so only report it as a window observation. */
+static struct {
+    unsigned candidate, seq, checks;
+    enum site decision;
+    gint64 expires;
+} panel;
+
+static bool panel_code(Cpu *cpu, enum site site, unsigned tag)
+{
+    static const char *const pins[] = {
+        "29b3ea1b16165140fac106ecebed78b6dd8755af70ebb42ba39308efd5a97ff8",
+        "7757f05a91906bbcbca9429c693d1ffe776217beaac767659c1b071b8562056c",
+        "7757f05a91906bbcbca9429c693d1ffe776217beaac767659c1b071b8562056c",
+        "60e962889c0122e6aea7b87b07c9ff311ef49f60ee661ef6bb67ce1b2b4fea93",
+    };
+    uint32_t pc=sites[site].pc, base=pc&~4095u, word;
+    uint64_t before, after, at;
+    unsigned char page[4096];
+    if (tag || panel.checks>=64) return false;
+    panel.checks++;
+    if (!ram(base,&before) || (before&4095) ||
+        !load_page(cpu,base,page,sizeof page) ||
+        !ram(pc,&at) || at!=before+(pc-base) ||
+        !ram(base,&after) || after!=before) return false;
+    memcpy(&word,page+(pc-base),4);
+    if (word!=sites[site].word) return false;
+    char *digest=g_compute_checksum_for_data(G_CHECKSUM_SHA256,page,sizeof page);
+    bool ok=digest && !strcmp(digest,pins[site-PANEL_INPUT]);
+    g_free(digest);
+    return ok;
+}
+
+static void observe_panel(Cpu *cpu, enum site site, unsigned tag, gint64 now)
+{
+    if (site==PANEL_HIDDEN) {
+        if (panel.seq && now<panel.expires && panel_code(cpu,site,tag)) {
+            fprintf(logfile,"home_panel event=hidden_in_window seq=%u\n",panel.seq);
+            panel.seq=0;
+        }
+        return;
+    }
+    if (!g_atomic_int_get(&active) || call.phase!=RESULT ||
+        now>=call.expires || panel.decision) return;
+    /* triggerCommand packs the source, key and press type into R1.
+     * processInputEvent saves LR and stores that key at frame offset 4. */
+    enum { COMMAND_FRAME=88, LAUNCHER_FRAME=96, HOME_KEY=0x12405 };
+    uint32_t sp, value;
+    uint64_t physical;
+    unsigned depth=COMMAND_FRAME+(site==PANEL_INPUT ? 0 : LAUNCHER_FRAME);
+    if (!reg(cpu,SP,&sp) || call.sp<depth || sp!=call.sp-depth ||
+        !ram(call.sp,&physical) || physical!=call.physical) return;
+    if (site==PANEL_INPUT) {
+        panel.candidate=0;
+        if (reg(cpu,R1,&value) && value==HOME_KEY && panel_code(cpu,site,tag))
+            panel.candidate=sequence;
+        return;
+    }
+    if (panel.candidate!=sequence) return;
+    panel.candidate=0;
+    if (!load(cpu,sp+LAUNCHER_FRAME-4,&value,4) ||
+        value!=sites[PANEL_INPUT].pc+4 ||
+        !load(cpu,sp+4,&value,4) || value!=HOME_KEY ||
+        (site==PANEL_CLOSE && (!reg(cpu,R1,&value) || value!=1)) ||
+        !panel_code(cpu,site,tag)) return;
+    panel.decision=site;
+}
+
 /* Called with lock held. SHOW_RESUME is the instruction immediately
  * following the BL, distinct from the shared carousel epilogue. */
 static void observe_show(Cpu *cpu, enum site site, unsigned tag, gint64 now)
@@ -603,6 +677,10 @@ static void execute(unsigned cpu_id, void *data)
     if (g_atomic_int_get(&stopped)) goto out;
     gint64 now = g_get_monotonic_time();
     if (now >= deadline) { stop("deadline"); goto out; }
+    if (site>=PANEL_INPUT) {
+        observe_panel(cpu,site,token&~63u,now);
+        goto out;
+    }
     if (site>=SHOW_LOCAL) {
         observe_show_detail(cpu,site,token&~63u,now);
         goto out;
@@ -689,6 +767,8 @@ static void execute(unsigned cpu_id, void *data)
         if ((call.phase!=LIBC_TLS && call.phase!=PTHREAD_TLS) || r0!=5 ||
             !reg(cpu,R6,&fd) || fd!=call.fd || !load(cpu,sp+36,frame,5) ||
             memcmp(frame,expected,5)) goto incomplete;
+        panel.seq=panel.candidate=0;
+        panel.decision=0;
         homes++;
         call.expires=now+10000000;
         fprintf(logfile,"home seq=%u pid=%u tid=%u fd=%u count=5\n",
@@ -736,6 +816,12 @@ static void execute(unsigned cpu_id, void *data)
             fprintf(logfile,"guard_blocked seq=%u\n",sequence);
         else if (call.phase!=RESULT) goto incomplete;
         fprintf(logfile,"done seq=%u\n",sequence);
+        if (panel.decision) {
+            fprintf(logfile,"home_panel event=%s seq=%u\n",
+                    panel.decision==PANEL_LOADING ? "loading" : "close",sequence);
+            panel.seq=sequence;
+            panel.expires=now+60*G_TIME_SPAN_SECOND;
+        }
         if (homes==2 && !show.seq && call.phase==RESULT && call.emitted) {
             show.seq=sequence;
             show.expires=now+60*G_TIME_SPAN_SECOND;
@@ -942,7 +1028,8 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
         }
     }
     /* Include a preceding page for a TB crossing a page boundary. */
-    if (!(start>=0x37755000 && start<=sites[SHOW_LOCAL].pc) &&
+    if (!(start>=0x3779b000 && start<=sites[PANEL_CLOSE].pc) &&
+        !(start>=0x37755000 && start<=sites[SHOW_LOCAL].pc) &&
         !(start>=0x37744000 && start<=sites[SHOW_LOOKUP].pc) &&
         !(start>=0x3773a000 && start<=sites[SHOW_ITEM].pc) &&
         !(start>=0x35049000 && start<=0x3504abb8) &&
