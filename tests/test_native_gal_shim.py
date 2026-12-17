@@ -833,7 +833,7 @@ int main(void) {
         self.assertIn(b'/usr/bin/timeout -t 25 -s KILL /bin/sh /run/nac-full/stock-home.sh retry', service)
 
     def test_broker_lifecycle_opt_ins_propagated_independently(self):
-        """NAC_STOCK_SETTINGS_START and NAC_STOCK_NSM_ADVANCE are default-off
+        """The stock broker lifecycle options are default-off
         and independently propagated into nac-broker.service.d/zz-gal-shim.conf.
         """
         import gzip
@@ -846,7 +846,7 @@ int main(void) {
                 out = Path(tmp) / 'gal.cpio.gz'
                 clean = {k: v for k, v in os.environ.items()
                          if k not in ('NAC_STOCK_SETTINGS_START',
-                                      'NAC_STOCK_NSM_ADVANCE')}
+                                      'NAC_STOCK_NSM_ADVANCE', 'NAC_STOCK_PRODUCT_ONUSER')}
                 clean.update(env_overrides)
                 with mock.patch.dict(os.environ, clean, clear=True):
                     build_gal_shim_overlay.build_overlay_cpio(
@@ -874,7 +874,13 @@ int main(void) {
         self.assertIn(b'Environment=NAC_STOCK_SETTINGS_START=1\n', both)
         self.assertIn(b'Environment=NAC_STOCK_NSM_ADVANCE=1\n', both)
 
-        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE'):
+        self.assertNotIn(b'NAC_STOCK_PRODUCT_ONUSER', default_body)
+        product_only = build_dropin({'NAC_STOCK_PRODUCT_ONUSER': '1'})
+        self.assertIn(b'Environment=NAC_STOCK_PRODUCT_ONUSER=1\n', product_only)
+        self.assertNotIn(b'NAC_STOCK_NSM_ADVANCE', product_only)
+
+        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
+                    'NAC_STOCK_PRODUCT_ONUSER'):
             with self.subTest(invalid=var):
                 with self.assertRaises(SystemExit):
                     build_dropin({var: '2'})

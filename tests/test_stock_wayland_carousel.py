@@ -273,8 +273,8 @@ bus() {
             marker.touch()
             self.assertIn('RUNUP_MARKER=present phase=before', run())
         self.assertNotIn('wait_runup', home)
-        self.assertLess(home.index('sample_runup before'), home.index('\npress_home\n'))
-        self.assertLess(home.index('\npress_home\n'), home.index('sample_runup after'))
+        self.assertLess(home.index('sample_runup before'), home.index('\n    press_home\n'))
+        self.assertLess(home.index('\n    press_home\n'), home.index('sample_runup after'))
         self.assertIn('NAC_SHMSHOW_WAIT_SECS=0', home)
 
     def test_stock_net_wait_uses_screen_key_without_claiming_runup(self):

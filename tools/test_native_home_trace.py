@@ -24,6 +24,64 @@ ARMED = 'NAC_HOME_BUS_ARMED t_ms=500 deadline_ms=180500 owner=:1.7\r\n'
 END = 'NAC_HOME_BUS_END t_ms=180540 closed=0 signals=2 ignored=1 changes=1 overflow=0\r\n'
 
 
+class NativeBuild(unittest.TestCase):
+    def test_macos_keeps_linker_flags_and_symbol_spelling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            qemu, header = base / 'qemu', base / 'qemu-plugin.h'
+            for path in (qemu, header):
+                path.write_bytes(b'valid')
+            digest = hashlib.sha256(b'valid').hexdigest()
+            with patch.object(h.sys, 'platform', 'darwin'), \
+                    patch.object(h, 'HEADER', header), \
+                    patch.object(h, 'PINS', {'qemu': digest, 'header': digest}), \
+                    patch.object(h.subprocess, 'check_output', side_effect=[
+                        '', '000 T _qemu_plugin_example\n', ' U _qemu_plugin_example\n']), \
+                    patch.object(h.subprocess, 'run') as run:
+                h.build(qemu, base, base / 'observer.so')
+                self.assertIn('-bundle', run.call_args.args[0])
+                self.assertIn('-Wl,-undefined,dynamic_lookup', run.call_args.args[0])
+
+    def test_linux_build_checks_guest_and_symbols(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            qemu, header = base / 'qemu', base / 'qemu-plugin.h'
+            firmware, output = base / 'firmware', base / 'observer.so'
+            files = {'qemu': qemu, 'header': header,
+                     'kernel': firmware / 'emulator/images/zImage',
+                     'lib/example.so': firmware / 'unpacked/rootfs-nand/ubifs-root/lib/example.so'}
+            digest = hashlib.sha256(b'valid').hexdigest()
+            for path in files.values():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'valid')
+            pins = {name: digest for name in files}
+            with patch.object(h.sys, 'platform', 'linux'), \
+                    patch.object(h, 'PINS', pins), patch.object(h, 'LINUX_QEMU_PIN', digest), \
+                    patch.dict(os.environ, {'NAC_QEMU_PLUGIN_HEADER': str(header)}), \
+                    patch.object(h.subprocess, 'check_output', side_effect=[
+                        '-I/glib', '000 T qemu_plugin_example\n', ' U qemu_plugin_example\n']), \
+                    patch.object(h.subprocess, 'run') as run:
+                h.build(qemu, firmware, output)
+                self.assertIn('-shared', run.call_args.args[0])
+                self.assertIn('-fPIC', run.call_args.args[0])
+            with patch.object(h.sys, 'platform', 'linux'), \
+                    patch.object(h, 'PINS', pins), patch.object(h, 'LINUX_QEMU_PIN', digest), \
+                    patch.dict(os.environ, {'NAC_QEMU_PLUGIN_HEADER': str(header)}), \
+                    patch.object(h.subprocess, 'check_output', side_effect=[
+                        '', '000 T qemu_plugin_other\n', ' U qemu_plugin_example\n']), \
+                    patch.object(h.subprocess, 'run'):
+                with self.assertRaisesRegex(SystemExit, 'API mismatch'):
+                    h.build(qemu, firmware, output)
+            files['lib/example.so'].unlink()
+            with patch.object(h.sys, 'platform', 'linux'), \
+                    patch.object(h, 'PINS', pins), patch.object(h, 'LINUX_QEMU_PIN', digest), \
+                    patch.dict(os.environ, {'NAC_QEMU_PLUGIN_HEADER': str(header)}), \
+                    patch.object(h.subprocess, 'run') as run:
+                with self.assertRaisesRegex(SystemExit, 'lib/example.so'):
+                    h.build(qemu, firmware, output)
+                run.assert_not_called()
+
+
 class BusEnd(unittest.TestCase):
     def run_wait(self, text, proc_status=None, budget=0):
         with tempfile.TemporaryDirectory() as tmp:
@@ -105,6 +163,20 @@ class W87Readout(unittest.TestCase):
         self.assertEqual(fingerprint_result['observer']['aec_sites'], 27)
         self.assertTrue(any(event['image'] == 'internal'
                             for event in fingerprint_result['aec_observed']))
+
+    def test_key_capture_preserves_gate_sequences_without_lifecycle_inference(self):
+        trace = (ROOT / 'evidence/w87-key-slot8/witness/home-trace.local').read_text()
+        result = h.w87_readout(trace)
+        self.assertTrue(result['valid'], result)
+        for home in (1, 2):
+            events = [row['event'] for row in result['carousel_observed']
+                      if row['homes'] == home and row['event'] in
+                      ('handler', 'gate', 'return_path')]
+            self.assertEqual(events, ['handler', 'gate', 'return_path'])
+        internal_keys = [row for row in result['aec_observed']
+                         if row['event'] == 'system_key' and row['image'] == 'internal']
+        self.assertEqual([row['key_equal'] for row in internal_keys], [0])
+        self.assertEqual(result['inferences'], [])
 
     def test_rejects_malformed_image_and_system_key_fields(self):
         for line in (

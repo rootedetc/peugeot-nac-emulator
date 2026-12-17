@@ -253,6 +253,17 @@ if [ "$nsm_advance" = 1 ]; then
     if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_NSM_ADVANCE=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
 fi
 export NAC_STOCK_SETTINGS_START="$settings_start" NAC_STOCK_NSM_ADVANCE="$nsm_advance"
+product_onuser=${NAC_STOCK_PRODUCT_ONUSER:-0}
+case $product_onuser in 0|1) ;; *) echo "NAC_STOCK_PRODUCT_ONUSER must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$product_onuser" = 1 ]; then
+    if [ "$mode" != stock ] || [ "$gal_shim" != 1 ] || [ "$home_trace" != 1 ] ||
+       [ "$nsm_advance" != 0 ] || [ "$settings_start" != 0 ]; then
+        echo "NAC_STOCK_PRODUCT_ONUSER requires stock OS, GAL shim and HOME trace, with NSM advance and Settings start disabled" >&2
+        exit 2
+    fi
+fi
+export NAC_STOCK_PRODUCT_ONUSER="$product_onuser"
+
 aec_watch=${NAC_STOCK_AEC_WATCH:-0}
 case $aec_watch in 0|1) ;; *) echo "NAC_STOCK_AEC_WATCH must be 0 or 1" >&2; exit 2 ;; esac
 if [ "$aec_watch" = 1 ] && [ "$mode" != stock ]; then
@@ -316,7 +327,7 @@ else
     base=$assets/emulator-rt/images/rt.cpio.gz
 fi
 zig=$assets/tools/zig/zig
-qemu=$HOME/nac-qemu-native/qemu-system-arm
+qemu=${NAC_NATIVE_QEMU:-$HOME/nac-qemu-native/qemu-system-arm}
 for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qemu"; do
     [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }
 done
@@ -335,6 +346,9 @@ dtc -qqq -I dts -O dtb -o "$tmp/board.dtb" "$tmp/board.dts"
 if [ "$mode" = stock ]; then
     boot_initrd=$base
     append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=info systemd.log_target=console systemd.show_status=1"
+    if [ "$product_onuser" = 1 ]; then
+        append="$append nac_product_onuser_snapshot=1"
+    fi
     # The stock HMI unit tree preloads /tmp/nac/libNacStreamBridge.so; the same
     # fb0 build as the diag lane replaces the packed overlay's copy (stage.sh
     # copies /nac-full/helpers into /tmp/nac), so the real HMI presents frames

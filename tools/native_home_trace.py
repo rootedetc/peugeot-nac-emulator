@@ -1,4 +1,4 @@
-"""Pinned macOS QEMU HOME observer build and conservative offline readout.
+"""Pinned native QEMU HOME observer build and conservative offline readout.
 
 The readout validates the opt-in W87 records (lifecycle and relocated AEC
 observations) without inferring transitions from absence. Offline:
@@ -6,12 +6,16 @@ observations) without inferring transitions from absence. Offline:
 """
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 
 HEADER = Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')
+LINUX_HEADER = Path('/usr/local/include/qemu-plugin.h')
+# Local Linux x86_64 QEMU 11.1.4 build, with the native board patches.
+LINUX_QEMU_PIN = '25c7e781e798966b9d6269b36f9ee7a4ae87fe3a4dc579186e54c35fcc67f426'
 SOURCE = Path(__file__).with_suffix('.c')
 # The trace declares how many instruction sites were instrumented, so a trace
 # from an older observer cannot be read as "the guest never ran that stage".
@@ -74,22 +78,39 @@ PINS = {
 
 
 def build(qemu, firmware, output):
+    if sys.platform == 'darwin':
+        header, qemu_pin = HEADER, PINS['qemu']
+        link_flags = ['-bundle', '-Wl,-undefined,dynamic_lookup']
+    elif sys.platform == 'linux':
+        header = Path(os.environ.get('NAC_QEMU_PLUGIN_HEADER', str(LINUX_HEADER)))
+        qemu_pin = LINUX_QEMU_PIN
+        link_flags = ['-shared', '-fPIC']
+    else:
+        raise SystemExit('HOME trace unsupported host')
     root = firmware / 'unpacked/rootfs-nand/ubifs-root'
-    paths = {'qemu': qemu, 'header': HEADER, 'kernel': firmware / 'emulator/images/zImage'}
+    paths = {'qemu': qemu, 'header': header, 'kernel': firmware / 'emulator/images/zImage'}
     for name, expected in PINS.items():
+        if name == 'qemu':
+            expected = qemu_pin
         path = paths.get(name, root / name)
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise SystemExit(f'HOME trace unsupported build: {name}')
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0'],
                                     text=True).split()
     subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
-                    '-bundle', '-Wl,-undefined,dynamic_lookup', '-fvisibility=hidden',
-                    '-I' + str(HEADER.parent), str(SOURCE), *flags, '-o', str(output)],
+                    *link_flags, '-fvisibility=hidden',
+                    '-I' + str(header.parent), str(SOURCE), *flags, '-o', str(output)],
                    check=True)
-    symbols = subprocess.check_output(['nm', '-gU', qemu], text=True)
-    imports = subprocess.check_output(['nm', '-gu', output], text=True)
-    required = set(re.findall(r'_qemu_plugin_\w+', imports))
-    if not required or not required <= set(re.findall(r'_qemu_plugin_\w+', symbols)):
+    if sys.platform == 'darwin':
+        symbols = subprocess.check_output(['nm', '-gU', qemu], text=True)
+        imports = subprocess.check_output(['nm', '-gu', output], text=True)
+        pattern = r'_qemu_plugin_\w+'
+    else:
+        symbols = subprocess.check_output(['nm', '-D', '--defined-only', qemu], text=True)
+        imports = subprocess.check_output(['nm', '-D', '--undefined-only', output], text=True)
+        pattern = r'\bqemu_plugin_\w+'
+    required = set(re.findall(pattern, imports))
+    if not required or not required <= set(re.findall(pattern, symbols)):
         raise SystemExit('HOME trace QEMU API mismatch')
     print('NAC_HOME_TRACE_BUILD pinned=1 api=7')
 
@@ -529,5 +550,5 @@ if __name__ == '__main__':
         result = w87_readout(Path(sys.argv[2]).read_text())
         print(json.dumps(result, sort_keys=True))
         raise SystemExit(0 if result['valid'] else 1)
-    build(Path.home() / 'nac-qemu-native/qemu-system-arm',
+    build(Path(os.environ.get('NAC_NATIVE_QEMU', str(Path.home() / 'nac-qemu-native/qemu-system-arm'))),
           *(Path(arg) for arg in sys.argv[1:]))

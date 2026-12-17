@@ -1485,7 +1485,8 @@ class LauncherWiring(unittest.TestCase):
                 (ROOT / 'emulator-rt/guest/stock-overlay/gal-shim'
                  / source).is_file(), source)
         # appended AFTER the packed overlay (later initramfs members win)
-        self.assertRegex(text, r'\$\{input_cpio:\+"\$input_cpio"\}\s*>')
+        self.assertRegex(text, r'\$\{input_cpio:\+"\$input_cpio"\}\s+'
+                               r'\$\{aec_cpio:\+"\$aec_cpio"\}')
 
     def test_no_gal_shim_means_inert_but_explicit(self):
         text = LAUNCHER.read_text()

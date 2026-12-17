@@ -384,7 +384,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             b'TimeoutStartSec=120s\n'
         )
         for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
-                        'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL'):
+                        'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL',
+                        'NAC_STOCK_PRODUCT_ONUSER'):
             opt_val = os.environ.get(opt_var, '0')
             if opt_val not in ('0', '1'):
                 raise SystemExit(f'{opt_var} must be 0 or 1 (got {opt_val!r})')

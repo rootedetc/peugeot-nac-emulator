@@ -243,6 +243,71 @@ advance_node() {
     [ "$(nsm_payload)" = "5 1" ] || return 1
     echo NAC_STOCK_NSM_FULLY_OPERATIONAL=1
 }
+# Require both the broker drop-in and the disposable native launcher's boot flag.
+# A /run latch prevents another attempt even after an ambiguous write timeout.
+product_onuser() {
+    read -r boot_flags < /proc/cmdline || return 1
+    case " $boot_flags " in
+        *" nac_product_onuser_snapshot=1 "*) ;;
+        *) return 1 ;;
+    esac
+    [ -p "$node" ] && master_reader || return 1
+    mkdir /run/nac-product-onuser.attempted 2>/dev/null || return 1
+
+    service=org.genivi.NodeStateManager
+    nsm_product_call "$service" GetSessionState || return 1
+    sender=$(product_reply '1 1') || return 1
+    # The stock platform-session setter arbitrates ownership. The getter only
+    # exposes state/status. Use the same bus peer for the single write.
+    nsm_product_call "$sender" SetSessionState string:org.nac.emulator.HomeDiagnostic int32:1 int32:32 ||
+        return 1
+    [ "$(product_reply '1')" = "$sender" ] || return 1
+    nsm_product_call "$service" GetSessionState || return 1
+    [ "$(product_reply '32 1')" = "$sender" ] || return 1
+    echo "NAC_STOCK_PRODUCT_ONUSER=readback_confirmed state=32 seat=1 requested_owner=org.nac.emulator.HomeDiagnostic"
+}
+
+nsm_product_call() {
+    destination=$1 product_method=$2
+    shift 2
+    if [ "$product_method" = GetSessionState ]; then set -- int32:1; fi
+    product_rc=0
+    product_raw=$(/usr/bin/timeout -t 3 -s KILL /usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+        --dest="$destination" /org/genivi/NodeStateManager/Consumer \
+        "org.genivi.NodeStateManager.Consumer.$product_method" string:ProductLcSession "$@" 2>&1) ||
+        product_rc=$?
+    echo "NAC_STOCK_PRODUCT_RPC method=$product_method rc=$product_rc reply=$(printf '%s' "$product_raw" | tr '\r\n' '  ')"
+    [ "$product_rc" = 0 ]
+}
+
+product_reply() {
+    printf '%s\n' "$product_raw" | awk -v expected="$1" '
+        NR == 1 && /^method return .*sender=:[0-9]+[.][0-9]+ / {
+            for (i = 3; i <= NF; i++) {
+                if ($i ~ /^sender=:[0-9]+[.][0-9]+$/) peer = substr($i, 8)
+            }
+            next
+        }
+        NR > 1 && NF == 2 && $1 == "int32" && $2 ~ /^[0-9]+$/ {
+            # BusyBox 1.21 awk parses a name followed by "(" as a call.
+            if (NR > 2) payload = payload " "
+            payload = payload $2
+            next
+        }
+        { malformed = 1 }
+        END {
+            if (malformed || !peer || payload != expected) exit 1
+            print peer
+        }
+    '
+}
+
+if [ "${NAC_STOCK_PRODUCT_ONUSER:-0}" = 1 ]; then
+    if [ "${NAC_STOCK_NSM_ADVANCE:-0}" != 0 ] || [ "${NAC_STOCK_SETTINGS_START:-0}" != 0 ]; then
+        echo NAC_STOCK_PRODUCT_ONUSER=conflicting_options
+        exit 0
+    fi
+fi
 if [ "${NAC_STOCK_NSM_ADVANCE:-0}" = 1 ]; then
     advance_node || echo NAC_STOCK_NSM_STOP=unconfirmed
 else
@@ -252,6 +317,12 @@ else
 fi
 nsm_read GetSessionState string:HmiSessionState int32:1
 nsm_read GetSessionState string:ForegroundLUCRegisterSession int32:1
+nsm_read GetSessionState string:ProductLcSession int32:1
+if [ -e /dev/vuc_sys ]; then
+    echo NAC_STOCK_VUC_SYS=present
+else
+    echo NAC_STOCK_VUC_SYS=absent
+fi
 if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ]; then rm -f "$pending"; fi
 sample_runup before
 if [ -r /tmp/nac/libNacSignalSniff.so ]; then
@@ -260,6 +331,10 @@ if [ -r /tmp/nac/libNacSignalSniff.so ]; then
     observer=$!
     sleep 1
 fi
-press_home
+if [ "${NAC_STOCK_PRODUCT_ONUSER:-0}" = 1 ] && ! product_onuser; then
+    echo NAC_STOCK_PRODUCT_ONUSER=unconfirmed_home_skipped
+else
+    press_home
+fi
 if [ -n "$observer" ]; then wait "$observer" || :; fi
 sample_runup after

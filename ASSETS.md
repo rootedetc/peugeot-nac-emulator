@@ -198,6 +198,14 @@ PYTHONPATH=tools python3 -c 'from stock_full_boot import build_image; build_imag
 sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui --headless
 ```
 
+If the patched native QEMU binary is installed elsewhere, set
+`NAC_NATIVE_QEMU` to its absolute path for the native launcher.
+For `NAC_STOCK_HOME_PLUGIN=1` on Linux, also set
+`NAC_QEMU_PLUGIN_HEADER` to the QEMU source tree's
+`include/plugins/qemu-plugin.h`. The observer checks an exact QEMU binary
+hash and guest artifact hashes and refuses an unrecognized build; a
+successful QEMU build alone does not establish observer compatibility.
+
 For the headless combined witness, use the same QEMU binary if built with
 libslirp:
 
