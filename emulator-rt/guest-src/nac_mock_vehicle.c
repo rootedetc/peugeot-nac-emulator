@@ -1484,12 +1484,22 @@ static void drain_conn(pointer conn)
              * question behind the frozen TimeGroup status byte. */
             const char *iface = dbus_message_get_interface(msg);
             const char *member = dbus_message_get_member(msg);
-            if (iface && member && cstreq(iface, CARINFO_DATETIME_IFACE))
-                fprintf(stderr, "NAC_MOCK_CARINFO_SIGNAL member=%s path=%s sig=%s\n",
-                        member, dbus_message_get_path(msg) ?
-                            dbus_message_get_path(msg) : "-",
-                        dbus_message_get_signature(msg) ?
-                            dbus_message_get_signature(msg) : "");
+            if (iface && member && cstreq(iface, CARINFO_DATETIME_IFACE)) {
+                /* Bounded like the SET log: the HMI clock keeps these alive,
+                 * and one line per signal flooded the UART (2026-12-12
+                 * settings tour: TOUR_LOG round trips past 15 s and a
+                 * shredded command echo that read as a crash line). Verbose
+                 * logs all. */
+                static int carinfo_sig_lines;
+                carinfo_sig_lines++;
+                if (g_verbose || carinfo_sig_lines <= 5
+                    || carinfo_sig_lines % 50 == 0)
+                    fprintf(stderr, "NAC_MOCK_CARINFO_SIGNAL member=%s path=%s sig=%s\n",
+                            member, dbus_message_get_path(msg) ?
+                                dbus_message_get_path(msg) : "-",
+                            dbus_message_get_signature(msg) ?
+                                dbus_message_get_signature(msg) : "");
+            }
         }
         dbus_message_unref(msg);
     }

@@ -74,6 +74,22 @@ class MockEnvTest(unittest.TestCase):
         self.assertIn('g_pulse_invalid && id == g_pulse_field_id', src)
         self.assertIn('buf[0] = 0x7f;', src)
 
+    def test_carinfo_signal_watch_print_is_bounded(self):
+        # The 2026-12-12 settings tour: the HMI clock keeps the CarInfo
+        # DateTime signals alive, one stderr line per signal flooded the UART,
+        # TOUR_LOG round trips passed 15 s and a shredded command echo was
+        # read as a crash line. The watch print must stay bounded exactly like
+        # the SET log (first calls plus every 50th; verbose logs every call).
+        src = (ROOT / 'emulator-rt/guest-src/nac_mock_vehicle.c').read_text()
+        at = src.index('NAC_MOCK_CARINFO_SIGNAL member=%s path=%s sig=%s')
+        block = src[:at]
+        self.assertIn('cstreq(iface, CARINFO_DATETIME_IFACE)', block)
+        self.assertIn('static int carinfo_sig_lines;', block)
+        self.assertIn('carinfo_sig_lines++;', block)
+        gate = block.rindex('if (g_verbose || carinfo_sig_lines <= 5')
+        self.assertLess(gate, at)
+        self.assertIn('carinfo_sig_lines % 50 == 0', block[gate:at])
+
     def test_qemu_rt3_forwards_the_same_knobs(self):
         # The diagnostic lane passes NAC_MOCK_* verbatim; the list is an
         # explicit allowlist there too.

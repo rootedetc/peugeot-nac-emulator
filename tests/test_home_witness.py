@@ -561,6 +561,33 @@ class CrashGate(unittest.TestCase):
         self.assertEqual(H.count_crash_lines(echo), 0)
         self.assertEqual(H.count_crash_lines('  NAC_RT_CRASH sig=6 pc=0x1\n'), 1)
 
+    def test_shredded_uart_echo_chunk_is_not_a_crash(self):
+        # g7-astra-settings-2026-12-12-slot1 console line 3395: the VERIFY
+        # command echo was shredded by concurrent guest output and one chunk
+        # began exactly at the marker, with CarInfo signal spam glued on.
+        # Anchored, carries `sig=` — but no decimal signal number follows it,
+        # while the reporter always prints one (`sig=%d`).
+        shredded = ('NAC_RT_CRASH sig=\'"NAC_MOCK_CARINFO_SIGNAL member='
+                    'TimeFormatUpdated path=/com/contiautomotive/carinfo/'
+                    'DateTime sig=y')
+        self.assertEqual(H.count_crash_lines(shredded + '\n'), 0)
+        # A real report still counts.
+        self.assertEqual(
+            H.count_crash_lines(
+                'NAC_RT_CRASH sig=11 comm=SettingsApp pid=3370 ppid=1 '
+                'pc=0x38f8b2cc\n'), 1)
+
+    def test_sig_without_digits_is_not_a_crash(self):
+        # `sig=` followed by nothing is a torn/echo line, never a report.
+        self.assertEqual(H.count_crash_lines('NAC_RT_CRASH sig= pc=0x1\n'), 0)
+        self.assertEqual(H.count_crash_lines('NAC_RT_CRASH sig=\n'), 0)
+
+    def test_prefixed_tagged_report_still_counts(self):
+        # The crash lib prefixes some reports with its own tag; the anchor is
+        # the marker + a decimal signal number, not the column.
+        self.assertEqual(
+            H.count_crash_lines('NAC_RT_X NAC_RT_CRASH sig=11 comm=App\n'), 1)
+
 
 # --------------------------------------------------------------------------
 class SummaryVerdict(unittest.TestCase):

@@ -397,19 +397,27 @@ def verify_complete(text: str, token: str) -> bool:
     return all(str(vals.get(key) or '').strip() for key in VERIFY_FIELDS)
 
 
+_CRASH_SIG = re.compile(r'NAC_RT_CRASH sig=\d')
+
+
 def count_crash_lines(text: str) -> int:
-    """`NAC_RT_CRASH sig=` lines in the console (line-anchored, whole text).
+    """`NAC_RT_CRASH sig=<digits>` lines in the console (line-anchored).
 
     Anchored so a console *echo* of a command that mentions the marker (the
     witness's own `grep 'NAC_RT_CRASH sig=' …` is one) is never counted as a
-    crash report. The shipped crash lib prints its report at column 0.
+    crash report. The shipped crash lib prints its report at column 0 and
+    always carries a decimal signal number (`sig=%d`): the 2026-12-12 settings
+    run's UART echo was shredded by concurrent guest output into a chunk that
+    began exactly `NAC_RT_CRASH sig='"…` — anchored, but the quote where the
+    digits belong, so the number is part of the check and an echo can never
+    count.
     """
     n = 0
     for line in str(text or '').splitlines():
         s = line.strip()
-        if s.startswith('NAC_RT_CRASH sig='):
+        if _CRASH_SIG.match(s):
             n += 1
-        elif 'NAC_RT_CRASH sig=' in s and s.startswith('NAC_RT_'):
+        elif s.startswith('NAC_RT_') and _CRASH_SIG.search(s):
             # the crash lib prefixes some reports with its own tag
             n += 1
     return n
