@@ -1,0 +1,14 @@
+NAC_HOME_INITIAL_WRITE uptime=67.74
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker sig=i arg0=i:0
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker sig=i arg0=i:0
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker sig=i arg0=i:0
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowInternalPanel path=/Public/Broker sig=i arg0=i:0
+NAC_HOME_RETRY_WRITE=0f01240501 marker=present uptime=78.43
+NAC_HOME_DLT input 4868 2026/11/24 12:11:02.167084     677661 095 ECU1 UIAP FWKT log info V 1 [ CCarouselHandler::sltInputCommandReceived( ( 32 , 0 , 178 ) , ( 5 , true , 1 )]
+NAC_HOME_DLT screen 5076 2026/11/24 12:11:00.463379     725073 132 ECU1 UIAP Scrn log info V 1 [ tid: 0x76b6f000: [ZoneManagementUser::requestShow( MenuPopup_GeneralMenuLogic.qml opaqueRegions:  ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: 1279 , y: 719 ) ) ) )]]
+NAC_HOME_DLT screen 5077 2026/11/24 12:11:00.463950     725080 075 ECU1 UIAP Zone log info V 1 [ tid: 0x76b6f000: ZoneManager::show( QQuickItem* (0x29b22f0) , 1 , 10 , HMI_2115_MenuPopup_GeneralMenu , TRUE , ( ) , ( QRect( topLeft: QPoint( x: 0 , y: 0 ) , bottomRight: QPoint( x: 1279 , y: 719 ) ) ) 
+NAC_HOME_DLT screen 5193 2026/11/24 12:11:00.493094     725371 140 ECU1 UIAP Scrn log info V 1 [ tid: 0x76b6f000: [ZoneManagementUser::requestShow(result= SR_SHOWN_UNFOCUSED )] for screen:  MenuPopup_GeneralMenuLogic.qml]
+NAC_HOME_DLT panel 5425 2026/11/24 12:11:01.365774     754514 144 ECU1 UIAP FWKT log info V 1 [ CHMIInternalApplicationMain::sltShowLoadingPanel()]
+NAC_HOME_DLT panel 6852 2026/11/24 12:11:01.094417     835896 232 ECU1 UIAP FWKT log info V 1 [ CHMIInternalApplicationMain::sltShowLoadingPanel()]
+NAC_HOME_DLT input 6997 2026/11/24 12:11:01.141720     836369 013 ECU1 UIAP FWKT log info V 1 [ CCarouselHandler::sltInputCommandReceived( ( 2 , 0 , 9773 ) , ( 5 , true , 2 )]
+NAC_HOME_DLT panel 7584 2026/11/24 12:11:01.120278     878601 136 ECU1 UIAP FWKT log info V 1 [ CHMIInternalApplicationMain::sltShowLoadingPanel()]

@@ -69,6 +69,19 @@ if [ -d /tmp/nac/assets/pixel-whd ]; then
     echo "NAC_FULLOS_HMI_ASSETS_WH_ART staged=${staged}"
 fi
 
+# WHD uses the Pixel_hd universe. Keep the original PNGs in guest tmpfs.
+if [ -f /run/nac-full/whd-trameAbiance_MenuGeneral.png ]; then
+    whd=/media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/ambiance_1
+    mkdir -p "$whd/PP_secondary" || exit 1
+    cp /run/nac-full/whd-trameAbiance_MenuGeneral.png "$whd/trameAbiance_MenuGeneral.png" || exit 1
+    count=0
+    for image in /run/nac-full/whd-COMMON_*.png; do
+        cp "$image" "$whd/PP_secondary/${image##*/whd-}" || exit 1
+        count=$((count + 1))
+    done
+    echo "NAC_WHD_CAROUSEL icons=$count"
+fi
+
 # Stock welcome QML source binding: point only the Image source at the genuine
 # Peugeot artwork (same operation as rt-start.sh --with-display's opt-in).
 if [ "${NAC_RT_PEUGEOT_WELCOME:-0}" = 1 ] && [ -f /tmp/nac/assets/factory-peugeot-welcome.png ]; then

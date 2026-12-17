@@ -361,6 +361,11 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         # source-only fix lands without a full prepare_rt.py rebuild. The mock
         # hooks are the ones nac-mock-*.service sources from the staged copy
         # (. /run/nac-full/mocks/40-nav-internet.sh).
+        if os.environ.get('NAC_NATIVE_VUC_SYNC') == '1':
+            from native_vuc_whd import carousel_members
+            members.extend(carousel_members(os.environ.get('NAC_ASSETS', ROOT)))
+            members.append(('nac-full/scripts/hmi-assets.sh',
+                            (OVERLAY / 'hmi-assets.sh').read_bytes(), 0o755))
         for member, body in refreshed_script_members():
             members.append((member, body, 0o755))
             summary['refreshed'].append(member)
@@ -383,6 +388,15 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             b'Environment=NAC_FULLOS_BROKER_HMI_SECS=45\n'
             b'TimeoutStartSec=120s\n'
         )
+        if os.environ.get('NAC_NATIVE_VUC_SYNC') == '1' and os.environ.get('NAC_VUC_LATE_HOME') == '1':
+            if os.environ.get('NAC_STOCK_HOME_RETRY') == '1':
+                raise SystemExit('NAC_VUC_LATE_HOME needs NAC_STOCK_HOME_RETRY=0')
+            broker_dropin += b'Environment=NAC_VUC_LATE_HOME=1\n'
+            # Complete key delivery before the report and the QMP baselines.
+            members.append((
+                'nac-full/run/systemd/system/nac-report.service.d/zz-vuc-home.conf',
+                b'[Service]\nExecStartPre=-/usr/bin/timeout -t 125 -s KILL '
+                b'/bin/sh /run/nac-full/stock-home.sh late\n', 0o644))
         for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
                         'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL'):
             opt_val = os.environ.get(opt_var, '0')

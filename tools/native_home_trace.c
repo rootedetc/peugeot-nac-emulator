@@ -16,8 +16,15 @@ enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             FIRST, SECOND, LOOKUP, AVAILABLE, DIRECT, REPLAY, PROVIDER,
             BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, OUTBOUND, ENTER, DIRECT_RET, REPLAY_RET,
             STARTED, PAUSED, USER_ON, VISUAL_OFF, HANDLER, GATE, RETURN_PATH, PASS_GATE, SHOW_CALL, RUNUP,
-            COUNT };
-static const struct { uint32_t pc, word; } sites[COUNT] = {
+            COUNT, LUC_TIMEOUT=COUNT, FALLBACK_SHOW, LAUNCHER_SHOW, LUC_FROM_TIMEOUT, LUC_FROM_ALIVE, LUC_FROM_ZONES,
+            TOTAL_SITES };
+static const struct { uint32_t pc, word; } sites[TOTAL_SITES] = {
+    [LUC_TIMEOUT] = {0x377648c4,0xe59f3250},
+    [FALLBACK_SHOW] = {0x3776416c,0xebffdfed},
+    [LAUNCHER_SHOW] = {0x3775f504,0xebfff307},
+    [LUC_FROM_TIMEOUT] = {0x377649d0,0xebffda35},
+    [LUC_FROM_ALIVE] = {0x3776462c,0xebffdb1e},
+    [LUC_FROM_ZONES] = {0x3776487c,0xebffda8a},
     [STARTED] = {0x3790619c,0xe59f3128},
     [PAUSED] = {0x37906064,0xe59f3120},
     [USER_ON] = {0x3790d2f0,0xe59f3120},
@@ -389,7 +396,7 @@ static void stop(const char *reason)
  * code contents, not a PID or an ELF pathname. Tags describe translated
  * instructions only. Revalidate the executing mapping on every hit. */
 enum { SCREEN_TAG=64, INVALID_TAG=128 };
-_Static_assert(COUNT<64, "site tag overlap");
+_Static_assert(TOTAL_SITES<64, "site tag overlap");
 static unsigned mapping_hits, mapping_seen;
 static unsigned instruction_tag(unsigned site, size_t size, uint32_t word)
 {
@@ -422,7 +429,12 @@ static bool verified_code(Cpu *cpu, unsigned site, unsigned tag)
     unsigned screen=tag==SCREEN_TAG;
     char *digest=g_compute_checksum_for_data(G_CHECKSUM_SHA256,page,sizeof page);
     bool carousel=site>=STARTED || site==FIRST;
-    const char *expected=carousel ? internal[(pc>>12)&15] : hashes[screen];
+    static const char *const master_panel[] = {
+        [0xf] = "d7b9f25bda8827e966f97bf334233a0ca2c3f431d21744cdc2f2fab39d3c9a7a",
+        [0x4] = "f3b88ceeec0993ee90d329ed0c97aa45d9819192f324cf06458e2327225806fb",
+    };
+    const char *expected=site>=LUC_TIMEOUT ? master_panel[(pc>>12)&15] :
+                         carousel ? internal[(pc>>12)&15] : hashes[screen];
     bool ok=expected && digest && !strcmp(digest,expected);
     g_free(digest);
     if (!ok) goto fail;
@@ -459,6 +471,23 @@ static void execute(unsigned cpu_id, void *data)
         !verified_code(cpu,site,token&~63u)) goto out;
     /* Serialized with HOME returns. Registration may close before delivery.
      * RETURN_PATH is a shared epilogue, only meaningful after GATE. */
+    if (site>=LUC_TIMEOUT) {
+        static const char *const panel[TOTAL_SITES] = {
+            [LUC_TIMEOUT]="luc_timeout",
+            [FALLBACK_SHOW]="fallback_show",
+            [LAUNCHER_SHOW]="launcher_show",
+            [LUC_FROM_TIMEOUT]="luc_from_timeout",
+            [LUC_FROM_ALIVE]="luc_from_alive",
+            [LUC_FROM_ZONES]="luc_from_zones",
+        };
+        uint32_t arg;
+        fprintf(logfile,"master_panel event=%s homes=%u us=%" G_GINT64_FORMAT,
+                panel[site],homes,now);
+        if ((site==FALLBACK_SHOW || site==LAUNCHER_SHOW) && reg(cpu,R1,&arg))
+            fprintf(logfile," panel=%u",arg);
+        fputc('\n',logfile);
+        goto out;
+    }
     if (site==FIRST || site>=STARTED) {
         static const char *const names[COUNT] = {
             [FIRST]="registration",
@@ -593,7 +622,7 @@ out:
 }
 
 
-static bool aec_enabled;
+static bool aec_enabled, panel_enabled;
 static const struct { unsigned off, word; const char *name, *hash; } aec_sites[]={
     {0x7b60,0xe92d43f0,"register","e87ee0ad2dec4d77abcefc8797cdc9852216c60202702ada7d524b8d75cf0a63"},
     {0xad8c,0xebffeb5d,"dispatch","116323d4e632653f105cf727bb825869c4dafb203017b25aeb155dda22e803be"},
@@ -886,6 +915,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
         !(start>=0x350ed000 && start<=0x350ee760) &&
         !(start>=0x375f7000 && start<=0x375fb7ec) &&
         !(start>=0x376f5000 && start<=0x376f6b98) &&
+        !(panel_enabled && start>=0x3775e000 && start<=0x377649d0) &&
         !(start>=0x3778a000 && start<=0x3778b478) &&
         !(start>=0x37905000 && start<=0x37906a64) &&
         !(start>=0x3790b000 && start<=0x3790de88) &&
@@ -894,12 +924,13 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
     for (size_t i=0;i<n;i++) {
         struct qemu_plugin_insn *insn=qemu_plugin_tb_get_insn(tb,i);
         uint64_t pc=qemu_plugin_insn_vaddr(insn);
-        for (unsigned j=0;j<COUNT;j++) {
+        for (unsigned j=0;j<TOTAL_SITES;j++) {
             if (pc!=sites[j].pc) continue;
             uint32_t word=0;
             size_t size=qemu_plugin_insn_size(insn);
             if (size==4 && qemu_plugin_insn_data(insn,&word,4)!=4) size=0;
             unsigned tag=instruction_tag(j,size,word);
+            if (j>=LUC_TIMEOUT && (tag || !panel_enabled)) continue;
             if (tag && j!=ENTER && j!=BROKER) {
                 g_mutex_lock(&lock);
                 if (!g_atomic_int_get(&stopped))
@@ -945,8 +976,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     if (fd<0 || !(logfile=fdopen(fd,"w"))) return -1;
     setvbuf(logfile,NULL,_IONBF,0);
     aec_enabled=!g_strcmp0(g_getenv("NAC_STOCK_AEC_TRACE"),"1");
+    panel_enabled=aec_enabled && !g_strcmp0(g_getenv("NAC_NATIVE_VUC_SYNC"),"1");
     deadline=g_get_monotonic_time()+420000000;
     fprintf(logfile,"armed api=7 sites=%u\n",(unsigned)COUNT);
+    if (panel_enabled) fprintf(logfile,"master_panel_armed sites=%u\n",(unsigned)(TOTAL_SITES-COUNT));
     if (aec_enabled) fprintf(logfile,"aec_armed sites=%u\n",(unsigned)G_N_ELEMENTS(aec_sites));
     qemu_plugin_register_vcpu_init_cb(id,init_cpu,NULL);
     qemu_plugin_register_vcpu_tb_trans_cb(id,translate,NULL);

@@ -39,6 +39,25 @@ write_frame() {
     printf '\017\001\044\005\001' 1<>"$node"
 }
 
+# Opt-in single HOME after the stock app has enabled hard keys. No broker
+# handshake or detached-screen calls. Finish before the report starts.
+if [ "${1:-}" = late ]; then
+    i=0
+    while [ ! -f "$runup" ] && [ "$i" -lt 120 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    if [ ! -f "$runup" ]; then
+        echo NAC_VUC_HOME_SKIP=runup_timeout
+    elif sleep 1 && [ -f "$runup" ] && [ -p "$node" ] && master_reader && write_frame; then
+        read -r stamp rest < /proc/uptime
+        echo "NAC_VUC_HOME_WRITE marker=present uptime=$stamp"
+    else
+        echo NAC_VUC_HOME_SKIP=fifo_unavailable
+    fi
+    exit 0
+fi
+
 # The stock ovip-sys-hmi-uifwk-runup-complete.path watches this exact file.
 # Require a transition after a successful initial write. This is not proof
 # of UserOn. Do not replay the broker handshake or any screen request.
@@ -253,6 +272,10 @@ fi
 nsm_read GetSessionState string:HmiSessionState int32:1
 nsm_read GetSessionState string:ForegroundLUCRegisterSession int32:1
 if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ]; then rm -f "$pending"; fi
+if [ "${NAC_VUC_LATE_HOME:-0}" = 1 ]; then
+    echo NAC_HOME_DEFERRED=runup
+    exit 0
+fi
 sample_runup before
 if [ -r /tmp/nac/libNacSignalSniff.so ]; then
     NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
