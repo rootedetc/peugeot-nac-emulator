@@ -395,6 +395,24 @@ bus_check com.ovip.afw.ApplicationExecutionControl
 bus_check com.contiautomotive.sensor
 bus_check com.contiautomotive.sensorserver
 
+# The opt-in home observer must also sample lifecycle state when the broker
+# or HMI crashes before stock-home.sh runs. This is a read-only NSM call;
+# its raw reply (including failure) is evidence, not a lifecycle verdict.
+if [ -f /run/nac-full/home-watch.sh ]; then
+    _product_reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
+        org.genivi.NodeStateManager.Consumer.GetSessionState \
+        string:ProductLcSession int32:1 2>&1)
+    _product_rc=$?
+    _product_reply=$(printf '%s' "$_product_reply" | tr '\r\n' '  ')
+    echo "NAC_FULLOS_PRODUCT_LC rc=$_product_rc reply=$_product_reply"
+    if [ -e /dev/vuc_sys ]; then
+        echo NAC_FULLOS_VUC_SYS=present
+    else
+        echo NAC_FULLOS_VUC_SYS=absent
+    fi
+fi
+
 # Process facts (honest: a unit can be active without a live process only for
 # oneshot/RemainAfterExit units; these are the real binaries). /proc/<pid>/comm
 # is limited to 15 bytes, so match the 15-byte prefix of the expected name.
@@ -436,6 +454,47 @@ for pat in NodeStateManager node-startup-controller ApplicationFwkCore \
         echo "NAC_FULLOS_PROC pattern=${pat} pid=0 comm=-"
     fi
 done
+
+# Passive, bounded observation: stat follows fd links but never opens the device.
+# Compare filesystem device/inode where supported; readlink is a fallback.
+vuc_observe() {
+    _vuc_node=$1 _vuc_proc=$2 _vuc_pid=$3
+    _vuc_id=$(stat -L -c '%f:%t:%T:%d:%i' "$_vuc_node" 2>/dev/null) || _vuc_id=unknown
+    echo "NAC_FULLOS_VUC_ID mode_major_minor_dev_inode=$_vuc_id"
+    # BusyBox ls provides useful node type, permissions and device numbers even
+    # on guests whose stat lacks GNU formatting. Only inspect the fixed node.
+    _vuc_ls=$(ls -ldn "$_vuc_node" 2>/dev/null | tr '\r\n' '  ' | cut -c1-300)
+    echo "NAC_FULLOS_VUC_LS metadata=${_vuc_ls:-unknown}"
+    _vuc_result=unknown
+    if [ -z "$_vuc_pid" ]; then
+        _vuc_result=not-running
+    elif [ -d "$_vuc_proc/$_vuc_pid/fd" ] && [ -r "$_vuc_proc/$_vuc_pid/fd" ]; then
+        # A pathname-only scan cannot exclude aliases or renamed nodes.
+        if [ "$_vuc_id" != unknown ]; then _vuc_result=no; fi
+        _vuc_count=0
+        for _vuc_fd in "$_vuc_proc/$_vuc_pid/fd/"*; do
+            if [ ! -L "$_vuc_fd" ]; then
+                # The literal glob denotes an empty directory; a vanished entry
+                # makes a negative result unreliable.
+                [ "$_vuc_fd" = "$_vuc_proc/$_vuc_pid/fd/*" ] || _vuc_result=unknown
+                continue
+            fi
+            _vuc_count=$((_vuc_count + 1))
+            if [ "$_vuc_count" -gt 256 ]; then _vuc_result=unknown; break; fi
+            _vuc_target=$(readlink "$_vuc_fd" 2>/dev/null) || _vuc_target=
+            if [ "$_vuc_target" = "$_vuc_node" ]; then _vuc_result=yes; break; fi
+            [ "$_vuc_id" != unknown ] || continue
+            _vuc_fd_id=$(stat -L -c '%f:%t:%T:%d:%i' "$_vuc_fd" 2>/dev/null) || { _vuc_result=unknown; continue; }
+            if [ "$_vuc_fd_id" = "$_vuc_id" ]; then _vuc_result=yes; break; fi
+        done
+        [ -d "$_vuc_proc/$_vuc_pid/fd" ] || _vuc_result=unknown
+    fi
+    echo "NAC_FULLOS_VUC_NSM_FD state=$_vuc_result"
+}
+if [ -f /run/nac-full/home-watch.sh ]; then
+    _vuc_pid=$(proc_pid NodeStateManager) || _vuc_pid=
+    vuc_observe /dev/vuc_sys /proc "$_vuc_pid"
+fi
 
 # Display-stack provenance (witness review 2026-12-12): which display path is
 # live, and whether the native-fb bridge is mapped anywhere. Exact owners:

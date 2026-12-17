@@ -11,6 +11,48 @@ WATCH = (Path(__file__).resolve().parents[1] /
 
 
 class HomeWatch(unittest.TestCase):
+    def test_report_vuc_observation(self):
+        report = (WATCH.parent.parent / 'report.sh').read_text()
+        observer = report.split('vuc_observe() {', 1)[1].split('\nif [ -f /run/nac-full/home-watch.sh ]; then', 1)[0]
+        observer = 'vuc_observe() {' + observer
+        self.assertIn('vuc_observe /dev/vuc_sys /proc "$_vuc_pid"', report)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            node = root / 'vuc_sys'
+            node.touch()
+            fds = root / 'proc/123/fd'
+            fds.mkdir(parents=True)
+            def run(pid='123', prefix=''):
+                return subprocess.check_output(
+                    ['sh', '-c', prefix + observer + '\nvuc_observe "$1" "$2" "$3"',
+                     'sh', str(node), str(root / 'proc'), pid], text=True)
+            self.assertIn('state=no', run())
+            (fds / '4').symlink_to(node)
+            out = run()
+            self.assertIn('state=yes', out)
+            self.assertIn('mode_major_minor_dev_inode=', out)
+            self.assertIn('NAC_FULLOS_VUC_LS metadata=', out)
+            fallback = 'stat() { return 1; }\n'
+            self.assertIn('state=yes', run(prefix=fallback))
+            self.assertIn('state=unknown', run(prefix=fallback + 'readlink() { return 1; }\n'))
+            (fds / '4').unlink()
+            alias = root / 'alias'
+            alias.hardlink_to(node)
+            (fds / '4').symlink_to(alias)
+            self.assertIn('state=yes', run())
+            self.assertIn('state=unknown', run(prefix=fallback))
+            (fds / '4').unlink()
+            for i in range(257):
+                (fds / str(i)).symlink_to(root / 'other')
+            self.assertIn('state=unknown', run(prefix=fallback))
+            for path in fds.iterdir():
+                path.unlink()
+            (fds / '5').symlink_to(root / 'vanished')
+            self.assertIn('state=unknown', run())
+            self.assertIn('state=not-running', run(''))
+            node.unlink()
+            self.assertIn('state=unknown', run())
+
     def test_opt_in_window(self):
         home = (WATCH.parent.parent / 'stock-home.sh').read_text()
         with tempfile.TemporaryDirectory() as tmp:
@@ -63,6 +105,7 @@ class HomeWatch(unittest.TestCase):
             self.assertIn('at_limit', out)
             self.assertNotIn('just_', out)
             self.assertEqual(out.count(' pressed'), 11)
+            self.assertIn('NAC_HOME_DLT_COUNTS input outside=24/4 inside=15/12', out)
             self.assertIn('matches=41 shown=18 overflow=23', out)
             for stale in (192005, 19200580):
                 out = run(stale)
@@ -121,6 +164,19 @@ class HomeWatch(unittest.TestCase):
             self.assertIn('processInputEvent(int, bool)', out)
             self.assertIn('unsuported hmi command', out)
             self.assertNotIn(' noise', out)
+            self.assertIn('NAC_HOME_DLT_COUNTS life outside=20/16 inside=3/3', out)
+            self.assertIn('NAC_HOME_DLT_COUNTS control outside=1/1 inside=1/1', out)
+            self.assertIn('NAC_HOME_DLT_COUNTS screen outside=0/0 inside=0/0', out)
+            self.assertEqual(out.count('NAC_HOME_DLT_COUNTS '), 6)
+
+            # A stale clock selects only the first 16 lifecycle rows.
+            (root / 'uptime').write_text('200.00 0.00\n')
+            out = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'],
+                                          text=True, timeout=3)
+            self.assertIn('NAC_HOME_DLT_COUNTS life fallback=23/16', out)
+            self.assertNotIn('inside=', out)
+            self.assertNotIn('onEnterUserOnState()', out)
+            self.assertIn('matches=28 shown=21 overflow=7', out)
 
     def test_retained_log_and_page_samples(self):
         with tempfile.TemporaryDirectory() as tmp:

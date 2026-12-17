@@ -1,0 +1,32 @@
+{
+  "vehicle_tested": false,
+  "installable": false,
+  "finalized": true,
+  "p0_pass": false,
+  "rendering": "unexpected-failed-units",
+  "input": "no-claim",
+  "unexpected_failed_units": [
+    "nac-broker.service",
+    "ovip-sys-hmi-systemapp.service",
+    "ovip-sys-hmi-uifwkappprocess.service"
+  ],
+  "snapshot_on": true,
+  "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "cleanup_no_live_descendants": true,
+  "home_bus": {
+    "end_seen": true,
+    "wait_s": 0.0,
+    "end_ms": 256911,
+    "closed": 0,
+    "signals": 0,
+    "ignored": 0,
+    "changes": 1,
+    "overflow": 0
+  },
+  "aec_watch_ready": true,
+  "aec_watch_end_observed": false,
+  "aec_watch_signals_observed": 0,
+  "product_lifecycle_readback_observed": false,
+  "limitation": "System and Internal HMI crashed before HOME/session readback; watcher completeness and causation are unproven."
+}

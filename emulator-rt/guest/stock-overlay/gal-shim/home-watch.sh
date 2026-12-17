@@ -19,7 +19,12 @@ observe_dlt() {
             echo "decoder_rc=$rc $now"
         } | awk -v start="$start" -v stop="$stop" '
             function seconds(x) { return x ~ /^[0-9]+([.][0-9]+)?$/ }
+            function limit(k, in_window) {
+                return in_window ? 12 : (k=="life" || k=="control" ? 16 : 4)
+            }
+            function counts(n, cap) { return (n+0) "/" (n > cap ? cap : n+0) }
             BEGIN {
+                fallback_limit = 16
                 valid = seconds(start) && seconds(stop) && stop+0 >= start+0
                 low = int(start*10000+0.5)
                 high = int((stop+10)*10000+0.5)
@@ -48,8 +53,8 @@ observe_dlt() {
                 total++
                 inside = valid && timed && $4+0 >= low && $4+0 <= high
                 # Bound both candidate sets before validating the file clock.
-                if (++seen[kind] <= 16) fallback[total]=1
-                if (++bucket[kind,inside] <= (inside ? 12 : (kind=="life" || kind=="control" ? 16 : 4))) selected[total]=1
+                if (++seen[kind] <= fallback_limit) fallback[total]=1
+                if (++bucket[kind,inside] <= limit(kind,inside)) selected[total]=1
                 if (total in fallback || total in selected)
                     rows[total]=kind " " substr($0,1,280)
             }
@@ -62,6 +67,16 @@ observe_dlt() {
                         print "NAC_HOME_DLT", rows[i]
                         shown++
                     }
+                }
+                # Matched/shown per bucket, including zeroes. A stale file
+                # clock permits only whole-file counts, never window claims.
+                n = split("life control input state panel screen", kinds, " ")
+                for (i=1; i<=n; i++) {
+                    k = kinds[i]
+                    if (aligned)
+                        print "NAC_HOME_DLT_COUNTS", k, "outside=" counts(bucket[k,0],limit(k,0)), "inside=" counts(bucket[k,1],limit(k,1))
+                    else
+                        print "NAC_HOME_DLT_COUNTS", k, "fallback=" counts(seen[k],fallback_limit)
                 }
                 print "NAC_HOME_DLT_END", status, "matches=" total+0, "shown=" shown+0, "overflow=" total-shown
             }'

@@ -1,0 +1,66 @@
+# Linux native home witness — 2026-12-17
+
+One gated, snapshot-only native stock-OS run using a locally built patched
+QEMU 11.1.4 and the pinned HOME observer. The P0 witness finalized with
+`pass=true`, genuine compositing and a causal input verdict. The rootfs
+SHA-256 matched before and after, and the witness reported no live run
+descendants after cleanup. The report completed at 196.7 seconds.
+
+This is **not a home-carousel pass**. `pre-3.png` shows the shipped loading
+panel. Both HOME commands reached the carousel handler and returned at its
+UserOn gate. The observer saw an InternalApp-fingerprinted registration
+update whose key was not SystemState; that does not establish whether a
+separate SystemState publication or delivery occurred. The post-click frame
+is retained as input evidence, not proof of the carousel. The lifecycle cause
+and six-tile screen remain unverified.
+
+`result.json` contains a reduced, path-free summary of the witness and trace
+readout. Full local run artifacts remain under
+`/workspace/scratch/native-home-witness-1/`. `vehicle_tested=false`,
+`installable=false`.
+
+## AEC observer follow-up
+
+The second gated run enabled the passive AEC broadcast watcher and added a
+read-only ProductLcSession query. The watcher reached READY, but the System
+and Internal HMI processes each exited with SIGSEGV and the broker timed out;
+no HOME or product-session readback was observed. The watcher did not emit
+an END record or any captured signal before cleanup, so this is not evidence
+that notifications were absent. P0 failed and input is no-claim. Rootfs
+hashes matched and cleanup was verified. The cause of the crashes and any
+relationship to the watcher are unproven. See `aec-followup.json`.
+
+## Lifecycle readback repeat
+
+With the AEC watcher disabled, a third gated run again passed the P0
+compositing and input checks and reproduced both closed HOME gates. The NSM
+`GetSessionState` reply for seat-1 `ProductLcSession` was state `1`, status
+`1`, both before HOME and in the later report. `/dev/vuc_sys` existed at both
+samples. These observations do not establish its node type, an NSM open
+descriptor, or a functioning peer. `lifecycle-repeat.json` summarizes the
+run; the raw local artifacts are under `/workspace/scratch/native-home-witness-3/`.
+
+## Device identity probe
+
+A fourth snapshot run observed `ProductLcSession` state `1`, status `1` and
+the node's presence. The guest `stat` probe failed, so node identity and the
+NSM descriptor were both `unknown`. Genuine compositing was observed, but
+the input verdict was no-claim because the target had no widget edges; P0
+therefore failed. Rootfs hashes and cleanup passed. See `vuc-probe.json`.
+
+## Product-session causal experiment
+
+The matched control observed a stock HOME handler returning at its closed
+gate. In the opt-in treatment, an emulator test identity used the stock NSM
+API in a disposable snapshot: the session changed from state `1` to `32` and
+the observer recorded the shipped `started` and `user_on` paths. The HOME
+write occurred before runup, and no carousel handler or HOME bus delivery
+was observed. The treatment's P0 result was no-pass with input no-claim;
+snapshot integrity and cleanup passed. This is a downstream diagnostic, not
+evidence of a faithful device lifecycle or a visible carousel.
+
+An initial treatment stopped before the setter because the guest's BusyBox
+AWK rejected an ambiguous expression. The parser was corrected and tested
+with BusyBox 1.21.1. Reduced results are in `product-causal.json`; full local
+artifacts are under `/workspace/scratch/native-home-control/` and
+`/workspace/scratch/native-home-treatment-2/`.

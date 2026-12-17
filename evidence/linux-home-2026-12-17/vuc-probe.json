@@ -1,0 +1,31 @@
+{
+  "vehicle_tested": false,
+  "installable": false,
+  "finalized": true,
+  "p0_pass": false,
+  "rendering": "p0-genuine-compositing",
+  "input": "no-claim",
+  "input_reason": "click target sits on a smooth rendered background (mostly-lit window with no widget edges): no interactive surface evidenced under the pointer, so delivery cannot be distinguished from no reaction",
+  "snapshot_on": true,
+  "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "cleanup_no_live_descendants": true,
+  "home_bus": {
+    "end_seen": true,
+    "wait_s": 11.09,
+    "end_ms": 253035,
+    "closed": 0,
+    "signals": 0,
+    "ignored": 0,
+    "changes": 1,
+    "overflow": 0
+  },
+  "vuc_sys_present": true,
+  "vuc_id": "unknown",
+  "vuc_nsm_fd": "unknown",
+  "product_lifecycle_session": {
+    "state": 1,
+    "status": 1
+  },
+  "limitation": "Guest stat probe failed; device identity and NSM descriptor cannot be inferred."
+}

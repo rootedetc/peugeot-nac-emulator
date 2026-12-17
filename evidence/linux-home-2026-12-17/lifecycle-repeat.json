@@ -1,0 +1,124 @@
+{
+  "vehicle_tested": false,
+  "installable": false,
+  "finalized": true,
+  "p0_pass": true,
+  "rendering": "p0-genuine-compositing",
+  "input": "causal",
+  "snapshot_on": true,
+  "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "cleanup_no_live_descendants": true,
+  "home_bus": {
+    "end_seen": true,
+    "wait_s": 13.64,
+    "end_ms": 255840,
+    "closed": 0,
+    "signals": 2,
+    "ignored": 0,
+    "changes": 1,
+    "overflow": 0
+  },
+  "trace_valid": true,
+  "carousel_events": [
+    {
+      "cpu": 3,
+      "event": "registration",
+      "homes": 0
+    },
+    {
+      "cpu": 1,
+      "event": "handler",
+      "homes": 1
+    },
+    {
+      "cpu": 2,
+      "event": "gate",
+      "homes": 1
+    },
+    {
+      "cpu": 2,
+      "event": "return_path",
+      "homes": 1
+    },
+    {
+      "cpu": 3,
+      "event": "runup",
+      "homes": 1
+    },
+    {
+      "cpu": 3,
+      "event": "runup",
+      "homes": 1
+    },
+    {
+      "cpu": 3,
+      "event": "handler",
+      "homes": 2
+    },
+    {
+      "cpu": 3,
+      "event": "gate",
+      "homes": 2
+    },
+    {
+      "cpu": 3,
+      "event": "return_path",
+      "homes": 2
+    }
+  ],
+  "internal_aec_events": [
+    {
+      "calls": 1,
+      "control_pages": "111",
+      "event": "forward",
+      "hmi": 1,
+      "homes": 0,
+      "image": "internal"
+    },
+    {
+      "calls": 1,
+      "control_pages": "111",
+      "event": "update",
+      "hmi": 1,
+      "homes": 0,
+      "image": "internal"
+    },
+    {
+      "calls": 1,
+      "event": "system_key",
+      "hmi": 1,
+      "homes": 0,
+      "image": "internal",
+      "key_equal": 0
+    },
+    {
+      "calls": 1,
+      "event": "reply_pop",
+      "hmi": 1,
+      "homes": 0,
+      "image": "internal"
+    },
+    {
+      "calls": 1,
+      "event": "continuation",
+      "hmi": 1,
+      "homes": 0,
+      "image": "internal"
+    },
+    {
+      "calls": 1,
+      "event": "cleanup",
+      "hmi": 1,
+      "homes": 0,
+      "image": "internal"
+    }
+  ],
+  "product_lifecycle_session": {
+    "state": 1,
+    "status": 1,
+    "samples": 2
+  },
+  "vuc_sys_present": true,
+  "limitation": "Presence alone does not establish node type, an open NSM descriptor, or a functioning peer."
+}

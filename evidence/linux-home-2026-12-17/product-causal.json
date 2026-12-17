@@ -1,0 +1,104 @@
+{
+  "control": {
+    "finalized": true,
+    "p0_pass": true,
+    "rendering": "p0-genuine-compositing",
+    "input": "causal",
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 16.15,
+      "end_ms": 254187,
+      "closed": 0,
+      "signals": 1,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "product_session_state": 1,
+    "product_session_status": 1,
+    "vuc_sys_type": "character",
+    "vuc_sys_major": 249,
+    "vuc_sys_minor": 20,
+    "nsm_has_exact_vuc_sys_fd": true,
+    "home_gate": "returned"
+  },
+  "initial_treatment": {
+    "finalized": true,
+    "p0_pass": false,
+    "rendering": "frame-dimensions",
+    "input": "no-claim",
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 18.15,
+      "end_ms": 264516,
+      "closed": 0,
+      "signals": 0,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "attempt": "baseline reply parsed unsuccessfully due to BusyBox awk incompatibility; setter and HOME skipped",
+    "interpretation": "no-claim"
+  },
+  "treatment": {
+    "finalized": true,
+    "p0_pass": false,
+    "rendering": "p0-genuine-compositing",
+    "input": "no-claim",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 1.55,
+      "end_ms": 265090,
+      "closed": 0,
+      "signals": 0,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "session_state_before": 1,
+    "setter_status": 1,
+    "session_state_after": 32,
+    "readback_status": 1,
+    "trace_valid": true,
+    "carousel_events": [
+      {
+        "cpu": 2,
+        "event": "registration",
+        "homes": 0
+      },
+      {
+        "cpu": 2,
+        "event": "started",
+        "homes": 0
+      },
+      {
+        "cpu": 2,
+        "event": "user_on",
+        "homes": 0
+      },
+      {
+        "cpu": 0,
+        "event": "runup",
+        "homes": 1
+      },
+      {
+        "cpu": 0,
+        "event": "runup",
+        "homes": 1
+      }
+    ],
+    "limitation": "The normal HOME write preceded runup and did not reach the carousel handler; no screen or causal HOME verdict."
+  }
+}
