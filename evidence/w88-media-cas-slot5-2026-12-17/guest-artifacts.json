@@ -1,0 +1,238 @@
+{
+  "app_log_max_bytes": 4194304,
+  "app_logs": {
+    "cap_bytes": 4194304,
+    "files": {
+      "media.log": {
+        "attempts": 1,
+        "bytes": 18537,
+        "chunks": 49,
+        "dropped_records": 0,
+        "file_bytes": 18537,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/media.log",
+        "sha256": "06c7e440aeedda424958faea83c903e4efb9635e60d93434633262ae301e232c",
+        "source": "/tmp/nac-tile-apps/media.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-combined-hmi.log": {
+        "attempts": 1,
+        "bytes": 48262,
+        "chunks": 126,
+        "dropped_records": 0,
+        "file_bytes": 48262,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-combined-hmi.log",
+        "sha256": "26c2e1d8e5bc37aa0da7c20768f016ca40480f823aa5076acee472e98802bd94",
+        "source": "/tmp/nac-combined-hmi.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-dbus-watch.log": {
+        "attempts": 1,
+        "bytes": 2874,
+        "chunks": 8,
+        "dropped_records": 0,
+        "file_bytes": 2874,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-dbus-watch.log",
+        "sha256": "781a00c95fa045aef420849d612313ac09a997af3e0d2d659c281529b73d5cc5",
+        "source": "/tmp/nac-dbus-watch.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-carinfo.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-carinfo.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-carinfo.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-datetime.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-datetime.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-datetime.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispcfg.log": {
+        "attempts": 1,
+        "bytes": 191,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 191,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-dispcfg.log",
+        "sha256": "581ddf334e248aa7d47839d376e6de6ac64b58f818a6767e3948e96407a9bf0e",
+        "source": "/tmp/nac-hmi-dispcfg.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispmgr.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-dispmgr.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-dispmgr.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-framework.log": {
+        "attempts": 1,
+        "bytes": 6604,
+        "chunks": 18,
+        "dropped_records": 0,
+        "file_bytes": 6604,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-framework.log",
+        "sha256": "9db7e4deff3e180e3ba6ea41618a0c2b1021d5e9e57701e9210cc467da4284be",
+        "source": "/tmp/nac-hmi-framework.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-master.log": {
+        "attempts": 1,
+        "bytes": 5303,
+        "chunks": 14,
+        "dropped_records": 0,
+        "file_bytes": 5303,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-master.log",
+        "sha256": "4d63c4d52d9dc1e87bc64da9bfa47b3f6d589dceb1bc9645fdde43200bebf7fb",
+        "source": "/tmp/nac-hmi-master.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsc.log": {
+        "attempts": 1,
+        "bytes": 389,
+        "chunks": 2,
+        "dropped_records": 0,
+        "file_bytes": 389,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-nsc.log",
+        "sha256": "dc832c3df1795bbeb10d311140a3300d228e37a2e6a4345d12296ed8af7b8577",
+        "source": "/tmp/nac-hmi-nsc.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsm.log": {
+        "attempts": 1,
+        "bytes": 161,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 161,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-nsm.log",
+        "sha256": "af9810658eac6ca3f2144bf1beb0a8629c552076d345e68595d9ce098e85bb30",
+        "source": "/tmp/nac-hmi-nsm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-surface.log": {
+        "attempts": 1,
+        "bytes": 334,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 334,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-surface.log",
+        "sha256": "54294bb321635a9f79311db4a1a26830fad209fcdc9bdb7f4a3e168d51090626",
+        "source": "/tmp/nac-hmi-surface.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemapp.log": {
+        "attempts": 1,
+        "bytes": 3185,
+        "chunks": 9,
+        "dropped_records": 0,
+        "file_bytes": 3185,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-systemapp.log",
+        "sha256": "187d1afbcdba9b085b876f2bb0c9bd9af53e430cf6ea2c48051509af947d2f21",
+        "source": "/tmp/nac-hmi-systemapp.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemduser.log": {
+        "attempts": 1,
+        "bytes": 42,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 42,
+        "path": "evidence/w88-media-cas-slot5-2026-12-17/app-logs/nac-hmi-systemduser.log",
+        "sha256": "77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8",
+        "source": "/tmp/nac-hmi-systemduser.log",
+        "status": "exported",
+        "truncated": false
+      }
+    },
+    "groups": {
+      "app": {
+        "globs": "/tmp/nac-tile-apps/media.log",
+        "matches": 1
+      },
+      "hmi": {
+        "globs": "/tmp/nac-hmi-carinfo.log,/tmp/nac-hmi-datetime.log,/tmp/nac-hmi-dispcfg.log,/tmp/nac-hmi-dispmgr.log,/tmp/nac-hmi-framework.log,/tmp/nac-hmi-master.log,/tmp/nac-hmi-nsc.log,/tmp/nac-hmi-nsm.log,/tmp/nac-hmi-surface.log,/tmp/nac-hmi-systemapp.log,/tmp/nac-hmi-systemduser.log,/tmp/nac-combined-hmi.log",
+        "matches": 12
+      },
+      "nav": {
+        "globs": "/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "watch": {
+        "globs": "/tmp/nac-dbus-watch.log",
+        "matches": 1
+      }
+    }
+  },
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-profile-mock.log",
+      "status": "absent"
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "completed": true,
+    "counts": {
+      "det_notify_op1": 0,
+      "det_notify_op2": 0,
+      "det_ready": 0,
+      "det_register": 0,
+      "edges": 0,
+      "notify_all": 0,
+      "notify_op1": 0,
+      "notify_op2": 0,
+      "promote": 0,
+      "ready": 0,
+      "register": 0,
+      "register_all": 0,
+      "skipped": 0
+    },
+    "log": {
+      "path": "/tmp/nac-profile-mock.log",
+      "present": "0"
+    },
+    "present": true
+  },
+  "vehicle_tested": false
+}

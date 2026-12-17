@@ -67,6 +67,7 @@ FAKE_MMS = r"""#!/bin/sh
     echo "FAKE_MMS_CALLED pid=$$"
     echo "FAKE_MMS_ENV DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS"
     echo "FAKE_MMS_ENV DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
+    echo "FAKE_MMS_ENV LD_PRELOAD=$LD_PRELOAD"
 } >> "$FAKE_MMS_LOG"
 exit 0
 """
@@ -620,6 +621,102 @@ class HookBehaviour(unittest.TestCase):
         # CreateCustomDevice
         self.assertTrue(all("CreateCustomDevice" not in c
                             for c in self._dbus_calls()))
+
+
+class MmsCasSeedPreload(unittest.TestCase):
+    """NAC_TILE_MEDIA_CAS=1 also arms the CAS open observer inside shipped mms.
+
+    Diagnosis (notes/re/media-mms-cas-open-2026-12-17.md): MediaApp's
+    in-process reader open has no caller in this image, so the process that
+    really opens /var/lib/mms/jukebox.db is the shipped mms daemon itself
+    (four BL call sites to MMS_DB_open_database@plt).  The observer must
+    therefore be preloaded into the mms launch, opt-in, logged either way,
+    and never redirecting.
+    """
+
+    def setUp(self):
+        self.td = Path(tempfile.mkdtemp(prefix="nac-mms-cas-"))
+        self.bin = self.td / "bin"
+        self.bin.mkdir()
+        self.fake_mms_log = self.td / "fake-mms.log"
+        self.fake_dbus_log = self.td / "fake-dbus.log"
+        self.fake_mms = self.bin / "fake-mms"
+        self.fake_mms.write_text(FAKE_MMS)
+        self.fake_mms.chmod(0o755)
+        self.owned_dbus = self.bin / "dbus-send"
+        self.owned_dbus.write_text(FAKE_DBUS_OWNED)
+        self.owned_dbus.chmod(0o755)
+        self.cas_lib = self.td / "libNacCasSeed.so"
+        self.cas_lib.write_bytes(b"fixture-observer")
+
+    def tearDown(self):
+        shutil.rmtree(self.td, ignore_errors=True)
+
+    def _run_hook(self, extra_env):
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("NAC_")}
+        env.update({
+            "PATH": str(self.bin) + os.pathsep + env.get("PATH", ""),
+            "FAKE_MMS_LOG": str(self.fake_mms_log),
+            "FAKE_DBUS_LOG": str(self.fake_dbus_log),
+            "NAC_RT_MMS_SERVICE_BIN": str(self.fake_mms),
+            "NAC_RT_MMS_SERVICE_OWN_WAIT_SECS": "2",
+            "NAC_RT_MMS_CAS_SEED_LIB": str(self.cas_lib),
+        })
+        env.update(extra_env)
+        script = (". \"$HOOK\"\n"
+                  "echo HOOK_RC=$?\n")
+        return subprocess.run(
+            ["/bin/sh", "-c", script], env=dict(env, HOOK=str(HOOK)),
+            capture_output=True, text=True, timeout=60)
+
+    def _mms_env(self):
+        if not self.fake_mms_log.exists():
+            return ""
+        return self.fake_mms_log.read_text()
+
+    def test_knob_off_never_preloads_the_observer(self):
+        for value in (None, "0"):
+            with self.subTest(value=value):
+                if self.fake_mms_log.exists():
+                    self.fake_mms_log.unlink()
+                env = {"NAC_RT_MMS_SERVICE": "1"}
+                if value is not None:
+                    env["NAC_TILE_MEDIA_CAS"] = value
+                r = self._run_hook(env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("NAC_RT_MMS_SERVICE_CAS preload=0 "
+                              "reason=knob-off", r.stdout)
+                self.assertIn("FAKE_MMS_ENV LD_PRELOAD=\n", self._mms_env())
+
+    def test_knob_on_with_lib_preloads_the_observer_into_mms(self):
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_TILE_MEDIA_CAS": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"NAC_RT_MMS_SERVICE_CAS preload=1 lib={self.cas_lib}",
+                      r.stdout)
+        self.assertIn(f"FAKE_MMS_ENV LD_PRELOAD={self.cas_lib}",
+                      self._mms_env())
+        # the service itself still starts and owns the name
+        self.assertIn("NAC_RT_MMS_SERVICE_START bin=", r.stdout)
+        self.assertIn("NAC_RT_MMS_SERVICE_NAME owned=1", r.stdout)
+
+    def test_knob_on_with_missing_lib_is_a_measured_fact_not_a_silent_noop(self):
+        self.cas_lib.unlink()
+        r = self._run_hook({"NAC_RT_MMS_SERVICE": "1",
+                            "NAC_TILE_MEDIA_CAS": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"NAC_RT_MMS_SERVICE_CAS preload=0 lib={self.cas_lib} "
+                      "missing=1", r.stdout)
+        # the daemon still starts unobserved rather than failing the boot
+        self.assertIn("NAC_RT_MMS_SERVICE_START bin=", r.stdout)
+        self.assertIn("FAKE_MMS_ENV LD_PRELOAD=\n", self._mms_env())
+
+    def test_launch_line_carries_the_preload_variable(self):
+        text = HOOK.read_text()
+        self.assertIn('LD_PRELOAD="$nac_mms_cas_preload"', text)
+        self.assertIn('nac_mms_cas_lib=${NAC_RT_MMS_CAS_SEED_LIB:-'
+                      '/tmp/nac/libNacCasSeed.so}', text)
 
 
 if __name__ == "__main__":

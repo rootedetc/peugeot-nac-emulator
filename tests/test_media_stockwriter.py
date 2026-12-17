@@ -744,5 +744,114 @@ class StaticPins(unittest.TestCase):
         self.assertIn("jukebox_path=/media/datastore_rw/jukebox", text)
 
 
+class LiveJukeboxCasPreload(unittest.TestCase):
+    """start_live_jukebox arms the CAS open observer into the shipped indexer.
+
+    The jukebox-mode lane used to start the shipped indexer (media-player as
+    jukebox-player) with NO observer at all, so its real
+    /var/lib/mms/jukebox.db open was invisible to the witness.  The shared
+    NAC_TILE_MEDIA_CAS=1 knob now preloads the observe-and-forward
+    libNacCasSeed.so into that launch, logged either way.  These tests source
+    the REAL launcher with NAC_TILE_LIB_ONLY=1 and drive start_live_jukebox
+    with stubs; the host has no /bin/busybox, so the background exec itself
+    fails harmlessly and only the marker/decision logic is asserted here (the
+    LD_PRELOAD wiring on the env -i line is pinned structurally).
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.bin = self.d / "bin"
+        self.bin.mkdir()
+        # dbus-send stub: NameHasOwner true, ListDevices answers one jukebox
+        # struct so the confirm loop finishes on the first attempt.
+        dbus = self.bin / "dbus-send"
+        dbus.write_text(
+            '#!/bin/sh\n'
+            'case "$*" in\n'
+            '  *NameHasOwner*) echo "   boolean true" ;;\n'
+            '  *ListDevices*)\n'
+            '    echo "method return sender=:1.0 -> dest=:1.2 reply_serial=2"\n'
+            '    echo "   array ["\n'
+            '    echo "      struct {"\n'
+            '      echo \'         string "jukebox"\'\n'
+            '    echo "      }"\n'
+            '    echo "   ]" ;;\n'
+            'esac\n'
+            'exit 0\n')
+        dbus.chmod(0o755)
+        self.payload = self.d / "payload"
+        self.src = self.payload / "assets" / "media-jukebox"
+        self.src.mkdir(parents=True)
+        JBX.build_tree(str(self.src), files=3)
+        self.nac = self.d / "nac"
+        self.nac.mkdir()
+        self.work = self.d / "work"
+        self.work.mkdir()
+        self.mms_conf = self.d / "mms.conf"
+        self.mms_conf.write_text(
+            "[MMS]\nmms_rw_dir=%s/var/lib/mms\n" % self.d)
+        self.cas_lib = self.nac / "libNacCasSeed.so"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run(self, knob, lib_present):
+        if lib_present:
+            self.cas_lib.write_bytes(b"fixture-observer")
+        elif self.cas_lib.exists():
+            self.cas_lib.unlink()
+        script = self.d / "run.sh"
+        script.write_text(
+            f"PATH={self.bin}:/usr/bin:/bin:$PATH\n"
+            f"NAC_TILE_LIB_ONLY=1 NAC_TILE_NAC_DIR={self.nac} "
+            f"NAC_TILE_WORK={self.work} "
+            f"NAC_TILE_PAYLOAD_ROOT={self.payload} "
+            f"DBUS_SYSTEM_BUS_ADDRESS=unix:path={self.d}/bus \n"
+            f"export NAC_TILE_LIB_ONLY NAC_TILE_NAC_DIR NAC_TILE_WORK "
+            f"NAC_TILE_PAYLOAD_ROOT DBUS_SYSTEM_BUS_ADDRESS\n"
+            f"{knob}\n"
+            f". '{ROOT / 'emulator-rt/guest/nac-tile-apps.sh'}'\n"
+            # Stub the steps that would touch host paths or need the guest:
+            # staging/dbdir are covered by LauncherRuntime; here only the
+            # CAS-preload decision and launch wiring are under test.
+            "owned() { return 0; }\n"
+            "stage_media_jukebox() { return 0; }\n"
+            "nac_ensure_dbdir() { return 0; }\n"
+            "nac_mms_rw_dir() { echo " + str(self.d / "var/lib/mms") + "; }\n"
+            "start_live_jukebox || echo LAUNCHER_RC=$?\n")
+        r = subprocess.run(["sh", str(script)], capture_output=True, text=True,
+                           timeout=120)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_knob_off_logs_knob_off_and_never_names_a_preload(self):
+        rc, out = self._run("NAC_TILE_MEDIA_CAS=0\nexport NAC_TILE_MEDIA_CAS",
+                            lib_present=True)
+        self.assertIn("NAC_MMS_JUKEBOX_CAS preload=0 reason=knob-off", out)
+        self.assertNotIn("NAC_MMS_JUKEBOX_CAS preload=1", out)
+
+    def test_knob_on_with_lib_logs_preload_1(self):
+        rc, out = self._run("NAC_TILE_MEDIA_CAS=1\nexport NAC_TILE_MEDIA_CAS",
+                            lib_present=True)
+        self.assertIn(f"NAC_MMS_JUKEBOX_CAS preload=1 lib={self.cas_lib}", out)
+
+    def test_knob_on_with_missing_lib_is_a_measured_fact(self):
+        rc, out = self._run("NAC_TILE_MEDIA_CAS=1\nexport NAC_TILE_MEDIA_CAS",
+                            lib_present=False)
+        self.assertIn(f"NAC_MMS_JUKEBOX_CAS preload=0 lib={self.cas_lib} "
+                      "missing=1", out)
+        self.assertNotIn("NAC_MMS_JUKEBOX_CAS preload=1", out)
+
+    def test_launch_line_carries_the_preload_into_the_env_i_exec(self):
+        sh = (ROOT / "emulator-rt/guest/nac-tile-apps.sh").read_text()
+        start = sh.index("start_live_jukebox() (")
+        body = sh[start:start + 4000]
+        self.assertIn('LD_PRELOAD="$jbx_cas_preload"', body)
+        self.assertIn('jbx_cas_lib=${NAC_TILE_CAS_SEED_LIB:-'
+                      '$NAC_DIR/libNacCasSeed.so}', body)
+        # the observer decision is gated on the shared media knob
+        self.assertIn('if [ "${NAC_TILE_MEDIA_CAS:-0}" = "1" ]; then', body)
+
+
 if __name__ == "__main__":
     unittest.main()

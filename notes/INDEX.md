@@ -42,6 +42,7 @@ at nac-exploit-lab.
 | `notes/STATUS-2026-12-10.md` | **Prior board:** December 10 waves and midnight wrap-up. |
 | `notes/re/home-0x20-rootcause-2026-12-12.md` | **HOME/G2:** root cause of `hw_delta=0` for counted stock HOME on all five open tiles — master-side SSW filter veto of the force-input ingress; armed vehicle-frame discriminator and G8-compliant fix. |
 | `notes/re/media-mms-launch-2026-12-10.md` | **Media:** `mms.service` multi-user closure gap and Slot 8 `ListDevices`/ownership analysis. |
+| `notes/re/media-mms-cas-open-2026-12-17.md` | **Media (W88):** which shipped process really opens `/var/lib/mms/jukebox.db` (mms daemon + jukebox indexer, pinned call sites) and why the CAS observer placement made every earlier open invisible; the opt-in fix and its live Slot 5 result. |
 | `notes/re/sidebar-double-gear-2026-12-10.md` | **Sidebar visual bug:** root cause of double-gear Settings icon on left bar (role-4 compositor placement). |
 | `notes/re/carplay-emulator-plan-2026-12-10.md` | **CarPlay:** macOS QEMU USB probe, staged S1–S3 shim boundary, and real-iPhone passthrough verdict. |
 | `notes/re/nac-w4-hardware-boundary-inventory-2026-12-12.md` | **Native Stock-OS / Hardware boundary:** Wave 4 inventory mapping display/GPU, touch, VUC/CAN, storage, audio/USB UDC, and stock systemd unit gaps to QEMU/kernel drivers. |

@@ -23,6 +23,15 @@
 #                                (default /usr/bin/mms = the shipped ExecStart)
 #   NAC_RT_MMS_SERVICE_OWN_WAIT_SECS   bounded wait for the bus name (20)
 #   NAC_RT_MMS_SERVICE_EXIT_WATCH=0    disable the exit watcher
+#   NAC_TILE_MEDIA_CAS=1         shared media knob: ALSO preloads the CAS open
+#                                 observer (libNacCasSeed.so) into the shipped
+#                                 mms launched here, so the daemon's own real
+#                                 /var/lib/mms/jukebox.db open reaches the
+#                                 serial console as the NAC_CAS_SEED accept
+#                                 line (default off; observe-and-forward only,
+#                                 never a redirect)
+#   NAC_RT_MMS_CAS_SEED_LIB       observer path override for OFFLINE TESTS ONLY
+#                                 (default /tmp/nac/libNacCasSeed.so)
 #   NAC_RT_MMS_JUKEBOX_REG=1     after owned=1, make one read-only
 #                                Manager.ListDevices call against the running
 #                                mms and log what devices it reports, then one
@@ -52,6 +61,8 @@
 #   NAC_RT_MMS_SERVICE_NO_BIN         binary absent/not executable
 #   NAC_RT_MMS_SERVICE_ALREADY        already running (pid file liveness)
 #   NAC_RT_MMS_SERVICE_START bin=.. pid=..
+#   NAC_RT_MMS_SERVICE_CAS preload=1 lib=..        observer armed into mms
+#   NAC_RT_MMS_SERVICE_CAS preload=0 reason=knob-off | preload=0 lib=.. missing=1
 #   NAC_RT_MMS_SERVICE_NAME owned=0|1 wait=Ns name=com.contiautomotive.Multimedia
 #   NAC_RT_MMS_DEVICES_SKIPPED reason=no_owner        reg probe + unowned name
 #   NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=0   the read-only probe
@@ -112,6 +123,33 @@ rm -f "$nac_mms_rc" 2>/dev/null
 # Qt client asking for the session bus lands on the same socket.
 nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}
 
+# Opt-in CAS open observer for the SHIPPED mms daemon (NAC_TILE_MEDIA_CAS=1,
+# the same knob that arms the observer in the MediaApp tile).  Diagnosis
+# (notes/re/media-mms-cas-open-2026-12-17.md): MediaApp's in-process reader
+# open (MMSCasController::openDb) has no caller in this image, so the process
+# that really opens /var/lib/mms/jukebox.db is the shipped mms daemon itself
+# (four BL call sites to MMS_DB_open_database@plt: 0xe990, 0x3782c, 0x3bf68,
+# 0x40d08) when it registers and serves the jukebox device.  Preloading the
+# observe-and-forward observer here makes that real open visible on the serial
+# console as the accept line
+#   NAC_CAS_SEED open_done n=<n> path=/var/lib/mms/jukebox.db rc=0 ...
+#       effective=/var/lib/mms/jukebox.db redirect=0
+# The observer never redirects (NAC_RT_CAS_SEED_DB stays unset in this lane)
+# and never defines a row function.  Default off: with the knob unset the
+# launch below is byte-identical to every earlier run (LD_PRELOAD empty).
+nac_mms_cas_lib=${NAC_RT_MMS_CAS_SEED_LIB:-/tmp/nac/libNacCasSeed.so}
+nac_mms_cas_preload=
+if [ "${NAC_TILE_MEDIA_CAS:-0}" = "1" ]; then
+    if [ -f "$nac_mms_cas_lib" ]; then
+        nac_mms_cas_preload=$nac_mms_cas_lib
+        echo "NAC_RT_MMS_SERVICE_CAS preload=1 lib=$nac_mms_cas_lib"
+    else
+        echo "NAC_RT_MMS_SERVICE_CAS preload=0 lib=$nac_mms_cas_lib missing=1"
+    fi
+else
+    echo "NAC_RT_MMS_SERVICE_CAS preload=0 reason=knob-off"
+fi
+
 # One wrapper subshell stays alive exactly as long as mms does: it prints the
 # START/PID markers, waits for the bounded ownership verdict, then reports the
 # REAL exit status via `wait` (no polling, no inferred liveness). The hook
@@ -119,6 +157,7 @@ nac_mms_bus=${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/syste
 (
     DBUS_SYSTEM_BUS_ADDRESS="$nac_mms_bus" \
         DBUS_SESSION_BUS_ADDRESS="$nac_mms_bus" \
+        LD_PRELOAD="$nac_mms_cas_preload" \
         "$nac_mms_bin" >>"$nac_mms_log" 2>&1 &
     nac_mms_pid=$!
     echo "$nac_mms_pid" >/tmp/nac-mms.pid

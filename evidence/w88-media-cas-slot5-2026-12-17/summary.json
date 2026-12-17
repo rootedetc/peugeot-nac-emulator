@@ -1,0 +1,397 @@
+{
+  "tiles": [
+    "media"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "media": {
+      "open": true,
+      "home": false,
+      "pixels": 10712,
+      "threshold": 8000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "media",
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "fail-closed",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "app_log_markers": "unread",
+      "marker_facts": {
+        "tile": "media",
+        "source": "exported-app-log",
+        "frame": {
+          "status": "exported",
+          "source": "/tmp/nac-tile-apps/media.log",
+          "file_bytes": 18537,
+          "bytes": 18537,
+          "truncated": false,
+          "sha256": "06c7e440aeedda424958faea83c903e4efb9635e60d93434633262ae301e232c",
+          "chunks": 49
+        },
+        "status": "attested",
+        "sha256": "06c7e440aeedda424958faea83c903e4efb9635e60d93434633262ae301e232c",
+        "file_bytes": 18537,
+        "counts": {
+          "bridge_loaded": 1,
+          "stream_connected": 1,
+          "gl_swap": 0,
+          "capture_skip": 0
+        },
+        "merged": {}
+      },
+      "frame": {
+        "nonblack": 346603,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "media",
+        "sequence": 15,
+        "sha256": "ed2548b3fca4c1e9db76ff1559678ad435e47c9a31f51475931a7eda04cb062c",
+        "png": "evidence/w88-media-cas-slot5-2026-12-17/01-media-open.png",
+        "ppm": "evidence/w88-media-cas-slot5-2026-12-17/01-media-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME fail-closed: no new counted carousel requestShow after HOME (base=1 after=1)"
+      ]
+    }
+  },
+  "evidence": "evidence/w88-media-cas-slot5-2026-12-17",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-18T00:18:50",
+  "preflight": "anagementService iface= method=confirm\nNAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=SetSessionState\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName\nQInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory\nQInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory\nQInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory\nQInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory\nQInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory\nNAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ManagementService iface=com.ovip.afw.ManagementService.ManagementServiceInterface method=onRequestApplicationDetails\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner\nNAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner\nNAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor\nNAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals\nPRE_DLT\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "media_open_trigger": {
+    "verdict": "open-at-launch",
+    "first_moment": "launch",
+    "first_path": "/var/lib/mms/jukebox.db",
+    "first_effective_path": "/var/lib/mms/jukebox.db",
+    "first_redirect": false,
+    "redirect_ambiguous": false,
+    "redirected_opens": 0,
+    "malformed_opens": 0,
+    "first_source": "cas_seed",
+    "counts": {
+      "launch": 4,
+      "sources": 4,
+      "select": 4
+    },
+    "observations": {
+      "launch": [
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": null,
+            "rc": 0,
+            "clean": 0,
+            "n": 1,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": null,
+            "rc": 0,
+            "clean": 0,
+            "n": 2,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=2 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": "/var/lib/mms/jukebox.db",
+            "rc": 0,
+            "clean": 0,
+            "n": 3,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=3 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": null,
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        }
+      ],
+      "sources": [
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": null,
+            "rc": 0,
+            "clean": 0,
+            "n": 1,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": null,
+            "rc": 0,
+            "clean": 0,
+            "n": 2,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=2 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": "/var/lib/mms/jukebox.db",
+            "rc": 0,
+            "clean": 0,
+            "n": 3,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=3 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": null,
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        }
+      ],
+      "select": [
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": null,
+            "rc": 0,
+            "clean": 0,
+            "n": 1,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": null,
+            "rc": 0,
+            "clean": 0,
+            "n": 2,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=2 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": {
+            "source": "cas_seed",
+            "kind": "open_done",
+            "path": "/var/lib/mms/jukebox.db",
+            "effective_path": "/var/lib/mms/jukebox.db",
+            "redirect": false,
+            "redirect_ambiguous": false,
+            "malformed_suffix": false,
+            "seed_db": "/var/lib/mms/jukebox.db",
+            "rc": 0,
+            "clean": 0,
+            "n": 3,
+            "done": null,
+            "line": "NAC_CAS_SEED open_done n=3 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0"
+          },
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        },
+        {
+          "source": "cas_seed",
+          "kind": "open_req",
+          "path": "/var/lib/mms/jukebox.db",
+          "done": null,
+          "line": "NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db"
+        }
+      ]
+    },
+    "next": "successful CAS open observed by launch; next = 3-vs-7 row differential (contract \u00a75.1-5)",
+    "evidence": "evidence/w88-media-cas-slot5-2026-12-17",
+    "sources_click_queued": true,
+    "select_click_queued": true,
+    "launch_snapshot_unconfirmed": false,
+    "vehicle_tested": false,
+    "installable": false
+  },
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "media": {
+        "verdict": "no-claim",
+        "open": true,
+        "home": false,
+        "home_proof": "fail-closed",
+        "show_delta": 0,
+        "fail_closed": [
+          "no new counted carousel requestShow after HOME (base=1 after=1)"
+        ]
+      }
+    },
+    "separate": [],
+    "vehicle_tested": false,
+    "installable": false,
+    "token": "e961d0ad",
+    "witness_dispatches_total": 1
+  },
+  "home_verdicts": {
+    "media": {
+      "tile": "media",
+      "token": "e961d0ad",
+      "open": true,
+      "home": false,
+      "home_proof": "fail-closed",
+      "fail_closed": [
+        "no new counted carousel requestShow after HOME (base=1 after=1)"
+      ],
+      "baseline": 1,
+      "show_count": 1,
+      "show_delta": 0,
+      "dispatch": {
+        "witness_dispatches": 1,
+        "blocks": 1,
+        "sent": "1",
+        "command": "36",
+        "reply": "ok",
+        "spec": {
+          "dest": "org.ovip.uifwk",
+          "path": "/Public/Broker",
+          "method": "sltForceInputNotification",
+          "args": "client=HMIInternalApplication command=36"
+        },
+        "vuc_frame": null,
+        "vuc_write_rc": null,
+        "injector_missing": false,
+        "missing_raw": "",
+        "empty_fields": [
+          "vuc",
+          "missing"
+        ],
+        "inject_count": 1,
+        "window_force_inputs": [],
+        "window_home_inputs": 0,
+        "window_other_inputs": [],
+        "missing": false
+      },
+      "verify": {
+        "blocks": 1,
+        "master_injects_whole_log": 0,
+        "probe_markers": 0,
+        "hmi_log_crash": 0,
+        "hmi_log_sigs": 0
+      },
+      "crash_lines_console": 0,
+      "crash_lines_since_dispatch": 0,
+      "frame": {
+        "nonblack": 466755,
+        "threshold": 100000,
+        "fresh": true,
+        "carousel_nonblack": 130864,
+        "png": "evidence/w88-media-cas-slot5-2026-12-17/01-media-home.png"
+      },
+      "home_via": "clientbroker sltForceInputNotification"
+    }
+  }
+}

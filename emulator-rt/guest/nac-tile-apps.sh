@@ -1445,6 +1445,26 @@ start_live_jukebox() (
     NAC_TILE_MEDIA_JBX_ROOT=/media/datastore_rw/jukebox
     stage_media_jukebox || return 1
     nac_ensure_dbdir "$(nac_mms_rw_dir)" || return 1
+    # Opt-in CAS open observer for the SHIPPED indexer (NAC_TILE_MEDIA_CAS=1,
+    # the same knob that arms the observer in the MediaApp tile and in the
+    # shipped mms daemon).  The indexer opens /var/lib/mms/jukebox.db itself
+    # (media-player has four BL call sites to MMS_DB_open_database@plt;
+    # notes/re/media-stockwriter-2026-12-07.md 1.2), and this lane previously
+    # started it with no observer at all, so its real open was invisible to
+    # the witness.  The observer only logs and forwards; env -i below keeps
+    # NAC_RT_CAS_SEED_DB unset, so the open is never redirected.
+    jbx_cas_lib=${NAC_TILE_CAS_SEED_LIB:-$NAC_DIR/libNacCasSeed.so}
+    jbx_cas_preload=
+    if [ "${NAC_TILE_MEDIA_CAS:-0}" = "1" ]; then
+        if [ -f "$jbx_cas_lib" ]; then
+            jbx_cas_preload=$jbx_cas_lib
+            echo "NAC_MMS_JUKEBOX_CAS preload=1 lib=$jbx_cas_lib"
+        else
+            echo "NAC_MMS_JUKEBOX_CAS preload=0 lib=$jbx_cas_lib missing=1"
+        fi
+    else
+        echo "NAC_MMS_JUKEBOX_CAS preload=0 reason=knob-off"
+    fi
     player=$NAC_DIR/jukebox-player
     pidfile=$work/jukebox.pid
     pid=$(cat "$pidfile" 2>/dev/null)
@@ -1452,6 +1472,7 @@ start_live_jukebox() (
         /bin/ln -sf /usr/bin/media-player "$player" || return 1
         /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" PULSE_RUNTIME_PATH=/var/run/pulse \
+            LD_PRELOAD="$jbx_cas_preload" \
             "$player" -u jukebox \
             >"$work/jukebox.log" 2>&1 &
         pid=$!

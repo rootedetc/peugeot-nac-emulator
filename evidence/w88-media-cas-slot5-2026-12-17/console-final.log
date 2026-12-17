@@ -1,0 +1,1195 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.049979] Calibrating delay loop... 1394.68 BogoMIPS (lpj=1394688)
+[    0.131580] pid_max: default: 32768 minimum: 301
+[    0.143526] Mount-cache hash table entries: 512
+[    0.284960] Initializing cgroup subsys devices
+[    0.286632] Initializing cgroup subsys freezer
+[    0.287732] Initializing cgroup subsys blkio
+[    0.294332] CPU: Testing write buffer coherency: ok
+[    0.353033] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.354749] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    0.417753] Brought up 1 CPUs
+[    0.417753] SMP: Total of 1 processors activated (1394.68 BogoMIPS).
+[    0.417753] CPU: All CPU(s) started in SVC mode.
+[    0.501055] devtmpfs: initialized
+[    0.645574] pinctrl core: initialized pinctrl subsystem
+[    0.731305] regulator-dummy: no parameters
+[    0.804331] NET: Registered protocol family 16
+[    0.940601] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    0.982144] Use WDOG1 as reset source
+[    1.217712] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    1.244948] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    1.244948] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    1.245212] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    1.258126] cpu: 725 <--> 1450 mV at 1100 mV 
+[    1.267146] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    1.275154] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    1.287694] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    1.306570] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    1.314686] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    1.373251] imx_mmdc_probe: failed to enable automatic power saving
+[    1.378949] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.386314] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.460625] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.468875] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.589054] bio: create slab <bio-0> at 0
+[    1.613815] polling=1 (default setting)
+[    1.613815] stmp_reset_block(c0870000): module reset timeout
+[    1.613815] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.629920] 3P3V: 3300 mV 
+[    1.635024] usb_otg_vbus: 5000 mV 
+[    1.639490] usb_vbus: 5000 mV 
+[    1.669102] usbcore: registered new interface driver usbfs
+[    1.673612] usbcore: registered new interface driver hub
+[    1.679574] usbcore: registered new device driver usb
+[    1.684458] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    1.685008] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    1.686262] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    1.686460] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    1.693576] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.693576] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.696568] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.696942] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.697426] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.697646] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.698020] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.700132] i2c i2c-0: bus_clock_free start, mode 1
+[    1.701386] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.711242] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.711418] i2c i2c-0: bus_clock_free end
+[    1.712254] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.712430] i2c i2c-0: IMX I2C adapter registered
+[    1.720988] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.750622] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.751524] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.751700] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.751854] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.752008] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.752140] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.752338] i2c i2c-1: bus_clock_free start, mode 1
+[    1.752514] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.756342] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.756474] i2c i2c-1: bus_clock_free end
+[    1.756628] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.756760] i2c i2c-1: IMX I2C adapter registered
+[    1.763448] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.769762] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.770884] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.771038] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.771192] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.771302] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.771456] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.771610] i2c i2c-2: bus_clock_free start, mode 1
+[    1.771786] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.775548] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.775622] i2c i2c-2: bus_clock_free end
+[    1.775622] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.775622] i2c i2c-2: IMX I2C adapter registered
+[    1.775622] Linux video capture interface: v2.00
+[    1.775622] pps_core: LinuxPPS API ver. 1 registered
+[    1.775622] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.775622] PTP clock support registered
+[    1.775622] MMC: reserving 4 slots for of aliases
+[    1.806885] Advanced Linux Sound Architecture Driver Initialized.
+[    1.874761] pureg-dummy: no parameters
+[    1.892075] Switching to clocksource mxc_timer1
+[    1.986897] NET: Registered protocol family 2
+[    2.028897] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.028897] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.028897] TCP: Hash tables configured (established 8192 bind 8192)
+[    2.028897] TCP: reno registered
+[    2.028897] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    2.028897] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    2.030897] NET: Registered protocol family 1
+[    2.038919] Unpacking initramfs...
+[    4.788875] Freeing initrd memory: 48636K (88000000 - 8af7f000)
+[    4.790897] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    4.790897] Bus freq driver module loaded
+[    4.796875] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    4.816875] VFS: Disk quotas dquot_6.5.2
+[    4.816875] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    4.818897] msgmni has been set to 2019
+[    4.820897] io scheduler noop registered
+[    4.820897] io scheduler deadline registered
+[    4.822897] io scheduler cfq registered (default)
+[    4.822897] trc: Inited dev node
+[    4.822897] trc: device node allocated successfully!
+[    4.822897] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    4.822897] [SpyShm]:driver init
+[    4.824875] [SpyShm]:driver probe
+[    4.824875] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    4.824875] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    4.828897] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    4.837271] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    4.837689] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    4.838085] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    4.838437] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    4.838767] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    4.839097] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    4.839427] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    4.839735] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    4.840043] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    4.840439] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    4.840769] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    4.841077] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    4.841385] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    4.841935] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    4.842243] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    4.842573] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    4.842881] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    4.843277] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    4.843585] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    4.843893] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    4.844201] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    4.844509] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    4.844817] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    4.845125] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    4.845433] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    4.850875] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    4.854897] imx-sdma 20ec000.sdma: initialized
+[    4.856897] Serial: IMX driver
+[    4.856897] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    4.932897] console [ttymxc0] enabled
+[    4.934897] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    4.934897] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    4.934897] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    4.936897] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    4.936897] imx sema4 driver is registered.
+[    4.938897] libphy: Fixed MDIO Bus: probed
+[    4.938897] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    4.938897] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    4.940897] NXPDBG hw_detect 0
+[    4.940897] Variant : HW2020 without USB HUB controller
+[    4.944897] NXPDBG en-usb4-gpios number 58 
+[    4.944897] NXPDBG: GPIO value 1 
+[    4.944897] ovipusbhubgpio registered
+[    4.944897] usb_diag: version 1.1.10
+[    4.946897] usbdiag:registered to usbmon successfully
+[    4.946897] usbcore: registered new interface driver usbdiag_conti
+[    4.946897] usbdiag:ready for ATB
+[    4.958897] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    4.962897] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    4.962897] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    4.962897] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    4.962897] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    4.964482] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    4.964897] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    4.967690] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    4.978371] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    4.980897] usb usb1: default language 0x0409
+[    4.980897] usb usb1: udev 1, busnum 1, minor = 0
+[    4.980897] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.984484] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.984897] usb usb1: Product: EHCI Host Controller
+[    4.984897] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.984897] usb usb1: SerialNumber: ci_hdrc.0
+[    4.984897] usb usb1: usb_probe_device
+[    4.986875] usb usb1: configuration #1 chosen from 1 choice
+[    4.986875] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    4.986875] hub 1-0:1.0: usb_probe_interface
+[    4.986875] hub 1-0:1.0: usb_probe_interface - got id
+[    4.988897] hub 1-0:1.0: USB hub found
+[    4.988897] hub 1-0:1.0: 1 port detected
+[    4.988897] hub 1-0:1.0: standalone hub
+[    4.988897] hub 1-0:1.0: no power switching (usb 1.0)
+[    4.988897] hub 1-0:1.0: individual port over-current protection
+[    4.988897] hub 1-0:1.0: Single TT
+[    4.988897] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    4.988897] hub 1-0:1.0: power on to power good time: 20ms
+[    4.990875] hub 1-0:1.0: local power source is good
+[    4.990875] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    4.994875] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    4.998196] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    4.998875] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    4.998875] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    4.998875] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    4.998875] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    5.000897] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    5.000897] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    5.018195] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    5.018875] usb usb2: default language 0x0409
+[    5.018875] usb usb2: udev 1, busnum 2, minor = 128
+[    5.018875] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    5.018875] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    5.018875] usb usb2: Product: EHCI Host Controller
+[    5.018875] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    5.018875] usb usb2: SerialNumber: ci_hdrc.1
+[    5.020897] usb usb2: usb_probe_device
+[    5.020897] usb usb2: configuration #1 chosen from 1 choice
+[    5.020897] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    5.020897] hub 2-0:1.0: usb_probe_interface
+[    5.020897] hub 2-0:1.0: usb_probe_interface - got id
+[    5.020897] hub 2-0:1.0: USB hub found
+[    5.022897] hub 2-0:1.0: 1 port detected
+[    5.022897] hub 2-0:1.0: standalone hub
+[    5.022897] hub 2-0:1.0: no power switching (usb 1.0)
+[    5.022897] hub 2-0:1.0: individual port over-current protection
+[    5.022897] hub 2-0:1.0: Single TT
+[    5.022897] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    5.022897] hub 2-0:1.0: power on to power good time: 20ms
+[    5.022897] hub 2-0:1.0: local power source is good
+[    5.022897] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    5.030875] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    5.030875] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    5.030875] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    5.030875] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    5.030875] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    5.030875] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    5.031139] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    5.040570] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    5.040875] usb usb3: default language 0x0409
+[    5.040875] usb usb3: udev 1, busnum 3, minor = 256
+[    5.040875] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    5.040875] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    5.040875] usb usb3: Product: EHCI Host Controller
+[    5.040875] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    5.040875] usb usb3: SerialNumber: ci_hdrc.2
+[    5.042875] usb usb3: usb_probe_device
+[    5.042875] usb usb3: configuration #1 chosen from 1 choice
+[    5.042875] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    5.042875] hub 3-0:1.0: usb_probe_interface
+[    5.042875] hub 3-0:1.0: usb_probe_interface - got id
+[    5.042875] hub 3-0:1.0: USB hub found
+[    5.042875] hub 3-0:1.0: 1 port detected
+[    5.042875] hub 3-0:1.0: standalone hub
+[    5.042875] hub 3-0:1.0: no power switching (usb 1.0)
+[    5.042875] hub 3-0:1.0: individual port over-current protection
+[    5.042875] hub 3-0:1.0: Single TT
+[    5.046897] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    5.046897] hub 3-0:1.0: power on to power good time: 20ms
+[    5.046897] hub 3-0:1.0: local power source is good
+[    5.046897] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    5.046897] i2c /dev entries driver
+[    5.050875] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    5.054897] TCP: cubic registered
+[    5.054897] NET: Registered protocol family 17
+[    5.056897] Key type dns_resolver registered
+[    5.056897] VFP support v0.3: [    5.140897] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    5.150897] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    5.150897] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    5.150897] hub 3-0:1.0: port 1: status 0101 change 0001
+[    5.154897] hub 1-0:1.0: hub_suspend
+[    5.154897] usb usb1: bus auto-suspend, wakeup 1
+[    5.154897] ci_hdrc ci_hdrc.0: suspend root hub
+[    5.158875] hub 2-0:1.0: hub_suspend
+[    5.158875] usb usb2: bus auto-suspend, wakeup 1
+[    5.158875] ci_hdrc ci_hdrc.1: suspend root hub
+implementor 41 architecture 3 part 30 variant 9 rev 0
+[    5.196897] registered taskstats version 1
+[    5.196897] regulator-dummy: disabling
+[    5.197051] imx mcc test is registered.
+[    5.198897] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    5.208919] clk: Not disabling unused clocks
+[    5.208919] ALSA device list:
+[    5.208919]   No soundcards found.
+[    5.222875] Kernel initialized
+[    5.222875] Rootfs mounted
+[    5.250897] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    5.260897] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    5.260897] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+[    5.334897] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    5.334897] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    5.390897] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+/bin/sh: can't access tty; job control turned off
+/ # 
+/ # [    5.492843] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    5.492843] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    5.584897] usb 3-1: not running at top speed; connect to a high speed hub
+[    5.602875] usb 3-1: skipped 1 descriptor after interface
+[    5.610875] usb 3-1: default language 0x0409
+[    5.634897] usb 3-1: udev 2, busnum 3, minor = 257
+[    5.634897] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    5.634897] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    5.634897] usb 3-1: Product: QEMU USB Tablet
+[    5.634897] usb 3-1: Manufacturer: QEMU
+[    5.634897] usb 3-1: SerialNumber: 28754-1
+[    5.638897] usb 3-1: usb_probe_device
+[    5.638897] usb 3-1: configuration #1 chosen from 1 choice
+e[    5.652875] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+xport NAC_RT_TRACE_HMI=1 NAC_RT_STATUSBAR_SHOW=1 NAC_RT_DLT=0 NAC_RT_TILE_L
+UC_SET_APP=1 NAC_RT_DBUS_WATCH=1 NAC_TILE_MMS_MODE=jukebox NAC_TILE_MAX_APPS=2 N
+AC_TILE_MEDIA_CAS=1 NAC_TILE_STAT_SPY=1 NAC_TILE_MMS_INDEX=1 NAC_TILE_MMS_INDEX_
+UUID=jukebox NAC_TILE_MMS_INDEX_WAIT=300
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_TRACE_HMI="${NAC_RT_TRACE_HMI}"
+NAC_DIAG_EXPORT_OK_NAC_RT_TRACE_HMI=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_STATUSBAR_SHOW="${NAC_RT_STATUSBAR_SHOW}"
+NAC_DIAG_EXPORT_OK_NAC_RT_STATUSBAR_SHOW=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_DLT="${NAC_RT_DLT}"
+NAC_DIAG_EXPORT_OK_NAC_RT_DLT=0
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP="${NAC_RT_TILE_LUC_SET_APP}"
+NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_DBUS_WATCH="${NAC_RT_DBUS_WATCH}"
+NAC_DIAG_EXPORT_OK_NAC_RT_DBUS_WATCH=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_MODE="${NAC_TILE_MMS_MODE}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_MODE=jukebox
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_MAX_APPS="${NAC_TILE_MAX_APPS}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_MAX_APPS=2
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_MEDIA_CAS="${NAC_TILE_MEDIA_CAS}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_MEDIA_CAS=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_STAT_SPY="${NAC_TILE_STAT_SPY}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_STAT_SPY=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_INDEX="${NAC_TILE_MMS_INDEX}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_INDEX=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_INDEX_UUID="${NAC_TILE_MMS_INDEX_UUID}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_INDEX_UUID=jukebox
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_INDEX_WAIT="${NAC_TILE_MMS_INDEX_WAIT}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_MMS_INDEX_WAIT=300
+/ # export PATH=/bin:/sbin:/usr/bin:/usr/sbin; [ -c /dev/null ] || /bin/mount -t
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+NAC_RT_PORT=5955 NAC_RT_MODE=combined NAC_RT_PEUGEOT_WELCOME=1 NAC_RT_CAROUSEL_T
+EST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC_RT_COMPOSE=1 NAC_R
+T_APPS=auto NAC_RT_DBUS_TRACE=1 NAC_RT_STATUSLINE_FORCE=0 NAC_RT_AEC_DEBUG=0 NAC
+_RT_AFW_NATIVE=1 NAC_RT_SMP=1 NAC_RT_MEM=1G NAC_RT_HMI_PORT=5955 NAC_RT_APP_PORT
+_BASE=5956 NAC_RT_SCREEN_DEBUG=1 NAC_RT_SIDEBAR_SETTINGS_APP=0 NAC_RT_GROUP_PLUG
+INS=internal NAC_RT_HMI_TAIL=0 NAC_RT_SEED_RCT=1 NAC_RT_MMS_SERVICE=1 NAC_RT_MMS
+_JUKEBOX_REG=1 NAC_RT_STREAM_PARK=0 NAC_MASTER_OWN_WAIT_SECS=180 NAC_W1_ONCE=1 N
+AC_PROFILE_DET=1 NAC_RT_EPOCH=1797549029 /bin/sh /nac/enter-guest.sh &
+/ # [ 1278.226919] sdhci: Secure Digital Host Controller Interface driver
+[ 1278.226919] sdhci: Copyright(c) Pierre Ossman
+[ 1278.230897] sdhci-pltfm: SDHCI platform and OF driver helper
+[ 1278.246919] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[ 1278.264875] mmc0: no vqmmc regulator found
+[ 1278.264875] mmc0: no vmmc regulator found
+[ 1278.314897] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[ 1278.394897] mmc0: req failed (CMD5): -110, retrying...
+[ 1278.394897] mmc0: req failed (CMD5): -110, retrying...
+[ 1278.400897] mmc0: req failed (CMD5): -110, retrying...
+[ 1278.400897] mmc_wait_for_cmd returned err:-110 loop: 100
+[ 1278.442897] mmc0: host does not support reading read-only switch. assuming write-enable.
+[ 1278.472897] mmc0: new high speed SD card at address 6264
+[ 1278.488875] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[ 1278.488875] mmcblk3: mmc0:6264 QEMU! 1.00 GiB 
+[ 1278.514897]  mmcblk3: unknown partition table
+[ 1279.984897] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+NAC_RT_VEHICLE_PROFILE kind=auto ev=1
+[ 1286.566897] libphy: fec_enet_mii_bus: probed
+[ 1286.578897] fec 2188000.ethernet eth0: registered PHC device 0
+[ 1286.652897] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[ 1288.786919] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+[ 1293.594492] hrtimer: interrupt took 7854000 ns
+NAC_RT_TILE_DIAG_ENV_WRITTEN path=/tmp/nac-tile-diag.env
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+[ 1318.636635] systemd[564]: preload_units: unit_pack_file = /sys-uni
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_LUCMGR_STARTED
+NAC_RT_LUCMGR_DIRECT_SKIPPED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_RT_APP_SERVICES_SKIPPED
+NAC_RT_AFW_NATIVE_ENABLED (8-extension ctor registration)
+NAC_RT_AFW_INIT_ENV=1
+NAC_RT_AFW_INIT_PRELOADED
+NAC_RT_PROFILE_MOCK_AFW_REAL
+NAC_TILE_LUC_SET_APP_ENABLED
+NAC_RCT_SEED units=ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-radio-app
+NAC_MASTER_PROBE t=1352 socket=1 listnames=1 path=/run/dbus/system_bus_socket
+NAC_MASTER_BUS_WAIT wait=0s ready=1
+NAC_MASTER_MOCK_OWNER name=com.ovip.afw.ProfileManagement owned=0 pid=none lived=unknown wait=0s why=not_started_yet
+NAC_MASTER_MOCK_OWNER name=com.contiautomotive.sensor owned=0 pid=none lived=unknown wait=0s why=not_started_yet
+NAC_MASTER_MOCK_WAIT done=1 mode=combined
+NAC_MASTER_SVC_WAIT wait=0s missing=none
+NAC_MASTER_START attempt=1 t=1352 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_CENSUS attempt=1 bus=557 mocks=, carinfo=805 sensor= appfwk=807
+NAC_MASTER_PID attempt=1 pid=1013
+NAC_RT_AFW_LOG_BEGIN
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:51 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:51 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-hmi-settings
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1 02:51 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:51 shared
+NAC_RT_AEC_LS_END
+NAC_AFW_INIT_CTOR_BEGIN
+NAC_AFW_INIT_BEGIN trigger=constructor mode=default
+NAC_AFW_INIT_LIB i=1/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so
+NAC_AFW_INIT_DLOPEN_OK i=1 handle=0x3e1450
+NAC_AFW_INIT_INST i=1/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so inst=0x3e3888 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=1/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=2/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so
+NAC_AFW_INIT_DLOPEN_OK i=2 handle=0x3f2df8
+NAC_AFW_INIT_INST i=2/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so inst=0x3f38b0 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=2/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=3/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so
+NAC_AFW_INIT_DLOPEN_OK i=3 handle=0x3f3b28
+NAC_AFW_INIT_INST i=3/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so inst=0x3f4b88 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=3 fn=_Z38registerApplicationControlServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_REGTYPE i=3 fn=_Z41registerApplicationManagementServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=3/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=4/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so
+NAC_AFW_INIT_DLOPEN_OK i=4 handle=0x3fc4c0
+NAC_AFW_INIT_INST i=4/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so inst=0x3fcdc0 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=4 fn=_Z30registerContentBrokerMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_REGTYPE i=4 fn=_Z31registerControlServiceMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=4/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=5/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so
+NAC_AFW_INIT_DLOPEN_OK i=5 handle=0x3fea38
+NAC_AFW_INIT_INST i=5/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so inst=0x3feec8 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=5/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=6/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so
+NAC_AFW_INIT_DLOPEN_OK i=6 handle=0x3ff5e0
+NAC_AFW_INIT_INST i=6/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so inst=0x3ffa38 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=6 fn=_Z28registerProfileMgmtMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=6/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=7/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so
+NAC_AFW_INIT_DLOPEN_OK i=7 handle=0x400460
+NAC_AFW_INIT_INST i=7/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so inst=0x3e37e8 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=7 fn=_Z38registerApplicationControlServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=7/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=8/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so
+NAC_AFW_INIT_DLOPEN_OK i=8 handle=0x4014f8
+NAC_AFW_INIT_INST i=8/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so inst=0x4027a0 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=8/8 CallerReference=-1
+NAC_AFW_INIT_AEC_DB path=/tmp/aec.db.sqlite present=0 tmp_writable=1
+NAC_AFW_INIT_END trigger=constructor libs=8
+NAC_AFW_INIT_CTOR_END
+NAC_RT_BRIDGE_LOADED
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterShutdownClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_RT_AEC_DB_CHECK=FOUND path=/tmp/aec.db.sqlite
+-rw-r--r--    1 root     root             0 Jan  1 02:53 /tmp/aec.db.sqlite
+NAC_RT_AFW_LOG_BEGIN
+NAC_AFW_INIT_CTOR_BEGIN
+NAC_AFW_INIT_BEGIN trigger=constructor mode=default
+NAC_AFW_INIT_LIB i=1/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so
+NAC_AFW_INIT_DLOPEN_OK i=1 handle=0x3e1450
+NAC_AFW_INIT_INST i=1/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libPersistenceAccessManagement.so inst=0x3e3888 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=1/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=2/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so
+NAC_AFW_INIT_DLOPEN_OK i=2 handle=0x3f2df8
+NAC_AFW_INIT_INST i=2/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libDatabaseAccessManagement.so inst=0x3f38b0 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=2/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=3/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so
+NAC_AFW_INIT_DLOPEN_OK i=3 handle=0x3f3b28
+NAC_AFW_INIT_INST i=3/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAEC.so inst=0x3f4b88 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=3 fn=_Z38registerApplicationControlServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_REGTYPE i=3 fn=_Z41registerApplicationManagementServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=3/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=4/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so
+NAC_AFW_INIT_DLOPEN_OK i=4 handle=0x3fc4c0
+NAC_AFW_INIT_INST i=4/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libContentBrokerManager.so inst=0x3fcdc0 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=4 fn=_Z30registerContentBrokerMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_REGTYPE i=4 fn=_Z31registerControlServiceMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=4/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=5/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so
+NAC_AFW_INIT_DLOPEN_OK i=5 handle=0x3fea38
+NAC_AFW_INIT_INST i=5/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libAppExecControlBackendPlugin.so inst=0x3feec8 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=5/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=6/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so
+NAC_AFW_INIT_DLOPEN_OK i=6 handle=0x3ff5e0
+NAC_AFW_INIT_INST i=6/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libProfileManager.so inst=0x3ffa38 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=6 fn=_Z28registerProfileMgmtMetaTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=6/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=7/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so
+NAC_AFW_INIT_DLOPEN_OK i=7 handle=0x400460
+NAC_AFW_INIT_INST i=7/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libResetManager.so inst=0x3e37e8 CallerReference -1 -> -1
+NAC_AFW_INIT_REGTYPE i=7 fn=_Z38registerApplicationControlServiceTypesv -> CallerReference=-1
+NAC_AFW_INIT_LIB_DONE i=7/8 CallerReference=-1
+NAC_AFW_INIT_LIB i=8/8 path=/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so
+NAC_AFW_INIT_DLOPEN_OK i=8 handle=0x4014f8
+NAC_AFW_INIT_INST i=8/8 lib=/usr/lib/ovip/AppFwk/Core/private/Extensions/libSEMAppFwExtention.so inst=0x4027a0 CallerReference -1 -> -1
+NAC_AFW_INIT_LIB_DONE i=8/8 CallerReference=-1
+NAC_AFW_INIT_AEC_DB path=/tmp/aec.db.sqlite present=0 tmp_writable=1
+NAC_AFW_INIT_END trigger=constructor libs=8
+NAC_AFW_INIT_CTOR_END
+NAC_RT_BRIDGE_LOADED
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterShutdownClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+-rw-r--r--    1 root     root             0 Jan  1 02:53 /tmp/aec.db.sqlite
+
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:51 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:51 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-hmi-settings
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-radio-app
+drwxr-xr-x    3 root     root            60 Jan  1 02:51 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:51 shared
+NAC_RT_AEC_LS_END
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+QSqlDatabasePrivate::removeDatabase: connection 'com.ovip.afw.DatabaseAccessManagement' is still in use, all queries will cease to work.
+QDBusAbstractAdaptor: Cannot relay signal CApplicationControlService::registerApplication(NApplicationControlService::SApplicationMetadata,CallerReference): Type not registered with QtDBus in parameter list: CallerReference
+QDBusAbstractAdaptor: Cannot relay signal CApplicationControlService::registerApplication(NApplicationControlService::SApplicationMetadata,CallerReference): Type not registered with QtDBus in parameter list: CallerReference
+NAC_MASTER_WAIT owned=1 wait=25s attempt=1 pid=1013 lived=0 comm=UIFwkMasterProc
+NAC_MASTER_WATCH_BEGIN secs=20
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_HMI_START_END
+NAC_MASTER_WATCH alive at=0s name=UIFwkMasterProcess pid=1013
+NAC_MASTER_WATCH alive at=0s name=dbus-daemon pid=557
+NAC_MASTER_WATCH alive at=0s name=CarInfo pid=805
+NAC_MASTER_WATCH alive at=0s name=ApplicationFwkCore pid=807
+QDBusAbstractAdaptor: Cannot relay signal CApplicationManagementService::requestApplicationDetails(NApplicationManagementService::ApplicationList,QList<qint32>,CallerReference): Type not registered with QtDBus in parameter list: CallerReference
+NAC_MASTER_WATCH_END secs=20
+NAC_RT_DISPCFG_FAIL
+NAC_RT_DISPMGR_TIMEOUT
+NAC_RT_MASTER_READY_FOR_COMBINED
+NAC_RT_SERVICE_HOOK 05-hmi-register.sh
+NAC_RT_SERVICE_HOOK 15-app-services.sh
+NAC_W1_BROKER_SKIPPED
+NAC_RT_SERVICE_HOOK 16-sol-broker-probe.sh
+NAC_RT_SERVICE_HOOK 17-pcl-fixture.sh
+NAC_PCL_FIXTURE_SKIPPED
+NAC_RT_SERVICE_HOOK 18-mms-service.sh
+NAC_RT_MMS_SERVICE_CAS preload=1 lib=/tmp/nac/libNacCasSeed.so
+NAC_RT_MMS_SERVICE_WATCH pid=2921
+NAC_RT_MMS_SERVICE_START bin=/usr/bin/mms pid=2923
+NAC_RT_SERVICE_HOOK 20-vehicle-status.sh
+NAC_MOCK_VEHICLE_STARTED pid=2931
+NAC_MOCK_STATUSLINE_HOOK started pid=2931
+NAC_MOCK_PIDS_WATCH pid=2932
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=a9ff4d752486f4b432fdfb3800000644
+NAC_RT_SERVICE_HOOK 30-radio-audio.sh
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=(none)
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=a9ff4d752486f4b432fdfb3800000644
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:raw(id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=185 tenths=525 source=default
+NAC_MOCK_PIDS t=0s master=1013 hmi=none
+NAC_RT_SERVICE_HOOK 40-nav-internet.sh
+NAC_MOCK_NET_HOOK_SOURCED=1
+NAC_MOCK_NAV_HOOK_SOURCED=1
+NAC_MOCK_NET_WORKER_PID=2950
+NAC_MOCK_NET_TAIL_PID=2951
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK_RETURN=1
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=org.freedesktop.DBus.Properties member=GetAll
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=a9ff4d752486f4b432fdfb3800000644
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=-1
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_BROKER_GATE master=1 broker=1 hmi=0 attempt=1 traffic=0
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_RT_SERVICE_HOOK 41-navcore-mock.sh
+NAC_RT_SERVICE_HOOK 41-wifi-mock.sh
+NAC_WIFI_MOCK_HOOK_SOURCED=1
+NAC_WIFI_MOCK_HOOK=skipped reason=knob_off
+NAC_RT_SERVICE_HOOK 42-nav-profile-provider.sh
+NAC_RT_SERVICE_HOOK 43-nav-provider-canary.sh
+NAC_RT_SERVICE_HOOK 44-nav-fdt-fixture.sh
+NAC_RT_SERVICE_HOOK 45-profile-provider-multi.sh
+NAC_RT_PROFILE_PROVIDER_MULTI_OFF
+NAC_RT_SERVICE_HOOK 93-dbus-watch.sh
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=registerFor
+NAC_MOCK_VEHICLE_REGISTER n=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474NAC_RT_SERVICE_HOOK 94-luc-session.sh
+,555,668
+NAC_RT_SERVICE_HOOK 95-x11-grab.sh
+NAC_RT_SERVICE_HOOK 96-luc-seed.sh
+NAC_RT_SERVICE_HOOK 97-luc-drive.sh
+NAC_RT_SERVICE_HOOK 98-luc-probe.sh
+NAC_RT_SERVICE_HOOK 99-app-diag.sh
+NAC_RT_COMBINED_PORTS hmi=5955 app_base=5956
+NAC_RT_TILE_PORT_BASE base=5955
+NAC_RT_OPT_EXTRACT_RC=0
+NAC_RT_FACTORY_WELCOME_ASSET_STAGED
+-rwxr-xr-x    1 root     root         35480 Jan  1 02:56 /opt/ui/WelcomeScreen/Welcome_Screen.png
+NAC_RT_FACTORY_PEUGEOT_WELCOME_BOUND
+NAC_MOCK_NET_ENV_READY xvfb=1 net=1 wait=0s
+NAC_MOCK_NET_STACK=begin
+NAC_MOCK_NET_CONNMAN launch=connmand
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=setSignals
+NAC_MOCK_VEHICLE_SET call=1 n=1 total=1
+NAC_RT_PIXEL_AMBIANCE_STAGED=18
+NAC_RT_WHD_ASSETS_STAGED=12
+NAC_FONT_PREWARM_OK
+NAC_RT_FONT_PREWARM_RC=0
+NAC_RT_COMBINED_HMI_PID=3137
+NAC_CAS_SEED open_req=/var/lib/mms/mms_settings.db
+NAC_CAS_SEED open_done n=1 path=/var/lib/mms/mms_settings.db rc=0 clean=0 effective=/var/lib/mms/mms_settings.db redirect=0
+NAC_CAS_SEED open_req=/var/lib/mms/mms_settings.db
+NAC_CAS_SEED open_done n=2 path=/var/lib/mms/mms_settings.db rc=0 clean=0 effective=/var/lib/mms/mms_settings.db redirect=0
+NAC_MOCK_NET_CONNMAN=ready wait=2s
+NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent
+NAC_MOCK_NET_WIFI_MOCK launch=libNacWifiMock.so
+NAC_MOCK_NET_WIFI_MOCK=ready wait=0s
+NAC_MOCK_NET_STACK=end
+NAC_RT_MMS_SERVICE_NAME owned=1 wait=7s
+NAC_RT_MMS_DEVICES_CALL method=ListDevices rc=1
+NAC_RT_MMS_DEVICES_ERR err=Error com.contiautomotive.Multimedia.Error.NoDevicesConnected: NoDevicesConnected
+NAC_RT_MMS_INTROSPECT     <method name="Get">
+NAC_RT_MMS_INTROSPECT     <method name="GetAll">
+NAC_RT_MMS_INTROSPECT     <method name="Set">
+NAC_RT_MMS_INTROSPECT     <method name="Introspect">
+NAC_RT_MMS_INTROSPECT     <method name="Ping"/>
+NAC_RT_MMS_INTROSPECT     <method name="GetMachineId">
+NAC_RT_MMS_INTROSPECT     <method name="StoreBookmark">
+NAC_RT_MMS_INTROSPECT     <method name="MoveBookmark">
+NAC_RT_MMS_INTROSPECT     <method name="DeleteBookmark">
+NAC_RT_MMS_INTROSPECT     <method name="CreateBookmarkFolder">
+NAC_RT_MMS_INTROSPECT     <method name="MoveBookmarkFolder">
+NAC_RT_MMS_INTROSPECT     <method name="DeleteBookmarkFolder">
+NAC_RT_MMS_INTROSPECT     <method name="LaunchApp">
+NAC_RT_MMS_INTROSPECT     <method name="LaunchAppExtended">
+NAC_RT_MMS_INTROSPECT     <method name="GetPlayingApp">
+NAC_RT_MMS_INTROSPECT     <method name="TransferData">
+NAC_RT_MMS_INTROSPECT     <method name="GetAppNativeInterface">
+NAC_RT_MMS_INTROSPECT     <method name="GetAppCommState">
+NAC_RT_MMS_INTROSPECT     <method name="ListDevices">
+NAC_RT_MMS_INTROSPECT     <method name="ActivateDevice">
+NAC_RT_MMS_CREATE_SIG     <method name="CreateCustomDevice">
+NAC_RT_MMS_CREATE_SIG       <arg type="i" name="type" direction="in"/>
+NAC_RT_MMS_CREATE_SIG       <arg type="s" name="name" direction="in"/>
+NAC_RT_MMS_CREATE_SIG       <arg type="s" name="cmd_args" direction="in"/>
+NAC_RT_MMS_CREATE_SIG       <arg type="s" name="uuid" direction="out"/>
+NAC_RT_MMS_CREATE_SIG     </method>
+NAC_RT_MMS_DEVICES_CREATE_SKIPPED reason=read_only_probe
+QDBusAbstractAdaptor: Cannot relay signal CApplicationControlService::registerApplication(NApplicationControlService::SApplicationMetadata,CallerReference): Type not registered with QtDBus in parameter list: CallerReference
+NAC_MOCK_PIDS t=20s master=1013 hmi=3139
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=1 after_owner_s=30
+NAC_MOCK_PIDS t=40s master=1013 hmi=3139
+QDBusAbstractAdaptor: Cannot relay signal CApplicationControlService::registerApplication(NApplicationControlService::SApplicationMetadata,CallerReference): Type not registered with QtDBus in parameter list: CallerReference
+NAC_RT_COMBINED_HMI_READY=1 first_swap_wait=34s
+NAC_RT_COMBINED_APPS_ONDEMAND=1
+NAC_RT_COMBINED_APPS_COUNT=0
+NAC_MOCK_NET_HMI_READY wait=31s source=egl
+NAC_MOCK_NET_MASTER_OWNER=1 name=org.ovip.uifwk
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_MAP_STAGE=tar source=/tmp/nac/assets/nav-app-data-resource.tar.gz
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=present dir=/media/nav/map
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=2 after_owner_s=60
+NAC_MOCK_BROKER_ROUND n=1 master_pid=1013
+NAC_MOCK_BROKER_ALLOC
+NAC_MOCK_BROKER_STARTSESSION name=HmiSessionState base=HmiSessionState
+NAC_MOCK_BROKER_INITDONE
+NAC_MOCK_BROKER_SETID
+NAC_MOCK_BROKER_GROUP group=0
+NAC_MOCK_BROKER_GROUP group=1
+NAC_MOCK_GROUP_INTERNAL group=0
+NAC_MOCK_GROUP_INTERNAL group=1
+NAC_MOCK_BROKER_DONE n=1 master_pid=1013
+NAC_MOCK_PIDS t=60s master=1013 hmi=3139
+NAC_RT_COMBINED_CAROUSEL_READY
+chroot /mnt/root /bin/sh -c 'echo PRE_PROBE_BEGIN; o=$(DBUS_SYSTEM_BUS_ADDRE
+SS=unix:path=/run/dbus/system_bus_socket /usr/bin/dbus-send --system --print-rNAC_MOCK_PIDS t=80s master=1013 hmi=3139
+ep
+ly --reply-timeout=1500 --dest=org.freedesktop.DBus /org/freeNAC_MOCK_STATUSLINE_CLOCK_REKICK n=3 after_owner_s=90
+desktop/DBus org.fr
+eedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null |NAC_MOCK_PIDS t=100s master=1013 hmi=3139
+ /bin/busybox gre
+p -o "boolean true"); y=OWNED; n=ABSENT; if [ -n "$o" ]; then echo PRE_MASTER_ST
+ATE=$y; else echo PRE_MASTER_STATE=$n;NAC_MOCK_STATUSLINE_CLOCK_REKICK n=4 after_owner_s=120
+ fi; echo NAC_MOCK_PIDS t=120s master=1013 hmi=3139
+PRE_PROBE_END'
+PRE_PROBE_BEGIN
+PRE_MASTER_STATE=OWNED
+PRE_PROBE_END
+/ # chroot /mnt/root /bin/sh -c 'echo SIX_PREFLIGHT_BEGIN; echo PRE_MASTER_OWNED
+=boolean true; echo PRE_MASTER_PID=$(/bin/busybox pidoNAC_MOCK_PIDS t=140s master=1013 hmi=3139
+f UIFwkMasterProcess 2>/de
+v/null); echo PRE_MASTER_LOG; wc -l /tmp/NAC_MOCK_STATUSLINE_CLOCK_REKICK n=5 after_owner_s=150
+nac-hmi-master.log 2>&1; tail -n 20 /tm
+p/nac-hmi-master.log 2>/dev/null; echo PRE_NAC_MOCK_PIDS t=160s master=1013 hmi=3139
+DLT; /bin/busybox grep -aE "not in PR
+CT|CKey::save|startLUCApp|notifyAlive|mRequestedAppId|ERG_OVIP_HMI_LAST_APP" /tm
+p/nac-dlt-receive.NAC_MOCK_STATUSLINE_CLOCK_REKICK n=6 after_owner_s=180
+log 2>/dev/NAC_MOCK_PIDS t=180s master=1013 hmi=3139
+null | tail -25; echo PRE_PHONE_DIAG; if [ -f /tmp/
+nac-tile-diag.env ]; then /bin/busybox grep -aE "^NAC_(TILE_PHONE|PHONE_MOCK)" /
+tmp/nac-tile-diag.env 2>/dev/null; else echo PRE_PHONE_DIAG=nofile; fi; echo SIX
+_PREFLIGHT_END'
+SIX_PREFLIGHT_BEGIN
+PRE_MASTER_OWNED=boolean true
+PRE_MASTER_PID=1013
+PRE_MASTER_LOG
+42 /tmp/nac-hmi-master.log
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=SetSessionState
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+QInotifyFileSystemWatcherEngine::addPaths: inotify_add_watch failed: No such file or directory
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ManagementService iface=com.ovip.afw.ManagementService.ManagementServiceInterface method=onRequestApplicationDetails
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+PRE_DLT
+PRE_PHONE_DIAG
+NAC_TILE_PHONE_MODE=off
+NAC_TILE_PHONE_KEY_PROBE=0
+NAC_TILE_PHONE_KEYS=
+NAC_PHONE_MOCK_DEVICE_CONNECTION=2
+NAC_PHONE_MOCK_TYPE_SWEEP=
+NAC_PHONE_MOCK_ACTIVATION=
+NAC_PHONE_MOCK_PHONES=
+NAC_TILE_PHONE_STACK=1
+NAC_TILE_PHONE_READY_SECS=20
+SIX_PREFLIGHT_END
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh start media 2>&1; 
+echo NAC_TILE_ROUTER_QUEUED tile=media seq=1 # router'
+NAC_TILE_LUC_SET_APP_MARKER created=1 path=/tmp/nac/luc-show-enabled
+NAC_MEDIA_JUKEBOX_TREE_VIEW cwd=/ nacdir=/tmp/nac payload=/tmp/nac chrooted=no_rootfs_mount
+NAC_MEDIA_JUKEBOX_TREE_READY path=/media/datastore_rw/jukebox files=3 seen=3 dirs=2 tree_sha256=a6389e2f4a4966c4a815d894eb2fb93e55e60116f02b2e98801d40d3d173b059 src=/tmp/nac/assets/media-jukebox cwd=/ chroot_root=none
+NAC_MMS_INDEX_DBDIR path=/var/lib/mms state=exists writable=1
+NAC_MMS_JUKEBOX_CAS preload=1 lib=/tmp/nac/libNacCasSeed.so
+NAC_MMS_JUKEBOX_START pid=4186
+NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db
+NAC_CAS_SEED open_done n=1 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0
+NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db
+NAC_CAS_SEED open_done n=2 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0
+NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db
+NAC_CAS_SEED open_done n=3 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0
+NAC_MMS_JUKEBOX_LISTED pid=4186 attempt=8
+NAC_MMS_JUKEBOX_REPLY method return sender=:1.558 -> dest=:1.583 reply_serial=2
+NAC_MMS_JUKEBOX_REPLY    array [
+NAC_MMS_JUKEBOX_REPLY       struct {
+NAC_MMS_JUKEBOX_REPLY          string ""
+NAC_MMS_JUKEBOX_REPLY          string "jukebox"
+NAC_MMS_JUKEBOX_REPLY          string "plug:default"
+NAC_MMS_JUKEBOX_REPLY          string ""
+NAC_MMS_JUKEBOX_REPLY          int32 513
+NAC_MMS_JUKEBOX_REPLY          uint32 2222194
+NAC_MMS_JUKEBOX_REPLY       }
+NAC_MMS_JUKEBOX_REPLY    ]
+NAC_MMS_PROVIDER_ENV mode=jukebox alias=unset diagenv=present
+NAC_MMS_PROVIDER_OFF mode=jukebox
+NAC_TILE_CAS_SEED tile=media preload=1 db=/var/lib/mms/jukebox.db
+NAC_TILE_STAT_SPY_PRELOAD tile=media path=/tmp/nac/libNacStatSpy.so
+NAC_TILE_LUC_SET_APP_SKIPPED tile=media reason=no_unit
+NAC_TILE_APP_LAUNCH tile=media pid=4238 port=5956 bin=/usr/bin/ovip/Media/MediaApp
+NAC_TILE_START_RC tile=media rc=0
+NAC_TILE_START_RC tile=media rc=0
+NAC_CAS_SEED open_req=/var/lib/mms/jukebox.db
+NAC_CAS_SEED open_done n=3 path=/var/lib/mms/jukebox.db rc=0 clean=0 effective=/var/lib/mms/jukebox.db redirect=0
+QDBusAbstractAdaptor: Cannot relay signal CApplicationControlService::registerApplication(NApplicationControlService::SApplicationMetadata,CallerReference): Type not registered with QtDBus in parameter list: CallerReference
+NAC_MOCK_VEHICLE_CALL conn=sys path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection member=getSockAddress
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=a9ff4d752486f4b432fdfb3800000644
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_CALL conn=peer path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer member=getDrivingState
+QDBusAbstractAdaptor: Cannot relay signal CApplicationManagementService::requestApplicationDetails(NApplicationManagementService::ApplicationList,QList<qint32>,CallerReference): Type not registered with QtDBus in parameter list: CallerReference
+NAC_TILE_APP_BROKER bus=com.ovip.interHMI.Communication.MediaHMI appid=MediaApp
+NAC_TILE_APP_SHOW tile=media via=domain dest=com.ovip.interHMI.Communication.MediaHMI path=/com/ovip/interHMI/Communication/MediaHMI method=com.ovip.interHMI.Communication.MediaHMI.sltOpenMediaScreen
+NAC_TILE_APP_SHOW_SENT tile=media
+NAC_TILE_ROUTER_QUEUED tile=media seq=1
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-evidence.sh media media'
+SIX_MEDIA_OPEN
+SIX_MEDIA_OPEN_CAS_SEED=0
+SIX_MEDIA_OPEN_STAT_SPY=0
+SIX_MEDIA_OPEN_END
+SIX_MEDIA_CALLS
+      5 member=sgnSetSettingsValues
+      5 member=sgnInitializeLanguage
+      4 member=sgnShowStatusLineGroup
+      4 member=sgnLanguageChanged
+      1 member=sgnIdentifyHMIApplicationType
+SIX_MEDIA_CALLS_END
+SIX_MEDIA_INDEX
+SIX_MEDIA_INDEX_WALK=0
+SIX_MEDIA_INDEX_DB=0
+SIX_MEDIA_INDEX_TREE_FILES=3
+SIX_MEDIA_INDEX_DBDIR=drwxr-xr-x
+SIX_MEDIA_INDEX_PAYLOAD=/tmp/nac/assets/media-jukebox 
+SIX_MEDIA_INDEX_DB_FILE path=/var/lib/mms/jukebox.db size=31744 sha256=3e0cd57249b478205e13904f9be2104b00813d389443ccdddf53fcabd8e1acdd
+SIX_MEDIA_INDEX_DB_FILE path=/var/lib/mms/jukebox.db size=31744 sha256=3e0cd57249b478205e13904f9be2104b00813d389443ccdddf53fcabd8e1acdd
+SIX_MEDIA_INDEX_END
+/ # chroot /mnt/root /bin/sh -c 'echo SIX_LOG_media; /bin/busybox grep -aE "NAC_
+RT_BRIDGE_LOADED|NAC_RT_GLDIAG swap#" /tmp/nac-tile-apps/media.log 2>/dev/null |
+ tail -6; tail -400 /tmp/nac-tile-apps/media.log; echo SIX_LOG_END_media; echo S
+IX_MARK_media bridge=$(/bin/busybox grep -ac NAC_RT_BRIDGE_LOADED /tmp/nac-tile-
+apps/media.log 2>/dev/null) gl=$(/bin/busybox grep -ac "NAC_RT_GLDIAG swap#" /tm
+p/nac-tile-apps/media.log 2>/dev/null) skip=$(/bin/busybox grep -ac NAC_RT_CAPTU
+RE_SKIP /tmp/nac-tile-apps/media.log 2>/dev/null)'
+SIX_LOG_media
+cNAC_RT_BRIDGE_LOADED
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+hNAC_RT_BRIDGE_LOADED
+NAC_RT_STREAM_INPUT_START pid=4243 watch=0 own=0
+NAC_BRIDGE_CONNECT attempt=1 rc=0 target=10.0.2.2:5956
+NAC_RT_STREAM_CONNECTED=10.0.2.2:5956
+NAC_RT_HOOK_eglCreateWindowSurface
+NAC_RT_PBUFFER_CALL=1920x720 screen=0
+NAC_RT_PBUFFER_CREATED=1920x720 screen=0
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListMainSources
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListMainConnections
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListSystemProperties
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListSystemProperties
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia path=/com/contiautomotive/Multimedia iface=com.contiautomotive.Multimedia.Manager method=ListDevices
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia path=/com/contiautomotive/Multimedia iface=com.contiautomotive.Multimedia.Manager method=ListDevices
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia path=/com/contiautomotive/Multimedia iface=com.contiautomotive.Multimedia.Manager method=ListDevices
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia path=/com/contiautomotive/Multimedia iface=com.contiautomotive.Multimedia.Manager method=ListDevices
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia path=/com/contiautomotive/Multimedia iface=com.contiautomotive.Multimedia.Manager method=ListDevices
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia path=/com/contiautomotive/Multimedia iface=com.contiautomotive.Multimedia.Manager method=ListDevices
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia path=/com/contiautomotive/Multimedia iface=com.contiautomotive.Multimedia.Manager method=ListDevices
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListMainSources
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListMainSources
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListSystemProperties
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListMainSources
+NAC_DBUS_CALL svc=com.contiautomotive.Ovip.Audio.IAudioConfig path=/ iface=com.contiautomotive.Ovip.Audio.IAudioConfig method=sltGetConfigValue
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListSystemProperties
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListSystemPropertiesr
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListMainSources
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListSystemProperties
+NAC_DBUS_CALL svc=com.contiautomotive.Multimedia.AudioManager path=/com/contiautomotive/Multimedia/AudioManager iface=org.genivi.audiomanager.CommandInterface method=GetListMainSources
+NAC_DBUS_CALL svc=com.contiautomotive.Ovip.Audio.IAudioConfig path=/ iface=com.contiautomotive.Ovip.Audio.IAudioConfig method=sltGetConfigValue
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=getDrivingState
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.SwLoading path=/com/contiautomotive/SwLoading/PkgHandler iface=com.contiautomotive.SwLoading.PkgHandler method=GetPackageVersion
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+SettingsSharedMemory::getExtTemperatureConfig : 0
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.Bluetooth.MgrService path=/com/contiautomotive/Bluetooth/BtObject iface=com.contiautomotive.Bluetooth.Manager method=SetSecurityLevel
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltApplicationIdAvailable
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltAlive
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommando
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_QT_NATIVE_INTERFACE_FALLBACK
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltMainScreenActive
+NAC_DIAG_MENU_UNAVAILABLE feature=payload-menu|whdshell note=build_with_NAC_BRIDGE_DIAG_MENU reason=not_compiled_in
+NAC_RT_HOOK_eglSwapBuffers
+NAC_RT_GLDIAG swap#0 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_GLDIAG glerror_after_read=0x0 capture_fb=0
+NAC_RT_GLDIAG swap#1 draw_fb=0 read_fb=0 exposed=1 renderer=Gallium 0.4 on softpipe
+NAC_RT_GLDIAG glerror_after_read=0x0 capture_fb=0
+NAC_RT_NACI_RX type=0 x=1170 y=672
+SIX_LOG_END_media
+otSIX_MARK_media bridge=1 gl=2 skip=0
+/ # chroot /mnt/root /bin/sh -c 'mkdir -p /tmp/nac 2>/dev/null; cat > /tmp/nac/n
+ac-home-wit.sh <<"HOMEWITH"
+> #!/bin/sh
+> # nac-home-wit.sh - HOME witness block emitter (host tool, RAM only).
+> # Prints `HOMEZ <token> <record> <tag> [key=value]` records. No token inside.
+> b=${NAC_WIT_BB:-/bin/busybox}
+> case "$2" in
+> BEGIN|END|SPEAK)
+>     $b printf '"'"'HOMEZ %s %s %s\n'"'"' "$1" "$2" "$3"
+>     if [ "$2" = SPEAK ]; then
+>         $b printf '"'"'HOMEZ %s PAYLOAD %s guest_t=%s\n'"'"' "$1" "$3" \
+>             "$($b date +%s 2>/dev/null)"
+>     fi
+>     ;;
+> PAY) $b printf '"'"'HOMEZ %s PAYLOAD %s %s\n'"'"' "$1" "$3" "$4" ;;
+> *)   $b printf '"'"'HOMEZ %s PAYLOAD %s unknown=%s\n'"'"' "$1" "$3" "$2" ;;
+> esac
+> HOMEWITH
+> chmod +x /tmp/nac/nac-home-wit.sh 2>/dev/null; echo HOME_WIT_STAGE_WIT_OK'
+HOME_WIT_STAGE_WIT_OK
+/ # chroot /mnt/root /bin/sh -c 'mkdir -p /tmp/nac 2>/dev/null; cat > /tmp/nac/n
+ac-home-inject.sh <<"HOMEWINJ"
+> #!/bin/sh
+> # nac-home-inject.sh - ONE bracketed dispatch of the stock HOME command.
+> # The dispatch is emulator-rt/guest/nac-home-cmd.sh, unchanged; this wrapper
+> # only re-emits the injector'"'"'s own acknowledgement (`NAC_TILE_HOME_CMD sen
+t=...`)
+> # as HOMEZ records, so the witness reads a guest record instead of a console
+> # tail. Nothing here is fabricated: a marker absent from the injector'"'"'s ou
+tput
+> # is absent from the records too.
+> # Usage: nac-home-inject.sh <token> <command> [helper]
+> t=$1; c=$2; h=${3:-/tmp/nac/nac-home-wit.sh}; d=$(dirname "$h"); b=${NAC_WIT_B
+B:-/bin/busybox}
+> $h "$t" BEGIN DISPATCH
+> $h "$t" SPEAK DISPATCH
+> g() { $h "$t" PAY DISPATCH "$1"; }
+> n=0
+> [ -f $d/.hw.count ] && n=$(cat $d/.hw.count 2>/dev/null)
+> n=$(( ${n:-0} + 1 ))
+> echo "$n" > $d/.hw.count 2>/dev/null
+> g "inject_count=$n"
+> if [ ! -f $d/nac-home-cmd.sh ]; then
+>     g missing=1
+>     $h "$t" END DISPATCH
+>     exit 1
+> fi
+> out=$(sh $d/nac-home-cmd.sh "$c" 2>&1)
+> one() { printf '"'"'%s\n'"'"' "$out" | $b grep -a "$1" | $b tail -n 1 | tr '"'
+"' '"'"' '"'"'|'"'"'; }
+> g "spec=$(one '"'"'^NAC_TILE_HOME_CMD_SPEC'"'"')"
+> g "cmd=$(one '"'"'^NAC_TILE_HOME_CMD sent='"'"')"
+> g "vuc=$(one '"'"'^NAC_TILE_HOME_VUC '"'"')"
+> g "missing=$(one '"'"'^NAC_TILE_HOME_CMD_MISSING'"'"')"
+> $h "$t" END DISPATCH
+> HOMEWINJ
+> chmod +x /tmp/nac/nac-home-inject.sh 2>/dev/null; echo HOME_WIT_STAGE_INJ_OK'
+HOME_WIT_STAGE_INJ_OK
+/ # chroot /mnt/root /bin/sh -c 'mk() { /bin/busybox printf '"'"'HOMEZ %s %s %s\
+n'"'"' "$1" "$2" "$3"; }
+> pay() { /bin/busybox printf '"'"'HOMEZ %s PAYLOAD %s %s=%s\n'"'"' "$1" "$2" "$
+3" "$4"; }
+> mk '"'"'e961d0ad'"'"' BEGIN '"'"'BASELINE'"'"'
+> mk '"'"'e961d0ad'"'"' SPEAK '"'"'BASELINE'"'"'
+> show_count=$( { /bin/busybox grep -ac '"'"'NAC_HMI_TRACE requestShow name=Menu
+Popup_GeneralMenuLogic.qml'"'"' /tmp/nac-combined-hmi.log 2>/dev/null || true; }
+ | /bin/busybox tail -n 1 )
+> case "${show_count}" in ""|*[!0-9]*) show_count=0 ;; esac
+> pay '"'"'e961d0ad'"'"' '"'"'BASELINE'"'"' '"'"'show_count'"'"' "${show_count}"
+> mk '"'"'e961d0ad'"'"' END '"'"'BASELINE'"'"''
+HOMEZ e961d0ad BEGIN BASELINE
+HOMEZ e961d0ad SPEAK BASELINE
+HOMEZ e961d0ad PAYLOAD BASELINE show_count=1
+HOMEZ e961d0ad END BASELINE
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-home-inject.sh e961d0ad 36'
+HOMEZ e961d0ad BEGIN DISPATCH
+HOMEZ e961d0ad SPEAK DISPATCH
+HOMEZ e961d0ad PAYLOAD DISPATCH guest_t=1797550243
+HOMEZ e961d0ad PAYLOAD DISPATCH inject_count=1
+HOMEZ e961d0ad PAYLOAD DISPATCH spec=NAC_TILE_HOME_CMD_SPEC|dest=org.ovip.uifwk|path=/Public/Broker|method=sltForceInputNotification|client=HMIInternalApplication|command=36
+HOMEZ e961d0ad PAYLOAD DISPATCH cmd=NAC_TILE_HOME_CMD|sent=1|command=36|client=HMIInternalApplication|reply=ok
+HOMEZ e961d0ad PAYLOAD DISPATCH vuc=
+HOMEZ e961d0ad PAYLOAD DISPATCH missing=
+HOMEZ e961d0ad END DISPATCH
+/ # chroot /mnt/root /bin/sh -c 'mk() { /bin/busybox printf '"'"'HOMEZ %s %s %s\
+n'"'"' "$1" "$2" "$3"; }
+> pay() { /bin/busybox printf '"'"'HOMEZ %s PAYLOAD %s %s=%s\n'"'"' "$1" "$2" "$
+3" "$4"; }
+> mk '"'"'e961d0ad'"'"' BEGIN '"'"'VERIFY'"'"'
+> mk '"'"'e961d0ad'"'"' SPEAK '"'"'VERIFY'"'"'
+> show_count=$( { /bin/busybox grep -ac '"'"'NAC_HMI_TRACE requestShow name=Menu
+Popup_GeneralMenuLogic.qml'"'"' /tmp/nac-combined-hmi.log 2>/dev/null || true; }
+ | /bin/busybox tail -n 1 )
+> case "${show_count}" in ""|*[!0-9]*) show_count=0 ;; esac
+> pay '"'"'e961d0ad'"'"' '"'"'VERIFY'"'"' '"'"'show_count'"'"' "${show_count}"
+> hmi_log_crash=$( { /bin/busybox grep -ac '"'"'NAC_RT_CRASH sig='"'"' /tmp/nac-
+combined-hmi.log 2>/dev/null || true; } | /bin/busybox tail -n 1 )
+> case "${hmi_log_crash}" in ""|*[!0-9]*) hmi_log_crash=0 ;; esac
+> pay '"'"'e961d0ad'"'"' '"'"'VERIFY'"'"' '"'"'hmi_log_crash'"'"' "${hmi_log_cra
+sh}"
+> hmi_log_sigs=$( { /bin/busybox grep -acE '"'"'Segmentation fault|SIGSEGV|SIGAB
+RT|Aborted'"'"' /tmp/nac-combined-hmi.log 2>/dev/null || true; } | /bin/busybox 
+tail -n 1 )
+> case "${hmi_log_sigs}" in ""|*[!0-9]*) hmi_log_sigs=0 ;; esac
+> pay '"'"'e961d0ad'"'"' '"'"'VERIFY'"'"' '"'"'hmi_log_sigs'"'"' "${hmi_log_sigs
+}"
+> master_injects=$( { /bin/busybox grep -ac '"'"'NAC_HOME_TRACE force_input'"'"'
+ /tmp/nac-hmi-master.log 2>/dev/null || true; } | /bin/busybox tail -n 1 )
+> case "${master_injects}" in ""|*[!0-9]*) master_injects=0 ;; esac
+> pay '"'"'e961d0ad'"'"' '"'"'VERIFY'"'"' '"'"'master_injects'"'"' "${master_inj
+ects}"
+> probe_markers=$( { /bin/busybox grep -ac '"'"'NAC_HOME_PROBE'"'"' /tmp/nac-hmi
+-master.log 2>/dev/null || true; } | /bin/busybox tail -n 1 )
+> case "${probe_markers}" in ""|*[!0-9]*) probe_markers=0 ;; esac
+> pay '"'"'e961d0ad'"'"' '"'"'VERIFY'"'"' '"'"'probe_markers'"'"' "${probe_marke
+rs}"
+> mk '"'"'e961d0ad'"'"' END '"'"'VERIFY'"'"''
+HOMEZ e961d0ad BEGIN VERIFY
+HOMEZ e961d0ad SPEAK VERIFY
+HOMEZ e961d0ad PAYLOAD VERIFY show_count=1
+HOMEZ e961d0ad PAYLOAD VERIFY hmi_log_crash=0
+HOMEZ e961d0ad PAYLOAD VERIFY hmi_log_sigs=0
+HOMEZ e961d0ad PAYLOAD VERIFY master_injects=0
+HOMEZ e961d0ad PAYLOAD VERIFY probe_markers=0
+HOMEZ e961d0ad END VERIFY
+/ # chroot /mnt/root /bin/sh -c 'sh /tmp/nac/nac-tile-apps.sh kill media 2>/dev/
+null; echo SIX_KILLED_media'
+NAC_TILE_LUC_SET_APP_MARKER created=1 path=/tmp/nac/luc-show-enabled
+NAC_TILE_APP_KILLED tile=media pid=4243
+SIX_KILLED_media
+/ # NAC_TILE_APP_EXIT tile=media rc=0 secs=1620
