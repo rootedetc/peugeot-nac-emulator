@@ -534,5 +534,38 @@
       "charging_retained": "12/13"
     },
     "limitation": "Named DLT buckets saturated; panel decision and hide receipt unknown. Loading remained visible; temporal records do not establish why."
+  },
+  "panel_boundary": {
+    "finalized": true,
+    "p0_pass": false,
+    "rendering": "frame-dimensions",
+    "input": "no-claim",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 0.0,
+      "end_ms": 269457,
+      "closed": 0,
+      "signals": 0,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "trace_valid": true,
+    "home_panel": {
+      "covered": true,
+      "events": [
+        {
+          "decision": "unknown",
+          "guard": "call_unobserved",
+          "hide_receipt": "unknown",
+          "home_sequence": 1
+        }
+      ]
+    },
+    "limitation": "First HOME event guard blocked, retry marker timeout; runup callbacks later appear in trace but cannot be time-correlated. No launcher decision or hide outcome."
   }
 }

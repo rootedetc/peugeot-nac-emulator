@@ -101,6 +101,11 @@ and a zone-show request. They also recorded the loading panel losing and later
 regaining focus. The named buckets saturated, and the passive launcher
 decision and hide receipt remained unknown; loading remained visible in the
 captured framebuffer. P0 and rootfs/cleanup checks passed; see `panel_decision`.
+A follow-up launcher-boundary run had its first HOME blocked by the stock
+event guard and its retry timed out. Runup callbacks appeared later in the
+trace, but those records have no timing correlation to the retry deadline.
+The launcher decision and hide outcome remain unknown. P0 failed; rootfs
+hashes and cleanup passed. See `panel_boundary`.
 A subsequent named-zone capture did not observe runup within the retry
 budget; its input verdict was no-claim and it cannot resolve the zone result.
 Rootfs hashes and cleanup passed; see `named_zone_no_retry`.
