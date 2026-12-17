@@ -1,0 +1,20 @@
+{
+  "pass": false,
+  "owned_interface": false,
+  "boot_rc": 0,
+  "rootfs_sha_match": true,
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "dipo_seed": {
+    "begin_seen": false,
+    "ok": true,
+    "stop_reason": null,
+    "rct_copies": 15,
+    "pas_owned": true,
+    "key": "ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000",
+    "value": "01",
+    "app": "ovip-sys-conn-carplay",
+    "armed": true
+  }
+}
