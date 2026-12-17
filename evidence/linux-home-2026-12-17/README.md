@@ -90,3 +90,9 @@ within that window after HOME 2. P0 and rootfs/cleanup checks passed, while
 the pre-click scanout still showed the loading panel. The matched control flow
 does not establish that the carousel was accepted or displayed; see
 `boundary_matched` in `product-causal.json`.
+The next run's matched request took the local route, found a registered
+screen and an available item; the observer could not verify the screen name.
+Separately, DLT retained a named HMI_2115 zone-show request after the retry.
+The post-window screen bucket saturated (32 matches, 12 retained), so its
+final result and stacking are unresolved. The framebuffer remained on the
+loading panel. P0 and rootfs/cleanup checks passed; see `show_detail`.

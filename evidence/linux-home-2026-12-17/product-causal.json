@@ -374,5 +374,46 @@
       "skip_reason": null
     },
     "limitation": "Matched ScreenManager call, entry and return are temporally associated with HOME 2; loading panel remained visible, not the carousel."
+  },
+  "show_detail": {
+    "finalized": true,
+    "p0_pass": true,
+    "rendering": "p0-genuine-compositing",
+    "input": "causal",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 0.0,
+      "end_ms": 272789,
+      "closed": 0,
+      "signals": 2,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "trace_valid": true,
+    "request_show": {
+      "covered": true,
+      "events": [
+        "call",
+        "entry",
+        "return"
+      ],
+      "home_sequence": 2,
+      "skip_reason": null
+    },
+    "request_show_detail": {
+      "item": "available",
+      "lookup": "found",
+      "route": "local",
+      "screen": "unknown"
+    },
+    "dlt_named_zone_show_observed": true,
+    "dlt_post_window_screen_matched": 32,
+    "dlt_post_window_screen_retained": 12,
+    "limitation": "Trace screen identity is unknown; DLT post-window screen bucket saturated, so final named zone result and stacking are unresolved. Frame shows loading panel."
   }
 }
