@@ -10,31 +10,38 @@ so the lane blocked on a missing file while the real firmware card was fine.
 """
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / 'tools'))
+import firmware_assets  # noqa: E402
+import qemu_rt3  # noqa: E402
+
 RUNNER = (REPO / 'tools' / 'climate_run.sh').read_text()
-QEMU_RT3 = (REPO / 'tools' / 'qemu_rt3.py').read_text()
+CARD_REL = 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img'
 
 
 def qemu_rt3_rootfs_sd():
-    """The rootfs-sd.img qemu_rt3.py opens, as a repo-relative path."""
-    fw = re.search(r"FW = ROOT / '([^']+)'", QEMU_RT3).group(1)
-    img = re.search(r"IMG = FW / '([^']+)'", QEMU_RT3).group(1)
-    sd = re.search(r"ROOTFS_SD = IMG / '([^']+)'", QEMU_RT3).group(1)
-    return f'{fw}/{img}/{sd}'
+    """The rootfs-sd.img qemu_rt3.py opens, relative to the firmware root it
+    resolved (NAC_ASSETS first, then the worktree — tools/firmware_assets.py).
+
+    Derived from the module constants, not by parsing the source: the guard
+    must stat the same card QEMU would open whichever checkout holds it.
+    """
+    return str(qemu_rt3.ROOTFS_SD.relative_to(firmware_assets.fw_root()))
 
 
 class TestCardGuard(unittest.TestCase):
     def test_guard_checks_the_card_qemu_rt3_opens(self):
         expected = qemu_rt3_rootfs_sd()
-        self.assertEqual(
-            expected,
-            'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img')
+        self.assertEqual(expected, CARD_REL)
         m = re.search(r'^SD=(\S+)$', RUNNER, re.MULTILINE)
         self.assertIsNotNone(m)
-        self.assertEqual(m.group(1), expected)
+        # The runner resolves the card the same way qemu_rt3 does:
+        # $NAC_ASSETS when set, the worktree (cwd) otherwise.
+        self.assertEqual(m.group(1), '${NAC_ASSETS:-.}/' + CARD_REL)
 
     def test_guard_no_longer_checks_the_unused_emulator_rt_path(self):
         self.assertNotIn('emulator-rt/images/rootfs-sd.img', RUNNER)

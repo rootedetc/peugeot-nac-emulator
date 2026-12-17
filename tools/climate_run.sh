@@ -17,11 +17,14 @@ export NAC_RT_SMP=1
 
 # The boot card is firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img --
 # the exact path tools/qemu_rt3.py opens (ROOTFS_SD = IMG / 'rootfs-sd.img',
-# IMG = firmware/w4-44.07.33.32/emulator/images). Missing => QEMU silently
+# IMG = firmware/w4-44.07.33.32/emulator/images). qemu_rt3 resolves that tree
+# through NAC_ASSETS first (tools/firmware_assets.py), so this guard must too:
+# in a secondary worktree without its own card it stats the same file QEMU
+# would open, not a missing worktree-relative one. Missing => QEMU silently
 # creates an empty 0-byte card and the guest dies at "mounting /dev/mmcblk3 on
 # /mnt/root failed" (run1 attempts 2 and 3). Refuse to boot that lane at all:
 # read-only checks, no guest contact.
-SD=firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img
+SD=${NAC_ASSETS:-.}/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img
 [ -f "$SD" ] || { echo "CLIMATE_LANE BLOCKED: $SD missing; nothing booted" >&2
     exit 2; }
 sd_size=$(wc -c <"$SD" | tr -d ' ')
