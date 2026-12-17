@@ -115,7 +115,18 @@ def ancestor_pids():
     return pids
 
 
-def acquire_gate():
+class GateWaitAborted(Exception):
+    """Raised when a caller-supplied stop_event ends a gate wait.
+
+    Only unit tests pass stop_event: it lets a test park a worker thread in
+    the wait path and then release it deterministically, instead of leaking a
+    daemon thread that outlives its mocks and goes on waiting against the
+    real host state (sibling QEMU slots) forever. Runtime lanes never pass
+    it, so the hardened wait rules below are unchanged for them.
+    """
+
+
+def acquire_gate(stop_event=None):
     """Take the shared QEMU gate here, before t0, and return (lock_dir, waited).
 
     The bench used to let run_visible_emu.py acquire tools/qemu_gate.sh inside
@@ -125,6 +136,9 @@ def acquire_gate():
     wait separately. Stale-lock handling matches the hardened
     tools/qemu_gate.sh: a stale lock is only cleared when NO qemu-system-arm
     process is alive, and the gate is never acquired while an orphan QEMU runs.
+
+    stop_event (optional, tests only): a threading.Event; when set while this
+    call is waiting, GateWaitAborted is raised instead of waiting on.
     """
     lock = Path(os.environ.get('NAC_QEMU_GATE', '/tmp/nac-qemu-gate.lock'))
     start = time.monotonic()
@@ -143,6 +157,8 @@ def acquire_gate():
                                     'via': 'wrapper-env'}
             return wrapped, time.monotonic() - start
     while True:
+        if stop_event is not None and stop_event.is_set():
+            raise GateWaitAborted(f'gate wait for {lock} aborted by stop_event')
         if any_qemu_alive() and not lock.exists():
             # Orphan path (hardened rule): a QEMU is running without the lock.
             # Wait for it to exit; never start a second QEMU. When the lock

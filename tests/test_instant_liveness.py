@@ -351,12 +351,18 @@ class TestMainTeardown(unittest.TestCase):
         # has its own suite in test_gate_hardening); what is under test here
         # is that every exit path releases it and writes the evidence. The
         # real scripts are driven directly by TestGateWrapperFaults.
+        # any_qemu_alive is mocked to False: unmocked it pgreps the real host
+        # and, while sibling QEMU slots run on this machine, acquire_gate()
+        # waits for them forever (the 2026-12-18 check_host hang). Orphan
+        # waiting itself is tested with mocks in test_gate_hardening.
         argv = ['instant_boot', '--mode', mode, '--label', 't', '--evidence',
                 str(self.tmp / 'evidence')]
         env = dict(os.environ, NAC_QEMU_GATE=str(self.lock))
         env.pop('NAC_QEMU_GATE_HELD', None)   # this process is the holder
         with mock.patch.object(sys, 'argv', argv), \
              mock.patch.dict(os.environ, env, clear=True), \
+             mock.patch.object(instant_boot.bench_boot, 'any_qemu_alive',
+                               return_value=False), \
              mock.patch.object(instant_boot.run_visible_emu, 'main', fake_main), \
              mock.patch.object(instant_boot, 'wait_for_ports',
                                lambda ports, **k: 0.0), \

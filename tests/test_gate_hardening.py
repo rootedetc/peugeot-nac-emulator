@@ -20,6 +20,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 import bench_boot  # noqa: E402
 
 
+def parked_worker(acquired, stop):
+    """Worker that waits on the gate until stop is set, then exits cleanly.
+
+    Tests park a thread in a wait path with this and join it before their
+    mock/tempdir contexts exit; a leaked daemon thread would outlive its
+    mocks, call the REAL any_qemu_alive() and wait forever on sibling QEMU
+    slots running on this host (the 2026-12-18 check_host hang), or crash
+    with FileNotFoundError once its tempdir is removed.
+    """
+    def worker():
+        try:
+            acquired.append(bench_boot.acquire_gate(stop_event=stop))
+        except bench_boot.GateWaitAborted:
+            pass
+    return worker
+
+
 class TestAnyQemuAlive(unittest.TestCase):
     def test_pgrep_result_parsed(self):
         with mock.patch('subprocess.run') as run:
@@ -45,31 +62,36 @@ class TestAcquireGateHardening(unittest.TestCase):
     def test_never_acquires_while_orphan_qemu_alive(self):
         with tempfile.TemporaryDirectory() as td:
             lock = Path(td) / 'gate.lock'
+            stop = threading.Event()
             with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
                     mock.patch.object(bench_boot, 'any_qemu_alive', return_value=True):
                 acquired = []
-
-                def worker():
-                    acquired.append(bench_boot.acquire_gate())
-
-                t = threading.Thread(target=worker, daemon=True)
+                t = threading.Thread(target=parked_worker(acquired, stop),
+                                     daemon=True)
                 t.start()
                 t.join(timeout=2.0)
                 self.assertTrue(t.is_alive(), 'gate must wait while an orphan QEMU is alive')
                 self.assertFalse(lock.exists())
                 self.assertEqual(acquired, [])
+                stop.set()
+                t.join(timeout=5.0)
+                self.assertFalse(t.is_alive(), 'worker must stop on stop_event')
 
     def test_acquires_once_no_qemu_alive(self):
         with tempfile.TemporaryDirectory() as td:
             lock = Path(td) / 'gate.lock'
             state = {'alive': True}
+            stop = threading.Event()
             with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
                     mock.patch.object(bench_boot, 'any_qemu_alive',
                                       side_effect=lambda: state['alive']):
                 result = {}
 
                 def worker():
-                    result['gate'] = bench_boot.acquire_gate()
+                    try:
+                        result['gate'] = bench_boot.acquire_gate(stop_event=stop)
+                    except bench_boot.GateWaitAborted:
+                        pass
 
                 t = threading.Thread(target=worker, daemon=True)
                 t.start()
@@ -84,26 +106,29 @@ class TestAcquireGateHardening(unittest.TestCase):
                 self.assertEqual((lock / 'pid').read_text().strip(), str(os.getpid()))
                 bench_boot.release_gate(gate)
                 self.assertFalse(lock.exists())
+                stop.set()
 
     def test_stale_lock_not_cleared_while_qemu_alive(self):
         with tempfile.TemporaryDirectory() as td:
             lock = Path(td) / 'gate.lock'
             lock.mkdir()
             (lock / 'pid').write_text('999999')  # pid that does not exist
+            stop = threading.Event()
             with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
                     mock.patch.object(bench_boot, 'any_qemu_alive', return_value=True), \
                     mock.patch('os.kill', side_effect=ProcessLookupError):
                 acquired = []
-
-                def worker():
-                    acquired.append(bench_boot.acquire_gate())
-
-                t = threading.Thread(target=worker, daemon=True)
+                t = threading.Thread(target=parked_worker(acquired, stop),
+                                     daemon=True)
                 t.start()
                 t.join(timeout=2.0)
                 self.assertTrue(t.is_alive(), 'must not clear a stale lock while a QEMU lives')
                 self.assertTrue(lock.exists(), 'stale lock must be kept while a QEMU is alive')
                 self.assertEqual(acquired, [])
+                stop.set()
+                t.join(timeout=5.0)
+                self.assertFalse(t.is_alive(), 'worker must stop on stop_event')
+                self.assertTrue(lock.exists(), 'stale lock must survive the aborted wait')
 
     def test_stale_lock_cleared_when_no_qemu_alive(self):
         with tempfile.TemporaryDirectory() as td:
@@ -156,19 +181,20 @@ class TestNestedGate(unittest.TestCase):
             lock = Path(td) / 'gate.lock'
             lock.mkdir()
             (lock / 'pid').write_text('1')   # init: alive, not an ancestor
+            stop = threading.Event()
             with mock.patch.dict(os.environ, {'NAC_QEMU_GATE': str(lock)}), \
                     mock.patch.object(bench_boot, 'any_qemu_alive', return_value=False):
                 acquired = []
-
-                def worker():
-                    acquired.append(bench_boot.acquire_gate())
-
-                t = threading.Thread(target=worker, daemon=True)
+                t = threading.Thread(target=parked_worker(acquired, stop),
+                                     daemon=True)
                 t.start()
                 t.join(timeout=2.0)
                 self.assertTrue(t.is_alive(), 'a foreign holder must still serialize')
                 self.assertEqual(acquired, [])
                 self.assertNotIn('reused', bench_boot.NESTED_GATE)
+                stop.set()
+                t.join(timeout=5.0)
+                self.assertFalse(t.is_alive(), 'worker must stop on stop_event')
 
     def test_ancestor_pids_walk_reaches_the_shell(self):
         pids = bench_boot.ancestor_pids()
