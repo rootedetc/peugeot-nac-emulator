@@ -7,10 +7,13 @@ notes/re/winston-fbdev-design-2026-12-12.md).
 Three layers, all offline (no QEMU, no firmware writes, no device access):
 
 1. Host behaviour: compile tests/test_nac_gal_soft2d.c natively (it includes
-   the shim source) and run it — 16 test functions / 170+ checks covering the
+   the shim source) and run it — 36 test functions / 12819 checks covering the
    version query, the format table, the full pixel pipeline (opaque copy,
-   alpha blend, clip, scaled blit, fill, 16bpp/24bpp conversion), surface
-   metadata, refcounting and the address-based target/source binding.
+   alpha blend, clip edge intersections, invalid-clip behaviour, scaled blit,
+   fill, 16bpp/24bpp conversion), surface metadata, refcounting,
+   address-based target/source binding, destination-surface write bounds,
+   double-buffered framebuffer page offsets (address and rect forms), the
+   generic FilterBlitEx2 damage window and its clip matrix.
 
 2. ARM build: run emulator-rt/guest-src/build_gal_soft2d.sh (zig cc,
    guest eglibc 2.18 target, soname libGAL.so) producing the BUILD PRODUCT

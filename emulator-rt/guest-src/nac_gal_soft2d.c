@@ -469,6 +469,12 @@ static int fetch_px(const struct shim_surf *s, int x, int y, struct rgba *o) {
     gctUINT32 v;
     int c4 = 17, c5 = 255 / 31, c6 = 255 / 63;
     if (!s || !s->logical || x < 0 || y < 0) return 0;
+    /* Bound the column to the registered view (W83 O4). A page offset is
+     * always a whole number of rows (filter_view requires rows*stride ==
+     * offset), so the column range stays valid while the row range moves;
+     * that is why only x is bounded here. A wrapper surface records no size
+     * (w == 0), and then there is nothing to bound against. */
+    if (s->w > 0 && x >= s->w) return 0;
     switch (s->format) {
     case GAL_FMT_X8R8G8B8:                         /* 211: X,R,G,B          */
         memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
@@ -552,6 +558,15 @@ static void store_px(struct shim_surf *s, int x, int y, const struct rgba *i) {
     unsigned char *p;
     gctUINT32 v;
     if (!s || !s->logical || x < 0 || y < 0) return;
+    /* Bound the column to the registered view (W83 O4): an over-wide
+     * destination rectangle used to spill into the next row (the stride was
+     * honoured, so it stayed inside the allocation). Defence in depth only:
+     * the clip/damage window is unchanged, and a legitimate destination rect
+     * is always inside w. Rows are deliberately NOT bounded: a page offset is
+     * a whole number of rows and a page-1 view legitimately starts at row 0
+     * of its own page. A wrapper surface records no size (w == 0), and then
+     * there is nothing to bound against. */
+    if (s->w > 0 && x >= s->w) return;
     switch (s->format) {
     case GAL_FMT_X8R8G8B8:
         v = 0xff000000u | ((gctUINT32)i->r << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->b;

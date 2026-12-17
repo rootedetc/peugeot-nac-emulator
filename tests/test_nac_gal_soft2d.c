@@ -1177,6 +1177,517 @@ static void test_filter_damage(void) {
     nac_gal_soft2d_test_reset();
 }
 
+/* Clip / store / page-offset analysis additions (Wave 83 follow-up).  */
+/*                                                                     */
+/* Two kinds of assertion below, labelled per test:                    */
+/*   CONTRACT — behaviour the verified stock call sites or the W83     */
+/*     centre trace support: the clip restricts destination writes in  */
+/*     its own coordinate space, it never shifts or rescales the       */
+/*     source, and a page offset (address or rect) writes only the     */
+/*     addressed page.                                                 */
+/*   CHARACTERIZATION — pins the CURRENT shim behaviour where the      */
+/*     stock semantics are unproven (empty/invalid clip, surface       */
+/*     write bounds, >2-page pans).  These are deliberate tripwires:   */
+/*     changing them requires a separate verified decision, not a      */
+/*     silent edit.  No fix is assumed here.                           */
+/* ------------------------------------------------------------------ */
+
+static void fill_src_8888(unsigned char *m, int stride, int w, int h) {
+    int x, y;
+    for (y = 0; y < h; y++)
+        for (x = 0; x < w; x++) {
+            unsigned char *p = m + (size_t)y * stride + (size_t)x * 4;
+            p[0] = (unsigned char)(x * 7);          /* B */
+            p[1] = (unsigned char)(y * 5);          /* G */
+            p[2] = (unsigned char)(x * 3 + y);      /* R */
+            p[3] = 0xff;                            /* A */
+        }
+}
+
+/* X8R8G8B8 destination byte triple vs the A8R8G8B8 source pixel. */
+static int px_eq_211(const unsigned char *d, const unsigned char *s) {
+    return d[0] == s[0] && d[1] == s[1] && d[2] == s[2] && d[3] == 0xff;
+}
+
+static int fb_nonzero(const unsigned char *m, size_t n) {
+    size_t i;
+    for (i = 0; i < n; i++) if (m[i]) return 1;
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* 26. CONTRACT: clip intersects the destination on each edge without  */
+/*     shifting or resampling the source.  The clip is applied in      */
+/*     destination space; a clipped pixel at (x,y) must come from      */
+/*     source (x,y), never from src(0,0) or a squeezed copy.           */
+/* ------------------------------------------------------------------ */
+static void test_clip_edge_intersections(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char fbmem[8 * 8 * 4], srcmem[8 * 8 * 4];
+    struct gcsRECT full = { 0, 0, 8, 8 };
+    const int st = 8 * 4;
+    nac_gal_soft2d_test_reset();
+    fill_src_8888(srcmem, st, 8, 8);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, st, srcmem, 0x70001000u) == 0);
+    CHECK(gco2D_SetSource(eng, &full) == 0);
+
+    /* right-edge clip: only x >= 5 is written, pixels keep their x */
+    { struct gcsRECT clip = { 5, 0, 8, 8 };
+      memset(fbmem, 0, sizeof(fbmem));
+      CHECK(gco2D_SetClipping(eng, &clip) == 0);
+      CHECK(gco2D_Blit(eng, 1, &full, 204, 204, 212) == 0);
+      CHECK(!fb_nonzero(fbmem + (size_t)4 * st, 5 * 4));      /* x 0..4 row 4 */
+      CHECK(px_eq_211(fbmem + (size_t)4 * st + 5 * 4, srcmem + (size_t)4 * st + 5 * 4));
+      CHECK(px_eq_211(fbmem + (size_t)0 * st + 5 * 4, srcmem + 5 * 4));
+      CHECK(px_eq_211(fbmem + (size_t)7 * st + 7 * 4, srcmem + (size_t)7 * st + 7 * 4)); }
+
+    /* top-edge clip: only y >= 3 is written */
+    { struct gcsRECT clip = { 0, 3, 8, 8 };
+      memset(fbmem, 0, sizeof(fbmem));
+      CHECK(gco2D_SetClipping(eng, &clip) == 0);
+      CHECK(gco2D_Blit(eng, 1, &full, 204, 204, 212) == 0);
+      CHECK(!fb_nonzero(fbmem + (size_t)2 * st, st));        /* row 2 */
+      CHECK(px_eq_211(fbmem + (size_t)3 * st + 0 * 4, srcmem + (size_t)3 * st));
+      CHECK(px_eq_211(fbmem + (size_t)7 * st + 6 * 4, srcmem + (size_t)7 * st + 6 * 4)); }
+
+    /* clip fully inside the destination: every edge clips */
+    { struct gcsRECT clip = { 2, 2, 6, 6 };
+      memset(fbmem, 0, sizeof(fbmem));
+      CHECK(gco2D_SetClipping(eng, &clip) == 0);
+      CHECK(gco2D_Blit(eng, 1, &full, 204, 204, 212) == 0);
+      CHECK(!fb_nonzero(fbmem, st));                          /* row 0 */
+      CHECK(!fb_nonzero(fbmem + (size_t)7 * st, st));        /* row 7 */
+      CHECK(px_eq_211(fbmem + (size_t)2 * st + 2 * 4, srcmem + (size_t)2 * st + 2 * 4));
+      CHECK(px_eq_211(fbmem + (size_t)5 * st + 5 * 4, srcmem + (size_t)5 * st + 5 * 4));
+      CHECK(px_eq_211(fbmem + (size_t)5 * st + 2 * 4, srcmem + (size_t)5 * st + 2 * 4)); }
+
+    /* clip equal to the destination: full copy */
+    { memset(fbmem, 0, sizeof(fbmem));
+      CHECK(gco2D_SetClipping(eng, &full) == 0);
+      CHECK(gco2D_Blit(eng, 1, &full, 204, 204, 212) == 0);
+      CHECK(memcmp(fbmem, srcmem, sizeof(fbmem)) == 0);       /* X and A both 0xff */
+      CHECK(px_eq_211(fbmem, srcmem));
+      CHECK(px_eq_211(fbmem + sizeof(fbmem) - 4, srcmem + sizeof(srcmem) - 4)); }
+
+    /* disjoint clip: nothing is written */
+    { struct gcsRECT clip = { 8, 0, 16, 8 };
+      memset(fbmem, 0, sizeof(fbmem));
+      CHECK(gco2D_SetClipping(eng, &clip) == 0);
+      CHECK(gco2D_Blit(eng, 1, &full, 204, 204, 212) == 0);
+      CHECK(!fb_nonzero(fbmem, sizeof(fbmem))); }
+}
+
+/* ------------------------------------------------------------------ */
+/* 27. CONTRACT: in the scaled path (FilterBlitEx2 nearest-neighbour)   */
+/*     a clip cuts the destination but does not re-stretch the source. */
+/*     Destination (x,y) still samples src(x*sw/orig_dw, ...) using    */
+/*     the ORIGINAL destination rectangle.                             */
+/* ------------------------------------------------------------------ */
+static void test_clip_scaled_mapping(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 32, st = W * 4;
+    unsigned char *fbmem = calloc(1, (size_t)st * W);
+    unsigned char *srcmem = calloc(1, 10 * 40);
+    struct gcsRECT sr = { 0, 0, 10, 10 };
+    struct gcsRECT dr = { 0, 0, 20, 20 };
+    struct gcsRECT clip = { 4, 4, 20, 20 };
+    int x, y;
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    for (y = 0; y < 10; y++)
+        for (x = 0; x < 10; x++)
+            srcmem[(size_t)y * 40 + (size_t)x * 4 + 2] = (unsigned char)(x * 20 + y);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, W, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 40, srcmem, 0x70001000u) == 0);
+    CHECK(gco2D_SetSource(eng, &sr) == 0);
+    CHECK(gco2D_SetClipping(eng, &clip) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dr, 204, 204, 212) == 0);
+    /* clipped-away rows/columns stay untouched */
+    CHECK(!fb_nonzero(fbmem, (size_t)3 * st));
+    CHECK(fbmem[(size_t)3 * st + 10 * 4] == 0 && fbmem[(size_t)4 * st + 3 * 4] == 0);
+    /* (4,4) -> src(2,2); (19,19) -> src(9,9): no shift, no re-stretch */
+    CHECK(fbmem[(size_t)4 * st + 4 * 4 + 2] == srcmem[(size_t)2 * 40 + 2 * 4 + 2]);
+    CHECK(fbmem[(size_t)19 * st + 19 * 4 + 2] == srcmem[(size_t)9 * 40 + 9 * 4 + 2]);
+    CHECK(fbmem[(size_t)5 * st + 5 * 4 + 2] == srcmem[(size_t)2 * 40 + 2 * 4 + 2]);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 28. W83 CANDIDATE (characterization of the mechanism, not a cause): */
+/*     clip coordinates and destination-rect coordinates must use the  */
+/*     same page space.  A page-local clip {0,0,W,H} plus an absolute  */
+/*     destination rect {0,H,W,2H} intersects to empty, so page 1      */
+/*     stays black.  The W83 trace measured exactly that symptom with   */
+/*     zero source/destination byte offsets and dst_top=720, but did    */
+/*     NOT log the clip state, so this test does not claim the cause.   */
+/*     The same page-1 destination written as an ADDRESS offset with a */
+/*     page-local rect, or with an absolute clip, does store pixels.    */
+/* ------------------------------------------------------------------ */
+static void test_clip_page_space_mismatch(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 8, H = 4, st = W * 4, page = W * 4 * 4;
+    unsigned char *fbmem = calloc(1, (size_t)page * 2);
+    unsigned char *srcmem = calloc(1, (size_t)W * H * 4);
+    struct gcsRECT sr = { 0, 0, W, H };
+    struct gcsRECT page_clip = { 0, 0, W, H };
+    struct gcsRECT abs_clip = { 0, H, W, 2 * H };
+    struct gcsRECT page_rect = { 0, 0, W, H };
+    struct gcsRECT abs_rect = { 0, H, W, 2 * H };
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    memset(srcmem, 0x5A, (size_t)W * H * 4);     /* opaque grey */
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 32, srcmem, 0x70001000u) == 0);
+    CHECK(gco2D_SetSource(eng, &sr) == 0);
+
+    /* (a) page-local clip + absolute rect: empty intersection, no store */
+    memset(fbmem, 0, (size_t)page * 2);
+    CHECK(gco2D_SetTarget(eng, 0x40000000u, st, 0, W) == 0);
+    CHECK(gco2D_SetClipping(eng, &page_clip) == 0);
+    CHECK(gco2D_Blit(eng, 1, &abs_rect, 204, 204, 212) == 0);
+    CHECK(g_2d.target == (struct shim_surf *)fb);      /* target did resolve */
+    CHECK(g_2d.target_offset == 0u);                   /* no address offset */
+    CHECK(!fb_nonzero(fbmem, (size_t)page * 2));       /* nothing written */
+
+    /* (b) same page-1 destination via address offset + page-local rect */
+    memset(fbmem, 0, (size_t)page * 2);
+    CHECK(gco2D_SetTarget(eng, 0x40000000u + (gctUINT32)page, st, 0, W) == 0);
+    CHECK(gco2D_SetClipping(eng, &page_clip) == 0);
+    CHECK(gco2D_Blit(eng, 1, &page_rect, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0x00);                            /* page 0 untouched */
+    CHECK(fbmem[page] == 0x5A);                         /* page 1 written */
+    CHECK(g_2d.target_offset == (gctUINT32)page);
+
+    /* (c) absolute clip + absolute rect: page 1 written */
+    memset(fbmem, 0, (size_t)page * 2);
+    CHECK(gco2D_SetTarget(eng, 0x40000000u, st, 0, W) == 0);
+    CHECK(gco2D_SetClipping(eng, &abs_clip) == 0);
+    CHECK(gco2D_Blit(eng, 1, &abs_rect, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0x00);
+    CHECK(fbmem[page] == 0x5A);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 29. CHARACTERIZATION: the clip is engine state and is NOT reset by  */
+/*     FilterBlitEx2 (matching a hardware clip register that persists  */
+/*     until changed).  A page-local clip set by an earlier Blit        */
+/*     therefore suppresses a later FilterBlitEx2 whose destination     */
+/*     uses absolute page coordinates.  This is the concrete mechanism  */
+/*     the W83 note asked to check; it is not asserted as the cause.    */
+/* ------------------------------------------------------------------ */
+static void test_clip_sticky_across_paths(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 8, H = 4, st = W * 4, page = W * 4 * 4;
+    unsigned char *fbmem = calloc(1, (size_t)page * 2);
+    unsigned char *srcmem = calloc(1, (size_t)W * H * 4);
+    struct gcsRECT sr = { 0, 0, W, H };
+    struct gcsRECT page_clip = { 0, 0, W, H };
+    struct gcsRECT page_rect = { 0, 0, W, H };
+    struct gcsRECT abs_rect = { 0, H, W, 2 * H };
+    struct gcsRECT abs_clip = { 0, H, W, 2 * H };
+    gctUINT32 srcaddr = 0x70001000u, dstaddr = 0x40000000u;
+    gctUINT32 ss = 32, ds = (gctUINT32)st;
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    memset(srcmem, 0x33, (size_t)W * H * 4);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, dstaddr) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 32, srcmem, srcaddr) == 0);
+
+    /* a normal Blit establishes a page-local clip (the plugin's Blit
+     * helper builds its clip from the same dest rect it blits) */
+    CHECK(gco2D_SetClipping(eng, &page_clip) == 0);
+    CHECK(gco2D_SetSource(eng, &sr) == 0);
+    CHECK(gco2D_Blit(eng, 1, &page_rect, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0x33);
+    CHECK(g_2d.has_clip == 1);
+
+    /* FilterBlitEx2 leaves the clip untouched and the absolute rect is
+     * clipped away: page 1 stays untouched */
+    memset(fbmem, 0, (size_t)page * 2);
+    CHECK(gco2D_FilterBlitEx2(eng,
+                              &srcaddr, 1, &ss, 1, 0, 212, 0, W, H, &sr,
+                              &dstaddr, 1, &ds, 1, 0, 211, 0, W, H,
+                              &abs_rect, 0) == 0);
+    CHECK(g_2d.has_clip == 1);                       /* neither set nor cleared */
+    CHECK(!fb_nonzero(fbmem, (size_t)page * 2));
+
+    /* the same call after an absolute clip stores page 1 */
+    CHECK(gco2D_SetClipping(eng, &abs_clip) == 0);
+    CHECK(gco2D_FilterBlitEx2(eng,
+                              &srcaddr, 1, &ss, 1, 0, 212, 0, W, H, &sr,
+                              &dstaddr, 1, &ds, 1, 0, 211, 0, W, H,
+                              &abs_rect, 0) == 0);
+    CHECK(fbmem[0] == 0x00);
+    CHECK(fbmem[page] == 0x33);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 30. CHARACTERIZATION: an empty, inverted, negative or oversized     */
+/*     clip clears clipping entirely (has_clip=0) instead of making    */
+/*     the blit draw nothing.  Stock galcore's empty-clip semantics    */
+/*     are unverified; this test pins the current over-draw risk.      */
+/* ------------------------------------------------------------------ */
+static void test_clip_invalid_disables_clipping(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char fbmem[64], srcmem[64];
+    struct gcsRECT rect = { 0, 0, 4, 4 };
+    struct gcsRECT empty = { 2, 2, 2, 3 };           /* zero width */
+    struct gcsRECT inverted = { 4, 0, 2, 4 };        /* left > right */
+    struct gcsRECT negative = { -1, 0, 4, 4 };
+    struct gcsRECT oversized = { 0, 0, 40000, 4 };   /* > 32768 */
+    nac_gal_soft2d_test_reset();
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, 16, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    memset(srcmem, 0xAB, sizeof(srcmem));
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 16, srcmem, 0x70001000u) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+
+    { const struct gcsRECT *bad[4];
+      int i;
+      bad[0] = &empty; bad[1] = &inverted; bad[2] = &negative; bad[3] = &oversized;
+      for (i = 0; i < 4; i++) {
+          memset(fbmem, 0, sizeof(fbmem));
+          CHECK(gco2D_SetClipping(eng, bad[i]) == 0);
+          CHECK(g_2d.has_clip == 0);                 /* clip ignored */
+          CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+          CHECK(fbmem[0] == 0xAB);                   /* unclipped draw */
+          CHECK(fbmem[3 * 16 + 3 * 4] == 0xAB);
+      } }
+    /* NULL clears clipping as well */
+    memset(fbmem, 0, sizeof(fbmem));
+    CHECK(gco2D_SetClipping(eng, 0) == 0);
+    CHECK(g_2d.has_clip == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0xAB);
+}
+
+/* ------------------------------------------------------------------ */
+/* 31. CONTRACT: one clip applies to every rectangle in a multi-rect   */
+/*     Blit; a rectangle entirely outside the clip writes nothing and  */
+/*     an overlapping one writes only its intersection.                */
+/* ------------------------------------------------------------------ */
+static void test_clip_multi_rect(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 16, st = W * 4;
+    unsigned char fbmem[16 * 8 * 4], srcmem[4 * 4 * 4];
+    struct gcsRECT sr = { 0, 0, 4, 4 };
+    struct gcsRECT rects[2] = { { 0, 0, 4, 4 }, { 8, 0, 12, 4 } };
+    struct gcsRECT clip = { 6, 0, 16, 8 };
+    nac_gal_soft2d_test_reset();
+    memset(fbmem, 0, sizeof(fbmem));
+    memset(srcmem, 0x66, sizeof(srcmem));
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 16, srcmem, 0x70001000u) == 0);
+    CHECK(gco2D_SetSource(eng, &sr) == 0);
+    CHECK(gco2D_SetClipping(eng, &clip) == 0);
+    CHECK(gco2D_Blit(eng, 2, rects, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0x00);                        /* rect 0 clipped away */
+    CHECK(fbmem[3 * (size_t)st + 3 * 4] == 0x00);
+    CHECK(fbmem[8 * 4] == 0x66);                    /* rect 1 written */
+    CHECK(fbmem[3 * (size_t)st + 11 * 4] == 0x66);
+    CHECK(fbmem[12 * 4] == 0x00);                   /* right of rect 1 */
+}
+
+/* ------------------------------------------------------------------ */
+/* 32. CONTRACT: a destination rectangle wider than the surface is     */
+/*     clamped to the surface's columns instead of spilling into the   */
+/*     next row.  This started as the W83 CHARACTERIZATION of the      */
+/*     missing clamp ("if a surface clamp lands, update this test      */
+/*     deliberately"); the column bound in store_px/fetch_px is that   */
+/*     decision, so the assertion is inverted on purpose.  Rows are    */
+/*     deliberately not bounded: a page offset is a whole number of    */
+/*     rows and a page-1 view legitimately starts at row 0 of its own  */
+/*     page.                                                           */
+/* ------------------------------------------------------------------ */
+static void test_store_write_bounds_are_clamped(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 4, H = 4, st = W * 4;
+    unsigned char *guard = calloc(1, (size_t)st * (H + 2));
+    unsigned char srcmem[8 * 4];
+    struct gcsRECT rect = { 0, 0, 8, 1 };           /* 2x the surface width */
+    gctUINT32 w = 0, h = 0;
+    nac_gal_soft2d_test_reset();
+    CHECK(guard != 0);
+    if (!guard) return;
+    memset(srcmem, 0x7E, sizeof(srcmem));
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, guard, 0x40000000u) == 0);
+    CHECK(gcoSURF_GetSize(fb, &w, &h, 0) == 0);
+    CHECK(w == (gctUINT32)W && h == (gctUINT32)H);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 32, srcmem, 0x70001000u) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+    /* row 0's four columns are written ... */
+    CHECK(guard[0] == 0x7E && guard[3] == 0xFF);
+    /* ... and rect pixels 4..7 are dropped instead of spilling into row 1's
+     * first 16 bytes (they read 0x7E before the column clamp) */
+    CHECK(guard[st] == 0x00 && guard[st + 2] == 0x00 && guard[st + 3] == 0x00);
+    /* the guard row after the surface is untouched */
+    CHECK(guard[(size_t)2 * st] == 0x00);
+    free(guard);
+}
+
+/* ------------------------------------------------------------------ */
+/* 33. CHARACTERIZATION: real-memory resolver coverage is the          */
+/*     double-buffered span plus a 64-byte slack, so a page-2 base     */
+/*     still resolves but page 2 + 64 and page 3 do not.  A SetTarget  */
+/*     for an unresolvable page leaves the PREVIOUS target bound with  */
+/*     offset 0, so a following Blit silently writes that old page.    */
+/*     Stock yres_virtual is documented as >= 2 pages; the exact page  */
+/*     count is unverified, so this pins current behaviour, it does    */
+/*     not assert correct >2-page panning.                             */
+/* ------------------------------------------------------------------ */
+static void test_page_resolution_and_pending_target(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 8, H = 4, st = W * 4, page = W * 4 * 4;
+    unsigned char *fbmem = calloc(1, (size_t)page * 3);
+    unsigned char *srcmem = calloc(1, (size_t)W * H * 4);
+    struct gcsRECT sr = { 0, 0, W, H };
+    struct gcsRECT dr = { 0, 0, W, H };
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    memset(srcmem, 0x77, (size_t)W * H * 4);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 32, srcmem, 0x70001000u) == 0);
+    CHECK(resolve_surface(0x40000000u) == (struct shim_surf *)fb);
+    CHECK(resolve_surface(0x40000000u + (gctUINT32)page) == (struct shim_surf *)fb);
+    CHECK(resolve_surface(0x40000000u + (gctUINT32)page * 2) == (struct shim_surf *)fb);
+    CHECK(resolve_surface(0x40000000u + (gctUINT32)page * 2 + 64u) == 0);
+    CHECK(resolve_surface(0x40000000u + (gctUINT32)page * 3) == 0);
+
+    /* an unresolvable page target is left pending; the old target stays */
+    CHECK(g_2d.target == (struct shim_surf *)fb);
+    CHECK(g_2d.target_offset == 0u);
+    CHECK(gco2D_SetTarget(eng, 0x40000000u + (gctUINT32)page * 3, st, 0, W) == 0);
+    CHECK(g_2d.pending_target_addr == 0x40000000u + (gctUINT32)page * 3);
+    CHECK(g_2d.target == (struct shim_surf *)fb);
+    CHECK(g_2d.target_offset == 0u);
+    CHECK(gco2D_SetSource(eng, &sr) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dr, 204, 204, 212) == 0);
+    CHECK(fbmem[0] == 0x77);                        /* wrote page 0 */
+    CHECK(!fb_nonzero(fbmem + page, (size_t)page * 2));
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 34. CONTRACT (reconciliation with W86 `filter_window()`): a        */
+/*     NON-NULL DstSubRect switches FilterBlitEx2 to the separate      */
+/*     damage window, which by default does NOT consult the engine     */
+/*     clip (NAC_GAL_FILTER_DAMAGE unset/"1"), does intersect it in    */
+/*     "strict", and falls back to ordinary clip semantics for "0".    */
+/*     So W83's sticky-clip finding (test 29) constrains the           */
+/*     DstSubRect==NULL path only; it must not be read as "an engine   */
+/*     clip always suppresses a scaled filter blit".                   */
+/* ------------------------------------------------------------------ */
+static void test_filter_damage_clip_matrix(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 8, H = 16, st = W * 4, page = W * 4 * 8;
+    unsigned char *fbmem = calloc(1, (size_t)st * H);
+    unsigned char *srcmem = calloc(1, (size_t)st * H);
+    struct gcsRECT sr = { 0, 0, W, 8 };
+    struct gcsRECT dr = { 0, 0, W, 8 };         /* page-local target rect */
+    struct gcsRECT sub = { 0, 0, W, 8 };        /* full damage window */
+    struct gcsRECT far_clip = { 0, 8, W, 16 };  /* valid clip, disjoint */
+    gctUINT32 srcaddr = 0x70001000u, page1 = 0x40000000u + (gctUINT32)page;
+    gctUINT32 ss = (gctUINT32)st, ds = (gctUINT32)st;
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    memset(srcmem, 0x33, (size_t)st * H);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    /* The source must be a CONSTRUCTED surface: the damage-window path
+     * validates the source view (`filter_view` needs h > 0), unlike the
+     * legacy path a wrapper surface is enough for (test 29). */
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 212, 8, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, st, srcmem, srcaddr) == 0);
+
+    /* a stale clip from an earlier page-local pass: valid, disjoint from
+     * the page-1 window the filter blit is about to write */
+    CHECK(gco2D_SetClipping(eng, &far_clip) == 0);
+    CHECK(g_2d.has_clip == 1);
+
+    /* default WINDOW: the separate window ignores the engine clip */
+    { CHECK(unsetenv("NAC_GAL_FILTER_DAMAGE") == 0);
+      memset(fbmem, 0, (size_t)st * H);
+      CHECK(gco2D_FilterBlitEx2(eng, &srcaddr, 1, &ss, 1, 0, 212, 0, W, 8,
+                                &sr, &page1, 1, &ds, 1, 0, 211, 0, W, 8,
+                                &dr, &sub) == 0);
+      CHECK(fbmem[0] == 0x00);                  /* page 0 untouched */
+      CHECK(fbmem[page] == 0x33);               /* page 1 written */
+      CHECK(g_2d.has_clip == 1); }              /* clip neither set nor cleared */
+
+    /* "strict": the same window additionally intersects the engine clip */
+    { CHECK(setenv("NAC_GAL_FILTER_DAMAGE", "strict", 1) == 0);
+      memset(fbmem, 0, (size_t)st * H);
+      CHECK(gco2D_FilterBlitEx2(eng, &srcaddr, 1, &ss, 1, 0, 212, 0, W, 8,
+                                &sr, &page1, 1, &ds, 1, 0, 211, 0, W, 8,
+                                &dr, &sub) == 0);
+      CHECK(!fb_nonzero(fbmem, (size_t)st * H)); }
+
+    /* "0" (legacy opt-out): DstSubRect ignored, ordinary clip applies */
+    { CHECK(setenv("NAC_GAL_FILTER_DAMAGE", "0", 1) == 0);
+      memset(fbmem, 0, (size_t)st * H);
+      CHECK(gco2D_FilterBlitEx2(eng, &srcaddr, 1, &ss, 1, 0, 212, 0, W, 8,
+                                &sr, &page1, 1, &ds, 1, 0, 211, 0, W, 8,
+                                &dr, &sub) == 0);
+      CHECK(!fb_nonzero(fbmem, (size_t)st * H)); }
+
+    /* NULL DstSubRect: always the legacy path, whatever the mode is */
+    { memset(fbmem, 0, (size_t)st * H);
+      CHECK(gco2D_FilterBlitEx2(eng, &srcaddr, 1, &ss, 1, 0, 212, 0, W, 8,
+                                &sr, &page1, 1, &ds, 1, 0, 211, 0, W, 8,
+                                &dr, 0) == 0);
+      CHECK(!fb_nonzero(fbmem, (size_t)st * H)); }
+
+    CHECK(unsetenv("NAC_GAL_FILTER_DAMAGE") == 0);
+    free(fbmem);
+    free(srcmem);
+}
+
 int main(int argc, char **argv) {
     /* argv[1] == "filter" runs only test_filter_damage(), so the new
      * damage cases can be exercised isolated under ASan/UBSan (the
@@ -1214,6 +1725,15 @@ int main(int argc, char **argv) {
     test_clip_preserves_src_mapping();
     test_setwindow_sets_height_after_setbuffer();
     test_double_buffer_page1_offset();
+    test_clip_edge_intersections();
+    test_clip_scaled_mapping();
+    test_clip_page_space_mismatch();
+    test_clip_sticky_across_paths();
+    test_clip_invalid_disables_clipping();
+    test_clip_multi_rect();
+    test_store_write_bounds_are_clamped();
+    test_page_resolution_and_pending_target();
+    test_filter_damage_clip_matrix();
 
     printf("nac_gal_soft2d: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

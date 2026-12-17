@@ -125,6 +125,7 @@ none of them carries a runtime verdict of its own.
 | `notes/re/w68-runup-carousel-2026-12-13.md` | **W68 (HOME timing):** native HOME timing and the screen key; why the runup marker cannot diagnose the blocked branch. |
 | `notes/re/w68-carousel-disasm-2026-12-13.md` | **W68 (disassembly):** offline ARM disassembly of `libHMIInternalApplication` / `libHMIMasterLib` / `libHmiAfwkService` for the HOME runup and the black panel. |
 | `notes/re/w70-useron-6tile-2026-12-13.md` | **W70 (foreground/UserOn):** offline analysis behind restoring the W1 foreground broker sequence + NSM observation before HOME (`7a0bddcf`/`ed8212b5`) — no forcing of NodeState, impersonation or persistence writes; next gated witness must correlate NSM replies with runup, six visible tiles and sustained Settings/Apps screens. No QEMU run in this note. |
+| `notes/re/w83-gal-clip-store-2026-12-15.md` | **W83 (GAL clip/store):** offline analysis of `gco2D_SetClipping` / `blit_region` / `store_px` and the address-vs-rect page-offset paths; names the two clip-space mechanisms that fit the W83 page-1 centre loss without claiming a cause, and adds contract + characterization host tests (clip edge/scale intersections, sticky cross-path clip, invalid-clip over-draw, surface write bounds, page-2/3 resolver limits). Reviewed 2026-12-17 against W86 `filter_window()` (the damage window bypasses the engine clip by default; new test 34) plus the `store_px`/`fetch_px` column bound. No QEMU run. |
 
 ### 2026-12-12 RE notes not listed above (now indexed)
 
