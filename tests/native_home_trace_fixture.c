@@ -35,6 +35,10 @@ bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 }
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
 {
+    if (mode>=92 && n==4096 && (a==0x3790c000 || a==0x37756000)) {
+        g_byte_array_append(buf,image_pages[a==0x37756000],n);
+        return true;
+    }
     if ((mode==90 || mode==91) && a==STACK+0x85c && n==4) {
         uint32_t saved=mode==90 ? 0x106ff0 : 0x106ff4;
         g_byte_array_append(buf,(void *)&saved,n);
@@ -83,6 +87,23 @@ int main(int argc, char **argv)
     deadline=g_get_monotonic_time()+1000000;
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
+    if (mode>=92) {
+        assert(fread(image_pages,4096,2,stdin)==2);
+        cpus[1]=cpus[0];
+        homes=2;
+        show.seq=2;
+        show.expires=mode==96 ? 0 : deadline;
+        regs[SP]=STACK;
+        regs[R0]=MANAGER;
+        regs[R1]=LINE;
+        execute(0,GUINT_TO_POINTER(SHOW_CALL));
+        regs[LR]=sites[SHOW_RESUME].pc+(mode==93 ? 4 : 0);
+        execute(1,GUINT_TO_POINTER(SHOW_ENTRY | (mode==94 ? INVALID_TAG : 0)));
+        if (mode==95) regs[SP]+=4;
+        execute(1,GUINT_TO_POINTER(SHOW_RESUME));
+        execute(0,GUINT_TO_POINTER(SHOW_RESUME));
+        return 0;
+    }
     if (mode==90 || mode==91) {
         assert(fread(image_pages,1,sizeof image_pages,stdin)==sizeof image_pages);
         regs[LR]=0x10ad90;

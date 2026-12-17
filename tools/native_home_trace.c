@@ -16,7 +16,8 @@ enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             FIRST, SECOND, LOOKUP, AVAILABLE, DIRECT, REPLAY, PROVIDER,
             BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, OUTBOUND, ENTER, DIRECT_RET, REPLAY_RET,
             STARTED, PAUSED, USER_ON, VISUAL_OFF, HANDLER, GATE, RETURN_PATH, PASS_GATE, SHOW_CALL, RUNUP,
-            COUNT };
+            SHOW_ENTRY, SHOW_RESUME, COUNT };
+_Static_assert(COUNT <= 64, "site tag overflow");
 static const struct { uint32_t pc, word; } sites[COUNT] = {
     [STARTED] = {0x3790619c,0xe59f3128},
     [PAUSED] = {0x37906064,0xe59f3120},
@@ -27,6 +28,8 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [RETURN_PATH] = {0x3790cb50,0xe59d3000},
     [PASS_GATE] = {0x3790cbc4,0xe1a00009},
     [SHOW_CALL] = {0x3790cdc4,0xebffb036},
+    [SHOW_ENTRY] = {0x37756714,0xe92d47f0},
+    [SHOW_RESUME] = {0x3790cdc8,0xeaffff60},
     [RUNUP] = {0x37906a64,0xe59f322c},
     [DIRECT_RET]  = {0x375f83dc,0xe59d5004},
     [REPLAY_RET]  = {0x375fb7ec,0xe5974008},
@@ -76,6 +79,16 @@ static FILE *logfile;
 static gint active, stopped;
 static gint64 deadline;
 static unsigned sequence, homes;
+/* One attempt after the second completed, accepted reader event. The
+ * reader and carousel are asynchronous, so the window is temporal.
+ * Within the show call, match the guest frame across vCPU migration. */
+static struct {
+    gint64 expires;
+    unsigned seq;
+    enum site phase;
+    uint32_t sp, manager, screen;
+    uint64_t slot;
+} show;
 /* Pinned acceptInput entries. Identify the virtual target, never infer it
  * from the iteration order. Index order also defines the summary columns. */
 static const struct { uint32_t pc, word; } predicates[] = {
@@ -422,7 +435,9 @@ static bool verified_code(Cpu *cpu, unsigned site, unsigned tag)
     unsigned screen=tag==SCREEN_TAG;
     char *digest=g_compute_checksum_for_data(G_CHECKSUM_SHA256,page,sizeof page);
     bool carousel=site>=STARTED || site==FIRST;
-    const char *expected=carousel ? internal[(pc>>12)&15] : hashes[screen];
+    const char *expected=site==SHOW_ENTRY
+        ? "45e2da679a0bfef1be5b26326e9b98db928e0eac20cc891e6e99d3b5b18d98dd"
+        : carousel ? internal[(pc>>12)&15] : hashes[screen];
     bool ok=expected && digest && !strcmp(digest,expected);
     g_free(digest);
     if (!ok) goto fail;
@@ -437,6 +452,36 @@ fail:
     fprintf(logfile,"mapping site=%u code=unknown\n",site);
     stop("mapping");
     return false;
+}
+
+/* Called with lock held. SHOW_RESUME is the instruction immediately
+ * following the BL, distinct from the shared carousel epilogue. */
+static void observe_show(Cpu *cpu, enum site site, unsigned tag, gint64 now)
+{
+    uint32_t sp, lr, manager, screen;
+    uint64_t slot, unused;
+    if (!show.seq || now>=show.expires ||
+        (site==SHOW_CALL ? show.phase!=BEFORE :
+         site==SHOW_ENTRY ? show.phase!=SHOW_CALL : show.phase!=SHOW_ENTRY))
+        return;
+    if (!reg(cpu,SP,&sp) || sp<4 || !ram(sp-4,&slot)) return;
+    if (site!=SHOW_CALL && (sp!=show.sp || slot!=show.slot)) return;
+    if (site==SHOW_ENTRY && (!reg(cpu,LR,&lr) || lr!=sites[SHOW_RESUME].pc))
+        return;
+    if (site!=SHOW_RESUME &&
+        (!reg(cpu,R0,&manager) || !reg(cpu,R1,&screen) ||
+         !ram(manager,&unused) || !ram(screen,&unused))) return;
+    if (site==SHOW_ENTRY && (manager!=show.manager || screen!=show.screen)) return;
+    if (site!=SHOW_CALL && !verified_code(cpu,site,tag)) return;
+    if (site==SHOW_CALL) {
+        show.sp=sp;
+        show.slot=slot;
+        show.manager=manager;
+        show.screen=screen;
+    }
+    show.phase=site;
+    const char *event=site==SHOW_CALL ? "call" : site==SHOW_ENTRY ? "entry" : "return";
+    fprintf(logfile,"request_show event=%s home=2 seq=%u\n",event,show.seq);
 }
 
 static void execute(unsigned cpu_id, void *data)
@@ -455,6 +500,10 @@ static void execute(unsigned cpu_id, void *data)
     if (g_atomic_int_get(&stopped)) goto out;
     gint64 now = g_get_monotonic_time();
     if (now >= deadline) { stop("deadline"); goto out; }
+    if (site==SHOW_ENTRY || site==SHOW_RESUME) {
+        observe_show(cpu,site,token&~63u,now);
+        goto out;
+    }
     if ((site==ENTER || site==BROKER || site==FIRST || site>=STARTED) &&
         !verified_code(cpu,site,token&~63u)) goto out;
     /* Serialized with HOME returns. Registration may close before delivery.
@@ -474,6 +523,7 @@ static void execute(unsigned cpu_id, void *data)
             [RUNUP]="runup",
         };
         fprintf(logfile,"carousel event=%s homes=%u cpu=%u\n",names[site],homes,cpu_id);
+        if (site==SHOW_CALL) observe_show(cpu,site,token&~63u,now);
         if (site!=FIRST) goto out;
     }
     if (!reg(cpu,SP,&sp)) { stop("sp"); goto out; }
@@ -579,6 +629,10 @@ static void execute(unsigned cpu_id, void *data)
             fprintf(logfile,"guard_blocked seq=%u\n",sequence);
         else if (call.phase!=RESULT) goto incomplete;
         fprintf(logfile,"done seq=%u\n",sequence);
+        if (homes==2 && !show.seq && call.phase==RESULT && call.emitted) {
+            show.seq=sequence;
+            show.expires=call.expires;
+        }
         g_atomic_int_set(&active,0);
         goto out;
     default: goto incomplete;
@@ -781,7 +835,8 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
         }
     }
     /* Include a preceding page for a TB crossing a page boundary. */
-    if (!(start>=0x35049000 && start<=0x3504abb8) &&
+    if (!(start>=0x37755000 && start<=sites[SHOW_ENTRY].pc) &&
+        !(start>=0x35049000 && start<=0x3504abb8) &&
         !(start>=0x350ed000 && start<=0x350ee760) &&
         !(start>=0x375f7000 && start<=0x375fb7ec) &&
         !(start>=0x376f5000 && start<=0x376f6b98) &&
@@ -799,7 +854,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
             size_t size=qemu_plugin_insn_size(insn);
             if (size==4 && qemu_plugin_insn_data(insn,&word,4)!=4) size=0;
             unsigned tag=instruction_tag(j,size,word);
-            if (tag && j!=ENTER && j!=BROKER) {
+            if (tag && j!=ENTER && j!=BROKER && j!=SHOW_ENTRY) {
                 g_mutex_lock(&lock);
                 if (!g_atomic_int_get(&stopped))
                     fprintf(logfile,"opcode-site site=%u\n",j);

@@ -20,19 +20,19 @@ SOURCE = Path(__file__).with_suffix('.c')
 # The trace declares how many instruction sites were instrumented, so a trace
 # from an older observer cannot be read as "the guest never ran that stage".
 LEGACY_SITES = 34
-SITES = 44
-SITE_POLICIES = {
-    LEGACY_SITES: {'name': 'legacy-home-registration', 'carousel_events': frozenset()},
-    SITES: {'name': 'carousel-lifecycle', 'carousel_events': frozenset(
-        ('registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
-         'gate', 'return_path', 'pass_gate', 'show_call', 'runup'))},
-}
-AEC_SITES = 28
-PREVIOUS_AEC_SITES = 27
+LIFECYCLE_SITES = 44
+SITES = 46
 CAROUSEL_EVENTS = (
     'registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
     'gate', 'return_path', 'pass_gate', 'show_call', 'runup',
 )
+SITE_POLICIES = {
+    LEGACY_SITES: {'name': 'legacy-home-registration', 'carousel_events': frozenset()},
+    LIFECYCLE_SITES: {'name': 'carousel-lifecycle', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
+    SITES: {'name': 'request-show-boundary', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
+}
+AEC_SITES = 28
+PREVIOUS_AEC_SITES = 27
 AEC_EVENTS = (
     'register', 'dispatch', 'reply', 'forward', 'update', 'system', 'compare',
     'start', 'pause', 'started_call', 'paused_call', 'lifecycle_call', 'loaded',
@@ -44,7 +44,7 @@ AEC_EVENT_INDEX = {event: index for index, event in enumerate(AEC_EVENTS)}
 STOP_REASONS = ('deadline', 'opcode', 'mapping', 'sp', 'limit', 'overlap',
                 'read_abi', 'registers')
 MARKER_TOKENS = ('armed', 'stop', 'aec_armed', 'aec_sites', 'aec_reject',
-                 'carousel')
+                 'carousel', 'request_show')
 REG_EVENTS = ('request', 'ready', 'direct', 'deferred', 'replay', 'provider',
               'outbound', 'broker', 'master', 'appended', 'removed',
               'available', 'unavailable', 'home1', 'home2')
@@ -470,8 +470,29 @@ def w87_readout(trace):
     aec = []
     rejects = []
     carousel = []
+    show = []
+    home_sequences = []
+    home2_stage = 0
     for line, kind in marker_lines:
-        if kind == 'aec_sites':
+        home = re.fullmatch(r'home seq=([1-8]) pid=[1-9][0-9]{0,6} '
+                            r'tid=[1-9][0-9]{0,6} fd=[0-9]{1,5} count=5', line)
+        if home:
+            home_sequences.append(home[1])
+        if len(home_sequences) == 2:
+            seq = home_sequences[1]
+            if home2_stage == 0 and line == f'filter seq={seq} accepted=1':
+                home2_stage = 1
+            if home2_stage == 1 and line == f'done seq={seq}':
+                home2_stage = 2
+        if kind == 'request_show':
+            match = re.fullmatch(r'request_show event=(call|entry|return) home=2 seq=([1-8])', line)
+            if (site_count != SITES or not match or home2_stage != 2 or
+                    len(home_sequences) != 2 or home_sequences[0] >= home_sequences[1] or
+                    match[2] != home_sequences[1] or len(show) >= 3 or
+                    match[1] != ('call', 'entry', 'return')[len(show)]):
+                return {'valid': False, 'reason': 'invalid-request-show-chain', 'line': line}
+            show.append(match[1])
+        elif kind == 'aec_sites':
             match = AEC_EVENT_LINE.fullmatch(line)
             if not match or match[1] not in AEC_EVENT_INDEX:
                 return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
@@ -529,6 +550,9 @@ def w87_readout(trace):
             carousel.append({'event': match[1], 'homes': homes,
                              'cpu': int(match[3])})
 
+    if show and len(home_sequences) != 2:
+        return {'valid': False, 'reason': 'invalid-request-show-chain'}
+
     if aec_armed and not aec and not rejects:
         return {'valid': False, 'reason': 'aec-armed-with-no-records'}
 
@@ -540,6 +564,11 @@ def w87_readout(trace):
         'aec_observed': aec,
         'aec_rejected': rejects,
         'carousel_observed': carousel,
+        'request_show': {
+            'covered': site_count == SITES,
+            'home_sequence': int(home_sequences[1]) if show else None,
+            'events': show,
+        },
         'coverage': 'w87-readout',
         'inferences': [],
     }

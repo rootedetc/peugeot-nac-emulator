@@ -375,6 +375,69 @@ class MappingProvenance(unittest.TestCase):
                 self.assertFalse(h.mapping_provenance(bad))
 
 
+class RequestShow(unittest.TestCase):
+    def test_readout_requires_ordered_second_home_and_call_chain(self):
+        arm = f'armed api=7 sites={h.SITES}\n'
+        homes = ('home seq=1 pid=91 tid=91 fd=22 count=5\n'
+                 'home seq=3 pid=91 tid=91 fd=22 count=5\n')
+        base = arm + homes + 'filter seq=3 accepted=1\ndone seq=3\n'
+        call, entry, returned = (f'request_show event={event} home=2 seq=3\n'
+                                 for event in ('call', 'entry', 'return'))
+        for rows, events in ((call, ['call']), (call + entry + returned,
+                                                ['call', 'entry', 'return'])):
+            self.assertEqual(h.w87_readout(base + rows)['request_show'],
+                             {'covered': True, 'home_sequence': 3, 'events': events})
+        for trace in (base + entry, base + call + returned, base + call + call,
+                      base + call.replace('seq=3', 'seq=2'), arm + call + homes,
+                      base.replace('accepted=1', 'accepted=0') + call,
+                      base.replace(f'sites={h.SITES}', 'sites=44') + call):
+            self.assertFalse(h.w87_readout(trace)['valid'], trace)
+        self.assertFalse(h.w87_readout('armed api=7 sites=44\n')['request_show']['covered'])
+
+    def test_pinned_frames_and_page_rejection(self):
+        default_header = h.HEADER if sys.platform == 'darwin' else h.LINUX_HEADER
+        header = Path(os.environ.get('NAC_QEMU_PLUGIN_HEADER', str(default_header)))
+        root = Path(os.environ.get('NAC_ASSETS', ROOT)) / (
+            'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
+        pages = []
+        for suffix, offset in (('libHMIInternalApplication.so.1.0.0', 0x2c000),
+                               ('libHmiScreenManager.so.1.0.0', 0x36000)):
+            name = next(name for name in h.PINS if name.endswith(suffix))
+            if not (root / name).is_file() or not header.is_file():
+                self.skipTest('requires pinned firmware and QEMU plugin header')
+            image = (root / name).read_bytes()
+            self.assertEqual(hashlib.sha256(image).hexdigest(), h.PINS[name])
+            pages.append(image[offset:offset+4096])
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / 'fixture'
+            flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0'],
+                                            text=True).split()
+            linker = (['-Wl,-dead_strip'] if sys.platform == 'darwin' else
+                      ['-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections'])
+            subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', *linker,
+                            '-I' + str(header.parent),
+                            str(ROOT / 'tests/native_home_trace_fixture.c'),
+                            *flags, '-o', fixture], check=True)
+
+            def run(mode, data=b''.join(pages)):
+                return subprocess.check_output([fixture, str(mode)], input=data).decode()
+
+            def events(trace):
+                return re.findall(r'^request_show event=(\w+)', trace, re.M)
+
+            self.assertEqual(events(run(92)), ['call', 'entry', 'return'])
+            self.assertEqual(events(run(93)), ['call'])
+            self.assertIn('stop reason=mapping', run(94))
+            self.assertEqual(events(run(94)), ['call'])
+            self.assertEqual(events(run(95)), ['call', 'entry'])
+            self.assertEqual(events(run(96)), [])
+            damaged = bytearray(b''.join(pages))
+            damaged[-1] ^= 1
+            rejected = run(92, damaged)
+            self.assertEqual(events(rejected), ['call'])
+            self.assertIn('stop reason=mapping', rejected)
+
+
 @unittest.skipUnless(h.HEADER.exists() and sys.platform == 'darwin', 'macOS QEMU 11.1.4 headers')
 class Plugin(unittest.TestCase):
     def test_callbacks_and_attribution(self):
@@ -583,14 +646,18 @@ class Plugin(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 h.build(out,firmware,out)
         root = firmware / 'unpacked/rootfs-nand/ubifs-root'
-        # The ScreenManager pin validates the excluded mapping separately.
+        # ScreenManager overlaps the alternate master mapping.
         images = [(root / name).read_bytes() for name in h.PINS
                   if '/' in name and '/ScreenManager/' not in name]
         sites = re.findall(r'\{(0x[\da-f]+),(0x[\da-f]+)\}', h.SOURCE.read_text())
         self.assertEqual(len(sites), h.SITES + 5)
         for pc, word in sites:
             matches = []
-            for data in images:
+            candidates = images
+            if int(pc,16) == 0x37756714:
+                candidates = [(root / name).read_bytes() for name in h.PINS
+                              if '/ScreenManager/' in name]
+            for data in candidates:
                 phoff, = struct.unpack_from('<I',data,28)
                 size,n = struct.unpack_from('<HH',data,42)
                 for i in range(n):
