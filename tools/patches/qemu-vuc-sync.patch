@@ -1,0 +1,160 @@
+diff --git a/hw/arm/fsl-imx6.c b/hw/arm/fsl-imx6.c
+index eec9673..d278f4a 100644
+--- a/hw/arm/fsl-imx6.c
++++ b/hw/arm/fsl-imx6.c
+@@ -372,6 +374,9 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+         };
+
+         /* Initialize the SPI */
++        if (i == 0 && g_strcmp0(g_getenv("NAC_NATIVE_VUC_SYNC"), "1") == 0) {
++            s->spi[i].vuc_sync = true;
++        }
+         if (!sysbus_realize(SYS_BUS_DEVICE(&s->spi[i]), errp)) {
+             return;
+         }
+diff --git a/hw/ssi/imx_spi.c b/hw/ssi/imx_spi.c
+index 8e014b7..fa3fec5 100644
+--- a/hw/ssi/imx_spi.c
++++ b/hw/ssi/imx_spi.c
+@@ -9,6 +9,8 @@
+  */
+
+ #include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "qemu/bswap.h"
+ #include "hw/core/irq.h"
+ #include "hw/ssi/imx_spi.h"
+ #include "migration/vmstate.h"
+@@ -114,6 +116,13 @@ static void imx_spi_update_irq(IMXSPIState *s)
+         s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TF;
+     }
+
++    if (s->vuc_sync) {
++        if (fifo32_is_empty(&s->tx_fifo)) {
++            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TDR;
++        } else {
++            s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TDR;
++        }
++    }
+     level = s->regs[ECSPI_STATREG] & s->regs[ECSPI_INTREG] ? 1 : 0;
+
+     qemu_set_irq(s->irq, level);
+@@ -232,6 +241,73 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
+             fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
+ }
+
++/* External master for the Continental ECSPI1 slave. Clock one FIFO
++ * transaction after the guest has filled TX. */
++static void vuc_clock(void *opaque)
++{
++    IMXSPIState *s = opaque;
++    uint8_t tx[256] = { 0 };
++    unsigned n = 0;
++
++
++    if (!imx_spi_is_enabled(s) || imx_spi_channel_is_master(s) ||
++        fifo32_is_empty(&s->tx_fifo)) {
++        return;
++    }
++    while (!fifo32_is_empty(&s->tx_fifo) && n < sizeof(tx)) {
++        stl_be_p(tx + n, fifo32_pop(&s->tx_fifo));
++        n += 4;
++    }
++    uint8_t rx[256] = { 0 };
++    unsigned used = 0;
++
++    /* The guest sends both checksum variants during negotiation. Select
++     * XOR and only acknowledge complete, checksum-valid frames. */
++    for (unsigned i = 0; i + 5 <= n; i++) {
++        unsigned len = tx[i + 3];
++        uint8_t ctrl = tx[i + 2], check = 0;
++
++        if (tx[i] != 0xaa || tx[i + 1] != 0xaa || i + len + 5 > n) {
++            continue;
++        }
++        for (unsigned j = i + 2; j < i + len + 5; j++) {
++            check ^= tx[j];
++        }
++        if (check || used + 13 > sizeof(rx)) {
++            continue;
++        }
++        if (ctrl == 0x60 && !len) {
++            memcpy(rx + used, "\xaa\xaa\x60\x00\x60", 5);
++            used += 5;
++        } else if (ctrl < 32 && len) {
++            uint8_t ack = 0x20 | ctrl;
++            uint8_t reply[] = { 0xaa, 0xaa, ack, 0, ack };
++
++            memcpy(rx + used, reply, sizeof(reply));
++            used += sizeof(reply);
++            /* First inbound frame after sync, channel 1, LC mode 2.
++             * Repeat sequence zero on a duplicate boot request. */
++            if (len == 6 && !memcmp(tx + i + 4, "\x81\0\0\0\0\0", 6)) {
++                memcpy(rx + used, "\xaa\xaa\0\x03\x01\x02\x02\x02", 8);
++                used += 8;
++            }
++        }
++        i += len + 4;
++    }
++    qemu_log("VUC ECSPI1 tx=%u hdr=%08x data=%08x rx=%u\n",
++             n, ldl_be_p(tx + 8), ldl_be_p(tx + 12), used);
++    for (unsigned i = 0; i < MAX(n, used); i += 4) {
++        uint32_t word = ldl_be_p(rx + i);
++        if (fifo32_is_full(&s->rx_fifo)) {
++            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_RO;
++            break;
++        }
++        fifo32_push(&s->rx_fifo, word);
++    }
++    s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
++    imx_spi_update_irq(s);
++}
++
+ static void imx_spi_common_reset(IMXSPIState *s)
+ {
+     int i;
+@@ -293,6 +369,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
+
+     if (imx_spi_is_enabled(s)) {
+         switch (index) {
++        case ECSPI_TESTREG:
++            if (s->vuc_sync) {
++                value = fifo32_num_used(&s->tx_fifo) |
++                        (fifo32_num_used(&s->rx_fifo) << 8);
++            }
++            break;
+         case ECSPI_RXDATA:
+             if (fifo32_is_empty(&s->rx_fifo)) {
+                 /* value is undefined */
+@@ -365,6 +447,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
+         }
+
+         fifo32_push(&s->tx_fifo, (uint32_t)value);
++        if (s->vuc_sync && !imx_spi_channel_is_master(s)) {
++            timer_mod(s->vuc_clock, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 1);
++        }
+
+         if (imx_spi_channel_is_master(s) &&
+             (s->regs[ECSPI_CONREG] & ECSPI_CONREG_SMC)) {
+@@ -460,6 +545,9 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
+     IMXSPIState *s = IMX_SPI(dev);
+     int i;
+
++    if (s->vuc_sync) {
++        s->vuc_clock = timer_new_ms(QEMU_CLOCK_VIRTUAL, vuc_clock, s);
++    }
+     s->bus = ssi_create_bus(dev, "spi");
+
+     memory_region_init_io(&s->iomem, OBJECT(dev), &imx_spi_ops, s,
+diff --git a/include/hw/ssi/imx_spi.h b/include/hw/ssi/imx_spi.h
+index 9a95127..20f7e45 100644
+--- a/include/hw/ssi/imx_spi.h
++++ b/include/hw/ssi/imx_spi.h
+@@ -101,5 +101,7 @@ struct IMXSPIState {
+     Fifo32 rx_fifo;
+     Fifo32 tx_fifo;
+
++    bool vuc_sync;
++    QEMUTimer *vuc_clock;
+     int16_t burst_length;
+ };

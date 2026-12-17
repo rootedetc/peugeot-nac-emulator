@@ -317,6 +317,9 @@ else
 fi
 zig=$assets/tools/zig/zig
 qemu=$HOME/nac-qemu-native/qemu-system-arm
+if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
+    qemu=${NAC_VUC_QEMU:-$qemu}
+fi
 for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qemu"; do
     [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }
 done

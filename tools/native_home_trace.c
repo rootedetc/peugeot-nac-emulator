@@ -771,7 +771,16 @@ static void life_hit(unsigned id,void *data)
                 fprintf(logfile," r0=%u r1=%u lr=%08x bias=%08x",r0,r1,lr,pc-aec_sites[j].off);
             if(j>=52 && j<=54 && reg(cpu,R7,&arg)) fprintf(logfile," value=%u",arg);
         }
-        if(j==62 && reg(cpu,R2,&arg)) fprintf(logfile," length=%u",arg);
+        if(j==62 && reg(cpu,R2,&arg)){
+            uint8_t boot[6];
+            uint32_t ptr;
+            fprintf(logfile," length=%u",arg);
+            if(verified && matched && arg==sizeof boot && reg(cpu,R1,&ptr) &&
+               load(cpu,ptr,boot,sizeof boot)){
+                fputs(" payload=",logfile);
+                for(unsigned i=0;i<sizeof boot;i++) fprintf(logfile,"%02x",boot[i]);
+            }
+        }
         if(j==61 && reg(cpu,R8,&arg) && reg(cpu,R9,&state))
             fprintf(logfile," name_ptr=%08x initial=%u",arg,state);
         if((j<=31 || j==36) && reg(cpu,R1,&arg)){
