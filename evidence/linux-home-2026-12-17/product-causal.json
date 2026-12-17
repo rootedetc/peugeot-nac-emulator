@@ -637,5 +637,48 @@
       "retry_write_guest_s": 175.58
     },
     "limitation": "The launcher returned without either watched signal; hide receipts remain unknown. Host-monotonic trace timings cannot be directly equated to guest uptime. Loading remained visible."
+  },
+  "deferred_home": {
+    "finalized": true,
+    "p0_pass": false,
+    "rendering": "frame-dimensions",
+    "input": "no-claim",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 0.01,
+      "end_ms": 267059,
+      "closed": 0,
+      "signals": 0,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "trace_valid": true,
+    "timing": {
+      "clock": "host_monotonic",
+      "home_elapsed_us": {},
+      "origin": "plugin_install",
+      "runup": [
+        {
+          "cpu": 2,
+          "elapsed_us": 239306506,
+          "since_home_us": {}
+        },
+        {
+          "cpu": 2,
+          "elapsed_us": 239314931,
+          "since_home_us": {}
+        }
+      ],
+      "runup_truncated": false
+    },
+    "handshake_ok": true,
+    "session_state_after": 32,
+    "deferred_marker_timeout": true,
+    "limitation": "No HOME was sent; marker did not appear during bounded wait. Runup callbacks were observed but cannot be directly correlated to the guest timeout. No causality conclusion."
   }
 }

@@ -112,6 +112,12 @@ remain unknown. The retry observed the runup marker after 21 polls. P0 and
 rootfs/cleanup checks passed, but the framebuffer still showed loading.
 Host-monotonic trace timing and guest uptime are distinct clocks. See
 `timed_baseline`.
+An opt-in deferred-HOME comparison confirmed the test lifecycle state and
+handshake, but its runup-marker wait timed out and no HOME was sent. Runup
+callbacks were observed, but their host-time records cannot be directly
+correlated to the guest timeout. P0 failed and input was no-claim; rootfs
+hashes and cleanup passed. This does not establish a dependency on early HOME.
+See `deferred_home`.
 A subsequent named-zone capture did not observe runup within the retry
 budget; its input verdict was no-claim and it cannot resolve the zone result.
 Rootfs hashes and cleanup passed; see `named_zone_no_retry`.
