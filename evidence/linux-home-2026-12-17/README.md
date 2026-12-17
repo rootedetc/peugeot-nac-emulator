@@ -85,3 +85,8 @@ A subsequent run reported the observer's explicit `expired` reason before
 the call could be correlated. P0 and rootfs/cleanup checks passed. The
 separate observation window is now bounded at 60 seconds; matching remains
 temporal and does not by itself prove which input caused a call.
+A later snapshot run captured a matched call, ScreenManager entry and return
+within that window after HOME 2. P0 and rootfs/cleanup checks passed, while
+the pre-click scanout still showed the loading panel. The matched control flow
+does not establish that the carousel was accepted or displayed; see
+`boundary_matched` in `product-causal.json`.
