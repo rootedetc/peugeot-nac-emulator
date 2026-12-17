@@ -17,7 +17,8 @@ enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, OUTBOUND, ENTER, DIRECT_RET, REPLAY_RET,
             STARTED, PAUSED, USER_ON, VISUAL_OFF, HANDLER, GATE, RETURN_PATH, PASS_GATE, SHOW_CALL, RUNUP,
             SHOW_ENTRY, SHOW_RESUME, SHOW_LOCAL, SHOW_EXTERNAL, SHOW_LOOKUP, SHOW_ITEM,
-            PANEL_INPUT, PANEL_LOADING, PANEL_CLOSE, PANEL_HIDDEN, COUNT };
+            PANEL_INPUT, PANEL_LOADING, PANEL_CLOSE, PANEL_HIDDEN,
+            PANEL_ENTRY, PANEL_RESUME, COUNT };
 _Static_assert(COUNT <= 64, "site tag overflow");
 static const struct { uint32_t pc, word; } sites[COUNT] = {
     [STARTED] = {0x3790619c,0xe59f3128},
@@ -40,6 +41,8 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     /* Second close call, after the stock close(2) call returns. */
     [PANEL_CLOSE] = {0x3779c4ec,0xebff014a},
     [PANEL_HIDDEN] = {0x37906774,0xe59f3130},
+    [PANEL_ENTRY] = {0x3779bc3c,0xe59f3a98},
+    [PANEL_RESUME] = {0x37771834,0xeaffff7b},
     [RUNUP] = {0x37906a64,0xe59f322c},
     [DIRECT_RET]  = {0x375f83dc,0xe59d5004},
     [REPLAY_RET]  = {0x375fb7ec,0xe5974008},
@@ -546,68 +549,112 @@ static void observe_show_detail(Cpu *cpu, enum site site, unsigned tag, gint64 n
 /* Launcher runs inside triggerCommand. The hidden slot is asynchronous
  * and has no command ID, so only report it as a window observation. */
 static struct {
-    unsigned candidate, seq, checks;
-    enum site decision;
+    unsigned seq, checks;
+    enum site phase, decision;
+    uint32_t launcher;
+    const char *rejection;
     gint64 expires;
 } panel;
 
-static bool panel_code(Cpu *cpu, enum site site, unsigned tag)
+static const char *panel_code(Cpu *cpu, enum site site, unsigned tag)
 {
     static const char *const pins[] = {
         "29b3ea1b16165140fac106ecebed78b6dd8755af70ebb42ba39308efd5a97ff8",
         "7757f05a91906bbcbca9429c693d1ffe776217beaac767659c1b071b8562056c",
         "7757f05a91906bbcbca9429c693d1ffe776217beaac767659c1b071b8562056c",
         "60e962889c0122e6aea7b87b07c9ff311ef49f60ee661ef6bb67ce1b2b4fea93",
+        "9ac7c221b5d69855c3c4f4d861a78189780210293be576c36bafb78ad33e1b5f",
+        "29b3ea1b16165140fac106ecebed78b6dd8755af70ebb42ba39308efd5a97ff8",
     };
     uint32_t pc=sites[site].pc, base=pc&~4095u, word;
     uint64_t before, after, at;
     unsigned char page[4096];
-    if (tag || panel.checks>=64) return false;
+    if (tag) return "opcode";
+    if (panel.checks>=64) return "budget";
     panel.checks++;
     if (!ram(base,&before) || (before&4095) ||
         !load_page(cpu,base,page,sizeof page) ||
         !ram(pc,&at) || at!=before+(pc-base) ||
-        !ram(base,&after) || after!=before) return false;
+        !ram(base,&after) || after!=before) return "mapping";
     memcpy(&word,page+(pc-base),4);
-    if (word!=sites[site].word) return false;
+    if (word!=sites[site].word) return "opcode";
     char *digest=g_compute_checksum_for_data(G_CHECKSUM_SHA256,page,sizeof page);
     bool ok=digest && !strcmp(digest,pins[site-PANEL_INPUT]);
     g_free(digest);
-    return ok;
+    return ok ? NULL : "page";
 }
 
 static void observe_panel(Cpu *cpu, enum site site, unsigned tag, gint64 now)
 {
     if (site==PANEL_HIDDEN) {
-        if (panel.seq && now<panel.expires && panel_code(cpu,site,tag)) {
+        if (panel.seq && now<panel.expires && !panel_code(cpu,site,tag)) {
             fprintf(logfile,"home_panel event=hidden_in_window seq=%u\n",panel.seq);
             panel.seq=0;
         }
         return;
     }
     if (!g_atomic_int_get(&active) || call.phase!=RESULT ||
-        now>=call.expires || panel.decision) return;
-    /* triggerCommand packs the source, key and press type into R1.
-     * processInputEvent saves LR and stores that key at frame offset 4. */
+        now>=call.expires || panel.rejection || panel.phase==PANEL_RESUME) return;
+
+    /* Only consider the reader's stack mapping. Unrelated threads can
+     * execute these same instructions while a HOME is in flight. */
     enum { COMMAND_FRAME=88, LAUNCHER_FRAME=96, HOME_KEY=0x12405 };
-    uint32_t sp, value;
+    bool branch=site==PANEL_LOADING || site==PANEL_CLOSE;
+    uint32_t sp, value, self;
     uint64_t physical;
-    unsigned depth=COMMAND_FRAME+(site==PANEL_INPUT ? 0 : LAUNCHER_FRAME);
-    if (!reg(cpu,SP,&sp) || call.sp<depth || sp!=call.sp-depth ||
-        !ram(call.sp,&physical) || physical!=call.physical) return;
-    if (site==PANEL_INPUT) {
-        panel.candidate=0;
-        if (reg(cpu,R1,&value) && value==HOME_KEY && panel_code(cpu,site,tag))
-            panel.candidate=sequence;
+    unsigned depth=COMMAND_FRAME+(branch ? LAUNCHER_FRAME : 0);
+    if (!ram(call.sp,&physical) || physical!=call.physical) return;
+    if (!reg(cpu,SP,&sp) || call.sp<depth || sp!=call.sp-depth) {
+        if (panel.phase || site==PANEL_INPUT) panel.rejection="stack";
         return;
     }
-    if (panel.candidate!=sequence) return;
-    panel.candidate=0;
-    if (!load(cpu,sp+LAUNCHER_FRAME-4,&value,4) ||
-        value!=sites[PANEL_INPUT].pc+4 ||
-        !load(cpu,sp+4,&value,4) || value!=HOME_KEY ||
-        (site==PANEL_CLOSE && (!reg(cpu,R1,&value) || value!=1)) ||
-        !panel_code(cpu,site,tag)) return;
+    panel.rejection=panel_code(cpu,site,tag);
+    if (panel.rejection) return;
+
+    if (site==PANEL_INPUT || site==PANEL_ENTRY) {
+        if (panel.phase!=(site==PANEL_INPUT ? BEFORE : PANEL_INPUT)) {
+            panel.rejection="order";
+            return;
+        }
+        if (!reg(cpu,R1,&value) || value!=HOME_KEY || !reg(cpu,R0,&self) || !self ||
+            (site==PANEL_ENTRY && self!=panel.launcher)) {
+            panel.rejection="arguments";
+            return;
+        }
+        if (site==PANEL_ENTRY &&
+            (!reg(cpu,LR,&value) || value!=sites[PANEL_RESUME].pc)) {
+            panel.rejection="return_link";
+            return;
+        }
+        panel.launcher=self;
+        panel.phase=site;
+        return;
+    }
+    if (panel.phase!=PANEL_ENTRY) {
+        panel.rejection="order";
+        return;
+    }
+    if (site==PANEL_RESUME) {
+        /* Both signal sites share a page. Verify it even when neither
+         * executes, before classifying a completed call as silent. */
+        if (!panel.decision) panel.rejection=panel_code(cpu,PANEL_LOADING,0);
+        if (!panel.rejection) panel.phase=PANEL_RESUME;
+        return;
+    }
+    if (panel.decision) {
+        panel.rejection="order";
+        return;
+    }
+    if (!load(cpu,sp+LAUNCHER_FRAME-4,&value,4) || value!=sites[PANEL_RESUME].pc) {
+        panel.rejection="return_link";
+        return;
+    }
+    if (!load(cpu,sp+4,&value,4) || value!=HOME_KEY ||
+        !reg(cpu,R0,&self) || self!=panel.launcher ||
+        (site==PANEL_CLOSE && (!reg(cpu,R1,&value) || value!=1))) {
+        panel.rejection="arguments";
+        return;
+    }
     panel.decision=site;
 }
 
@@ -767,8 +814,9 @@ static void execute(unsigned cpu_id, void *data)
         if ((call.phase!=LIBC_TLS && call.phase!=PTHREAD_TLS) || r0!=5 ||
             !reg(cpu,R6,&fd) || fd!=call.fd || !load(cpu,sp+36,frame,5) ||
             memcmp(frame,expected,5)) goto incomplete;
-        panel.seq=panel.candidate=0;
-        panel.decision=0;
+        panel.seq=0;
+        panel.phase=panel.decision=BEFORE;
+        panel.rejection=NULL;
         homes++;
         call.expires=now+10000000;
         fprintf(logfile,"home seq=%u pid=%u tid=%u fd=%u count=5\n",
@@ -809,25 +857,32 @@ static void execute(unsigned cpu_id, void *data)
         fputc('\n',logfile);
         fprintf(logfile,"filter seq=%u accepted=%u\n",sequence,r0);
         break;
-    case DONE:
+    case DONE: {
         if (call.phase==HOTKEY && call.disabled==1)
             fprintf(logfile,"blocked seq=%u\n",sequence);
         else if (call.phase==GUARD && !call.guard)
             fprintf(logfile,"guard_blocked seq=%u\n",sequence);
         else if (call.phase!=RESULT) goto incomplete;
         fprintf(logfile,"done seq=%u\n",sequence);
-        if (panel.decision) {
-            fprintf(logfile,"home_panel event=%s seq=%u\n",
-                    panel.decision==PANEL_LOADING ? "loading" : "close",sequence);
-            panel.seq=sequence;
-            panel.expires=now+60*G_TIME_SPAN_SECOND;
+        const char *decision="unknown", *guard=panel.rejection;
+        if (!guard && panel.phase==PANEL_RESUME) {
+            decision=panel.decision==PANEL_LOADING ? "loading" :
+                     panel.decision==PANEL_CLOSE ? "close" : "returned_without_watched_signal";
+            guard="verified";
         }
+        if (!guard) guard=panel.phase==PANEL_ENTRY ? "resume_unobserved" :
+                          panel.phase==PANEL_INPUT ? "entry_unobserved" : "call_unobserved";
+        fprintf(logfile,"home_panel event=summary seq=%u decision=%s guard=%s\n",
+                sequence,decision,guard);
+        panel.seq=sequence;
+        panel.expires=now+60*G_TIME_SPAN_SECOND;
         if (homes==2 && !show.seq && call.phase==RESULT && call.emitted) {
             show.seq=sequence;
             show.expires=now+60*G_TIME_SPAN_SECOND;
         }
         g_atomic_int_set(&active,0);
         goto out;
+    }
     default: goto incomplete;
     }
     call.phase=site;

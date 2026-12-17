@@ -36,7 +36,7 @@ bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
 {
     if (mode>=110) {
-        static const uint32_t bases[]={0x37771000,0x3779c000,0x37906000};
+        static const uint32_t bases[]={0x37771000,0x3779c000,0x37906000,0x3779b000};
         for (unsigned i=0;i<G_N_ELEMENTS(bases);i++) {
             if (a==bases[i] && n==4096) {
                 g_byte_array_append(buf,image_pages[i],n);
@@ -133,7 +133,7 @@ int main(int argc, char **argv)
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
     if (mode>=110) {
-        assert(fread(image_pages,4096,3,stdin)==3);
+        assert(fread(image_pages,4096,4,stdin)==4);
         homes=sequence=1;
         call.phase=RESULT;
         call.sp=STACK;
@@ -143,11 +143,17 @@ int main(int argc, char **argv)
         puts("home seq=1 pid=91 tid=91 fd=22 count=5");
         puts("filter seq=1 accepted=0");
         regs[R1]=mode==114 ? 0x1241f : 0x12405;
-        step(PANEL_INPUT,88,0);
+        step(PANEL_INPUT,88,MANAGER);
+        regs[LR]=sites[PANEL_RESUME].pc+(mode==120 ? 4 : 0);
+        if (mode!=118) step(PANEL_ENTRY,88,MANAGER);
         regs[R1]=1;
         regs[SP]=STACK-(mode==115 ? 188 : 184);
         enum site decision=mode==111 ? PANEL_CLOSE : PANEL_LOADING;
-        execute(0,GUINT_TO_POINTER(decision | (mode==112 ? INVALID_TAG : 0)));
+        if (mode!=117 && mode!=118) {
+            regs[R0]=MANAGER;
+            execute(0,GUINT_TO_POINTER(decision | (mode==112 ? INVALID_TAG : 0)));
+        }
+        if (mode!=119 && mode!=118) step(PANEL_RESUME,88,0);
         step(DONE,0,0);
         if (mode==113) panel.expires=0;
         step(PANEL_HIDDEN,0,0);

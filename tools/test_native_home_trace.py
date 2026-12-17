@@ -416,19 +416,27 @@ class RequestShow(unittest.TestCase):
         arm = f'armed api=7 sites={h.SITES}\n'
         home = 'home seq=1 pid=91 tid=91 fd=22 count=5\n'
         base = arm + home + 'filter seq=1 accepted=0\ndone seq=1\n'
-        decision = 'home_panel event=loading seq=1\n'
+        summary = 'home_panel event=summary seq=1 decision=unknown guard=entry_unobserved\n'
         hidden = 'home_panel event=hidden_in_window seq=1\n'
-        result = h.w87_readout(base + decision + hidden)
+        result = h.w87_readout(base + summary + hidden)
         self.assertEqual(result['home_panel']['events'], [
-            {'home_sequence': 1, 'decision': 'loading', 'hide_receipt': 'observed_in_window'},
+            {'home_sequence': 1, 'decision': 'unknown', 'guard': 'entry_unobserved',
+             'hide_receipt': 'observed_in_window'},
         ])
         self.assertEqual(h.w87_readout(base)['home_panel']['events'][0]['decision'], 'unknown')
-        legacy = base.replace(f'sites={h.SITES}', f'sites={h.DETAIL_SITES}')
-        self.assertFalse(h.w87_readout(legacy)['home_panel']['covered'])
-        for trace in (legacy + decision, base + hidden, base + decision * 2,
-                      base + decision + hidden * 2, arm + home + decision,
-                      base + decision.replace('seq=1', 'seq=2'),
-                      base + decision + home.replace('seq=1', 'seq=2') + hidden):
+        blocked = base.replace('filter seq=1 accepted=0', 'blocked seq=1')
+        no_call = summary.replace('entry_unobserved', 'call_unobserved')
+        self.assertTrue(h.w87_readout(blocked + no_call + hidden)['valid'])
+        self.assertFalse(h.w87_readout(blocked + summary)['valid'])
+        self.assertFalse(h.w87_readout(arm + home + 'done seq=1\n' + no_call)['valid'])
+        legacy = base.replace(f'sites={h.SITES}', f'sites={h.PANEL_SITES}')
+        legacy_decision = 'home_panel event=loading seq=1\n'
+        self.assertTrue(h.w87_readout(legacy + legacy_decision + hidden)['valid'])
+        for trace in (legacy + summary, base + legacy_decision, base + hidden, base + summary * 2,
+                      base + summary + hidden * 2, arm + home + summary,
+                      base + summary.replace('seq=1', 'seq=2'),
+                      base + summary.replace('decision=unknown', 'decision=loading'),
+                      base + summary + home.replace('seq=1', 'seq=2') + hidden):
             self.assertFalse(h.w87_readout(trace)['valid'], trace)
 
     def test_pinned_frames_and_page_rejection(self):
@@ -469,23 +477,34 @@ class RequestShow(unittest.TestCase):
 
             master = 'libHMIMasterLib.so.1.0.0'
             panel_pages = (panel_page(master, 0x51000) + panel_page(master, 0x7c000) +
-                           panel_page('libHMIInternalApplication.so.1.0.0', 0x26000))
-            for mode, decision, receipt in (
-                (110, 'loading', 'observed_in_window'), (111, 'close', 'observed_in_window'),
-                (112, 'unknown', 'unknown'), (113, 'loading', 'unknown'),
-                (114, 'unknown', 'unknown'), (115, 'unknown', 'unknown'),
-                (116, 'unknown', 'unknown'),
+                           panel_page('libHMIInternalApplication.so.1.0.0', 0x26000) +
+                           panel_page(master, 0x7b000))
+            for mode, decision, guard in (
+                (110, 'loading', 'verified'), (111, 'close', 'verified'),
+                (112, 'unknown', 'opcode'), (113, 'loading', 'verified'),
+                (114, 'unknown', 'arguments'), (115, 'unknown', 'stack'),
+                (116, 'unknown', 'return_link'),
+                (117, 'returned_without_watched_signal', 'verified'),
+                (118, 'unknown', 'entry_unobserved'),
+                (119, 'unknown', 'resume_unobserved'), (120, 'unknown', 'return_link'),
             ):
                 with self.subTest(mode=mode):
                     outcome = h.w87_readout(run(mode, panel_pages))['home_panel']['events'][0]
-                    self.assertEqual((outcome['decision'], outcome['hide_receipt']),
-                                     (decision, receipt))
-            for page in range(3):
+                    self.assertEqual((outcome['decision'], outcome['guard']), (decision, guard))
+                    receipt = 'unknown' if mode == 113 else 'observed_in_window'
+                    self.assertEqual(outcome['hide_receipt'], receipt)
+            for page in range(4):
                 damaged = bytearray(panel_pages)
                 damaged[page * 4096 + 4095] ^= 1
                 outcome = h.w87_readout(run(110, damaged))['home_panel']['events'][0]
                 self.assertEqual(outcome['decision'], 'loading' if page == 2 else 'unknown')
-                self.assertEqual(outcome['hide_receipt'], 'unknown')
+                self.assertEqual(outcome['guard'], 'verified' if page == 2 else 'page')
+                self.assertEqual(outcome['hide_receipt'],
+                                 'unknown' if page == 2 else 'observed_in_window')
+            damaged = bytearray(panel_pages)
+            damaged[8191] ^= 1
+            silent = h.w87_readout(run(117, damaged))['home_panel']['events'][0]
+            self.assertEqual((silent['decision'], silent['guard']), ('unknown', 'page'))
 
             def events(trace):
                 return re.findall(r'^request_show event=(call|entry|return|skip) ', trace, re.M)
