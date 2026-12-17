@@ -1,8 +1,18 @@
+"""Offline tests for native_input_audit.
+
+Runs both as ``python3 -m unittest tools.test_native_input_audit`` from the repo
+root and under ``python3 -m unittest discover -s tools`` (where tools/ is the
+top-level directory), so the sibling module is imported from this file's own
+directory instead of the current working directory.
+"""
+import sys
 import unittest
+from pathlib import Path
 
 from PIL import Image
 
-from native_input_audit import WINDOW, analyze, delta
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from native_input_audit import WINDOW, analyze, delta  # noqa: E402
 
 
 class InputAudit(unittest.TestCase):

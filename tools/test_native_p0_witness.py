@@ -1471,7 +1471,7 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('input_fix=${NAC_STOCK_INPUT:-0}', text)
         self.assertIn('NAC_STOCK_INPUT off=1 hint=', text)
 
-    def test_assembly_appends_exactly_three_named_members(self):
+    def test_assembly_appends_every_overlay_in_a_fixed_order(self):
         text = LAUNCHER.read_text()
         members = {
             'nac-full/scripts/nac-input-seat.sh': 'nac-input-seat.sh',
@@ -1484,8 +1484,33 @@ class LauncherWiring(unittest.TestCase):
             self.assertTrue(
                 (ROOT / 'emulator-rt/guest/stock-overlay/gal-shim'
                  / source).is_file(), source)
-        # appended AFTER the packed overlay (later initramfs members win)
-        self.assertRegex(text, r'\$\{input_cpio:\+"\$input_cpio"\}\s*>')
+        # One cat builds the overlay: the packed base first, then each opt-in
+        # RAM cpio in a fixed order (later initramfs members win). The input
+        # cpio is NOT last any more: the AEC watcher and the audio null sink
+        # both append after it, and the VUC hook is concatenated after this
+        # whole file. Assert the exact current order so a silent reorder or a
+        # dropped member fails here instead of at runtime.
+        flat = ' '.join(re.sub(r'\\\n', ' ', text).split())
+        self.assertIn(
+            'cat "$base" ${native_cpio:+"$native_cpio"} '
+            '${gal_cpio:+"$gal_cpio"} ${input_cpio:+"$input_cpio"} '
+            '${aec_cpio:+"$aec_cpio"} ${audio_cpio:+"$audio_cpio"} '
+            '> "$tmp/overlay.img"', flat)
+        # The AEC watcher and the audio null sink must never precede input:
+        # their members are only additive, and input's udev rules must stay a
+        # later layer than the gal shim that changes what udev binds.
+        order = [flat.index(token) for token in (
+            'cat "$base"',
+            '${native_cpio:+"$native_cpio"}',
+            '${gal_cpio:+"$gal_cpio"}',
+            '${input_cpio:+"$input_cpio"}',
+            '${aec_cpio:+"$aec_cpio"}',
+            '${audio_cpio:+"$audio_cpio"}',
+            '> "$tmp/overlay.img"')]
+        self.assertEqual(sorted(order), order)
+        # The VUC hook cpio is concatenated after the finished overlay file.
+        self.assertIn('cat "$tmp/overlay.img" "$vuc_cpio" > "$tmp/boot.img"',
+                      flat)
 
     def test_no_gal_shim_means_inert_but_explicit(self):
         text = LAUNCHER.read_text()
