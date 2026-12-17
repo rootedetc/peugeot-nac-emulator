@@ -524,7 +524,16 @@ def merge_exported_marker_facts(st: dict, manifest: dict, evidence_dir) -> None:
     app's own /tmp/nac-tile-apps/<tile>.log, re-hashed here.
     """
     for tile in SELECTED:
-        rec = st['tiles'][tile]
+        rec = (st.get('tiles') or {}).get(tile)
+        if not isinstance(rec, dict):
+            # SELECTED is fixed at import time from SIX_TILES, so a state built
+            # for a narrower selection (a reused module, a partial summary, a
+            # single-tile rerun) has no record for every selected tile. That is
+            # not an error and nothing is claimed for the missing tile: skip it
+            # explicitly instead of aborting the whole merge with a KeyError.
+            print('SIX %s exported marker facts not merged: no-tile-record '
+                  '(summary has no record for this tile)' % tile, flush=True)
+            continue
         facts = exported_marker_facts(manifest, tile, evidence_dir)
         rec['marker_facts'] = facts
         if facts.get('status') != 'attested':
@@ -1001,6 +1010,24 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
         # The finish dump above also streamed the guest /tmp mock logs and the
         # Media DB frame; write the verified files next to the console copy.
         manifest = collect_guest_artifacts(console(), EV)
+        # G6 (Internet/apps tile + NAC_WIFI_MOCK=1): write the fail-closed
+        # internet-verdict.json from THIS evidence dir's own console copy, so
+        # tools/acceptance_aggregate.py's g6 lane always finds a verdict file
+        # beside the summary. Fail-closed judge; it never changes this run's
+        # pass flag, and SIX_INTERNET_VERDICT=0 opts out.
+        if ('apps' in SELECTED
+                and os.environ.get('NAC_WIFI_MOCK') == '1'
+                and os.environ.get('SIX_INTERNET_VERDICT', '1').strip().lower()
+                not in ('0', 'no', 'false')):
+            try:
+                import internet_verdict as IV
+                verdict = IV.judge(EV, console_name='console-%s-end.log' % tag)
+                (EV / IV.VERDICT_NAME).write_text(
+                    json.dumps(verdict, indent=2, sort_keys=True) + '\n')
+                print('SIX_INTERNET_VERDICT '
+                      + json.dumps(verdict, sort_keys=True), flush=True)
+            except Exception as exc:  # noqa: BLE001 - a verdict gap never masks the run
+                print('SIX internet verdict failed: %r' % (exc,), flush=True)
         # Earliest point this boot attests whole app-log bytes: the framed
         # export just written. Merge the marker facts it proves into the tile
         # records BEFORE summary.json is built, so a lost serial marker dump
@@ -2662,6 +2689,14 @@ def main() -> int:
     if 'apps' in SELECTED or 'nav' in SELECTED:
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
+        # G6: the shipped Internet app logs its HMI core only through DLT
+        # ("InternetHMIMain::InternetHMIMain(...) Connecting to LUC"), so with
+        # the NAC_RT_DLT=0 default that aggregator marker is unobservable
+        # (evidence/internet-app-dbus-2026-12-10-slot4 vs the w6-app-lucshow-*
+        # runs, which had NAC_RT_DLT=1 and showed the line). Default it on for
+        # the WiFi-mock lane only; the caller can still tone it down.
+        if os.environ.get('NAC_WIFI_MOCK') == '1':
+            os.environ.setdefault('NAC_RT_DLT', '1')
     # Opt-in HOME-path trace in the real master (ClientBroker ->
     # HMIMaster::forceInputNotification -> CommandManager). The shim is inert
     # unless NAC_HOME_TRACE=1; the guest forwards it verbatim.

@@ -1554,15 +1554,23 @@ def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
                     paths={'searched': [globs_hint or ', '.join(root_globs)]})
     decisions = []
     native_hits = set()
+    # Files the schema gate rejected (unreadable, keys absent, verdict word
+    # unknown). They stay visible in detail but must never outvote a verdict
+    # file the gate understood: G6_FILES/G7_FILES also match a witness's bare
+    # summary.json, and in discovery mode that NOT-RUN would otherwise beat a
+    # valid same-dir verdict file (worst-verdict-wins).
+    rejected = set()
     for p in found:
         data = read_json(p)
         if not isinstance(data, dict):
+            rejected.add(p)
             decisions.append((p, NOT_RUN, 'unreadable/invalid JSON'))
             continue
         if native and data.get('kind') == native:
             native_hits.add(p)
             raw = str(data.get('status') or '').strip().upper().replace('_', '-')
             if raw not in ('PASS', 'FAIL', 'NO-CLAIM', 'NOT-RUN'):
+                rejected.add(p)
                 decisions.append((p, NOT_RUN, 'status %r is not PASS/FAIL/'
                                   'NO-CLAIM/NOT-RUN' % data.get('status')))
             elif raw == 'PASS':
@@ -1575,18 +1583,21 @@ def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
                 reasons = data.get('reasons', [])
                 if not isinstance(reasons, list) or not all(isinstance(r, str)
                                                             for r in reasons):
+                    rejected.add(p)
                     decisions.append((p, NOT_RUN, 'malformed native reasons'))
                     continue
                 decisions.append((p, raw, '; '.join(reasons) or raw))
             continue
         missing = [k for k in keys if k not in data]
         if missing:
+            rejected.add(p)
             decisions.append((p, NOT_RUN, 'key(s) absent: %s' % ', '.join(missing)))
             continue
         raw = str(data.get('verdict') or '').strip().upper().replace('_', '-')
         if raw not in ('PASS', 'FAIL', 'NO-CLAIM', 'NOT-RUN'):
-            decisions.append((p, NOT_RUN, 'verdict %r is not PASS/FAIL/NO-CLAIM/'
-                              'NOT-RUN' % data.get('verdict')))
+            rejected.add(p)
+            decisions.append((p, NOT_RUN, 'verdict %r is not PASS/FAIL/'
+                              'NO-CLAIM/NOT-RUN' % data.get('verdict')))
             continue
         if raw == 'PASS' and markers:
             console = data.get('console')
@@ -1614,8 +1625,14 @@ def g_lane_verdict(cid, title, root_globs, gate_keys, markers=(),
     # A file the schema gate rejected is not evidence of record: when at least
     # one candidate was understood, it decides (worst verdict still wins among
     # understood files). Only when nothing is understood does NOT-RUN stand.
-    real = [d for d in decisions if native and d[1] != NOT_RUN]
-    pool = real or decisions
+    # Native lanes keep their own rule (any understood non-NOT-RUN verdict);
+    # without `native`, every schema-rejected file is dropped from the pool so
+    # a bare witness summary.json sharing the run dir cannot mask the lane's
+    # own verdict file.
+    if native:
+        pool = [d for d in decisions if d[1] != NOT_RUN] or decisions
+    else:
+        pool = [d for d in decisions if d[0] not in rejected] or decisions
     pool.sort(key=lambda x: order[x[1]], reverse=True)
     p, verdict, reason = pool[0]
     return _row(cid, title, verdict, reason,

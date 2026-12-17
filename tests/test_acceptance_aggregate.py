@@ -1031,6 +1031,39 @@ class TestLaneVerdicts(unittest.TestCase):
                                ('internet', ('verdict', 'evidence', 'console')))
         self.assertEqual(row.verdict, A.NOT_RUN, row.reason)
 
+    def test_summary_json_does_not_outvote_g6_verdict(self):
+        d = self.tmp / 'internet-g6-slot6'
+        lane_verdict(d, 'PASS',
+                     'InternetHMIMain created\n'
+                     'NAC_TILE_APP_LAUNCH tile=apps\n'
+                     'com.ovip.hmi.internet.InternetDataService\n')
+        (d / 'verdict.json').rename(d / 'internet-verdict.json')
+        (d / 'summary.json').write_text(json.dumps(
+            {'tiles': ['apps'], 'pass': False, 'drawn_page': False}))
+        globs = A._lane_globs([self.tmp], {}, 'g6', A.G6_FILES,
+                              A.LANE_HINTS['g6'])
+        row = A.g_lane_verdict('g6', 'x', globs,
+                               ('internet', ('verdict', 'evidence', 'console')),
+                               markers=('InternetHMIMain',
+                                        'NAC_TILE_APP_LAUNCH tile=apps',
+                                        'InternetDataService'))
+        self.assertEqual(row.verdict, A.PASS, row.reason)
+        self.assertTrue(str(row.evidence['path']).endswith(
+            'internet-verdict.json'), row.evidence)
+
+    def test_fail_lane_verdict_still_beats_pass_in_discovery(self):
+        # The understood-files rule must not weaken fail-closed: a FAIL in a
+        # sibling dir still outranks a PASS.
+        good = self.tmp / 'internet-good'
+        bad = self.tmp / 'internet-bad'
+        lane_verdict(good, 'PASS', 'InternetHMIMain\n')
+        lane_verdict(bad, 'FAIL', '')
+        globs = A._lane_globs([self.tmp], {}, 'g6', A.G6_FILES,
+                              A.LANE_HINTS['g6'])
+        row = A.g_lane_verdict('g6', 'x', globs,
+                               ('internet', ('verdict', 'evidence', 'console')))
+        self.assertEqual(row.verdict, A.FAIL, row.reason)
+
     def test_missing_file_is_not_run(self):
         d = self.tmp / 'internet-empty'
         d.mkdir()

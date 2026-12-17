@@ -161,6 +161,49 @@ class InternetVerdictTest(unittest.TestCase):
         self.assertEqual('PASS', v['verdict'])
         self.assertEqual('console-final-end.log.gz', Path(v['console']).name)
 
+    def test_console_exit_dump_is_read_and_cited(self):
+        # The 2026-12-10 slot4 shape: the guest exited before the final dump,
+        # so the only console with content was console-exit.log.gz and the
+        # 0-byte console-final-end.log.gz won the fallback. The exit dump is
+        # now a candidate, so such a run is judged from its real console.
+        import gzip
+        run = self.tmp / 'internet-run9'
+        run.mkdir()
+        with gzip.open(run / 'console-exit.log.gz', 'wt') as f:
+            f.write(CONSOLE_PASS)
+        (run / 'console-final-end.log.gz').write_bytes(b'')  # the empty dump
+        v = iv.judge(run)
+        self.assertEqual('PASS', v['verdict'])
+        self.assertEqual('console-exit.log.gz', Path(v['console']).name)
+
+    def test_truncated_gz_console_is_fail_closed_never_crash(self):
+        # A 0-byte .gz raises EOFError (not OSError): unreadable must mean
+        # fail-closed NO_CLAIM, never an exception, with the sidecar still read
+        # (the slot4 dir's exact console shape, minus its exit dump).
+        run = self.tmp / 'internet-run10'
+        run.mkdir()
+        (run / 'console-final-end.log.gz').write_bytes(b'')
+        sub = run / 'guest-logs'
+        sub.mkdir()
+        (sub / 'nac-wifi-mock.log').write_text(
+            'NAC_WIFI_MOCK_NAME_OWNED name=com.contiautomotive.WIFI.MgrService\n')
+        v = iv.judge(run)
+        self.assertEqual('NO_CLAIM', v['verdict'])
+        self.assertFalse(v['checks']['aggregator_markers'])
+        self.assertTrue(v['checks']['mock_owned'])
+
+    def test_explicit_console_name_is_cited(self):
+        # The six_tile_witness finish hook judges the evidence dir with the
+        # dump the run actually ended with (console-<tag>-end.log), which is
+        # not always one of the canonical names.
+        run = self.tmp / 'internet-run11'
+        run.mkdir()
+        (run / 'console-guest-exit-end.log').write_text(CONSOLE_PASS)
+        v = iv.judge(run, console_name='console-guest-exit-end.log')
+        self.assertEqual('PASS', v['verdict'])
+        self.assertEqual('console-guest-exit-end.log',
+                         Path(v['console']).name)
+
     def test_write_refuses_to_overwrite_without_force(self):
         run = write_run(self.tmp / 'internet-run7')
         out = run / 'internet-verdict.json'

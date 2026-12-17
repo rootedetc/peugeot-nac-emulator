@@ -89,15 +89,22 @@ CLIENT_REJECT = "Can't get wifi status since dbus reply for GetStatus() is inval
 
 # Console candidates, most specific last-writer wins by order: the FIRST file
 # that carries all aggregator markers is cited; otherwise the first that
-# exists (so a FAIL/NO_CLAIM still cites something real).
+# exists (so a FAIL/NO_CLAIM still cites something real). The exit dumps are
+# the fallback for a guest that died before the final dump: the 2026-12-10
+# slot4 run's only console with content was console-exit.log.gz while its
+# console-final-end.log.gz was 0 bytes, so the run could never be judged.
 CONSOLE_CANDIDATES = (
     'console.log',
     'console-apps.log',
     'console-final.log',
     'console-final-end.log',
+    'console-exit.log',
+    'console-guest-exit.log',
+    'console-guest-exit-end.log',
     'console-apps.log.gz',
     'console-final.log.gz',
     'console-final-end.log.gz',
+    'console-exit.log.gz',
 )
 # Extra places the launcher tees the mock's stderr (marker side only; never
 # cited as the console - the aggregator's markers must be in the cited file).
@@ -108,40 +115,59 @@ MARKER_SIDECARS = (
 
 
 def read_text(path: Path):
-    """Text of a plain or .gz file, or None when unreadable."""
+    """Text of a plain or .gz file, or None when unreadable.
+
+    A truncated or 0-byte .gz raises EOFError, not OSError: unreadable is
+    unreadable either way, and a verdict must never die on a bad sidecar.
+    """
     try:
         if str(path).endswith('.gz'):
             with gzip.open(path, 'rt', errors='replace') as f:
                 return f.read()
         return path.read_text(errors='replace')
-    except OSError:
+    except (OSError, EOFError):
         return None
 
 
-def read_run(run_dir: Path):
-    """(cited console path or None, marker-side text, per-file texts)."""
+def read_run(run_dir: Path, console_name=None):
+    """(cited console path or None, marker-side text, per-file texts).
+
+    `console_name` (optional) is an explicit console dump name (e.g.
+    ``console-stalled-end.log``): it is tried FIRST and is also the fallback
+    citation, so a caller that knows which dump this run ended with is never
+    defeated by the fixed candidate list. None keeps the canonical order.
+    """
+    names = list(CONSOLE_CANDIDATES)
+    if console_name:
+        if console_name in names:
+            names.remove(console_name)
+        names.insert(0, console_name)
     texts = {}
-    for name in CONSOLE_CANDIDATES + MARKER_SIDECARS:
+    for name in tuple(names) + MARKER_SIDECARS:
         p = run_dir / name
         if p.is_file():
             text = read_text(p)
             if text is not None:
                 texts[name] = text
     cited = None
-    for name in CONSOLE_CANDIDATES:
+    for name in names:  # consoles only: the cited file must be a console
         text = texts.get(name)
         if text is not None and all(m in text for m in AGGREGATOR_MARKERS):
             cited = name
             break
     if cited is None:
-        cited = next((n for n in CONSOLE_CANDIDATES if n in texts), None)
+        # Fall back to the first existing console, preferring one with
+        # content: a 0-byte dump carries no fact, so the run's content-bearing
+        # exit dump is the more informative honest citation.
+        cited = (next((n for n in names if texts.get(n)), None)
+                 or next((n for n in names if n in texts), None))
     sidecars = ''.join(texts.get(n, '') for n in MARKER_SIDECARS)
     return cited, sidecars, texts
 
 
-def judge(run_dir: Path):
+def judge(run_dir: Path, console_name=None):
     """The verdict dict for one run directory (never writes anything)."""
-    cited, sidecars, texts = read_run(run_dir)
+    cited, sidecars, texts = read_run(run_dir, console_name)
     console_text = texts.get(cited, '') if cited else ''
     everything = console_text + sidecars
 
