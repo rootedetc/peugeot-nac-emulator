@@ -115,6 +115,48 @@ class HomeWatch(unittest.TestCase):
             window.write_text('unknown 133.78\n')
             self.assertIn('mode=fallback', run(1920058))
 
+    def test_post_window_screen_panel_quota_and_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'window').write_text('100 110\n')
+            uptime = root / 'uptime'
+            script = (WATCH.read_text().split('sample()')[0]
+                      .replace('/run/nac-home-window', str(root / 'window'))
+                      .replace('/tmp/dltoffline', tmp)
+                      .replace('/proc/uptime', str(uptime))
+                      .replace('/usr/bin/timeout -t 15 /usr/bin/dlt-convert -a', 'cat'))
+
+            def row(ticks, text):
+                return f'1 date time {ticks} 002 ECU1 UIAP HMCL {text}\n'
+
+            (root / 'one.dlt').write_text(
+                row(1050000, 'requestShow pre') * 20 +
+                row(1100000, 'requestShow retry_start') +
+                row(1300000, 'showMainScreen delayed') +
+                row(1700000, 'requestShow retry_end') +
+                row(1700001, 'showMainScreen after_end') +
+                row(1700000, 'noise'))
+            def run(now):
+                uptime.write_text(f'{now} 0\n')
+                return subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'], text=True)
+
+            out = run(170)
+            self.assertIn('requestShow retry_start', out)
+            self.assertIn('showMainScreen delayed', out)
+            self.assertIn('requestShow retry_end', out)
+            self.assertIn('cutoff=170.0000 target=170.0000 reached_target=yes', out)
+            self.assertIn('NAC_HOME_DLT_POST_WINDOW_COUNTS panel=1/1 screen=2/2', out)
+            out = run(169)
+            self.assertIn('reached_target=no', out)  # future DLT clock fails alignment
+            out = run(200)
+            self.assertIn('mode=fallback', out)
+            self.assertIn('cutoff=unknown', out)
+            self.assertNotIn('requestShow retry_end', out)
+            log = root / 'one.dlt'
+            log.write_text(row(1300000, 'showMainScreen delayed') + row(1500000, 'noise'))
+            out = run(150)
+            self.assertIn('cutoff=150.0000 target=170.0000 reached_target=no', out)
+
     def test_lifecycle_bucket_and_launcher_patterns(self):
         # W87: applicationStarted/Paused and onEnterUserOnState/VisualOffState
         # lines classify as "life" with their own retention bucket (16 outside

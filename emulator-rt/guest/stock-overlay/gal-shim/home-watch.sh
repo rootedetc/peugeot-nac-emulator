@@ -13,6 +13,8 @@ observe_dlt() {
         count=$((count+1))
         echo "NAC_HOME_DLT_BEGIN file=$f"
         {
+            read -r began rest < /proc/uptime || began=unknown
+            echo "decoder_began=$began"
             /usr/bin/timeout -t 15 /usr/bin/dlt-convert -a "$f" 2>/dev/null
             rc=$?
             read -r now rest < /proc/uptime || now=unknown
@@ -29,6 +31,7 @@ observe_dlt() {
                 low = int(start*10000+0.5)
                 high = int((stop+10)*10000+0.5)
             }
+            /^decoder_began=/ { split($1, parts, "="); began=parts[2]; next }
             /^decoder_rc=/ { status=$1; now=$2; next }
             {
                 # dlt-convert -a: field 4 is guest uptime in 100 us ticks.
@@ -54,16 +57,26 @@ observe_dlt() {
                 inside = valid && timed && $4+0 >= low && $4+0 <= high
                 # Bound both candidate sets before validating the file clock.
                 if (++seen[kind] <= fallback_limit) fallback[total]=1
+                # Stop is the last HOME window timestamp: initial or retry.
+                post_window = valid && timed && (kind=="screen" || kind=="panel") && $4+0 >= stop*10000 && $4+0 <= (stop+60)*10000
+                if (post_window && ++post_window_seen[kind] <= 12) post_window_selected[total]=1
                 if (++bucket[kind,inside] <= limit(kind,inside)) selected[total]=1
-                if (total in fallback || total in selected)
+                if (total in fallback || total in selected || total in post_window_selected)
                     rows[total]=kind " " substr($0,1,280)
             }
             END {
                 lag=now-latest/10000
                 aligned = valid && seconds(now) && now+0 >= stop+0 && latest>0 && lag>=-0.02 && lag<=15
                 print "NAC_HOME_DLT_CLOCK mode=" (aligned ? "window" : "fallback"), "before=" start, "after=" stop, "tail_s=10", "latest_ticks=" latest+0, "uptime=" now
+                # This cutoff describes timestamps observed, not exhaustive DLT
+                # delivery; decoding a live file can miss buffered records.
+                if (aligned && seconds(began) && began+0 >= stop+0 && status=="decoder_rc=0") {
+                    cutoff = began < latest/10000 ? began : latest/10000
+                    if (cutoff > stop+60) cutoff=stop+60
+                    printf "NAC_HOME_DLT_POST_WINDOW_COVERAGE cutoff=%.4f target=%.4f reached_target=%s\n", cutoff, stop+60, (cutoff >= stop+60 ? "yes" : "no")
+                } else print "NAC_HOME_DLT_POST_WINDOW_COVERAGE cutoff=unknown target=" (valid ? stop+60 : "unknown") " reached_target=no"
                 for (i=1; i<=total; i++) {
-                    if (aligned ? (i in selected) : (i in fallback)) {
+                    if (aligned ? ((i in selected) || (i in post_window_selected)) : (i in fallback)) {
                         print "NAC_HOME_DLT", rows[i]
                         shown++
                     }
@@ -77,6 +90,9 @@ observe_dlt() {
                         print "NAC_HOME_DLT_COUNTS", k, "outside=" counts(bucket[k,0],limit(k,0)), "inside=" counts(bucket[k,1],limit(k,1))
                     else
                         print "NAC_HOME_DLT_COUNTS", k, "fallback=" counts(seen[k],fallback_limit)
+                }
+                if (aligned) {
+                    print "NAC_HOME_DLT_POST_WINDOW_COUNTS panel=" counts(post_window_seen["panel"],12), "screen=" counts(post_window_seen["screen"],12)
                 }
                 print "NAC_HOME_DLT_END", status, "matches=" total+0, "shown=" shown+0, "overflow=" total-shown
             }'
