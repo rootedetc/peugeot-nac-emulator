@@ -222,3 +222,6 @@ if [ -n "$main" ]; then
     done
 fi
 echo "CPS3_BUSCONN pid=$main connected=$busconn unique=$busunique"
+if [ -r /tmp/carplay-init-spy.log ]; then
+    head -60 /tmp/carplay-init-spy.log | cut -c1-200 | sed 's/^/CPS3_TRACE /'
+fi

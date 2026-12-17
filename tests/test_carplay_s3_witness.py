@@ -117,7 +117,22 @@ class S3(unittest.TestCase):
         conf = files[f'nac-full/run/systemd/system/{stock.CARPLAY_UNIT}.d/zz-s3.conf']
         self.assertIn(b'/usr/lib/ovip/AppFwk/Domains:', conf)
         self.assertIn(b'QML2_IMPORT_PATH=', conf)
+        self.assertNotIn(b'LD_PRELOAD=', conf)
         subprocess.run(['sh', '-n'], input=files['nac-full/scripts/carplay-s3.sh'], check=True)
+
+    def test_s3_trace_optin_and_marker(self):
+        builder = Mock()
+        env = {'NAC_FULLOS_CARPLAY_UNIT': '1', 'NAC_FULLOS_CARPLAY_S3': '1',
+               'NAC_FULLOS_CARPLAY_S3_TRACE': '1'}
+        stock.add_carplay_unit(builder, env)
+        files = {c.args[0]: c.args[1] for c in builder.add_file.call_args_list}
+        conf = files[f'nac-full/run/systemd/system/{stock.CARPLAY_UNIT}.d/zz-s3.conf']
+        self.assertIn(b'LD_PRELOAD=/run/nac-full/helpers/libNacCarPlayInitSpy.so', conf)
+        self.assertIn('nac-full/helpers/libNacCarPlayInitSpy.so', files)
+        traced = GOOD.replace('CPS3_DONE\n', 'CPS3_DONE\n' + DIAG + DIAG_STAGE +
+                              'CPS3_TRACE CPS3_SPY CCarPlayAppLogicMain::start enter ptr=0x1\n')
+        self.assertTrue(owned(traced))
+        self.assertFalse(owned(traced.replace('owner=1490', 'owner=0')))
         # The shipped overlay probe on disk: syntax-check it directly and
         # require the new read-only markers, with no write verbs anywhere.
         overlay = OVERLAY.read_bytes()

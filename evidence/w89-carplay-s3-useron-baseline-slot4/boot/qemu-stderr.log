@@ -1,0 +1,10 @@
+VUC ECSPI1 tx=28 hdr=aaaa6000 data=60000000 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0006 data=81000000 rx=13
+VUC ECSPI1 tx=28 hdr=aaaa2000 data=20000000 rx=0
+VUC ECSPI1 tx=28 hdr=aaaa0103 data=81030282 rx=5
+VUC ECSPI1 tx=28 hdr=aaaa0203 data=810f018e rx=5
+VUC ECSPI1 tx=28 hdr=aaaa0303 data=21050024 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0406 data=21010300 rx=5
+VUC ECSPI1 tx=28 hdr=aaaa0503 data=21050022 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0606 data=21010300 rx=5
+qemu-system-arm: terminating on signal 15 from pid 3985 (<unknown process>)

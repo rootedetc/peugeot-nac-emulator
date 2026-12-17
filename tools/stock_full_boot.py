@@ -488,13 +488,26 @@ def add_carplay_unit(builder: Builder, env: dict = None):
         raise SystemExit(f'{unit} is missing (the opt-in CarPlay unit copy)')
     if s3:
         # Match the shipped unit's Qt search roots for ServiceManager::loadAdaptor.
-        builder.add_file(
-            f'nac-full/run/systemd/system/{CARPLAY_UNIT}.d/zz-s3.conf',
+        s3_conf = (
             b'[Service]\nEnvironment=QT_DEBUG_PLUGINS=1\n'
             b'Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1\n'
             b'Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:'
             b'/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework:'
-            b'/usr/lib/ovip/AppFwk/Domains/HLS\n', 0o644)
+            b'/usr/lib/ovip/AppFwk/Domains/HLS\n'
+        )
+        if env.get('NAC_FULLOS_CARPLAY_S3_TRACE') == '1':
+            spy = ROOT / 'emulator-rt/guest/libNacCarPlayInitSpy.so'
+            if not spy.is_file():
+                raise SystemExit(
+                    f'{spy} is missing; run '
+                    'sh emulator-rt/guest-src/build_carplay_init_spy.sh')
+            builder.add_file('nac-full/helpers/libNacCarPlayInitSpy.so',
+                             spy.read_bytes(), 0o755)
+            s3_conf += (b'Environment=LD_PRELOAD='
+                        b'/run/nac-full/helpers/libNacCarPlayInitSpy.so\n')
+        builder.add_file(
+            f'nac-full/run/systemd/system/{CARPLAY_UNIT}.d/zz-s3.conf',
+            s3_conf, 0o644)
         builder.add_file('nac-full/scripts/carplay-s3.sh',
                          (OVERLAY / 'carplay-s3.sh').read_bytes(), 0o755)
     builder.add_file(CARPLAY_UNIT_TARGET_DROPIN,
