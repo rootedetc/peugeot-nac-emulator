@@ -165,16 +165,30 @@ CLIMATE_WAVE4_KEYS = (
 )
 
 
+def climate_wave4_registry():
+    """The two Wave 4 CFG-gate rows the BASE Climate RCT must not carry.
+
+    They are declared by the staged override
+    (`tools/climate_cfg_rct_fixture.py` -> `rct-factory-climate-cfg.itz`),
+    which is what the guest stages for `ovip-sys-veh-climate`. Keeping them out
+    of the base keeps `build()` able to reproduce the committed
+    `rct-factory-climate.itz` (whose rows all come from the Wave 2 registry CSV)
+    and keeps `tests/test_pcl_fixture_spec.py::
+    test_base_climate_rct_does_not_declare_the_wave4_keys` true. The `01`
+    values still reach the guest through `pcl-climate.txt`.
+    """
+    return {key: (1, b'\x00') for key in CLIMATE_WAVE4_KEYS}
+
+
 def climate_registry():
-    """The full climate declaration table: Wave 2 CSV rows + Wave 4 keys.
+    """The BASE Climate RCT declaration table: the Wave 2 CSV rows only.
 
     Wave 4 entries carry (size=1, shipped default b'\\x00' = absent), the same
     placeholder registry_defaults() uses for CSV keys whose default hex is
-    empty; only CLIMATE_FIXTURE_PRESENT keys are seeded, at 01.
+    empty; only CLIMATE_FIXTURE_PRESENT keys are seeded, at 01. The Wave 4
+    CFG-gate keys are NOT part of this table: see climate_wave4_registry().
     """
-    registry = dict(registry_defaults())
-    registry.update({key: (1, b'\x00') for key in CLIMATE_WAVE4_KEYS})
-    return registry
+    return dict(registry_defaults())
 
 
 def load_factory(path=FACTORY_DOC):
@@ -221,7 +235,10 @@ def app_specs(factory):
         # callbacks), so the unit needs a real RCT. The shipped factory
         # document carries no climate telecoding value (checked: 136 resources,
         # no key matching CLIM/CLIMAT/THERM), so these three are declared
-        # without a payload.
+        # without a payload. The declaration is the Wave 2 registry only: the
+        # two Wave 4 CFG-gate keys are declared by the staged override
+        # (`rct-factory-climate-cfg.itz`), so they appear in the seed list but
+        # must not appear here (climate_wave4_registry()).
         'ovip-sys-veh-climate': (
             'climate',
             tuple(dict.fromkeys(CLIMATE_PCL_KEYS +
@@ -238,7 +255,11 @@ def build(outdir, factory_path=FACTORY_DOC):
     written = []
     for unit, (tag, declared, seeds) in app_specs(factory).items():
         registry = climate_registry() if tag == 'climate' else {}
-        allowed = set(factory) | set(registry)
+        # The Wave 4 CFG-gate keys are deliberately absent from `declared` (the
+        # staged override declares them), but they ARE seeded, so they must not
+        # trip the unseeded-key guard below.
+        allowed = (set(factory) | set(registry) |
+                   set(climate_wave4_registry()))
         missing = [k for k in seeds if k not in allowed]
         if missing:
             raise SystemExit(f'{unit}: keys absent from the shipped factory '

@@ -363,5 +363,44 @@ class ClimateCfgRctDeclaration(unittest.TestCase):
         self.assertIn('climate_cfg_rct_fixture.py', prepare)
 
 
+class ClimateBaseDeclarationSplit(unittest.TestCase):
+    """The base Climate RCT declares the Wave 2 registry; the override adds the gates.
+
+    `test_rct_rows_declare_every_key_with_room_for_the_payload` compares the
+    committed `rct-factory-climate.itz` against `app_specs()`, and
+    `test_base_climate_rct_does_not_declare_the_wave4_keys` says the base must
+    NOT carry the two Wave 4 CFG-gate keys. Both only hold if the generator's
+    base declaration excludes them, so `climate_registry()` (base) and
+    `climate_wave4_registry()` (override) are split and `app_specs()` uses the
+    former. No firmware tree is needed: neither helper reads the factory
+    document.
+    """
+
+    GATES = tuple(spec.CLIMATE_WAVE4_KEYS)
+
+    def test_base_registry_excludes_the_wave4_gate_keys(self):
+        base = spec.climate_registry()
+        for key in self.GATES:
+            self.assertNotIn(key, base, key)
+
+    def test_override_registry_carries_exactly_the_wave4_gate_keys(self):
+        self.assertEqual(set(spec.climate_wave4_registry()), set(self.GATES))
+        # Same placeholder shape the base table uses: 1 byte, default 00.
+        for key, (size, data) in spec.climate_wave4_registry().items():
+            self.assertEqual((size, data), (1, b'\x00'), key)
+
+    def test_climate_specs_declare_the_base_keys_and_seed_the_gates(self):
+        tag, declared, seeds = spec.app_specs({})['ovip-sys-veh-climate']
+        self.assertEqual(tag, 'climate')
+        for key in self.GATES:
+            self.assertNotIn(key, declared, key)
+            self.assertIn(key, seeds, key)
+        # Every declared key is a base-registry key or one of the documented
+        # climate declaration-only literals; nothing Wave 4 leaks in.
+        declared_set = set(declared)
+        self.assertTrue(declared_set <= (set(spec.climate_registry()) |
+                                        set(spec.CLIMATE_PCL_KEYS)))
+
+
 if __name__ == '__main__':
     unittest.main()
