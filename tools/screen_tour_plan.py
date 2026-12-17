@@ -52,10 +52,27 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import firmware_assets  # noqa: E402
+
 MANIFEST = Path('tools/screen_tour_manifest.json')
-UI = Path('firmware/w4-44.07.33.32/unpacked/ui/media/datastore/ui')
+# The QML tree lives in the gitignored firmware checkout; resolve it through
+# NAC_ASSETS first (tools/firmware_assets.py) so the plan rebuilds in
+# secondary worktrees too. UI is absolute (ROOT / UI still yields it); the
+# committed plan records the canonical repo-relative form via UI_REL.
+UI_REL = Path('firmware/w4-44.07.33.32/unpacked/ui/media/datastore/ui')
+UI = firmware_assets.require(UI_REL)
 APPS_DIR = UI / 'HMIApplications'
 PLAN_JSON = Path('tools/screen_tour_plan.json')
+
+
+def ui_tree_present(ui: Path) -> bool:
+    """True when the shipped QML tree the plan is built from is present.
+
+    Without it a rebuild degrades to 'qml missing' rows; writing that over
+    the committed plan would corrupt it, so every write site refuses first.
+    """
+    return (ui / 'HMIApplications').is_dir()
 
 # App-local surface (the WHD frame minus the 320-px sidebars): the same basis
 # the reviewed rectangles and the witness use.
@@ -1026,7 +1043,7 @@ def _display_path(path: Path) -> str:
             return candidate.relative_to(ROOT).as_posix()
         except ValueError:
             continue
-    return UI.as_posix()
+    return UI_REL.as_posix()
 
 
 def _recount(plan):
@@ -1055,6 +1072,11 @@ def main(argv=None):
                         help='fail when the committed plan differs from a rebuild')
     args = parser.parse_args(argv)
     manifest = json.loads(args.manifest.read_text())
+    if not ui_tree_present(args.ui):
+        print(f'{args.ui}: shipped QML tree absent (set NAC_ASSETS to the '
+              f'pinned checkout); cannot rebuild the plan, and a degraded '
+              f'rebuild must never overwrite {args.out}', file=sys.stderr)
+        return 2
     plan = build_plan(manifest, args.ui, args.factor)
     if args.app:
         print(json.dumps(plan['apps'][args.app], indent=2))

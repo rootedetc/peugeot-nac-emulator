@@ -847,6 +847,10 @@ def run_app(parser, args):
     try:
         manifest = json.loads((ROOT / MANIFEST).read_text())
         validate_manifest(manifest)
+        if not PLAN.ui_tree_present(ROOT / PLAN.UI):
+            parser.error(f'{PLAN.UI}: shipped QML tree absent (set NAC_ASSETS '
+                         f'to the pinned checkout); refusing to regenerate '
+                         f'{plan_path} from a degraded rebuild')
         plan = PLAN.build_plan(manifest, ROOT / PLAN.UI)
         plan_path.write_text(json.dumps(plan, indent=2) + '\n')
         app_plan = plan['apps'][args.run_app]
