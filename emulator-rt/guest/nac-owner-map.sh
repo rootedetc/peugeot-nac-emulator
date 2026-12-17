@@ -49,9 +49,12 @@ if [ -s "$map/PSA.NKS" ]; then
     checksum=$(sha256sum "$map/PSA.NKS" 2>/dev/null) || fail container_unreadable
     [ "${checksum%% *}" != "$placeholder" ] || fail placeholder_container
 else
-    root=$(find "$map" -type f -iname ROOT.NDS -size +0c -print 2>/dev/null) || fail container_unreadable
+    # NavKit opens this exact path. DATA subtrees have their own ROOT.NDS
+    # files, which cannot substitute for the top-level database.
+    root="$map/ROOT.NDS"
+    [ -f "$root" ] && [ -s "$root" ] && [ ! -L "$root" ] || fail missing_container
     product=$(find "$map" -type f -iname PRODUCT.NDS -size +0c -print 2>/dev/null) || fail container_unreadable
-    [ -n "$root" ] && [ -n "$product" ] || fail missing_container
+    [ -n "$product" ] || fail missing_container
 fi
 
 manifest=$(readlink -f "$manifest" 2>/dev/null) || fail missing_manifest
