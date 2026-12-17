@@ -454,24 +454,47 @@ fail:
     return false;
 }
 
+/* Keep one outcome for the first pinned call after HOME 2, including
+ * rejections. Never disclose guest addresses or extend the match window. */
+static void show_skip(enum site site, const char *reason)
+{
+    if (site!=SHOW_CALL) return;
+    show.phase=COUNT;
+    fprintf(logfile,"request_show event=skip home=2 seq=%u reason=%s\n",show.seq,reason);
+}
+
 /* Called with lock held. SHOW_RESUME is the instruction immediately
  * following the BL, distinct from the shared carousel epilogue. */
 static void observe_show(Cpu *cpu, enum site site, unsigned tag, gint64 now)
 {
     uint32_t sp, lr, manager, screen;
     uint64_t slot, unused;
-    if (!show.seq || now>=show.expires ||
+    if (!show.seq ||
         (site==SHOW_CALL ? show.phase!=BEFORE :
          site==SHOW_ENTRY ? show.phase!=SHOW_CALL : show.phase!=SHOW_ENTRY))
         return;
-    if (!reg(cpu,SP,&sp) || sp<4 || !ram(sp-4,&slot)) return;
+    if (now>=show.expires) {
+        show_skip(site,"expired");
+        return;
+    }
+    if (!reg(cpu,SP,&sp) || sp<4 || !ram(sp-4,&slot)) {
+        show_skip(site,"stack");
+        return;
+    }
     if (site!=SHOW_CALL && (sp!=show.sp || slot!=show.slot)) return;
     if (site==SHOW_ENTRY && (!reg(cpu,LR,&lr) || lr!=sites[SHOW_RESUME].pc))
         return;
-    if (site!=SHOW_RESUME &&
-        (!reg(cpu,R0,&manager) || !reg(cpu,R1,&screen) ||
-         !ram(manager,&unused) || !ram(screen,&unused))) return;
-    if (site==SHOW_ENTRY && (manager!=show.manager || screen!=show.screen)) return;
+    if (site!=SHOW_RESUME) {
+        if (!reg(cpu,R0,&manager) || !reg(cpu,R1,&screen)) {
+            show_skip(site,"registers");
+            return;
+        }
+        if (!ram(manager,&unused) || !ram(screen,&unused)) {
+            show_skip(site,!manager ? "null_manager" : !screen ? "null_screen" : "argument_mapping");
+            return;
+        }
+        if (site==SHOW_ENTRY && (manager!=show.manager || screen!=show.screen)) return;
+    }
     if (site!=SHOW_CALL && !verified_code(cpu,site,tag)) return;
     if (site==SHOW_CALL) {
         show.sp=sp;

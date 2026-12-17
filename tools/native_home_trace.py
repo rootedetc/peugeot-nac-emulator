@@ -471,6 +471,7 @@ def w87_readout(trace):
     rejects = []
     carousel = []
     show = []
+    show_skip = None
     home_sequences = []
     home2_stage = 0
     for line, kind in marker_lines:
@@ -485,13 +486,21 @@ def w87_readout(trace):
             if home2_stage == 1 and line == f'done seq={seq}':
                 home2_stage = 2
         if kind == 'request_show':
-            match = re.fullmatch(r'request_show event=(call|entry|return) home=2 seq=([1-8])', line)
+            match = re.fullmatch(
+                r'request_show event=(call|entry|return|skip) home=2 seq=([1-8])'
+                r'(?: reason=(expired|stack|registers|null_manager|null_screen|argument_mapping))?',
+                line)
             if (site_count != SITES or not match or home2_stage != 2 or
                     len(home_sequences) != 2 or home_sequences[0] >= home_sequences[1] or
-                    match[2] != home_sequences[1] or len(show) >= 3 or
-                    match[1] != ('call', 'entry', 'return')[len(show)]):
+                    match[2] != home_sequences[1] or show_skip is not None):
                 return {'valid': False, 'reason': 'invalid-request-show-chain', 'line': line}
-            show.append(match[1])
+            event, _, reason = match.groups()
+            if event == 'skip' and reason and not show:
+                show_skip = reason
+            elif not reason and len(show) < 3 and event == ('call', 'entry', 'return')[len(show)]:
+                show.append(event)
+            else:
+                return {'valid': False, 'reason': 'invalid-request-show-chain', 'line': line}
         elif kind == 'aec_sites':
             match = AEC_EVENT_LINE.fullmatch(line)
             if not match or match[1] not in AEC_EVENT_INDEX:
@@ -550,7 +559,7 @@ def w87_readout(trace):
             carousel.append({'event': match[1], 'homes': homes,
                              'cpu': int(match[3])})
 
-    if show and len(home_sequences) != 2:
+    if (show or show_skip) and len(home_sequences) != 2:
         return {'valid': False, 'reason': 'invalid-request-show-chain'}
 
     if aec_armed and not aec and not rejects:
@@ -566,8 +575,9 @@ def w87_readout(trace):
         'carousel_observed': carousel,
         'request_show': {
             'covered': site_count == SITES,
-            'home_sequence': int(home_sequences[1]) if show else None,
+            'home_sequence': int(home_sequences[1]) if show or show_skip else None,
             'events': show,
+            'skip_reason': show_skip,
         },
         'coverage': 'w87-readout',
         'inferences': [],

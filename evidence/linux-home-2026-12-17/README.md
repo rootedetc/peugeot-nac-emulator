@@ -72,3 +72,12 @@ pre-click framebuffer still shows the loading panel
 (`product-retry-pre.png`), so the carousel remains unverified. P0 compositing
 and input passed; snapshot integrity and cleanup passed. The treatment remains
 a test of downstream dependency, not a faithful vehicle lifecycle provider.
+
+A follow-up with the new show-boundary observer passed P0 and rootfs/cleanup
+checks, but its retry timed out before the runup marker. The observer did not
+receive the second-HOME trigger, so that run cannot classify the show-call
+boundary. Its reduced result is `boundary_initial` in `product-causal.json`.
+With a longer retry window, a repeat passed P0 and observed HOME 2 reaching
+the show call. The boundary observer emitted no matched call; its own guards
+may have rejected or timed out, so the callee and visible carousel remain
+unresolved. See `boundary_repeat` in the same file.

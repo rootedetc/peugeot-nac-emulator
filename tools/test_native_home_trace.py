@@ -386,8 +386,14 @@ class RequestShow(unittest.TestCase):
         for rows, events in ((call, ['call']), (call + entry + returned,
                                                 ['call', 'entry', 'return'])):
             self.assertEqual(h.w87_readout(base + rows)['request_show'],
-                             {'covered': True, 'home_sequence': 3, 'events': events})
-        for trace in (base + entry, base + call + returned, base + call + call,
+                             {'covered': True, 'home_sequence': 3, 'events': events,
+                              'skip_reason': None})
+        skip = 'request_show event=skip home=2 seq=3 reason=expired\n'
+        self.assertEqual(h.w87_readout(base + skip)['request_show'],
+                         {'covered': True, 'home_sequence': 3, 'events': [],
+                          'skip_reason': 'expired'})
+        for trace in (base + skip + call, base + call + skip, base + skip + skip,
+                      base + skip.replace('expired', 'unknown'), base + entry, base + call + returned, base + call + call,
                       base + call.replace('seq=3', 'seq=2'), arm + call + homes,
                       base.replace('accepted=1', 'accepted=0') + call,
                       base.replace(f'sites={h.SITES}', 'sites=44') + call):
@@ -430,7 +436,13 @@ class RequestShow(unittest.TestCase):
             self.assertIn('stop reason=mapping', run(94))
             self.assertEqual(events(run(94)), ['call'])
             self.assertEqual(events(run(95)), ['call', 'entry'])
-            self.assertEqual(events(run(96)), [])
+            for mode, reason in ((96, 'expired'), (97, 'null_screen'),
+                                 (98, 'argument_mapping'), (99, 'stack'),
+                                 (100, 'null_manager')):
+                with self.subTest(reason=reason):
+                    trace = run(mode)
+                    self.assertEqual(events(trace), ['skip'])
+                    self.assertIn(f'request_show event=skip home=2 seq=2 reason={reason}', trace)
             damaged = bytearray(b''.join(pages))
             damaged[-1] ^= 1
             rejected = run(92, damaged)

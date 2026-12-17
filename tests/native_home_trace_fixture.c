@@ -93,9 +93,10 @@ int main(int argc, char **argv)
         homes=2;
         show.seq=2;
         show.expires=mode==96 ? 0 : deadline;
-        regs[SP]=STACK;
-        regs[R0]=MANAGER;
-        regs[R1]=LINE;
+        regs[SP]=mode==99 ? 0 : STACK;
+        regs[R0]=mode==98 ? 0x8000 : mode==100 ? 0 : MANAGER;
+        regs[R1]=mode==97 ? 0 : LINE;
+        execute(0,GUINT_TO_POINTER(SHOW_CALL));
         execute(0,GUINT_TO_POINTER(SHOW_CALL));
         regs[LR]=sites[SHOW_RESUME].pc+(mode==93 ? 4 : 0);
         execute(1,GUINT_TO_POINTER(SHOW_ENTRY | (mode==94 ? INVALID_TAG : 0)));
