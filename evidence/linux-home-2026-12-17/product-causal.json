@@ -474,5 +474,65 @@
     "session_state_after": 32,
     "retry_marker_timeout": true,
     "limitation": "Runup did not appear during retry; no HOME delivery was observed. P0 rendering verdict was frame-dimensions because pre-click frames were unlit, although dimensions were 1920x720. No comparison verdict."
+  },
+  "panel_decision": {
+    "finalized": true,
+    "p0_pass": true,
+    "rendering": "p0-genuine-compositing",
+    "input": "causal",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 0.0,
+      "end_ms": 270506,
+      "closed": 0,
+      "signals": 2,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "trace_valid": true,
+    "request_show": {
+      "covered": true,
+      "events": [
+        "call",
+        "entry",
+        "return"
+      ],
+      "home_sequence": 2,
+      "skip_reason": null
+    },
+    "request_show_detail": {
+      "item": "available",
+      "lookup": "found",
+      "route": "local",
+      "screen": "unknown"
+    },
+    "home_panel": {
+      "covered": true,
+      "events": [
+        {
+          "decision": "unknown",
+          "hide_receipt": "unknown",
+          "home_sequence": 1
+        },
+        {
+          "decision": "unknown",
+          "hide_receipt": "unknown",
+          "home_sequence": 2
+        }
+      ]
+    },
+    "named_dlt": {
+      "carousel_quickitem_created": true,
+      "carousel_zone_show_requested": true,
+      "loading_focus_lost_then_gained": true,
+      "menu_retained": "12/49",
+      "charging_retained": "12/13"
+    },
+    "limitation": "Named DLT buckets saturated; panel decision and hide receipt unknown. Loading remained visible; temporal records do not establish why."
   }
 }
