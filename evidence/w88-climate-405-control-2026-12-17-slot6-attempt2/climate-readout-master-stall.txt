@@ -1,0 +1,17 @@
+CLIMATE R1 tag=master-stall split=no_app_trace owned=None alias_owned=None
+CLIMATE R1 tag=master-stall_REASON no NAC_TILE_CLIMATE_REPORT and no CLHM line: the app never reached ClimateDataServiceRegister (G0 class) or the launcher never ran - read the NAC_TILE_START_* markers
+CLIMATE R1 tag=master-stall_MARK iface_found seen=0
+CLIMATE R1 tag=master-stall_MARK access_granted seen=0
+CLIMATE R1 tag=master-stall_MARK create_adaptor seen=0
+CLIMATE R1 tag=master-stall_MARK service_registered seen=0
+CLIMATE R1 tag=master-stall_MARK config_ok seen=0
+CLIMATE R1 tag=master-stall_MARK g2_service_impl_null seen=0
+CLIMATE R1 tag=master-stall_MARK g3_adaptor_plugin_null seen=0
+CLIMATE R1 tag=master-stall_MARK g1b_dbus_server_null seen=0
+CLIMATE R1 tag=master-stall_DLT adjunct=absent records=0 used=0
+CLIMATE R2 tag=master-stall frontLeftTemperature unread
+CLIMATE R2 tag=master-stall frontRightTemperature unread
+CLIMATE R2 tag=master-stall temperatureLevel unread
+CLIMATE R2 tag=master-stall_NOTE frontLeftTemperature not in this console: min/max/step/temperatureType unmeasured
+CLIMATE R3 tag=master-stall registration_n=18 bound=none
+CLIMATE R3 tag=master-stall_NOTE no "Received signal" line: NAC_RT_DLT may not have reached this console, so the map is unmeasured

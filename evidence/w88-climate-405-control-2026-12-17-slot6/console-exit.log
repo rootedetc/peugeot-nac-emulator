@@ -1,0 +1,1269 @@
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] debug: ignoring loglevel setting.
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] On node 0 totalpages: 262144
+[    0.000000] free_area_init_node: node 0, pgdat 80485e80, node_mem_map 804c4000
+[    0.000000]   DMA zone: 2048 pages used for memmap
+[    0.000000]   DMA zone: 0 pages reserved
+[    0.000000]   DMA zone: 262144 pages, LIFO batch:31
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] pcpu-alloc: s7872 r8192 d12608 u32768 alloc=8*4096
+[    0.000000] pcpu-alloc: [0] 0 
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 ignore_loglevel clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/bin/sh
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GIC CPU mask not found - kernel will fail to boot.
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.055392] Calibrating delay loop... 1308.67 BogoMIPS (lpj=1308672)
+[    0.131624] pid_max: default: 32768 minimum: 301
+[    0.142250] Mount-cache hash table entries: 512
+[    0.274818] Initializing cgroup subsys devices
+[    0.274818] Initializing cgroup subsys freezer
+[    0.274818] Initializing cgroup subsys blkio
+[    0.274818] CPU: Testing write buffer coherency: ok
+[    0.337555] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    0.339117] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    0.392555] Brought up 1 CPUs
+[    0.393413] SMP: Total of 1 processors activated (1308.67 BogoMIPS).
+[    0.393831] CPU: All CPU(s) started in SVC mode.
+[    0.471748] devtmpfs: initialized
+[    0.624017] pinctrl core: initialized pinctrl subsystem
+[    0.646433] regulator-dummy: no parameters
+[    0.695226] NET: Registered protocol family 16
+[    0.787876] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    0.820348] Use WDOG1 as reset source
+[    0.991275] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    1.015849] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    1.021047] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    1.021047] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    1.021047] cpu: 725 <--> 1450 mV at 1100 mV 
+[    1.025712] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    1.033104] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    1.044522] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    1.062276] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    1.084389] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    1.123660] imx_mmdc_probe: failed to enable automatic power saving
+[    1.128808] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    1.136596] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    1.217382] hw-breakpoint: debug architecture 0x4 unsupported.
+[    1.230847] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    1.325049] bio: create slab <bio-0> at 0
+[    1.358067] polling=1 (default setting)
+[    1.358067] stmp_reset_block(c0870000): module reset timeout
+[    1.358067] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    1.358067] 3P3V: 3300 mV 
+[    1.358067] usb_otg_vbus: 5000 mV 
+[    1.358067] usb_vbus: 5000 mV 
+[    1.390869] usbcore: registered new interface driver usbfs
+[    1.395599] usbcore: registered new interface driver hub
+[    1.401605] usbcore: registered new device driver usb
+[    1.406467] nop_usb_xceiv usbphy_nop1.12: Error getting vcc regulator: -19
+[    1.406995] nop_usb_xceiv usbphy_nop1.12: Error getting reset regulator: -19
+[    1.408227] nop_usb_xceiv usbphy_nop2.13: Error getting vcc regulator: -19
+[    1.408425] nop_usb_xceiv usbphy_nop2.13: Error getting reset regulator: -19
+[    1.431255] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    1.431255] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    1.431255] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    1.431255] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    1.431255] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.431255] i2c i2c-0: bus clockfree enabled, mode 1
+[    1.431255] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    1.431255] i2c i2c-0: bus_clock_free start, mode 1
+[    1.431255] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.431255] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.431255] i2c i2c-0: bus_clock_free end
+[    1.431255] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.431255] i2c i2c-0: IMX I2C adapter registered
+[    1.431255] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    1.458580] i2c i2c-1: determine iMX6Q, base address 021A4000
+[    1.459504] i2c i2c-1: determine sda.gpio = 80 iomux = 0090 i2c = 0000 gpio = 0015
+[    1.459680] i2c i2c-1: determine scl.gpio = 62 iomux = 008C i2c = 0000 gpio = 0015
+[    1.459834] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.459966] i2c i2c-1: bus clockfree enabled, mode 1
+[    1.460120] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    1.460318] i2c i2c-1: bus_clock_free start, mode 1
+[    1.460560] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.464124] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.464256] i2c i2c-1: bus_clock_free end
+[    1.464432] i2c i2c-1: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    1.464542] i2c i2c-1: IMX I2C adapter registered
+[    1.471428] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    1.477874] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    1.478930] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    1.479084] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    1.479238] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    1.479370] i2c i2c-2: bus clockfree enabled, mode 1
+[    1.479480] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    1.479656] i2c i2c-2: bus_clock_free start, mode 1
+[    1.479810] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    1.483220] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    1.483330] i2c i2c-2: bus_clock_free end
+[    1.483528] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    1.483638] i2c i2c-2: IMX I2C adapter registered
+[    1.487180] Linux video capture interface: v2.00
+[    1.491558] pps_core: LinuxPPS API ver. 1 registered
+[    1.491734] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.493912] PTP clock support registered
+[    1.499610] MMC: reserving 4 slots for of aliases
+[    1.507433] Advanced Linux Sound Architecture Driver Initialized.
+[    1.585424] pureg-dummy: no parameters
+[    1.585942] Switching to clocksource mxc_timer1
+[    1.661623] NET: Registered protocol family 2
+[    1.671942] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.671942] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    1.671942] TCP: Hash tables configured (established 8192 bind 8192)
+[    1.671942] TCP: reno registered
+[    1.671942] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    1.672008] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    1.673964] NET: Registered protocol family 1
+[    1.675942] Unpacking initramfs...
+[    3.585964] Freeing initrd memory: 48636K (88000000 - 8af7f000)
+[    3.585964] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    3.587964] Bus freq driver module loaded
+[    3.589964] futex hash table entries: 256 (order: 2, 16384 bytes)
+[    3.605942] VFS: Disk quotas dquot_6.5.2
+[    3.605942] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    3.605942] msgmni has been set to 2019
+[    3.609964] io scheduler noop registered
+[    3.609964] io scheduler deadline registered
+[    3.609964] io scheduler cfq registered (default)
+[    3.609964] trc: Inited dev node
+[    3.611964] trc: device node allocated successfully!
+[    3.611964] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    3.611964] [SpyShm]:driver init
+[    3.611964] [SpyShm]:driver probe
+[    3.611964] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    3.613964] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    3.615942] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    3.619942] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    3.619942] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    3.619942] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    3.619942] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    3.627942] imx-sdma 20ec000.sdma: initialized
+[    3.627942] Serial: IMX driver
+[    3.629942] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    3.659942] console [ttymxc0] enabled
+[    3.661942] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    3.661942] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    3.661942] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    3.661942] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    3.663964] imx sema4 driver is registered.
+[    3.663964] libphy: Fixed MDIO Bus: probed
+[    3.665964] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    3.665964] ehci_hcd: block sizes: qh 64 qtd 96 itd 160 sitd 96
+[    3.666932] NXPDBG hw_detect 0
+[    3.667942] Variant : HW2020 without USB HUB controller
+[    3.667942] NXPDBG en-usb4-gpios number 58 
+[    3.667942] NXPDBG: GPIO value 1 
+[    3.667942] ovipusbhubgpio registered
+[    3.667942] usb_diag: version 1.1.10
+[    3.669942] usbdiag:registered to usbmon successfully
+[    3.669942] usbcore: registered new interface driver usbdiag_conti
+[    3.669942] usbdiag:ready for ATB
+[    3.677942] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    3.685942] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    3.685942] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    3.685942] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    3.685942] ci_hdrc ci_hdrc.0: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.685942] ci_hdrc ci_hdrc.0: reset hcc_params 0080 caching frame 1024
+[    3.687942] ci_hdrc ci_hdrc.0: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.688866] ci_hdrc ci_hdrc.0: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.697527] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    3.699942] usb usb1: default language 0x0409
+[    3.699942] usb usb1: udev 1, busnum 1, minor = 0
+[    3.699942] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.699942] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.699942] usb usb1: Product: EHCI Host Controller
+[    3.699942] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.702514] usb usb1: SerialNumber: ci_hdrc.0
+[    3.703942] usb usb1: usb_probe_device
+[    3.703942] usb usb1: configuration #1 chosen from 1 choice
+[    3.705942] usb usb1: adding 1-0:1.0 (config #1, interface 0)
+[    3.705942] hub 1-0:1.0: usb_probe_interface
+[    3.705942] hub 1-0:1.0: usb_probe_interface - got id
+[    3.705942] hub 1-0:1.0: USB hub found
+[    3.705942] hub 1-0:1.0: 1 port detected
+[    3.705942] hub 1-0:1.0: standalone hub
+[    3.707658] hub 1-0:1.0: no power switching (usb 1.0)
+[    3.707942] hub 1-0:1.0: individual port over-current protection
+[    3.707942] hub 1-0:1.0: Single TT
+[    3.707942] hub 1-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.707942] hub 1-0:1.0: power on to power good time: 20ms
+[    3.707942] hub 1-0:1.0: local power source is good
+[    3.707942] hub 1-0:1.0: trying to enable port power on non-switchable hub
+[    3.711964] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    3.715548] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    3.715964] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    3.715964] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    3.715964] ci_hdrc ci_hdrc.1: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.715964] ci_hdrc ci_hdrc.1: reset hcc_params 0080 caching frame 1024
+[    3.715964] ci_hdrc ci_hdrc.1: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.716096] ci_hdrc ci_hdrc.1: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.725263] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    3.725942] usb usb2: default language 0x0409
+[    3.725942] usb usb2: udev 1, busnum 2, minor = 128
+[    3.725942] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.725942] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.725942] usb usb2: Product: EHCI Host Controller
+[    3.725942] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.725942] usb usb2: SerialNumber: ci_hdrc.1
+[    3.725942] usb usb2: usb_probe_device
+[    3.725942] usb usb2: configuration #1 chosen from 1 choice
+[    3.727942] usb usb2: adding 2-0:1.0 (config #1, interface 0)
+[    3.727942] hub 2-0:1.0: usb_probe_interface
+[    3.727942] hub 2-0:1.0: usb_probe_interface - got id
+[    3.727942] hub 2-0:1.0: USB hub found
+[    3.727942] hub 2-0:1.0: 1 port detected
+[    3.727942] hub 2-0:1.0: standalone hub
+[    3.727942] hub 2-0:1.0: no power switching (usb 1.0)
+[    3.727942] hub 2-0:1.0: individual port over-current protection
+[    3.727942] hub 2-0:1.0: Single TT
+[    3.727942] hub 2-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.727942] hub 2-0:1.0: power on to power good time: 20ms
+[    3.727942] hub 2-0:1.0: local power source is good
+[    3.727942] hub 2-0:1.0: trying to enable port power on non-switchable hub
+[    3.733942] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    3.733942] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    3.733942] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    3.733942] ci_hdrc ci_hdrc.2: reset hcs_params 0x1 dbg=0 cc=0 pcc=0 ordered !ppc ports=1
+[    3.733942] ci_hdrc ci_hdrc.2: reset hcc_params 0080 caching frame 1024
+[    3.733942] ci_hdrc ci_hdrc.2: reset command 0080002 (park)=0 ithresh=8 period=1024 Reset HALT
+[    3.734074] ci_hdrc ci_hdrc.2: init command 0010001 (park)=0 ithresh=1 period=1024 RUN
+[    3.743175] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    3.743942] usb usb3: default language 0x0409
+[    3.743942] usb usb3: udev 1, busnum 3, minor = 256
+[    3.743942] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    3.743942] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    3.743942] usb usb3: Product: EHCI Host Controller
+[    3.743942] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    3.743942] usb usb3: SerialNumber: ci_hdrc.2
+[    3.743942] usb usb3: usb_probe_device
+[    3.743942] usb usb3: configuration #1 chosen from 1 choice
+[    3.745964] usb usb3: adding 3-0:1.0 (config #1, interface 0)
+[    3.745964] hub 3-0:1.0: usb_probe_interface
+[    3.745964] hub 3-0:1.0: usb_probe_interface - got id
+[    3.745964] hub 3-0:1.0: USB hub found
+[    3.745964] hub 3-0:1.0: 1 port detected
+[    3.745964] hub 3-0:1.0: standalone hub
+[    3.745964] hub 3-0:1.0: no power switching (usb 1.0)
+[    3.745964] hub 3-0:1.0: individual port over-current protection
+[    3.745964] hub 3-0:1.0: Single TT
+[    3.745964] hub 3-0:1.0: TT requires at most 8 FS bit times (666 ns)
+[    3.745964] hub 3-0:1.0: power on to power good time: 20ms
+[    3.745964] hub 3-0:1.0: local power source is good
+[    3.745964] hub 3-0:1.0: trying to enable port power on non-switchable hub
+[    3.747964] i2c /dev entries driver
+[    3.749964] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    3.755964] TCP: cubic registered
+[    3.755964] NET: Registered protocol family 17
+[    3.755964] Key type dns_resolver registered
+[    3.757942] VFP support v0.3: [    3.829942] hub 1-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.833964] hub 2-0:1.0: state 7 ports 1 chg 0000 evt 0000
+[    3.833964] hub 1-0:1.0: hub_suspend
+[    3.833964] usb usb1: bus auto-suspend, wakeup 1
+[    3.833964] ci_hdrc ci_hdrc.0: suspend root hub
+[    3.835942] hub 2-0:1.0: hub_suspend
+[    3.835942] usb usb2: bus auto-suspend, wakeup 1
+[    3.835942] ci_hdrc ci_hdrc.1: suspend root hub
+implementor 41 architecture 3 part 30 variant 9 rev 0
+[    3.847964] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    3.847964] hub 3-0:1.0: port 1: status 0101 change 0001
+[    3.861964] registered taskstats version 1
+[    3.863942] regulator-dummy: disabling
+[    3.863942] imx mcc test is registered.
+[    3.865942] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    3.865942] clk: Not disabling unused clocks
+[    3.867964] ALSA device list:
+[    3.867964]   No soundcards found.
+[    3.873942] Kernel initialized
+[    3.873942] Rootfs mounted
+[    3.895964] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    3.955964] hub 3-0:1.0: state 7 ports 1 chg 0002 evt 0000
+[    3.955964] hub 3-0:1.0: port 1, status 0101, change 0000, 12 Mb/s
+/bin/sh: can't access tty; job control turned off
+/ # [    4.017964] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.017964] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+
+/ # [    4.071942] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    4.145152] ci_hdrc ci_hdrc.2: port 1 reset complete, port enabled
+[    4.145942] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    4.283793] usb 3-1: not running at top speed; connect to a high speed hub
+[    4.299964] usb 3-1: skipped 1 descriptor after interface
+[    4.307942] usb 3-1: default language 0x0409
+e[    4.331942] usb 3-1: udev 2, busnum 3, minor = 257
+[    4.331942] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    4.331942] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    4.331942] usb 3-1: Product: QEMU USB Tablet
+[    4.331942] usb 3-1: Manufacturer: QEMU
+[    4.331942] usb 3-1: SerialNumber: 28754-1
+[    4.333964] usb 3-1: usb_probe_device
+[    4.333964] usb 3-1: configuration #1 chosen from 1 choice
+[    4.339964] usb 3-1: adding 3-1:1.0 (config #1, interface 0)
+xport NAC_RT_TRACE_HMI=1 NAC_RT_STATUSBAR_SHOW=1 NAC_RT_DLT=1 NAC_RT_TILE_L
+
+UC_SET_APP=1 NAC_MOCK_VEHICLE_VERBOSE=0 NAC_MOCK_VEHICLE_DEFAULT=1 NAC_MOCK_VEHI
+
+CLE_TAGIDS=1 NAC_TILE_PORT_BASE=6055 NAC_TILE_CLIMATE_PORT=6062 NAC_TILE_FAIL_FA
+
+ST_SECS=60 NAC_TILE_CLIMATE_WAIT_SECS=150
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_TRACE_HMI="${NAC_RT_TRACE_HMI}"
+NAC_DIAG_EXPORT_OK_NAC_RT_TRACE_HMI=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_STATUSBAR_SHOW="${NAC_RT_STATUSBAR_SHOW}"
+NAC_DIAG_EXPORT_OK_NAC_RT_STATUSBAR_SHOW=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_DLT="${NAC_RT_DLT}"
+NAC_DIAG_EXPORT_OK_NAC_RT_DLT=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP="${NAC_RT_TILE_LUC_SET_APP}"
+
+NAC_DIAG_EXPORT_OK_NAC_RT_TILE_LUC_SET_APP=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_MOCK_VEHICLE_VERBOSE="${NAC_MOCK_VEHICLE_VERBOSE
+
+}"
+NAC_DIAG_EXPORT_OK_NAC_MOCK_VEHICLE_VERBOSE=0
+/ # echo NAC_DIAG_EXPORT_OK_NAC_MOCK_VEHICLE_DEFAULT="${NAC_MOCK_VEHICLE_DEFAULT
+
+}"
+NAC_DIAG_EXPORT_OK_NAC_MOCK_VEHICLE_DEFAULT=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_MOCK_VEHICLE_TAGIDS="${NAC_MOCK_VEHICLE_TAGIDS}"
+
+NAC_DIAG_EXPORT_OK_NAC_MOCK_VEHICLE_TAGIDS=1
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_PORT_BASE="${NAC_TILE_PORT_BASE}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_PORT_BASE=6055
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_CLIMATE_PORT="${NAC_TILE_CLIMATE_PORT}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_CLIMATE_PORT=6062
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_FAIL_FAST_SECS="${NAC_TILE_FAIL_FAST_SECS}"
+
+NAC_DIAG_EXPORT_OK_NAC_TILE_FAIL_FAST_SECS=60
+/ # echo NAC_DIAG_EXPORT_OK_NAC_TILE_CLIMATE_WAIT_SECS="${NAC_TILE_CLIMATE_WAIT_
+
+SECS}"
+NAC_DIAG_EXPORT_OK_NAC_TILE_CLIMATE_WAIT_SECS=150
+/ # export PATH=/bin:/sbin:/usr/bin:/usr/sbin[  769.480028] hrtimer: interrupt took 7458333 ns
+; [ -c /dev/null ] || /bin/mount -t
+
+ devtmpfs devtmpfs /dev; NAC_GUEST_ENTRY=rt-start.sh NAC_RT_W=1920 NAC_RT_H=720 
+
+NAC_RT_PORT=6055 NAC_RT_MODE=combined NAC_RT_PEUGEOT_WELCOME=1 NAC_RT_CAROUSEL_T
+
+EST=1 NAC_RT_CAROUSEL_KEEP_OPEN=1 NAC_RT_SUPPRESS_ONOFF=1 NAC_RT_COMPOSE=1 NAC_R
+
+T_APPS=auto NAC_RT_DBUS_TRACE=1 NAC_RT_SMP=1 NAC_RT_TCG_THREAD=multi NAC_RT_HMI_
+
+PORT=6055 NAC_RT_APP_PORT_BASE=6062 NAC_RT_SIDEBAR_SETTINGS_APP=0 NAC_RT_HMI_TAI
+
+L=0 NAC_RT_APP_SERVICES=1 NAC_RT_SYSTEMD_SHIM=1 NAC_RT_SEED_LUC=1 NAC_RT_LUC_SES
+
+SION=1 NAC_RT_SEED_RCT=1 NAC_RT_SEED_RCT_FACTORY=1 NAC_RT_PCL_FIXTURE=1 NAC_RT_H
+
+IT_PROBE=1 NAC_RT_FAKE_UNITS=1 NAC_RT_SEED_HMI_LUC=1 NAC_RT_SEED_HMI_LUC_UNIT=ov
+
+ip-sys-veh-climate NAC_RT_STREAM_PARK=0 NAC_MOCK_EXT_TEMP_RAW=117 NAC_W1_BROKER_
+
+HOOK=1 NAC_W1_ONCE=1 NAC_RT_EPOCH=1797548675 /bin/sh /nac/enter-guest.sh &
+/ # [ 1337.981963] sdhci: Secure Digital Host Controller Interface driver
+[ 1337.981963] sdhci: Copyright(c) Pierre Ossman
+[ 1337.985941] sdhci-pltfm: SDHCI platform and OF driver helper
+[ 1337.987941] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[ 1337.991941] mmc0: no vqmmc regulator found
+[ 1337.993963] mmc0: no vmmc regulator found
+[ 1338.037963] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[ 1338.039963] mmc0: req failed (CMD5): -110, retrying...
+[ 1338.039963] mmc0: req failed (CMD5): -110, retrying...
+[ 1338.039963] mmc0: req failed (CMD5): -110, retrying...
+[ 1338.039963] mmc_wait_for_cmd returned err:-110 loop: 100
+[ 1338.079963] mmc0: host does not support reading read-only switch. assuming write-enable.
+[ 1338.085963] mmc0: new high speed SD card at address 2f4c
+[ 1338.095963] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[ 1338.097941] mmcblk3: mmc0:2f4c QEMU! 1.00 GiB 
+[ 1338.115963]  mmcblk3: unknown partition table
+[ 1338.165963] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_ROOTFS_OK
+NAC_RT_VEHICLE_PROFILE kind=auto ev=1
+[ 1343.359963] libphy: fec_enet_mii_bus: probed
+[ 1343.365963] fec 2188000.ethernet eth0: registered PHC device 0
+[ 1343.641941] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+NAC_RT_NET_READY
+NAC_HMI_START_BEGIN
+[ 1345.647985] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_RT_TILE_DIAG_ENV_WRITTEN path=/tmp/nac-tile-diag.env
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/public/efs
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/public
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/shared/group
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/msgManager/node
+NAC_RT_AEC_WRITABLE=/Data/mnt-wt/opkg
+NAC_RT_AEC_WRITABLE=/Data/mnt-rd
+NAC_RT_AEC_WRITABLE=/Data/mnt-c
+NAC_RT_AEC_WRITABLE=/Data/public/efs
+NAC_RT_AEC_WRITABLE=/Data/shared/public
+NAC_RT_AEC_WRITABLE=/var/persistency/recovery
+NAC_RT_AEC_WRITABLE=/var/lib/node-startup-controller
+NAC_RT_AEC_WRITABLE=/media/datastore_rw
+NAC_RT_AEC_WRITABLE=/mnt/mmc_ovip_rw/media/datastore_rw/var/local/sem/spy
+NAC_RT_AEC_WRITABLE=/tmp
+NAC_RT_AEC_WRITABLE=/usr/share/ovip/AppFwk/InstalledApplications(writable,tmpfs-bind)
+NAC_RT_AEC_WRITABLE_COUNT=16
+NAC_RT_GROUP_PLUGINS=internal-only (tmpfs bind, real files)
+HMI_QT_PROBE_STATUS=1
+NAC_RT_SYSTEMD_USER_TIMEOUT
+NAC_RT_SYSTEMD_SHIM_STARTED
+NAC_RT_LUCMGR_SKIPPED_IN_SHIM_LANE
+NAC_RT_LUCMGR_DIRECT_SKIPPED
+NAC_RT_NSC_STARTED
+NAC_RT_SIDEBAR_SETTINGS_APP_SKIPPED
+NAC_RT_SIDEBAR_SERVICES_STARTED datetime=1 systemapp=1 carinfo=1 settingsapp=1
+NAC_MOCK_VEHICLE_STARTED pid=814
+NAC_MOCK_STATUSLINE_HOOK started pid=814
+NAC_MOCK_PIDS_WATCH pid=815
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=db2b41887d1eade918d7c73800000561
+NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=(none)
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=db2b41887d1eade918d7c73800000561
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:raw(id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=117 tenths=185 source=NAC_MOCK_EXT_TEMP_RAW
+NAC_RT_PERSIST_START persadm
+NAC_MOCK_PIDS t=0s master=none hmi=none
+NAC_RT_PERSIST_START perscache
+NAC_RT_PROFILE_STARTED
+NAC_RT_REGREPLY_ARMED
+NAC_RT_REGREPLY_BUS=unix:path=/run/dbus/system_bus_socket
+NAC_RT_AEC_DEBUG_SERVICE_ARMED name=com.ovip.afw.ApplicationExecutionControl
+NAC_RT_AFW_SKIPPED (AEC debug service owns the name; NAC_RT_AEC_DEBUG=1)
+NAC_RT_PROFILE_MOCK_DET det=0 stock=1
+NAC_RT_PROFILE_MOCK_STARTED
+NAC_HMI_LUC_SEED unit=luc@ovip-sys-veh-climate.service
+NAC_TILE_LUC_SET_APP_ENABLED
+REGREPLY_NAME_OWNED name=com.ovip.afw.ApplicationExecutionControl rc=1
+REGREPLY_ADDRULE_OK rule=primary eavesdrop=true
+REGREPLY_ADDRULE_OK rule=broad eavesdrop=true
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=0 prev=-1
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+REGREPLY_MONITOR_FAIL err=org.freedesktop.DBus.Error.UnknownInterface (1.8.20 has no BecomeMonitor; spec rev 0.26 / dbus >= 1.9)
+REGREPLY_ARMED secs=36000 appid=1 sig=t native_owner=1 send=1 monitor=FAIL
+REGREPLY_NATIVE_OWNER r16 proved eavesdrop does not deliver METHOD_CALL; we own com.ovip.afw.ApplicationExecutionControl so our reply is the addressed recipient's reply and the daemon accepts it
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.78 iface=org.freedesktop.DBus sig=s serial=2
+REGREPLY_MSG shared type=4 member=NameAcquired sender=org.freedesktop.DBus dest=:1.78 iface=org.freedesktop.DBus sig=s serial=3
+REGREPLY_TICK ticks=10 seen=2 answered=0
+NAC_CLIMATE_CFG_RCT unit=ovip-sys-veh-climate src=/tmp/nac/assets/rct-factory-climate-cfg.itz (declared: TYPAGE + AC_MAX, no payload)
+NAC_RCT_SEED units=ovip-sys-hmi-uifwkmasterprocess node-state-manager node-startup-controller ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-radio-app ovip-sys-media-app ovip-sys-veh-climate
+NAC_MASTER_PROBE t=1384 socket=1 listnames=1 path=/run/dbus/system_bus_socket
+NAC_MASTER_BUS_WAIT wait=0s ready=1
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1 02:52 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1 02:52 opkg
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:53 ovip-sys-hmi-settings
+drwxr-xr-x    6 root     root           140 Jan  1 02:52 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1 02:53 ovip-sys-media-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:53 ovip-sys-radio-app
+drwxr-xr-x    6 root     root           140 Jan  1 02:53 ovip-sys-veh-climate
+drwxr-xr-x    3 root     root            60 Jan  1 02:52 public
+drwxr-xr-x    4 root     root            80 Jan  1 02:52 shared
+NAC_RT_AEC_LS_END
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=db2b41887d1eade918d7c73800000561
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=480
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=735,737,738,739,740,734,736
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=DateTimeStatusUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DateTimeStatusUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_PIDS t=20s master=none hmi=none
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=0
+NAC_MOCK_VEHICLE_SET call=1 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_MOCK_DEAD name=com.ovip.afw.ProfileManagement owned=1 pid=832 lived=0 wait=8s
+NAC_MASTER_MOCK_RESTART reason=not_live name=com.ovip.afw.ProfileManagement what=profile attempt=1
+NAC_RT_PROFILE_MOCK_DET det=0 stock=1
+NAC_RT_PROFILE_MOCK_ALREADY
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_PIDS t=40s master=none hmi=none
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=1 after_owner_s=30
+NAC_MOCK_VEHICLE_SET call=2 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_PIDS t=60s master=none hmi=none
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.170 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=6
+REGREPLY_MATCH member=onRegisterApplication sender=:1.170 dest=com.ovip.afw.ApplicationExecutionControl serial=6 sig=t
+REGREPLY SENT to=:1.170 reply_serial=6 out=5 sig=t appid=1 answered=1
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_MOCK_RESTART_FAILED name=com.ovip.afw.ProfileManagement owned=1
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=2 after_owner_s=60
+NAC_MOCK_PIDS t=80s master=none hmi=none
+NAC_MOCK_VEHICLE_SET call=3 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_PIDS t=100s master=none hmi=none
+NAC_MASTER_MOCK_DEAD name=com.contiautomotive.sensor owned=1 pid=814 lived=0 wait=8s
+NAC_MASTER_MOCK_RESTART reason=not_live name=com.contiautomotive.sensor what=vehicle attempt=1
+NAC_MOCK_VEHICLE_ALREADY_RUNNING pid=814
+NAC_MOCK_STATUSLINE_HOOK already_running pid=814
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=3 after_owner_s=90
+NAC_MOCK_VEHICLE_SET call=4 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_PIDS t=120s master=none hmi=none
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_MOCK_RESTART_FAILED name=com.contiautomotive.sensor owned=1
+NAC_MASTER_MOCK_WAIT done=1 mode=combined
+NAC_MASTER_SVC_WAIT wait=0s missing=none
+NAC_MASTER_START attempt=1 t=981164100 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MASTER_CENSUS attempt=1 bus=555 mocks=832,814 carinfo=810 sensor= appfwk=
+NAC_MASTER_PID attempt=1 pid=2617
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=db2b41887d1eade918d7c73800000561
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=4 after_owner_s=120
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.271 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=25
+REGREPLY_MATCH member=onRegisterApplication sender=:1.271 dest=com.ovip.afw.ApplicationExecutionControl serial=25 sig=t
+REGREPLY SENT to=:1.271 reply_serial=25 out=6 sig=t appid=1 answered=2
+NAC_MOCK_PIDS t=140s master=2617 hmi=none
+NAC_MOCK_VEHICLE_SET call=5 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_PIDS t=160s master=2617 hmi=none
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=5 after_owner_s=150
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_PIDS t=180s master=2617 hmi=none
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_RT_AEC_DB_CHECK=ABSENT after=120s
+NAC_RT_AFW_LOG_BEGIN
+tail: can't open '/tmp/nac-hmi-framework.log': No such file or directory
+tail: no files
+NAC_RT_AFW_LOG_END
+NAC_RT_AEC_LS_BEGIN
+ls: /tmp/aec.db.sqlite: No such file or directory
+ls: /tmp/ApplicationExecutionControl.db.sqlite: No such file or directory
+/Data/mnt-wt:
+drwxr-xr-x    3 root     root            60 Jan  1  1970 msgManager
+drwxr-xr-x    6 root     root           140 Jan  1  1970 node-startup-controller
+drwxr-xr-x    6 root     root           140 Jan  1  1970 node-state-manager
+drwxr-xr-x    2 root     root            40 Jan  1  1970 opkg
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-conn-internet-app
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-hmi-settings
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-hmi-uifwkmasterprocess
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-media-app
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-radio-app
+drwxr-xr-x    6 root     root           140 Jan  1  1970 ovip-sys-veh-climate
+drwxr-xr-x    3 root     root            60 Jan  1  1970 public
+drwxr-xr-x    4 root     root            80 Jan  1  1970 shared
+NAC_RT_AEC_LS_END
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SET call=50 n=2 total=13
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=6 after_owner_s=180
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_WAIT owned=0 wait=60s attempt=1 pid=2617 lived=0 comm=UIFwkMasterProc
+NAC_MASTER_WATCH_BEGIN secs=20
+NAC_MASTER_RETRY reason=not_owned attempt=2
+NAC_MASTER_WATCH alive at=0s name=UIFwkMasterProcess pid=2617
+NAC_MASTER_WATCH alive at=0s name=ProfileMgmtMock pid=832
+NAC_MASTER_WATCH alive at=0s name=VehicleMock pid=814
+NAC_MASTER_WATCH alive at=0s name=dbus-daemon pid=555
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_WATCH alive at=0s name=CarInfo pid=810
+REGREPLY_MSG shared type=1 member=onUnregisterApplication sender=:1.271 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=t serial=71
+NAC_MASTER_START attempt=2 t=1292240702 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_CENSUS attempt=2 bus=555 mocks=832,814 carinfo=810 sensor= appfwk=
+NAC_MASTER_WATCH alive at=2s name=UIFwkMasterProcess pid=3758
+NAC_MASTER_PID attempt=2 pid=3758
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=db2b41887d1eade918d7c73800000561
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=18 total=18 ids=571,572,573,574,575,576,577,405,734,735,736,737,738,739,740,474,555,668
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+REGREPLY_MSG shared type=1 member=onRegisterApplication sender=:1.564 dest=com.ovip.afw.ApplicationExecutionControl iface=com.ovip.afw.ControlService.ControlServiceInterface sig=(ssss) serial=25
+REGREPLY_MATCH member=onRegisterApplication sender=:1.564 dest=com.ovip.afw.ApplicationExecutionControl serial=25 sig=t
+REGREPLY SENT to=:1.564 reply_serial=25 out=8 sig=t appid=1 answered=3
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_WATCH_END secs=20
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_VEHICLE_SET call=100 n=2 total=13
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MASTER_WAIT owned=0 wait=60s attempt=2 pid=3758 lived=0 comm=UIFwkMasterProc
+NAC_MASTER_WATCH_SKIPPED reason=already_running
+NAC_MASTER_START_FAILED attempts=2
+NAC_RT_NSM_DRIVE_SKIPPED
+NAC_HMI_START_END
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+chroot /mnt/roNAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+ot /bin/sh -c 'SIX_APP_LNAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+OG_TILES=climate sh /NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+tmp/nac/nac-evide
+
+nce.sNAC_MOCK_VEHICLE_SET call=150 n=2 total=13
+hNAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+ climate'
+SIX_CLIMATE_OWNER_BLOCK
+SIX_CLIMATE_OWNER_PID pid=none
+SIX_CLIMATE_LAUNCH_PID pid=none
+SIX_CLIMATE_OWNER_BLOCK_END
+SIX_APP_LOGS
+SIX_APP_LOG_GROUP group=app matches=0 globs=/tmp/nac-tile-apps/climate.log
+SIX_APP_LOG_GROUP group=hmi matches=14 globs=/tmp/nac-hmi-carinfo.log,/tmp/nac-hmi-datetime.log,/tmp/nac-hmi-dispcfg.log,/tmp/nac-hmi-dispmgr.log,/tmp/nac-hmi-dlt.log,/tmp/nac-hmi-master.log,/tmp/nac-hmi-nsc.log,/tmp/nac-hmi-nsm.log,/tmp/nac-hmi-persadm.log,/tmp/nac-hmi-perscache.log,/tmp/nac-hmi-profile.log,/tmp/nac-hmi-systemapp.log,/tmp/nac-hmi-systemdshim.log,/tmp/nac-hmi-systemduser.log,/tmp/nac-combined-hmi.log
+SIX_APP_LOG_SOURCE name=nac-hmi-carinfo.log path=/tmp/nac-hmi-carinfo.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-carinfo.log file_bytes=21 export_bytes=21 truncated=0 sha256=62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572
+SIX_GUEST_LOG_DATA name=nac-hmi-carinfo.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-carinfo.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-datetime.log path=/tmp/nac-hmi-datetime.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-datetime.log file_bytes=21 export_bytes=21 truncated=0 sha256=62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572
+SIX_GUEST_LOG_DATA name=nac-hmi-datetime.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-datetime.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-dispcfg.log path=/tmp/nac-hmi-dispcfg.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-dispcfg.log file_bytes=21 export_bytes=21 truncated=0 sha256=62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572
+SIX_GUEST_LOG_DATA name=nac-hmi-dispcfg.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-dispcfg.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-dispmgr.log path=/tmp/nac-hmi-dispmgr.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-dispmgr.log file_bytes=21 export_bytes=21 truncated=0 sha256=62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572
+SIX_GUEST_LOG_DATA name=nac-hmi-dispmgr.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-dispmgr.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-dlt.log path=/tmp/nac-hmi-dlt.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-dlt.log file_bytes=42 export_bytes=42 truncated=0 sha256=77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8
+SIX_GUEST_LOG_DATA name=nac-hmi-dlt.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-dlt.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-master.log path=/tmp/nac-hmi-master.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-master.log file_bytes=14788 export_bytes=14788 truncated=0 sha256=d6405af318c4c760e8d18214b2eac4c4fcd81fff229faefc6ffed5758da3773a
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX0ZBS0VfVU5JVF9TVEFSVCB1bml0PW92aXAtc3lzLWhtaS11aWZ3a21hc3RlcnByb2Nlc3Muc2VydmljZSBwaWQ9Mzc1OCB0PTEyOTIyNDA3MDAgYXJndj0vdXNyL2Jpbi9vdmlwL1VJRndrTWFzdGVyUHJvY2Vzcy9VSUZ3a01hc3RlclByb2Nlc3MgLXBsYXRmb3JtIG9mZnNjcmVlbgpOQUNfRkFLRV9VTklUIG9rIHVuaXQ9b3ZpcC1zeXMtaG1pLXVpZndrbWFzdGVycHJvY2Vzcy5zZXJ2aWNlIHBpZD0zNzU4IHBhdGg9L3N5c3RlbS9vdmlwLXN5cy1obWktdWlmd2ttYXN0ZXJwcm9jZXNzLnNlcnZpY2UKTkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9w
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0001 LkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPU5hbWVIYXNPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9TmFtZUhhc093bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5mcmVlZGVza3RvcC5EQnVzIHBhdGg9L29yZy9mcmVlZGVza3RvcC9EQnVzIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5EQnVzIG1ldGhvZD1HZXROYW1lT3duZXIKTkFDX0RCVVNfQ0FMTCBzdmM9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IgcGF0aD0vY29tL2NvbnRpYXV0b21vdGl2ZS9zZW5zb3Ig
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0002 aWZhY2U9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IuSVNlbnNvckNvbm5lY3Rpb24gbWV0aG9kPWdldFNvY2tBZGRyZXNzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1yZWdpc3RlckZvcgpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9R2V0TmFtZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5mcmVlZGVza3RvcC5EQnVzIHBhdGg9L29yZy9mcmVlZGVza3RvcC9EQnVzIGlmYWNlPW9y
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0003 Zy5mcmVlZGVza3RvcC5EQnVzIG1ldGhvZD1HZXROYW1lT3duZXIKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPU5hbWVIYXNPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9R2V0TmFtZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5mcmVlZGVza3RvcC5EQnVzIHBhdGg9L29yZy9mcmVlZGVza3RvcC9EQnVzIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5EQnVzIG1ldGhvZD1HZXROYW1lT3duZXIKTkFDX0RC
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0004 VVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPUdldE5hbWVPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1jb20ub3ZpcC5hZncuQXBwbGljYXRpb25FeGVjdXRpb25Db250cm9sIHBhdGg9L2NvbS9vdmlwL2Fmdy9BcHBsaWNhdGlvbkV4ZWN1dGlvbkNvbnRyb2wvQ29udHJvbFNlcnZpY2UgaWZhY2U9Y29tLm92aXAuYWZ3LkNvbnRyb2xTZXJ2aWNlLkNvbnRyb2xTZXJ2aWNlSW50ZXJmYWNlIG1ldGhvZD1vblJlZ2lzdGVyQXBwbGljYXRpb24KTkFDX0RCVVNfQ0FMTCBzdmM9IHBhdGg9L2NvbS9jb250aWF1dG9tb3RpdmUvc2Vuc29yc2VydmVyIGlmYWNlPWNvbS5j
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0005 b250aWF1dG9tb3RpdmUuc2Vuc29yLklTZW5zb3JTZXJ2ZXIgbWV0aG9kPXNldFNpZ25hbHMKTkFDX0RCVVNfQ0FMTCBzdmM9IHBhdGg9L2NvbS9jb250aWF1dG9tb3RpdmUvc2Vuc29yc2VydmVyIGlmYWNlPWNvbS5jb250aWF1dG9tb3RpdmUuc2Vuc29yLklTZW5zb3JTZXJ2ZXIgbWV0aG9kPXNldFNpZ25hbHMKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPUdldE5hbWVPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBt
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0006 ZXRob2Q9R2V0TmFtZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlciBwYXRoPS9vcmcvZ2VuaXZpL05vZGVTdGF0ZU1hbmFnZXIvQ29uc3VtZXIgaWZhY2U9b3JnLmdlbml2aS5Ob2RlU3RhdGVNYW5hZ2VyLkNvbnN1bWVyIG1ldGhvZD1HZXROb2RlU3RhdGUKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPVJlcXVlc3ROYW1lCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlciBwYXRoPS9vcmcvZ2VuaXZpL05vZGVTdGF0ZU1hbmFnZXIvQ29uc3VtZXIgaWZhY2U9b3JnLmdl
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0007 bml2aS5Ob2RlU3RhdGVNYW5hZ2VyLkNvbnN1bWVyIG1ldGhvZD1SZWdpc3RlclNodXRkb3duQ2xpZW50Ck5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlciBwYXRoPS9vcmcvZ2VuaXZpL05vZGVTdGF0ZU1hbmFnZXIvQ29uc3VtZXIgaWZhY2U9b3JnLmdlbml2aS5Ob2RlU3RhdGVNYW5hZ2VyLkNvbnN1bWVyIG1ldGhvZD1SZWdpc3RlclNlc3Npb24KTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmdlbml2aS5Ob2RlU3RhdGVNYW5hZ2VyIHBhdGg9L29yZy9nZW5pdmkvTm9kZVN0YXRlTWFuYWdlci9Db25zdW1lciBpZmFjZT1vcmcuZ2VuaXZpLk5vZGVTdGF0ZU1hbmFnZXIuQ29uc3VtZXIgbWV0aG9kPVJlZ2lzdGVyU2Vzc2lvbgpOQUNfREJVU19DQUxM
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0008 IHN2Yz0gcGF0aD0vY29tL2NvbnRpYXV0b21vdGl2ZS9zZW5zb3JzZXJ2ZXIgaWZhY2U9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IuSVNlbnNvclNlcnZlciBtZXRob2Q9c2V0U2lnbmFscwpOQUNfREJVU19DQUxMIHN2Yz0gcGF0aD0vY29tL2NvbnRpYXV0b21vdGl2ZS9zZW5zb3JzZXJ2ZXIgaWZhY2U9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IuSVNlbnNvclNlcnZlciBtZXRob2Q9c2V0U2lnbmFscwpOQUNfREJVU19DQUxMIHN2Yz0gcGF0aD0vY29tL2NvbnRpYXV0b21vdGl2ZS9zZW5zb3JzZXJ2ZXIgaWZhY2U9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IuSVNlbnNvclNlcnZlciBtZXRob2Q9c2V0U2lnbmFscwpOQUNfREJVU19DQUxMIHN2Yz0gcGF0aD0vY29t
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0009 L2NvbnRpYXV0b21vdGl2ZS9zZW5zb3JzZXJ2ZXIgaWZhY2U9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IuSVNlbnNvclNlcnZlciBtZXRob2Q9c2V0U2lnbmFscwpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9R2V0TmFtZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPWNvbS5vdmlwLmFmdy5Qcm9maWxlTWFuYWdlbWVudCBwYXRoPS9jb20vb3ZpcC9hZncvUHJvZmlsZU1hbmFnZW1lbnQvUHJvZmlsZU1hbmFnZW1lbnRTZXJ2aWNlIGlmYWNlPSBtZXRob2Q9cmVnaXN0ZXJNZQpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBw
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0010 YXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9R2V0TmFtZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPWNvbS5vdmlwLmFmd2suUmVzb3VyY2VzUmVzZXRNYW5hZ2VyIHBhdGg9L2NvbS9vdmlwL2Fmd2svUmVzb3VyY2VzUmVzZXRNYW5hZ2VyL0NsaWVudCBpZmFjZT1jb20ub3ZpcC5hZndrLlJlc291cmNlc1Jlc2V0TWFuYWdlci5JUmVzb3VyY2VzUmVzZXRDbGllbnRTZXJ2aWNlIG1ldGhvZD1yZWdpc3RlclJlc2V0Q2xpZW50Ck5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlciBwYXRoPS9vcmcvZ2VuaXZpL05vZGVTdGF0ZU1hbmFnZXIvQ29uc3VtZXIgaWZhY2U9b3JnLmdlbml2aS5Ob2Rl
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0011 U3RhdGVNYW5hZ2VyLkNvbnN1bWVyIG1ldGhvZD1HZXRTZXNzaW9uU3RhdGUKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmdlbml2aS5Ob2RlU3RhdGVNYW5hZ2VyIHBhdGg9L29yZy9nZW5pdmkvTm9kZVN0YXRlTWFuYWdlci9Db25zdW1lciBpZmFjZT1vcmcuZ2VuaXZpLk5vZGVTdGF0ZU1hbmFnZXIuQ29uc3VtZXIgbWV0aG9kPUdldFNlc3Npb25TdGF0ZQpOQUNfREJVU19DQUxMIHN2Yz0gcGF0aD0vY29tL2NvbnRpYXV0b21vdGl2ZS9zZW5zb3JzZXJ2ZXIgaWZhY2U9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IuSVNlbnNvclNlcnZlciBtZXRob2Q9c2V0U2lnbmFscwpOQUNfREJVU19DQUxMIHN2Yz0gcGF0aD0vY29tL2NvbnRpYXV0b21vdGl2ZS9zZW5zb3JzZXJ2ZXIgaWZh
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0012 Y2U9Y29tLmNvbnRpYXV0b21vdGl2ZS5zZW5zb3IuSVNlbnNvclNlcnZlciBtZXRob2Q9c2V0U2lnbmFscwpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZ2VuaXZpLk5vZGVTdGF0ZU1hbmFnZXIgcGF0aD0vb3JnL2dlbml2aS9Ob2RlU3RhdGVNYW5hZ2VyL0NvbnN1bWVyIGlmYWNlPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlci5Db25zdW1lciBtZXRob2Q9U2V0U2Vzc2lvblN0YXRlCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZl
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0013 L3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBp
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0014 ZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlh
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0015 dXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNv
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0016 ci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVy
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0017 IG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWdu
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0018 YWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NB
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0019 TEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9j
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0020 b20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0021 aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZl
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0022 ciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29u
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0023 dGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNl
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0024 bnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2Vy
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0025 dmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRT
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0026 aWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVT
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0027 X0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRo
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0028 PS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRv
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0029 bW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNl
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0030 cnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20u
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0031 Y29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZl
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0032 LnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29y
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0033 U2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1z
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0034 ZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19E
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0035 QlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBw
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0036 YXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlh
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0037 dXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNv
+SIX_GUEST_LOG_DATA name=nac-hmi-master.log seq=0038 cnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCk5BQ19EQlVTX0NBTEwgc3ZjPSBwYXRoPS9jb20vY29udGlhdXRvbW90aXZlL3NlbnNvcnNlcnZlciBpZmFjZT1jb20uY29udGlhdXRvbW90aXZlLnNlbnNvci5JU2Vuc29yU2VydmVyIG1ldGhvZD1zZXRTaWduYWxzCg==
+SIX_GUEST_LOG_END name=nac-hmi-master.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-nsc.log path=/tmp/nac-hmi-nsc.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-nsc.log file_bytes=327 export_bytes=327 truncated=0 sha256=1f23209ea4fdb23f997b355ff87e2a3747489ba93d297dc431e2dfa06a7a6fc2
+SIX_GUEST_LOG_DATA name=nac-hmi-nsc.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX0ZBS0VfVU5JVF9TVEFSVCB1bml0PW5vZGUtc3RhcnR1cC1jb250cm9sbGVyLnNlcnZpY2UgcGlkPTgwOCB0PTEzNzcgYXJndj0vdXNyL2xpYi9ub2RlLXN0YXJ0dXAtY29udHJvbGxlci0xL25vZGUtc3RhcnR1cC1jb250cm9sbGVyCk5BQ19GQUtFX1VOSVQgb2sgdW5pdD1ub2RlLXN0YXJ0dXAtY29udHJvbGxlci5zZXJ2aWNlIHBpZD04MDggcGF0aD0vc3lzdGVtL25vZGUtc3RhcnR1cC1jb250cm9sbGVyLnNlcnZpY2UKTkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-nsc.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-nsm.log path=/tmp/nac-hmi-nsm.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-nsm.log file_bytes=258 export_bytes=258 truncated=0 sha256=5ed6d7e94518e0e234168c906e0997a10b4795ea9d84af8dd6a6920a0044e909
+SIX_GUEST_LOG_DATA name=nac-hmi-nsm.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX0ZBS0VfVU5JVF9TVEFSVCB1bml0PW5vZGUtc3RhdGUtbWFuYWdlci5zZXJ2aWNlIHBpZD01NTcgdD0xMzUxIGFyZ3Y9L3Vzci9iaW4vTm9kZVN0YXRlTWFuYWdlcgpOQUNfRkFLRV9VTklUIG9rIHVuaXQ9bm9kZS1zdGF0ZS1tYW5hZ2VyLnNlcnZpY2UgcGlkPTU1NyBwYXRoPS9zeXN0ZW0vbm9kZS1zdGF0ZS1tYW5hZ2VyLnNlcnZpY2UKTkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-nsm.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-persadm.log path=/tmp/nac-hmi-persadm.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-persadm.log file_bytes=21 export_bytes=21 truncated=0 sha256=62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572
+SIX_GUEST_LOG_DATA name=nac-hmi-persadm.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-persadm.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-perscache.log path=/tmp/nac-hmi-perscache.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-perscache.log file_bytes=21 export_bytes=21 truncated=0 sha256=62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572
+SIX_GUEST_LOG_DATA name=nac-hmi-perscache.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-perscache.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-profile.log path=/tmp/nac-hmi-profile.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-profile.log file_bytes=21 export_bytes=21 truncated=0 sha256=62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572
+SIX_GUEST_LOG_DATA name=nac-hmi-profile.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-profile.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-systemapp.log path=/tmp/nac-hmi-systemapp.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-systemapp.log file_bytes=3024 export_bytes=3024 truncated=0 sha256=d9481217626a7af913dce485bdf4904257f41f681d4e071f334b53759624f2a2
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPUdldE5hbWVPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1jb20ub3ZpcC5hZncuQXBwbGljYXRpb25FeGVjdXRpb25Db250cm9sIHBhdGg9L2NvbS9vdmlwL2Fmdy9BcHBsaWNhdGlvbkV4ZWN1dGlvbkNvbnRyb2wvQ29udHJvbFNlcnZpY2UgaWZhY2U9Y29tLm92aXAuYWZ3LkNvbnRyb2xTZXJ2aWNlLkNvbnRyb2xTZXJ2aWNlSW50ZXJmYWNlIG1ldGhvZD1vblJlZ2lzdGVyQXBwbGljYXRpb24KTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0001 aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPU5hbWVIYXNPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9R2V0TmFtZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5mcmVlZGVza3RvcC5EQnVzIHBhdGg9L29yZy9mcmVlZGVza3RvcC9EQnVzIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5EQnVzIG1ldGhvZD1HZXROYW1lT3duZXIKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLm92aXAudWlmd2sgcGF0aD0vUHVibGljL0Jyb2tlciBpZmFjZT1vcmcub3ZpcC51aWZ3ay5jbGllbnRicm9rZXIg
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0002 bWV0aG9kPWFsbG9jYXRlQnJva2VyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5vdmlwLnVpZndrIHBhdGg9L1B1YmxpYy9Ccm9rZXIgaWZhY2U9b3JnLm92aXAudWlmd2suY2xpZW50YnJva2VyIG1ldGhvZD1zbHRTdGFydFNlc3Npb24KTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLm92aXAudWlmd2sgcGF0aD0vUHVibGljL0Jyb2tlciBpZmFjZT1vcmcub3ZpcC51aWZ3ay5jbGllbnRicm9rZXIgbWV0aG9kPWFsbG9jYXRlQnJva2VyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5vdmlwLnVpZndrIHBhdGg9L1B1YmxpYy9Ccm9rZXIgaWZhY2U9b3JnLm92aXAudWlmd2suY2xpZW50YnJva2VyIG1ldGhvZD1zbHRTdGFydFNlc3Npb24KTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLm92aXAudWlmd2sg
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0003 cGF0aD0vUHVibGljL0Jyb2tlciBpZmFjZT1vcmcub3ZpcC51aWZ3ay5jbGllbnRicm9rZXIgbWV0aG9kPXNsdEluaXRpYWxpemF0aW9uRG9uZQpTZXR0aW5nc1NoYXJlZE1lbW9yeTo6Z2V0RXh0VGVtcGVyYXR1cmVDb25maWcgOiAxCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlciBwYXRoPS9vcmcvZ2VuaXZpL05vZGVTdGF0ZU1hbmFnZXIvQ29uc3VtZXIgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMuSW50cm9zcGVjdGFibGUgbWV0aG9kPUludHJvc3BlY3QKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPUdl
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0004 dE5hbWVPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1jb20uY29udGlhdXRvbW90aXZlLnNzdy5kaWFnLklPQ0JJIHBhdGg9L2NvbS9jb250aWF1dG9tb3RpdmUvc3N3L2RpYWcvSU9DQkkgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMuSW50cm9zcGVjdGFibGUgbWV0aG9kPUludHJvc3BlY3QKTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmZyZWVkZXNrdG9wLkRCdXMgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL0RCdXMgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMgbWV0aG9kPUdldE5hbWVPd25lcgpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9R2V0TmFt
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0005 ZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlciBwYXRoPS9vcmcvZ2VuaXZpL05vZGVTdGF0ZU1hbmFnZXIvQ29uc3VtZXIgaWZhY2U9b3JnLmdlbml2aS5Ob2RlU3RhdGVNYW5hZ2VyLkNvbnN1bWVyIG1ldGhvZD1SZWdpc3RlclNlc3Npb24KTkFDX0RCVVNfQ0FMTCBzdmM9b3JnLmdlbml2aS5Ob2RlU3RhdGVNYW5hZ2VyIHBhdGg9L29yZy9nZW5pdmkvTm9kZVN0YXRlTWFuYWdlci9Db25zdW1lciBpZmFjZT1vcmcuZ2VuaXZpLk5vZGVTdGF0ZU1hbmFnZXIuQ29uc3VtZXIgbWV0aG9kPVJlZ2lzdGVyU2Vzc2lvbgpOQUNfREJVU19DQUxMIHN2Yz1vcmcuZ2VuaXZpLk5vZGVTdGF0ZU1hbmFnZXIgcGF0aD0vb3JnL2dlbml2aS9Ob2Rl
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0006 U3RhdGVNYW5hZ2VyL0NvbnN1bWVyIGlmYWNlPW9yZy5nZW5pdmkuTm9kZVN0YXRlTWFuYWdlci5Db25zdW1lciBtZXRob2Q9UmVnaXN0ZXJTZXNzaW9uCk5BQ19ITUlfVFJBQ0UgcmVnaXN0ZXIgbmFtZT1wclNjcmVlbklEX1ozX09OT0ZGMDAxMCBpZD0weDFmMzlmMTgKTkFDX0hNSV9UUkFDRSByZWdpc3RlciBuYW1lPXByU2NyZWVuSURfWjNfT05PRkYwMDE2IGlkPTB4MWYzYzI4MApOQUNfREJVU19DQUxMIHN2Yz1vcmcuZnJlZWRlc2t0b3AuREJ1cyBwYXRoPS9vcmcvZnJlZWRlc2t0b3AvREJ1cyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cyBtZXRob2Q9R2V0TmFtZU93bmVyCk5BQ19EQlVTX0NBTEwgc3ZjPWNvbS5vdmlwLmFmdy5Qcm9maWxlTWFuYWdlbWVudCBwYXRo
+SIX_GUEST_LOG_DATA name=nac-hmi-systemapp.log seq=0007 PS9jb20vb3ZpcC9hZncvUHJvZmlsZU1hbmFnZW1lbnQvUHJvZmlsZU1hbmFnZW1lbnRTZXJ2aWNlIGlmYWNlPSBtZXRob2Q9cmVnaXN0ZXJNZQpOQUNfREJVU19DQUxMIHN2Yz1vcmcub3ZpcC51aWZ3ayBwYXRoPS9QdWJsaWMvQnJva2VyIGlmYWNlPW9yZy5vdmlwLnVpZndrLmNsaWVudGJyb2tlciBtZXRob2Q9c2x0QXBwbGljYXRpb25JZEF2YWlsYWJsZQpOQUNfREJVU19DQUxMIHN2Yz1jb20ub3ZpcC5hZncuUHJvZmlsZU1hbmFnZW1lbnQgcGF0aD0vY29tL292aXAvYWZ3L1Byb2ZpbGVNYW5hZ2VtZW50L1Byb2ZpbGVNYW5hZ2VtZW50U2VydmljZSBpZmFjZT0gbWV0aG9kPWNvbmZpcm0K
+SIX_GUEST_LOG_END name=nac-hmi-systemapp.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-systemdshim.log path=/tmp/nac-hmi-systemdshim.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-systemdshim.log file_bytes=8688 export_bytes=8688 truncated=0 sha256=53a9f223998b67b750691b62e2832a95584d92ead3d53a39ade9fec82b67f0c3
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX1NZU1RFTURfU0hJTSBzdGFydGluZwpOQUNfU1lTVEVNRF9TSElNIG5hbWVfcmM9MQpOQUNfU1lTVEVNRF9TSElNIHJlYWR5Ck5BQ19TWVNURU1EX1NISU0gYWxpdmUgdD0xMzgwCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5EQnVzLlByb3BlcnRpZXMgbWVtYmVyPUdldEFsbCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEKTkFDX1NZU1RFTURfU0hJTSBwcm9wcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMSB1bml0X29iamVjdD0wCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5EQnVzLlByb3BlcnRpZXMgbWVtYmVyPUdldEFs
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0001 bCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEKTkFDX1NZU1RFTURfU0hJTSBwcm9wcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMSB1bml0X29iamVjdD0wCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1TdWJzY3JpYmUgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NISU0gb2sgbWVtYmVyPVN1YnNjcmliZQpOQUNfU1lTVEVNRF9TSElNIHRhcmdldF9zeW50aF9zY2hlZHVsZWQgdXB0aW1lPTEzOTMKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQxLk1hbmFnZXIgbWVtYmVyPVN1YnNj
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0002 cmliZSBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEKTkFDX1NZU1RFTURfU0hJTSBvayBtZW1iZXI9U3Vic2NyaWJlCk5BQ19TWVNURU1EX1NISU0gdGFyZ2V0X3N5bnRoX3NjaGVkdWxlZCB1cHRpbWU9MTM5MwpOQUNfU1lTVEVNRF9TSElNIHRhcmdldF9zdGFydCB1bml0PWZvY3Vzc2VkLnRhcmdldCBqb2I9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS9qb2IvMSBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC9mb2N1c3NlZF8yZXRhcmdldApOQUNfU1lTVEVNRF9TSElNIHNpZ25hbCBQcm9wZXJ0aWVzQ2hhbmdlZCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC9mb2N1c3NlZF8yZXRhcmdldApOQUNfU1lTVEVNRF9TSElNIHNpZ25h
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0003 bCBKb2JSZW1vdmVkIGlkPTEgdW5pdD1mb2N1c3NlZC50YXJnZXQgcmVzdWx0PWRvbmUKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQxLk1hbmFnZXIgbWVtYmVyPUdldFVuaXQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NISU0gbG9va3VwIHVuaXQ9Zm9jdXNzZWQudGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PWZvY3Vzc2VkLnRhcmdldApOQUNfU1lTVEVNRF9TSElNIG1zZyBpZmFjZT1vcmcu
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0004 ZnJlZWRlc2t0b3AuREJ1cy5Qcm9wZXJ0aWVzIG1lbWJlcj1HZXRBbGwgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBwcm9wcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2ZvY3Vzc2VkXzJldGFyZ2V0IHVuaXRfb2JqZWN0PTEKTkFDX1NZU1RFTURfU0hJTSB0YXJnZXRfc3RhcnQgdW5pdD11bmZvY3Vzc2VkLnRhcmdldCBqb2I9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS9qb2IvMiBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC91bmZvY3Vzc2VkXzJldGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gc2lnbmFsIFByb3BlcnRpZXNDaGFu
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0005 Z2VkIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L3VuZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBzaWduYWwgSm9iUmVtb3ZlZCBpZD0yIHVuaXQ9dW5mb2N1c3NlZC50YXJnZXQgcmVzdWx0PWRvbmUKTkFDX1NZU1RFTURfU0hJTSBhbGl2ZSB0PTk3ODI5ODIwMApOQUNfU1lTVEVNRF9TSElNIHRhcmdldF9zdGFydCB1bml0PWxhenkudGFyZ2V0IGpvYj0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL2pvYi8zIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2xhenlfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBzaWduYWwgUHJvcGVydGllc0NoYW5nZWQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvbGF6
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0006 eV8yZXRhcmdldApOQUNfU1lTVEVNRF9TSElNIHNpZ25hbCBKb2JSZW1vdmVkIGlkPTMgdW5pdD1sYXp5LnRhcmdldCByZXN1bHQ9ZG9uZQpOQUNfU1lTVEVNRF9TSElNIGFsaXZlIHQ9OTgxMTQ5NDAwCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PXVuZm9jdXNzZWQudGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVN
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0007 RF9TSElNIGxvb2t1cCB1bml0PXVuZm9jdXNzZWQudGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gdGFyZ2V0X3N0YXJ0IHVuaXQ9Zm9jdXNzZWQudGFyZ2V0IGpvYj0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL2pvYi80IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2ZvY3Vzc2VkXzJldGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gc2lnbmFsIFByb3BlcnRpZXNDaGFuZ2VkIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2ZvY3Vzc2VkXzJldGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gc2lnbmFsIEpvYlJlbW92ZWQgaWQ9NCB1bml0PWZvY3Vzc2VkLnRhcmdldCByZXN1bHQ9ZG9uZQpOQUNfU1lTVEVNRF9TSElNIGFsaXZlIHQ9OTgxMTYzODAwCk5B
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0008 Q19TWVNURU1EX1NISU0gdGFyZ2V0X3N0YXJ0IHVuaXQ9dW5mb2N1c3NlZC50YXJnZXQgam9iPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvam9iLzUgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvdW5mb2N1c3NlZF8yZXRhcmdldApOQUNfU1lTVEVNRF9TSElNIHNpZ25hbCBQcm9wZXJ0aWVzQ2hhbmdlZCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC91bmZvY3Vzc2VkXzJldGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gc2lnbmFsIEpvYlJlbW92ZWQgaWQ9NSB1bml0PXVuZm9jdXNzZWQudGFyZ2V0IHJlc3VsdD1kb25lCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1H
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0009 ZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PWxhenkudGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PWxhenkudGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gdGFyZ2V0X3N0YXJ0IHVuaXQ9bGF6eS50YXJnZXQgam9iPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvam9iLzYgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvbGF6eV8yZXRhcmdldApOQUNfU1lTVEVNRF9TSElNIHNpZ25hbCBQ
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0010 cm9wZXJ0aWVzQ2hhbmdlZCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC9sYXp5XzJldGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gc2lnbmFsIEpvYlJlbW92ZWQgaWQ9NiB1bml0PWxhenkudGFyZ2V0IHJlc3VsdD1kb25lCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PWZvY3Vzc2VkLnRhcmdldApOQUNfU1lTVEVNRF9TSElNIG1zZyBpZmFjZT1vcmcuZnJlZWRlc2t0b3Auc3lzdGVtZDEuTWFuYWdlciBtZW1iZXI9R2V0VW5pdCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Av
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0011 c3lzdGVtZDEKTkFDX1NZU1RFTURfU0hJTSBsb29rdXAgdW5pdD1mb2N1c3NlZC50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSB0YXJnZXRfc3RhcnQgdW5pdD1mb2N1c3NlZC50YXJnZXQgam9iPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvam9iLzcgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBzaWduYWwgUHJvcGVydGllc0NoYW5nZWQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBzaWduYWwgSm9iUmVtb3ZlZCBpZD03IHVuaXQ9Zm9jdXNzZWQudGFyZ2V0IHJlc3VsdD1kb25lCk5BQ19TWVNURU1EX1NISU0gYWxp
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0012 dmUgdD05ODExNjQxMDAKTkFDX1NZU1RFTURfU0hJTSB0YXJnZXRfc3RhcnQgdW5pdD11bmZvY3Vzc2VkLnRhcmdldCBqb2I9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS9qb2IvOCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC91bmZvY3Vzc2VkXzJldGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gc2lnbmFsIFByb3BlcnRpZXNDaGFuZ2VkIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L3VuZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBzaWduYWwgSm9iUmVtb3ZlZCBpZD04IHVuaXQ9dW5mb2N1c3NlZC50YXJnZXQgcmVzdWx0PWRvbmUKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQx
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0013 Lk1hbmFnZXIgbWVtYmVyPUdldFVuaXQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NISU0gbG9va3VwIHVuaXQ9dW5mb2N1c3NlZC50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQxLk1hbmFnZXIgbWVtYmVyPUdldFVuaXQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NISU0gbG9va3VwIHVuaXQ9dW5mb2N1c3NlZC50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSB0YXJnZXRfc3RhcnQgdW5pdD1sYXp5LnRhcmdldCBqb2I9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS9qb2IvOSBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC9sYXp5XzJldGFy
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0014 Z2V0Ck5BQ19TWVNURU1EX1NISU0gc2lnbmFsIFByb3BlcnRpZXNDaGFuZ2VkIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2xhenlfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBzaWduYWwgSm9iUmVtb3ZlZCBpZD05IHVuaXQ9bGF6eS50YXJnZXQgcmVzdWx0PWRvbmUKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMuUHJvcGVydGllcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L3VuZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBwcm9wcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L3VuZm9jdXNzZWRfMmV0YXJn
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0015 ZXQgdW5pdF9vYmplY3Q9MQpOQUNfU1lTVEVNRF9TSElNIHRhcmdldF9zeW50aF9kb25lCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PWxhenkudGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PWxhenkudGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVz
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0016 a3RvcC5zeXN0ZW1kMS5NYW5hZ2VyIG1lbWJlcj1HZXRVbml0IHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMQpOQUNfU1lTVEVNRF9TSElNIGxvb2t1cCB1bml0PWZvY3Vzc2VkLnRhcmdldApOQUNfU1lTVEVNRF9TSElNIG1zZyBpZmFjZT1vcmcuZnJlZWRlc2t0b3Auc3lzdGVtZDEuTWFuYWdlciBtZW1iZXI9R2V0VW5pdCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEKTkFDX1NZU1RFTURfU0hJTSBsb29rdXAgdW5pdD1mb2N1c3NlZC50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQxLk1hbmFnZXIgbWVtYmVyPUdldFVuaXQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NI
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0017 SU0gbG9va3VwIHVuaXQ9dW5mb2N1c3NlZC50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQxLk1hbmFnZXIgbWVtYmVyPUdldFVuaXQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NISU0gbG9va3VwIHVuaXQ9dW5mb2N1c3NlZC50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQxLk1hbmFnZXIgbWVtYmVyPUdldFVuaXQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NISU0gbG9va3VwIHVuaXQ9bGF6eS50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLnN5c3RlbWQx
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0018 Lk1hbmFnZXIgbWVtYmVyPUdldFVuaXQgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxCk5BQ19TWVNURU1EX1NISU0gbG9va3VwIHVuaXQ9bGF6eS50YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMuUHJvcGVydGllcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2xhenlfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBwcm9wcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2xhenlfMmV0YXJnZXQgdW5pdF9vYmplY3Q9MQpOQUNfU1lTVEVNRF9TSElNIG1zZyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cy5Qcm9wZXJ0aWVzIG1lbWJl
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0019 cj1HZXRBbGwgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBwcm9wcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L2ZvY3Vzc2VkXzJldGFyZ2V0IHVuaXRfb2JqZWN0PTEKTkFDX1NZU1RFTURfU0hJTSBtc2cgaWZhY2U9b3JnLmZyZWVkZXNrdG9wLkRCdXMuUHJvcGVydGllcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L3VuZm9jdXNzZWRfMmV0YXJnZXQKTkFDX1NZU1RFTURfU0hJTSBwcm9wcyBtZW1iZXI9R2V0QWxsIHBhdGg9L29yZy9mcmVlZGVza3RvcC9zeXN0ZW1kMS91bml0L3VuZm9jdXNzZWRfMmV0
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0020 YXJnZXQgdW5pdF9vYmplY3Q9MQpOQUNfU1lTVEVNRF9TSElNIG1zZyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cy5Qcm9wZXJ0aWVzIG1lbWJlcj1HZXRBbGwgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvbGF6eV8yZXRhcmdldApOQUNfU1lTVEVNRF9TSElNIHByb3BzIG1lbWJlcj1HZXRBbGwgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvbGF6eV8yZXRhcmdldCB1bml0X29iamVjdD0xCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5EQnVzLlByb3BlcnRpZXMgbWVtYmVyPUdldEFsbCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC9mb2N1c3NlZF8yZXRhcmdldApOQUNfU1lTVEVNRF9T
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0021 SElNIHByb3BzIG1lbWJlcj1HZXRBbGwgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvZm9jdXNzZWRfMmV0YXJnZXQgdW5pdF9vYmplY3Q9MQpOQUNfU1lTVEVNRF9TSElNIG1zZyBpZmFjZT1vcmcuZnJlZWRlc2t0b3AuREJ1cy5Qcm9wZXJ0aWVzIG1lbWJlcj1HZXRBbGwgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvdW5mb2N1c3NlZF8yZXRhcmdldApOQUNfU1lTVEVNRF9TSElNIHByb3BzIG1lbWJlcj1HZXRBbGwgcGF0aD0vb3JnL2ZyZWVkZXNrdG9wL3N5c3RlbWQxL3VuaXQvdW5mb2N1c3NlZF8yZXRhcmdldCB1bml0X29iamVjdD0xCk5BQ19TWVNURU1EX1NISU0gbXNnIGlmYWNlPW9yZy5mcmVlZGVza3RvcC5EQnVzLlByb3BlcnRp
+SIX_GUEST_LOG_DATA name=nac-hmi-systemdshim.log seq=0022 ZXMgbWVtYmVyPUdldEFsbCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC9sYXp5XzJldGFyZ2V0Ck5BQ19TWVNURU1EX1NISU0gcHJvcHMgbWVtYmVyPUdldEFsbCBwYXRoPS9vcmcvZnJlZWRlc2t0b3Avc3lzdGVtZDEvdW5pdC9sYXp5XzJldGFyZ2V0IHVuaXRfb2JqZWN0PTEKTkFDX1NZU1RFTURfU0hJTSBhbGl2ZSB0PTEyNjUxNjA5MDAKTkFDX1NZU1RFTURfU0hJTSBhbGl2ZSB0PTEyOTIyNDA3MDAK
+SIX_GUEST_LOG_END name=nac-hmi-systemdshim.log status=ok
+SIX_APP_LOG_SOURCE name=nac-hmi-systemduser.log path=/tmp/nac-hmi-systemduser.log
+SIX_GUEST_LOG_BEGIN name=nac-hmi-systemduser.log file_bytes=42 export_bytes=42 truncated=0 sha256=77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8
+SIX_GUEST_LOG_DATA name=nac-hmi-systemduser.log seq=0000 TkFDX1JUX0JSSURHRV9MT0FERUQKTkFDX1JUX0JSSURHRV9MT0FERUQK
+SIX_GUEST_LOG_END name=nac-hmi-systemduser.log status=ok
+SIX_APP_LOG_GROUP group=nav matches=0 globs=/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log
+SIX_APP_LOG_GROUP group=watch matches=0 globs=/tmp/nac-dbus-watch.log
+SIX_APP_LOGS_END
+SIX_APP_LOG_GROUP group=climate matches=0 globs=/tmp/nac-combined-app-1.log
+SIX_CLIMATE_DLT_FILTER mode=filtered-tail keep_bytes=262144 source=/tmp/nac-dlt-receive.log pattern=Received signal|Received SIG|ST_CLIM|dumpQmlTree|frontLeftTemperature|frontRightTemperature|temperatureLevel|DBus service config OK|Service was registered over systemBus|createAdaptor
+SIX_APP_LOG_SOURCE name=nac-dlt-receive.log path=/tmp/nac-dlt-receive.log
+SIX_GUEST_LOG_ABSENT name=nac-dlt-receive.log path=/tmp/nac-dlt-receive.log
+SIX_GUEST_LOGS
+SIX_GUEST_LOG_ABSENT name=nac-phone-mock.log path=/tmp/nac-phone-mock.log
+SIX_GUEST_LOG_ABSENT name=nac-wifi-mock.log path=/tmp/nac-wifi-mock.log
+SIX_GUEST_LOG_BEGIN name=nac-profile-mock.log file_bytes=372 export_bytes=372 truncated=0 sha256=a5ac8a0188c649c513e967d0dae8465dba0fb0cf0c5120711e7e4d8516057821
+SIX_GUEST_LOG_DATA name=nac-profile-mock.log seq=0000 TkFDX01PQ0tfUFJPRklMRV9OQU1FX09XTkVEIG5hbWU9Y29tLm92aXAuYWZ3LlByb2ZpbGVNYW5hZ2VtZW50Ck5BQ19NT0NLX1BST0ZJTEVfU0VSVklDRV9OQU1FIHJjPTEgbmFtZT1jb20ub3ZpcC5hZncuUHJvZmlsZU1hbmFnZW1lbnRTZXJ2aWNlCk5BQ19NT0NLX1BST0ZJTEVfUkVHSVNURVIgY2xpZW50PTEgc2VhdD0wCk5BQ19NT0NLX1BST0ZJTEVfTk9USUZZIG9wPTEgY2xpZW50PTEgc2VhdD0wIHVzZXI9MQpOQUNfTU9DS19QUk9GSUxFX05PVElGWSBvcD0yIGNsaWVudD0xIHNlYXQ9MCB1c2VyPTEKTkFDX01PQ0tfUFJPRklMRV9SRUdJU1RFUiBjbGllbnQ9MSBzZWF0PTAKTkFDX01PQ0tfUFJPRklMRV9SRUdJU1RFUiBjbGllbnQ9MSBzZWF0PTAK
+SIX_GUEST_LOG_END name=nac-profile-mock.log status=ok
+SIX_GUEST_LOGS_END
+SIX_CLIMATE_LOGS_DONE
+/ # 

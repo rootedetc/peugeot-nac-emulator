@@ -1,0 +1,102 @@
+NAC_RT_BRIDGE_LOADED
+NAC_SYSTEMD_SHIM starting
+NAC_SYSTEMD_SHIM name_rc=1
+NAC_SYSTEMD_SHIM ready
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1 unit_object=0
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1 unit_object=0
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=Subscribe path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM ok member=Subscribe
+NAC_SYSTEMD_SHIM target_synth_scheduled uptime=1427
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=Subscribe path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM ok member=Subscribe
+NAC_SYSTEMD_SHIM target_synth_scheduled uptime=1427
+NAC_SYSTEMD_SHIM target_start unit=focussed.target job=/org/freedesktop/systemd1/job/1 path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=1 unit=focussed.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=focussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=focussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/focussed_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_start unit=unfocussed.target job=/org/freedesktop/systemd1/job/2 path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=2 unit=unfocussed.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=unfocussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=unfocussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/unfocussed_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_start unit=lazy.target job=/org/freedesktop/systemd1/job/3 path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=3 unit=lazy.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=lazy.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=lazy.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/lazy_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_start unit=focussed.target job=/org/freedesktop/systemd1/job/4 path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=4 unit=focussed.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=focussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=focussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/focussed_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_start unit=unfocussed.target job=/org/freedesktop/systemd1/job/5 path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=5 unit=unfocussed.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=unfocussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=unfocussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/unfocussed_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_start unit=lazy.target job=/org/freedesktop/systemd1/job/6 path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=6 unit=lazy.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=lazy.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=lazy.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/lazy_2etarget unit_object=1
+NAC_SYSTEMD_SHIM alive t=1440
+NAC_SYSTEMD_SHIM target_start unit=focussed.target job=/org/freedesktop/systemd1/job/7 path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=7 unit=focussed.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=focussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=focussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/focussed_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/focussed_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_start unit=unfocussed.target job=/org/freedesktop/systemd1/job/8 path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=8 unit=unfocussed.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=unfocussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=unfocussed.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/unfocussed_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/unfocussed_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_start unit=lazy.target job=/org/freedesktop/systemd1/job/9 path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM signal PropertiesChanged path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM signal JobRemoved id=9 unit=lazy.target result=done
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=lazy.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.systemd1.Manager member=GetUnit path=/org/freedesktop/systemd1
+NAC_SYSTEMD_SHIM lookup unit=lazy.target
+NAC_SYSTEMD_SHIM msg iface=org.freedesktop.DBus.Properties member=GetAll path=/org/freedesktop/systemd1/unit/lazy_2etarget
+NAC_SYSTEMD_SHIM props member=GetAll path=/org/freedesktop/systemd1/unit/lazy_2etarget unit_object=1
+NAC_SYSTEMD_SHIM target_synth_done
+NAC_SYSTEMD_SHIM alive t=978298200
+NAC_SYSTEMD_SHIM alive t=981149400
+NAC_SYSTEMD_SHIM alive t=981164100
+NAC_SYSTEMD_SHIM alive t=1291340100
+NAC_SYSTEMD_SHIM alive t=1292240700

@@ -1,0 +1,243 @@
+{
+  "app_log_max_bytes": 4194304,
+  "app_logs": {
+    "cap_bytes": 4194304,
+    "files": {
+      "nac-dlt-receive.log": {
+        "attempts": 1,
+        "path": "/tmp/nac-dlt-receive.log",
+        "source": "/tmp/nac-dlt-receive.log",
+        "status": "absent"
+      },
+      "nac-hmi-carinfo.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-carinfo.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-carinfo.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-datetime.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-datetime.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-datetime.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispcfg.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-dispcfg.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-dispcfg.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispmgr.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-dispmgr.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-dispmgr.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dlt.log": {
+        "attempts": 1,
+        "bytes": 42,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 42,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-dlt.log",
+        "sha256": "77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8",
+        "source": "/tmp/nac-hmi-dlt.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-master.log": {
+        "attempts": 1,
+        "bytes": 20200,
+        "chunks": 53,
+        "dropped_records": 0,
+        "file_bytes": 20200,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-master.log",
+        "sha256": "50328e2b153a09f5c4607bbd4e0b8d3b49a124fbdae43c7c3d4da4e4e0975f18",
+        "source": "/tmp/nac-hmi-master.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsc.log": {
+        "attempts": 1,
+        "bytes": 327,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 327,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-nsc.log",
+        "sha256": "b9442a69952dcb0ef4d5882fcd4ffbba7367ef8b9b979d871a8dd49160d4a2dd",
+        "source": "/tmp/nac-hmi-nsc.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsm.log": {
+        "attempts": 1,
+        "bytes": 258,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 258,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-nsm.log",
+        "sha256": "2d133a9b72f82eb8c57ecc600475bc27dc27833f8bc0a0fae4ece25cfa8864e8",
+        "source": "/tmp/nac-hmi-nsm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-persadm.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-persadm.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-persadm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-perscache.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-perscache.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-perscache.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-profile.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-profile.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-profile.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemapp.log": {
+        "attempts": 1,
+        "bytes": 3024,
+        "chunks": 8,
+        "dropped_records": 0,
+        "file_bytes": 3024,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-systemapp.log",
+        "sha256": "55bce590eec1ccd3d7eab090ce73f9bc60d11aa8f30cb0f83ba39684d54e507d",
+        "source": "/tmp/nac-hmi-systemapp.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemdshim.log": {
+        "attempts": 1,
+        "bytes": 8652,
+        "chunks": 23,
+        "dropped_records": 0,
+        "file_bytes": 8652,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-systemdshim.log",
+        "sha256": "5049259f9b6072bc0bbaf206bd1ff66549aade323c48d34fb18bdd7099b0679e",
+        "source": "/tmp/nac-hmi-systemdshim.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemduser.log": {
+        "attempts": 1,
+        "bytes": 42,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 42,
+        "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/app-logs/nac-hmi-systemduser.log",
+        "sha256": "77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8",
+        "source": "/tmp/nac-hmi-systemduser.log",
+        "status": "exported",
+        "truncated": false
+      }
+    },
+    "groups": {
+      "app": {
+        "globs": "/tmp/nac-tile-apps/climate.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "climate": {
+        "globs": "/tmp/nac-combined-app-1.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "hmi": {
+        "globs": "/tmp/nac-hmi-carinfo.log,/tmp/nac-hmi-datetime.log,/tmp/nac-hmi-dispcfg.log,/tmp/nac-hmi-dispmgr.log,/tmp/nac-hmi-dlt.log,/tmp/nac-hmi-master.log,/tmp/nac-hmi-nsc.log,/tmp/nac-hmi-nsm.log,/tmp/nac-hmi-persadm.log,/tmp/nac-hmi-perscache.log,/tmp/nac-hmi-profile.log,/tmp/nac-hmi-systemapp.log,/tmp/nac-hmi-systemdshim.log,/tmp/nac-hmi-systemduser.log,/tmp/nac-combined-hmi.log",
+        "matches": 14
+      },
+      "nav": {
+        "globs": "/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "watch": {
+        "globs": "/tmp/nac-dbus-watch.log",
+        "matches": 0,
+        "status": "absent"
+      }
+    }
+  },
+  "climate_dlt_filter": {
+    "keep_bytes": 262144,
+    "mode": "filtered-tail",
+    "pattern": "Received signal|Received SIG|ST_CLIM|dumpQmlTree|frontLeftTemperature|frontRightTemperature|temperatureLevel|DBus service config OK|Service was registered over systemBus|createAdaptor",
+    "source": "/tmp/nac-dlt-receive.log"
+  },
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "bytes": 372,
+      "chunks": 1,
+      "dropped_records": 0,
+      "file_bytes": 372,
+      "path": "evidence/w88-climate-405-control-2026-12-17-slot6-attempt2/guest-logs/nac-profile-mock.log",
+      "sha256": "a5ac8a0188c649c513e967d0dae8465dba0fb0cf0c5120711e7e4d8516057821",
+      "status": "exported",
+      "truncated": false
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "present": false
+  },
+  "vehicle_tested": false
+}
