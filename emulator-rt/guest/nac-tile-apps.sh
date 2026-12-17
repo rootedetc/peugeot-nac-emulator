@@ -238,9 +238,10 @@ tile_unit() {   # tile -> LUC unit string (empty when the tile has none)
     esac
 }
 
-tile_app_bus() {   # tile -> the app's own well-known bus name (apps only)
+tile_app_bus() {   # tile -> the app's own well-known bus name
     case "$1" in
-        apps) echo com.ovip.hmi.internet.InternetDataService ;;
+        apps)  echo com.ovip.hmi.internet.InternetDataService ;;
+        drive) echo com.ovip.hmi.DriveService ;;
         *)    echo "" ;;
     esac
 }
@@ -497,19 +498,40 @@ show_master_or_reclick() {   # tile
     rw=0
     rlimit=${NAC_TILE_REG_WAIT_SECS:-60}
     reg_ok=0
+    reg_via=none
     while [ "$rw" -lt "$rlimit" ]; do
-        if { [ -n "$app_bus" ] && name_owned "$app_bus"; } ||
-           grep -aqE 'method=sltAlive|method=sltApplicationIdAvailable' \
-                "$work/$1.log" 2>/dev/null; then
+        if [ -n "$app_bus" ] && name_owned "$app_bus"; then
             reg_ok=1
-            echo "NAC_TILE_APP_REGISTERED tile=$1 after=${rw}s own=${reg_ok}"
+            reg_via=bus
+            echo "NAC_TILE_APP_REGISTERED tile=$1 after=${rw}s own=${reg_ok} via=bus"
+            break
+        fi
+        if grep -aqE 'method=sltAlive|method=sltApplicationIdAvailable' \
+                "$work/$1.log" 2>/dev/null; then
+            # Broker-session proof only: the app talked to the master, but its
+            # own well-known bus name is NOT owned yet. W88: the old marker
+            # printed own=1 for this case too, which read as service ownership
+            # (evidence/internet-app-dbus-2026-12-10-slot4 console showed
+            # own=1 while the ownership question was still open). Keep the
+            # proof, label which one it is.
+            reg_ok=1
+            reg_via=log
+            echo "NAC_TILE_APP_REGISTERED tile=$1 after=${rw}s own=${reg_ok} via=log"
             break
         fi
         rw=$((rw + 2))
         sleep 2
     done
     if [ "$rw" -ge "$rlimit" ]; then
-        echo "NAC_TILE_APP_REGISTERED tile=$1 timeout=${rlimit}s own=${reg_ok}"
+        echo "NAC_TILE_APP_REGISTERED tile=$1 timeout=${rlimit}s own=${reg_ok} via=${reg_via}"
+    fi
+    # Explicit, unambiguous service-ownership readout (W88): a fresh
+    # NameHasOwner on the tile's app bus at this moment, independent of the
+    # loop above, so a witness can record real ownership (owned=1) separately
+    # from broker-session proof (via=log).
+    if [ -n "$app_bus" ]; then
+        if name_owned "$app_bus"; then bus_owned=1; else bus_owned=0; fi
+        echo "NAC_TILE_APP_BUS_OWNED tile=$1 bus=$app_bus owned=$bus_owned"
     fi
     # Re-arm the STOCK LUC context, bounded, until the app performs its own
     # first swap. apps-i/j/k (2026-11-28, lead's counts): the pass had
@@ -1962,6 +1984,28 @@ start_one() {   # tile
     apppid=$!
     echo $apppid > "$work/$t.pid"
     echo "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"
+    # W88 Apps/Drive honesty marker: the shipped InternetApplication and
+    # DriveApplication log through DLT. When the /tmp/dlt FIFO is absent the
+    # client library buffers and DISCARDS the app's own diagnostic lines
+    # ("FIFO /tmp/dlt cannot be opened. Retrying later..." then "Buffer full!
+    # Messages will be discarded"; evidence/internet-app-dbus-2026-12-10-slot4
+    # app-logs/apps.log lost 4767 messages, evidence/astra-ice-drive-2026-12-12-
+    # slot2 app-logs/drive.log lost 3271). A run that never captured them must
+    # say so instead of letting silence read as a negative. Marker only:
+    # nothing is started, stopped or reconfigured here.
+    case "$t" in
+    apps|drive)
+        if [ -p /tmp/dlt ]; then dlt_fifo=1; else dlt_fifo=0; fi
+        if /bin/busybox pidof dlt-daemon >/dev/null 2>&1; then
+            dlt_daemon=1
+        else
+            dlt_daemon=0
+        fi
+        echo "NAC_TILE_APP_DLT_SINK tile=$t fifo=$dlt_fifo daemon=$dlt_daemon"
+        [ "$dlt_fifo" = 1 ] || \
+            echo "NAC_TILE_APP_DLT_LOST tile=$t reason=no_dlt_fifo app_internal_logs_may_be_discarded=1"
+        ;;
+    esac
     [ "$t" = climate ] && cconsole \
         "NAC_TILE_APP_LAUNCH tile=$t pid=$apppid port=$port bin=$bin"
     # Climate: sample the process state until it goes, so a fast exit shows

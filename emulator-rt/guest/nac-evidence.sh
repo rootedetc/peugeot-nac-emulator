@@ -382,6 +382,41 @@ phone_lane_export() {
     esac
 }
 
+# ---- apps/drive DLT export (filtered tail) ----------------------------------
+# W88 (Apps/Internet G6 + Drive OBC): the shipped InternetApplication and
+# DriveApplication log through DLT, and their decisive lines - the
+# InternetDataService adaptor registration ("Service was registered over
+# systemBus"), the WiFi manager proxy replies (CWifiManagerService /
+# sltGetStatusReplyReceived), the CObcLogic OBC gate and the DRIVE_3515 /
+# Hybrid0110 panel selection - live in the DLT catcher's log, NOT in the tile
+# log the bridge spy writes. Past apps/drive runs either disabled DLT
+# (NAC_RT_DLT=0) or never exported this file, so "0 CObcLogic lines" was not
+# a negative: the app's own messages were discarded ("Buffer full! Messages
+# will be discarded"). Export a bounded, filtered, tail-preserving slice when
+# an apps or drive tile is in the run - the same shape as the climate/phone
+# exports above. Read-only; gated to the apps/drive lanes so every other run
+# keeps its old dump byte for byte. Distinct export name so a hypothetical
+# phone+apps run cannot collide with the phone export's frame name.
+APPS_DRIVE_DLT_FILTER_DEFAULT='InternetDBusServer|InternetHMIMain|registered over systemBus|DBus service config|CWifiManagerService|sltGetStatusReplyReceived|wifi proxy|Can.t get wifi|CObcLogic|DRIVE_3515|Hybrid0110|PanelID|STATE_OBC|Received Notification|Segmentation fault'
+
+apps_drive_dlt_export() {
+    _pat=${SIX_APPS_DRIVE_DLT_PATTERN:-$APPS_DRIVE_DLT_FILTER_DEFAULT}
+    _max=${SIX_APPS_DRIVE_DLT_MAX:-262144}
+    echo "SIX_APPS_DRIVE_DLT_FILTER mode=filtered-tail keep_bytes=$_max source=$DLT pattern=$_pat"
+    echo "SIX_APP_LOG_SOURCE name=nac-dlt-apps-drive.log path=$DLT"
+    guest_log_export nac-dlt-apps-drive.log "$DLT" "$_max" "$_pat"
+}
+
+# $1 = the dump's primary tile; SIX_APP_LOG_TILES (inline) is the full list.
+# The export runs only when an apps or drive tile is in that list.
+apps_drive_lane_export() {
+    case " $1 $(echo "$SIX_APP_LOG_TILES" | tr ',' ' ') " in
+        *" apps "*|*" drive "*)
+            apps_drive_dlt_export
+            ;;
+    esac
+}
+
 case "$MODE" in
 finish)
     echo SIX_SCRIPT
@@ -472,6 +507,7 @@ finish)
     app_logs_block "$TILE"
     guest_logs_block
     phone_lane_export "$TILE"
+    apps_drive_lane_export "$TILE"
     echo SIX_DONE
     ;;
 timeout)
@@ -624,6 +660,7 @@ logs)
     profile_stub_block
     app_logs_block "$TILE"
     guest_logs_block
+    apps_drive_lane_export "$TILE"
     echo SIX_LOGS_DONE
     ;;
 nav)

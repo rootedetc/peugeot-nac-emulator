@@ -1,0 +1,122 @@
+NAC_RT_BRIDGE_LOADED
+NAC_HOME_TRACE loaded=1 pid=1808
+
+NAC_RT_BRIDGE_LOADED
+NAC_HOME_TRACE loaded=1 pid=1808
+
+NAC_FAKE_UNIT_START unit=ovip-sys-hmi-uifwkmasterprocess.service pid=1808 t=1795513320 argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
+NAC_FAKE_UNIT ok unit=ovip-sys-hmi-uifwkmasterprocess.service pid=1808 path=/system/ovip-sys-hmi-uifwkmasterprocess.service
+NAC_RT_BRIDGE_LOADED
+NAC_HOME_TRACE loaded=1 pid=1808
+
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.contiautomotive.sensor path=/com/contiautomotive/sensor iface=com.contiautomotive.sensor.ISensorConnection method=getSockAddress
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetNodeState
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterShutdownClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=RegisterSession
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=registerMe
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=GetSessionState
+NAC_DBUS_CALL svc=com.ovip.afw.ProfileManagement path=/com/ovip/afw/ProfileManagement/ProfileManagementService iface= method=confirm
+NAC_DBUS_CALL svc=org.genivi.NodeStateManager path=/org/genivi/NodeStateManager/Consumer iface=org.genivi.NodeStateManager.Consumer method=SetSessionState
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,50ef3b00 out=20000000,00000000,b2000000,00993e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,24000000,05000000,00000000,f86a3e00 out=02000000,00000000,2d260000,680d3c00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,680d3c00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,c06b3c00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,15000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,08753c00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,02000000,f47cf735 out=00000000,00000000,45000000,504f3e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,09000000,f47cf735 out=00000000,00000000,45000000,d0c93200,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,1e000000,10000000,04000000,f47cf735 out=00000000,00000000,45000000,f8863e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,a8000000,05000000,00000000,00883e00 out=69000000,00000000,00000000,d8873e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE runup_done self=0x34e2e0 real=1 after=0
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,80000000,05000000,00000000,f47cf735 out=41000000,00000000,d6130000,08593900,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,7f000000,05000000,00000000,f47cf735 out=40000000,00000000,d6130000,d0653c00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,21000000,05000000,00000000,f47cf735 out=6f000000,00000000,d6130000,c06b3c00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,a9000000,05000000,00000000,f47cf735 out=6b000000,00000000,d6130000,a8583900,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,ac000000,05000000,00000000,f47cf735 out=6e000000,00000000,d6130000,08593900,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE notify_alive self=0x34e2e0 cid=0x7ec75f30 name=0x7ec75f38 real=1
+
+NAC_HOME_TRACE notify_ids cid_str='-4853-0' name_str='ovip-sys-veh-drive-app.service'
+
+NAC_HOME_TRACE notify_req req='ovip-sys-radio-app.service' status=48 runup=0
+
+NAC_HOME_TRACE last_user_context str='ovip-sys-veh-drive-app.service' real=1
+
+NAC_HOME_TRACE req_reassert name='ovip-sys-veh-drive-app.service' status=48 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,02000000,05000000,00000000,706c3e00 out=16000000,00000000,d6130000,c83b3e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,18000000,05000000,00000000,f06f3c00 out=0d000000,00000000,d6130000,c8543e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,18000000,05000000,00000000,e8363e00 out=12000000,44000000,d6130000,c8543e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,18000000,05000000,00000000,908b3e00 out=11000000,43000000,d6130000,200d3c00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,18000000,05000000,00000000,903a3e00 out=0e000000,45000000,d6130000,10553e00,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,18000000,0d000000,00000000,e0e53c00 out=00000000,02000000,d6130000,40583700,dc480a35,2d040040 real=1
+
+NAC_HOME_TRACE reg_input in=0f000000,00000000,18000000,0d000000,00000000,48763e00 out=00000000,03000000,d6130000,d0703c00,dc480a35,2d040040 real=1
+
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ManagementService iface=com.ovip.afw.ManagementService.ManagementServiceInterface method=onRequestApplicationDetails
+NAC_HOME_TRACE msa_broker str='ovip-sys-veh-drive-app.service' variant=0x7ec75f80 real=1
+
+NAC_HOME_TRACE set_main_screen str='ovip-sys-veh-drive-app.service' real=1
+
+NAC_HOME_TRACE last_user_context str='ovip-sys-veh-drive-app.service' real=1
+
+NAC_HOME_TRACE broker_entry self=0x3bf130 cid=0x7ec75f80 cmd=98335 real=1
+
+NAC_HOME_TRACE force_input self=0x34e2e0 cmd=98335 real=1
+
+NAC_HOME_TRACE trigger_keyboard self=0x34e584 cmd=98335 real=1
+
+NAC_DBUS_CALL svc=org.freedesktop.systemd1 path=/org/freedesktop/systemd1 iface=org.freedesktop.DBus.Introspectable method=Introspect
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.systemd1 path=/org/freedesktop/systemd1 iface=org.freedesktop.systemd1.Manager method=StartUnit
+NAC_HOME_TRACE start_luc self=0x34e2e0 real=1
+
+NAC_HOME_TRACE runup_done self=0x34e2e0 real=1 after=0
+
+NAC_HOME_TRACE broker_entry self=0x3bf130 cid=0x7ec75f80 cmd=36 real=1
+
+NAC_HOME_TRACE broker_drop cmd=36 master=0x34e2e0
+

@@ -1,0 +1,24 @@
+NAC_DBUS_WATCH begin secs=600
+NAC_DBUS_WATCH match_rules_added filter=on
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker arg0=v[<typer>] arg1=i0 arg2=s'qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml'
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker arg0=v[<typer>] arg1=i1 arg2=s'qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml'
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker arg0=v[<typer>] arg1=i0 arg2=s'qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml'
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker arg0=v[<typer>] arg1=i1 arg2=s'qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml'
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker arg0=v[<typer>] arg1=v[<typea>] arg2=u0
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker arg0=v[<typer>] arg1=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnIdentifyHMIApplicationType path=/Public/Broker arg0=v[<typer>] arg1=s'veh'
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowMainScreen path=/Public/Broker arg0=s'ovip-sys-veh-drive-app.service' arg1=u1
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnRemoveStatusLineGroups path=/Public/Broker arg0=v[<typer>]
+NAC_DBUS_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnRemoveStatusLineGroups path=/Public/Broker arg0=v[<typer>]

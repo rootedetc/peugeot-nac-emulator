@@ -1,0 +1,156 @@
+{
+  "tiles": [
+    "drive"
+  ],
+  "pass": false,
+  "drawn_page": false,
+  "no_claim": false,
+  "rcu_stall": false,
+  "smp": "1",
+  "tcg_thread": "multi",
+  "detail": {
+    "drive": {
+      "open": true,
+      "home": false,
+      "pixels": 19599,
+      "threshold": 3000,
+      "queued": true,
+      "launched": true,
+      "connected": true,
+      "connected_frame": true,
+      "retries": 0,
+      "home_queued": false,
+      "home_focus": "drive",
+      "home_seen": false,
+      "home_guest": false,
+      "home_proof": "fail-closed",
+      "bridge_loaded": true,
+      "gl_swap": true,
+      "capture_skip": false,
+      "app_log_markers": "unread",
+      "marker_facts": {
+        "tile": "drive",
+        "source": "exported-app-log",
+        "frame": {
+          "status": "exported",
+          "source": "/tmp/nac-tile-apps/drive.log",
+          "file_bytes": 18460,
+          "bytes": 18460,
+          "truncated": false,
+          "sha256": "74e88a6146f7186c309994a9e02f58857e6847bdc30320cf7d559f9d4bb31ba7",
+          "chunks": 49
+        },
+        "status": "attested",
+        "sha256": "74e88a6146f7186c309994a9e02f58857e6847bdc30320cf7d559f9d4bb31ba7",
+        "file_bytes": 18460,
+        "counts": {
+          "bridge_loaded": 1,
+          "stream_connected": 1,
+          "gl_swap": 0,
+          "capture_skip": 0
+        },
+        "merged": {}
+      },
+      "frame": {
+        "nonblack": 355490,
+        "w": 1920,
+        "h": 720,
+        "left": 168267,
+        "right": 167624,
+        "stream": "drive",
+        "sequence": 13,
+        "sha256": "26e92f43c61e62e95b4b3322fa7e9afa56696dbe5289bc00f9389893addb3629",
+        "png": "/tmp/w88s7b/01-drive-open.png",
+        "ppm": "/tmp/w88s7b/01-drive-open.ppm"
+      },
+      "attempt_errors": [],
+      "errors": [
+        "HOME fail-closed: no new counted carousel requestShow after HOME (base=1 after=1)"
+      ]
+    }
+  },
+  "evidence": "/tmp/w88s7b",
+  "vehicle_tested": false,
+  "installable": false,
+  "tag": "final",
+  "finished": "2026-12-18T00:25:32",
+  "preflight": "/24 12:14:00.162022   16957820 086 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000]\n2026/11/24 12:14:00.162022   16957959 090 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000]\n2026/11/24 12:14:00.164022   16958419 094 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_TVD]\n2026/11/24 12:14:00.164022   16958480 098 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_THD]\n2026/11/24 12:14:00.164022   16958579 102 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P1]\n2026/11/24 12:14:00.164022   16958660 106 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_COMBINE_PERSO_FIELD_P2]\n2026/11/24 12:14:00.170000   16966059 110 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_LANGUAGE]\n2026/11/24 12:14:00.170000   16966220 115 ECU1 UIMP PCL- log error V 2 [get_db_context => resource not in PRCT - not allowed to create shared resource : ERG_OVIP_DNJ_BTEL_DAT_DNN_BTEL_DAT_DG_LANGUAGE_0000]\n2026/11/24 12:14:00.172022   16966299 119 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_TEMP_UNIT]\n2026/11/24 12:14:00.174022   16966520 124 ECU1 UIMP PCL- log info V 2 [get_db_context => create resource not in PRCT : ERG_OVIP_HMI_CURRENT_CONSUMPTION_UNITS]\nPRE_PHONE_DIAG\nNAC_TILE_PHONE_MODE=off\nNAC_TILE_PHONE_KEY_PROBE=0\nNAC_TILE_PHONE_KEYS=\nNAC_PHONE_MOCK_DEVICE_CONNECTION=2\nNAC_PHONE_MOCK_TYPE_SWEEP=\nNAC_PHONE_MOCK_ACTIVATION=\nNAC_PHONE_MOCK_PHONES=\nNAC_TILE_PHONE_STACK=1\nNAC_TILE_PHONE_READY_SECS=20\n",
+  "home_witness": {
+    "pass": false,
+    "tiles": {
+      "drive": {
+        "verdict": "no-claim",
+        "open": true,
+        "home": false,
+        "home_proof": "fail-closed",
+        "show_delta": 0,
+        "fail_closed": [
+          "no new counted carousel requestShow after HOME (base=1 after=1)"
+        ]
+      }
+    },
+    "separate": [],
+    "vehicle_tested": false,
+    "installable": false,
+    "token": "77b1f0ab",
+    "witness_dispatches_total": 1
+  },
+  "home_verdicts": {
+    "drive": {
+      "tile": "drive",
+      "token": "77b1f0ab",
+      "open": true,
+      "home": false,
+      "home_proof": "fail-closed",
+      "fail_closed": [
+        "no new counted carousel requestShow after HOME (base=1 after=1)"
+      ],
+      "baseline": 1,
+      "show_count": 1,
+      "show_delta": 0,
+      "dispatch": {
+        "witness_dispatches": 1,
+        "blocks": 1,
+        "sent": "1",
+        "command": "36",
+        "reply": "ok",
+        "spec": {
+          "dest": "org.ovip.uifwk",
+          "path": "/Public/Broker",
+          "method": "sltForceInputNotification",
+          "args": "client=HMIInternalApplication command=36"
+        },
+        "vuc_frame": null,
+        "vuc_write_rc": null,
+        "injector_missing": false,
+        "missing_raw": "",
+        "empty_fields": [
+          "vuc",
+          "missing"
+        ],
+        "inject_count": 1,
+        "window_force_inputs": [],
+        "window_home_inputs": 0,
+        "window_other_inputs": [],
+        "missing": false
+      },
+      "verify": {
+        "blocks": 1,
+        "master_injects_whole_log": 1,
+        "probe_markers": 0,
+        "hmi_log_crash": 0,
+        "hmi_log_sigs": 0
+      },
+      "crash_lines_console": 0,
+      "crash_lines_since_dispatch": 0,
+      "frame": {
+        "nonblack": 466755,
+        "threshold": 100000,
+        "fresh": true,
+        "carousel_nonblack": 130864,
+        "png": "/tmp/w88s7b/01-drive-home.png"
+      },
+      "home_via": "clientbroker sltForceInputNotification"
+    }
+  }
+}
