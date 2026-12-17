@@ -166,10 +166,14 @@ class GuestWiring(unittest.TestCase):
         text = HMI_START_SH.read_text()
         self.assertIn('rct-factory-drive-ice.itz', text)
         stage = text[text.index('ovip-sys-veh-drive-app)'):
-                     text.index('ovip-sys-veh-drive-app)') + 1200]
+                     text.index('ovip-sys-veh-drive-app)') + 2000]
         self.assertIn('NAC_RT_PCL_ICE', stage)
         # without the knob the drive unit keeps the empty RCT
         self.assertIn('rct-empty.itz', stage)
+        # W89: the OBC knob branch sits between the ICE branch and the
+        # empty-RCT fallback; ICE keeps precedence.
+        self.assertLess(stage.index('NAC_RT_PCL_ICE'), stage.index('NAC_RT_PCL_OBC'))
+        self.assertLess(stage.index('NAC_RT_PCL_OBC'), stage.index('rct-empty.itz'))
 
     def test_seeder_writes_through_the_real_pcl_path(self):
         # the ICE seed must flow through the existing NAC_PCL_SEED

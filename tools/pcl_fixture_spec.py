@@ -83,6 +83,46 @@ CLIMATE_PCL_KEYS = (
 
 PRIVACY_KEY = 'ERG_OVIP_PRIVACY_MODE_VALUE'   # libSettingsAppLogic 0x36bf094c
 
+# Drive OBC (W89 Wave 2C): the shipped CObcLogic presence chain reads its
+# config through CDriveDiagnosisServer::getValue(EDriveDiagnosisParameter)
+# (libDiagnosisService.so.1.0.0), and every one of those parameters is a PCL
+# key read with readSimpleOneByteParameter (static RE of DriveApplication
+# afe6c07b… + libDiagnosisService, 2026-12-18):
+#
+#   param 33 -> ERG_DUH_BTEL_OBC_000               (the STATE_OBC_PRESENT gate:
+#                                                    CObcBusinessApp's ctor check
+#                                                    needs getValue(33) == 0.0/1.0;
+#                                                    absent key -> -1.0 -> "Failed
+#                                                    to initialize Obc logic
+#                                                    parameters")
+#   param 34 -> ERG_DUI_BTEL_OBC_STT_000
+#   param 35 -> ERG_DUJ_BTEL_OBC_POPPAGE_000       (read by setHMIforObcPresence)
+#   param 36 -> ERG_DUK_BTEL_OBC_PUSH_000          (read by setHMIforObcPresence)
+#   param 37 -> ERG_DUD_BTEL_OBC_PERMANENTPAGE_000 (read by setHMIforObcPresence)
+#
+# All five are 1-byte Telecoding_Fct_OBC resources in the shipped registry
+# (usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv, size column 1,
+# registry default 00). The shipped factory telecoding document carries actual
+# factory payloads for three of them (01), and build() prefers the factory
+# document over the registry default, so those three are seeded with the
+# shipped factory bytes; the other two are declared with the shipped registry
+# default 00 and not seeded. No value is invented here.
+DRIVE_OBC_KEYS = (
+    'ERG_DUH_BTEL_OBC_000',                 # param 33, factory payload 01
+    'ERG_DUI_BTEL_OBC_STT_000',             # param 34, factory payload 01
+    'ERG_DUJ_BTEL_OBC_POPPAGE_000',         # param 35, registry default 00
+    'ERG_DUK_BTEL_OBC_PUSH_000',            # param 36, registry default 00
+    'ERG_DUD_BTEL_OBC_PERMANENTPAGE_000',   # param 37, factory payload 01
+)
+
+# Declared-only OBC keys: in the shipped registry at size 1 with default 00
+# but absent from the factory document, so they are declared with the registry
+# default and never seeded (same shape as the climate declared-only keys).
+DRIVE_OBC_REGISTRY_KEYS = (
+    'ERG_DUJ_BTEL_OBC_POPPAGE_000',
+    'ERG_DUK_BTEL_OBC_PUSH_000',
+)
+
 # The shipped factory telecoding document has no climate key at all, but the
 # unit ships the *registry* for this build:
 #   usr/share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv
@@ -217,6 +257,11 @@ SETTINGS_PCL_KEYS = (
 # them out (documented gap: a pre-master seeder or the real factory install).
 
 
+def drive_registry():
+    """Declared-only Drive OBC keys: shipped registry size 1, default 00."""
+    return {key: (1, b'\x00') for key in DRIVE_OBC_REGISTRY_KEYS}
+
+
 def app_specs(factory):
     """unit -> (tag, declared_keys, seed_keys).
 
@@ -230,6 +275,14 @@ def app_specs(factory):
         'ovip-sys-hmi-settings-app': (
             'settings', SETTINGS_PCL_KEYS, ()),
         'ovip-sys-media-app': ('media', MEDIA_PCL_KEYS, ()),
+        # Drive OBC (W89): the CObcLogic presence chain reads params 33-37
+        # through PCL; the unit needs a real RCT declaring the OBC keys and
+        # the seeder writes the shipped factory payloads (01) for the three
+        # keys the factory document carries. Staged/seeded only under the
+        # opt-in NAC_RT_PCL_OBC=1 knob (hmi-start.sh / 17-pcl-fixture.sh).
+        'ovip-sys-veh-drive-app': (
+            'drive', DRIVE_OBC_KEYS,
+            tuple(k for k in DRIVE_OBC_KEYS if k in factory)),
         # Climate: the app imports no pcl* symbol, but the DiagnosisService it
         # loads through QSF does (pclInitLibrary + PRIVACY_MODE/SOUND/OBC_PAGE
         # callbacks), so the unit needs a real RCT. The shipped factory
@@ -254,7 +307,8 @@ def build(outdir, factory_path=FACTORY_DOC):
 
     written = []
     for unit, (tag, declared, seeds) in app_specs(factory).items():
-        registry = climate_registry() if tag == 'climate' else {}
+        registry = (climate_registry() if tag == 'climate'
+                    else drive_registry() if tag == 'drive' else {})
         # The Wave 4 CFG-gate keys are deliberately absent from `declared` (the
         # staged override declares them), but they ARE seeded, so they must not
         # trip the unseeded-key guard below.

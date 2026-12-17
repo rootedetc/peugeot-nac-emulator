@@ -76,6 +76,7 @@ echo "NAC_PCL_FIXTURE_PERSADMIN wait=${n}s"
 apps=${NAC_RT_PCL_FIXTURE_APPS:-"ovip-sys-conn-internet-app ovip-sys-hmi-settings ovip-sys-media-app ovip-sys-veh-climate"}
 for unit in $apps; do
     tag=$(nac_pcl_tag "$unit")
+    seed=
     if [ -z "$tag" ]; then
         echo "NAC_PCL_FIXTURE_UNKNOWN_UNIT unit=$unit"
         continue
@@ -117,9 +118,30 @@ for unit in $apps; do
                 echo "NAC_PCL_ICE_SEED_SKIP unit=$unit reason=no_operator_bytes"
                 continue
             fi
+        elif [ "${NAC_RT_PCL_OBC:-0}" = "1" ]; then
+            # OBC-mode (opt-in NAC_RT_PCL_OBC=1, W89): fall through to the
+            # generic per-tag seed file below (pcl-drive.txt, shipped factory
+            # payloads for the OBC keys; tools/pcl_fixture_spec.py
+            # DRIVE_OBC_KEYS). hmi-start staged rct-factory-drive.itz.
+            echo "NAC_PCL_OBC_SEED unit=$unit file=$NAC_PCL_DIR/pcl-drive.txt (shipped factory payloads)"
+        else
+            # No Drive telecoding knob set: never seed the Drive unit
+            # implicitly. (W89: pcl-drive.txt now exists in the assets, so
+            # without this gate every pre-W89 lane that lists the drive unit
+            # in NAC_RT_PCL_FIXTURE_APPS would newly seed it.)
+            echo "NAC_PCL_FIXTURE_SKIPPED unit=$unit reason=drive_knob_unset"
+            continue
         fi
     fi
-    seed="$NAC_PCL_DIR/pcl-$tag.txt"
+    # Knob paths above (ICE drive bytes, settings privacy/profile names) set
+    # $seed to their RAM copy; only fall back to the packed per-tag file when
+    # no knob path ran. (W89: the old unconditional reassignment made the ICE
+    # drive seed file unreachable - NAC_PCL_FIXTURE_NO_FILE - whenever
+    # pcl-drive.txt was absent, and would have mis-seeded ICE runs from
+    # pcl-drive.txt once that file exists.)
+    if [ -z "$seed" ]; then
+        seed="$NAC_PCL_DIR/pcl-$tag.txt"
+    fi
     if [ ! -f "$seed" ]; then
         echo "NAC_PCL_FIXTURE_NO_FILE unit=$unit path=$seed"
         continue

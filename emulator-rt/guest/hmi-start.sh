@@ -1049,6 +1049,18 @@ fi
                 esac
             done
         fi
+        # OBC-mode (opt-in NAC_RT_PCL_OBC=1, W89): the Drive unit needs the
+        # declared OBC telecoding rows (tools/pcl_fixture_spec.py
+        # DRIVE_OBC_KEYS) so CDriveDiagnosisServer::getValue(33..37) reads
+        # real PCL data and libNacPclSeed may write the shipped factory
+        # payloads (pcl-drive.txt).
+        if [ "${NAC_RT_PCL_OBC:-0}" = "1" ]; then
+            for nac_u in ovip-sys-veh-drive-app; do
+                case " $nac_rct_units " in
+                    *" $nac_u "*) ;; *) nac_rct_units="$nac_rct_units $nac_u" ;;
+                esac
+            done
+        fi
         for nac_u in $nac_rct_units; do
             # The master also needs the resources it owns (Last-App-Id key and
             # the HMI LUC file); genkit/navkit get their own declared
@@ -1077,6 +1089,15 @@ fi
                             [ -f /tmp/nac/assets/rct-factory-drive-ice.itz ]; then
                         nac_rct=/tmp/nac/assets/rct-factory-drive-ice.itz
                         echo "NAC_PCL_ICE_RCT unit=$nac_u src=$nac_rct (declared: HY_PRESENT + TYPE_ENERGIE, no payload)"
+                    elif [ "${NAC_RT_PCL_OBC:-0}" = "1" ] && \
+                            [ -f /tmp/nac/assets/rct-factory-drive.itz ]; then
+                        # OBC-mode (opt-in NAC_RT_PCL_OBC=1, W89): declare the
+                        # OBC telecoding keys (params 33-37) the shipped
+                        # CObcLogic presence chain reads through
+                        # CDriveDiagnosisServer::getValue; payloads come from
+                        # pcl-drive.txt via the real PCL seeder.
+                        nac_rct=/tmp/nac/assets/rct-factory-drive.itz
+                        echo "NAC_PCL_OBC_RCT unit=$nac_u src=$nac_rct (declared: OBC params 33-37)"
                     else
                         nac_rct=/tmp/nac/assets/rct-empty.itz
                     fi ;;

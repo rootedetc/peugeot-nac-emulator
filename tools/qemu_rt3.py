@@ -1397,6 +1397,11 @@ def main():
                  # switch and its operator-supplied payload bytes. Without the
                  # forward the seeder never runs and the knob is inert.
                  'DRIVE_OBC', 'PCL_ICE', 'PCL_ICE_HY_PRESENT_BYTE', 'PCL_ICE_TYPE_ENERGIE_BYTE',
+                 # 2026-12-18 W89 OBC-mode (opt-in): the Drive OBC telecoding
+                 # fixture switch (rct-factory-drive.itz + pcl-drive.txt,
+                 # tools/pcl_fixture_spec.py DRIVE_OBC_KEYS). Without the
+                 # forward the seeder never runs and the knob is inert.
+                 'PCL_OBC',
                  # 2026-12-11 mms-closure (Wave 12): opt-in launch of the
                  # SHIPPED mms.service ExecStart (/usr/bin/mms) from
                  # services.d/18-mms-service.sh. The shipped unit is not in
