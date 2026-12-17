@@ -1,0 +1,10 @@
+. exit 1 SHA256 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d match True snapshot True cleanup True
+boot exit 130 SHA256 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d match True snapshot True cleanup True
+sync exit 130 SHA256 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d match True snapshot True cleanup True
+lc exit 130 SHA256 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d match True snapshot True cleanup True
+wire exit 1 SHA256 6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d match True snapshot True cleanup True
+qemu ['47375', '58769']
+locks ['/tmp/nac-qemu-gate.lock.slot2', '/tmp/nac-qemu-gate.lock.slot3']
+Thu Dec 17 22:40:41 UTC 2026
+58769
+/tmp/nac-qemu-gate.lock.slot2

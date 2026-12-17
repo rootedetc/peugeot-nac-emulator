@@ -1,0 +1,4 @@
+a9e26d7126ceb4ccedf34ea4ce6bec55faad14a94296b821314638f0c3ae697b  wire/witness/diag-09.ppm
+18a464d9404403ad2ea3bf7bf82314d955b1ecf3b5f654456f0daf7cb5b914f8  wire/witness/diag-10.ppm
+51b112e1149b7f216c1bd88855ad3eda2af094fd4e73a9d33d61ffb6866bacaa  diag-09.png
+bf36f957066680dff847bda112fc55098f9d04fd149ab1cc699f8b7024c7de1b  diag-10.png
