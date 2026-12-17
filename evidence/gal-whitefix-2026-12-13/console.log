@@ -1,0 +1,1508 @@
+NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay
+NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display
+NAC_GAL_SOFT2D_BUILD src=/Users/marko/.zeron/worktrees/peugeot/swift-maple/emulator-rt/guest-src/nac_gal_soft2d.c out=/tmp/nac-native.B0ABOZK0/gal/libGAL.so bytes=68284 sha256=04c23440dc62cf0ba3893da02fb5c279be3c02b376080d1219d8f000e4a9e1ed
+NAC_GAL_SHIM_CPIO mode=shim out=/tmp/nac-native.B0ABOZK0/gal.cpio.gz members=18 mask_src=overlay-source mask_removed=wayland.service bytes=49294 libgal_sha256=04c23440dc62cf0ba3893da02fb5c279be3c02b376080d1219d8f000e4a9e1ed
+qemu-system-arm: warning: nic imx.enet.0 has no peer
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.002335] Calibrating delay loop... 112500.73 BogoMIPS (lpj=112500736)
+[    2.450757] pid_max: default: 32768 minimum: 301
+[    2.451419] Mount-cache hash table entries: 512
+[    2.476696] Initializing cgroup subsys devices
+[    2.476762] Initializing cgroup subsys freezer
+[    2.476826] Initializing cgroup subsys blkio
+[    2.477197] CPU: Testing write buffer coherency: ok
+[    2.482113] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    2.482634] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    2.494724] CPU1: Booted secondary processor
+[    2.541170] CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+[    2.549142] CPU2: Booted secondary processor
+[    2.596013] CPU2: thread -1, cpu 2, socket 0, mpidr 80000002
+[    2.603379] CPU3: Booted secondary processor
+[    2.642531] CPU3: thread -1, cpu 3, socket 0, mpidr 80000003
+[    2.642887] Brought up 4 CPUs
+[    2.642984] SMP: Total of 4 processors activated (142934.01 BogoMIPS).
+[    2.643023] CPU: All CPU(s) started in SVC mode.
+[    2.648740] devtmpfs: initialized
+[    2.663258] pinctrl core: initialized pinctrl subsystem
+[    2.667251] regulator-dummy: no parameters
+[    2.672133] NET: Registered protocol family 16
+[    2.691709] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    2.697448] Use WDOG1 as reset source
+[    2.730776] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    2.732825] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    2.734042] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    2.735166] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    2.736747] cpu: 725 <--> 1450 mV at 1100 mV 
+[    2.738373] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    2.739862] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    2.741508] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    2.742958] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    2.747821] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    2.756152] imx_mmdc_probe: failed to enable automatic power saving
+[    2.756420] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    2.757801] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    2.775831] hw-breakpoint: debug architecture 0x4 unsupported.
+[    2.778311] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    2.802320] bio: create slab <bio-0> at 0
+[    2.806616] polling=1 (default setting)
+[    2.806995] stmp_reset_block(c0870000): module reset timeout
+[    2.807244] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    2.809385] 3P3V: 3300 mV 
+[    2.810034] usb_otg_vbus: 5000 mV 
+[    2.810836] usb_vbus: 5000 mV 
+[    2.814931] usbcore: registered new interface driver usbfs
+[    2.815380] usbcore: registered new interface driver hub
+[    2.815984] usbcore: registered new device driver usb
+[    2.819713] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    2.819853] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    2.819944] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    2.819974] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    2.820011] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    2.820028] i2c i2c-0: bus clockfree enabled, mode 1
+[    2.820062] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    2.820192] i2c i2c-0: bus_clock_free start, mode 1
+[    2.820255] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    2.821581] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    2.821614] i2c i2c-0: bus_clock_free end
+[    2.821668] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    2.821683] i2c i2c-0: IMX I2C adapter registered
+[    2.822513] i2c i2c-1: No {get|set}_gpio() found, not using recovery
+[    2.824402] i2c i2c-1: determine iMX6Q, base address 021A8000
+[    2.824452] i2c i2c-1: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    2.824477] i2c i2c-1: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    2.824499] i2c i2c-1: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    2.824514] i2c i2c-1: bus clockfree enabled, mode 1
+[    2.824528] i2c i2c-1: bus clockfree after bus blocked detected disabled
+[    2.824548] i2c i2c-1: bus_clock_free start, mode 1
+[    2.824564] i2c i2c-1: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    2.825637] i2c i2c-1: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    2.825654] i2c i2c-1: bus_clock_free end
+[    2.825671] i2c i2c-1: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    2.825679] i2c i2c-1: IMX I2C adapter registered
+[    2.826049] Linux video capture interface: v2.00
+[    2.826913] pps_core: LinuxPPS API ver. 1 registered
+[    2.826956] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    2.827323] PTP clock support registered
+[    2.828044] MMC: reserving 4 slots for of aliases
+[    2.831679] Advanced Linux Sound Architecture Driver Initialized.
+[    2.838108] pureg-dummy: no parameters
+[    2.840162] Switching to clocksource mxc_timer1
+[    2.849644] NET: Registered protocol family 2
+[    2.852964] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.853107] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.853245] TCP: Hash tables configured (established 8192 bind 8192)
+[    2.853442] TCP: reno registered
+[    2.853511] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    2.853578] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    2.854806] NET: Registered protocol family 1
+[    2.856489] Unpacking initramfs...
+[    4.142971] Freeing initrd memory: 49148K (88000000 - 8afff000)
+[    4.143709] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    4.145564] Bus freq driver module loaded
+[    4.148361] futex hash table entries: 1024 (order: 4, 65536 bytes)
+[    4.179354] VFS: Disk quotas dquot_6.5.2
+[    4.180181] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    4.180991] msgmni has been set to 2019
+[    4.185052] io scheduler noop registered
+[    4.185088] io scheduler deadline registered
+[    4.186092] io scheduler cfq registered (default)
+[    4.186195] trc: Inited dev node
+[    4.187756] trc: device node allocated successfully!
+[    4.187825] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    4.187850] [SpyShm]:driver init
+[    4.188426] [SpyShm]:driver probe
+[    4.188496] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    4.190229] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    4.208034] mxsfb 2400000.lcdif: failed to find mxc display driver 
+[    4.210160] mxsfb 2400000.lcdif: initialized
+[    4.212026] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    4.217235] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    4.217259] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    4.217284] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    4.217303] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    4.217318] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    4.217335] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    4.217354] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    4.217370] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    4.217384] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    4.217400] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    4.217415] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    4.217433] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    4.217448] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    4.217492] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    4.217514] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    4.217529] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    4.217545] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    4.217560] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    4.217576] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    4.217591] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    4.217604] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    4.217620] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    4.217637] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    4.217653] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    4.217668] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    4.217916] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    4.233414] imx-sdma 20ec000.sdma: initialized
+[    4.234987] Serial: IMX driver
+[    4.235842] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    4.302589] console [ttymxc0] enabled
+[    4.304293] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    4.305547] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    4.306834] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    4.308189] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    4.310603] imx sema4 driver is registered.
+[    4.312475] libphy: Fixed MDIO Bus: probed
+[    4.312762] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    4.314906] NXPDBG hw_detect 0
+[    4.315160] Variant : HW2020 without USB HUB controller
+[    4.315766] NXPDBG en-usb4-gpios number 58 
+[    4.316140] NXPDBG: GPIO value 1 
+[    4.316388] ovipusbhubgpio registered
+[    4.317282] usb_diag: version 1.1.10
+[    4.319250] usbdiag:registered to usbmon successfully
+[    4.319833] usbcore: registered new interface driver usbdiag_conti
+[    4.320234] usbdiag:ready for ATB
+[    4.328056] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    4.339417] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    4.339909] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    4.340527] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    4.372842] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    4.376065] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.376624] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.377083] usb usb1: Product: EHCI Host Controller
+[    4.377365] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.378049] usb usb1: SerialNumber: ci_hdrc.0
+[    4.381933] hub 1-0:1.0: USB hub found
+[    4.382577] hub 1-0:1.0: 1 port detected
+[    4.387913] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    4.400576] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    4.400976] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    4.401330] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    4.434075] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    4.435017] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.435471] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.435979] usb usb2: Product: EHCI Host Controller
+[    4.436228] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.436826] usb usb2: SerialNumber: ci_hdrc.1
+[    4.439219] hub 2-0:1.0: USB hub found
+[    4.439545] hub 2-0:1.0: 1 port detected
+[    4.453449] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    4.453862] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    4.454300] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    4.483263] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    4.484780] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.485266] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.485751] usb usb3: Product: EHCI Host Controller
+[    4.486210] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.486974] usb usb3: SerialNumber: ci_hdrc.2
+[    4.490028] hub 3-0:1.0: USB hub found
+[    4.490409] hub 3-0:1.0: 1 port detected
+[    4.492870] i2c /dev entries driver
+[    4.500345] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    4.505377] TCP: cubic registered
+[    4.505637] NET: Registered protocol family 17
+[    4.506354] Key type dns_resolver registered
+[    4.507369] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[    4.530110] registered taskstats version 1
+[    4.530745] regulator-dummy: disabling
+[    4.532257] imx mcc test is registered.
+[    4.533826] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    4.534916] clk: Not disabling unused clocks
+[    4.535162] ALSA device list:
+[    4.535390]   No soundcards found.
+[    4.538832] Kernel initialized
+[    4.539221] Rootfs mounted
+[    4.567453] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[    4.598737] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+[    4.659711] [full-os] Starting initRamFS ...
+[    4.691281] sdhci: Secure Digital Host Controller Interface driver
+[    4.691656] sdhci: Copyright(c) Pierre Ossman
+[    4.693535] sdhci-pltfm: SDHCI platform and OF driver helper
+[    4.697072] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[    4.700603] mmc0: no vqmmc regulator found
+[    4.700918] mmc0: no vmmc regulator found
+[    4.789100] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[    4.792188] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    4.839414] mmc0: req failed (CMD5): -110, retrying...
+[    4.840071] mmc0: req failed (CMD5): -110, retrying...
+[    4.841225] mmc0: req failed (CMD5): -110, retrying...
+[    4.841907] mmc_wait_for_cmd returned err:-110 loop: 100
+[    4.853253] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+[    4.902778] mmc0: host does not support reading read-only switch. assuming write-enable.
+[    4.921230] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    4.963317] mmc0: new high speed SD card at address cd0e
+[    4.968380] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[    4.970173] mmcblk3: mmc0:cd0e QEMU! 1.00 GiB 
+[    4.983748]  mmcblk3: unknown partition table
+[    4.992572] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+[    4.994899] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+[    4.999807] usb 3-1: not running at top speed; connect to a high speed hub
+[    5.022106] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+[    5.023341] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    5.023700] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+NAC_FULLOS_INITRD_ROOTFS mounted=1
+[    5.024481] usb 3-1: Product: QEMU USB Tablet
+[    5.024809] usb 3-1: Manufacturer: QEMU
+[    5.025086] usb 3-1: SerialNumber: 28754-1
+NAC_FULLOS_STAGE_BEGIN pid=558
+NAC_FULLOS_STAGE_ETC copy=1 entries=454
+NAC_FULLOS_STAGE_ETC src_root=37 src_unitd=zz-nac-qemu.conf,
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-core-ssw-display-config.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-core-ssw-display-manager.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-systemapp.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwksurfacemanager.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_ETC overlay=1 dirs=144
+NAC_FULLOS_STAGE_ETC hmi_dropin=0
+NAC_FULLOS_STAGE_MASKS applied=1
+NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+NAC_FULLOS_STAGE_SCRIPTS installed=1
+NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac
+NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1
+NAC_FULLOS_STAGE_READY
+NAC_FULLOS_STAGE_DONE
+[    8.835347] [early Audio] Switching root (init:/sbin/init)
+sh: /usr/bin/early-init.sh: not found
+[    9.437953] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+[    9.474945] IIOV: version OIP_SSW 3.1.0
+[    9.698790] IIOV: can not determine DFT variant 0 0 0 FILE
+[1;31m/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.[0m
+preload_units: unit_pack_file = /tmp/sys-uni
+systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)
+No unit_pack_file available
+
+Welcome to [1mLinux[0m!
+
+Set hostname to <imx6x-std>.
+Initializing machine ID from random generator.
+Installed transient /etc/machine-id file.
+Inserted module 'autofs4'
+[    9.846357] NET: Registered protocol family 10
+Inserted module 'ipv6'
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[[1;31mFAILED[0m] Failed to set up automount Data-mnt\x2dwt.automount.
+See 'systemctl status Data-mnt\x2dwt.automount' for details.
+         Expecting device dev-ttymxc0.device...
+[[32m  OK  [0m] Reached target Paths.
+[[32m  OK  [0m] Reached target Timers.
+[[32m  OK  [0m] Listening on Journal Socket.
+         Mounting POSIX Message Queue File System...
+         Starting Create static device nodes in /dev...
+         Starting Apply Kernel Variables...
+[[32m  OK  [0m] Listening on udev Kernel Socket.
+[[32m  OK  [0m] Listening on udev Control Socket.
+[[32m  OK  [0m] Reached target Sockets.
+         Starting udev Coldplug all Devices...
+         Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+         Starting Sync file for HMI panel caching...
+[[32m  OK  [0m] Reached target Local File Systems.
+[[32m  OK  [0mNAC_FULLOS_PREPARE_BEGIN pid=909
+] Started Sync file for HMI panel caching.
+[[32m  OK  [0m] Mounted POSIX Message Queue File System.
+[[32m  OK  [0m] Started Create static device nodes in /dev.
+NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+[[32m  OK  [0m] Started Apply Kernel Variables.
+NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+[[32m  OK  [0m] Started udev Coldplug all Devices.
+NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=0
+[[0m[31m*     [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_PREPARE_TAR file=ui-app-data-resource rc=0
+NAC_FULLOS_PREPARE_LO rc=0
+[   16.157649] libphy: fec_enet_mii_bus: probed
+[   16.161033] fec 2188000.ethernet eth0: registered PHC device 0
+[   16.175020] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+[   16.176338] IPv6: ADDRCONF(NETDEV_UP): eth0: link is not ready
+NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2
+NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket
+NAC_FULLOS_DBUS_PID pid=1272
+[K[[1;31m*[0m[31m*    [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_DBUS_SOCKET present=1 waited=1s
+[   19.934551] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+[   19.937549] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+NAC_FULLOS_DBUS_PIDFILE source=/tmp/system_bus-tmp.pid pid=1272
+NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=0s
+NAC_FULLOS_SOFTWARE_COMPOSITOR=0 gal=1
+NAC_FULLOS_PREPARE_DONE
+[K[[32m  OK  [0m] Started NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+         Starting NAC stock HMI/status-bar asset staging...
+         Starting GENIVI DLT logging daemon...
+         Starting nac-dispmgr-watch.service...
+NAC_FULLOS_HMI_ASSETS_BEGIN
+[[32m  OK  [0m] Started nac-dispmgr-watch.service.
+[[32m  OK  [0m] Listening on D-Bus System Message Bus Socket.
+         Starting Persistence Administration Service...
+         Starting D-Bus System Message Bus...
+         Starting udev Kernel Device Manager...
+         Starting Recreate Volatile Files and Directories...NAC_DISPMGR_SAMPLE uptime=17.27
+
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=absent
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=absent
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=absent
+         Starting Journal Service...
+[   20.343544] systemd-udevd[1290]: starting version 204
+[[32m  OK  [0m] Started udev Kernel Device Manager.
+         Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+NAC_FULLOS_NET_BEGIN pid=1301
+[[32m  OK  [0m] Started Recreate Volatile Files and Directories.
+NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s
+[[32m  OK  [0m] Started NAC full-OS slirp network (eth0 10.0.2.15).
+[   20.486512] systemd-journald[1293]: Failed to resolve 'systemd-journal' group: No such process
+[[32m  OK  [0m] Started Journal Service.
+         Starting Trigger Flushing of Journal to Persistent Storage...
+[[32m  OK  [0m] Reached target System Initialization.
+[[32m  OK  [0m] Reached target Basic System.
+         Starting Display Configuration Service...
+         Starting "Display manager"...
+NAC_DISPMGR_UNIT ActiveState=inactive
+         Starting Serial Getty on ttymxc0...
+NAC_DISPMGR_UNIT SubState=dead
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=0
+NAC_DISPMGR_UNIT MainPID=0
+NAC_DISPMGR_UNIT Result=success
+[[32m  OK  [0m] Started Serial Getty on ttymxc0.
+[[32m  OK  [0m] Reached target Login Prompts.
+[[32m  OK  [0m] Reached target Multi-User System.
+[[32m  OK  [0m] Reached target NAC full-OS QEMU target (stock systemd + stock units).
+NAC_GALCORE_STUB_BEGIN pid=1312
+[   21.047997] pps: probe called
+[   21.051171] pps: Successfull GPIO request.
+[   21.054042] pps: Successfull GPIO set as input request.
+[   21.064154] pps: Successfull GPIO export request.
+[   21.065264] pps: GPIO 95 mapped to IRQ 255
+[   21.066197] pps: success, Irq 255, gpio 95 obtained
+NAC_DISPMGR_CONFIG ActiveState=activating[   21.097039] pps: PPS GPS timestamping module completely loaded.
+[   21.101936] ntw: rtp version: 1.1.16[   21.102434] Latency ringbuffer activated
+
+NAC_DISPMGR_CONFIG SubState=start
+NAC_DISPMGR_CONFIG MainPID=1307
+[   21.176538] pps: PPS GPS timestamping module loading...
+NAC_DISPMGR_CONFIG Result=success
+[   21.342442] circ: Max entry size = 256
+[   21.343116] circ: Total memory = 65536
+[   21.343398] circ: Using static memory
+[   21.407367] mxc_asrc 2034000.asrc: mxc_asrc registered
+[   21.535358] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[   21.536564] spi_imx: probe of 2008000.ecspi failed with error -22
+[   21.537699] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[   21.540234] LVDS: Probe function called
+[   21.556765] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   21.557528] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   21.558339] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=0
+NAC_DISPMGR_BUS name=sensor owner=0
+NAC_DISPMGR_BUS name=sensorserver owner=0
+[   21.572030] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   21.572095] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   21.572140] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   21.572154] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   21.572174] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   21.572191] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   21.572212] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+[   21.572232] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   21.572245] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   21.572276] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   21.572293] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   21.572307] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   21.572327] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   21.572346] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   21.572368] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   21.572396] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   21.572436] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   21.572470] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   21.572496] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   21.572509] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   21.572562] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   21.572610] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   21.598155] spi_imx 200c000.ecspi: error in TX dma configuration.
+[   21.598749] spi_imx 200c000.ecspi: dma setup error,use pio instead
+[   21.641720] input: Continental Local Gestures as /devices/virtual/input/input0
+[   21.700481] input: Continental Global Gestures as /devices/virtual/input/input1
+[   21.716712] mxc_vpu 2040000.vpu: VPU initialized
+[   21.780629] input: Continental Handwriting as /devices/virtual/input/input2
+[   21.872887] LVDS: Installing Continental Display Driver
+NAC_MOCK_NET_WORKER_PID=1486
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+[   21.990286] spi_imx 200c000.ecspi: probed
+[   21.990958] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[   21.991614] spi_imx 2010000.ecspi: imx6 optimized driver used
+[   21.992185] spi_imx 2010000.ecspi: imx6 optimized irq
+[   22.014882] spi_imx 2010000.ecspi: dma setup, master is dma capable
+NAC_MOCK_NET_WORKER_PID=1505
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_GALCORE_STUB_NODE state=created major=1 minor=3 mode=0660
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+[   22.098307] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+[   22.098895] caam 2100000.caam: job rings = 2, qi = 0
+NAC_MOCK_VEHICLE_STARTED pid=1543
+NAC_MOCK_STATUSLINE_HOOK started pid=1543
+[   22.208440] spi_imx 2010000.ecspi: probed
+[   22.209189] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[   22.210111] of_dma_request_slave_channel: dma-names property missing or empty
+[   22.210694] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[   22.211357] spi_imx 2018000.ecspi: dma setup error,use pio instead
+[   22.291273] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+[   22.292449] imx_thermal tempmon.11: invalid sensor calibration data
+[   22.293169] imx_thermal tempmon.11: failed to get sensor data
+[   22.294031] imx_thermal: probe of tempmon.11 failed with error -22
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+[   22.405679] spi_imx 2018000.ecspi: probed
+[   22.407245] lvds_toucscreen open called
+[   22.410100] ntw: pers_vuc_init
+[   22.445941] spi_slave: delay_tx_us = 150
+[   22.464446] spi_slave: starting rtp_parser
+crw-rw-r--    1 root     root        1,   3 Jan  1 02:30 /dev/galcore
+[   22.509976] ntw: amp_vuc_init
+[   22.532134] ntw: done init
+[   19.714499]~DLT~ 1285~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+NAC_GALCORE_STUB_DONE
+[   19.819139]~DLT~ 1285~WARNING  ~No application registered while trying to register ContextID  PCL!
+[   19.822174]~DLT~ 1285~WARNING  ~No application registered while trying to register ContextID PCOM!
+[   22.694297] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+[   22.716119] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=3636aa29a8fd308be39a197b00000013
+[   22.822837] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+NAC_GAL_BIND_BEGIN pid=1669
+[   22.880970] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+[   22.891784] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[   22.914230] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+[   22.919235] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[   22.947698] ovip-sys-process-udev.sh: add 'EXCLUDED': rx-0 
+[   22.953764] ovip-sys-process-udev.sh: -> Ethernet adapter: : SubSystem: queues
+[   22.954462] ovip-sys-process-udev.sh: -> Device ignored
+[   23.000475] caam_jr 2101000.jr0: failed to flush job ring 0
+[   23.000970] caam_jr: probe of 2101000.jr0 failed with error -5
+[   23.006089] caam_jr 2102000.jr1: failed to flush job ring 1
+[   23.006740] caam_jr: probe of 2102000.jr1 failed with error -5
+[   23.007747] mousedev: PS/2 mouse device common for all mice
+[   23.047343] hidraw: raw HID events driver (C) Jiri Kosina
+NAC_GAL_BIND state=bound shim=/tmp/nac/libGAL.so path=/usr/lib/libGAL.so
+NAC_GAL_BIND_DONE
+[   23.138380] usbcore: registered new interface driver usbhid
+[   23.138964] usbhid: USB HID core driver
+      1769:	
+      1769:	file=libm.so.6 [0];  needed by /bin/sh [0]
+      1769:	file=libm.so.6 [0];  generating link map
+      1769:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1769:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1769:	
+      1769:	
+      1769:	file=libc.so.6 [0];  needed by /bin/sh [0]
+      1769:	file=libc.so.6 [0];  generating link map
+      1769:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1769:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1769:	
+      1769:	
+      1769:	calling init: /lib/libc.so.6
+      1769:	
+      1769:	
+      1769:	calling init: /lib/libm.so.6
+      1769:	
+      1769:	
+      1769:	initialize program: /bin/sh
+      1769:	
+      1769:	
+      1769:	transferring control: /bin/sh
+      1769:	
+      1774:	
+      1774:	file=libgcc_s.so.1 [0];  needed by /usr/bin/poll-for-path [0]
+      1774:	file=libgcc_s.so.1 [0];  generating link map
+      1774:	  dynamic: 0x350d532c  base: 0x00000000   size: 0x00025564
+      1774:	    entry: 0x350bce28  phdr: 0x350b0034  phnum:          5
+      1774:	
+      1774:	
+      1774:	file=libc.so.6 [0];  needed by /usr/bin/poll-for-path [0]
+      1774:	file=libc.so.6 [0];  generating link map
+      1774:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1774:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1774:	
+NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=(none)
+      1774:	
+      1774:	calling init: /lib/libc.so.6
+      1774:	
+      1774:	
+      1774:	calling init: /lib/libgcc_s.so.1
+      1774:	
+      1774:	
+      1774:	initialize program: /usr/bin/poll-for-path
+      1774:	
+      1774:	
+      1774:	transferring control: /usr/bin/poll-for-path
+      1774:	
+      1774:	
+      1774:	calling fini: /usr/bin/poll-for-path [0]
+      1774:	
+      1774:	
+      1774:	calling fini: /lib/libgcc_s.so.1 [0]
+      1774:	
+      1776:	
+      1776:	file=libm.so.6 [0];  needed by ls [0]
+      1776:	file=libm.so.6 [0];  generating link map
+      1776:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1776:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1776:	
+      1776:[   23.239349] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input3
+	
+      1776:	file=libc.so.6 [0];  needed by ls [0]
+      1776:	file=libc.so.6 [0];  generating link map
+      1776:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1776:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1776:	
+      1776:	
+      1776:	calling init: /lib/libc.so.6
+      1776:	
+      1776:	
+      1776:	calling init: /lib/libm.so.6
+      1776:	
+      1776:	
+      1776:	initialize program: ls
+      1776:	
+      1776:	
+      1776:	transferring control: ls
+      1776:	
+      1776:	
+      1776:	file=libnss_files.so.2 [0];  dynamically loaded by /lib/libc.so.6 [0]
+      1776:	file=libnss_files.so.2 [0];  generating link map[   23.266317] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+
+      1776:	  dynamic: 0x76fe5f00  base: 0x76fd1000   size: 0x000153cc
+      1776:	NAC_MOCK_VEHICLE_NAME sensor rc=1
+    entry: 0x76fd2ad0  phdr: 0x76fd1034  phnum:          9
+      1776:	
+      1776:	
+      1776:	calling init: /lib/libnss_files.so.2
+      1776:	
+      1776:	opening file=/lib/libnss_files.so.2 [0]; direct_opencount=1
+      1776:	
+      1776:	
+      1776:	calling fini: ls [0]
+      1776:	
+      1776:	
+      1776:	calling fini: /lib/libm.so.6 [0]
+      1776:	
+      1776:	
+      1776:	calling fini: /lib/libnss_files.so.2 [0]
+      1776:	
+      1785:	
+      1785:	file=libm.so.6 [0];  needed by /bin/chown [0]
+      1785:	file=libm.so.6 [0];  generating link map
+      1785:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+
+      1785:	    entry: 0xNAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=3636aa29a8fd308be39a197b00000013
+35143e00  phdr: 0x35140034  phnum:          9NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:raw(id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=185 tenths=525 source=default
+
+      1785:	
+      1785:	
+      1785:	file=libc.so.6 [0];  needed by /bin/chown [0]
+      1785:	file=libc.so.6 [0];  generating link map
+      1785:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1785:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1785:	
+      1785:	
+      1785:	calling init: /lib/libc.so.6
+      1785:	
+      1785:	
+      1785:	calling init: /lib/libm.so.6
+      1785:	
+      1785:	
+      1785:	initialize program: /bin/chown
+      1785:	
+      1785:	
+      1785:	transferring control: /bin/chown
+      1785:	
+      1785:	
+      1785:	file=libnss_files.so.2 [0];  dynamically loaded by /lib/libc.so.6 [0]
+      1785:	file=libnss_files.so.2 [0];  generating link map
+      1785:	  dynamic: 0x76fcbf00  base: 0x76fb7000   size: 0x000153cc
+      1785:	    entry: 0x76fb8ad0  phdr: 0x76fb7034  phnum:          9
+      1785:	
+      1785:	
+      1785:	calling init: /lib/libnss_files.so.2
+      1785:	
+      1785:	opening file=/lib/libnss_files.so.2 [0]; direct_opencount=1
+      1785:	
+      1785:	
+      1785:	calling fini: /bin/chown [0]
+      1785:	
+      1785:	
+      1785:	calling fini: /lib/libm.so.6 [0]
+      1785:	
+      1785:	
+      1785:	calling fini: /lib/libnss_files.so.2 [0]
+      1785:	
+      1786:	
+      1786:	file=libm.so.6 [0];  needed by /bin/chmod [0]
+      1786:	file=libm.so.6 [0];  generating link map
+      1786:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1786:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1786:	
+      1786:	
+      1786:	file=libc.so.6 [0];  needed by /bin/chmod [0]
+      1786:	file=libc.so.6 [0];  generating link map
+      1786:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1786:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1786:	
+      1786:	
+      1786:	calling init: /lib/libc.so.6
+      1786:	
+      1786:	
+      1786:	calling init: /lib/libm.so.6
+      1786:	
+      1786:	
+      1786:	initialize program: /bin/chmod
+      1786:	
+      1786:	
+      1786:	transferring control: /bin/chmod
+      1786:	
+      1786:	
+      1786:	calling fini: /bin/chmod [0]
+      1786:	
+      1786:	
+      1786:	calling fini: /lib/libm.so.6 [0]
+      1786:	
+      1787:	
+      1787:	file=libm.so.6 [0];  needed by ls [0]
+      1787:	file=libm.so.6 [0];  generating link map
+      1787:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1787:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1787:	
+      1787:	
+      1787:	file=libc.so.6 [0];  needed by ls [0]
+      1787:	file=libc.so.6 [0];  generating link map
+      1787:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1787:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1787:	
+      1787:	
+      1787:	calling init: /lib/libc.so.6
+      1787:	
+      1787:	
+      1787:	calling init: /lib/libm.so.6
+      1787:	
+      1787:	
+      1787:	initialize program: ls
+      1787:	
+      1787:	
+      1787:	transferring control: ls
+      1787:	
+      1787:	
+      1787:	file=libnss_files.so.2 [0];  dynamically loaded by /lib/libc.so.6 [0]
+      1787:	file=libnss_files.so.2 [0];  generating link map
+      1787:	  dynamic: 0x76f59f00  base: 0x76f45000   size: 0x000153cc
+      1787:	    entry: 0x76f46ad0  phdr: 0x76f45034  phnum:          9
+      1787:	
+      1787:	
+      1787:	calling init: /lib/libnss_files.so.2
+      1787:	
+      1787:	opening file=/lib/libnss_files.so.2 [0]; direct_opencount=1
+      1787:	
+      1787:	
+      1787:	calling fini: ls [0]
+      1787:	
+      1787:	
+      1787:	calling fini: /lib/libm.so.6 [0]
+      1787:	
+      1787:	
+      1787:	calling fini: /lib/libnss_files.so.2 [0]
+      1787:	
+NAC_FULLOS_HMI_ASSETS_OPT rc=1
+      1789:	
+      1789:	file=libwayland-server.so.0 [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libwayland-server.so.0 [0];  generating link map
+      1789:	  dynamic: 0x362337c4  base: 0x00000000   size: 0x00013d10
+      1789:	    entry: 0x36223f08  phdr: 0x36220034  phnum:          5
+      1789:	
+      1789:	
+      1789:	file=libpng15.so.15NAC_FULLOS_HMI_ASSETS_WELCOME staged=1
+ [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libpng15.so.15 [0];  generating link map
+      1789:	  dynamic: 0x36509a8c  base: 0x00000000   size: 0x00029e08
+      1789:	    entry: 0x364e4080  phdr: 0x364e0034  phnum:          5
+      1789:	
+      1789:	
+      1789:	file=libmtdev.so.1 [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libmtdev.so.1 [0];  generating link map
+      1789:	  dynamic: 0x36beb9b8  base: 0x00000000   size: 0x0000bb48
+      1789:	    entry: 0x36be0ce4  phdr: 0x36be0034  phnum:          5
+      1789:	
+      1789:	
+      1789:	file=libdl.so.2 [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libdl.so.2 [0];  generating link map
+      1789:	  dynamic: 0x3513bef8  base: 0x00000000   size: 0x0000c0dc
+      1789:	    entry: 0x35130adc  phdr: 0x35130034  phnum:          9
+      1789:	
+      1789:	
+      1789:	file=libm.so.6 [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libm.so.6 [0];  generating link map
+      1789:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1789:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1789:	
+      1789:	
+      1789:	file=librt.so.1 [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=librt.so.1 [0];  generating link map
+      1789:	  dynamic: 0x3511df40  base: 0x00000000   size: 0x0000e284
+      1789:	    entry: 0x35111830  phdr: 0x35110034  phnum:          9
+      1789:	
+      1789:	
+      1789:	file=libgcc_s.so.1 [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libgcc_s.so.1 [0];  generating link map
+      1789:	  dynamic: 0x350d532c  base: 0x00000000   size: 0x00025564
+      1789:	    entry: 0x350bce28  phdr: 0x350b0034  phnum:          5
+      1789:	
+      1789:	
+      1789:	file=libc.so.6 [0];  needed by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libc.so.6 [0];  generating link map
+      1789:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1789:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1789:	
+      1789:	
+      1789:	file=libffi.so.6 [0];  needed by /usr/lib/libwayland-server.so.0 [0]
+      1789:	file=libffi.so.6 [0];  generating link map
+      1789:	  dynamic: 0x3531e060  base: 0x00000000   size: 0x0000e480
+      1789:	    entry: 0x35311480  phdr: 0x35310034  phnum:          5
+      1789:	
+      1789:	
+      1789:	file=libpthread.so.0 [0];  needed by /usr/lib/libwayland-server.so.0 [0]
+      1789:	file=libpthread.so.0 [0];  generating link map
+      1789:	  dynamic: 0x350fd000  base: 0x00000000   size: 0x0001f348
+      1789:	    entry: 0x350e59c0  phdr: 0x350e0034  phnum:          9
+      1789:	
+      1789:	
+      1789:	file=libz.so.1 [0];  needed by /usr/lib/libpng15.so.15 [0]
+      1789:	file=libz.so.1 [0];  generating link map
+      1789:	  dynamic: 0x351daa30  base: 0x00000000   size: 0x0001ac34
+      1789:	    entry: 0x351c1704  phdr: 0x351c0034  phnum:          5
+      1789:	
+      1789:	
+      1789:	calling init: /lib/libpthread.so.0
+      1789:	
+      1789:	
+      1789:	calling init: /lib/libc.so.6
+      1789:	
+      1789:	
+      1789:	calling init: /lib/libgcc_s.so.1
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libz.so.1
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libffi.so.6
+      1789:	
+      1789:	
+      1789:	calling init: /lib/librt.so.1
+      1789:	
+      1789:	
+      1789:	calling init: /lib/libm.so.6
+      1789:	
+      1789:	
+      1789:	calling init: /lib/libdl.so.2
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libmtdev.so.1
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libpng15.so.15
+      1789:	
+[   23.558292] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   23.558877] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   23.559317] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   23.559325] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   23.559333] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   23.559339] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   23.559345] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   23.559359] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   23.559363] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   23.559369] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   23.559385] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   23.559413] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   23.559452] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   23.559466] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   23.559511] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   23.559539] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   23.559552] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+      1789:	
+      1789:	calling init: /usr/lib/libwayland-server.so.0
+      1789:	
+      1789:	
+      1789:	initialize program: [   23.559559] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+/usr/bin/wayland-viv-compositor[   23.559589] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+
+      1789:	
+      1789:	
+      1789:	transferring control: /usr/bin/wayland-viv-compositor
+      1789:	
+[   23.559607] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   23.559614] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   23.559642] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   23.559702] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   23.559728] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   23.559740] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   23.559815] imx-uart 21f4000.serial: error in RX dma configuration.
+[   20.828758]~DLT~ 1802~NOTICE   ~Starting DLT Daemon; DLT Package Version: 2.11.0 ALPHA, Package Revision: , build on Aug 18 2022 08:49:43
++SYSTEMD +SYSTEMD_WATCHDOG -TEST -SHM
+
+ignore-evdev: Could not determine device number of /dev/input/keys0: No such file or directory
+[   20.840610]~DLT~ 1802~INFO     ~System booted with systemd
+[   20.841773]~DLT~ 1802~WARNING  ~FIFO user /tmp/dlt error: 'No such file or directory'.  Re-create it.
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=0 prev=-1
+      1789:	
+      1789:	file=libwlxs-ivi.so [0];  dynamically loaded by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libwlxs-ivi.so [0];  generating link map
+NAC_DISPMGR_SAMPLE uptime=20.85
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+[   20.863891]~DLT~ 1802~INFO     ~Changed FIFO size of '/tmp/dlt' to 262144 bytes
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+      1789:	  dynamic: 0x76ef5274  base: 0x76ee3000   size: 0x00012654
+      1789:	    entry: 0x76ee5878  phdr: 0x76ee3034  phnum:          5
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libwlxs-ivi.so
+      1789:	
+      1789:	opening file=NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+/usr/lib/libwlxs-ivi.so [0NAC_DISPMGR_LVDS module=present
+]; direct_opencount=1
+      1789:	
+      1789:	
+      1789:	file=libwlxs-viv-output.so [0];  dynamically loaded by /usr/bin/wayland-viv-compositor [0]
+[   20.866375]~DLT~ 1802~INFO     ~dlt_daemon_socket_open: Socket created - socket_family:2, socket_type:1, protocol:6
+[   20.884779]~DLT~ 1802~INFO     ~dlt_daemon_socket_open: Listening on the default DLT port.
+[   20.885986]~DLT~ 1802~INFO     ~dlt_daemon_socket_open: Socket send queue size: 16384
+[   20.887126]~DLT~ 1802~INFO     ~<Systemd watchdog> initialized with 900s timer
+[   20.889132]~DLT~ 1802~WARNING  ~DLT runtime-application load, cannot open file /tmp/dlt-runtime-application.cfg: No such file or directory
+      1789:	file=libwlxs-viv-output.so [0];  generating link map
+[   20.892631]~DLT~ 1802~INFO     ~Runtime Option: LoggingMode=3
+[   20.903727]~DLT~ 1802~INFO     ~Ringbuffer configuration: 500000/10000000/500000
+      1789:	  dynamic: 0x76ee2a10  base: 0x76ebf000   size: 0x00023da4
+      1789:	    entry: 0x76ec14c4  phdr: 0x76ebf034  phnum:          5
+      1789:	
+      1789:	
+      1789:	file=libwayland-viv.so.0 [0];  needed by /usr/lib/libwlxs-viv-output.so [0]
+[   20.915677]~DLT~ 1802~NOTICE   ~Failed to open ECU Software version file.
+[   20.916599]~DLT~ 1802~INFO     ~<Timing packet> initialized with 1s timer
+[   20.918419]~DLT~ 1802~INFO     ~Switched to buffer state for socket connections.
+      1789:	file=libwayland-viv.so.0 [0];  generating link map
+      1789:	  dynamic: 0x76ebe6d0  base: 0x76eae000   size: 0x00010834
+      1789:	    entry: 0x76eae4f0  phdr: 0x76eae034  phnum:          5
+      1789:	
+      1789:	
+      1789:	file=libGAL.so [0];  needed by /usr/lib/libwlxs-viv-output.so [0]
+      1789:	file=libGAL.so [0];  generating link map
+      1789:	  dynamic: 0x76e9b024  base: 0x76e75000   size: 0x000384e4
+      1789:	    entry: 0x76e75000  phdr: 0x76e75034  phnum:          9
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libGAL.so
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libwayland-viv.so.0
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libwlxs-viv-output.so
+      1789:	
+      1789:	opening file=/usr/lib/libwlxs-viv-output.so [0]; direct_opencount=1
+      1789:	
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  57 Jan  1 02:30 /dev/lvds_ts
+gal: setbuffer
+gal:   fmt=0x000000d4
+gal:   stride=0x00001e00
+gal: construct
+gal:   w=0x00000780
+gal:   h=0x000002d0
+      1789:	
+      1789:	file=libwlxs-xkb.so [0];  dynamically loaded by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libwlxs-xkb.so [0];  generating link map
+      1789:	  dynamic: 0x756a15e8  base: 0x75698000   size: 0x000097a0
+      1789:	    entry: 0x75698c54  phdr: 0x75698034  phnum:          5
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libwlxs-xkb.so
+      1789:	
+      1789:	opening file=/usr/lib/libwlxs-xkb.so [0]; direct_opencount=1
+      1789:	
+      1789:	
+      1789:	file=libwlxs-screenshooter.so [0];  dynamically loaded by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libwlxs-screenshooter.so [0];  generating link map
+      1789:	  dynamic: 0x75697cd4  base: 0x7568f000   size: 0x00008e4c
+      1789:	    entry: 0x7568f8f8  phdr: 0x7568f034  phnum:          5
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libwlxs-screenshooter.so
+      1789:	
+      1789:	opening file=/usr/lib/libwlxs-screenshooter.so [0]; direct_opencount=1
+      1789:	
+      1789:	
+      1789:	file=libwlxs-notify.so [0];  dynamically loaded by /usr/bin/wayland-viv-compositor [0]
+      1789:	file=libwlxs-notify.so [0];  generating link map
+      1789:	  dynamic: 0x7568e330  base: 0x75685000   size: 0x000094ac
+      1789:	    entry: 0x7568598c  phdr: 0x75685034  phnum:          5
+      1789:	
+      1789:	
+      1789:	calling init: /usr/lib/libwlxs-notify.so
+      1789:	
+      1789:	opening file=/usr/lib/libwlxs-notify.so [0]; direct_opencount=1
+      1789:	
+gal: settarget
+gal:   addr=0x45700000
+gal: setgenericsource
+gal:   fmt=0x000000d3
+gal:   src-addr=0x00000000
+gal:   source unmatched
+      1853:	
+      1853:	file=libm.so.6 [0];  needed by /bin/sh [0]
+      1853:	file=libm.so.6 [0];  generating link map
+      1853:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1853:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1853:	
+      1853:	
+      1853:	file=libc.so.6 [0];  needed by /bin/sh [0]
+      1853:	file=libc.so.6 [0];  generating link map
+      1853:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1853:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1853:	
+      1853:	
+      1853:	calling init: /lib/libc.so.6
+      1853:	
+      1853:	
+      1853:	calling init: /lib/libm.so.6
+      1853:	
+      1853:	
+      1853:	initialize program: /bin/sh
+      1853:	
+      1853:	
+      1853:	transferring control: /bin/sh
+      1853:	
+      1859:	
+      1859:	file=libm.so.6 [0];  needed by pidof [0]
+      1859:	file=libm.so.6 [0];  generating link map
+      1859:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1859:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1859:	
+      1859:	
+      1859:	file=libc.so.6 [0];  needed by pidof [0]
+      1859:	file=libc.so.6 [0];  generating link map
+      1859:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1859:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1859:	
+      1859:	
+      1859:	calling init: /lib/libc.so.6
+      1859:	
+      1859:	
+      1859:	calling init: /lib/libm.so.6
+      1859:	
+      1859:	
+      1859:	initialize program: pidof
+      1859:	
+      1859:	
+      1859:	transferring control: pidof
+      1859:	
+      1859:	
+      1859:	calling fini: pidof [0]
+      1859:	
+      1859:	
+      1859:	calling fini: /lib/libm.so.6 [0]
+      1859:	
+NAC_DISPMGR_OPEN pid=1308 fd=11 path=/dev/ttymxc4
+      1865:	
+      1865:	file=libm.so.6 [0];  needed by /bin/ls [0]
+      1865:	file=libm.so.6 [0];  generating link map
+      1865:	  dynamic: 0x351b2f50  base: 0x00000000   size: 0x00073104
+      1865:	    entry: 0x35143e00  phdr: 0x35140034  phnum:          9
+      1865:	
+      1865:	
+      1865:	file=libc.so.6 [0];  needed by /bin/ls [0]
+      1865:	file=libc.so.6 [0];  generating link map
+      1865:	  dynamic: 0x350a4328  base: 0x00000000   size: 0x00137998
+      1865:	    entry: 0x34f897f8  phdr: 0x34f70034  phnum:         10
+      1865:	
+      1865:	
+      1865:	calling init: /lib/libc.so.6
+      1865:	
+      1865:	
+      1865:	calling init: /lib/libm.so.6
+      1865:	
+      1865:	
+      1865:	initialize program: /bin/ls
+      1865:	
+      1865:	
+      1865:	transferring control: /bin/ls
+      1865:	
+      1865:	
+      1865:	file=libnss_files.so.2 [0];  dynamically loaded by /lib/libc.so.6 [0]
+      1865:	file=libnss_files.so.2 [0];  generating link map
+      1865:	  dynamic: 0x76f10f00  base: 0x76efc000   size: 0x000153cc
+      1865:	    entry: 0x76efdad0  phdr: 0x76efc034  phnum:          9
+      1865:	
+      1865:	
+      1865:	calling init: /lib/libnss_files.so.2
+      1865:	
+      1865:	opening file=/lib/libnss_files.so.2 [0]; direct_opencount=1
+      1865:	
+      1865:	
+      1865:	calling fini: /bin/ls [0]
+      1865:	
+      1865:	
+      1865:	calling fini: /lib/libm.so.6 [0]
+      1865:	
+      1865:	
+      1865:	calling fini: /lib/libnss_files.so.2 [0]
+      1865:	
+gal: fill no-bound-source
+gal:   color=0xffffffff
+gal:   dst-phys=0x45700000
+gal:   left=0x00000000
+gal:   top=0x000002d0
+gal:   right=0x00000780
+gal:   bottom=0x000005a0
+NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s
+NAC_DISPMGR_OPEN pid=1308 fd=4 path=/dev/lvds_ts
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=3636aa29a8fd308be39a197b00000013
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_DISPMGR_WAIT tid=1308 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1483 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1484 wchan=futex_wait_queue_me syscall=0
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=473,475,480,478,477,479,472
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=7 ids=473,475,480,478,477,479,472
+NAC_DISPMGR_WAIT tid=1670 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=1671 wchan=futex_wait_queue_me syscall=0
+NAC_DISPMGR_WAIT tid=1770 wchan=0 syscall=0
+NAC_DISPMGR_WAIT tid=1782 wchan=poll_schedule_timeout syscall=0
+[   25.671938] mxsfb 2400000.lcdif: mxs wait for vsync timeout
+MXCFB_WAIT_FOR_VSYNC: Timer expired
+NAC_DISPMGR_WAIT tid=1799 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=1803 wchan=hrtimer_nanosleep syscall=0
+
+imx6x-std login: NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=22748770
+NAC_DISPMGR_UNIT MainPID=1308
+NAC_DISPMGR_UNIT Result=success
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1307
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=3636aa29a8fd308be39a197b00000013
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_FULLOS_HMI_ASSETS_AMBIANCE staged=18
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=480
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=735,737,738,739,740,734,736
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+NAC_FULLOS_HMI_ASSETS_WH_ART staged=12
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_FULLOS_HMI_ASSETS_DONE
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=DateTimeStatusUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DateTimeStatusUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=0
+NAC_DISPMGR_SAMPLE uptime=28.54
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=present
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  57 Jan  1  1970 /dev/lvds_ts
+NAC_DISPMGR_OPEN pid=1308 fd=11 path=/dev/ttymxc4
+NAC_FULLOS_BROKER_BEGIN pid=2100
+NAC_DISPMGR_OPEN pid=1308 fd=4 path=/dev/lvds_ts
+NAC_DISPMGR_WAIT tid=1308 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1483 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1484 wchan=futex_wait_queue_me syscall=0
+NAC_DISPMGR_WAIT tid=1670 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=1770 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1782 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1799 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=1803 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=1957 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=1958 wchan=lvds_wait_for_lflt_change syscall=0
+NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=28756432
+NAC_DISPMGR_UNIT MainPID=1308
+NAC_DISPMGR_UNIT Result=success
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1307
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+NAC_FULLOS_BROKER_MASTER owner=1 wait=1s
+NAC_FULLOS_HMIAFKW_PIDS master=1872 hmi=2028
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=75998000-75a43000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=75a43000-75a4a000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=1872 base=75a4a000-75a4d000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=master pid=1872 entries=12
+NAC_FULLOS_HMIAFKW_DB tag=master pid=1872 fd=16 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_DB tag=master pid=1872 open=1
+NAC_FULLOS_HMIAFKW_BEFORE
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_MOCK_VEHICLE_SET call=1 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=3636aa29a8fd308be39a197b00000013
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=3636aa29a8fd308be39a197b00000013
+Time has been changed
+Time has been changed
+NAC_MOCK_BROKER_GATE master=1 broker=1 hmi=0 attempt=1 traffic=0
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+client 2028 disconnected: hangup
+
+ovip-sys-hmi-uifwkappprocess.service: main process exited, code=exited, status=127/n/a
+Unit ovip-sys-hmi-uifwkappprocess.service entered failed state.
+Triggering OnFailure= dependencies of ovip-sys-hmi-uifwkappprocess.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_DISPMGR_SAMPLE uptime=38.17
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=present
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  57 Jan  1  1970 /dev/lvds_ts
+NAC_DISPMGR_OPEN pid=1308 fd=11 path=/dev/ttymxc4
+NAC_DISPMGR_OPEN pid=1308 fd=4 path=/dev/lvds_ts
+NAC_DISPMGR_WAIT tid=1308 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1483 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1484 wchan=futex_wait_queue_me syscall=0
+NAC_DISPMGR_WAIT tid=1670 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=1770 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1782 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1799 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=1803 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=1957 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=1958 wchan=lvds_wait_for_lflt_change syscall=0
+NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=37835705
+NAC_DISPMGR_UNIT MainPID=1308
+NAC_DISPMGR_UNIT Result=success
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1307
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changedNAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_DISPMGR_SAMPLE uptime=49.40
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=present
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  57 Jan  1  1970 /dev/lvds_ts
+NAC_DISPMGR_OPEN pid=1308 fd=11 path=/dev/ttymxc4
+NAC_DISPMGR_OPEN pid=1308 fd=4 path=/dev/lvds_ts
+NAC_DISPMGR_WAIT tid=1308 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1483 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1484 wchan=futex_wait_queue_me syscall=0
+NAC_DISPMGR_WAIT tid=1670 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=1770 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1782 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1799 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=1803 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=1957 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=1958 wchan=lvds_wait_for_lflt_change syscall=0
+NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=47127645
+NAC_DISPMGR_UNIT MainPID=1308
+NAC_DISPMGR_UNIT Result=success
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1307
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+NAC_DISPMGR_DONE
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=1 after_owner_s=30
+NAC_MOCK_VEHICLE_SET call=2 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=2 after_owner_s=60
+NAC_MOCK_VEHICLE_SET call=3 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+qemu-system-arm: terminating on signal 15 from pid 24598 (<unknown process>)

@@ -112,6 +112,7 @@ none of them carries a runtime verdict of its own.
 | Note | What it is |
 |---|---|
 | `notes/re/gal-physaddr-2026-12-13.md` | **Wave 61 (GAL):** review and correction of the 1 MiB-step synthetic GAL address allocator introduced by the white-producer fix, before real multi-surface compositing. |
+| `notes/re/gal-white-producer-2026-12-13.md` | **W61 (GAL white page):** the slot-3 uniform-white framebuffer — runtime trace reading, stock intended semantics, root cause and fix, the regression tests, and the runtime-verify items left for the next gated P0 witness. Sanitized console/result copies live in `evidence/gal-whitefix-2026-12-13/`; that run itself recorded `pass=false`. |
 | `notes/re/lcdif-vsync-2026-12-13.md` | **W62-F (display/kernel):** root cause of the `MXCFB_WAIT_FOR_VSYNC` timeouts (`CTRL1.VSYNC_EDGE_IRQ_EN`, bit 12) and the QEMU `imx6ul-lcdif` VSYNC model patch (`aa7fd015`). |
 | `notes/re/w62-stock-wayland-timeline-2026-12-13.md` | **W62 (stock Wayland):** sanitized `--stock-os` Wayland / SurfaceManager / broker timeline with per-PID state transitions and session facts. |
 | `notes/re/w63-centre-carousel-2026-12-13.md` | **W63 (centre UI):** why only the bare blue sidebars rendered on the Mesa lane — centre carousel `HMI_2115` and statusline widget root cause. |

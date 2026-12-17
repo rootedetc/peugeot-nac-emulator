@@ -1,0 +1,213 @@
+{
+  "mode": "stock-os-p0",
+  "display": "none",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "phase": "done",
+  "finalized": true,
+  "interrupted": null,
+  "witness": "f1d8d36105c628f447ce7a9afb514c852c74705fb2061afe31b90e9fff676bbe",
+  "run_native_qemu_sh": "08feaa35825ce77abdbd15f9ebb7a544ff3bde073d6b71ee38b22dcdf695df5d",
+  "click": {
+    "x": 960,
+    "y": 360,
+    "rationale": "QMP input-send-event abs+btn on the emulated usb-tablet (kernel-bound /dev/input/event0); carousel centre; no host-side input shortcut"
+  },
+  "rendering": {
+    "wayland_active": false,
+    "winston_pid": 0,
+    "dispmgr_pid": 0,
+    "surfacemgr_pid": 0,
+    "names_owned": {
+      "com.contiautomotive.DisplayManager": false,
+      "com.contiautomotive.DisplayConfigurationService": false
+    },
+    "bridge_frame": false,
+    "multi_user_active": null,
+    "snapshot_observed": true,
+    "unexpected_failed_units": [],
+    "missing_evidence": [
+      "wayland.service unit row",
+      "winston proc row",
+      "DispMgrDaemon proc row",
+      "SurfaceManager proc row"
+    ],
+    "frames_exact_dims": false,
+    "frames_lit": false,
+    "verdict": "no-report"
+  },
+  "input": {
+    "delivery_evidence": {
+      "kernel_bind_input0": false,
+      "hid_generic": true
+    },
+    "qmp_errors": [],
+    "verdict": "no-claim"
+  },
+  "cleanup": {
+    "sigterm_sent": true,
+    "verified_no_descendants": true,
+    "detail": "observed only when verified below"
+  },
+  "qemu_observed": {
+    "pid": 24645,
+    "argv": "/Users/marko/nac-qemu-native/qemu-system-arm -M sabrelite -accel tcg,thread=multi -smp 4 -m 1G -device loader,addr=0x02098000,data=0x349,data-len=4 -display none -monitor none -serial stdio -nic none -qmp unix:/var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nacp058n_y35r/q.sock,server=on,wait=off -kernel /Users/marko/.zeron/worktrees/peugeot/swift-maple/firmware/w4-44.07.33.32/emulator/images/zImage -dtb /tmp/nac-native.B0ABOZK0/board.dtb -initrd /tmp/nac-native.B0ABOZK0/boot.img -append console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 -drive file=/Users/marko/.zeron/worktrees/peugeot/swift-maple/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3",
+    "snapshot_on": true
+  },
+  "frames": [
+    {
+      "tag": "pre-1",
+      "path": "/tmp/w61-lvds-default-slot3/pre-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": false
+    },
+    {
+      "tag": "pre-2",
+      "path": "/tmp/w61-lvds-default-slot3/pre-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": false
+    },
+    {
+      "tag": "pre-3",
+      "path": "/tmp/w61-lvds-default-slot3/pre-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": false
+    },
+    {
+      "tag": "control-1",
+      "path": "/tmp/w61-lvds-default-slot3/control-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "control-2",
+      "path": "/tmp/w61-lvds-default-slot3/control-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "control-3",
+      "path": "/tmp/w61-lvds-default-slot3/control-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "post-1",
+      "path": "/tmp/w61-lvds-default-slot3/post-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "post-2",
+      "path": "/tmp/w61-lvds-default-slot3/post-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "post-3",
+      "path": "/tmp/w61-lvds-default-slot3/post-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "diag-01",
+      "path": "/tmp/w61-lvds-default-slot3/diag-01.ppm",
+      "w": 640,
+      "h": 480,
+      "nonblack": 1044,
+      "pre_report": true
+    },
+    {
+      "tag": "diag-02",
+      "path": "/tmp/w61-lvds-default-slot3/diag-02.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 0,
+      "pre_report": true
+    },
+    {
+      "tag": "diag-03",
+      "path": "/tmp/w61-lvds-default-slot3/diag-03.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 0,
+      "pre_report": true
+    },
+    {
+      "tag": "diag-04",
+      "path": "/tmp/w61-lvds-default-slot3/diag-04.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "diag-05",
+      "path": "/tmp/w61-lvds-default-slot3/diag-05.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "diag-06",
+      "path": "/tmp/w61-lvds-default-slot3/diag-06.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    },
+    {
+      "tag": "diag-07",
+      "path": "/tmp/w61-lvds-default-slot3/diag-07.ppm",
+      "w": 1920,
+      "h": 720,
+      "nonblack": 1382400,
+      "pre_report": true
+    }
+  ],
+  "last_confirmed_stage": {
+    "marker": "NAC_FULLOS_HMI_ASSETS_DONE",
+    "line": "NAC_FULLOS_HMI_ASSETS_DONE"
+  },
+  "report_timeout": true,
+  "input_phase_started": "report-timeout",
+  "settle_s": 10.0,
+  "input_causality": {
+    "anim_floor_px": 0,
+    "post_click_min_px": 0,
+    "causal": false,
+    "rule": "post-click min diff > max(20000, 3x no-click animation floor over pre+control windows)",
+    "comparison": "controlled no-click window (pre + control triples) vs post-click triple"
+  },
+  "wall_s": 110.8,
+  "markers": {
+    "report_done": false
+  },
+  "multi_user_active": null,
+  "units": {},
+  "procs": {},
+  "names": {},
+  "failed_units": [],
+  "bridge_frame_marker": false,
+  "pass": false
+}
