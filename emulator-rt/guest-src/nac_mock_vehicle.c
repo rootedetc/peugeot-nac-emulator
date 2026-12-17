@@ -2162,11 +2162,16 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         int raw = (int)signal_value(405);
         int tenths = raw <= 0xfa ? (raw - 0x50) * 5 : -1;
         const char *source = "default";
+        const char *raw_env = getenv("NAC_MOCK_EXT_TEMP_RAW");
         int i;
         for (i = 0; i < g_nextra; i++)
             if (g_extra[i].id == 405) source = "NAC_MOCK_VEHICLE_SIGNALS";
+        /* Empty means unset (same rule as every other knob here, e.g.
+         * SENSOR_RENAME's rn && rn[0]): 20-vehicle-status.sh forwards the
+         * knob explicitly at the helper launch, so an unset caller arrives
+         * as "" and must keep the "default" label, not claim the knob. */
         if (!cstreq(source, "NAC_MOCK_VEHICLE_SIGNALS") &&
-            getenv("NAC_MOCK_EXT_TEMP_RAW"))
+            raw_env && raw_env[0])
             source = "NAC_MOCK_EXT_TEMP_RAW";
         fprintf(stderr,
                 "NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=%d tenths=%d source=%s\n",

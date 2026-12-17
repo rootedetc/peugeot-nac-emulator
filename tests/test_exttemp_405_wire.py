@@ -67,6 +67,14 @@ class HookForwarding(unittest.TestCase):
         self.assertIn('if (!env || !env[0]) return EXT_TEMP_RAW_DEFAULT;', body)
         self.assertIn('#define EXT_TEMP_RAW_DEFAULT 185', src)
 
+    def test_empty_value_keeps_the_default_source_label(self):
+        # The EXT_TEMP marker must not claim source=NAC_MOCK_EXT_TEMP_RAW
+        # when the caller left the knob unset but the hook forwarded "".
+        src = MOCK_SRC.read_text()
+        self.assertIn('const char *raw_env = getenv("NAC_MOCK_EXT_TEMP_RAW");',
+                      src)
+        self.assertIn('raw_env && raw_env[0]', src)
+
 
 class HostForwarding(unittest.TestCase):
     def test_qemu_rt3_forwards_the_knob_verbatim(self):
