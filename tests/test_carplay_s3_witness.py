@@ -37,7 +37,10 @@ DIAG_STAGE = ('CPS3_MAP module=libATPPluginController.so mapped=1\n'
               'CPS3_ENV QT_QPA_PLATFORM=offscreen\n'
               'CPS3_ENV QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains\n'
               'CPS3_QMLDIR present=1 path=/media/datastore/ui/HMIApplications/CarPlay/qml entries=1\n'
-              'CPS3_DLT_DIR path=/tmp/dltoffline files=0 note=absent\n')
+              'CPS3_DLT_DIR path=/tmp/dltoffline files=1\n'
+              'CPS3_DLT_FILE name=dlt-log.dlt bytes=12345\n'
+              'CPS3_DLT CPAL_Diag :: readInfoFromSSW Null Cfg pointer\n'
+              'CPS3_BUSCONN pid=1845 connected=0 unique=\n')
 
 OVERLAY = Path(__file__).resolve().parents[1] / 'emulator-rt/guest/stock-overlay/carplay-s3.sh'
 
@@ -89,11 +92,13 @@ class S3(unittest.TestCase):
         fallback = GOOD.replace('CPS3_DONE\n', 'CPS3_DONE\n' + DIAG +
                                 'CPS3_MAP module=none mapped=0 note=no-main-pid\n'
                                 'CPS3_QMLDIR present=0 path=/media/datastore/ui/HMIApplications/CarPlay/qml\n'
-                                'CPS3_DLT_DIR path=/tmp/dltoffline files=0 note=absent\n')
+                                'CPS3_DLT_DIR path=/tmp/dltoffline files=0 note=absent\n'
+                                'CPS3_BUSCONN pid= connected=0 unique=\n')
         self.assertTrue(owned(fallback))
         for old, new in [('CPS3_THREADS n=3', 'CPS3_THREADS n='),
                          ('CPS3_QMLFD n=0', 'CPS3_QMLFD n=x'),
-                         ('CPS3_MAP module=', 'CPS3_MAPmodule=')]:
+                         ('CPS3_MAP module=', 'CPS3_MAPmodule='),
+                         ('connected=0', 'connected=2')]:
             with self.subTest(old=old):
                 self.assertFalse(owned(sample.replace(old, new)))
         # Markers out of script order fail the strict parse.
@@ -124,6 +129,8 @@ class S3(unittest.TestCase):
         self.assertIn(b'CPS3_THREADS n=$n', overlay)
         self.assertIn(b'CPS3_QMLDIR present=', overlay)
         self.assertIn(b'CPS3_DLT_DIR path=$dlt_dir', overlay)
+        self.assertIn(b'CPS3_BUSCONN pid=$main connected=$busconn', overlay)
+        self.assertIn(b'GetConnectionUnixProcessID', overlay)
         self.assertIn(b'libATPPluginController.so', overlay)
         self.assertIn(b'libCarPlayHMILib.so', overlay)
         self.assertIn(b'journalctl --no-pager -b -u "$unit" -n 400 -o cat', overlay)

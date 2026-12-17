@@ -41,7 +41,9 @@ def owned(text):
             r'(?:CPS3_ENV .*\n)*'
             r'(CPS3_QMLDIR .*\n)?'
             r'(CPS3_DLT_DIR .*\n)?'
-            r'(?:CPS3_DLT .*\n)*',
+            r'(CPS3_DLT_FILE .*\n)?'
+            r'(?:CPS3_DLT .*\n)*'
+            r'(CPS3_BUSCONN pid=\S* connected=[01] unique=\S*\n)?',
             '\n'.join(probe) + '\n')
         and f'NAC_FULLOS_UNIT unit={UNIT} active=active sub=running' in lines
         and f'NAC_FULLOS_NAME name={BUS_NAME} owner=1' in lines

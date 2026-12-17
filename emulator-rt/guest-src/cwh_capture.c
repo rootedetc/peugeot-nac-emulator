@@ -193,39 +193,55 @@ static double now(void)
 /*
  * Process entry point.  The kernel loads ld.so, and ld.so jumps to the ELF
  * e_entry with the argument vector on the STACK ([sp]=argc, sp+4=argv), not
- * in r0/r1; r0 only carries ld.so's rtld_fini pointer.  The previous build
- * linked with `-e main`, so ld.so entered main() directly: argc was the
- * rtld_fini pointer and argv was whatever ld.so left in r1, and the first
- * strcmp(argv[i], ...) in the argument loop dereferenced a wild pointer --
- * the signal 11 seen in the guest (exit 139).  Returning from main would
- * have jumped to an undefined lr as well.
+ * in r0/r1.  The first build linked with `-e main`, so ld.so entered main()
+ * directly: argc was ld.so's rtld_fini pointer and argv was whatever ld.so
+ * left in r1, and the first strcmp(argv[i], ...) in the argument loop
+ * dereferenced a wild pointer -- the signal 11 (exit 139) seen in the guest.
  *
- * This is the repo's proven idiom (emulator-rt/guest-src/nac_ptrace.c,
- * nac_profile_provider.c): hand the kernel stack to the stock glibc
- * initializer, which calls main(argc, argv, envp) with real arguments and
- * exits with main's return value.  The main address is formed PC-relative
- * (adr + link-time constant delta) so the PIC object carries no absolute
- * relocation to a preemptible symbol.
+ * The first fix handed the kernel stack to __libc_start_main (the
+ * nac_ptrace.c idiom); the guest still SIGSEGV'd at entry, so this version
+ * deliberately does NOT depend on libc initialization at all: it reads
+ * argc/argv from the stack, calls main directly through a PC-relative
+ * address (no PLT, no dynamic relocation), flushes stdio explicitly and
+ * leaves through the raw exit_group syscall.  ld.so has already relocated
+ * the image and set up TLS before e_entry, which is the same environment
+ * the repo's preload helpers run in.
+ *
+ * CWH_S1/CWH_S2 are raw-syscall markers (fd 2, no libc): they localize any
+ * residual crash -- no S1 means the loader never reached e_entry, S1 without
+ * S2 means the crash is inside main, S2 plus the COUNT line means the capture
+ * ran to completion.
  */
 __asm__(
     ".arm\n"
     ".global _start\n"
     "_start:\n"
-    "mov r4, r0\n"          /* rtld_fini from ld.so */
-    "pop {r1}\n"            /* argc = [sp] */
-    "mov r2, sp\n"          /* argv = sp+4 (after the pop) */
+    "mov r0, #2\n"          /* fd 2 */
+    "adr r1, 9f\n"
+    "mov r2, #7\n"          /* strlen("CWH_S1\n") */
+    "mov r7, #4\n"          /* __NR_write */
+    "svc #0\n"
+    "pop {r0}\n"            /* argc = [sp] */
+    "mov r1, sp\n"          /* argv = sp+4 (after the pop) */
     "bic sp, sp, #7\n"      /* AAPCS 8-byte stack alignment */
-    "mov r3, #0\n"          /* init = NULL */
-    "sub sp, sp, #16\n"
-    "str r3, [sp]\n"        /* fini = NULL */
-    "str r4, [sp, #4]\n"    /* rtld_fini */
-    "str r2, [sp, #8]\n"    /* stack_end (argv lives on the kernel stack) */
-    "1:\n"
-    "adr r0, 1b\n"
-    "ldr r1, =main-1b\n"
-    "add r0, r0, r1\n"      /* r0 = &main */
-    "bl __libc_start_main\n"
-    "udf #0\n"              /* __libc_start_main never returns */
+    "8:\n"
+    "adr r3, 8b\n"
+    "ldr r12, =main-8b\n"
+    "add r3, r3, r12\n"     /* r3 = &main (mode bit included) */
+    "blx r3\n"              /* main(argc, argv) */
+    "mov r4, r0\n"          /* save the return value */
+    "mov r0, #2\n"
+    "adr r1, 7f\n"
+    "mov r2, #7\n"          /* strlen("CWH_S2\n") */
+    "mov r7, #4\n"
+    "svc #0\n"
+    "mov r0, #0\n"
+    "bl fflush\n"           /* fflush(NULL): printf is fully buffered to a file */
+    "mov r0, r4\n"
+    "mov r7, #248\n"        /* __NR_exit_group */
+    "svc #0\n"
+    "7: .ascii \"CWH_S2\\n\"\n"
+    "9: .ascii \"CWH_S1\\n\"\n"
     ".ltorg\n");
 
 static char buf[65536];

@@ -273,10 +273,12 @@ class TestCaptureHelper(unittest.TestCase):
         # to be linked with `-e main`, so ld.so jumped straight into main()
         # with the kernel stack unread -- argc was ld.so's rtld_fini pointer
         # and argv was undefined, and the first strcmp(argv[i], ...) hit a
-        # wild pointer.  The binary must now enter through _start, which
-        # hands the kernel stack to __libc_start_main (the nac_ptrace.c
-        # idiom), so main receives real argc/argv and its return value becomes
-        # the exit status.  Read the ELF directly; readelf is absent on macOS.
+        # wild pointer.  A first fix routed entry through __libc_start_main
+        # (the nac_ptrace.c idiom) but the gated run still faulted at entry,
+        # so the entry now reads argc/argv from the kernel stack and calls
+        # main directly, with raw-syscall CWH_S1/CWH_S2 markers and a raw
+        # exit_group -- no libc initialization dependency at all.  Read the
+        # ELF directly; readelf is absent on macOS.
         binary = ROOT / "emulator-rt/guest/cwh_capture"
         if not binary.is_file():
             self.skipTest("guest cwh_capture binary not built")
@@ -305,13 +307,14 @@ class TestCaptureHelper(unittest.TestCase):
         self.assertEqual(
             e_entry, symbols["_start"],
             "e_entry must be _start, not main (the -e main signal-11 bug)")
-        self.assertIn("__libc_start_main", symbols,
-                      "the entry must hand the kernel stack to glibc")
+        self.assertNotIn("__libc_start_main", symbols,
+                         "the entry must not depend on libc initialization")
         self.assertNotEqual(
             e_entry, symbols.get("main"),
             "e_entry must never point at main directly")
         src = (ROOT / "emulator-rt/guest-src/cwh_capture.c").read_text()
-        self.assertIn("__libc_start_main", src)
+        self.assertIn("CWH_S1", src)
+        self.assertIn("__NR_exit_group", src)
         build = (ROOT / "emulator-rt/guest-src/build_cwh_capture.sh").read_text()
         self.assertIn("-e _start -o", build)
         self.assertNotIn("-e main -o", build)

@@ -177,8 +177,46 @@ if [ -d "$dlt_dir" ]; then
     echo "CPS3_DLT_DIR path=$dlt_dir files=$dlt_n"
     newest=$(ls -t "$dlt_dir" 2>/dev/null | head -1)
     if [ -n "$newest" ]; then
-        tail -n 15 "$dlt_dir/$newest" 2>/dev/null | cut -c1-200 | sed 's/^/CPS3_DLT /'
+        echo "CPS3_DLT_FILE name=$newest bytes=$(wc -c <"$dlt_dir/$newest" 2>/dev/null | tr -d ' ')"
+        # The storage format is binary; recover the payload text with strings
+        # when present, else grep -a. Filter to the app's own channels so the
+        # dump stays bounded and readable: where the shipped app stopped init.
+        if command -v strings >/dev/null 2>&1; then
+            strings "$dlt_dir/$newest" 2>/dev/null |
+                grep -Ei 'carplay|cpal|applogic|gui application|atp|dlopen|library|dbus|availab|dipo|qsf|servicefw' |
+                tail -40 | cut -c1-200 | sed 's/^/CPS3_DLT /'
+        else
+            grep -aEi 'carplay|cpal|applogic|gui application|atp|dlopen|library|dbus|availab|dipo|qsf|servicefw' \
+                "$dlt_dir/$newest" 2>/dev/null |
+                tail -40 | cut -c1-200 | sed 's/^/CPS3_DLT /'
+        fi
     fi
 else
     echo "CPS3_DLT_DIR path=$dlt_dir files=0 note=absent"
 fi
+
+# Direct bus-connection proof. The earlier bus_fd heuristic can only match the
+# listener socket, never a client, so it always reads 0; ask the bus daemon
+# instead: enumerate unique names, map each to its PID, and report whether any
+# of them is the CarPlayApplication main PID. connected=1 with owner=0 would
+# mean "connected but never requested the name"; connected=0 means the app
+# never opened the system bus at all.
+busconn=0
+busunique=
+if [ -n "$main" ]; then
+    for un in $(/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.ListNames 2>/dev/null |
+        grep -oE '":1\.[0-9]+"' | tr -d '"'); do
+        p=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+            --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus.GetConnectionUnixProcessID "string:$un" 2>/dev/null |
+            sed -n 's/.*uint32 //p')
+        if [ "$p" = "$main" ]; then
+            busconn=1
+            busunique=$un
+            break
+        fi
+    done
+fi
+echo "CPS3_BUSCONN pid=$main connected=$busconn unique=$busunique"
