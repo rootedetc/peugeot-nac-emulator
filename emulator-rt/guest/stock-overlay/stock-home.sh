@@ -49,7 +49,7 @@ if [ "${1:-}" = retry ]; then
         exit 0
     fi
     i=0
-    while [ ! -f "$runup" ] && [ "$i" -lt 20 ]; do
+    while [ ! -f "$runup" ] && [ "$i" -lt 60 ]; do
         sleep 1
         i=$((i+1))
     done

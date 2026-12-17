@@ -466,7 +466,7 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                  b'[Unit]\nDefaultDependencies=no\nAfter=nac-broker.service\n'
                  b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
                  b'Environment=NAC_STOCK_HOME_RETRY=1\n'
-                 b'ExecStart=/usr/bin/timeout -t 25 -s KILL /bin/sh /run/nac-full/stock-home.sh retry\n', 0o644),
+                 b'ExecStart=/usr/bin/timeout -t 70 -s KILL /bin/sh /run/nac-full/stock-home.sh retry\n', 0o644),
             ])
         if os.environ.get('NAC_STOCK_HOME_TRACE') == '1':
             units = 'nac-full/run/systemd/system/'

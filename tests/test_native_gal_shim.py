@@ -830,7 +830,7 @@ int main(void) {
         service = retry[units + 'nac-home-retry.service']
         self.assertIn(b'After=nac-broker.service', service)
         self.assertNotIn(b'nac-report', service)
-        self.assertIn(b'/usr/bin/timeout -t 25 -s KILL /bin/sh /run/nac-full/stock-home.sh retry', service)
+        self.assertIn(b'/usr/bin/timeout -t 70 -s KILL /bin/sh /run/nac-full/stock-home.sh retry', service)
 
     def test_broker_lifecycle_opt_ins_propagated_independently(self):
         """The stock broker lifecycle options are default-off

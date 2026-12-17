@@ -67,6 +67,33 @@ class HomeRetry(unittest.TestCase):
         self.assertFalse(self.pending.exists())
         self.assertEqual(os.read(self.fd, 32), FRAME)
 
+    def test_poll_boundary_and_late_marker(self):
+        for arrival in (21, 60, 61):
+            with self.subTest(arrival=arrival):
+                self.pending.write_text('armed')
+                self.marker.unlink(missing_ok=True)
+                ticks = Path(str(self.pending) + '.ticks')
+                ticks.unlink(missing_ok=True)
+                # Restore the sleep hook which setUp normally removes.
+                script = self.script.replace(
+                    '        :\n        i=$((i+1))',
+                    f'        echo tick >> "{ticks}"; '
+                    f'[ "$((i+1))" -ne {arrival} ] || touch "{self.marker}"\n'
+                    '        i=$((i+1))')
+                out = subprocess.check_output(
+                    ['sh', '-c', script, 'sh', 'retry'], text=True, timeout=3,
+                    env=dict(os.environ, NAC_STOCK_HOME_RETRY='1'))
+                self.assertEqual(len(ticks.read_text().splitlines()), min(arrival, 60))
+                self.assertFalse(self.pending.exists())
+                if arrival <= 60:
+                    self.assertIn('NAC_HOME_RETRY_WRITE=', out)
+                    self.assertEqual(os.read(self.fd, 32), FRAME)
+                else:
+                    self.assertIn('marker_timeout', out)
+                    with self.assertRaises(BlockingIOError):
+                        os.read(self.fd, 32)
+                self.assertIn('not_armed', self.invoke('retry'))
+
     def test_existing_marker_or_default_off(self):
         self.invoke(enabled='0')
         self.assertFalse(self.pending.exists())
