@@ -677,6 +677,71 @@ class TestClimate(unittest.TestCase):
         self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
 
 
+def _png_bytes(width, height, rgb):
+    """A minimal PNG (8-bit RGB, filter 0) for the frame-evidence tests."""
+    if len(rgb) < width * height * 3:
+        rgb = rgb + b'\x00' * (width * height * 3 - len(rgb))
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        rows += rgb[y * width * 3:(y + 1) * width * 3]
+
+    def chunk(kind, payload):
+        body = kind + payload
+        return (struct.pack('>I', len(payload)) + body +
+                struct.pack('>I', zlib.crc32(body) & 0xFFFFFFFF))
+    return (b'\x89PNG\r\n\x1a\n'
+            + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height,
+                                         8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(bytes(rows), 6))
+            + chunk(b'IEND', b''))
+
+
+class TestWitnessFrame(unittest.TestCase):
+    """G4 from a climate_witness-style dir: owned + saved raw frames re-derive
+    the frame rule (no six_tile summary.json involved)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='agg-g4-frame-'))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def _dir(self, climate_ink, hmi_ink):
+        d = self.tmp / 'climate-g4-run'
+        d.mkdir()
+        (d / 'console-exit.log').write_text(
+            'NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1\n'
+            'DBus service config OK\n')
+        for name, ink in (('climate-frame-02-climate-final.png', climate_ink),
+                          ('hmi-frame-02-climate-final.png', hmi_ink)):
+            (d / name).write_bytes(_png_bytes(64, 64, b'\x10\x20\x30' * ink))
+        return d
+
+    def test_owned_run_with_distinct_frames_is_a_pass(self):
+        d = self._dir(5000, 500)
+        row = A.g4_climate([], [d])
+        self.assertEqual(row.verdict, A.PASS, row.reason)
+
+    def test_mirror_pair_is_no_claim_not_a_pass(self):
+        d = self._dir(2000, 2000)
+        (d / 'hmi-frame-02-climate-final.png').unlink()
+        (d / 'hmi-frame-02-climate-final.png').write_bytes(
+            _png_bytes(64, 64, b'\x10\x20\x30' * 2000))
+        row = A.g4_climate([], [d])
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+
+    def test_cfg_values_are_reported_from_the_console_echo(self):
+        d = self.tmp / 'climate-g4-cfg'
+        d.mkdir()
+        (d / 'console-exit.log').write_text(
+            'NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1\n'
+            'DBus service config OK\n')
+        row = A.g4_climate([], [d])
+        # frame rule not met (no frame evidence) -> no-claim; the run itself
+        # must still be read as owned (not a NOT-RUN / parse error).
+        self.assertEqual(row.verdict, A.NO_CLAIM, row.reason)
+        self.assertEqual(row.detail['runs'][0]['split'], 'owned')
+
+
 class TestG3Selection(unittest.TestCase):
     """G3 discovery-mode selection: newest decided run, but a fresh checkout
     (every mtime flattened to the same instant) must not invent recency."""

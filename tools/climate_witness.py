@@ -91,6 +91,44 @@ def nonblack(frame):
     return sum(1 for i in range(0, len(p), 3) if p[i:i + 3] != b'\x00\x00\x00')
 
 
+def save_stream_pngs(out_dir, server, tag):
+    """Save the G4 frame evidence: both raw stream frames + the rule verdict.
+
+    The G4 frame rule (climate_g4_readout.frame_rule) needs the climate frame
+    AND the same-poll HMI frame - one climate PNG alone cannot prove it is not
+    the carousel mirror. The witness therefore saves both raw stream frames
+    (``climate-frame-<tag>.png`` / ``hmi-frame-<tag>.png``, PNG so the repo
+    stays small) plus ``frame-rule-<tag>.json`` with the rule's own live
+    answer, so tools/climate_g4_readout.py frame_evidence() can re-derive the
+    verdict offline from the pixels. Both frames are read from
+    ``server.stream_frames`` (the same objects the rule always judged).
+    Returns the rule's (ok, reason).
+    """
+    import rt_viewer  # noqa: PLC0415 - already imported by run_visible_emu
+    frames = getattr(server, 'stream_frames', {}) or {}
+    saved = {}
+    for name in ('climate', 'hmi'):
+        fr = frames.get(name)
+        if fr is None:
+            continue
+        png = Path(out_dir) / f'{name}-frame-{tag}.png'
+        try:
+            rt_viewer.save_png(fr, png)
+            saved[name] = png.name
+        except OSError as exc:
+            print(f'CLIMATE FRAME_PNG save failed {name}: {exc}', flush=True)
+    ok, why = climate_g4_readout.frame_rule(
+        frames['climate'].pixels if frames.get('climate') is not None else None,
+        frames['hmi'].pixels if frames.get('hmi') is not None else None)
+    (Path(out_dir) / f'frame-rule-{tag}.json').write_text(json.dumps(
+        {'tag': tag,
+         'climate_png': saved.get('climate'),
+         'hmi_png': saved.get('hmi'),
+         'accepted': bool(ok), 'reason': why,
+         'vehicle_tested': False, 'installable': False}, indent=2) + '\n')
+    return ok, why
+
+
 def _climate_reports(lines):
     """The guest's NAC_TILE_CLIMATE_REPORT blocks, verbatim and in order.
 
@@ -873,12 +911,10 @@ def main():
               flush=True)
         # The frame rule, stated as a verdict on the two frames this run
         # actually captured: a climate frame equal to the HMI frame is the
-        # bridge mirroring the carousel, not the AC screen.
-        clim = (getattr(server, 'stream_frames', {}) or {}).get('climate')
-        hmi_f = (getattr(server, 'stream_frames', {}) or {}).get('hmi')
-        ok, why = climate_g4_readout.frame_rule(
-            clim.pixels if clim is not None else None,
-            hmi_f.pixels if hmi_f is not None else None)
+        # bridge mirroring the carousel, not the AC screen. The raw frames +
+        # the verdict are saved next to it (save_stream_pngs) so the readout
+        # can re-derive the rule offline.
+        ok, why = save_stream_pngs(out, server, tag)
         print(f'CLIMATE FRAME_RULE tag={tag} accepted={int(ok)} reason={why}',
               flush=True)
         own = climate_g4_readout.ownership(lines)

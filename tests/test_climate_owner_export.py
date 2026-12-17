@@ -20,18 +20,43 @@ source, like tests/test_climate_b8.py does for its env contract.
 import base64
 import hashlib
 import json
+import struct
 import sys
 import tempfile
+import types
 import unittest
+import unittest.mock as mock
+import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
 import climate_witness as CW  # noqa: E402
+import climate_g4_readout as R  # noqa: E402
 
 EVIDENCE_SH = (REPO / 'emulator-rt' / 'guest' / 'nac-evidence.sh').read_text()
 WITNESS = (REPO / 'tools' / 'climate_witness.py').read_text()
+
+
+def _png_bytes(width, height, rgb):
+    """A minimal PNG (8-bit RGB, filter 0) for the frame-evidence tests."""
+    if len(rgb) < width * height * 3:
+        rgb = rgb + b'\x00' * (width * height * 3 - len(rgb))
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        rows += rgb[y * width * 3:(y + 1) * width * 3]
+
+    def chunk(kind, payload):
+        body = kind + payload
+        return (struct.pack('>I', len(payload)) + body +
+                struct.pack('>I', zlib.crc32(body) & 0xFFFFFFFF))
+    return (b'\x89PNG\r\n\x1a\n'
+            + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height,
+                                         8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(bytes(rows), 6))
+            + chunk(b'IEND', b''))
 
 SERVICE = 'com.ovip.hmi.ClimateService'
 # Verbatim shapes from evidence/wave5-climate-b4-a3-2026-12-09/.
@@ -300,6 +325,124 @@ class Collect(unittest.TestCase):
                                   lambda: None, 't', wait=0.05, retry_wait=0.05)
         self.assertEqual(self.sent, [CW.climate_evidence_command(None)] * 2)
         self.assertFalse((self.ev / 'climate-owner-t.txt').exists())
+
+
+def _fake_server(frames):
+    """A stand-in for the viewer server: only .stream_frames is read."""
+    return types.SimpleNamespace(stream_frames=frames)
+
+
+def _fake_frame(name, width=64, height=64, ink=b'\x40\x50\x60'):
+    """A minimal streamed-frame stand-in (pixels/width/height only)."""
+    size = width * height * 3
+    pixels = bytes(ink * (size // 3))[:size]
+    return types.SimpleNamespace(name=name, width=width, height=height,
+                                 pixels=pixels)
+
+
+class SaveStreamPngs(unittest.TestCase):
+    """The G4 frame evidence the witness now saves: both raw stream frames as
+    PNGs plus frame-rule-<tag>.json with the rule's own live answer, so
+    climate_g4_readout.frame_evidence() can re-derive the verdict offline."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.out = Path(self.tmp.name)
+        self.saved = []          # (frame_name, png_name) the fake recorded
+
+        def fake_save_png(frame, path):
+            path = Path(path)
+            self.saved.append((frame.name, path.name))
+            # A real PNG file (stdlib fallback encoder shape), so the saved
+            # evidence stays decodable by frame_evidence().
+            path.write_bytes(_png_bytes(frame.width, frame.height,
+                                        frame.pixels))
+
+        fake_rt_viewer = types.ModuleType('rt_viewer')
+        fake_rt_viewer.save_png = fake_save_png
+        patcher = mock.patch.dict(sys.modules, {'rt_viewer': fake_rt_viewer})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_save(self, frames, tag='t'):
+        ok, why = CW.save_stream_pngs(self.out, _fake_server(frames), tag)
+        return ok, why
+
+    def test_both_frames_are_saved_as_pngs(self):
+        ok, why = self.run_save({'climate': _fake_frame('climate'),
+                                 'hmi': _fake_frame('hmi', ink=b'\x20\x20\x20')})
+        self.assertTrue(ok, why)
+        self.assertEqual(
+            sorted(name for _, name in self.saved),
+            ['climate-frame-t.png', 'hmi-frame-t.png'])
+        for name in ('climate-frame-t.png', 'hmi-frame-t.png'):
+            data = (self.out / name).read_bytes()
+            self.assertEqual(data[:8], b'\x89PNG\r\n\x1a\n', name)
+
+    def test_saved_pngs_rederive_with_frame_evidence(self):
+        # The claim in the docstring: what the witness saves is what
+        # frame_evidence() reads back. The climate frame is inked (>= the
+        # rule's non-black floor), the HMI frame stays black - the same-poll
+        # pair the rule judged.
+        self.run_save({'climate': _fake_frame('climate'),
+                       'hmi': _fake_frame('hmi', ink=b'\x00\x00\x00')},
+                      tag='02-climate-final')
+        self.assertTrue((self.out / 'climate-frame-02-climate-final.png')
+                        .is_file())
+        self.assertTrue((self.out / 'hmi-frame-02-climate-final.png')
+                        .is_file())
+        fe = R.frame_evidence(self.out)
+        self.assertEqual(fe['state'], 'rederived-from-png')
+        self.assertTrue(fe['ok'], fe['reason'])
+        self.assertEqual(fe['climate_png'],
+                         'climate-frame-02-climate-final.png')
+        self.assertEqual(fe['hmi_png'], 'hmi-frame-02-climate-final.png')
+
+    def test_frame_rule_json_carries_the_verdict_and_flags(self):
+        climate = _fake_frame('climate')
+        hmi = _fake_frame('hmi', ink=b'\x00\x00\x00')
+        self.run_save({'climate': climate, 'hmi': hmi}, tag='02-climate-final')
+        rec = json.loads((self.out / 'frame-rule-02-climate-final.json')
+                         .read_text())
+        self.assertTrue(rec['accepted'], rec['reason'])
+        self.assertIn('non-black', rec['reason'])
+        self.assertEqual(rec['tag'], '02-climate-final')
+        self.assertEqual(rec['climate_png'], 'climate-frame-02-climate-final.png')
+        self.assertEqual(rec['hmi_png'], 'hmi-frame-02-climate-final.png')
+        self.assertFalse(rec['vehicle_tested'])
+        self.assertFalse(rec['installable'])
+
+    def test_missing_climate_frame_is_a_no_claim(self):
+        ok, why = self.run_save({'hmi': _fake_frame('hmi')})
+        self.assertFalse(ok, why)
+        self.assertIn('no climate stream frame', why)
+        rec = json.loads((self.out / 'frame-rule-t.json').read_text())
+        self.assertIsNone(rec['climate_png'])
+        self.assertEqual(rec['hmi_png'], 'hmi-frame-t.png')
+
+    def test_missing_hmi_frame_is_a_no_claim(self):
+        ok, why = self.run_save({'climate': _fake_frame('climate')})
+        self.assertFalse(ok, why)
+        self.assertIn('no HMI frame', why)
+        rec = json.loads((self.out / 'frame-rule-t.json').read_text())
+        self.assertIsNone(rec['hmi_png'])
+        self.assertEqual(rec['climate_png'], 'climate-frame-t.png')
+
+    def test_save_failure_is_caught_and_recorded_not_raised(self):
+        def raising_save_png(frame, path):
+            raise OSError('disk full while writing frame evidence')
+
+        fake_rt_viewer = types.ModuleType('rt_viewer')
+        fake_rt_viewer.save_png = raising_save_png
+        with mock.patch.dict(sys.modules, {'rt_viewer': fake_rt_viewer}):
+            ok, why = self.run_save({'climate': _fake_frame('climate'),
+                                     'hmi': _fake_frame('hmi')})
+        self.assertFalse(ok, why)
+        rec = json.loads((self.out / 'frame-rule-t.json').read_text())
+        self.assertFalse(rec['accepted'])
+        self.assertIsNone(rec['climate_png'])
+        self.assertIsNone(rec['hmi_png'])
 
 
 class WitnessWiring(unittest.TestCase):

@@ -63,6 +63,7 @@ Usage:
   python3 tools/climate_g4_readout.py --selftest
 """
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -197,7 +198,11 @@ def load_dlt_adjunct(path):
     out['state'] = 'verified'
     out['reason'] = ('sha256 matches the same-run export manifest '
                      f'({MANIFEST_REL})')
-    out['records'] = climate_service_records(raw.decode(errors='replace').splitlines())
+    text_lines = raw.decode(errors='replace').splitlines()
+    out['records'] = climate_service_records(text_lines)
+    # The full verified line list, for the CFG readout (ST_CLIM_* values).
+    # Private: readout() strips it from the JSON summary like `records`.
+    out['_lines'] = text_lines
     return out
 
 
@@ -572,23 +577,156 @@ def frame_rule(climate_pixels, hmi_pixels, min_nonblack=4000):
                   'the owner answer decide G4')
 
 
-# ------------------------------------------------------------ driver -----
-def read_console(path):
-    """All console text of one evidence directory, in a stable order."""
+# ------------------------------------------------------------- R4/CFG ----
+# The RCT/PCL telecoding values the shipped app actually read. In the DLT
+# capture they arrive as model getter/setter lines whose payload names the
+# key in parentheses and the value after it, e.g. (2026-12-11 Slot 3):
+#   quint32 CClimateAcFunctionModel::getHmiParameter(CGlobal::EClimAcStateHmiVar)
+#       hmiVar: CGlobal::EClimAcStateHmiVar(ST_CLIM_TYPE_CFG) value: 1
+#   void CTemperatureFunctionModel::set(...) hmiVar: ... (ST_CLIM_TEMP_MIX_CFG) val: 1
+# The console can also carry a plain ``ST_CLIM_X=1`` echo. Both shapes are
+# read; the LAST observed value wins (the app's final belief, not the first
+# seed). A key never seen is absent - never defaulted to 255 or 1.
+G4_CFG_KEYS = ('ST_CLIM_TYPE_CFG', 'ST_CLIM_TYPING_CFG', 'ST_CLIM_AC_MAX_CFG')
+
+_CFG_CALL_RE = re.compile(r'\((ST_CLIM_[A-Z0-9_]+)\)\s*(?:value|val):\s*(-?\d+)')
+_CFG_KV_RE = re.compile(r'\b(ST_CLIM_[A-Z0-9_]+)\s*=\s*(-?\d+)\b')
+
+
+def cfg_values(lines):
+    """ST_CLIM_* CFG key -> the last value observed on these lines."""
+    out = {}
+    for line in lines or []:
+        for m in _CFG_CALL_RE.finditer(line):
+            out[m.group(1)] = int(m.group(2))
+        for m in _CFG_KV_RE.finditer(line):
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
+def cfg_readout(lines, dlt=None):
+    """R4: the ST_CLIM_* telecoding values this run carries.
+
+    Read from the hash-verified DLT adjunct when it exists (the app's own
+    model log - the console does not carry DLT payloads), else from any
+    console echo. Per key: the value, where it was read from, and - for the
+    three G4 keys - whether it reads exactly 1. An unverified/absent adjunct
+    keeps the console-only view; a key nobody logged stays absent, never a
+    default.
+    """
+    values, sources = {}, {}
+    dlt = dlt or {}
+    if dlt.get('state') == 'verified' and dlt.get('_lines'):
+        for key, val in cfg_values(dlt['_lines']).items():
+            values[key] = val
+            sources[key] = 'dlt-verified'
+    for key, val in cfg_values(lines).items():
+        if key not in values:
+            values[key] = val
+            sources[key] = 'console'
+    return {
+        'values': values,
+        'sources': sources,
+        'g4_keys': {key: {'value': values.get(key),
+                          'source': sources.get(key),
+                          'one': values.get(key) == 1}
+                    for key in G4_CFG_KEYS},
+    }
+
+
+# --------------------------------------------------- frame rule (offline) --
+def _png_rgb(path):
+    """Raw RGB bytes of a PNG through the statusline reader (stdlib only)."""
+    try:
+        import statusline_acceptance as SA  # noqa: PLC0415
+        r = SA.read_png(Path(path))
+    except Exception:  # noqa: BLE001 - any decode failure is no pixels
+        return None
+    return r.rgb
+
+
+def frame_evidence(path):
+    """The G4 frame rule for one witness evidence dir, re-derived offline.
+
+    ``tools/climate_witness.py`` saves both raw stream frames of the captured
+    snapshot (``climate-frame-<tag>.png`` + ``hmi-frame-<tag>.png``) and the
+    rule's own live answer (``frame-rule-<tag>.json``). The PNG pair is
+    re-derived here with the same :func:`frame_rule` the witness used; the
+    saved JSON is only the fallback and is labelled as witness-reported, so a
+    stale or edited JSON can never outrank the pixels. No artifacts at all ->
+    ``state='no-frame-artifacts'`` (a no-claim, never a pass).
+    """
     path = Path(path)
-    files = []
-    primary = path / 'console-exit.log'
-    if primary.exists():
-        files.append(primary)
-    files.extend(sorted(p for p in path.glob('console-*.log')
-                        if p != primary))
-    lines = []
-    for f in files:
+    climates = sorted(path.glob('climate-frame-*.png'))
+    if climates:
+        climate_png = climates[-1]
+        hmi_png = path / ('hmi-frame-' + climate_png.name[len('climate-frame-'):])
+        climate_rgb = _png_rgb(climate_png)
+        hmi_rgb = _png_rgb(hmi_png) if hmi_png.is_file() else None
+        ok, why = frame_rule(climate_rgb, hmi_rgb)
+        return {'state': 'rederived-from-png', 'ok': bool(ok), 'reason': why,
+                'climate_png': climate_png.name,
+                'hmi_png': hmi_png.name if hmi_png.is_file() else None,
+                'climate_decoded': climate_rgb is not None,
+                'hmi_decoded': hmi_rgb is not None}
+    rules = sorted(path.glob('frame-rule-*.json'))
+    if rules:
         try:
-            lines.extend(f.read_text(errors='replace').splitlines())
-        except OSError:
+            rec = json.loads(rules[-1].read_text())
+        except (OSError, ValueError):
+            return {'state': 'witness-record-unreadable', 'ok': False,
+                    'reason': 'frame-rule JSON is not readable JSON',
+                    'record': rules[-1].name}
+        return {'state': 'witness-reported', 'ok': bool(rec.get('accepted')),
+                'reason': str(rec.get('reason') or ''),
+                'record': rules[-1].name}
+    return {'state': 'no-frame-artifacts', 'ok': False,
+            'reason': ('no climate-frame-*.png / hmi-frame-*.png pair and no '
+                       'frame-rule-*.json record in this evidence directory')}
+
+
+# ------------------------------------------------------------ driver -----
+def _read_console_file(path):
+    """One console file's lines (plain or gzip), or None when unreadable."""
+    path = Path(path)
+    try:
+        if path.suffix == '.gz':
+            with gzip.open(path, 'rt', errors='replace') as fh:
+                return fh.read().splitlines()
+        return path.read_text(errors='replace').splitlines()
+    except OSError:
+        return None
+
+
+def read_console(path):
+    """All console text of one evidence directory, in a stable order.
+
+    Both shapes the fleet keeps are read: plain ``console-*.log`` and the
+    gzipped ``console-*.log.gz`` copies committed to keep the repo small
+    (the same selector ``tools/internet_verdict.py`` uses). When a stem
+    exists in both shapes the plain file wins - the gz copy is its
+    compressed twin, and reading both would double every line.
+    """
+    path = Path(path)
+    plain = {}
+    for p in sorted(path.glob('console-*.log')):
+        plain[p.name[:-len('.log')]] = p
+    gz = {}
+    for p in sorted(path.glob('console-*.log.gz')):
+        gz[p.name[:-len('.log.gz')]] = p
+    order = sorted(set(plain) | set(gz))
+    files, lines = [], []
+    for stem in order:
+        # Plain wins when both exist (same bytes, one shape read once).
+        chosen = plain.get(stem) or gz.get(stem)
+        if chosen is None:
             continue
-    return lines, [str(f) for f in files]
+        text = _read_console_file(chosen)
+        if text is None:
+            continue
+        files.append(str(chosen))
+        lines.extend(text)
+    return lines, files
 
 
 def readout(path):
@@ -604,13 +742,21 @@ def readout(path):
         'R1_ownership': ownership(lines, dlt),
         'R2_temperature': temperature_surface(lines),
         'R3_id_map': id_map(lines),
-        'dlt_adjunct': {k: v for k, v in dlt.items() if k != 'records'}
+        'R4_cfg': cfg_readout(lines, dlt),
+        'frame': frame_evidence(path),
+        'dlt_adjunct': {k: v for k, v in dlt.items()
+                        if k not in ('records', '_lines')}
                        | {'records_n': len(dlt.get('records', []))},
     }
 
 
-def format_lines(own, temps, idmap, tag=''):
-    """The R1/R2/R3 console lines for one snapshot (shared by witness + CLI)."""
+def format_lines(own, temps, idmap, tag='', cfg=None):
+    """The R1/R2/R3 console lines for one snapshot (shared by witness + CLI).
+
+    ``cfg`` (the R4 dict from :func:`cfg_readout`) is optional: the witness's
+    per-snapshot calls leave it out (the DLT adjunct only exists at finish),
+    the CLI passes it.
+    """
     pre = f'CLIMATE R1 tag={tag}' if tag else 'CLIMATE_G4_R1'
     out = [f"{pre} split={own['split']} owned={own['owned']} "
            f"alias_owned={own['alias_owned']}"]
@@ -642,6 +788,15 @@ def format_lines(own, temps, idmap, tag=''):
         out.append(f"{mpre}_UNBOUND name={row['name'] or '-'} value={val}")
     if idmap['note']:
         out.append(f'{mpre}_NOTE {idmap["note"]}')
+    if cfg is not None:
+        cpre = f'CLIMATE R4 tag={tag}' if tag else 'CLIMATE_G4_CFG'
+        for key in G4_CFG_KEYS:
+            rec = cfg['g4_keys'].get(key) or {}
+            out.append(f'{cpre} {key} value={rec.get("value")} '
+                       f'source={rec.get("source")} one={int(bool(rec.get("one")))}')
+        others = sorted(k for k in cfg['values'] if k not in G4_CFG_KEYS)
+        out.append(f'{cpre}_OTHER keys={len(others)} '
+                   f'values={" ".join(f"{k}={cfg['values'][k]}" for k in others) or "-"}')
     return out
 
 
@@ -654,12 +809,16 @@ def print_readout(res):
         print('CLIMATE_G4_READOUT error=' + res['error'])
         return 2
     own = res['R1_ownership']
-    for line in format_lines(own, res['R2_temperature'], res['R3_id_map']):
+    cfg = res.get('R4_cfg')
+    for line in format_lines(own, res['R2_temperature'], res['R3_id_map'],
+                             cfg=cfg):
         print(line)
+    frame = res.get('frame') or {}
     print('CLIMATE_G4_READOUT done '
           f'split={own["split"]} '
           f'temp_read={int(res["R2_temperature"]["seen"]["frontLeftTemperature"])} '
-          f'map_bound={len(res["R3_id_map"]["bound"])}')
+          f'map_bound={len(res["R3_id_map"]["bound"])} '
+          f'frame_ok={int(bool(frame.get("ok")))} frame_state={frame.get("state")}')
     return 0
 
 

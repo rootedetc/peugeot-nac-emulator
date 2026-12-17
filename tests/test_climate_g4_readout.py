@@ -580,8 +580,223 @@ class WitnessIntegration(unittest.TestCase):
 
     def test_readout_reads_the_same_file_names(self):
         s = (REPO / 'tools' / 'climate_g4_readout.py').read_text()
-        self.assertIn("'console-exit.log'", s)
+        # Both shapes the fleet keeps: the plain exit console and the gzipped
+        # copies committed to keep the repo small (2026-12-12 wave).
         self.assertIn("console-*.log", s)
+        self.assertIn("console-*.log.gz", s)
+        self.assertIn("'.gz'", s)
+
+
+class GzipConsole(unittest.TestCase):
+    """The fleet commits gzipped console copies to keep the repo small; the
+    readout must read them (plain wins when both shapes of a stem exist)."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp(prefix='g4-gz-'))
+        self.addCleanup(__import__('shutil').rmtree, self.tmp, True)
+
+    def test_gzipped_console_is_read(self):
+        import gzip
+        d = self.tmp / 'run-gz'
+        d.mkdir()
+        with gzip.open(d / 'console-exit.log.gz', 'wt') as fh:
+            fh.write('NAC_TILE_CLIMATE_OWNER name=%s owned=1\n' % SERVICE)
+            fh.write('DBus service config OK\n')
+        lines, files = R.read_console(d)
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(files, [str(d / 'console-exit.log.gz')])
+        own = R.ownership(lines)
+        self.assertEqual(own['split'], 'owned')
+
+    def test_plain_console_wins_over_gz_of_the_same_stem(self):
+        import gzip
+        d = self.tmp / 'run-both'
+        d.mkdir()
+        (d / 'console-exit.log').write_text('plain line\n')
+        with gzip.open(d / 'console-exit.log.gz', 'wt') as fh:
+            fh.write('gzipped line\n')
+        lines, files = R.read_console(d)
+        self.assertEqual(lines, ['plain line'])
+        self.assertEqual(files, [str(d / 'console-exit.log')])
+
+    def test_plain_and_gz_stems_both_read_in_order(self):
+        import gzip
+        d = self.tmp / 'run-mixed'
+        d.mkdir()
+        (d / 'console-02-final.log').write_text('second\n')
+        with gzip.open(d / 'console-exit.log.gz', 'wt') as fh:
+            fh.write('first\n')
+        lines, files = R.read_console(d)
+        # sorted by stem, mixed shapes: 02-final < exit
+        self.assertEqual(lines, ['second', 'first'])
+        self.assertEqual([Path(f).name for f in files],
+                         ['console-02-final.log', 'console-exit.log.gz'])
+
+
+class CfgValues(unittest.TestCase):
+    """R4: the ST_CLIM_* telecoding values the run carried, from the
+    hash-verified DLT adjunct (or a console echo), never defaulted."""
+
+    DLT_GET_TYPE = ('2010/12/13 14:15:00.034000   15245240 082 ECU1 CLAP 0X0C '
+                    'log info V 1 [quint32 CClimateAcFunctionModel::'
+                    'getHmiParameter(CGlobal::EClimAcStateHmiVar) hmiVar: '
+                    'CGlobal::EClimAcStateHmiVar(ST_CLIM_TYPE_CFG) value: 1]')
+    DLT_GET_TYPING = DLT_GET_TYPE.replace('TYPE_CFG', 'TYPING_CFG')
+    DLT_GET_AC_MAX = DLT_GET_TYPE.replace('TYPE_CFG', 'AC_MAX_CFG')
+    DLT_SET_VAL = ('2010/12/13 14:15:01.496000   15238539 037 ECU1 CLAP 0X0C '
+                   'log info V 1 [void CClimateRearFunctionModel::'
+                   'setHmiParameter(CGlobal::EClimRearHmiVar, qint32) hmiVar: '
+                   'CGlobal::EClimRearHmiVar(ST_CLIM_REAR_ONOFF_CFG) val: 1]')
+
+    def test_getter_lines_are_parsed(self):
+        vals = R.cfg_values([self.DLT_GET_TYPE, self.DLT_GET_TYPING,
+                              self.DLT_GET_AC_MAX])
+        self.assertEqual(vals, {'ST_CLIM_TYPE_CFG': 1,
+                                'ST_CLIM_TYPING_CFG': 1,
+                                'ST_CLIM_AC_MAX_CFG': 1})
+
+    def test_setter_val_shape_is_parsed(self):
+        self.assertEqual(R.cfg_values([self.DLT_SET_VAL]),
+                         {'ST_CLIM_REAR_ONOFF_CFG': 1})
+
+    def test_console_kv_echo_is_parsed(self):
+        self.assertEqual(R.cfg_values(['ST_CLIM_TYPE_CFG=1 echo x']),
+                         {'ST_CLIM_TYPE_CFG': 1})
+
+    def test_absent_keys_stay_absent_not_defaulted(self):
+        self.assertEqual(R.cfg_values(['nothing here']), {})
+
+    def test_last_observed_value_wins(self):
+        vals = R.cfg_values([self.DLT_GET_TYPING.replace('value: 1',
+                                                          'value: 255'),
+                              self.DLT_GET_TYPING])
+        self.assertEqual(vals['ST_CLIM_TYPING_CFG'], 1)
+
+    def _dir(self, tmp, console_lines, dlt_text):
+        import tempfile
+        p = Path(tempfile.mkdtemp(dir=str(tmp)))
+        (p / 'console-exit.log').write_text('\n'.join(console_lines) + '\n')
+        log = p / 'app-logs' / 'nac-dlt-receive.log'
+        log.parent.mkdir(exist_ok=True)
+        log.write_text(dlt_text)
+        (p / 'guest-artifacts.json').write_text(json.dumps(
+            {'app_logs': {'files': {'nac-dlt-receive.log': {
+                'sha256': hashlib.sha256(log.read_bytes()).hexdigest(),
+                'source': '/tmp/nac-dlt-receive.log',
+                'status': 'exported', 'truncated': True}}}}) + '\n')
+        return p
+
+    def test_readout_surfaces_the_g4_keys_from_the_verified_adjunct(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix='g4-cfg-'))
+        self.addCleanup(__import__('shutil').rmtree, tmp, True)
+        dlt = '\n'.join([self.DLT_GET_TYPE, self.DLT_GET_TYPING,
+                         self.DLT_GET_AC_MAX, self.DLT_SET_VAL]) + '\n'
+        d = self._dir(tmp, [
+            'NAC_TILE_CLIMATE_OWNER name=%s owned=1' % SERVICE,
+            'DBus service config OK'], dlt)
+        res = R.readout(d)
+        cfg = res['R4_cfg']
+        self.assertEqual({k: v['value'] for k, v in cfg['g4_keys'].items()},
+                         {'ST_CLIM_TYPE_CFG': 1, 'ST_CLIM_TYPING_CFG': 1,
+                          'ST_CLIM_AC_MAX_CFG': 1})
+        self.assertTrue(all(v['one'] for v in cfg['g4_keys'].values()))
+        self.assertEqual(set(cfg['sources'].values()), {'dlt-verified'})
+        # the manifest's private line list never leaks into the JSON summary
+        self.assertNotIn('_lines', res['dlt_adjunct'])
+
+    def test_unverified_adjunct_keeps_the_console_only_view(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix='g4-cfg-bad-'))
+        self.addCleanup(__import__('shutil').rmtree, tmp, True)
+        dlt = self.DLT_GET_TYPE + '\n'
+        d = self._dir(tmp, ['ST_CLIM_TYPE_CFG=1'], dlt)
+        # break the declared sha256 so the adjunct is fail-closed
+        m = json.loads((d / 'guest-artifacts.json').read_text())
+        m['app_logs']['files']['nac-dlt-receive.log']['sha256'] = '0' * 64
+        (d / 'guest-artifacts.json').write_text(json.dumps(m))
+        res = R.readout(d)
+        cfg = res['R4_cfg']
+        self.assertEqual(cfg['values'], {'ST_CLIM_TYPE_CFG': 1})
+        self.assertEqual(cfg['sources'], {'ST_CLIM_TYPE_CFG': 'console'})
+
+
+class FrameEvidenceOffline(unittest.TestCase):
+    """The G4 frame rule re-derived from the witness's saved raw frames."""
+
+    @staticmethod
+    def _png_bytes(width, height, rgb):
+        import struct
+        import zlib
+        rows = bytearray()
+        stride = width * 3
+        for y in range(height):
+            rows.append(0)
+            rows += rgb[y * stride:(y + 1) * stride]
+        def chunk(kind, payload):
+            body = kind + payload
+            return (struct.pack('>I', len(payload)) + body +
+                    struct.pack('>I', zlib.crc32(body) & 0xFFFFFFFF))
+        return (b'\x89PNG\r\n\x1a\n'
+                + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(bytes(rows), 6))
+                + chunk(b'IEND', b''))
+
+    @classmethod
+    def _frame(cls, w, h, ink_pixels):
+        rgb = bytearray(w * h * 3)
+        for i in range(ink_pixels):
+            rgb[i * 3:i * 3 + 3] = b'\x40\x50\x60'
+        return cls._png_bytes(w, h, bytes(rgb))
+
+    def _dir_with_frames(self, tmp, climate_ink=5000, hmi_ink=100):
+        import tempfile
+        p = Path(tempfile.mkdtemp(dir=str(tmp)))
+        (p / 'climate-frame-02-climate-final.png').write_bytes(
+            self._frame(64, 64, climate_ink))
+        (p / 'hmi-frame-02-climate-final.png').write_bytes(
+            self._frame(64, 64, hmi_ink))
+        return p
+
+    def test_distinct_frames_rederive_ok(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix='g4-frame-'))
+        self.addCleanup(__import__('shutil').rmtree, tmp, True)
+        d = self._dir_with_frames(tmp)
+        fe = R.frame_evidence(d)
+        self.assertEqual(fe['state'], 'rederived-from-png')
+        self.assertTrue(fe['ok'], fe['reason'])
+
+    def test_mirror_pair_is_rejected(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix='g4-frame-'))
+        self.addCleanup(__import__('shutil').rmtree, tmp, True)
+        d = self._dir_with_frames(tmp, climate_ink=100, hmi_ink=100)
+        fe = R.frame_evidence(d)
+        self.assertEqual(fe['state'], 'rederived-from-png')
+        self.assertFalse(fe['ok'])
+        self.assertIn('byte-identical', fe['reason'])
+
+    def test_witness_json_is_the_fallback_and_labelled(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix='g4-frame-'))
+        self.addCleanup(__import__('shutil').rmtree, tmp, True)
+        d = tmp / 'json-only'
+        d.mkdir()
+        (d / 'frame-rule-02-climate-final.json').write_text(json.dumps(
+            {'accepted': True, 'reason': 'witness said so'}))
+        fe = R.frame_evidence(d)
+        self.assertEqual(fe['state'], 'witness-reported')
+        self.assertTrue(fe['ok'])
+
+    def test_no_artifacts_is_no_claim_not_a_pass(self):
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix='g4-frame-'))
+        self.addCleanup(__import__('shutil').rmtree, tmp, True)
+        fe = R.frame_evidence(tmp)
+        self.assertEqual(fe['state'], 'no-frame-artifacts')
+        self.assertFalse(fe['ok'])
 
 
 if __name__ == '__main__':

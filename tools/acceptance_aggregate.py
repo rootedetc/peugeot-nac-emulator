@@ -1273,9 +1273,11 @@ def g4_climate(roots: list[Path], extra: list[Path]) -> Row:
             if not d.is_dir():
                 continue
             # A run's climate console may sit at the top level (console-*.log,
-            # a witness summary.json) or under the per-app log dir the
-            # 2026-12-11 RCT lane wrote (app-logs/climate.log).
+            # incl. the gzipped copies the fleet commits, or a witness
+            # summary.json) or under the per-app log dir the 2026-12-11 RCT
+            # lane wrote (app-logs/climate.log).
             has_console = any(d.glob('console-*.log')) or \
+                any(d.glob('console-*.log.gz')) or \
                 (d / 'app-logs' / 'climate.log').is_file()
             if has_console or (d / 'summary.json').is_file():
                 if _looks_climate(d):
@@ -1352,11 +1354,22 @@ def g4_climate(roots: list[Path], extra: list[Path]) -> Row:
 
 
 def _looks_climate(d: Path) -> bool:
+    def _text(cand: Path) -> str | None:
+        if cand.suffix == '.gz':
+            try:
+                import gzip  # noqa: PLC0415
+                with gzip.open(cand, 'rt', errors='replace') as fh:
+                    return fh.read()
+            except OSError:
+                return None
+        return read_text(cand)
+
     text = ''
-    for cand in sorted(d.glob('console-*.log')) + sorted(d.glob('console*.log')) \
-            + sorted((d / 'app-logs').glob('climate*.log')
-                     if (d / 'app-logs').is_dir() else []):
-        t = read_text(cand)
+    for cand in (sorted(d.glob('console-*.log'))
+                 + sorted(d.glob('console-*.log.gz'))
+                 + sorted((d / 'app-logs').glob('climate*.log')
+                          if (d / 'app-logs').is_dir() else [])):
+        t = _text(cand)
         if t:
             text += t
             break
@@ -1374,7 +1387,13 @@ def _climate_frame(d: Path, extra) -> tuple[bool, str]:
         return False, 'climate readout not importable'
     summary = read_json(d / 'summary.json')
     if not isinstance(summary, dict):
-        return False, 'no witness summary.json with a captured climate frame'
+        # Not a six_tile summary: the climate_witness lane saves the raw
+        # captured frames + the rule's verdict (climate-frame-*.png /
+        # frame-rule-*.json); re-derive there. The summary shape below keeps
+        # its own rule (a witness run never re-derives from files).
+        frame = CG.frame_evidence(d)
+        return bool(frame.get('ok')), str(frame.get('reason') or
+                                          'no frame evidence')
     detail = (summary.get('detail') or {}).get('climate')
     if not isinstance(detail, dict) or not detail.get('open'):
         return False, 'the climate tile did not open in this run'
