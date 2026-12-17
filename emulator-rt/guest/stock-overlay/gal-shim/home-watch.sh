@@ -50,7 +50,7 @@ observe_dlt() {
                 else if (line ~ /commandreceived|readcommand|triggercommand|acceptinput|sswfilter|hmicommand|vuc_key|unsuported|triggercachedkey|processinputevent/) kind="input"
                 else if (line ~ /runup|zoneschanged|playerstate/) kind="state"
                 else if (line ~ /fallbackluc|luctimedout|showmainscreen|internalpanel|blackpanel|loadingpanel/) kind="panel"
-                else if (line ~ /hmi_2115|carousel|requestshow/) kind="screen"
+                else if (line ~ /hmi_2115|menupopup_generalmenu|onoff_0017_moduleischarging|carousel|requestshow/) kind="screen"
                 else if (($7=="UIMP" || $7=="UIAP") && ($8=="CMgr" || $8=="HMCL")) kind="input"
                 else next
                 total++
@@ -60,8 +60,13 @@ observe_dlt() {
                 # Stop is the last HOME window timestamp: initial or retry.
                 post_window = valid && timed && (kind=="screen" || kind=="panel") && $4+0 >= stop*10000 && $4+0 <= (stop+60)*10000
                 if (post_window && ++post_window_seen[kind] <= 12) post_window_selected[total]=1
+                # Independent per-name caps keep generic chatter and either
+                # named stream from exhausting the other stream allowance.
+                named_window = valid && timed && $4+0 >= stop*10000 && $4+0 <= (stop+60)*10000
+                if (named_window && line ~ /hmi_2115|menupopup_generalmenu/ && ++named_seen["menu"] <= 12) named_selected[total]=1
+                if (named_window && line ~ /onoff_0017_moduleischarging/ && ++named_seen["charging"] <= 12) named_selected[total]=1
                 if (++bucket[kind,inside] <= limit(kind,inside)) selected[total]=1
-                if (total in fallback || total in selected || total in post_window_selected)
+                if (total in fallback || total in selected || total in post_window_selected || total in named_selected)
                     rows[total]=kind " " substr($0,1,280)
             }
             END {
@@ -76,7 +81,7 @@ observe_dlt() {
                     printf "NAC_HOME_DLT_POST_WINDOW_COVERAGE cutoff=%.4f target=%.4f reached_target=%s\n", cutoff, stop+60, (cutoff >= stop+60 ? "yes" : "no")
                 } else print "NAC_HOME_DLT_POST_WINDOW_COVERAGE cutoff=unknown target=" (valid ? stop+60 : "unknown") " reached_target=no"
                 for (i=1; i<=total; i++) {
-                    if (aligned ? ((i in selected) || (i in post_window_selected)) : (i in fallback)) {
+                    if (aligned ? ((i in selected) || (i in post_window_selected) || (i in named_selected)) : (i in fallback)) {
                         print "NAC_HOME_DLT", rows[i]
                         shown++
                     }
@@ -93,6 +98,7 @@ observe_dlt() {
                 }
                 if (aligned) {
                     print "NAC_HOME_DLT_POST_WINDOW_COUNTS panel=" counts(post_window_seen["panel"],12), "screen=" counts(post_window_seen["screen"],12)
+                    print "NAC_HOME_DLT_POST_WINDOW_NAMED_COUNTS menu=" counts(named_seen["menu"],12), "charging=" counts(named_seen["charging"],12)
                 }
                 print "NAC_HOME_DLT_END", status, "matches=" total+0, "shown=" shown+0, "overflow=" total-shown
             }'

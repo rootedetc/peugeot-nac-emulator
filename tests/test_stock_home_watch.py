@@ -157,6 +157,41 @@ class HomeWatch(unittest.TestCase):
             out = run(150)
             self.assertIn('cutoff=150.0000 target=170.0000 reached_target=no', out)
 
+    def test_post_window_named_buckets_are_bounded_and_clock_gated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'window').write_text('100 110\n')
+            uptime = root / 'uptime'
+            script = (WATCH.read_text().split('sample()')[0]
+                      .replace('/run/nac-home-window', str(root / 'window'))
+                      .replace('/tmp/dltoffline', tmp)
+                      .replace('/proc/uptime', str(uptime))
+                      .replace('/usr/bin/timeout -t 15 /usr/bin/dlt-convert -a', 'cat'))
+
+            def row(ticks, text):
+                return f'1 date time {ticks} 002 ECU1 UIAP HMCL {text}\n'
+
+            (root / 'one.dlt').write_text(
+                row(1200000, 'requestShow chatter') * 30 +
+                ''.join(row(1300000, f'MenuPopup_GeneralMenu show {i}') for i in range(14)) +
+                row(1400000, 'HMI_2115 result') +
+                ''.join(row(1500000, f'ONOFF_0017_ModuleIsCharging zone {i}') for i in range(14)) +
+                row(1700001, 'ONOFF_0017_ModuleIsCharging too_late') +
+                row(1700000, 'noise'))
+            uptime.write_text('170 0\n')
+            out = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'], text=True)
+            self.assertIn('MenuPopup_GeneralMenu show 11', out)
+            self.assertNotIn('MenuPopup_GeneralMenu show 12', out)
+            self.assertIn('ONOFF_0017_ModuleIsCharging zone 11', out)
+            self.assertNotIn('ONOFF_0017_ModuleIsCharging zone 12', out)
+            self.assertNotIn('too_late', out)
+            self.assertIn('NAMED_COUNTS menu=15/12 charging=14/12', out)
+            uptime.write_text('200 0\n')
+            out = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'], text=True)
+            self.assertIn('mode=fallback', out)
+            self.assertNotIn('NAMED_COUNTS', out)
+            self.assertNotIn('ONOFF_0017_ModuleIsCharging zone', out)
+
     def test_lifecycle_bucket_and_launcher_patterns(self):
         # W87: applicationStarted/Paused and onEnterUserOnState/VisualOffState
         # lines classify as "life" with their own retention bucket (16 outside
