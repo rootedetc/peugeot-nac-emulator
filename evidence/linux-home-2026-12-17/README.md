@@ -81,3 +81,7 @@ With a longer retry window, a repeat passed P0 and observed HOME 2 reaching
 the show call. The boundary observer emitted no matched call; its own guards
 may have rejected or timed out, so the callee and visible carousel remain
 unresolved. See `boundary_repeat` in the same file.
+A subsequent run reported the observer's explicit `expired` reason before
+the call could be correlated. P0 and rootfs/cleanup checks passed. The
+separate observation window is now bounded at 60 seconds; matching remains
+temporal and does not by itself prove which input caused a call.
