@@ -4,7 +4,7 @@
 
 1. `GOALS.md` — canonical goals, Definition of Done, operating rules
    (monorepo now, research material already split out), lanes.
-2. `notes/STATUS-2026-12-13.md` — **current board**: verified results and
+2. `notes/STATUS-2026-12-14.md` — **current board**: verified results and
    remaining checks.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — hard rules for parallel agents: gate
