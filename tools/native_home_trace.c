@@ -16,7 +16,7 @@ enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             FIRST, SECOND, LOOKUP, AVAILABLE, DIRECT, REPLAY, PROVIDER,
             BROKER, MASTER, APPEND, APPENDED, REMOVE, REMOVED, OUTBOUND, ENTER, DIRECT_RET, REPLAY_RET,
             STARTED, PAUSED, USER_ON, VISUAL_OFF, HANDLER, GATE, RETURN_PATH, PASS_GATE, SHOW_CALL, RUNUP,
-            SHOW_ENTRY, SHOW_RESUME, COUNT };
+            SHOW_ENTRY, SHOW_RESUME, SHOW_LOCAL, SHOW_EXTERNAL, SHOW_LOOKUP, SHOW_ITEM, COUNT };
 _Static_assert(COUNT <= 64, "site tag overflow");
 static const struct { uint32_t pc, word; } sites[COUNT] = {
     [STARTED] = {0x3790619c,0xe59f3128},
@@ -30,6 +30,10 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [SHOW_CALL] = {0x3790cdc4,0xebffb036},
     [SHOW_ENTRY] = {0x37756714,0xe92d47f0},
     [SHOW_RESUME] = {0x3790cdc8,0xeaffff60},
+    [SHOW_LOCAL] = {0x377568d4,0xebff86d3},
+    [SHOW_EXTERNAL] = {0x37756814,0xeb011e74},
+    [SHOW_LOOKUP] = {0x37745d00,0xe2508000},
+    [SHOW_ITEM] = {0x3773bc74,0xe3500000},
     [RUNUP] = {0x37906a64,0xe59f322c},
     [DIRECT_RET]  = {0x375f83dc,0xe59d5004},
     [REPLAY_RET]  = {0x375fb7ec,0xe5974008},
@@ -89,6 +93,9 @@ static struct {
     enum site phase;
     uint32_t sp, manager, screen;
     uint64_t slot;
+    enum site route;
+    const char *lookup, *item;
+    bool named, lookup_found;
 } show;
 /* Pinned acceptInput entries. Identify the virtual target, never infer it
  * from the iteration order. Index order also defines the summary columns. */
@@ -436,7 +443,11 @@ static bool verified_code(Cpu *cpu, unsigned site, unsigned tag)
     unsigned screen=tag==SCREEN_TAG;
     char *digest=g_compute_checksum_for_data(G_CHECKSUM_SHA256,page,sizeof page);
     bool carousel=site>=STARTED || site==FIRST;
-    const char *expected=site==SHOW_ENTRY
+    const char *expected=site==SHOW_LOOKUP
+        ? "1749cf0ffdda9a1d87f67d793233da618c6738ffb3163863778cde68c9a8211c"
+        : site==SHOW_ITEM
+        ? "2d3b479db3b24c31e21a6fc6745df48d0699b7adc2ec28014758e8e058591394"
+        : (site==SHOW_ENTRY || site==SHOW_LOCAL || site==SHOW_EXTERNAL)
         ? "45e2da679a0bfef1be5b26326e9b98db928e0eac20cc891e6e99d3b5b18d98dd"
         : carousel ? internal[(pc>>12)&15] : hashes[screen];
     bool ok=expected && digest && !strcmp(digest,expected);
@@ -462,6 +473,68 @@ static void show_skip(enum site site, const char *reason)
     if (site!=SHOW_CALL) return;
     show.phase=COUNT;
     fprintf(logfile,"request_show event=skip home=2 seq=%u reason=%s\n",show.seq,reason);
+}
+
+/* ScreenID::getName in the pinned image follows the QString at +8.
+ * Accept only the exact registered name and a bounded Qt 5 ARM layout.
+ * The object and string bytes stay in the observer. */
+static bool carousel_name(Cpu *cpu, uint32_t screen)
+{
+    static const char name[]="HMI_2115_MenuPopup_GeneralMenu";
+    uint32_t field, data, header[4];
+    uint16_t value[G_N_ELEMENTS(name)];
+    if (!load(cpu,screen+8,&field,4) || !load(cpu,field,&data,4) ||
+        !load(cpu,data,header,sizeof header) ||
+        header[1]!=sizeof name-1 || header[3]<sizeof header ||
+        header[3]>4096 || (header[3]&1) ||
+        !load(cpu,data+header[3],value,sizeof value))
+        return false;
+    for (unsigned i=0;i<G_N_ELEMENTS(name);i++)
+        if (value[i]!=(unsigned char)name[i]) return false;
+    return true;
+}
+
+/* At each inner site, prove the nested ARM frames from the matched
+ * ScreenManager entry. The vCPU may change between callbacks. */
+static void observe_show_detail(Cpu *cpu, enum site site, unsigned tag, gint64 now)
+{
+    enum { MANAGER_FRAME=0x100, LOCAL_FRAME=0x200, ITEM_FRAME=0x1b0,
+           AFTER_REQUEST_SHOW_PRIV=0x37745d20 };
+    uint32_t sp, saved, id, result;
+    uint64_t slot;
+    if (show.phase!=SHOW_ENTRY || now>=show.expires) return;
+    if (site==SHOW_LOCAL || site==SHOW_EXTERNAL) {
+        if (show.route) return;
+    } else if (show.route!=SHOW_LOCAL || (site==SHOW_LOOKUP ? show.lookup!=NULL :
+                                          !show.lookup_found || show.item!=NULL)) {
+        return;
+    }
+    unsigned depth=MANAGER_FRAME;
+    if (site>=SHOW_LOOKUP) depth+=LOCAL_FRAME;
+    if (site==SHOW_ITEM) depth+=ITEM_FRAME;
+    if (show.sp<depth || !reg(cpu,SP,&sp) || sp!=show.sp-depth ||
+        !ram(show.sp-4,&slot) || slot!=show.slot ||
+        !load(cpu,show.sp-4,&saved,4) || saved!=sites[SHOW_RESUME].pc)
+        return;
+    if (site>=SHOW_LOOKUP &&
+        (!load(cpu,show.sp-MANAGER_FRAME-4,&saved,4) || saved!=sites[SHOW_LOCAL].pc+4))
+        return;
+    if (site==SHOW_ITEM &&
+        (!load(cpu,sp+ITEM_FRAME-4,&saved,4) || saved!=AFTER_REQUEST_SHOW_PRIV))
+        return;
+    bool id_ok=site==SHOW_ITEM ? load(cpu,sp+0x38,&id,4) :
+               reg(cpu,site==SHOW_LOOKUP ? R6 : R1,&id);
+    if (!id_ok || id!=show.screen || !verified_code(cpu,site,tag)) return;
+    if (site<SHOW_LOOKUP) {
+        show.route=site;
+    } else if (reg(cpu,R0,&result)) {
+        if (site==SHOW_LOOKUP) {
+            show.lookup_found=result!=0;
+            show.lookup=result ? "found" : "missing";
+        } else {
+            show.item=result ? "available" : "missing";
+        }
+    }
 }
 
 /* Called with lock held. SHOW_RESUME is the instruction immediately
@@ -503,9 +576,15 @@ static void observe_show(Cpu *cpu, enum site site, unsigned tag, gint64 now)
         show.manager=manager;
         show.screen=screen;
     }
+    if (site==SHOW_ENTRY) show.named=carousel_name(cpu,screen);
     show.phase=site;
     const char *event=site==SHOW_CALL ? "call" : site==SHOW_ENTRY ? "entry" : "return";
     fprintf(logfile,"request_show event=%s home=2 seq=%u\n",event,show.seq);
+    if (site==SHOW_RESUME)
+        fprintf(logfile,"request_show event=detail home=2 seq=%u screen=%s route=%s lookup=%s item=%s\n",
+                show.seq,show.named ? "HMI_2115" : "unknown",
+                show.route==SHOW_LOCAL ? "local" : show.route==SHOW_EXTERNAL ? "external" : "unknown",
+                show.lookup ? show.lookup : "unknown",show.item ? show.item : "unknown");
 }
 
 static void execute(unsigned cpu_id, void *data)
@@ -524,6 +603,10 @@ static void execute(unsigned cpu_id, void *data)
     if (g_atomic_int_get(&stopped)) goto out;
     gint64 now = g_get_monotonic_time();
     if (now >= deadline) { stop("deadline"); goto out; }
+    if (site>=SHOW_LOCAL) {
+        observe_show_detail(cpu,site,token&~63u,now);
+        goto out;
+    }
     if (site==SHOW_ENTRY || site==SHOW_RESUME) {
         observe_show(cpu,site,token&~63u,now);
         goto out;
@@ -859,7 +942,9 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
         }
     }
     /* Include a preceding page for a TB crossing a page boundary. */
-    if (!(start>=0x37755000 && start<=sites[SHOW_ENTRY].pc) &&
+    if (!(start>=0x37755000 && start<=sites[SHOW_LOCAL].pc) &&
+        !(start>=0x37744000 && start<=sites[SHOW_LOOKUP].pc) &&
+        !(start>=0x3773a000 && start<=sites[SHOW_ITEM].pc) &&
         !(start>=0x35049000 && start<=0x3504abb8) &&
         !(start>=0x350ed000 && start<=0x350ee760) &&
         !(start>=0x375f7000 && start<=0x375fb7ec) &&
@@ -878,7 +963,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
             size_t size=qemu_plugin_insn_size(insn);
             if (size==4 && qemu_plugin_insn_data(insn,&word,4)!=4) size=0;
             unsigned tag=instruction_tag(j,size,word);
-            if (tag && j!=ENTER && j!=BROKER && j!=SHOW_ENTRY) {
+            if (tag && j!=ENTER && j!=BROKER && j!=SHOW_ENTRY && j<SHOW_LOCAL) {
                 g_mutex_lock(&lock);
                 if (!g_atomic_int_get(&stopped))
                     fprintf(logfile,"opcode-site site=%u\n",j);

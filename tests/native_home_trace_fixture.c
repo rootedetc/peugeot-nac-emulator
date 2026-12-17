@@ -35,8 +35,38 @@ bool qemu_plugin_translate_vaddr(uint64_t a, uint64_t *p)
 }
 bool qemu_plugin_read_memory_vaddr(uint64_t a,GByteArray *buf,size_t n)
 {
-    if (mode>=92 && n==4096 && (a==0x3790c000 || a==0x37756000)) {
-        g_byte_array_append(buf,image_pages[a==0x37756000],n);
+    if (mode>=92 && n==4096) {
+        static const uint32_t bases[]={0x3790c000,0x37756000,0x37745000,0x3773b000};
+        for (unsigned i=0;i<G_N_ELEMENTS(bases);i++) {
+            if (a==bases[i]) {
+                g_byte_array_append(buf,image_pages[i],n);
+                return true;
+            }
+        }
+    }
+    if (mode>=103 && n==4) {
+        uint32_t value;
+        if (a==LINE+8) value=LINE+0x100;
+        else if (a==LINE+0x100) value=LINE+0x200;
+        else if (a==STACK-4) value=sites[SHOW_RESUME].pc;
+        else if (a==STACK-0x104) value=sites[SHOW_LOCAL].pc+4+(mode==106 ? 4 : 0);
+        else if (a==STACK-0x304) value=0x37745d20;
+        else if (a==STACK-0x4b0+0x38) value=LINE;
+        else return false;
+        g_byte_array_append(buf,(void *)&value,n);
+        return true;
+    }
+    if (mode>=103 && a==LINE+0x200 && n==16) {
+        uint32_t header[]={1,30,31,16};
+        g_byte_array_append(buf,(void *)header,n);
+        return true;
+    }
+    if (mode>=103 && a==LINE+0x210 && n==62) {
+        const char name[]="HMI_2115_MenuPopup_GeneralMenu";
+        uint16_t value[sizeof name];
+        for (unsigned i=0;i<sizeof name;i++) value[i]=name[i];
+        if (mode==107) value[0]='X';
+        g_byte_array_append(buf,(void *)value,n);
         return true;
     }
     if ((mode==90 || mode==91) && a==STACK+0x85c && n==4) {
@@ -88,10 +118,10 @@ int main(int argc, char **argv)
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
     if (mode>=92) {
-        assert(fread(image_pages,4096,2,stdin)==2);
+        assert(fread(image_pages,4096,4,stdin)==4);
         cpus[1]=cpus[0];
         homes=2;
-        if (mode>=101) {
+        if (mode==101 || mode==102) {
             sequence=2;
             call.phase=RESULT;
             call.emitted=1;
@@ -121,6 +151,19 @@ int main(int argc, char **argv)
         execute(0,GUINT_TO_POINTER(SHOW_CALL));
         regs[LR]=sites[SHOW_RESUME].pc+(mode==93 ? 4 : 0);
         execute(1,GUINT_TO_POINTER(SHOW_ENTRY | (mode==94 ? INVALID_TAG : 0)));
+        if (mode>=103) {
+            regs[SP]=STACK-0x100;
+            unsigned route=mode==104 ? SHOW_EXTERNAL : SHOW_LOCAL;
+            execute(1,GUINT_TO_POINTER(route | (mode==109 ? INVALID_TAG : 0)));
+            regs[SP]=STACK-0x300;
+            regs[R6]=LINE;
+            regs[R0]=mode==105 ? 0 : MANAGER;
+            execute(0,GUINT_TO_POINTER(SHOW_LOOKUP));
+            regs[SP]=STACK-0x4b0;
+            regs[R0]=mode==108 ? 0 : MANAGER;
+            execute(1,GUINT_TO_POINTER(SHOW_ITEM));
+            regs[SP]=STACK;
+        }
         if (mode==95) regs[SP]+=4;
         execute(1,GUINT_TO_POINTER(SHOW_RESUME));
         execute(0,GUINT_TO_POINTER(SHOW_RESUME));

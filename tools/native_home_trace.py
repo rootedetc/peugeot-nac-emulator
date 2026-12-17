@@ -21,7 +21,8 @@ SOURCE = Path(__file__).with_suffix('.c')
 # from an older observer cannot be read as "the guest never ran that stage".
 LEGACY_SITES = 34
 LIFECYCLE_SITES = 44
-SITES = 46
+BOUNDARY_SITES = 46
+SITES = 50
 CAROUSEL_EVENTS = (
     'registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
     'gate', 'return_path', 'pass_gate', 'show_call', 'runup',
@@ -29,7 +30,8 @@ CAROUSEL_EVENTS = (
 SITE_POLICIES = {
     LEGACY_SITES: {'name': 'legacy-home-registration', 'carousel_events': frozenset()},
     LIFECYCLE_SITES: {'name': 'carousel-lifecycle', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
-    SITES: {'name': 'request-show-boundary', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
+    BOUNDARY_SITES: {'name': 'request-show-boundary', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
+    SITES: {'name': 'request-show-detail', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
 }
 AEC_SITES = 28
 PREVIOUS_AEC_SITES = 27
@@ -472,6 +474,7 @@ def w87_readout(trace):
     carousel = []
     show = []
     show_skip = None
+    show_detail = None
     home_sequences = []
     home2_stage = 0
     for line, kind in marker_lines:
@@ -486,11 +489,24 @@ def w87_readout(trace):
             if home2_stage == 1 and line == f'done seq={seq}':
                 home2_stage = 2
         if kind == 'request_show':
+            detail = re.fullmatch(
+                r'request_show event=detail home=2 seq=([1-8]) screen=(HMI_2115|unknown)'
+                r' route=(local|external|unknown) lookup=(found|missing|unknown)'
+                r' item=(available|missing|unknown)', line)
+            if detail:
+                seq, screen, route, lookup, item = detail.groups()
+                if (site_count != SITES or show_detail is not None or len(show) != 3 or
+                        len(home_sequences) != 2 or seq != home_sequences[1] or
+                        (lookup != 'unknown' and route != 'local') or
+                        (item != 'unknown' and lookup != 'found')):
+                    return {'valid': False, 'reason': 'invalid-request-show-detail', 'line': line}
+                show_detail = {'screen': screen, 'route': route, 'lookup': lookup, 'item': item}
+                continue
             match = re.fullmatch(
                 r'request_show event=(call|entry|return|skip) home=2 seq=([1-8])'
                 r'(?: reason=(expired|stack|registers|null_manager|null_screen|argument_mapping))?',
                 line)
-            if (site_count != SITES or not match or home2_stage != 2 or
+            if (site_count not in (BOUNDARY_SITES, SITES) or not match or home2_stage != 2 or
                     len(home_sequences) != 2 or home_sequences[0] >= home_sequences[1] or
                     match[2] != home_sequences[1] or show_skip is not None):
                 return {'valid': False, 'reason': 'invalid-request-show-chain', 'line': line}
@@ -574,11 +590,12 @@ def w87_readout(trace):
         'aec_rejected': rejects,
         'carousel_observed': carousel,
         'request_show': {
-            'covered': site_count == SITES,
+            'covered': site_count in (BOUNDARY_SITES, SITES),
             'home_sequence': int(home_sequences[1]) if show or show_skip else None,
             'events': show,
             'skip_reason': show_skip,
         },
+        'request_show_detail': show_detail,
         'coverage': 'w87-readout',
         'inferences': [],
     }

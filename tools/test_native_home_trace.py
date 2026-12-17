@@ -398,6 +398,18 @@ class RequestShow(unittest.TestCase):
                       base.replace('accepted=1', 'accepted=0') + call,
                       base.replace(f'sites={h.SITES}', 'sites=44') + call):
             self.assertFalse(h.w87_readout(trace)['valid'], trace)
+        detail = ('request_show event=detail home=2 seq=3 screen=HMI_2115 '
+                  'route=local lookup=found item=available\n')
+        chain = base + call + entry + returned
+        self.assertEqual(h.w87_readout(chain + detail)['request_show_detail'],
+                         {'screen': 'HMI_2115', 'route': 'local',
+                          'lookup': 'found', 'item': 'available'})
+        legacy = chain.replace(f'sites={h.SITES}', 'sites=46')
+        self.assertTrue(h.w87_readout(legacy)['valid'])
+        for trace in (legacy + detail, chain + detail + detail, base + call + detail,
+                      chain + detail.replace('route=local', 'route=external'),
+                      chain + detail.replace('lookup=found', 'lookup=missing')):
+            self.assertFalse(h.w87_readout(trace)['valid'], trace)
         self.assertFalse(h.w87_readout('armed api=7 sites=44\n')['request_show']['covered'])
 
     def test_pinned_frames_and_page_rejection(self):
@@ -407,7 +419,9 @@ class RequestShow(unittest.TestCase):
             'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
         pages = []
         for suffix, offset in (('libHMIInternalApplication.so.1.0.0', 0x2c000),
-                               ('libHmiScreenManager.so.1.0.0', 0x36000)):
+                               ('libHmiScreenManager.so.1.0.0', 0x36000),
+                               ('libHmiScreenManager.so.1.0.0', 0x25000),
+                               ('libHmiScreenManager.so.1.0.0', 0x1b000)):
             name = next(name for name in h.PINS if name.endswith(suffix))
             if not (root / name).is_file() or not header.is_file():
                 self.skipTest('requires pinned firmware and QEMU plugin header')
@@ -429,7 +443,7 @@ class RequestShow(unittest.TestCase):
                 return subprocess.check_output([fixture, str(mode)], input=data).decode()
 
             def events(trace):
-                return re.findall(r'^request_show event=(\w+)', trace, re.M)
+                return re.findall(r'^request_show event=(call|entry|return|skip) ', trace, re.M)
 
             self.assertEqual(events(run(92)), ['call', 'entry', 'return'])
             self.assertEqual(events(run(101)), ['call'])
@@ -445,8 +459,23 @@ class RequestShow(unittest.TestCase):
                     trace = run(mode)
                     self.assertEqual(events(trace), ['skip'])
                     self.assertIn(f'request_show event=skip home=2 seq=2 reason={reason}', trace)
+            for mode, detail in (
+                (103, 'screen=HMI_2115 route=local lookup=found item=available'),
+                (104, 'screen=HMI_2115 route=external lookup=unknown item=unknown'),
+                (105, 'screen=HMI_2115 route=local lookup=missing item=unknown'),
+                (106, 'screen=HMI_2115 route=local lookup=unknown item=unknown'),
+                (107, 'screen=unknown route=local lookup=found item=available'),
+                (108, 'screen=HMI_2115 route=local lookup=found item=missing'),
+            ):
+                with self.subTest(detail=detail):
+                    self.assertIn(f'request_show event=detail home=2 seq=2 {detail}', run(mode))
+            self.assertIn('stop reason=mapping', run(109))
+            self.assertNotIn('event=detail', run(109))
+            damaged_lookup = bytearray(b''.join(pages))
+            damaged_lookup[3*4096-1] ^= 1
+            self.assertIn('stop reason=mapping', run(103, damaged_lookup))
             damaged = bytearray(b''.join(pages))
-            damaged[-1] ^= 1
+            damaged[8191] ^= 1
             rejected = run(92, damaged)
             self.assertEqual(events(rejected), ['call'])
             self.assertIn('stop reason=mapping', rejected)
@@ -668,7 +697,7 @@ class Plugin(unittest.TestCase):
         for pc, word in sites:
             matches = []
             candidates = images
-            if int(pc,16) == 0x37756714:
+            if int(pc,16) in (0x37756714, 0x377568d4, 0x37756814, 0x37745d00, 0x3773bc74):
                 candidates = [(root / name).read_bytes() for name in h.PINS
                               if '/ScreenManager/' in name]
             for data in candidates:
