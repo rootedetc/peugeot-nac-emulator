@@ -230,7 +230,12 @@ class PreflightTest(unittest.TestCase):
     def test_witness_stops_at_preflight_when_knobs_are_missing(self):
         text = WITNESS.read_text()
         self.assertIn('phone-knob-missing', text)
-        self.assertIn("'phone-knob-missing')", text,
+        # The tag is registered in the summary's no_claim expression, so a run
+        # that stopped here can never read as a pass. Read the expression
+        # itself instead of one exact call shape: the tag list is a tuple and
+        # has gained entries since it was first pinned.
+        no_claim = text.split("'no_claim':", 1)[1].split("'rcu_stall'", 1)[0]
+        self.assertIn("'phone-knob-missing'", no_claim,
                       'the tag must count as a no-claim in summary.json')
         self.assertIn('PRE_PHONE_DIAG', text,
                       'the guest knob dump is not part of the preflight block')

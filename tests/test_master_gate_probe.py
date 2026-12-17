@@ -241,9 +241,18 @@ class MasterGateTrampoline(unittest.TestCase):
         so = ROOT / "emulator-rt" / "guest" / "libNacMasterGateProbe.so"
         if not so.exists():
             self.skipTest("shim not built yet (object-code check runs after a build)")
-        from capstone import CS_ARCH_ARM, CS_MODE_ARM, Cs
-        from capstone.arm import ARM_OP_MEM
-        from elftools.elf.elffile import ELFFile
+        # capstone and pyelftools are optional RE deps that are NOT in
+        # requirements.txt, so a host without a repo venv must skip this check
+        # explicitly instead of erroring. A skip is never a pass: the
+        # source-level pins above still run, and the object-code claim stays
+        # unverified here.
+        try:
+            from capstone import CS_ARCH_ARM, CS_MODE_ARM, Cs
+            from capstone.arm import ARM_OP_MEM
+            from elftools.elf.elffile import ELFFile
+        except ImportError as exc:          # pragma: no cover - optional deps
+            self.skipTest("object-code check needs capstone + pyelftools: %s"
+                          % exc)
         md = Cs(CS_ARCH_ARM, CS_MODE_ARM)
         md.detail = True
         bad = []

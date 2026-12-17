@@ -342,8 +342,18 @@ class TestMapStagingIntegration(unittest.TestCase):
         self.assertIn("NAC_RT_NAV_STACK_ALL", helper)
         self.assertIn("export NAC_RT_NAV_WAIT_SECS NAC_RT_NAV_STACK_ALL",
                       helper)
-        self.assertIn("export NAC_RT_VEHICLE_KIND NAC_RT_NAV_OPEN_SPY "
-                      "NAC_RT_NAV_SPY_REGISTRY", helper)
+        # The switch must be EXPORTED (the tile shells are separate processes),
+        # on whatever export line groups it. Assert the exported name set
+        # instead of one exact line: the list has grown and is regrouped for
+        # line length, and a layout change must not read as missing wiring.
+        exported = set()
+        for line in helper.splitlines():
+            line = line.strip()
+            if line.startswith('export '):
+                exported.update(line[len('export '):].split())
+        for name in ('NAC_RT_NAV_STACK_ALL', 'NAC_RT_VEHICLE_KIND',
+                     'NAC_RT_NAV_OPEN_SPY', 'NAC_RT_NAV_SPY_REGISTRY'):
+            self.assertIn(name, exported, name)
         # Both directions must use the one shared key list, not a local copy.
         self.assertIn("nac_tile_diag_write", self.hmi)
         self.assertIn("nac_tile_diag_load", self.tile)
