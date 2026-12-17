@@ -2657,8 +2657,9 @@ def main() -> int:
         os.environ.setdefault(key, value)
     # The working reference lane (w6-app-lucshow-6) also ran the app-service
     # hooks and the foreground W1 broker registration; without them the apps
-    # context call is skipped and the app never reaches its first swap.
-    if 'apps' in SELECTED:
+    # and nav LUC context calls (CKey::save(QString: <unit>)) return FALSE and
+    # the master never updates mRequestedAppId / never emits sgnShowMainScreen.
+    if 'apps' in SELECTED or 'nav' in SELECTED:
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
     # Opt-in HOME-path trace in the real master (ClientBroker ->
