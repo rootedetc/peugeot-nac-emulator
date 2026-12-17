@@ -577,9 +577,36 @@ class Timing(unittest.TestCase):
                     timed.replace('timing elapsed_us=60000101\n', 'timing runup_limit=32\n')):
             self.assertEqual(h.w87_readout(bad)['reason'], 'invalid-timing-record')
 
+    def test_runup_marker_readout(self):
+        arm = f'armed api=7 sites={h.SITES}\n{h.TIMING_HEADER}\n'
+        attempt = 'runup_marker event=attempt homes=0 elapsed_us=5\n'
+        failure = 'runup_marker event=open_failed homes=0 elapsed_us=6\n'
+        self.assertEqual(h.w87_readout(arm)['runup_marker'],
+                         {'events': [], 'return_pending': False})
+        self.assertTrue(h.w87_readout(arm + attempt)['runup_marker']['return_pending'])
+        outcome = h.w87_readout(arm + attempt + failure)['runup_marker']
+        self.assertFalse(outcome['return_pending'])
+        self.assertEqual(outcome['events'][-1]['event'], 'open_failed')
+        legacy = arm.replace(f'sites={h.SITES}', f'sites={h.PANEL_CHAIN_SITES}')
+        self.assertNotIn('runup_marker', h.w87_readout(legacy))
+        for bad in (arm + failure, arm + attempt * 2,
+                    arm + attempt + failure.replace('us=6', 'us=4'),
+                    arm + attempt + failure.replace('homes=0', 'homes=1'),
+                    arm + attempt + failure.replace('us=6', 'us=420000000'),
+                    arm + attempt.replace('attempt', 'attempt private=1'),
+                    legacy + attempt):
+            with self.subTest(trace=bad[:180]):
+                self.assertEqual(h.w87_readout(bad)['reason'],
+                                 'invalid-runup-marker-record')
+        pair = attempt + failure.replace('us=6', 'us=5')
+        self.assertTrue(h.w87_readout(arm + pair * 32)['valid'])
+        self.assertEqual(h.w87_readout(arm + pair * 32 + attempt)['reason'],
+                         'invalid-runup-marker-record')
+
     def test_fixture_timing_bounds(self):
         default_header = h.HEADER if sys.platform == 'darwin' else h.LINUX_HEADER
         header = Path(os.environ.get('NAC_QEMU_PLUGIN_HEADER', str(default_header)))
+        header = Path(os.environ.get('NAC_QEMU_PLUGIN_HEADER', str(header)))
         if not header.is_file():
             self.skipTest('requires QEMU plugin header')
         flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0'],
@@ -600,6 +627,14 @@ class Timing(unittest.TestCase):
                 self.assertTrue(timing['runup_truncated'])
                 self.assertEqual(trace.count('timing runup_limit=32\n'), 1)
                 self.assertEqual(len(h.w87_readout(trace)['carousel_observed']), 34)
+
+            for mode, expected in (('-3', 'open_failed'), ('-4', 'open_ok')):
+                trace = subprocess.check_output([fixture, mode], text=True)
+                marker = h.w87_readout(trace)['runup_marker']
+                self.assertEqual([event['event'] for event in marker['events']],
+                                 ['attempt', expected])
+            bad = subprocess.check_output([fixture, '-5'], text=True)
+            self.assertEqual(h.w87_readout(bad)['reason'], 'trace-stopped')
 
 
 @unittest.skipUnless(h.HEADER.exists() and sys.platform == 'darwin', 'macOS QEMU 11.1.4 headers')
@@ -814,7 +849,7 @@ class Plugin(unittest.TestCase):
         images = [(root / name).read_bytes() for name in h.PINS
                   if '/' in name and '/ScreenManager/' not in name]
         sites = re.findall(r'\{(0x[\da-f]+),(0x[\da-f]+)\}', h.SOURCE.read_text())
-        self.assertEqual(len(sites), h.SITES + 5)
+        self.assertEqual(len(sites), h.PANEL_CHAIN_SITES + 5)
         for pc, word in sites:
             matches = []
             candidates = images

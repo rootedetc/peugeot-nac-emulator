@@ -136,6 +136,17 @@ int main(int argc, char **argv)
     }
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
+    if (mode<=-3) {
+        /* Synthetic ABI state after the executing-page check. */
+        gint64 now=g_get_monotonic_time();
+        regs[SP]=STACK;
+        regs[R1]=2;
+        observe_marker(&cpus[0],MARKER_OPEN,now);
+        if (mode==-5) regs[SP]-=8;
+        regs[R0]=mode==-4;
+        observe_marker(&cpus[0],MARKER_RETURN,now+1);
+        return 0;
+    }
     if (mode>=110) {
         assert(fread(image_pages,4096,4,stdin)==4);
         homes=sequence=1;

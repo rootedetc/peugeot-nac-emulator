@@ -18,8 +18,11 @@ enum site { BEFORE, LIBC_TLS, PTHREAD_TLS, RETURNED, COMMAND, HOTKEY, GUARD,
             STARTED, PAUSED, USER_ON, VISUAL_OFF, HANDLER, GATE, RETURN_PATH, PASS_GATE, SHOW_CALL, RUNUP,
             SHOW_ENTRY, SHOW_RESUME, SHOW_LOCAL, SHOW_EXTERNAL, SHOW_LOOKUP, SHOW_ITEM,
             PANEL_INPUT, PANEL_LOADING, PANEL_CLOSE, PANEL_HIDDEN,
-            PANEL_ENTRY, PANEL_RESUME, COUNT };
+            PANEL_ENTRY, PANEL_RESUME, MARKER_OPEN, MARKER_RETURN, COUNT };
 _Static_assert(COUNT <= 64, "site tag overflow");
+/* W68 pinned runup helper. Both boundaries are on the existing
+ * fingerprinted runup page. The call must be an unconditional ARM BL. */
+#define MARKER_OPEN_PC 0x37906bd0u
 static const struct { uint32_t pc, word; } sites[COUNT] = {
     [STARTED] = {0x3790619c,0xe59f3128},
     [PAUSED] = {0x37906064,0xe59f3120},
@@ -43,6 +46,8 @@ static const struct { uint32_t pc, word; } sites[COUNT] = {
     [PANEL_HIDDEN] = {0x37906774,0xe59f3130},
     [PANEL_ENTRY] = {0x3779bc3c,0xe59f3a98},
     [PANEL_RESUME] = {0x37771834,0xeaffff7b},
+    [MARKER_OPEN] = {.pc=MARKER_OPEN_PC},
+    [MARKER_RETURN] = {.pc=MARKER_OPEN_PC+4},
     [RUNUP] = {0x37906a64,0xe59f322c},
     [DIRECT_RET]  = {0x375f83dc,0xe59d5004},
     [REPLAY_RET]  = {0x375fb7ec,0xe5974008},
@@ -440,6 +445,8 @@ _Static_assert(COUNT<64, "site tag overlap");
 static unsigned mapping_hits, mapping_seen;
 static unsigned instruction_tag(unsigned site, size_t size, uint32_t word)
 {
+    if (site==MARKER_OPEN || site==MARKER_RETURN)
+        return size==4 && (site==MARKER_RETURN || (word>>24)==0xeb) ? 0 : INVALID_TAG;
     if (size==4 && word==sites[site].word) return 0;
     if (size==4 && ((site==ENTER && word==0xe3c40001) ||
                     (site==BROKER && word==0xe59d3040))) return SCREEN_TAG;
@@ -725,6 +732,42 @@ static void observe_show(Cpu *cpu, enum site site, unsigned tag, gint64 now)
                 show.lookup ? show.lookup : "unknown",show.item ? show.item : "unknown");
 }
 
+/* One outstanding call. Match the stack mapping across vCPU migration.
+ * An overlap, orphan return or unrecognized ABI closes observation. */
+enum { MARKER_LIMIT = 32 };
+static struct {
+    unsigned attempts;
+    uint32_t sp;
+    uint64_t stack;
+    bool pending;
+} marker;
+
+static void observe_marker(Cpu *cpu, enum site site, gint64 now)
+{
+    uint32_t sp, value;
+    uint64_t stack;
+    if (!reg(cpu,SP,&sp) || (sp&7) || !ram(sp,&stack)) goto fail;
+    if (site==MARKER_OPEN) {
+        if (marker.pending || marker.attempts==MARKER_LIMIT ||
+            !reg(cpu,R1,&value) || value!=2) goto fail;
+        marker.sp=sp;
+        marker.stack=stack;
+        marker.pending=true;
+        ++marker.attempts;
+        fprintf(logfile,"runup_marker event=attempt homes=%u elapsed_us=%" G_GINT64_FORMAT "\n",
+                homes,now-timing_origin);
+    } else {
+        if (!marker.pending || marker.sp!=sp || marker.stack!=stack ||
+            !reg(cpu,R0,&value) || value>1) goto fail;
+        marker.pending=false;
+        fprintf(logfile,"runup_marker event=%s homes=%u elapsed_us=%" G_GINT64_FORMAT "\n",
+                value ? "open_ok" : "open_failed",homes,now-timing_origin);
+    }
+    return;
+fail:
+    stop("runup_marker");
+}
+
 static void execute(unsigned cpu_id, void *data)
 {
     unsigned token=GPOINTER_TO_UINT(data);
@@ -741,6 +784,10 @@ static void execute(unsigned cpu_id, void *data)
     if (g_atomic_int_get(&stopped)) goto out;
     gint64 now = g_get_monotonic_time();
     if (now >= deadline) { stop("deadline"); goto out; }
+    if (site>=MARKER_OPEN) {
+        if (verified_code(cpu,site,token&~63u)) observe_marker(cpu,site,now);
+        goto out;
+    }
     if (site>=PANEL_INPUT) {
         observe_panel(cpu,site,token&~63u,now);
         goto out;
@@ -1111,7 +1158,7 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
         !(start>=0x375f7000 && start<=0x375fb7ec) &&
         !(start>=0x376f5000 && start<=0x376f6b98) &&
         !(start>=0x3778a000 && start<=0x3778b478) &&
-        !(start>=0x37905000 && start<=0x37906a64) &&
+        !(start>=0x37905000 && start<=sites[MARKER_RETURN].pc) &&
         !(start>=0x3790b000 && start<=0x3790de88) &&
         !(start>=0x3776d000 && start<=0x37771d60)) return;
     size_t n=qemu_plugin_tb_n_insns(tb);

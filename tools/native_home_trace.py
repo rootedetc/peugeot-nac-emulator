@@ -24,7 +24,8 @@ LIFECYCLE_SITES = 44
 BOUNDARY_SITES = 46
 DETAIL_SITES = 50
 PANEL_SITES = 54
-SITES = 56
+PANEL_CHAIN_SITES = 56
+SITES = 58
 CAROUSEL_EVENTS = (
     'registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
     'gate', 'return_path', 'pass_gate', 'show_call', 'runup',
@@ -35,7 +36,9 @@ SITE_POLICIES = {
     BOUNDARY_SITES: {'name': 'request-show-boundary', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
     DETAIL_SITES: {'name': 'request-show-detail', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
     PANEL_SITES: {'name': 'home-panel', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
-    SITES: {'name': 'home-panel-chain', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
+    PANEL_CHAIN_SITES: {'name': 'home-panel-chain',
+                        'carousel_events': frozenset(CAROUSEL_EVENTS)},
+    SITES: {'name': 'runup-marker', 'carousel_events': frozenset(CAROUSEL_EVENTS)},
 }
 AEC_SITES = 28
 PREVIOUS_AEC_SITES = 27
@@ -48,9 +51,9 @@ AEC_EVENTS = (
 )
 AEC_EVENT_INDEX = {event: index for index, event in enumerate(AEC_EVENTS)}
 STOP_REASONS = ('deadline', 'opcode', 'mapping', 'sp', 'limit', 'overlap',
-                'read_abi', 'registers')
+                'read_abi', 'registers', 'runup_marker')
 MARKER_TOKENS = ('armed', 'stop', 'aec_armed', 'aec_sites', 'aec_reject',
-                 'carousel', 'request_show', 'home_panel')
+                 'carousel', 'request_show', 'home_panel', 'runup_marker')
 REG_EVENTS = ('request', 'ready', 'direct', 'deferred', 'replay', 'provider',
               'outbound', 'broker', 'master', 'appended', 'removed',
               'available', 'unavailable', 'home1', 'home2')
@@ -477,6 +480,35 @@ def _timing_readout(lines):
             'home_elapsed_us': homes, 'runup': runups, 'runup_truncated': truncated}
 
 
+def _runup_marker_readout(marker_lines, site_count, timing):
+    events = []
+    homes = 0
+    elapsed = 0
+    pending = False
+    for line, kind in marker_lines:
+        if HOME_LINE.fullmatch(line):
+            homes += 1
+        if kind != 'runup_marker':
+            continue
+        match = re.fullmatch(
+            r'runup_marker event=(attempt|open_ok|open_failed) homes=([0-2])'
+            r' elapsed_us=([0-9]{1,9})', line)
+        if site_count != SITES or timing is None or not match or len(events) == 64:
+            raise ValueError
+        event, count, timestamp = match.groups()
+        timestamp = _bounded_uint(timestamp, 419_999_999)
+        home_times = list(timing['home_elapsed_us'].values())
+        if (timestamp is None or timestamp < elapsed or int(count) != homes or
+                (homes and timestamp < home_times[homes - 1]) or
+                (homes < len(home_times) and timestamp > home_times[homes]) or
+                (event == 'attempt') == pending):
+            raise ValueError
+        elapsed = timestamp
+        pending = event == 'attempt'
+        events.append({'event': event, 'homes': homes, 'elapsed_us': elapsed})
+    return {'events': events, 'return_pending': pending}
+
+
 def w87_readout(trace):
     """Validate a W87 trace without inferring missing events or image identity.
 
@@ -553,7 +585,7 @@ def w87_readout(trace):
             if line in (f'blocked seq={latest}', f'guard_blocked seq={latest}'):
                 panel_blocked = True
             if line == f'done seq={latest}':
-                panel_done = panel_filtered or (site_count == SITES and panel_blocked)
+                panel_done = panel_filtered or (site_count >= PANEL_CHAIN_SITES and panel_blocked)
         if len(home_sequences) == 2:
             seq = home_sequences[1]
             if home2_stage == 0 and line == f'filter seq={seq} accepted=1':
@@ -561,7 +593,7 @@ def w87_readout(trace):
             if home2_stage == 1 and line == f'done seq={seq}':
                 home2_stage = 2
         if kind == 'home_panel':
-            if (site_count not in (PANEL_SITES, SITES) or not panel_done or
+            if (site_count not in (PANEL_SITES, PANEL_CHAIN_SITES, SITES) or not panel_done or
                     not 1 <= len(home_sequences) <= MAX_HOMES or
                     sorted(set(home_sequences)) != home_sequences):
                 return {'valid': False, 'reason': 'invalid-home-panel-chain'}
@@ -573,7 +605,7 @@ def w87_readout(trace):
                 r'|call_unobserved|entry_unobserved|resume_unobserved)', line)
             if summary:
                 seq, decision, guard = summary.groups()
-                if (site_count != SITES or seq != latest or 'guard' in outcome or
+                if (site_count < PANEL_CHAIN_SITES or seq != latest or 'guard' in outcome or
                         (guard == 'verified') != (decision != 'unknown') or
                         (guard != 'call_unobserved' and not panel_filtered)):
                     return {'valid': False, 'reason': 'invalid-home-panel-chain'}
@@ -584,7 +616,7 @@ def w87_readout(trace):
             if not match or match[2] != latest:
                 return {'valid': False, 'reason': 'invalid-home-panel-chain'}
             if match[1] == 'hidden_in_window':
-                ready = ('guard' in outcome if site_count == SITES else
+                ready = ('guard' in outcome if site_count >= PANEL_CHAIN_SITES else
                          outcome['decision'] != 'unknown')
                 if not ready or outcome['hide_receipt'] != 'unknown':
                     return {'valid': False, 'reason': 'invalid-home-panel-chain'}
@@ -600,7 +632,7 @@ def w87_readout(trace):
                 r' item=(available|missing|unknown)', line)
             if detail:
                 seq, screen, route, lookup, item = detail.groups()
-                if (site_count not in (DETAIL_SITES, PANEL_SITES, SITES) or show_detail is not None or len(show) != 3 or
+                if (site_count not in (DETAIL_SITES, PANEL_SITES, PANEL_CHAIN_SITES, SITES) or show_detail is not None or len(show) != 3 or
                         len(home_sequences) != 2 or seq != home_sequences[1] or
                         (lookup != 'unknown' and route != 'local') or
                         (item != 'unknown' and lookup != 'found')):
@@ -611,7 +643,7 @@ def w87_readout(trace):
                 r'request_show event=(call|entry|return|skip) home=2 seq=([1-8])'
                 r'(?: reason=(expired|stack|registers|null_manager|null_screen|argument_mapping))?',
                 line)
-            if (site_count not in (BOUNDARY_SITES, DETAIL_SITES, PANEL_SITES, SITES) or not match or home2_stage != 2 or
+            if (site_count not in (BOUNDARY_SITES, DETAIL_SITES, PANEL_SITES, PANEL_CHAIN_SITES, SITES) or not match or home2_stage != 2 or
                     len(home_sequences) != 2 or home_sequences[0] >= home_sequences[1] or
                     match[2] != home_sequences[1] or show_skip is not None):
                 return {'valid': False, 'reason': 'invalid-request-show-chain', 'line': line}
@@ -691,8 +723,14 @@ def w87_readout(trace):
     except ValueError:
         return {'valid': False, 'reason': 'invalid-timing-record'}
 
+    try:
+        runup_marker = _runup_marker_readout(marker_lines, site_count, timing)
+    except ValueError:
+        return {'valid': False, 'reason': 'invalid-runup-marker-record'}
+
     return {
         'valid': True,
+        **({'runup_marker': runup_marker} if site_count == SITES and timing is not None else {}),
         **({'timing': timing} if timing is not None else {}),
         'observer': {'api': 7, 'sites': site_count,
                      'site_policy': SITE_POLICIES[site_count]['name'],
@@ -701,14 +739,14 @@ def w87_readout(trace):
         'aec_rejected': rejects,
         'carousel_observed': carousel,
         'request_show': {
-            'covered': site_count in (BOUNDARY_SITES, DETAIL_SITES, PANEL_SITES, SITES),
+            'covered': site_count in (BOUNDARY_SITES, DETAIL_SITES, PANEL_SITES, PANEL_CHAIN_SITES, SITES),
             'home_sequence': int(home_sequences[1]) if show or show_skip else None,
             'events': show,
             'skip_reason': show_skip,
         },
         'request_show_detail': show_detail,
         'home_panel': {
-            'covered': site_count in (PANEL_SITES, SITES),
+            'covered': site_count in (PANEL_SITES, PANEL_CHAIN_SITES, SITES),
             'events': [{'home_sequence': int(seq), **outcome}
                        for seq, outcome in panel.items()],
         },
