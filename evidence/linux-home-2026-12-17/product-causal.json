@@ -679,6 +679,7 @@
     "handshake_ok": true,
     "session_state_after": 32,
     "deferred_marker_timeout": true,
-    "limitation": "No HOME was sent; marker did not appear during bounded wait. Runup callbacks were observed but cannot be directly correlated to the guest timeout. No causality conclusion."
+    "limitation": "No HOME was sent; the loading panel was visible before touch. Marker did not appear during bounded wait. Runup callbacks cannot be directly correlated to the guest timeout. No causality conclusion.",
+    "loading_panel_pre_click_observed": true
   }
 }

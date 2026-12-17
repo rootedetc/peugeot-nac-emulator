@@ -117,7 +117,9 @@ handshake, but its runup-marker wait timed out and no HOME was sent. Runup
 callbacks were observed, but their host-time records cannot be directly
 correlated to the guest timeout. P0 failed and input was no-claim; rootfs
 hashes and cleanup passed. This does not establish a dependency on early HOME.
-See `deferred_home`.
+The pre-click frame nonetheless showed the loading panel, and no HOME bus
+signal was observed. Thus an early HOME was not necessary for that panel to
+appear in this run. See `deferred_home`.
 A subsequent named-zone capture did not observe runup within the retry
 budget; its input verdict was no-claim and it cannot resolve the zone result.
 Rootfs hashes and cleanup passed; see `named_zone_no_retry`.
