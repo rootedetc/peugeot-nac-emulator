@@ -53,6 +53,8 @@ class HomeRetry(unittest.TestCase):
         self.window.write_text('131.07 143.58\n')
         self.marker.touch()
         out = self.invoke('retry')
+        self.assertIn('NAC_HOME_RETRY_WAIT=start uptime=150.84 attempts=0', out)
+        self.assertIn('NAC_HOME_RETRY_WAIT=marker_found uptime=150.84 attempts=0', out)
         self.assertIn('NAC_HOME_RETRY_WRITE=0f01240501 marker=present uptime=150.84', out)
         self.assertNotIn('HOME_HK', out)
         self.assertNotIn('CAROUSEL', out)
@@ -62,7 +64,10 @@ class HomeRetry(unittest.TestCase):
 
     def test_no_transition(self):
         self.invoke()
-        self.assertIn('marker_timeout', self.invoke('retry'))
+        out = self.invoke('retry')
+        self.assertIn('NAC_HOME_RETRY_WAIT=start uptime=150.84 attempts=0', out)
+        self.assertIn('NAC_HOME_RETRY_WAIT=timeout uptime=150.84 attempts=60', out)
+        self.assertIn('marker_timeout', out)
         self.assertFalse(self.marker.exists())
         self.assertFalse(self.pending.exists())
         self.assertEqual(os.read(self.fd, 32), FRAME)
@@ -85,6 +90,8 @@ class HomeRetry(unittest.TestCase):
                     env=dict(os.environ, NAC_STOCK_HOME_RETRY='1'))
                 self.assertEqual(len(ticks.read_text().splitlines()), min(arrival, 60))
                 self.assertFalse(self.pending.exists())
+                outcome = 'marker_found' if arrival <= 60 else 'timeout'
+                self.assertIn(f'NAC_HOME_RETRY_WAIT={outcome} uptime=150.84 attempts={min(arrival, 60)}', out)
                 if arrival <= 60:
                     self.assertIn('NAC_HOME_RETRY_WRITE=', out)
                     self.assertEqual(os.read(self.fd, 32), FRAME)

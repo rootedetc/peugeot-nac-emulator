@@ -48,25 +48,32 @@ if [ "${1:-}" = retry ]; then
         echo NAC_HOME_RETRY_SKIP=not_armed
         exit 0
     fi
+    read -r stamp rest < /proc/uptime || stamp=unknown
+    echo "NAC_HOME_RETRY_WAIT=start uptime=$stamp attempts=0"
     i=0
     while [ ! -f "$runup" ] && [ "$i" -lt 60 ]; do
         sleep 1
         i=$((i+1))
     done
+    read -r stamp rest < /proc/uptime || stamp=unknown
     if [ ! -f "$runup" ]; then
+        echo "NAC_HOME_RETRY_WAIT=timeout uptime=$stamp attempts=$i"
         echo NAC_HOME_RETRY_SKIP=marker_timeout
-    elif [ ! -p "$node" ] || ! master_reader; then
-        echo NAC_HOME_RETRY_SKIP=no_master_fifo
-    elif [ ! -f "$runup" ]; then
-        echo NAC_HOME_RETRY_SKIP=marker_lost
-    elif write_frame; then
-        read -r stamp rest < /proc/uptime || stamp=unknown
-        echo "NAC_HOME_RETRY_WRITE=0f01240501 marker=present uptime=$stamp"
-        if [ -r /run/nac-home-window ] && read -r first last < /run/nac-home-window; then
-            echo "$first $stamp" > /run/nac-home-window || echo NAC_HOME_WINDOW_SKIP=tmpfs
-        fi
     else
-        echo NAC_HOME_RETRY_WRITE=error
+        echo "NAC_HOME_RETRY_WAIT=marker_found uptime=$stamp attempts=$i"
+        if [ ! -p "$node" ] || ! master_reader; then
+            echo NAC_HOME_RETRY_SKIP=no_master_fifo
+        elif [ ! -f "$runup" ]; then
+            echo NAC_HOME_RETRY_SKIP=marker_lost
+        elif write_frame; then
+            read -r stamp rest < /proc/uptime || stamp=unknown
+            echo "NAC_HOME_RETRY_WRITE=0f01240501 marker=present uptime=$stamp"
+            if [ -r /run/nac-home-window ] && read -r first last < /run/nac-home-window; then
+                echo "$first $stamp" > /run/nac-home-window || echo NAC_HOME_WINDOW_SKIP=tmpfs
+            fi
+        else
+            echo NAC_HOME_RETRY_WRITE=error
+        fi
     fi
     exit 0
 fi
