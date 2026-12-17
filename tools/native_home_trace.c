@@ -91,6 +91,23 @@ static GMutex lock;
 static FILE *logfile;
 static gint active, stopped;
 static gint64 deadline;
+static gint64 timing_origin;
+static unsigned runup_samples;
+enum { RUNUP_TIMING_LIMIT = 32 };
+
+static void record_timing(gint64 now)
+{
+    fprintf(logfile,"timing elapsed_us=%" G_GINT64_FORMAT "\n",now-timing_origin);
+}
+
+static void record_runup_timing(gint64 now)
+{
+    if (!timing_origin || runup_samples > RUNUP_TIMING_LIMIT) return;
+    if (runup_samples++ < RUNUP_TIMING_LIMIT)
+        record_timing(now);
+    else
+        fputs("timing runup_limit=32\n",logfile);
+}
 static unsigned sequence, homes;
 /* One attempt after the second completed, accepted reader event. The
  * reader and carousel are asynchronous. A call inside this 60-second
@@ -755,6 +772,7 @@ static void execute(unsigned cpu_id, void *data)
             [RUNUP]="runup",
         };
         fprintf(logfile,"carousel event=%s homes=%u cpu=%u\n",names[site],homes,cpu_id);
+        if (site==RUNUP) record_runup_timing(now);
         if (site==SHOW_CALL) observe_show(cpu,site,token&~63u,now);
         if (site!=FIRST) goto out;
     }
@@ -821,6 +839,7 @@ static void execute(unsigned cpu_id, void *data)
         call.expires=now+10000000;
         fprintf(logfile,"home seq=%u pid=%u tid=%u fd=%u count=5\n",
                 sequence,call.pid,call.tid,fd);
+        if (timing_origin) record_timing(now);
         break;
     case COMMAND:
         if (call.phase!=RETURNED || !reg(cpu,LR,&lr) || lr!=sites[DONE].pc ||
@@ -1150,8 +1169,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     if (fd<0 || !(logfile=fdopen(fd,"w"))) return -1;
     setvbuf(logfile,NULL,_IONBF,0);
     aec_enabled=!g_strcmp0(g_getenv("NAC_STOCK_AEC_TRACE"),"1");
-    deadline=g_get_monotonic_time()+420000000;
+    timing_origin=g_get_monotonic_time();
+    deadline=timing_origin+420000000;
     fprintf(logfile,"armed api=7 sites=%u\n",(unsigned)COUNT);
+    fputs("timing clock=host_monotonic origin=plugin_install\n",logfile);
     if (aec_enabled) fprintf(logfile,"aec_armed sites=%u\n",(unsigned)G_N_ELEMENTS(aec_sites));
     qemu_plugin_register_vcpu_init_cb(id,init_cpu,NULL);
     qemu_plugin_register_vcpu_tb_trans_cb(id,translate,NULL);

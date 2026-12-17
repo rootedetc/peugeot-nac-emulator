@@ -475,6 +475,16 @@ class RequestShow(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(image).hexdigest(), h.PINS[name])
                 return image[offset:offset+4096]
 
+            runup_page = panel_page('libHMIInternalApplication.so.1.0.0', 0x26000)
+            timing = h.w87_readout(run(81, runup_page))['timing']
+            self.assertEqual(len(timing['runup']), 1)
+            self.assertEqual(timing['runup'][0]['since_home_us'], {})
+            rejected_runup = bytearray(runup_page)
+            rejected_runup[17] ^= 1
+            trace = run(81, rejected_runup)
+            self.assertIn('stop reason=mapping', trace)
+            self.assertNotIn('timing elapsed_us=', trace)
+
             master = 'libHMIMasterLib.so.1.0.0'
             panel_pages = (panel_page(master, 0x51000) + panel_page(master, 0x7c000) +
                            panel_page('libHMIInternalApplication.so.1.0.0', 0x26000) +
@@ -543,6 +553,53 @@ class RequestShow(unittest.TestCase):
             rejected = run(92, damaged)
             self.assertEqual(events(rejected), ['call'])
             self.assertIn('stop reason=mapping', rejected)
+
+
+class Timing(unittest.TestCase):
+    def test_timing_readout_and_legacy_attribution(self):
+        arm = f'armed api=7 sites={h.SITES}\n'
+        home = 'home seq=2 pid=91 tid=91 fd=22 count=5\n'
+        runup = 'carousel event=runup homes=1 cpu=2\n'
+        legacy = arm + 'begin seq=2 fd=22\n' + home + runup
+        timed = legacy.replace(arm, arm + h.TIMING_HEADER + '\n').replace(
+            home, home + 'timing elapsed_us=100\n').replace(
+            runup, runup + 'timing elapsed_us=60000101\n')
+        self.assertNotIn('timing', h.w87_readout(legacy))
+        timing = h.w87_readout(timed)['timing']
+        self.assertEqual(timing['home_elapsed_us'], {2: 100})
+        self.assertEqual(timing['runup'], [
+            {'elapsed_us': 60000101, 'cpu': 2, 'since_home_us': {2: 60000001}}])
+        self.assertEqual(h.summarize(timed, CONSOLE, OBSERVED),
+                         h.summarize(legacy, CONSOLE, OBSERVED))
+        for bad in (timed.replace('60000101', '99'), timed.replace('60000101', '420000000'),
+                    timed.replace('homes=1', 'homes=0'), timed + 'timing elapsed_us=100\n',
+                    timed.replace('timing elapsed_us=100\n', ''),
+                    timed.replace('timing elapsed_us=60000101\n', 'timing runup_limit=32\n')):
+            self.assertEqual(h.w87_readout(bad)['reason'], 'invalid-timing-record')
+
+    def test_fixture_timing_bounds(self):
+        default_header = h.HEADER if sys.platform == 'darwin' else h.LINUX_HEADER
+        header = Path(os.environ.get('NAC_QEMU_PLUGIN_HEADER', str(default_header)))
+        if not header.is_file():
+            self.skipTest('requires QEMU plugin header')
+        flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0'],
+                                        text=True).split()
+        linker = (['-Wl,-dead_strip'] if sys.platform == 'darwin' else
+                  ['-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections'])
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / 'fixture'
+            subprocess.run(['cc', '-O2', '-Wall', '-Wextra', '-Werror', *linker,
+                            '-I' + str(header.parent),
+                            str(ROOT / 'tests/native_home_trace_fixture.c'),
+                            *flags, '-o', fixture], check=True)
+            for mode in ('-1', '-2'):
+                trace = subprocess.check_output([fixture, mode], text=True)
+                timing = h.w87_readout(trace)['timing']
+                self.assertEqual(list(timing['home_elapsed_us']), [1] if mode == '-1' else [])
+                self.assertEqual(len(timing['runup']), h.RUNUP_TIMING_LIMIT)
+                self.assertTrue(timing['runup_truncated'])
+                self.assertEqual(trace.count('timing runup_limit=32\n'), 1)
+                self.assertEqual(len(h.w87_readout(trace)['carousel_observed']), 34)
 
 
 @unittest.skipUnless(h.HEADER.exists() and sys.platform == 'darwin', 'macOS QEMU 11.1.4 headers')

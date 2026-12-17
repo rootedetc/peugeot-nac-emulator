@@ -130,6 +130,10 @@ int main(int argc, char **argv)
     logfile=stdout;
     printf("armed api=7 sites=%u\n",(unsigned)COUNT);
     deadline=g_get_monotonic_time()+1000000;
+    if (mode<0 || mode==81) {
+        timing_origin=deadline-1000000;
+        puts("timing clock=host_monotonic origin=plugin_install");
+    }
     cpus[0].buf=g_byte_array_new();
     for (unsigned j=0;j<NREG;j++) cpus[0].reg[j]=(void *)&regs[j];
     if (mode>=110) {
@@ -225,11 +229,11 @@ int main(int argc, char **argv)
     }
     if (mode>=70) {
         assert(fread(code,1,sizeof code,stdin)==sizeof code);
-        enum site site=mode==80 ? FIRST : STARTED+mode-70;
+        enum site site=mode==81 ? RUNUP : mode==80 ? FIRST : STARTED+mode-70;
         assert(site<COUNT);
         uint32_t word;
         memcpy(&word,code+(sites[site].pc&4095),4);
-        homes=1;
+        homes=mode==81 ? 0 : 1;
         life.closed=true;
         execute(0,GUINT_TO_POINTER(site|instruction_tag(site,4,word)));
         return 0;
@@ -312,7 +316,16 @@ int main(int argc, char **argv)
     if (mode==5) bytes[4]=0;
     if (mode==6) ids[1]=0;
     step(mode==1 ? PTHREAD_TLS : LIBC_TLS,24,0);
-    step(RETURNED,0,mode==7 ? 4 : 5);
+    step(RETURNED,0,(mode==7 || mode==-2) ? 4 : 5);
+    if (mode<0) {
+        /* Exercise the bounded writer after the verified read callback.
+         * These synthetic runups stand in for the pinned site check. */
+        for (unsigned i=0;i<RUNUP_TIMING_LIMIT+2;i++) {
+            printf("carousel event=runup homes=%u cpu=0\n",homes);
+            record_runup_timing(g_get_monotonic_time());
+        }
+        return 0;
+    }
     regs[LR]=sites[DONE].pc;
     regs[R1]=STACK+16;
     step(COMMAND,0,0);

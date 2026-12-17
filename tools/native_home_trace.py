@@ -420,6 +420,63 @@ def _aec_event_suffix(index, count, suffix):
         for value in match.groups())
 
 
+TIMING_HEADER = 'timing clock=host_monotonic origin=plugin_install'
+RUNUP_TIMING_LIMIT = 32
+HOME_LINE = re.compile(r'home seq=([1-8]) pid=[1-9][0-9]{0,6} '
+                       r'tid=[1-9][0-9]{0,6} fd=[0-9]{1,5} count=5')
+
+
+def _timing_readout(lines):
+    """Match bounded timing companions to the preceding unchanged records."""
+    markers = [i for i, line in enumerate(lines) if line.startswith('timing')]
+    if not markers:
+        return None
+    if markers[0] != 1 or lines[1] != TIMING_HEADER:
+        raise ValueError
+    consumed = [1]
+    homes = {}
+    runups = []
+    truncated = False
+    previous = 0
+    for i, line in enumerate(lines):
+        home = HOME_LINE.fullmatch(line)
+        runup = CAROUSEL_LINE.fullmatch(line)
+        if runup and runup[1] != 'runup':
+            runup = None
+        if not home and not runup:
+            continue
+        companion = lines[i + 1] if i + 1 < len(lines) else ''
+        if runup:
+            if int(runup[2]) != len(homes):
+                raise ValueError
+            if len(runups) == RUNUP_TIMING_LIMIT:
+                if not truncated:
+                    if companion != f'timing runup_limit={RUNUP_TIMING_LIMIT}':
+                        raise ValueError
+                    consumed.append(i + 1)
+                    truncated = True
+                continue
+        match = re.fullmatch(r'timing elapsed_us=([0-9]{1,9})', companion)
+        elapsed = _bounded_uint(match[1], 419_999_999) if match else None
+        if elapsed is None or elapsed < previous:
+            raise ValueError
+        previous = elapsed
+        consumed.append(i + 1)
+        if home:
+            seq = int(home[1])
+            if len(homes) == MAX_HOMES or seq <= max(homes, default=0):
+                raise ValueError
+            homes[seq] = elapsed
+        else:
+            runups.append({'elapsed_us': elapsed, 'cpu': int(runup[3]),
+                           'since_home_us': {seq: elapsed - time
+                                             for seq, time in homes.items()}})
+    if consumed != markers:
+        raise ValueError
+    return {'clock': 'host_monotonic', 'origin': 'plugin_install',
+            'home_elapsed_us': homes, 'runup': runups, 'runup_truncated': truncated}
+
+
 def w87_readout(trace):
     """Validate a W87 trace without inferring missing events or image identity.
 
@@ -484,8 +541,7 @@ def w87_readout(trace):
     panel = {}
     panel_filtered = panel_blocked = panel_done = False
     for line, kind in marker_lines:
-        home = re.fullmatch(r'home seq=([1-8]) pid=[1-9][0-9]{0,6} '
-                            r'tid=[1-9][0-9]{0,6} fd=[0-9]{1,5} count=5', line)
+        home = HOME_LINE.fullmatch(line)
         if home:
             home_sequences.append(home[1])
             panel_filtered = panel_blocked = panel_done = False
@@ -630,8 +686,14 @@ def w87_readout(trace):
     if aec_armed and not aec and not rejects:
         return {'valid': False, 'reason': 'aec-armed-with-no-records'}
 
+    try:
+        timing = _timing_readout(lines)
+    except ValueError:
+        return {'valid': False, 'reason': 'invalid-timing-record'}
+
     return {
         'valid': True,
+        **({'timing': timing} if timing is not None else {}),
         'observer': {'api': 7, 'sites': site_count,
                      'site_policy': SITE_POLICIES[site_count]['name'],
                      'aec_sites': aec_count},
