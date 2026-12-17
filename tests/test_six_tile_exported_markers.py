@@ -129,8 +129,16 @@ class ExportedMarkerFacts(unittest.TestCase):
         self._ev = tempfile.TemporaryDirectory(prefix='nav-markers-run-')
         self.ev = Path(self._ev.name)
         self.st = {'tiles': {'nav': nav_rec()}}
+        # SIX_TILES is read once at import time, and a full `unittest discover`
+        # run usually imports six_tile_witness through another module first, so
+        # the module-level SIX_TILES='nav' above cannot be relied on. Pin the
+        # selection for this test so the assertions do not depend on import
+        # order.
+        self._selected = patch.object(SIX, 'SELECTED', ('nav',))
+        self._selected.start()
 
     def tearDown(self):
+        self._selected.stop()
         self._ev.cleanup()
 
     def export(self, text):
@@ -139,6 +147,16 @@ class ExportedMarkerFacts(unittest.TestCase):
     def merged(self, manifest):
         SIX.merge_exported_marker_facts(self.st, manifest, self.ev)
         return self.st['tiles']['nav']
+
+    def test_selected_tile_without_a_state_record_is_skipped_not_fatal(self):
+        manifest = self.export(console_text(
+            {'nav.log': ('/tmp/nac-tile-apps/nav.log', nav_log())}))
+        with patch.object(SIX, 'SELECTED', ('nav', 'drive', 'apps')):
+            rec = self.merged(manifest)
+        # nav still merges; the tiles the summary has no record for are named
+        # and skipped (no KeyError, nothing claimed for them).
+        self.assertEqual(rec['marker_facts']['status'], 'attested')
+        self.assertTrue(rec['connected'])
 
     def test_real_2026_12_16_nav_shape_merges_markers_only(self):
         manifest = self.export(console_text(
