@@ -99,3 +99,9 @@ loading panel. P0 and rootfs/cleanup checks passed; see `show_detail`.
 A subsequent named-zone capture did not observe runup within the retry
 budget; its input verdict was no-claim and it cannot resolve the zone result.
 Rootfs hashes and cleanup passed; see `named_zone_no_retry`.
+
+A Settings-prestart comparison observed stock Settings ownership and the
+diagnostic session at `32`, but runup timed out and no HOME delivery was
+observed. P0 rendering failed its frame-dimension check, so this run cannot
+classify the effect of Settings on the loading panel. Rootfs hashes and
+cleanup passed; see `settings_prestart`.
