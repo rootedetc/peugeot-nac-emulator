@@ -34,7 +34,14 @@ case $nac_vuc_persist in
                 return 2
                 ;;
         esac
-        persist_dir=$tmp/vuc-persist
+        # Default staging lives inside the launcher's $tmp, which its exit
+        # trap removes. A P0 witness run re-inspects the observed QEMU argv
+        # AFTER the launcher exits (fail-closed on unresolvable drives), so
+        # callers that need post-exit drive resolvability set
+        # NAC_VUC_PERSIST_DIR to a fresh path outside $tmp (no spaces: the
+        # QEMU args string is intentionally word-split). The dir must be
+        # fresh per run: stage refuses to overwrite a non-empty out-dir.
+        persist_dir=${NAC_VUC_PERSIST_DIR:-$tmp/vuc-persist}
         mkdir -p "$persist_dir" || return 1
         ntw_ko=$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
         if [ ! -r "$ntw_ko" ]; then

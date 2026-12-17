@@ -318,7 +318,13 @@ fi
 zig=$assets/tools/zig/zig
 qemu=$HOME/nac-qemu-native/qemu-system-arm
 if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
-    qemu=${NAC_VUC_QEMU:-$qemu}
+    # Opt-in ECSPI1 VUC peer (tools/patches/qemu-vuc-sync.patch): only a QEMU
+    # built with that patch clocks the peer, so default to the dedicated build
+    # destination instead of silently running the unpatched stock binary.
+    # Reproduce from the repo:
+    #   QEMU_DEST=$HOME/nac-qemu-native-vuc sh tools/build_qemu_native.sh
+    qemu=${NAC_VUC_QEMU:-$HOME/nac-qemu-native-vuc/qemu-system-arm}
+    [ -s "$qemu" ] || { echo "NAC_NATIVE_VUC_SYNC=1 needs the VUC-synced QEMU: set NAC_VUC_QEMU or build it with QEMU_DEST=\$HOME/nac-qemu-native-vuc sh tools/build_qemu_native.sh" >&2; exit 2; }
 fi
 for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qemu"; do
     [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }

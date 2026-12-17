@@ -332,6 +332,34 @@ class StockOverlayTests(unittest.TestCase):
             self.assertEqual('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
                              tokens[3])
 
+    def test_hook_persist_dir_env_moves_image_out_of_launcher_tmp(self):
+        # A P0 witness run re-inspects the observed QEMU argv after the
+        # launcher exits and its $tmp trap has fired; the persist drive file
+        # must still resolve then, or the witness correctly fails closed.
+        # NAC_VUC_PERSIST_DIR opts the staging dir out of $tmp for exactly
+        # that case; the default stays $tmp/vuc-persist.
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, \
+                tempfile.TemporaryDirectory() as persist_dir:
+            command = (
+                'set -e; mode=stock; tmp="$2"; assets="$3"; . "$1"; '
+                'printf "ARGS=%s\\nCPIO=%s\\n" "$vuc_qemu_args" "$vuc_cpio"')
+            env = dict(os.environ, NAC_STOCK_VUC_PERSIST='1',
+                       NAC_VUC_PERSIST_DIR=persist_dir)
+            result = subprocess.run(
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                env=env, text=True, capture_output=True, check=True)
+            lines = dict(line.split('=', 1) for line in result.stdout.splitlines()
+                         if line.startswith(('ARGS=', 'CPIO=')))
+            image = Path(persist_dir) / 'mnt-wt.img'
+            self.assertTrue(image.is_file())
+            self.assertIn('file=%s' % image, lines['ARGS'])
+            self.assertIn('snapshot=on', lines['ARGS'])
+            self.assertEqual(str(Path(persist_dir) / 'vuc-persist.cpio.gz'),
+                             lines['CPIO'])
+            # Nothing is staged inside the launcher's $tmp on this path.
+            self.assertEqual([], list(Path(tmp).iterdir()))
+
     def test_hook_forwards_gal_shim_mask_mode(self):
         import tempfile
         command = (
