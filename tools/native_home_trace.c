@@ -80,8 +80,9 @@ static gint active, stopped;
 static gint64 deadline;
 static unsigned sequence, homes;
 /* One attempt after the second completed, accepted reader event. The
- * reader and carousel are asynchronous, so the window is temporal.
- * Within the show call, match the guest frame across vCPU migration. */
+ * reader and carousel are asynchronous. A call inside this 60-second
+ * window can also originate from another input. Within the show call,
+ * match the guest frame across vCPU migration. */
 static struct {
     gint64 expires;
     unsigned seq;
@@ -654,7 +655,7 @@ static void execute(unsigned cpu_id, void *data)
         fprintf(logfile,"done seq=%u\n",sequence);
         if (homes==2 && !show.seq && call.phase==RESULT && call.emitted) {
             show.seq=sequence;
-            show.expires=call.expires;
+            show.expires=now+60*G_TIME_SPAN_SECOND;
         }
         g_atomic_int_set(&active,0);
         goto out;

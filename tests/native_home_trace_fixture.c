@@ -91,6 +91,27 @@ int main(int argc, char **argv)
         assert(fread(image_pages,4096,2,stdin)==2);
         cpus[1]=cpus[0];
         homes=2;
+        if (mode>=101) {
+            sequence=2;
+            call.phase=RESULT;
+            call.emitted=1;
+            call.sp=STACK;
+            assert(ram(STACK,&call.physical));
+            gint64 before=g_get_monotonic_time();
+            gint64 reader_expires=before+G_TIME_SPAN_SECOND;
+            call.expires=reader_expires;
+            g_atomic_int_set(&active,1);
+            step(DONE,0,0);
+            gint64 after=g_get_monotonic_time();
+            assert(show.seq==2 && !g_atomic_int_get(&active));
+            assert(call.expires==reader_expires);
+            assert(show.expires>=before+60000000 && show.expires<=after+60000000);
+            regs[R0]=MANAGER;
+            regs[R1]=LINE;
+            assert(verified_code(&cpus[0],SHOW_CALL,0));
+            observe_show(&cpus[0],SHOW_CALL,0,show.expires-(mode==101));
+            return 0;
+        }
         show.seq=2;
         show.expires=mode==96 ? 0 : deadline;
         regs[SP]=mode==99 ? 0 : STACK;

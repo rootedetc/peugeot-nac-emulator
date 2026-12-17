@@ -432,6 +432,8 @@ class RequestShow(unittest.TestCase):
                 return re.findall(r'^request_show event=(\w+)', trace, re.M)
 
             self.assertEqual(events(run(92)), ['call', 'entry', 'return'])
+            self.assertEqual(events(run(101)), ['call'])
+            self.assertIn('request_show event=skip home=2 seq=2 reason=expired', run(102))
             self.assertEqual(events(run(93)), ['call'])
             self.assertIn('stop reason=mapping', run(94))
             self.assertEqual(events(run(94)), ['call'])
