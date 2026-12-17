@@ -48,6 +48,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import qemu_slots  # noqa: E402
 import run_visible_emu  # noqa: E402
 import climate_g4_readout  # noqa: E402
+import climate_state_delta  # noqa: E402
 import guest_artifact_export as GA  # noqa: E402
 
 
@@ -679,6 +680,24 @@ def finish_control(step, attest, out, tag):
     return verdict
 
 
+def finish_state_delta(before_text, after_text, out, tag):
+    """Append the setSignals write-delta observation to the control evidence.
+
+    Observation only (tools/climate_state_delta.py): whether NEW state writes
+    went through the real com.contiautomotive.sensor setSignals interface
+    inside the click window. It never changes the control verdict and never
+    claims a control state; an absent marker is unobserved, not "no writes".
+    """
+    obs = climate_state_delta.observe_delta(before_text, after_text)
+    lines = climate_state_delta.format_lines(obs, tag)
+    path = Path(out) / f'climate-control-{tag}.txt'
+    with path.open('a') as fh:
+        fh.write('\n'.join(lines) + '\n')
+    for line in lines:
+        print(line, flush=True)
+    return obs
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
@@ -1035,6 +1054,9 @@ def main():
                     # frame the click produced. Without --control the run's
                     # behaviour and evidence are unchanged.
                     if control is not None:
+                        # Baseline for the setSignals write-delta observation:
+                        # the console up to (not including) the click.
+                        state['pre_click_console'] = console()
                         state['control'] = control_step(
                             server, out, control, poll=server.poll,
                             settle=a.settle, tag='02-climate')
@@ -1050,6 +1072,9 @@ def main():
                     if control is not None:
                         verdict = finish_control(
                             state['control'], attested_hit(manifest, control),
+                            out, '02-climate')
+                        finish_state_delta(
+                            state.get('pre_click_console') or '', console(),
                             out, '02-climate')
                         print(
                             'CLIMATE CONTROL_%s name=%s claim=%s delivery=%s '

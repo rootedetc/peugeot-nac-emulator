@@ -16,6 +16,9 @@
 NAC_MOCK_VEHICLE_SECS=${NAC_MOCK_VEHICLE_SECS:-36000}
 NAC_MOCK_VEHICLE_SIGNALS=${NAC_MOCK_VEHICLE_SIGNALS:-}
 NAC_MOCK_VEHICLE_CLOCK=${NAC_MOCK_VEHICLE_CLOCK:-1}
+# Wire signal 405 (outside temperature) raw byte; forwarded explicitly at the
+# helper launch below (run9 §1.2 lead). Empty/unset keeps the helper default.
+NAC_MOCK_EXT_TEMP_RAW=${NAC_MOCK_EXT_TEMP_RAW:-}
 
 if [ ! -e /tmp/nac/libNacMockVehicle.so ]; then
     echo "NAC_MOCK_VEHICLE_MISSING path=/tmp/nac/libNacMockVehicle.so"
@@ -43,6 +46,7 @@ esac
 NAC_MOCK_VEHICLE_SECS="$NAC_MOCK_VEHICLE_SECS" \
 NAC_MOCK_VEHICLE_SIGNALS="$NAC_MOCK_VEHICLE_SIGNALS" \
 NAC_MOCK_VEHICLE_CLOCK="$NAC_MOCK_VEHICLE_CLOCK" \
+NAC_MOCK_EXT_TEMP_RAW="$NAC_MOCK_EXT_TEMP_RAW" \
 NAC_MOCK_VEHICLE_VERBOSE="${NAC_MOCK_VEHICLE_VERBOSE:-0}" \
 LD_PRELOAD=/tmp/nac/libNacMockVehicle.so \
     /bin/busybox sleep 86400 &

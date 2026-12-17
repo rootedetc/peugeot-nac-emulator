@@ -16,6 +16,12 @@
 NAC_MOCK_VEHICLE_SECS=${NAC_MOCK_VEHICLE_SECS:-36000}
 NAC_MOCK_VEHICLE_SIGNALS=${NAC_MOCK_VEHICLE_SIGNALS:-}
 NAC_MOCK_VEHICLE_CLOCK=${NAC_MOCK_VEHICLE_CLOCK:-1}
+# Wire signal 405 (outside temperature): the raw BSI byte the helper serves
+# for id 405. Forwarded explicitly at the helper launch below (the run9 §1.2
+# lead, notes/exttemp-run9-2026-12-07.md): a knob that is only present in the
+# guest shell environment is dropped at the helper launch, so the launch list
+# is the contract. Empty/unset keeps the helper's own default (185).
+NAC_MOCK_EXT_TEMP_RAW=${NAC_MOCK_EXT_TEMP_RAW:-}
 # One bounded broker round by default. The broker is a visibility link, not a
 # data path; repeating allocate/startSession every few seconds wedges the
 # master. 0 disables, max 5.
@@ -45,6 +51,7 @@ rm -f /tmp/nac-sensor-bus 2>/dev/null
 NAC_MOCK_VEHICLE_SECS="$NAC_MOCK_VEHICLE_SECS" \
 NAC_MOCK_VEHICLE_SIGNALS="$NAC_MOCK_VEHICLE_SIGNALS" \
 NAC_MOCK_VEHICLE_CLOCK="$NAC_MOCK_VEHICLE_CLOCK" \
+NAC_MOCK_EXT_TEMP_RAW="$NAC_MOCK_EXT_TEMP_RAW" \
 NAC_MOCK_VEHICLE_POWERTRAIN="$NAC_MOCK_VEHICLE_POWERTRAIN" \
 NAC_MOCK_VEHICLE_VERBOSE="${NAC_MOCK_VEHICLE_VERBOSE:-1}" \
 NAC_MOCK_VEHICLE_DEFAULT="$NAC_MOCK_VEHICLE_DEFAULT" \
