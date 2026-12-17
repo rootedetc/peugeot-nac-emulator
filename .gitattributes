@@ -1,4 +1,4 @@
 # Raw serial-console capture kept as verbatim evidence bytes (CRLF/CR/LF
 # terminators, escape sequences, trailing spaces as recorded). Treated as
-# binary so git never lints or rewrites the recorded bytes.
-evidence/gal-whitefix-2026-12-13/console.log -text
+# binary so git never lints, diffs as text, or rewrites the recorded bytes.
+evidence/gal-whitefix-2026-12-13/console.log binary
