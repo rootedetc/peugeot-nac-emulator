@@ -100,5 +100,98 @@
       }
     ],
     "limitation": "The normal HOME write preceded runup and did not reach the carousel handler; no screen or causal HOME verdict."
+  },
+  "treatment_retry": {
+    "finalized": true,
+    "p0_pass": true,
+    "rendering": "p0-genuine-compositing",
+    "input": "causal",
+    "snapshot_on": true,
+    "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+    "cleanup_no_live_descendants": true,
+    "home_bus": {
+      "end_seen": true,
+      "wait_s": 2.54,
+      "end_ms": 264979,
+      "closed": 0,
+      "signals": 2,
+      "ignored": 0,
+      "changes": 1,
+      "overflow": 0
+    },
+    "session_state_before": 1,
+    "setter_status": 1,
+    "session_state_after": 32,
+    "readback_status": 1,
+    "trace_valid": true,
+    "carousel_events": [
+      {
+        "cpu": 0,
+        "event": "registration",
+        "homes": 0
+      },
+      {
+        "cpu": 2,
+        "event": "handler",
+        "homes": 1
+      },
+      {
+        "cpu": 2,
+        "event": "gate",
+        "homes": 1
+      },
+      {
+        "cpu": 2,
+        "event": "return_path",
+        "homes": 1
+      },
+      {
+        "cpu": 3,
+        "event": "started",
+        "homes": 1
+      },
+      {
+        "cpu": 3,
+        "event": "user_on",
+        "homes": 1
+      },
+      {
+        "cpu": 0,
+        "event": "runup",
+        "homes": 1
+      },
+      {
+        "cpu": 0,
+        "event": "runup",
+        "homes": 1
+      },
+      {
+        "cpu": 3,
+        "event": "handler",
+        "homes": 2
+      },
+      {
+        "cpu": 3,
+        "event": "gate",
+        "homes": 2
+      },
+      {
+        "cpu": 3,
+        "event": "pass_gate",
+        "homes": 2
+      },
+      {
+        "cpu": 3,
+        "event": "show_call",
+        "homes": 2
+      },
+      {
+        "cpu": 3,
+        "event": "return_path",
+        "homes": 2
+      }
+    ],
+    "limitation": "The second HOME passed the UserOn gate and executed show_call, but pre-click capture showed the loading panel, not six tiles."
   }
 }

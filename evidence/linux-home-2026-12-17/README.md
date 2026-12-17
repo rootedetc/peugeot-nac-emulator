@@ -64,3 +64,11 @@ AWK rejected an ambiguous expression. The parser was corrected and tested
 with BusyBox 1.21.1. Reduced results are in `product-causal.json`; full local
 artifacts are under `/workspace/scratch/native-home-control/` and
 `/workspace/scratch/native-home-treatment-2/`.
+
+With a single normal HOME retry after runup, a later treatment confirmed the
+session readback at `32`, observed `started` and `user_on`, and recorded the
+second HOME passing the gate and executing the carousel show call. The
+pre-click framebuffer still shows the loading panel
+(`product-retry-pre.png`), so the carousel remains unverified. P0 compositing
+and input passed; snapshot integrity and cleanup passed. The treatment remains
+a test of downstream dependency, not a faithful vehicle lifecycle provider.
