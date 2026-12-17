@@ -19,9 +19,14 @@ import os
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROOTFS = os.path.join(
-    REPO, "firmware", "w4-44.07.33.32", "unpacked", "rootfs-nand", "ubifs-root"
-)
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import firmware_assets  # noqa: E402
+
+# The firmware tree is gitignored; resolve it through NAC_ASSETS first (see
+# tools/firmware_assets.py) so the pins verify in secondary worktrees too.
+ROOTFS = str(firmware_assets.require(
+    "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+))
 
 PINNED_ARTIFACTS = {
     # GenKit owns all of these names on the car (genkit.service).

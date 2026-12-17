@@ -42,9 +42,16 @@ import threading
 import time
 
 from vehicle_profile import VehicleProfileError, resolve as resolve_vehicle_profile
+import firmware_assets
 
 ROOT = Path(__file__).resolve().parents[1]
-FW = ROOT / 'firmware/w4-44.07.33.32/emulator'
+# The firmware tree is gitignored; a secondary worktree without its own
+# copy points NAC_ASSETS at the checkout that has one (see
+# tools/firmware_assets.py). Every emulator asset below (kernel, dtbs,
+# initramfs, rootfs-sd.img) comes from that one tree, and
+# tools/check_rootfs_image.py resolves the same way, so the guard always
+# pins the image a boot would actually use.
+FW = firmware_assets.fw_root() / 'firmware/w4-44.07.33.32/emulator'
 IMG = FW / 'images'
 RT = ROOT / 'emulator-rt/images'
 

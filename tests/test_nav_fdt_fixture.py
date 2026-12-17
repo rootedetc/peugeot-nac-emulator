@@ -32,6 +32,9 @@ HOOK = ROOT / "emulator-rt/guest/services.d/44-nav-fdt-fixture.sh"
 
 class FixtureIsHonest(unittest.TestCase):
     def test_check_passes(self):
+        if not fdt.NAVKIT_APP.is_file():
+            self.skipTest('NavKitApp absent (gitignored firmware tree): set '
+                          'NAC_ASSETS to the pinned checkout (see ASSETS.md)')
         self.assertEqual(fdt.check(), [])
 
     def test_header_marks_it_unverified(self):
@@ -54,6 +57,11 @@ class FixtureIsHonest(unittest.TestCase):
 
 
 class KeysMatchTheShippedBinary(unittest.TestCase):
+    def setUp(self):
+        if not fdt.NAVKIT_APP.is_file():
+            self.skipTest('NavKitApp absent (gitignored firmware tree): set '
+                          'NAC_ASSETS to the pinned checkout (see ASSETS.md)')
+
     def test_paths_exist_in_navkitapp(self):
         blob = fdt.NAVKIT_APP.read_bytes()
         for _label, path, _value in fdt.KEYS:

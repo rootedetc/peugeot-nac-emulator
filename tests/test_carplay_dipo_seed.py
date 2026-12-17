@@ -25,6 +25,7 @@ sys.path.insert(0, str(REPO / 'tools'))
 
 import make_rct_fixture as mrf  # noqa: E402
 import stock_full_boot as sfb  # noqa: E402
+import firmware_assets  # noqa: E402
 from carplay_s3_witness import dipo_armed, dipo_view, owned  # noqa: E402
 
 APP = 'ovip-sys-conn-carplay'
@@ -90,9 +91,15 @@ class DipoRctFixture(unittest.TestCase):
         self.assertNotIn(KEY, rows)
 
     def test_registry_row_pins_the_namespace_and_default(self):
-        csv = (REPO / 'firmware' / 'w4-44.07.33.32' / 'unpacked' /
-               'rootfs-nand' / 'ubifs-root' / 'usr' / 'share' / 'ovip' / 'Si' /
-               'OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv')
+        # The registry CSV lives in the gitignored firmware tree; resolve it
+        # through NAC_ASSETS first (tools/firmware_assets.py) so the pin
+        # verifies in secondary worktrees too.
+        csv = firmware_assets.find(
+            'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/'
+            'share/ovip/Si/OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv')
+        if csv is None:
+            self.skipTest('firmware tree absent: set NAC_ASSETS to the '
+                          'pinned checkout (see ASSETS.md)')
         rows = [line for line in csv.read_text().splitlines() if KEY in line]
         self.assertEqual(len(rows), 1)
         fields = rows[0].split(';')

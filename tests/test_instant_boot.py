@@ -192,6 +192,9 @@ class TestParkProbeTransport(unittest.TestCase):
 
 class TestOverlayManagement(unittest.TestCase):
     def test_ensure_overlay_backed_by_readonly_base(self):
+        if not qemu_rt3.ROOTFS_SD.is_file():
+            self.skipTest('rootfs-sd.img absent (gitignored firmware tree): '
+                          'set NAC_ASSETS to the pinned checkout (see ASSETS.md)')
         overlay = ROOT / 'emulator-rt/images/.test-instant-overlay.qcow2'
         try:
             base_stat = qemu_rt3.ROOTFS_SD.stat()
@@ -935,6 +938,16 @@ class TestFleetSlots(unittest.TestCase):
         self.assertEqual(instant_boot.PINNED_PROFILE['NAC_RT_SMP'], saved['NAC_RT_SMP'])
 
     def test_manifest_records_and_checks_the_slot(self):
+        # build_manifest hashes the real boot files: rootfs-sd.img resolves
+        # through NAC_ASSETS (tools/firmware_assets.py), but rt.cpio.gz is
+        # THIS worktree's prepare_rt.py build product and is deliberately
+        # not shared across checkouts.
+        missing = [str(p) for p in (qemu_rt3.ROOTFS_SD, qemu_rt3.RT / 'rt.cpio.gz')
+                   if not p.is_file()]
+        if missing:
+            self.skipTest('boot assets absent: ' + ', '.join(missing) +
+                          ' (set NAC_ASSETS for the firmware tree; run '
+                          'tools/prepare_rt.py for the runtime)')
         os.environ['NAC_QEMU_SLOT'] = '3'
         man = instant_boot.build_manifest(Path('/tmp/x.qcow2'), 'nacready')
         self.assertEqual(man['slot'], 3)
@@ -1046,6 +1059,9 @@ class TestManifest(unittest.TestCase):
         instant_boot.manifest_path(self.overlay).unlink(missing_ok=True)
 
     def test_build_and_verify_roundtrip_plus_mismatch_rejection(self):
+        if not qemu_rt3.ROOTFS_SD.is_file():
+            self.skipTest('rootfs-sd.img absent (gitignored firmware tree): '
+                          'set NAC_ASSETS to the pinned checkout (see ASSETS.md)')
         instant_boot.ensure_overlay(self.overlay, create=True)
         manifest = instant_boot.build_manifest(self.overlay, 'nacready')
         instant_boot.manifest_path(self.overlay).write_text(json.dumps(manifest))

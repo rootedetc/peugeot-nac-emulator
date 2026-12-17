@@ -77,6 +77,9 @@ class TestHookContract(unittest.TestCase):
 
 class TestArtifactPins(unittest.TestCase):
     def test_pinned_artifacts_match(self):
+        if not os.path.isdir(spec.ROOTFS):
+            self.skipTest('firmware tree absent (gitignored): set NAC_ASSETS '
+                          'to the pinned checkout (see ASSETS.md)')
         self.assertEqual(spec.check_artifacts(), [])
 
 

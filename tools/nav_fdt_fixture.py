@@ -25,8 +25,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NAVKIT_APP = (ROOT / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
-              / "usr/bin/NavKitApp")
+sys.path.insert(0, str(ROOT / "tools"))
+import firmware_assets  # noqa: E402
+
+# The firmware tree is gitignored; resolve it through NAC_ASSETS first (see
+# tools/firmware_assets.py) so this check runs in secondary worktrees too.
+NAVKIT_APP = firmware_assets.require(
+    "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/bin/NavKitApp")
 FIXTURE = ROOT / "emulator-rt/guest/nav/emulator-fdt.txt"
 
 # label -> path, recovered from NavKitApp (file 0x1faca4-0x1fadcc): each label

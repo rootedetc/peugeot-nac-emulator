@@ -16,7 +16,12 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FW = ROOT / "firmware/w4-44.07.33.32/unpacked"
+sys.path.insert(0, str(ROOT / 'tools'))
+import firmware_assets  # noqa: E402
+
+# The firmware tree is gitignored; resolve it through NAC_ASSETS first (see
+# tools/firmware_assets.py) so these pins verify in secondary worktrees too.
+FW = firmware_assets.fw_root() / "firmware/w4-44.07.33.32/unpacked"
 ROOTFS = FW / "rootfs-nand/ubifs-root"
 
 
@@ -24,10 +29,22 @@ def read(p: Path) -> str:
     return p.read_text(errors="replace")
 
 
+def need_rootfs(case) -> None:
+    """Skip cleanly when the gitignored firmware tree is absent everywhere.
+
+    With NAC_ASSETS pointing at the pinned checkout (or in the primary
+    checkout itself) the tree is present and every pin below runs for real.
+    """
+    if not ROOTFS.is_dir():
+        case.skipTest('firmware tree absent: set NAC_ASSETS to the pinned '
+                      'checkout (see ASSETS.md)')
+
+
 class MediaDataServiceIsAppProxy(unittest.TestCase):
     """MediaDataService.xml describes the app's own proxy, not a content feed."""
 
     def setUp(self):
+        need_rootfs(self)
         self.xml = read(ROOTFS / "usr/share/ovip/AppFwk/Media/MediaDataService.xml")
 
     def test_interface_name(self):
@@ -56,6 +73,7 @@ class MediaDataServiceIsAppProxy(unittest.TestCase):
 
 class SettingsDataServiceIsAppProxy(unittest.TestCase):
     def setUp(self):
+        need_rootfs(self)
         self.xml = read(ROOTFS / "usr/share/ovip/AppFwk/Settings/SettingsDataService.xml")
 
     def test_interface_name(self):
@@ -73,6 +91,9 @@ class SettingsDataServiceIsAppProxy(unittest.TestCase):
 
 class MediaContentProvider(unittest.TestCase):
     """The real content boundary the shipped app crosses."""
+
+    def setUp(self):
+        need_rootfs(self)
 
     def test_imediaservices_bus_is_mms(self):
         xml = read(ROOTFS / "usr/share/ovip/AppFwk/Media/MediaAppFrameworkService.xml")
@@ -165,6 +186,9 @@ class MockIsAStandInNotAReplacement(unittest.TestCase):
 
 class SettingsProfileNameGate(unittest.TestCase):
     """TabProfile only leaves the placeholder when SettingsApi supplies a name."""
+
+    def setUp(self):
+        need_rootfs(self)
 
     def test_profile_name_falls_back_to_placeholder(self):
         qml = read(
@@ -370,6 +394,9 @@ class MediaListIsServedByTheCasDatabase(unittest.TestCase):
     com.contiautomotive.Multimedia can prove the device/source row and the
     playback/control members, but the track rows come from MMS_DB_* in-process.
     """
+
+    def setUp(self):
+        need_rootfs(self)
 
     def test_framework_imports_the_mms_db_symbols(self):
         so = (ROOTFS / "usr/lib/ovip/AppFwk/Domains/"

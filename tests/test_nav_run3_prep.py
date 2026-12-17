@@ -28,10 +28,14 @@ this file proves a runtime value; the gated run does.
 """
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import firmware_assets  # noqa: E402
+
 LAUNCHER = ROOT / "emulator-rt/guest/nac-tile-apps.sh"
 DIAG = ROOT / "emulator-rt/guest/nac-tile-diag-env.sh"
 EVIDENCE = ROOT / "emulator-rt/guest/nac-evidence.sh"
@@ -40,13 +44,11 @@ C_SRC = ROOT / "emulator-rt/guest-src/nac_nav_holder_bind.c"
 HARNESS = ROOT / "tests/nav_gate_trace_harness.c"
 NOTE = ROOT / "notes/nav-holder-run-2026-12-07.md"
 
-# the firmware tree lives beside the repo; a worktree gets it via a read-only
-# symlink (the image is never written by any of this)
-IMAGE = (ROOT / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
-         / "usr/lib/navkit/libNavKit.NDS.so")
-IMAGE_FALLBACK = Path(str(ROOT.parent.parent.parent.parent / "peugeot")
-                      + "/firmware/w4-44.07.33.32/unpacked/rootfs-nand/"
-                        "ubifs-root/usr/lib/navkit/libNavKit.NDS.so")
+# The image lives in the gitignored firmware tree; resolve it through
+# NAC_ASSETS first (tools/firmware_assets.py) so the offsets verify in
+# secondary worktrees too. The image is never written by any of this.
+IMAGE_REL = ("firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+             "/usr/lib/navkit/libNavKit.NDS.so")
 IMAGE_SHA256 = "ff996fbea0c7b42dcdf6fb3384eef885b2b69f5c130c6e42969ff762fad3950e"
 IMAGE_VA = 0x37970000
 
@@ -62,9 +64,7 @@ def start_nav_stack() -> str:
 
 
 def image_path() -> Path:
-    if IMAGE.exists():
-        return IMAGE
-    return IMAGE_FALLBACK
+    return firmware_assets.require(IMAGE_REL)
 
 
 def word(va: int) -> int:
@@ -179,6 +179,10 @@ class MutexOffsetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import hashlib
+        if not image_path().is_file():
+            raise unittest.SkipTest(
+                'libNavKit.NDS.so absent (gitignored firmware tree): set '
+                'NAC_ASSETS to the pinned checkout (see ASSETS.md)')
         h = hashlib.sha256(image_path().read_bytes()).hexdigest()
         assert h == IMAGE_SHA256, f"libNavKit.NDS.so sha256 changed: {h}"
 
