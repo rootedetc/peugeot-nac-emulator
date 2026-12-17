@@ -17,5 +17,21 @@ mkdir -p "$ROOT/emulator-rt/build"
     -fPIC -c -o "$OBJ" "$SRC"
 "$ZIG" ld.lld -m armelf_linux_eabi --dynamic-linker /lib/ld-linux-armhf.so.3 \
     --hash-style=both --allow-shlib-undefined --image-base 0x10000 \
-    -e main -o "$OUT" "$OBJ" "$ROOTFS/lib/libc.so.6"
+    -e _start -o "$OUT" "$OBJ" "$ROOTFS/lib/libc.so.6"
+
+# Entry-point guard: the binary must enter through _start (which hands the
+# kernel stack to __libc_start_main), never straight into main.  `-e main`
+# made ld.so jump into main with garbage argc/argv -- the guest signal 11.
+# readelf is absent on the macOS host, so the ELF header is read directly.
+python3 - "$OUT" <<'PY'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+e_entry = struct.unpack_from("<I", d, 0x18)[0]
+if e_entry == 0:
+    sys.exit("build_cwh_capture: e_entry is 0; no _start would run")
+if b"_start" not in d:
+    sys.exit("build_cwh_capture: _start symbol missing from the image")
+if b"__libc_start_main" not in d:
+    sys.exit("build_cwh_capture: __libc_start_main reference missing")
+PY
 echo "cwh_capture built: $OUT ($(wc -c <"$OUT") bytes)"

@@ -27,7 +27,21 @@ def owned(text):
             r'(CPS3_JOURNAL .*\n)*'
             r'(?:CPS3_AEC_MGT .*\n)*'
             r'(CPS3_PROC state=\S* wchan=\S* bus_fd=[01]\n)?'
-            r'(?:CPS3_(?:AEC_(?:MGT|APPS|IFACE)|FD) .*\n)*',
+            r'(?:CPS3_(?:AEC_(?:MGT|APPS|IFACE)|FD) .*\n)*'
+            # Stage discriminators appended by carplay-s3.sh: which modules
+            # the app process actually mapped, its cmdline/threads/QML fds,
+            # the drop-in environment it received, the QML tree presence and
+            # the bounded DLT tail. Evidence only; they never change the
+            # owned() verdict.
+            r'(?:CPS3_MAP .*\n)*'
+            r'(CPS3_CMDLINE .*\n)?'
+            r'(CPS3_THREADS n=\d+\n)?'
+            r'(?:CPS3_THREAD .*\n)*'
+            r'(CPS3_QMLFD n=\d+\n)?'
+            r'(?:CPS3_ENV .*\n)*'
+            r'(CPS3_QMLDIR .*\n)?'
+            r'(CPS3_DLT_DIR .*\n)?'
+            r'(?:CPS3_DLT .*\n)*',
             '\n'.join(probe) + '\n')
         and f'NAC_FULLOS_UNIT unit={UNIT} active=active sub=running' in lines
         and f'NAC_FULLOS_NAME name={BUS_NAME} owner=1' in lines

@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -266,6 +267,54 @@ class TestCaptureHelper(unittest.TestCase):
         self.assertIn("/tmp/nac/cwh_capture", src)
         boot = Path(stock_full_boot.__file__).read_text()
         self.assertIn("nac-full/helpers/cwh_capture", boot)
+
+    def test_capture_enters_through_start_not_main(self):
+        # Regression guard for the guest signal 11 (exit 139): the helper used
+        # to be linked with `-e main`, so ld.so jumped straight into main()
+        # with the kernel stack unread -- argc was ld.so's rtld_fini pointer
+        # and argv was undefined, and the first strcmp(argv[i], ...) hit a
+        # wild pointer.  The binary must now enter through _start, which
+        # hands the kernel stack to __libc_start_main (the nac_ptrace.c
+        # idiom), so main receives real argc/argv and its return value becomes
+        # the exit status.  Read the ELF directly; readelf is absent on macOS.
+        binary = ROOT / "emulator-rt/guest/cwh_capture"
+        if not binary.is_file():
+            self.skipTest("guest cwh_capture binary not built")
+        data = binary.read_bytes()
+        self.assertEqual(data[:4], b"\x7fELF", "not an ELF")
+        self.assertEqual(data[4], 1, "expected a 32-bit (ARM) ELF")
+        e_entry = struct.unpack_from("<I", data, 0x18)[0]
+        e_shoff = struct.unpack_from("<I", data, 0x20)[0]
+        e_shentsize, e_shnum, e_shstrndx = struct.unpack_from("<HHH", data, 0x2E)
+        symbols = {}
+        for i in range(e_shnum):
+            o = e_shoff + i * e_shentsize
+            _name, s_type, _flags, _addr, off, size = struct.unpack_from(
+                "<IIIIII", data, o)
+            if s_type not in (2, 11):  # SYMTAB, DYNSYM
+                continue
+            link = struct.unpack_from("<I", data, o + 24)[0]
+            str_off = struct.unpack_from(
+                "<I", data, e_shoff + link * e_shentsize + 16)[0]
+            for j in range(size // 16):
+                no, value, _sz, _info, _other, _shndx = struct.unpack_from(
+                    "<IIIBBH", data, off + j * 16)
+                end = data.index(b"\0", str_off + no)
+                symbols[data[str_off + no:end].decode()] = value
+        self.assertIn("_start", symbols, "no _start symbol in the image")
+        self.assertEqual(
+            e_entry, symbols["_start"],
+            "e_entry must be _start, not main (the -e main signal-11 bug)")
+        self.assertIn("__libc_start_main", symbols,
+                      "the entry must hand the kernel stack to glibc")
+        self.assertNotEqual(
+            e_entry, symbols.get("main"),
+            "e_entry must never point at main directly")
+        src = (ROOT / "emulator-rt/guest-src/cwh_capture.c").read_text()
+        self.assertIn("__libc_start_main", src)
+        build = (ROOT / "emulator-rt/guest-src/build_cwh_capture.sh").read_text()
+        self.assertIn("-e _start -o", build)
+        self.assertNotIn("-e main -o", build)
     def test_dry_run_selects_opt_in(self):
         run = subprocess.run(
             [sys.executable, str(HARNESS / "run_harness.py"), "--dry-run"],

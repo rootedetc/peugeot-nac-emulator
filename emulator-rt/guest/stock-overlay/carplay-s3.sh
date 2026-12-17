@@ -116,3 +116,69 @@ fi
 journalctl --no-pager -b -u "$unit" -n 300 -o cat 2>/dev/null |
     grep -Ei 'CarPlay session|loadAdaptor|CarPlayDBusSvcAdaptorPlugin|registerService|DIPO_ON_OFF|appFwk_scGetFeature' |
     tail -20 | sed 's/^/CARPLAY_JOURNAL /'
+
+# ---- stage discriminators (read-only, bounded) -----------------------------
+# mapped=0 above says the adaptor plugin was never loaded; these markers say
+# HOW FAR the shipped app actually got, so "never reached HMIAdaptor::
+# startDBusServer()" is distinguished from "reached it and the load failed"
+# instead of guessed. Each CPS3_MAP line answers one module: the app's own
+# entry gate (libATPPluginController.so, dlopen'd by main), the AL logic side
+# (libCarPlayAL.so), the AppFwk service, the HMI core side that calls
+# startDBusServer (libCarPlayHMILib.so), the service object
+# (libCarPlayQtService.so) and the Qt/QPA stack.
+if [ -n "$main" ] && [ -r "/proc/$main/maps" ]; then
+    for mod in libATPPluginController.so libCarPlayAL.so \
+               libCarPlayAppFwkService.so libCarPlayHMILib.so \
+               libCarPlayQtService.so libCarPlayDBusSvcAdaptorPlugin.so \
+               libSystemConfigurationService.so libQt5Core.so libQt5Qml.so \
+               libQt5Quick.so libwayland-client.so libEGL.so; do
+        m=0
+        grep -Fq "$mod" "/proc/$main/maps" 2>/dev/null && m=1
+        echo "CPS3_MAP module=$mod mapped=$m"
+    done
+    echo "CPS3_CMDLINE $(tr '\0' ' ' <"/proc/$main/cmdline" 2>/dev/null | cut -c1-200)"
+    n=0
+    for t in "/proc/$main/task/"*; do
+        [ -d "$t" ] && n=$((n + 1))
+    done
+    echo "CPS3_THREADS n=$n"
+    i=0
+    for t in "/proc/$main/task/"*; do
+        [ -d "$t" ] || continue
+        i=$((i + 1))
+        [ "$i" -le 8 ] || break
+        ts=$(sed -n 's/^State:[[:space:]]*//p' "$t/status" 2>/dev/null | cut -d' ' -f1)
+        tw=$(cat "$t/wchan" 2>/dev/null)
+        echo "CPS3_THREAD tid=${t##*/} state=$ts wchan=$tw"
+    done
+    qn=$(ls -l "/proc/$main/fd" 2>/dev/null | grep -c '\.qml')
+    echo "CPS3_QMLFD n=$qn"
+    # The drop-in environment must actually reach the process: a missing
+    # QT_PLUGIN_PATH would make ServiceManager::loadAdaptor fail silently.
+    tr '\0' '\n' <"/proc/$main/environ" 2>/dev/null |
+        grep -E '^(QT_QPA_PLATFORM|QT_PLUGIN_PATH|QML2_IMPORT_PATH|DBUS_SYSTEM_BUS_ADDRESS)=' |
+        cut -c1-160 | sed 's/^/CPS3_ENV /'
+else
+    echo "CPS3_MAP module=none mapped=0 note=no-main-pid"
+fi
+# The CarPlay QML tree must exist where the shipped app looks for it.
+qml_dir=/media/datastore/ui/HMIApplications/CarPlay/qml
+if [ -d "$qml_dir" ]; then
+    echo "CPS3_QMLDIR present=1 path=$qml_dir entries=$(ls "$qml_dir" 2>/dev/null | wc -l | tr -d ' ')"
+else
+    echo "CPS3_QMLDIR present=0 path=$qml_dir"
+fi
+# DLT is the shipped app's own log channel (its qDebug lines do not reach the
+# journal). Bounded tail of the offline DLT directory when the lane produced
+# one; absence is reported, never assumed.
+dlt_dir=/tmp/dltoffline
+if [ -d "$dlt_dir" ]; then
+    dlt_n=$(ls "$dlt_dir" 2>/dev/null | wc -l | tr -d ' ')
+    echo "CPS3_DLT_DIR path=$dlt_dir files=$dlt_n"
+    newest=$(ls -t "$dlt_dir" 2>/dev/null | head -1)
+    if [ -n "$newest" ]; then
+        tail -n 15 "$dlt_dir/$newest" 2>/dev/null | cut -c1-200 | sed 's/^/CPS3_DLT /'
+    fi
+else
+    echo "CPS3_DLT_DIR path=$dlt_dir files=0 note=absent"
+fi

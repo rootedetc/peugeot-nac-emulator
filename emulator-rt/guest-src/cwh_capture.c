@@ -190,6 +190,44 @@ static double now(void)
 #endif
 
 #ifndef CWH_HOST_TEST
+/*
+ * Process entry point.  The kernel loads ld.so, and ld.so jumps to the ELF
+ * e_entry with the argument vector on the STACK ([sp]=argc, sp+4=argv), not
+ * in r0/r1; r0 only carries ld.so's rtld_fini pointer.  The previous build
+ * linked with `-e main`, so ld.so entered main() directly: argc was the
+ * rtld_fini pointer and argv was whatever ld.so left in r1, and the first
+ * strcmp(argv[i], ...) in the argument loop dereferenced a wild pointer --
+ * the signal 11 seen in the guest (exit 139).  Returning from main would
+ * have jumped to an undefined lr as well.
+ *
+ * This is the repo's proven idiom (emulator-rt/guest-src/nac_ptrace.c,
+ * nac_profile_provider.c): hand the kernel stack to the stock glibc
+ * initializer, which calls main(argc, argv, envp) with real arguments and
+ * exits with main's return value.  The main address is formed PC-relative
+ * (adr + link-time constant delta) so the PIC object carries no absolute
+ * relocation to a preemptible symbol.
+ */
+__asm__(
+    ".arm\n"
+    ".global _start\n"
+    "_start:\n"
+    "mov r4, r0\n"          /* rtld_fini from ld.so */
+    "pop {r1}\n"            /* argc = [sp] */
+    "mov r2, sp\n"          /* argv = sp+4 (after the pop) */
+    "bic sp, sp, #7\n"      /* AAPCS 8-byte stack alignment */
+    "mov r3, #0\n"          /* init = NULL */
+    "sub sp, sp, #16\n"
+    "str r3, [sp]\n"        /* fini = NULL */
+    "str r4, [sp, #4]\n"    /* rtld_fini */
+    "str r2, [sp, #8]\n"    /* stack_end (argv lives on the kernel stack) */
+    "1:\n"
+    "adr r0, 1b\n"
+    "ldr r1, =main-1b\n"
+    "add r0, r0, r1\n"      /* r0 = &main */
+    "bl __libc_start_main\n"
+    "udf #0\n"              /* __libc_start_main never returns */
+    ".ltorg\n");
+
 static char buf[65536];
 
 int main(int argc, char **argv)
