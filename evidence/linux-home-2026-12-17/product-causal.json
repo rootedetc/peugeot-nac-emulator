@@ -473,6 +473,6 @@
     "settings_owner_observed": true,
     "session_state_after": 32,
     "retry_marker_timeout": true,
-    "limitation": "Runup did not appear during retry; no HOME delivery was observed. P0 rendering failed frame dimensions. No comparison verdict."
+    "limitation": "Runup did not appear during retry; no HOME delivery was observed. P0 rendering verdict was frame-dimensions because pre-click frames were unlit, although dimensions were 1920x720. No comparison verdict."
   }
 }

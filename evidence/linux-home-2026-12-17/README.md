@@ -102,6 +102,7 @@ Rootfs hashes and cleanup passed; see `named_zone_no_retry`.
 
 A Settings-prestart comparison observed stock Settings ownership and the
 diagnostic session at `32`, but runup timed out and no HOME delivery was
-observed. P0 rendering failed its frame-dimension check, so this run cannot
+observed. P0 reported `frame-dimensions` because its pre-click frames were
+unlit (their dimensions were 1920×720), so this run cannot
 classify the effect of Settings on the loading panel. Rootfs hashes and
 cleanup passed; see `settings_prestart`.
