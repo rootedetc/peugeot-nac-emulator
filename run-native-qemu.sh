@@ -87,6 +87,12 @@
 #                         libNacMockVehicle.so built from this checkout (see the
 #                         vcar block below), so the guest never runs the stale
 #                         copy baked into rt-stock-full.cpio.gz.
+#   NAC_TCG_WATCHDOG=1    writes the zz-tcg.conf WatchdogSec=0/TimeoutStartSec=300
+#                         drop-ins for the stock HMI + audio units. TCG runs far
+#                         below hardware speed, so systemd's watchdog SIGABRT-kills
+#                         HMIInternalApplication/audio mid-session (a multi-100 MB
+#                         core dump that freezes the VM). Armed by default on the
+#                         --stock-ui lane; an explicit NAC_TCG_WATCHDOG=0 opts out.
 # and a window: -display cocoa on Darwin, and on Linux the SDL window whenever a
 # display server is reachable (DISPLAY or WAYLAND_DISPLAY set and the pinned
 # QEMU has the sdl backend), so `--stock-ui` alone opens the native window.
@@ -282,10 +288,28 @@ if [ "$stock_ui" = 1 ]; then
         NAC_STOCK_HMI_APPS=${NAC_STOCK_HMI_APPS:-0}
     fi
     NAC_STOCK_VCAR=${NAC_STOCK_VCAR:-1}
+    # TCG emulation runs far below the SoC's real-time pace, so systemd's
+    # hardware-speed WatchdogSec SIGABRT-kills the stock HMI/audio services
+    # mid-session (live in /tmp/nac-headed-gal2d.log at uptime 299s: PID 4079
+    # HMIInternalApplication-platformwayland plus a multi-100 MB core dump that
+    # blanked the screen and froze the VM). The stock-UI lane therefore packs
+    # the WatchdogSec=0 / TimeoutStartSec=300 drop-ins by default: the native
+    # virtual car probe hands NAC_TCG_WATCHDOG to the HMI apps probe. An
+    # explicit NAC_TCG_WATCHDOG=0 still opts out.
+    NAC_TCG_WATCHDOG=${NAC_TCG_WATCHDOG:-1}
     export NAC_STOCK_GAL_SHIM NAC_STOCK_GALCORE_STUB NAC_STOCK_LVDS \
            NAC_STOCK_INPUT NAC_STOCK_MT_TOUCH NAC_STOCK_HMI_APPS \
-           NAC_STOCK_VCAR
+           NAC_STOCK_VCAR NAC_TCG_WATCHDOG
 fi
+# Watchdog override lane flag: strict 0|1, resolved after the Stock-UI
+# defaults so the exported value is what the guest initramfs gets. 0 keeps the
+# stock unit files byte-identical (no zz-tcg.conf member is packed at all).
+tcg_watchdog=${NAC_TCG_WATCHDOG:-0}
+case $tcg_watchdog in
+    0|1) ;;
+    *) echo "NAC_TCG_WATCHDOG must be 0 or 1 (got '$tcg_watchdog')" >&2; exit 2 ;;
+esac
+export NAC_TCG_WATCHDOG="$tcg_watchdog"
 # ---- display / window (resolved early so --print-config can report it) ------
 # Precedence: explicit flag > NAC_NATIVE_DISPLAY > platform default.
 # Is this host's QEMU built with the SDL2 backend? Only asked for a real run
@@ -678,7 +702,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then

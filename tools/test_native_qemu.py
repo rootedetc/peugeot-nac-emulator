@@ -258,7 +258,8 @@ LAUNCHER_SCRIPT = ROOT / 'run-native-qemu.sh'
 def clean_env(**extra):
     """No inherited NAC_* lane flags: the launcher must resolve alone."""
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(('NAC_STOCK_', 'NAC_NATIVE_', 'NAC_INPUT_'))}
+           if not k.startswith(('NAC_STOCK_', 'NAC_NATIVE_', 'NAC_INPUT_',
+                                'NAC_TCG_'))}
     env.pop('NAC_QEMU_GATE_HELD', None)
     env.pop('NAC_ASSETS', None)
     env.update(extra)
@@ -326,6 +327,29 @@ class StockUiErgonomics(unittest.TestCase):
         # the last lane flag on the command line wins in both directions
         self.assertEqual(self.config('--stock-os', '--stock-ui')['vcar'], '1')
         self.assertEqual(self.config('--stock-ui', '--stock-os')['vcar'], '0')
+
+    def test_stock_ui_packs_the_tcg_watchdog_dropins_by_default(self):
+        """TCG is too slow for the stock WatchdogSec; the lane disables it.
+
+        /tmp/nac-headed-gal2d.log (uptime 299s) shows systemd SIGABRT-ing
+        HMIInternalApplication-platformwayland (PID 4079) and
+        ovip-core-audio-system-adapter.service, then a multi-100 MB core dump
+        that blanked the screen and froze the VM. The drop-ins that carry
+        WatchdogSec=0 are packed only when NAC_TCG_WATCHDOG=1, so the stock-UI
+        lane must arm it with no env var at all.
+        """
+        self.assertEqual(self.config('--stock-ui')['tcg_watchdog'], '1')
+        self.assertEqual(self.config()['tcg_watchdog'], '1')
+        # --stock-os keeps the historical stock unit files (no drop-in)
+        self.assertEqual(self.config('--stock-os')['tcg_watchdog'], '0')
+        # an explicit 0 still opts out, and a bad value is rejected offline
+        self.assertEqual(self.config('--stock-ui',
+                                     **{'NAC_TCG_WATCHDOG': '0'})['tcg_watchdog'], '0')
+        res = subprocess.run([str(self.LAUNCHER), '--stock-ui', '--print-config'],
+                             env=self.clean_env(NAC_TCG_WATCHDOG='yes'),
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('NAC_TCG_WATCHDOG must be 0 or 1', res.stderr)
 
     def test_stock_ui_needs_zero_env_vars(self):
         """`./run-native-qemu.sh --stock-ui` alone is a complete interactive VM."""

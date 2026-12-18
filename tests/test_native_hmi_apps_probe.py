@@ -28,8 +28,14 @@ class HmiProbeTests(unittest.TestCase):
         builder = Mock()
         probe.pack(builder, {"NAC_TCG_WATCHDOG": "1"})
         calls = builder.add_file.call_args_list
-        self.assertEqual(len(calls), 9)
-        self.assertEqual(len({c.args[0] for c in calls}), 9)
+        self.assertEqual(len(calls), 10)
+        self.assertEqual(len({c.args[0] for c in calls}), 10)
+        # The two units the live TCG aborts were observed on are both covered.
+        paths = {c.args[0] for c in calls}
+        for unit in ("ovip-sys-hmi-uifwkappprocess.service",
+                     "ovip-core-audio-system-adapter.service"):
+            self.assertIn(f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf",
+                          paths)
         for call in calls:
             path, data = call.args
             self.assertTrue(path.endswith(".service.d/zz-tcg.conf"))

@@ -15,7 +15,7 @@ class TestNativeVirtualCar(unittest.TestCase):
         with patch.dict("os.environ", NAC_TCG_WATCHDOG="0"):
             self.assertNotIn(b"zz-tcg.conf", vcar.overlay())
         with patch.dict("os.environ", NAC_TCG_WATCHDOG="1"):
-            self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"), 9)
+            self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"), 10)
 
     def test_opt_in_only_dropins(self):
         target_d = vcar.OVERLAY / "run" / "systemd" / "system" / "nac-full-os.target.d"
