@@ -59,6 +59,27 @@
 # launcher runs it automatically when `NAC_STOCK_GAL_SHIM=1`. Static check:
 # `python3 tools/check_gal_shim_abi.py <libGAL.so>`.
 #
+# Host-accelerated 2D offload (already-compiled `nac-gal2d`):
+# `sh emulator-rt/guest-src/build_gal2d_map.sh` compiles
+# `emulator-rt/guest-src/nac_gal2d_map.c` into `libNacGal2dMap.so`, which the
+# launcher builds through `tools/host_build_cache.py --name gal2d-map` and
+# `tools/build_gal_shim_overlay.py --gal2d-map` packs as
+# `nac-full/helpers/libNacGal2dMap.so` (stage.sh copies helpers to `/tmp/nac`).
+# Its ELF constructor is preloaded into `wayland.service` ONLY
+# (`wayland.service.d/zz-gal-shim.conf`:
+# `LD_PRELOAD=/tmp/nac/libNacGal2dMap.so`), where it opens `/dev/mem`, maps the
+# one 4 KiB page at physical `0x0204c000`, verifies MAGIC `0x4e414732`, closes
+# the fd and exports `NAC_GAL2D_MMIO=0x<vaddr>` for the software libGAL above —
+# which itself imports no device syscalls
+# (`tests/test_nac_gal_soft2d.py` ALLOWED_UNDEF). The mapping lives in
+# winston's own address space (no exec hop, which would discard it), so a
+# 1920x720 fill/copy/blend runs at native x86_64 speed instead of in TCG.
+# Every failure path is silent (no `/dev/mem`, no MMIO page, wrong MAGIC, or an
+# `NAC_GAL2D_MMIO` already exported by the runtime lane): libGAL then runs its
+# byte-identical software loop, so an unpatched QEMU boots exactly as before.
+# Pinned by `tests/test_nac_gal2d_map.py`; debug with `NAC_GAL2D_MAP_TRACE=1`
+# (prints one `NAC_GAL2D_MAP state=...` line to winston's stderr).
+#
 # Rollback / opt-out: unset the flag(s) — the launcher then assembles the
 # exact same boot image as before the feature (pinned by
 # `tests/test_native_gal_shim.py`). Inside a running guest everything is

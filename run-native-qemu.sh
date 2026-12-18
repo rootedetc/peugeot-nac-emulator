@@ -928,6 +928,7 @@ EOF
         mkdir -p "$tmp/gal"
         libgal_arg=""
         wlegl_arg=""
+        gal2d_map_arg=""
         if [ "$gal_shim" = 1 ]; then
             # tools/host_build_cache.py: content-addressed host cache, so a
             # repeated boot with unchanged sources/docs copies the previously
@@ -978,6 +979,24 @@ EOF
                 --tool "$zig" \
                 -- sh emulator-rt/guest-src/build_wayland_egl.sh
             wlegl_arg="--wayland-egl $tmp/gal/libNacWaylandEgl.so"
+            # Guest-side blitter-window preload (nac_gal2d_map.c): maps the
+            # nac-gal2d MMIO page (0x0204c000, MAGIC 0x4e414732) into the stock
+            # winston process and exports NAC_GAL2D_MMIO for the software libGAL
+            # above, whose ABI forbids open/mmap/ioctl itself. Silent fallback
+            # when /dev/mem or MAGIC is absent, so an unpatched QEMU runs the
+            # same software loop. Same content-addressed host cache as the other
+            # per-boot guest builds (NAC_BUILD_CACHE=0 forces a rebuild).
+            python3 tools/host_build_cache.py --name gal2d-map \
+                --out "$tmp/gal/libNacGal2dMap.so" \
+                --out-env NAC_GAL2D_MAP_OUT \
+                --key-file emulator-rt/guest-src/build_gal2d_map.sh \
+                --key-file "${NAC_GAL2D_MAP_SRC:-emulator-rt/guest-src/nac_gal2d_map.c}" \
+                --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                --key-env NAC_GAL2D_MAP_SRC \
+                --tool "$zig" \
+                -- sh emulator-rt/guest-src/build_gal2d_map.sh
+            gal2d_map_arg="--gal2d-map $tmp/gal/libNacGal2dMap.so"
         fi
         listing=""
         if [ "$prepare_only" = 1 ]; then listing="--print-listing"; fi
@@ -986,6 +1005,7 @@ EOF
         # shellcheck disable=SC2086
         python3 tools/build_gal_shim_overlay.py \
             --mode "$gal_mode" --base "$base" $libgal_arg $wlegl_arg \
+            $gal2d_map_arg \
             --out "$tmp/gal.cpio.gz" $diag $listing
         gal_cpio="$tmp/gal.cpio.gz"
     fi

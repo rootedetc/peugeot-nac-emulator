@@ -349,7 +349,8 @@ def load_mask_text(base: Path) -> tuple[str, str]:
 
 def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                        out: Path, diag: bool = False,
-                       wayland_egl: Path | None = None) -> dict:
+                       wayland_egl: Path | None = None,
+                       gal2d_map: Path | None = None) -> dict:
     builder = Builder()
     members: list[tuple[str, bytes, int]] = []
 
@@ -363,7 +364,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
 
     summary = {'mode': mode, 'mask_src': None, 'mask_removed': [],
                'members': [], 'libgal_sha256': None,
-               'wayland_egl_sha256': None, 'refreshed': []}
+               'wayland_egl_sha256': None, 'gal2d_map_sha256': None,
+               'refreshed': []}
     if mode == 'shim':
         if libgal is None or not libgal.is_file():
             raise SystemExit('shim mode requires --libgal pointing at the '
@@ -388,9 +390,25 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         # wayland.service via LD_LIBRARY_PATH=/tmp/nac/gal-shim instead of
         # globally bind-mounting /usr/lib/libGAL.so (which breaks EGL/GLES
         # Wayland clients with status=127 due to 297 missing gco* symbols).
+        wayland_dropin = (b'[Service]\n'
+                          b'Environment=LD_LIBRARY_PATH=/tmp/nac/gal-shim\n')
+        if gal2d_map is not None:
+            # Host-accelerated 2D blitter (tools/patches/qemu-11.1.4-nac-gal2d.patch,
+            # MMIO 0x0204c000, MAGIC 0x4e414732). Its constructor maps that page
+            # into THIS process and exports NAC_GAL2D_MMIO for the software
+            # libGAL above, whose ABI forbids open/mmap/ioctl itself. Same
+            # address space as libGAL (no exec hop, which would drop the
+            # mapping); every failure path is silent, so an unpatched QEMU keeps
+            # running the byte-identical software loop.
+            if not gal2d_map.is_file():
+                raise SystemExit(f'--gal2d-map missing: {gal2d_map}')
+            body = gal2d_map.read_bytes()
+            members.append(('nac-full/helpers/libNacGal2dMap.so', body, 0o755))
+            summary['gal2d_map_sha256'] = hashlib.sha256(body).hexdigest()
+            wayland_dropin += (b'Environment=LD_PRELOAD=/tmp/nac/libNacGal2dMap.so\n')
         members.append((
             'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
-            b'[Service]\nEnvironment=LD_LIBRARY_PATH=/tmp/nac/gal-shim\n', 0o644))
+            wayland_dropin, 0o644))
         # Bound nac-broker.service waits in shim mode so a slow/failed HMI
         # unit cannot hold nac-report.service (After=nac-broker.service) past
         # the 180s witness deadline (report_timeout).
@@ -611,6 +629,9 @@ def main() -> int:
                     help='built software libGAL.so (shim mode, required)')
     ap.add_argument('--wayland-egl', type=Path,
                     help='built libNacWaylandEgl.so (shim mode, optional)')
+    ap.add_argument('--gal2d-map', type=Path,
+                    help='built libNacGal2dMap.so, the nac-gal2d MMIO window '
+                         'preload for wayland.service (shim mode, optional)')
     ap.add_argument('--out', required=True, type=Path,
                     help='output cpio.gz path')
     ap.add_argument('--diag', action='store_true',
@@ -626,7 +647,8 @@ def main() -> int:
         raise SystemExit('--diag requires --mode shim')
 
     summary = build_overlay_cpio(args.mode, args.base, args.libgal, args.out,
-                                 diag=args.diag, wayland_egl=args.wayland_egl)
+                                 diag=args.diag, wayland_egl=args.wayland_egl,
+                                 gal2d_map=args.gal2d_map)
     line = (f'NAC_GAL_SHIM_CPIO mode={summary["mode"]} out={summary["out"]} '
             f'members={len(summary["members"])} '
             f'mask_src={summary["mask_src"]} '
@@ -636,6 +658,8 @@ def main() -> int:
         line += f' libgal_sha256={summary["libgal_sha256"]}'
     if summary['wayland_egl_sha256']:
         line += f' wayland_egl_sha256={summary["wayland_egl_sha256"]}'
+    if summary['gal2d_map_sha256']:
+        line += f' gal2d_map_sha256={summary["gal2d_map_sha256"]}'
     if summary.get('home_call_sha256'):
         line += f' home_call_sha256={summary["home_call_sha256"]}'
     if summary['refreshed']:
