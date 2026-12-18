@@ -46,7 +46,7 @@ REG_EVENTS = ('request', 'ready', 'direct', 'deferred', 'replay', 'provider',
               'available', 'unavailable', 'home1', 'home2')
 ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 PINS = {
-    'qemu': 'b26357050cc1934e221c417086518ce48971bce317e365cc61efa77e64aae78c',
+    'qemu': '02c462bfb28cd3a96df10380b0fa8557ef5418cae7a1434c92772d2893216af3',
     'header': '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9',
     'kernel': '6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852',
     # W87 AEC page hashes pin the executable and both relocated libraries.
