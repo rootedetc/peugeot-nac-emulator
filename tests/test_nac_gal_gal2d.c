@@ -67,7 +67,7 @@ static int checks;
 #define DWIN_SIZE 0x1000u
 
 static unsigned char *dwin;              /* the register page            */
-static uint32_t dshadow[0x38 / 4];       /* last observed register state */
+static uint32_t dshadow[0x3c / 4];       /* last observed register state */
 static int dactive;                      /* window installed?            */
 static int dcmds;                        /* commands the device executed */
 static int dlast_status;                 /* status of the last command   */
@@ -117,6 +117,9 @@ static uint32_t dev_exec(uint32_t cmd) {
     unsigned char *dbase, *sbase;
 
     if (!w || !h || bpp < 1 || bpp > 4 || row_bytes / bpp != w) return 1;
+    /* For this fixture, registered physical and virtual addresses are
+     * identity-mapped. Check the flag separately for the v2 client. */
+    CHECK(dw_get(0x38) == (dw_get(0x04) == 2 ? 1u : 0u));
     if ((cmd == 3 && bpp != 4) || dw_get(0x30) != 255) return 3;
     if (dstride < row_bytes) return 1;
     dspan = (uint64_t)(h - 1) * dstride + row_bytes;
@@ -274,7 +277,7 @@ struct case_out {
 /* blend 0 = opaque 1:1 copy (DisableAlphaBlend), 1 = straight source-over,
  * 2 = premultiplied source-over.  DEV_REFUSE registers no destination, so the
  * device refuses the rectangle with ERR_BOUNDS. */
-static void run_case(int blend, int dev, struct case_out *out) {
+static void run_case(int blend, int dev, int format, int pan, struct case_out *out) {
     gcoSURF fb = 0, client = 0;
     gco2D eng = 0;
     unsigned char *srcmem;
@@ -282,6 +285,7 @@ static void run_case(int blend, int dev, struct case_out *out) {
     struct gcsRECT dstrect = { 3, 2, 3 + CW, 2 + CH };
     uint32_t i;
     char envbuf[32];
+    int client_gva = pan || format == 211;
 
     nac_gal_soft2d_test_reset();
     dev_remove();
@@ -290,6 +294,7 @@ static void run_case(int blend, int dev, struct case_out *out) {
     } else {
         CHECK(dev_install(envbuf, sizeof(envbuf)));
         if (dev == DEV_BADMAGIC) dev_poke(0x00, 0xdeadbeefu);
+        if (client_gva) dev_poke(0x04, 2);
         setenv("NAC_GAL2D_MMIO", envbuf, 1);
     }
 
@@ -302,7 +307,8 @@ static void run_case(int blend, int dev, struct case_out *out) {
         px[0] = (unsigned char)(i * 7);          /* B */
         px[1] = (unsigned char)(i * 3);          /* G */
         px[2] = (unsigned char)(i * 11);         /* R */
-        px[3] = (unsigned char)((i % 5 == 0) ? 0 : (i % 3 == 0 ? 255 : 128));
+        px[3] = format == 211 ? 0 :
+            (unsigned char)((i % 5 == 0) ? 0 : (i % 3 == 0 ? 255 : 128));
     }
     memset(out->fb, 0x11, (size_t)CSTRIDE * (CH + 8));
 
@@ -311,12 +317,13 @@ static void run_case(int blend, int dev, struct case_out *out) {
         dev_register((gctUINT32)(uintptr_t)out->fb, CSTRIDE * (CH + 8), out->fb);
 
     CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
-    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
-    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, out->fb,
+    CHECK(gcoSURF_Construct(0, pan ? CW : CW + 16, CH + 8, 1, 6, format, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, format, CSTRIDE, out->fb,
                             (gctUINT32)(uintptr_t)out->fb) == 0);
     CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
-    CHECK(gcoSURF_SetBuffer(client, 6, 212, CSTRIDE, srcmem,
-                            (gctUINT32)(uintptr_t)srcmem) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, format, CSTRIDE, srcmem,
+                            client_gva ? 0 : (gctUINT32)(uintptr_t)srcmem) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
     CHECK(gco2D_SetSource(eng, &rect) == 0);
     if (blend == 0) {
         CHECK(gco2D_DisableAlphaBlend(eng) == 0);
@@ -324,16 +331,28 @@ static void run_case(int blend, int dev, struct case_out *out) {
         CHECK(gco2D_EnableAlphaBlendAdvanced(eng, blend == 2 ? 2u : 1u,
                                              0, 0, 0, 255, 255) == 0);
     }
-    CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, 212) == 0);
+    if (pan) {
+        uint32_t src;
+        uint32_t dst = (uint32_t)(uintptr_t)out->fb + CSTRIDE;
+
+        CHECK(gcoSURF_Lock(client, &src, NULL) == 0);
+        unsetenv("NAC_GAL_FILTER_DAMAGE");
+        CHECK(gco2D_FilterBlitEx2(eng, &src, 1, NULL, 0, 0, format, 0,
+                                 CW, CH, &rect, &dst, 1, NULL, 0, 0,
+                                 format, 0, CW, CH, &dstrect, &rect) == 0);
+    } else {
+        CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, format) == 0);
+    }
 }
 
 /* The framebuffer must be BYTE-IDENTICAL with and without the device. */
-static void compare_case(const char *name, int blend, int dev, int expect_cmds) {
+static void compare_case(const char *name, int blend, int dev, int expect_cmds,
+                         int format, int pan) {
     struct case_out off, soft;
     int same, cmds;
     static unsigned char snapshot[(size_t)CSTRIDE * (CH + 8)];
 
-    run_case(blend, dev, &off);
+    run_case(blend, dev, format, pan, &off);
     cmds = dcmds;
     checks++;
     if (expect_cmds ? (cmds == 0) : (cmds != 0)) {
@@ -345,7 +364,7 @@ static void compare_case(const char *name, int blend, int dev, int expect_cmds) 
     memcpy(snapshot, off.fb, sizeof(snapshot));
     dev_remove();
 
-    run_case(blend, DEV_NONE, &soft);
+    run_case(blend, DEV_NONE, format, pan, &soft);
     CHECK(dcmds == 0);
     same = memcmp(snapshot, soft.fb, sizeof(snapshot)) == 0;
     checks++;
@@ -360,7 +379,7 @@ static void compare_case(const char *name, int blend, int dev, int expect_cmds) 
      * (4,2) maps to source pixel (1,0), which has alpha 128 — a pixel the
      * straight/premultiplied blends do modify, unlike (3,2) whose source
      * alpha is 0 and which therefore stays untouched by design. */
-    CHECK(snapshot[(size_t)2 * CSTRIDE + 4 * 4] != 0x11);
+    CHECK(snapshot[(size_t)(2 + pan) * CSTRIDE + 4 * 4] != 0x11);
     dev_remove();
     munmap(off.fb, CSTRIDE * (CH + 8));
     munmap(soft.fb, CSTRIDE * (CH + 8));
@@ -368,17 +387,19 @@ static void compare_case(const char *name, int blend, int dev, int expect_cmds) 
 
 int main(void) {
     /* 1 + 2. opaque copy and straight alpha blend offload, byte-identical */
-    compare_case("copy", 0, DEV_OK, 1);
-    compare_case("alpha", 1, DEV_OK, 1);
+    compare_case("copy", 0, DEV_OK, 1, 212, 0);
+    compare_case("alpha", 1, DEV_OK, 1, 212, 0);
+    compare_case("xrgb-zero-padding", 1, DEV_OK, 0, 211, 0);
+    compare_case("panned-damage", 0, DEV_OK, 1, 212, 1);
 
     /* 3. premultiplied mode has no device equivalent: never offloaded */
-    compare_case("premultiplied", 2, DEV_OK, 0);
+    compare_case("premultiplied", 2, DEV_OK, 0, 212, 0);
 
     /* 4. wrong MAGIC → silent automatic fallback */
-    compare_case("bad-magic", 0, DEV_BADMAGIC, 0);
+    compare_case("bad-magic", 0, DEV_BADMAGIC, 0, 212, 0);
 
     /* 5. device refuses the rectangle (ERR_BOUNDS) → fallback, no tearing */
-    compare_case("refused", 0, DEV_REFUSE, 1);
+    compare_case("refused", 0, DEV_REFUSE, 1, 212, 0);
 
     /* 6. the probe is lazy and cached, and a malformed window address is
      *    never dereferenced */

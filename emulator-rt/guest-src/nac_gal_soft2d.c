@@ -789,7 +789,9 @@ static int filter_view(struct shim_surf *v, gctUINT32 offset) {
     rows = softdiv(offset, (gctUINT32)v->stride);
     if (rows >= (gctUINT32)v->h || rows * (gctUINT32)v->stride != offset)
         return 0;
+    /* Both the CPU and the offload must address the same panned rows. */
     v->logical += offset;
+    if (v->physical) v->physical += offset;
     v->h -= (int)rows;
     return 1;
 }
@@ -1126,13 +1128,14 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         return;
     }
     /* host-side straight source-over for the unscaled, same-format case the
-     * pixel loop below would blend: 32bpp A8R8G8B8/X8R8G8B8 only, and never
-     * for the premultiplied mode (blend_px's premultiplied arithmetic has no
-     * device equivalent).  Coordinates match the loop exactly: 1:1 keeps
+     * pixel loop below would blend: A8R8G8B8 only. X8R8G8B8 is opaque
+     * regardless of its padding byte, which the device would read as alpha.
+     * Premultiplied blending also has no device equivalent.
+     * Coordinates match the loop exactly: 1:1 keeps
      * sx = sr.left + x + (dr.left - dr_in->left). */
     if (g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
         sw == orig_dw && sh == orig_dh && src->format == dst->format &&
-        (src->format == GAL_FMT_A8R8G8B8 || src->format == GAL_FMT_X8R8G8B8) &&
+        src->format == GAL_FMT_A8R8G8B8 &&
         gal2d_blit(src, dst, sr.left + (dr.left - dr_in->left),
                    sr.top + (dr.top - dr_in->top), dr.left, dr.top, dw, dh,
                    GAL2D_CMD_BLIT_BLEND))

@@ -79,7 +79,8 @@ class GuestHardness(unittest.TestCase):
             # every case must have run, and the offload must have been
             # exercised at least once (otherwise the test proves nothing)
             for case in ("ok copy", "ok alpha", "ok premultiplied",
-                         "ok bad-magic", "ok refused"):
+                         "ok bad-magic", "ok refused", "ok xrgb-zero-padding",
+                         "ok panned-damage"):
                 self.assertIn(case, run.stdout)
             self.assertIn("1 device command(s)", run.stdout)
             self.assertIn("0 device command(s)", run.stdout)
