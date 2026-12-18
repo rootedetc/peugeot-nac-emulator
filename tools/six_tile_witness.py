@@ -2689,14 +2689,16 @@ def main() -> int:
     if 'apps' in SELECTED or 'nav' in SELECTED:
         os.environ.setdefault('NAC_RT_APP_SERVICES', '1')
         os.environ.setdefault('NAC_W1_BROKER_HOOK', '1')
-        # G6: the shipped Internet app logs its HMI core only through DLT
-        # ("InternetHMIMain::InternetHMIMain(...) Connecting to LUC"), so with
-        # the NAC_RT_DLT=0 default that aggregator marker is unobservable
-        # (evidence/internet-app-dbus-2026-12-10-slot4 vs the w6-app-lucshow-*
-        # runs, which had NAC_RT_DLT=1 and showed the line). Default it on for
-        # the WiFi-mock lane only; the caller can still tone it down.
-        if os.environ.get('NAC_WIFI_MOCK') == '1':
-            os.environ.setdefault('NAC_RT_DLT', '1')
+    # G6: the shipped Internet app logs its HMI core only through DLT
+    # ("InternetHMIMain::InternetHMIMain(...) Connecting to LUC"), so with
+    # the NAC_RT_DLT=0 default that aggregator marker is unobservable
+    # (evidence/internet-app-dbus-2026-12-10-slot4 vs the w6-app-lucshow-*
+    # runs, which had NAC_RT_DLT=1 and showed the line). Default it on for
+    # the apps WiFi-mock lane only (G6 is an apps-tile verdict); the caller
+    # can still tone it down. Scoped to 'apps' so the nav lane keeps dev's
+    # original no-DLT-default behaviour.
+    if 'apps' in SELECTED and os.environ.get('NAC_WIFI_MOCK') == '1':
+        os.environ.setdefault('NAC_RT_DLT', '1')
     # Opt-in HOME-path trace in the real master (ClientBroker ->
     # HMIMaster::forceInputNotification -> CommandManager). The shim is inert
     # unless NAC_HOME_TRACE=1; the guest forwards it verbatim.
