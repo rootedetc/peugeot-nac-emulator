@@ -93,7 +93,8 @@ class BuildScriptStructure(unittest.TestCase):
             'qemu-snapshot-seed.patch',
             'qemu-imx6-gpt-3mhz.patch', 'qemu-11.1.4-lcdif.patch',
             'qemu-11.1.4-lcdif-vsync.patch',
-            'qemu-11.1.4-usb-audio-hs.patch'])
+            'qemu-11.1.4-usb-audio-hs.patch',
+            'qemu-11.1.4-nac-gal2d.patch'])
         patch = (PATCH_DIR / name).read_text()
         self.assertEqual(patch.count('migration_cpreg_id(cpu->cpreg_indexes[i])'), 2)
         self.assertIn('tcg_enabled() && (id & CP_REG_ARCH_MASK) == CP_REG_ARM', patch)
@@ -293,6 +294,136 @@ class UsbAudioHighSpeedContract(unittest.TestCase):
         self.assertEqual(len(hs_sizes), 4,
                          'high-speed endpoints must copy the packet sizes: %r'
                          % hs_sizes)
+
+
+class Gal2dDeviceContract(unittest.TestCase):
+    """The optional host 2D blitter patch must build against real QEMU headers.
+
+    ``qemu-11.1.4-nac-gal2d.patch`` adds ``hw/misc/nac-gal2d.c`` (the MMIO
+    device the guest's software libGAL offloads 1:1 fill/copy/blend
+    rectangles to) plus its header, Kconfig and meson entries, and maps it
+    from ``hw/arm/fsl-imx6.c`` into the i.MX6 AIPS-1 hole at 0x0204c000
+    (reserved on real i.MX6DQ/DL/6S, unmapped by QEMU: above the VPU block,
+    below the AIPS-1 configuration port), so no stock peripheral is shadowed.
+
+    Two checks, both offline:
+
+    * ``git apply --check`` in the build script's exact order on a pristine
+      v11.1.4 tree (already covered by PatchApplyCheck, re-pinned here for
+      this patch alone so a future reshuffle still reports which patch broke);
+    * ``gcc -fsyntax-only`` of the new device file against the *configured*
+      headers of the source tree (``$QEMU_SRC/build-arm``), which is the
+      closest an offline check gets to compiling it: it catches typos, wrong
+      QEMU API names and missing includes without running a build.
+
+    Offline only: no QEMU executable is run and no source tree is modified.
+    """
+
+    NAME = 'qemu-11.1.4-nac-gal2d.patch'
+
+    def setUp(self):
+        path = PATCH_DIR / self.NAME
+        if not path.exists():
+            self.fail('missing %s: the guest libGAL offload path would have no '
+                      'device to talk to' % self.NAME)
+        self.text = path.read_text()
+
+    def test_device_is_mapped_into_the_aips1_hole(self):
+        import re
+        m = re.search(r'^\+#define NAC_GAL2D_ADDR (0x[0-9a-fA-F]+)$',
+                      self.text, re.M)
+        self.assertIsNotNone(m, 'the patch does not pin the MMIO address')
+        addr = int(m.group(1), 16)
+        size = 0x1000
+        self.assertEqual(addr & 0xFFF, 0)
+        self.assertGreater(addr, 0x02040000 + 0x4000, 'overlaps the VPU block')
+        self.assertLess(addr + size, 0x0207C000,
+                        'overlaps the AIPS-1 configuration port')
+        self.assertIn('sysbus_create_simple(TYPE_NAC_GAL2D, NAC_GAL2D_ADDR, NULL);',
+                      self.text)
+
+    def test_patch_touches_only_device_and_soC_wiring(self):
+        import re
+        files = set(re.findall(r'^diff --git a/(\S+) b/', self.text, re.M))
+        self.assertEqual(files, {
+            'hw/arm/Kconfig', 'hw/arm/fsl-imx6.c', 'hw/misc/Kconfig',
+            'hw/misc/meson.build', 'hw/misc/nac-gal2d.c',
+            'include/hw/misc/nac_gal2d.h'})
+        # no shipped/emulator device file is rewritten
+        for touched in files:
+            self.assertNotIn(touched, ('hw/display/imx6ul_lcdif.c',
+                                       'hw/usb/dev-audio.c',
+                                       'hw/i2c/imx_i2c.c', 'hw/ssi/imx_spi.c'))
+
+    def test_device_is_validated_before_it_writes(self):
+        """The guest falls back by re-running its software loop, so a half
+        painted rectangle would be blended twice: the device must map
+        (validate) the whole span before touching a byte."""
+        self.assertIn('nac_gal2d_span', self.text)
+        self.assertIn('address_space_map', self.text)
+        self.assertIn('MEMTXATTRS_UNSPECIFIED', self.text)
+        self.assertIn('ST_EBOUNDS', self.text)
+        self.assertIn('VMSTATE_UINT32_ARRAY(regs, NacGal2DState', self.text)
+
+    def test_device_file_syntax_checks_against_qemu_headers(self):
+        src = find_source()
+        if src is None:
+            self.skipTest('no QEMU v11.1.4 source tree (set QEMU_SRC)')
+        build = src / 'build-arm'
+        if not (build / 'qapi' / 'qapi-builtin-types.h').exists():
+            self.skipTest('no configured %s (needs a ./configure run) - the '
+                          'git apply --check in PatchApplyCheck still covers '
+                          'this patch' % build)
+        # extract the new device file from the patch, byte-exact
+        lines = self.text.splitlines()
+        after = False
+        body = []
+        for ln in lines:
+            if ln.startswith('diff --git a/hw/misc/nac-gal2d.c'):
+                after = True
+                continue
+            if after and ln.startswith('diff --git '):
+                break
+            if not after:
+                continue
+            if ln.startswith('+++') or ln.startswith('---') or ln.startswith('@@'):
+                continue
+            if ln.startswith('+'):
+                body.append(ln[1:])
+        self.assertGreater(len(body), 200, 'the patch does not add the device')
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            (tmpdir / 'hw' / 'misc').mkdir(parents=True)
+            (tmpdir / 'include' / 'hw' / 'misc').mkdir(parents=True)
+            (tmpdir / 'hw' / 'misc' / 'nac-gal2d.c').write_text(
+                '\n'.join(body) + '\n')
+            # the header the device includes, also taken from the patch
+            hdr, inside = [], False
+            for ln in lines:
+                if ln.startswith('diff --git a/include/hw/misc/nac_gal2d.h'):
+                    inside = True
+                    continue
+                if inside and ln.startswith('diff --git '):
+                    break
+                if inside and ln.startswith('+') and not ln.startswith('+++'):
+                    hdr.append(ln[1:])
+            (tmpdir / 'include' / 'hw' / 'misc' / 'nac_gal2d.h').write_text(
+                '\n'.join(hdr) + '\n')
+            cmd = ['gcc', '-fsyntax-only', '-DNEED_CPU_H',
+                   '-I' + str(build), '-I' + str(src / 'include'),
+                   '-I' + str(src), '-I' + str(tmpdir),
+                   '-I' + str(tmpdir / 'include')]
+            pkg = subprocess.run(['pkg-config', '--cflags', 'glib-2.0'],
+                                 capture_output=True, text=True)
+            if pkg.returncode == 0:
+                cmd += pkg.stdout.split()
+            else:
+                self.skipTest('glib development files not available')
+            cmd.append(str(tmpdir / 'hw' / 'misc' / 'nac-gal2d.c'))
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0,
+                             'hw/misc/nac-gal2d.c does not compile against the '
+                             'v11.1.4 headers:\n%s' % r.stderr)
 
 
 class PatchApplyCheck(unittest.TestCase):

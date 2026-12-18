@@ -38,13 +38,20 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
 # descriptor set (bcdUSB 0x0200, isochronous bInterval 4 = 1 ms) so
 # `-device usb-audio` realizes on the sabrelite ChipIdea EHCI (usb-bus.3),
 # whose ports advertise USB_SPEED_MASK_HIGH with no full-speed companion.
+# qemu-11.1.4-nac-gal2d.patch is the only patch that adds hw/misc/nac-gal2d.c
+# and the only one that touches hw/misc/{Kconfig,meson.build}: it is the
+# optional host-side 2D blitter the guest's software libGAL offloads its
+# 1:1 fill/copy/blend rectangles to (runtime-opt-in in the guest via
+# NAC_GAL2D_MMIO, which names an already-mapped window; the library falls
+# back to its software loop whenever the window or its MAGIC is absent).
 for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/imx-i2c-clean-nack.patch" \
              "$here/patches/qemu-arm-secure-cp15-migrate.patch" \
              "$here/patches/qemu-snapshot-seed.patch" \
              "$here/patches/qemu-imx6-gpt-3mhz.patch" \
              "$here/patches/qemu-11.1.4-lcdif.patch" \
              "$here/patches/qemu-11.1.4-lcdif-vsync.patch" \
-             "$here/patches/qemu-11.1.4-usb-audio-hs.patch"; do
+             "$here/patches/qemu-11.1.4-usb-audio-hs.patch" \
+             "$here/patches/qemu-11.1.4-nac-gal2d.patch"; do
     git apply --reverse --check "$patch" 2>/dev/null || git apply "$patch"
 done
 mkdir -p build-arm

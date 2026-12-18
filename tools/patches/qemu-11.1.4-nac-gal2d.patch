@@ -1,0 +1,569 @@
+diff --git a/hw/arm/Kconfig b/hw/arm/Kconfig
+index 6f5b2ad..5522379 100644
+--- a/hw/arm/Kconfig
++++ b/hw/arm/Kconfig
+@@ -517,6 +517,7 @@ config FSL_IMX6
+     imply PCIE_DEVICES
+     imply I2C_DEVICES
+     select A9MPCORE
++    select NAC_GAL2D  # NAC emulator host 2D blitter
+     select IMX
+     select IMX_FEC
+     select IMX_I2C
+diff --git a/hw/arm/fsl-imx6.c b/hw/arm/fsl-imx6.c
+index eec9673..45e6ba4 100644
+--- a/hw/arm/fsl-imx6.c
++++ b/hw/arm/fsl-imx6.c
+@@ -23,6 +23,7 @@
+ #include "qapi/error.h"
+ #include "hw/arm/fsl-imx6.h"
+ #include "hw/misc/unimp.h"
++#include "hw/misc/nac_gal2d.h"
+ #include "hw/usb/imx-usb-phy.h"
+ #include "hw/core/boards.h"
+ #include "hw/core/qdev-properties.h"
+@@ -473,6 +474,15 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+     create_unimplemented_device("pcie-phy", FSL_IMX6_PCIe_ADDR,
+                                 FSL_IMX6_PCIe_SIZE);
+ 
++    /*
++     * NAC emulator: host-accelerated 2D blitter for the guest's software
++     * libGAL (see hw/misc/nac-gal2d.c).  It sits in the i.MX6 AIPS-1 hole
++     * between the VPU block and the AIPS-1 configuration port, which is
++     * reserved address space on real i.MX6 parts and mapped by nothing in
++     * QEMU, so no stock peripheral is shadowed.
++     */
++    sysbus_create_simple(TYPE_NAC_GAL2D, NAC_GAL2D_ADDR, NULL);
++
+     /* ROM memory */
+     if (!memory_region_init_rom(&s->rom, OBJECT(dev), "imx6.rom",
+                                 FSL_IMX6_ROM_SIZE, errp)) {
+diff --git a/hw/misc/Kconfig b/hw/misc/Kconfig
+index 1543ee6..1e4592f 100644
+--- a/hw/misc/Kconfig
++++ b/hw/misc/Kconfig
+@@ -258,3 +258,11 @@ config XLNX_ZYNQ_DDRC
+     bool
+ 
+ source macio/Kconfig
++
++config NAC_GAL2D
++    bool
++    help
++      NAC emulator host-accelerated 2D blitter.  Performs the guest's
++      solid fill / 1:1 blit / straight-alpha blend rectangles directly on
++      guest RAM at host speed.  Emulator-only, modelled on no real device;
++      mapped in a hole of the stock i.MX6 memory map.
+diff --git a/hw/misc/meson.build b/hw/misc/meson.build
+index 23265f6..f4ab40d 100644
+--- a/hw/misc/meson.build
++++ b/hw/misc/meson.build
+@@ -12,6 +12,7 @@ system_ss.add(when: 'CONFIG_PVPANIC_COMMON', if_true: files('pvpanic.c'))
+ 
+ # ARM devices
+ system_ss.add(when: 'CONFIG_PL310', if_true: files('arm_l2x0.c'))
++system_ss.add(when: 'CONFIG_NAC_GAL2D', if_true: files('nac-gal2d.c'))
+ system_ss.add(when: 'CONFIG_INTEGRATOR_DEBUG', if_true: files('arm_integrator_debug.c'))
+ system_ss.add(when: 'CONFIG_A9SCU', if_true: files('a9scu.c'))
+ system_ss.add(when: 'CONFIG_ARM11SCU', if_true: files('arm11scu.c'))
+diff --git a/hw/misc/nac-gal2d.c b/hw/misc/nac-gal2d.c
+new file mode 100644
+index 0000000..f94e05d
+--- /dev/null
++++ b/hw/misc/nac-gal2d.c
+@@ -0,0 +1,456 @@
++/*
++ * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
++ *
++ * winston + the stock libwlxs-viv-output plugin composite the 1920x720
++ * framebuffer through gco2D_Blit / gco2D_FilterBlitEx2.  The guest-side
++ * libGAL drop-in (emulator-rt/guest-src/nac_gal_soft2d.c) walks those
++ * rectangles pixel-by-pixel (or row-by-row) inside emulated ARMv7 TCG,
++ * which is the dominant CPU cost of the UI.  This device performs the
++ * same rectangle operations directly on QEMU guest RAM at native host
++ * speed, and is driven by 32-bit MMIO register writes from that library.
++ *
++ * It models no real i.MX6 peripheral: it exists only under the NAC
++ * emulator, it is mapped into a hole of the stock i.MX6 memory map (see
++ * NAC_GAL2D_ADDR in hw/arm/fsl-imx6.c - reserved on i.MX6DQ/DL/6S and
++ * unmodelled by QEMU), and a guest that does not know about it sees a
++ * plain read/write register window.  The guest library only offloads
++ * when MAGIC reads back, and falls back to its own software loop
++ * otherwise, so a stock guest is unaffected.
++ *
++ * Register file (all 32-bit, little endian, byte offsets):
++ *
++ *   0x00 MAGIC        RO  0x4e414732 ("NAG2")
++ *   0x04 VERSION      RO  1
++ *   0x08 CMD          RW  write triggers an operation, reads 0
++ *   0x0c STATUS       RO  0 OK, 1 bad parameter, 2 out of bounds,
++ *                         3 unsupported combination
++ *   0x10 PIXELS       RO  pixels written by the last operation
++ *   0x14 WIDTH        RW  rectangle width in pixels (1..16384)
++ *   0x18 HEIGHT       RW  rectangle height in rows  (1..16384)
++ *   0x1c DST_ADDR     RW  destination guest physical address (first pixel)
++ *   0x20 DST_STRIDE   RW  destination row stride in bytes
++ *   0x24 SRC_ADDR     RW  source guest physical address (first pixel)
++ *   0x28 SRC_STRIDE   RW  source row stride in bytes
++ *   0x2c FILL_COLOR   RW  FILL colour, 0xAARRGGBB
++ *   0x30 SRC_ALPHA    RW  global source alpha 0..255 (255 = unused)
++ *   0x34 BPP          RW  bytes per pixel of the rectangle (1,2,3,4)
++ *
++ * Commands:
++ *
++ *   1 FILL        dst[WIDTH x HEIGHT] = FILL_COLOR (32bpp ARGB store,
++ *                 or the low BPP bytes of it for narrower surfaces)
++ *   2 BLIT_COPY   row-by-row byte copy src -> dst (WIDTH * BPP bytes per
++ *                 row): the guest's "same format, 1:1" fast path
++ *   3 BLIT_BLEND  32bpp straight source-over: out = (s*a + d*(255-a))/255
++ *                 with a = src alpha byte, d.a = 255 written back.  This
++ *                 is bit-identical to nac_gal_soft2d.c blend_px() for the
++ *                 straight (non-premultiplied) alpha mode; SRC_ALPHA must
++ *                 be 255 (the software path has no global alpha).
++ *
++ * Every byte a command touches is bounds-checked through
++ * address_space_map(), which also dirties the guest pages: an
++ * out-of-range request reports STATUS=2 and leaves guest memory alone
++ * instead of aborting the emulator.  Accesses use MEMTXATTRS_UNSPECIFIED
++ * on address_space_memory, i.e. the same address space and attributes the
++ * vCPUs use, so tiling/targets are irrelevant here.
++ *
++ * This file is added by tools/patches/qemu-11.1.4-nac-gal2d.patch:
++ * no shipped firmware/QML/binary byte is touched, and the device is
++ * inert unless the guest library writes it.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++
++#include "qemu/osdep.h"
++#include "qemu/units.h"
++#include "hw/core/sysbus.h"
++#include "hw/misc/nac_gal2d.h"
++#include "system/address-spaces.h"
++#include "migration/vmstate.h"
++#include "qemu/log.h"
++#include "qemu/module.h"
++#include "qom/object.h"
++
++#define NAC_GAL2D_MAGIC     0x4e414732u  /* "NAG2" */
++#define NAC_GAL2D_VERSION   1u
++
++/* Register byte offsets (see the header comment). */
++#define R_MAGIC        0x00
++#define R_VERSION      0x04
++#define R_CMD          0x08
++#define R_STATUS       0x0c
++#define R_PIXELS       0x10
++#define R_WIDTH        0x14
++#define R_HEIGHT       0x18
++#define R_DST_ADDR     0x1c
++#define R_DST_STRIDE   0x20
++#define R_SRC_ADDR     0x24
++#define R_SRC_STRIDE   0x28
++#define R_FILL_COLOR   0x2c
++#define R_SRC_ALPHA    0x30
++#define R_BPP          0x34
++
++#define CMD_NONE       0u
++#define CMD_FILL       1u
++#define CMD_BLIT_COPY  2u
++#define CMD_BLIT_BLEND 3u
++
++#define ST_OK          0u
++#define ST_EPARAM      1u
++#define ST_EBOUNDS     2u
++#define ST_ENOTSUP     3u
++
++#define NAC_GAL2D_MAX_DIM 16384u
++
++struct NacGal2DState {
++    /*< private >*/
++    SysBusDevice parent_obj;
++
++    /*< public >*/
++    MemoryRegion iomem;
++    uint32_t regs[0x38 / 4];
++    uint32_t status;
++    uint32_t pixels;
++};
++
++static void nac_gal2d_set_status(NacGal2DState *s, uint32_t status)
++{
++    s->status = status;
++}
++
++static uint32_t nac_gal2d_get(const NacGal2DState *s, hwaddr off)
++{
++    switch (off) {
++    case R_MAGIC:
++        return NAC_GAL2D_MAGIC;
++    case R_VERSION:
++        return NAC_GAL2D_VERSION;
++    case R_STATUS:
++        return s->status;
++    case R_PIXELS:
++        return s->pixels;
++    case R_CMD:
++        return CMD_NONE;
++    default:
++        return s->regs[off / 4];
++    }
++}
++
++/* Map one run of guest physical memory, or fail the whole command.
++ * Every command validates the FULL span of both surfaces before touching a
++ * single byte, so a failing request leaves guest memory exactly as it was
++ * (the guest library then paints the rectangle in software). */
++static void *nac_gal2d_map(hwaddr addr, hwaddr len, bool write)
++{
++    hwaddr mapped = len;
++    void *host;
++
++    if (!len || addr + len < addr) {    /* empty or 32/64-bit wrap */
++        return NULL;
++    }
++    host = address_space_map(&address_space_memory, addr, &mapped, write,
++                             MEMTXATTRS_UNSPECIFIED);
++    if (!host) {
++        return NULL;
++    }
++    if (mapped < len) {
++        /* a RAM block boundary inside the rectangle: refuse rather than
++         * paint half of it */
++        address_space_unmap(&address_space_memory, host, mapped, write, mapped);
++        return NULL;
++    }
++    return host;
++}
++
++static void nac_gal2d_unmap(void *host, hwaddr len, bool write)
++{
++    address_space_unmap(&address_space_memory, host, len, write, len);
++}
++
++/* Byte span of HEIGHT rows of ROW_BYTES each, ROW_STRIDE apart. */
++static bool nac_gal2d_span(uint32_t rows, uint32_t row_bytes, uint32_t stride,
++                           hwaddr *span)
++{
++    uint64_t total;
++
++    if (stride < row_bytes || rows > NAC_GAL2D_MAX_DIM) {
++        return false;
++    }
++    total = (uint64_t)(rows - 1) * stride + row_bytes;
++    if (total > UINT32_MAX) {
++        return false;
++    }
++    *span = (hwaddr)total;
++    return true;
++}
++
++static uint32_t nac_gal2d_exec_fill(NacGal2DState *s, uint32_t w, uint32_t h,
++                                    uint32_t bpp, hwaddr dst, hwaddr stride)
++{
++    uint32_t color = s->regs[R_FILL_COLOR / 4];
++    uint32_t row_bytes = w * bpp;
++    uint8_t px[4] = { color & 0xff, (color >> 8) & 0xff,
++                      (color >> 16) & 0xff, (color >> 24) & 0xff };
++    hwaddr span;
++    uint8_t *base;
++    uint32_t x, y;
++
++    if (row_bytes / bpp != w || !nac_gal2d_span(h, row_bytes, stride, &span)) {
++        return ST_EPARAM;
++    }
++    base = nac_gal2d_map(dst, span, true);
++    if (!base) {
++        return ST_EBOUNDS;
++    }
++    for (y = 0; y < h; y++) {
++        uint8_t *row = base + (size_t)y * stride;
++        for (x = 0; x < w; x++) {
++            /* little-endian ARGB store truncated to the surface width
++             * (4 = A8R8G8B8/X8R8G8B8, 2 = RGB565-class, 1 = index8) */
++            memcpy(row + (size_t)x * bpp, px, bpp);
++        }
++    }
++    nac_gal2d_unmap(base, span, true);
++    s->pixels = w * h;
++    return ST_OK;
++}
++
++static uint32_t nac_gal2d_exec_copy(NacGal2DState *s, uint32_t w, uint32_t h,
++                                    uint32_t bpp, hwaddr dst, hwaddr dstride,
++                                    hwaddr src, hwaddr sstride)
++{
++    uint32_t row_bytes = w * bpp;
++    hwaddr dspan, sspan;
++    uint8_t *dbase, *sbase;
++    uint32_t y;
++
++    if (row_bytes / bpp != w ||
++        !nac_gal2d_span(h, row_bytes, dstride, &dspan) ||
++        !nac_gal2d_span(h, row_bytes, sstride, &sspan)) {
++        return ST_EPARAM;
++    }
++    sbase = nac_gal2d_map(src, sspan, false);
++    if (!sbase) {
++        return ST_EBOUNDS;
++    }
++    dbase = nac_gal2d_map(dst, dspan, true);
++    if (!dbase) {
++        nac_gal2d_unmap(sbase, sspan, false);
++        return ST_EBOUNDS;
++    }
++    for (y = 0; y < h; y++) {
++        memcpy(dbase + (size_t)y * dstride, sbase + (size_t)y * sstride,
++               row_bytes);
++    }
++    nac_gal2d_unmap(dbase, dspan, true);
++    nac_gal2d_unmap(sbase, sspan, false);
++    s->pixels = w * h;
++    return ST_OK;
++}
++
++/* 32bpp straight source-over, bit-identical to nac_gal_soft2d.c
++ * blend_px()/store_px() for A8R8G8B8 and X8R8G8B8 surfaces:
++ *   a == 0      -> destination unchanged
++ *   a >= 255    -> source copied, alpha byte forced to 255
++ *   otherwise   -> (s*c + d*(255-c)) / 255 per channel, alpha = 255  */
++static uint32_t nac_gal2d_blend_px(uint32_t d, uint32_t src)
++{
++    uint32_t a = (src >> 24) & 0xff;
++    uint32_t r, g, b;
++
++    if (a == 0) {
++        return d;
++    }
++    if (a >= 255) {
++        return (src & 0x00ffffffu) | 0xff000000u;
++    }
++    r = (((src >> 16) & 0xff) * a + ((d >> 16) & 0xff) * (255 - a)) / 255;
++    g = (((src >> 8) & 0xff) * a + ((d >> 8) & 0xff) * (255 - a)) / 255;
++    b = ((src & 0xff) * a + (d & 0xff) * (255 - a)) / 255;
++    return 0xff000000u | (r << 16) | (g << 8) | b;
++}
++
++static uint32_t nac_gal2d_exec_blend(NacGal2DState *s, uint32_t w, uint32_t h,
++                                     hwaddr dst, hwaddr dstride,
++                                     hwaddr src, hwaddr sstride)
++{
++    uint32_t row_bytes = w * 4;
++    hwaddr dspan, sspan;
++    uint32_t *dbase;
++    const uint32_t *sbase;
++    uint32_t x, y;
++
++    if ((dstride & 3) || (sstride & 3)) {
++        return ST_EPARAM;
++    }
++    if (s->regs[R_SRC_ALPHA / 4] != 255) {
++        /* the software path has no global alpha: refuse rather than paint
++         * a different picture */
++        return ST_ENOTSUP;
++    }
++    if (!nac_gal2d_span(h, row_bytes, dstride, &dspan) ||
++        !nac_gal2d_span(h, row_bytes, sstride, &sspan)) {
++        return ST_EPARAM;
++    }
++    sbase = nac_gal2d_map(src, sspan, false);
++    if (!sbase) {
++        return ST_EBOUNDS;
++    }
++    dbase = nac_gal2d_map(dst, dspan, true);
++    if (!dbase) {
++        nac_gal2d_unmap((void *)sbase, sspan, false);
++        return ST_EBOUNDS;
++    }
++    for (y = 0; y < h; y++) {
++        const uint32_t *srow = sbase + (size_t)y * sstride / 4;
++        uint32_t *drow = dbase + (size_t)y * dstride / 4;
++        for (x = 0; x < w; x++) {
++            drow[x] = nac_gal2d_blend_px(drow[x], srow[x]);
++        }
++    }
++    nac_gal2d_unmap(dbase, dspan, true);
++    nac_gal2d_unmap((void *)sbase, sspan, false);
++    s->pixels = w * h;
++    return ST_OK;
++}
++
++static uint32_t nac_gal2d_exec(NacGal2DState *s, uint32_t cmd)
++{
++    uint32_t w = s->regs[R_WIDTH / 4];
++    uint32_t h = s->regs[R_HEIGHT / 4];
++    uint32_t bpp = s->regs[R_BPP / 4];
++    hwaddr dst = s->regs[R_DST_ADDR / 4];
++    hwaddr dstride = s->regs[R_DST_STRIDE / 4];
++    hwaddr src = s->regs[R_SRC_ADDR / 4];
++    hwaddr sstride = s->regs[R_SRC_STRIDE / 4];
++
++    s->pixels = 0;
++    if (!w || !h || w > NAC_GAL2D_MAX_DIM || h > NAC_GAL2D_MAX_DIM ||
++        bpp < 1 || bpp > 4) {
++        return ST_EPARAM;
++    }
++    switch (cmd) {
++    case CMD_FILL:
++        return nac_gal2d_exec_fill(s, w, h, bpp, dst, dstride);
++    case CMD_BLIT_COPY:
++        return nac_gal2d_exec_copy(s, w, h, bpp, dst, dstride, src, sstride);
++    case CMD_BLIT_BLEND:
++        if (bpp != 4) {
++            return ST_ENOTSUP;
++        }
++        return nac_gal2d_exec_blend(s, w, h, dst, dstride, src, sstride);
++    default:
++        return ST_EPARAM;
++    }
++}
++
++static uint64_t nac_gal2d_read(void *opaque, hwaddr off, unsigned size)
++{
++    NacGal2DState *s = NAC_GAL2D(opaque);
++
++    if (off + size > NAC_GAL2D_SIZE) {
++        return 0;
++    }
++    if (size != 4 || (off & 3)) {
++        /* every register is 32-bit; a narrow/unaligned read sees zero */
++        return 0;
++    }
++    return nac_gal2d_get(s, off);
++}
++
++static void nac_gal2d_write(void *opaque, hwaddr off, uint64_t value,
++                            unsigned size)
++{
++    NacGal2DState *s = NAC_GAL2D(opaque);
++
++    if (off + size > NAC_GAL2D_SIZE || size != 4 || (off & 3)) {
++        return;
++    }
++    switch (off) {
++    case R_MAGIC:
++    case R_VERSION:
++    case R_STATUS:
++    case R_PIXELS:
++        /* read-only */
++        return;
++    case R_CMD:
++        nac_gal2d_set_status(s, nac_gal2d_exec(s, (uint32_t)value));
++        return;
++    default:
++        s->regs[off / 4] = (uint32_t)value;
++        return;
++    }
++}
++
++static const MemoryRegionOps nac_gal2d_ops = {
++    .read = nac_gal2d_read,
++    .write = nac_gal2d_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid = {
++        .min_access_size = 4,
++        .max_access_size = 4,
++    },
++    .impl = {
++        .min_access_size = 4,
++        .max_access_size = 4,
++    },
++};
++
++static void nac_gal2d_reset(DeviceState *dev)
++{
++    NacGal2DState *s = NAC_GAL2D(dev);
++
++    memset(s->regs, 0, sizeof(s->regs));
++    s->regs[R_SRC_ALPHA / 4] = 255;
++    s->regs[R_BPP / 4] = 4;
++    s->status = ST_OK;
++    s->pixels = 0;
++}
++
++static void nac_gal2d_realize(DeviceState *dev, Error **errp)
++{
++    NacGal2DState *s = NAC_GAL2D(dev);
++
++    memory_region_init_io(&s->iomem, OBJECT(s), &nac_gal2d_ops, s,
++                          TYPE_NAC_GAL2D, NAC_GAL2D_SIZE);
++    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
++}
++
++static const VMStateDescription vmstate_nac_gal2d = {
++    .name = TYPE_NAC_GAL2D,
++    .version_id = 1,
++    .minimum_version_id = 1,
++    .fields = (const VMStateField[]) {
++        VMSTATE_UINT32_ARRAY(regs, NacGal2DState, 0x38 / 4),
++        VMSTATE_UINT32(status, NacGal2DState),
++        VMSTATE_UINT32(pixels, NacGal2DState),
++        VMSTATE_END_OF_LIST()
++    },
++};
++
++static void nac_gal2d_class_init(ObjectClass *klass, const void *data)
++{
++    DeviceClass *dc = DEVICE_CLASS(klass);
++
++    dc->realize = nac_gal2d_realize;
++    /* the register file is the only state: migrate it so a
++     * savevm/loadvm round-trip cannot desynchronise the guest library
++     * from the device's view of the last command */
++    dc->vmsd = &vmstate_nac_gal2d;
++    device_class_set_legacy_reset(dc, nac_gal2d_reset);
++    set_bit(DEVICE_CATEGORY_MISC, dc->categories);
++}
++
++static const TypeInfo nac_gal2d_info = {
++    .name = TYPE_NAC_GAL2D,
++    .parent = TYPE_SYS_BUS_DEVICE,
++    .instance_size = sizeof(NacGal2DState),
++    .class_init = nac_gal2d_class_init,
++};
++
++static void nac_gal2d_register_types(void)
++{
++    type_register_static(&nac_gal2d_info);
++}
++
++type_init(nac_gal2d_register_types)
+diff --git a/include/hw/misc/nac_gal2d.h b/include/hw/misc/nac_gal2d.h
+new file mode 100644
+index 0000000..3c234f0
+--- /dev/null
++++ b/include/hw/misc/nac_gal2d.h
+@@ -0,0 +1,33 @@
++/*
++ * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
++ *
++ * Shipped under tools/patches/qemu-11.1.4-nac-gal2d.patch.  The device is
++ * an emulator-only accelerator for the guest's software libGAL drop-in
++ * (emulator-rt/guest-src/nac_gal_soft2d.c): it performs the same fill /
++ * 1:1 blit / straight-alpha blend rectangles that the library would
++ * otherwise paint pixel-by-pixel in TCG, but straight into guest RAM at
++ * host speed.
++ *
++ * MMIO window: 0x0204c000, one 4 KiB page.  On i.MX6DQ/DL/6S the AIPS-1
++ * peripheral aperture is 0x02000000..0x021fffff; the modelled peripherals
++ * stop at the VPU block (0x02040000 + 16 KiB) and resume at the AIPS-1
++ * configuration port (0x0207c000), so 0x02040000..0x0207bfff is reserved
++ * address space on real silicon and QEMU maps nothing there.  The window
++ * therefore collides with no stock i.MX6 peripheral and no emulator
++ * device; a guest that does not probe it is completely unaffected.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#ifndef HW_MISC_NAC_GAL2D_H
++#define HW_MISC_NAC_GAL2D_H
++
++#include "hw/core/sysbus.h"
++#include "qom/object.h"
++
++#define NAC_GAL2D_ADDR 0x0204c000
++#define NAC_GAL2D_SIZE 0x1000
++
++#define TYPE_NAC_GAL2D "nac-gal2d"
++OBJECT_DECLARE_SIMPLE_TYPE(NacGal2DState, NAC_GAL2D)
++
++#endif /* HW_MISC_NAC_GAL2D_H */

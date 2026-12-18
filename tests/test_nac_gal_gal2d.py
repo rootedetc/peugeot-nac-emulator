@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Offline contract tests for the OPTIONAL host-side 2D offload ("nac-gal2d").
+
+Two layers, both offline (no QEMU, no guest, no firmware byte touched):
+
+1. Behaviour: compile ``tests/test_nac_gal_gal2d.c`` natively and run it.  The
+   harness *is* the device — it maps a 4 KiB page PROT_NONE and emulates the
+   register file from SIGSEGV/SIGTRAP — so the library's real offload code
+   path (env-provided window, MAGIC probe, register writes, CMD-last,
+   STATUS/PIXELS readback) is exercised, and the resulting framebuffer is
+   compared byte-for-byte against the same composite run with the window
+   absent (the software loop).  Covered: opaque 1:1 copy, straight
+   source-over, premultiplied (never offloaded), wrong MAGIC, and a device
+   that refuses the rectangle (ERR_BOUNDS → automatic fallback).
+
+2. Cross-consistency: the register map, MAGIC, command numbers and blend
+   arithmetic in the guest library must be the ones the QEMU device in
+   ``tools/patches/qemu-11.1.4-nac-gal2d.patch`` implements — a silent drift
+   between the two would turn every offload into a rejected command (or, far
+   worse, paint the wrong pixels).  The patch must also map the device into a
+   hole of the stock i.MX6 memory map (AIPS-1, 0x02044000..0x0207bfff: above
+   the VPU block at 0x02040000 and below the AIPS-1 config port at
+   0x0207c000), so no stock i.MX6 peripheral is shadowed.
+
+Honesty: vehicle_tested=false · installable=false ·
+installability_verified=false.  Runtime (QEMU) verification of the device is
+the lane lead's step; this file only pins the offline contracts.
+"""
+
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+GUEST = ROOT / "emulator-rt" / "guest-src" / "nac_gal_soft2d.c"
+HARNESS = ROOT / "tests" / "test_nac_gal_gal2d.c"
+PATCH = ROOT / "tools" / "patches" / "qemu-11.1.4-nac-gal2d.patch"
+BUILD = ROOT / "tools" / "build_qemu_native.sh"
+
+# The i.MX6 AIPS-1 aperture and the two neighbours that bound the hole.
+AIPS1_LO = 0x02000000
+AIPS1_HI = 0x02200000
+VPU_END = 0x02040000 + 0x4000        # FSL_IMX6_VPU_ADDR + 64 KiB block
+AIPS1_CFG = 0x0207C000              # FSL_IMX6_AIPS1_CFG_ADDR
+
+PATCH_NAME = PATCH.name
+
+
+def defines(text, prefix):
+    """#define <prefix><NAME> <value>  ->  {NAME: int} (hex/dec aware)."""
+    out = {}
+    for name, value in re.findall(
+            r"^#define\s+" + re.escape(prefix) +
+            r"(\w+)\s+(0x[0-9a-fA-F]+|[0-9]+)[uUlL]*\b", text, re.M):
+        out[name] = int(value, 0)
+    return out
+
+
+class GuestHardness(unittest.TestCase):
+    def test_harness_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "test_nac_gal_gal2d"
+            r = subprocess.run(["cc", "-O1", "-o", str(exe), str(HARNESS)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("0 failures", run.stdout)
+            # every case must have run, and the offload must have been
+            # exercised at least once (otherwise the test proves nothing)
+            for case in ("ok copy", "ok alpha", "ok premultiplied",
+                         "ok bad-magic", "ok refused"):
+                self.assertIn(case, run.stdout)
+            self.assertIn("1 device command(s)", run.stdout)
+            self.assertIn("0 device command(s)", run.stdout)
+
+
+class DeviceContract(unittest.TestCase):
+    def setUp(self):
+        if not PATCH.exists():
+            self.fail("missing %s: the guest library's offload path has no "
+                      "device to talk to" % PATCH_NAME)
+        self.patch = PATCH.read_text()
+        self.guest = GUEST.read_text()
+        self.added = [ln[1:] for ln in self.patch.splitlines()
+                      if ln.startswith("+") and not ln.startswith("+++")]
+
+    def test_patch_is_applied_by_the_build(self):
+        script = BUILD.read_text()
+        self.assertIn('patches/' + PATCH_NAME, script,
+                      "%s is not applied by tools/build_qemu_native.sh" % PATCH_NAME)
+
+    def test_patch_adds_a_device_and_maps_it(self):
+        files = set(re.findall(r"^diff --git a/(\S+) b/", self.patch, re.M))
+        self.assertEqual(files, {
+            "hw/arm/Kconfig", "hw/arm/fsl-imx6.c", "hw/misc/Kconfig",
+            "hw/misc/meson.build", "hw/misc/nac-gal2d.c",
+            "include/hw/misc/nac_gal2d.h"})
+        self.assertIn('TYPE_NAC_GAL2D "nac-gal2d"', self.patch)
+        self.assertIn("CONFIG_NAC_GAL2D", self.patch)
+        self.assertIn("select NAC_GAL2D", self.patch)
+        # the SoC must instantiate it, or the window would be unmapped
+        self.assertIn("sysbus_create_simple(TYPE_NAC_GAL2D, NAC_GAL2D_ADDR, NULL);",
+                      self.patch)
+
+    def test_window_is_in_a_hole_of_the_imx6_map(self):
+        m = re.search(r"^\+#define NAC_GAL2D_ADDR (0x[0-9a-fA-F]+)$",
+                      self.patch, re.M)
+        self.assertIsNotNone(m, "the patch does not pin the MMIO address")
+        addr = int(m.group(1), 16)
+        size_m = re.search(r"^\+#define NAC_GAL2D_SIZE (0x[0-9a-fA-F]+)$",
+                           self.patch, re.M)
+        self.assertIsNotNone(size_m)
+        size = int(size_m.group(1), 16)
+        # page aligned, one 4 KiB page, inside the AIPS-1 peripheral aperture
+        self.assertEqual(size, 0x1000)
+        self.assertEqual(addr & 0xFFF, 0)
+        self.assertGreaterEqual(addr, AIPS1_LO)
+        self.assertLessEqual(addr + size, AIPS1_HI)
+        # ... and inside the reserved hole between the VPU block and the
+        # AIPS-1 configuration port, so no stock i.MX6 peripheral is shadowed
+        self.assertGreater(addr, VPU_END,
+                           "the window overlaps the VPU block")
+        self.assertLess(addr + size, AIPS1_CFG,
+                        "the window overlaps the AIPS-1 config port")
+
+    def test_register_map_matches_the_guest_library(self):
+        dev = defines("\n".join(self.added), "R_")
+        guest = defines(self.guest, "GAL2D_R_")
+        self.assertTrue(dev and guest)
+        mapping = {
+            "MAGIC": "MAGIC", "VERSION": "VERSION", "CMD": "CMD",
+            "STATUS": "STATUS", "PIXELS": "PIXELS", "WIDTH": "WIDTH",
+            "HEIGHT": "HEIGHT", "DST_ADDR": "DST_ADDR",
+            "DST_STRIDE": "DST_STRIDE", "SRC_ADDR": "SRC_ADDR",
+            "SRC_STRIDE": "SRC_STRIDE", "FILL_COLOR": "FILL_COLOR",
+            "SRC_ALPHA": "SRC_ALPHA", "BPP": "BPP",
+        }
+        for dev_name, guest_name in mapping.items():
+            self.assertIn(dev_name, dev, "device register %s missing" % dev_name)
+            self.assertIn(guest_name, guest,
+                          "guest library register %s missing" % guest_name)
+            self.assertEqual(dev[dev_name], guest[guest_name],
+                             "register %s is at 0x%x in the device but 0x%x in "
+                             "the guest library" % (dev_name, dev[dev_name],
+                                                    guest[guest_name]))
+
+    def test_command_numbers_match(self):
+        dev = defines("\n".join(self.added), "CMD_")
+        guest = defines(self.guest, "GAL2D_CMD_")
+        for name in ("FILL", "BLIT_COPY", "BLIT_BLEND"):
+            self.assertIn(name, dev)
+            self.assertIn(name, guest)
+            self.assertEqual(dev[name], guest[name],
+                             "command %s differs: device 0x%x, guest 0x%x"
+                             % (name, dev[name], guest[name]))
+        self.assertEqual(defines("\n".join(self.added), "NAC_GAL2D_")["MAGIC"],
+                         defines(self.guest, "GAL2D_")["MAGIC"],
+                         "the MAGIC the device answers must be the one the "
+                         "library probes for")
+
+    def test_blend_arithmetic_is_the_same_on_both_sides(self):
+        # straight source-over: (s*a + d*(255-a))/255, alpha 255 written back,
+        # a == 0 leaves the destination, a >= 255 copies the source
+        for text in ("\n".join(self.added), self.guest):
+            flat = " ".join(text.split())
+            self.assertIn("/ 255", flat)
+            self.assertIn("255 - ", flat)
+
+    def test_device_validates_before_writing(self):
+        # The guest library falls back by re-running the software loop after a
+        # refused command, so a partially painted rectangle would be blended
+        # twice.  The device must therefore map (validate) the whole span
+        # before it touches a byte.
+        text = self.patch
+        self.assertIn("nac_gal2d_span", text)
+        self.assertIn("address_space_map", text)
+        self.assertIn("MEMTXATTRS_UNSPECIFIED", text)
+        # both surfaces are mapped up front, and the status carries the reason
+        self.assertIn("ST_EBOUNDS", text)
+        self.assertIn("ST_EPARAM", text)
+
+    def test_device_has_vmstate(self):
+        self.assertIn("VMSTATE_UINT32_ARRAY(regs, NacGal2DState", self.patch)
+        self.assertIn("dc->vmsd = &vmstate_nac_gal2d;", self.patch)
+
+    def test_guest_library_gained_no_device_imports(self):
+        # the ABI contract (tests/test_nac_gal_soft2d.py) forbids
+        # open/ioctl/mmap/close: the offload only reads an address from the
+        # environment and dereferences it
+        self.assertIn('getenv("NAC_GAL2D_MMIO")', self.guest)
+        for forbidden in ("open(", "ioctl(", "mmap(", "munmap(", "close("):
+            self.assertNotIn(forbidden, self.guest,
+                             "the shim must not gain %s: it would break the "
+                             "documented 'never touches a device' ABI" % forbidden)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

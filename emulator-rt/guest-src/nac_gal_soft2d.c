@@ -878,6 +878,151 @@ static int filter_window(const struct shim_surf *dst,
  * This is the whole 2D pipeline: the plugin records state with the setters
  * and executes with Blit/FilterBlitEx2, then presents with its own
  * FBIOPAN_DISPLAY on the real /dev/fb0. */
+/* ------------------------------------------------------------------------ */
+/* Optional host-side 2D offload ("nac-gal2d" MMIO window).                  */
+/*                                                                          */
+/* The rectangles below (solid fill, 1:1 same-format copy, 1:1 straight      */
+/* source-over) are the whole cost of winston's compositing, and executing   */
+/* them pixel-by-pixel inside emulated ARMv7 TCG is the UI bottleneck.  The  */
+/* emulator's `nac-gal2d` device (hw/misc/nac-gal2d.c, added by               */
+/* tools/patches/qemu-11.1.4-nac-gal2d.patch, mapped at 0x0204c000 in the    */
+/* i.MX6 AIPS-1 hole) performs exactly these rectangles straight on guest    */
+/* RAM at host speed.                                                       */
+/*                                                                          */
+/* This library never maps or opens anything: it consumes an ALREADY-MAPPED  */
+/* 4 KiB window handed to it in the environment by the runtime lane          */
+/* (NAC_GAL2D_MMIO=<hex guest virtual address of the mapping>), so the ABI    */
+/* stays "no open/ioctl/mmap/close imports".  The first use probes MAGIC;    */
+/* anything unexpected (no variable, bad hex, wrong magic, a command the     */
+/* device refuses) permanently or per-blit falls back to the software loop    */
+/* below, which then produces byte-identical pixels.                         */
+/*                                                                          */
+/* Offload preconditions (all checked every time):                          */
+/*   - the window is mapped and answers MAGIC;                              */
+/*   - both surfaces carry a REAL bus address the plugin handed in           */
+/*     (phys_size == 0).  A synthetic 0x60000000-space address is a shim     */
+/*     invention with no guest memory behind it; blitting "there" would      */
+/*     paint nothing, so those surfaces keep the software path;              */
+/*   - the rectangle is 1:1, inside both surfaces' registered width, with    */
+/*     matching bytes per pixel (4 for the blend);                           */
+/*   - the device reports OK and the pixel count it painted.                 */
+/* ------------------------------------------------------------------------ */
+
+#define GAL2D_MAGIC   0x4e414732u          /* "NAG2" */
+#define GAL2D_R_MAGIC       0x00u
+#define GAL2D_R_VERSION     0x04u
+#define GAL2D_R_CMD         0x08u
+#define GAL2D_R_STATUS      0x0cu
+#define GAL2D_R_PIXELS      0x10u
+#define GAL2D_R_WIDTH       0x14u
+#define GAL2D_R_HEIGHT      0x18u
+#define GAL2D_R_DST_ADDR    0x1cu
+#define GAL2D_R_DST_STRIDE  0x20u
+#define GAL2D_R_SRC_ADDR    0x24u
+#define GAL2D_R_SRC_STRIDE  0x28u
+#define GAL2D_R_FILL_COLOR  0x2cu
+#define GAL2D_R_SRC_ALPHA   0x30u
+#define GAL2D_R_BPP         0x34u
+
+#define GAL2D_CMD_FILL        1u
+#define GAL2D_CMD_BLIT_COPY   2u
+#define GAL2D_CMD_BLIT_BLEND  3u
+
+#define GAL2D_STATUS_OK       0u
+
+static volatile gctUINT32 *g_gal2d;      /* register window, or 0          */
+static int g_gal2d_state = -1;           /* -1 unprobed, 0 absent, 1 usable */
+
+/* Hex parser for the environment value (no strtoul import). */
+static int gal2d_parse_hex(const char *s, gctUINT32 *out) {
+    gctUINT32 v = 0;
+    int digits = 0;
+    if (!s) return 0;
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s += 2;
+    while (*s) {
+        int c = (int)*s++, d;
+        if (c >= '0' && c <= '9') d = c - '0';
+        else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+        else return 0;
+        if (++digits > 8) return 0;
+        v = (v << 4) | (gctUINT32)d;
+    }
+    if (!digits) return 0;
+    *out = v;
+    return 1;
+}
+
+/* Once per process: resolve the window and check MAGIC.  A miss disables the
+ * offload for the process lifetime (the software loop stays authoritative). */
+static int gal2d_usable(void) {
+    const char *env;
+    gctUINT32 addr = 0;
+    if (g_gal2d_state >= 0) return g_gal2d_state;
+    g_gal2d_state = 0;
+    env = getenv("NAC_GAL2D_MMIO");
+    if (!env || !gal2d_parse_hex(env, &addr) || addr < 0x1000u) return 0;
+    g_gal2d = (volatile gctUINT32 *)(gal_uintptr)addr;
+    if (g_gal2d[GAL2D_R_MAGIC / 4] != GAL2D_MAGIC) {
+        g_gal2d = 0;
+        return 0;
+    }
+    g_gal2d_state = 1;
+    trace_once("gal: gal2d offload active\n");
+    return 1;
+}
+
+/* Hand one 1:1 rectangle to the device.  Returns 1 only when the device
+ * painted exactly W*H pixels with status OK, so the caller can return
+ * instead of running the software loop; anything else returns 0 and the
+ * caller paints the rectangle itself (the device validated the full span
+ * before writing, so a failed command left guest memory untouched). */
+static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
+                      int sx, int sy, int dx, int dy, int w, int h,
+                      gctUINT32 cmd) {
+    unsigned long long saddr, daddr;
+    int bpp_bytes;
+    gctUINT32 status, pixels;
+
+    if (!gal2d_usable()) return 0;
+    if (!src || !dst || !src->logical || !dst->logical) return 0;
+    /* real bus memory only: phys_size != 0 is the synthetic shim space */
+    if (!src->physical || src->phys_size) return 0;
+    if (!dst->physical || dst->phys_size) return 0;
+    if (sx < 0 || sy < 0 || dx < 0 || dy < 0 || w <= 0 || h <= 0) return 0;
+    if (src->stride <= 0 || dst->stride <= 0) return 0;
+    if (src->w > 0 && sx + w > src->w) return 0;
+    if (dst->w > 0 && dx + w > dst->w) return 0;
+    bpp_bytes = dst->bpp / 8;
+    if (bpp_bytes < 1 || bpp_bytes > 4 || src->bpp != dst->bpp) return 0;
+    if (cmd == GAL2D_CMD_BLIT_BLEND && bpp_bytes != 4) return 0;
+    saddr = (unsigned long long)src->physical
+            + (unsigned long long)sy * (unsigned long long)src->stride
+            + (unsigned long long)sx * (unsigned long long)bpp_bytes;
+    daddr = (unsigned long long)dst->physical
+            + (unsigned long long)dy * (unsigned long long)dst->stride
+            + (unsigned long long)dx * (unsigned long long)bpp_bytes;
+    if (saddr > 0xFFFFFFFFull || daddr > 0xFFFFFFFFull) return 0;
+
+    g_gal2d[GAL2D_R_WIDTH / 4]      = (gctUINT32)w;
+    g_gal2d[GAL2D_R_HEIGHT / 4]     = (gctUINT32)h;
+    g_gal2d[GAL2D_R_BPP / 4]        = (gctUINT32)bpp_bytes;
+    g_gal2d[GAL2D_R_DST_ADDR / 4]   = (gctUINT32)daddr;
+    g_gal2d[GAL2D_R_DST_STRIDE / 4] = (gctUINT32)dst->stride;
+    g_gal2d[GAL2D_R_SRC_ADDR / 4]   = (gctUINT32)saddr;
+    g_gal2d[GAL2D_R_SRC_STRIDE / 4] = (gctUINT32)src->stride;
+    g_gal2d[GAL2D_R_SRC_ALPHA / 4]  = 255u;   /* the software path has none */
+    g_gal2d[GAL2D_R_CMD / 4]        = cmd;    /* triggers the device      */
+    status = g_gal2d[GAL2D_R_STATUS / 4];
+    pixels = g_gal2d[GAL2D_R_PIXELS / 4];
+    if (status != GAL2D_STATUS_OK || pixels != (gctUINT32)(w * h)) {
+        trace_once("gal: gal2d refused, software path\n");
+        return 0;
+    }
+    trace_once("gal: gal2d blit\n");
+    return 1;
+}
+
 static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                         const struct gcsRECT *sr_in, const struct gcsRECT *dr_in,
                         const struct gcsRECT *damage, int damage_mode) {
@@ -909,6 +1054,11 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         int rowb = dw * bpp_bytes;
         int sx0 = sr.left + (dr.left - dr_in->left);
         int sy0 = sr.top  + (dr.top  - dr_in->top);
+        /* host-side rectangle copy when the emulator's 2D device is up and
+         * both surfaces live in real guest memory (see gal2d_blit) */
+        if (gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
+                       GAL2D_CMD_BLIT_COPY))
+            return;
         for (y = 0; y < dh; y++) {
             memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * bpp_bytes,
                    src->logical + (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * bpp_bytes,
@@ -916,6 +1066,18 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         }
         return;
     }
+    /* host-side straight source-over for the unscaled, same-format case the
+     * pixel loop below would blend: 32bpp A8R8G8B8/X8R8G8B8 only, and never
+     * for the premultiplied mode (blend_px's premultiplied arithmetic has no
+     * device equivalent).  Coordinates match the loop exactly: 1:1 keeps
+     * sx = sr.left + x + (dr.left - dr_in->left). */
+    if (g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
+        sw == orig_dw && sh == orig_dh && src->format == dst->format &&
+        (src->format == GAL_FMT_A8R8G8B8 || src->format == GAL_FMT_X8R8G8B8) &&
+        gal2d_blit(src, dst, sr.left + (dr.left - dr_in->left),
+                   sr.top + (dr.top - dr_in->top), dr.left, dr.top, dw, dh,
+                   GAL2D_CMD_BLIT_BLEND))
+        return;
     for (y = 0; y < dh; y++) {
         int sy = sr.top + (int)softdiv((gctUINT32)((dr.top + y - dr_in->top) * sh), (gctUINT32)orig_dh);
         for (x = 0; x < dw; x++) {
@@ -1745,6 +1907,13 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
             src_view.logical += g_2d.source_offset;
         if (dst_view.logical && g_2d.target_offset)
             dst_view.logical += g_2d.target_offset;
+        /* the page-pan offset is a byte offset into the same memory: keep
+         * the view's bus address in step so the host 2D offload addresses
+         * the same pixels (gal2d_blit) */
+        if (src_view.physical && g_2d.source_offset)
+            src_view.physical += g_2d.source_offset;
+        if (dst_view.physical && g_2d.target_offset)
+            dst_view.physical += g_2d.target_offset;
         for (i = 0; i < NumRects && Rects; i++) {
             if (!rect_ok(&Rects[i])) continue;
             if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i], 0, FILTER_DAMAGE_OFF);
@@ -1822,6 +1991,8 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
         } else {
             if (src_view.logical && src_off) src_view.logical += src_off;
             if (dst_view.logical && dst_off) dst_view.logical += dst_off;
+            if (src_view.physical && src_off) src_view.physical += src_off;
+            if (dst_view.physical && dst_off) dst_view.physical += dst_off;
         }
         if (rect_ok(SrcRect)) sr = *SrcRect; else sr = g_2d.src_rect;
         if (rect_ok(DstRect)) dr = *DstRect;
@@ -1878,5 +2049,9 @@ void nac_gal_soft2d_test_reset(void) {
     }
     g_phys_bump = GAL_PHYS_BASE;
     memset(&g_2d, 0, sizeof(g_2d));
+    /* re-probe the optional host 2D window on the next blit, so a test (or a
+     * process that changed NAC_GAL2D_MMIO) starts from a clean slate */
+    g_gal2d = 0;
+    g_gal2d_state = -1;
     eng_unlock();
 }
