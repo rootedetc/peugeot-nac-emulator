@@ -1,0 +1,11 @@
+[Unit]
+Description=NAC native virtual USB jukebox
+After=nac-prepare.service mms.service
+Wants=mms.service
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/bin/sh /run/nac-full/nac-native-audio.sh jukebox
+RemainAfterExit=yes
