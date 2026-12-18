@@ -8,6 +8,7 @@ naming only the minimal bundle, so the optional full-tree assets stay optional.
 """
 import contextlib
 import io
+import os
 import sys
 import tempfile
 import unittest
@@ -115,6 +116,58 @@ class TestMainExitStatus(unittest.TestCase):
                 code, out = self.run_main()
         self.assertEqual(code, 0)
         self.assertIn('ASSETS OK', out)
+
+
+class TestNacAssetsFallback(unittest.TestCase):
+    """Isolated worktrees borrow out-of-band assets; their own copy always wins.
+
+    Firmware, images and the Zig toolchain are not in git, so a populated
+    checkout stages them once and a secondary worktree points NAC_ASSETS at it
+    (the same convention as check_rootfs_image.py and run-native-qemu.sh). The
+    fallback must never mask a file the worktree really is missing: a local hit
+    wins, and a relative path is only rewritten when the checkout lacks it.
+    """
+
+    REL = 'firmware/w4-44.07.33.32/emulator/images/zImage'
+
+    def test_local_copy_wins_over_nac_assets(self):
+        with tempfile.TemporaryDirectory() as local, \
+                tempfile.TemporaryDirectory() as assets:
+            root = Path(local)
+            rel = 'firmware/w4-44.07.33.32/emulator/images/zImage'
+            for base, body in ((root, b'local'), (Path(assets), b'assets')):
+                (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                (base / rel).write_bytes(body)
+            with mock.patch.object(check_assets, 'ROOT', root), \
+                    mock.patch.dict(os.environ, {'NAC_ASSETS': assets}):
+                self.assertEqual(check_assets.resolve(root / rel), root / rel)
+
+    def test_worktree_miss_borrows_from_nac_assets(self):
+        with tempfile.TemporaryDirectory() as local, \
+                tempfile.TemporaryDirectory() as assets:
+            root = Path(local)
+            (Path(assets) / self.REL).parent.mkdir(parents=True)
+            (Path(assets) / self.REL).write_bytes(b'assets')
+            with mock.patch.object(check_assets, 'ROOT', root), \
+                    mock.patch.dict(os.environ, {'NAC_ASSETS': assets}):
+                self.assertEqual(check_assets.resolve(root / self.REL),
+                                 Path(assets) / self.REL)
+
+    def test_nothing_is_borrowed_without_nac_assets(self):
+        with tempfile.TemporaryDirectory() as local:
+            root = Path(local)
+            with mock.patch.object(check_assets, 'ROOT', root), \
+                    mock.patch.dict(os.environ):
+                os.environ.pop('NAC_ASSETS', None)
+                self.assertEqual(check_assets.resolve(root / self.REL),
+                                 root / self.REL)
+
+    def test_paths_outside_the_worktree_are_never_rewritten(self):
+        with tempfile.TemporaryDirectory() as outside, \
+                tempfile.TemporaryDirectory() as assets:
+            path = Path(outside) / 'zImage'
+            with mock.patch.dict(os.environ, {'NAC_ASSETS': assets}):
+                self.assertEqual(check_assets.resolve(path), path)
 
 
 if __name__ == '__main__':

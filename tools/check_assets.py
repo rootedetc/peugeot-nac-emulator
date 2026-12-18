@@ -83,6 +83,29 @@ def size(path: Path) -> int:
     return total
 
 
+def resolve(path: Path) -> Path:
+    """Where to look for an out-of-band asset: this worktree first, then NAC_ASSETS.
+
+    Firmware, images and the Zig toolchain are not in git (see ASSETS.md), so a
+    populated checkout usually holds them once and isolated worktrees point
+    ``NAC_ASSETS`` at it - the same convention as ``tools/check_rootfs_image.py``
+    and ``run-native-qemu.sh``. A worktree's own copy always wins, so a partly
+    staged worktree still fails on the file it is actually missing instead of
+    silently borrowing it.
+    """
+    if path.exists():
+        return path
+    assets = os.environ.get("NAC_ASSETS")
+    if not assets:
+        return path
+    try:
+        relative = path.relative_to(ROOT)
+    except ValueError:
+        return path
+    candidate = Path(assets) / relative
+    return candidate if candidate.exists() else path
+
+
 def zig_problem(path: Path) -> str | None:
     """Why the Zig toolchain cannot build here, or None when it can.
 
@@ -116,10 +139,12 @@ def main() -> int:
     if args.native:
         for path, minimum, note in STAGED:
             if path.name in {"zImage", "board-rt.dtb", "earlyaudio-dynamic-emmc.cpio", "libdbus-1.so.3", "zig"}:
-                if not path.is_file() or size(path) < minimum:
+                actual = resolve(path)
+                if not actual.is_file() or size(actual) < minimum:
                     raise SystemExit(f"Missing native asset {path}")
         for path in (ZIG, ROOT / "emulator-rt/images/rt-stock-full.cpio.gz"):
-            if not path.is_file() or not size(path):
+            actual = resolve(path)
+            if not actual.is_file() or not size(actual):
                 raise SystemExit(f"Missing native asset {path}")
         return 0
     required = STAGED if args.staged else REQUIRED
@@ -127,13 +152,17 @@ def main() -> int:
     missing = []
     print(label)
     for path, minimum, note in required:
-        present = path.exists()
-        actual = size(path) if present else 0
-        problem = zig_problem(path) if path == ZIG else None
+        found = resolve(path)
+        present = found.exists()
+        actual = size(found) if present else 0
+        problem = zig_problem(found) if path == ZIG else None
         ok = present and actual >= minimum and problem is None
         if problem:
             note = f"{note}; {problem}"
-        print(f"  {'OK  ' if ok else 'MISS'} {path.relative_to(ROOT)}  "
+        shown = str(path.relative_to(ROOT))
+        if found != path:
+            shown = f"{shown} -> {found}"
+        print(f"  {'OK  ' if ok else 'MISS'} {shown}  "
               f"{actual/1024/1024:8.1f} MiB  ({note})")
         if not ok:
             missing.append(path)
