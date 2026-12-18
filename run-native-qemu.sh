@@ -5,7 +5,8 @@
 # lane is RAM/disposable: QEMU snapshot=on, nothing written to NAND/eMMC/SWL,
 # no firmware, QML or binary edits. vehicle_tested=false, installable=false.
 #
-# One clean command for the interactive Stock UI on macOS (Cocoa window):
+# One clean command for the interactive Stock UI (Cocoa window on macOS, SDL
+# window on Linux when a display server is reachable), zero env vars needed:
 #
 #   sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui
 #
@@ -20,7 +21,8 @@
 #                 python3 tools/native_snapshot.py save DIR/qmp
 #   --loadvm DIR  Resume nac-ready with identical hardware and overlay options.
 #                 Requires the patched binary and qemu-img. Keep DIR private.
-#   ./run-native-qemu.sh --stock-ui --vcar           Stock OS UI + virtual car
+#   ./run-native-qemu.sh --stock-ui --no-vcar        Stock OS UI, no virtual car
+#                                                    (--vcar is the default)
 #   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
 #                                                    USB MP3 + live host audio
 #                                                    (genuine QEMU usb-audio
@@ -64,9 +66,19 @@
 # each still overridable by an explicit env value (an explicit 0 wins):
 #   NAC_STOCK_GAL_SHIM=1  NAC_STOCK_GALCORE_STUB=1  NAC_STOCK_LVDS=1
 #   NAC_STOCK_INPUT=1     NAC_STOCK_MT_TOUCH=1
-# and the interactive Cocoa window (-display cocoa on Darwin). --headless,
-# --display none or NAC_NATIVE_DISPLAY keep the clean fallback (serial console
-# only, which is what tools/native_qemu_smoke.py wants).
+#   NAC_STOCK_HMI_APPS=1  the stock HMI app set loads without any extra export
+#   NAC_STOCK_VCAR=1      virtual car (statusline/vcar) overlay; --no-vcar opts
+#                         out, NAC_STOCK_VCAR=0 does the same
+# and a window: -display cocoa on Darwin, and on Linux the SDL window whenever a
+# display server is reachable (DISPLAY or WAYLAND_DISPLAY set and the pinned
+# QEMU has the sdl backend), so `--stock-ui` alone opens the native window.
+# --headless, --display none or NAC_NATIVE_DISPLAY keep the clean fallback
+# (serial console only, which is what tools/native_qemu_smoke.py wants).
+#
+# SDL2 on Linux: when the session advertises Wayland (WAYLAND_DISPLAY) and the
+# caller did not pin SDL_VIDEODRIVER, an SDL lane exports SDL_VIDEODRIVER=wayland.
+# SDL2's default driver under a Wayland session is x11/XWayland and that path
+# segfaults on this QEMU build; the explicit wayland driver does not.
 #
 # --scale <n> mirrors run-real.sh's window scale (2 = half size). The LCDIF
 # panel is a fixed 1920x720 device (tools/native-lcdif.dtsi) and QEMU's Cocoa
@@ -192,6 +204,7 @@ while [ "$#" -gt 0 ]; do
         --audio-live) audio_live=1; shift ;;
         --audio-serial) audio_serial=1; shift ;;
         --vcar) vcar_flag=1; shift ;;
+        --no-vcar) NAC_STOCK_VCAR=0; export NAC_STOCK_VCAR; shift ;;
         --net) net_flag=1; shift ;;
         --mem)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --mem needs a size (e.g. 1G, 2G)" >&2; exit 2; }
@@ -238,16 +251,45 @@ if [ "$stock_ui" = 1 ]; then
     NAC_STOCK_LVDS=${NAC_STOCK_LVDS:-1}
     NAC_STOCK_INPUT=${NAC_STOCK_INPUT:-1}
     NAC_STOCK_MT_TOUCH=${NAC_STOCK_MT_TOUCH:-1}
+    # Zero-env-var default: the stock HMI app set and the virtual car come up
+    # without any extra export (an explicit 0 / --no-vcar still opts out). The
+    # HMI set needs the GAL shim lane, so an explicit NAC_STOCK_GAL_SHIM=0 keeps
+    # its own (off) default instead of failing the boot.
+    if [ "${NAC_STOCK_GAL_SHIM:-1}" = 1 ]; then
+        NAC_STOCK_HMI_APPS=${NAC_STOCK_HMI_APPS:-1}
+    else
+        NAC_STOCK_HMI_APPS=${NAC_STOCK_HMI_APPS:-0}
+    fi
+    NAC_STOCK_VCAR=${NAC_STOCK_VCAR:-1}
     export NAC_STOCK_GAL_SHIM NAC_STOCK_GALCORE_STUB NAC_STOCK_LVDS \
-           NAC_STOCK_INPUT NAC_STOCK_MT_TOUCH
+           NAC_STOCK_INPUT NAC_STOCK_MT_TOUCH NAC_STOCK_HMI_APPS \
+           NAC_STOCK_VCAR
 fi
 # ---- display / window (resolved early so --print-config can report it) ------
 # Precedence: explicit flag > NAC_NATIVE_DISPLAY > platform default.
+# Is this host's QEMU built with the SDL2 backend? Only asked for a real run
+# (--print-config stays deterministic and offline) and only when an interactive
+# lane would otherwise fall back to headless.
+qemu_has_sdl() {
+    if [ "$print_config" = 1 ]; then return 0; fi
+    _qemu=${NAC_QEMU:-$HOME/nac-qemu-native/qemu-system-arm}
+    # A binary we cannot see is not conclusive here: the caller reports the
+    # missing asset later, so answer yes rather than silently going headless.
+    if [ ! -x "$_qemu" ]; then return 0; fi
+    "$_qemu" -display help 2>&1 | grep -qx 'sdl'
+}
 display=${display_flag:-${NAC_NATIVE_DISPLAY:-}}
 if [ -z "$display" ]; then
     case $(uname -s) in
         Darwin) display=cocoa ;;
-        *) display=none ;;
+        *)
+            display=none
+            # --stock-ui is the interactive lane: prefer the native SDL window
+            # when a display server is reachable, so one command opens a window.
+            if [ "$stock_ui" = 1 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] \
+               && qemu_has_sdl; then
+                display=sdl
+            fi ;;
     esac
 fi
 case $display in
@@ -263,6 +305,21 @@ if [ "$display" = cocoa ]; then
     want_zoom=$zoom_to_fit
     if [ -z "$want_zoom" ] && [ "$scale" -gt 1 ]; then want_zoom=on; fi
     if [ -n "$want_zoom" ]; then display="cocoa,zoom-to-fit=$want_zoom"; fi
+fi
+# SDL2 on Linux under a Wayland session defaults to the x11/XWayland driver,
+# which segfaults on this QEMU build; pin the wayland driver instead whenever
+# the session advertises it and the caller did not choose a driver itself.
+if [ "$(uname -s)" = Linux ]; then
+    case $display in
+        sdl|sdl,*)
+            if [ -z "${SDL_VIDEODRIVER:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ]; then
+                SDL_VIDEODRIVER=wayland
+                export SDL_VIDEODRIVER
+                if [ "$print_config" = 0 ]; then
+                    echo 'run-native-qemu.sh: SDL_VIDEODRIVER=wayland (XWayland SDL2 segfault guard)' >&2
+                fi
+            fi ;;
+    esac
 fi
 # ---- live host audio sink (resolved early so --print-config can report it) --
 # --audio-live streams the guest PCM chardev to the host sink this platform
@@ -575,7 +632,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then

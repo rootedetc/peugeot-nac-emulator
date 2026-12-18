@@ -44,7 +44,9 @@ class NativeQemu(unittest.TestCase):
         self.assertNotIn('usb-storage,drive=nacvucpersist,bus=usb-bus.3',
                          persist_hook)
         self.assertEqual(script.count('-drive '), 1)
-        self.assertNotIn('hostfwd', script)
+        # hostfwd is an explicit opt-in only (NAC_NATIVE_NET_HOSTFWD, proved by
+        # tests/test_native_net.py); the default lane keeps `-nic none`.
+        self.assertIn('${NAC_NATIVE_NET_HOSTFWD:-}', script)
         tree = (ROOT / 'tools/native-lcdif.dtsi').read_text()
         for field in ('0x02400000', '<0 6 4>', '<1920>', '<720>', 'fsl,imx28-lcdif'):
             self.assertIn(field, tree)
@@ -291,10 +293,64 @@ class StockUiErgonomics(unittest.TestCase):
     config = staticmethod(resolve_config)
 
     def test_default_display_matches_host_for_every_lane(self):
+        # --stock-ui is the interactive lane: on Linux it opens the SDL window
+        # when a display server is reachable, every other lane keeps the
+        # historical headless default.
         expected = 'cocoa' if os.uname().sysname == 'Darwin' else 'none'
-        for args in ((), ('--stock-os',), ('--stock-ui',)):
+        for args in ((), ('--stock-os',)):
             with self.subTest(args=args):
                 self.assertEqual(self.config(*args)['display'], expected)
+        if os.uname().sysname == 'Darwin':
+            stock_ui_display = 'cocoa'
+        elif os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
+            stock_ui_display = 'sdl'
+        else:
+            stock_ui_display = 'none'
+        self.assertEqual(self.config('--stock-ui')['display'], stock_ui_display)
+
+    def test_stock_ui_needs_zero_env_vars(self):
+        """`./run-native-qemu.sh --stock-ui` alone is a complete interactive VM."""
+        cfg = self.config('--stock-ui')
+        self.assertEqual(cfg['hmi_apps'], '1')   # stock HMI app set loads
+        self.assertEqual(cfg['vcar'], '1')       # virtual car overlay
+        self.assertEqual(cfg['input'], '1')
+        # ... and it stays headless without a display server
+        cfg = self.config('--stock-ui', **{'DISPLAY': '', 'WAYLAND_DISPLAY': ''})
+        self.assertEqual(cfg['display'], 'none')
+        self.assertEqual(cfg['sdl_video_driver'], '')
+
+    def test_stock_ui_opt_outs_still_win(self):
+        cfg = self.config('--stock-ui', **{'NAC_STOCK_HMI_APPS': '0',
+                                           'NAC_STOCK_VCAR': '0'})
+        self.assertEqual(cfg['hmi_apps'], '0')
+        self.assertEqual(cfg['vcar'], '0')
+        self.assertEqual(self.config('--stock-ui', '--no-vcar')['vcar'], '0')
+        self.assertEqual(self.config('--stock-ui', '--vcar')['vcar'], '1')
+
+    def test_linux_sdl_lane_pins_the_wayland_driver(self):
+        """SDL2's x11/XWayland path segfaults on this build; default to wayland."""
+        if os.uname().sysname != 'Linux':
+            self.skipTest('SDL video driver defaulting is a Linux concern')
+        cfg = self.config('--stock-ui', '--display', 'sdl',
+                          **{'WAYLAND_DISPLAY': 'wayland-1',
+                             'SDL_VIDEODRIVER': ''})
+        self.assertEqual(cfg['display'], 'sdl')
+        self.assertEqual(cfg['sdl_video_driver'], 'wayland')
+        # an explicit driver is never overridden
+        cfg = self.config('--stock-ui', '--display', 'sdl',
+                          **{'WAYLAND_DISPLAY': 'wayland-1',
+                             'SDL_VIDEODRIVER': 'x11'})
+        self.assertEqual(cfg['sdl_video_driver'], 'x11')
+        # no Wayland session, no invented driver
+        cfg = self.config('--stock-ui', '--display', 'sdl',
+                          **{'WAYLAND_DISPLAY': '', 'SDL_VIDEODRIVER': ''})
+        self.assertEqual(cfg['sdl_video_driver'], '')
+        # headless never touches SDL
+        cfg = self.config('--stock-ui', '--headless',
+                          **{'WAYLAND_DISPLAY': 'wayland-1',
+                             'SDL_VIDEODRIVER': ''})
+        self.assertEqual(cfg['display'], 'none')
+        self.assertEqual(cfg['sdl_video_driver'], '')
 
     def test_native_stock_smp_keeps_default_and_honors_request(self):
         self.assertEqual(self.config('--stock-os', NAC_RT_SMP='')['smp'], '4')
