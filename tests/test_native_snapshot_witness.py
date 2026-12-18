@@ -77,6 +77,37 @@ class HmpParseTest(unittest.TestCase):
         self.assertEqual(w.LCDIF_BASE, 0x02400000)
 
 
+class PreSaveLivenessTest(unittest.TestCase):
+    """A lit frame is not a live UI: the save lane must prove a reaction.
+
+    The 2026-12-18 slot-3 lane showed the failure mode this gate exists for:
+    the Settings module sat on its LOADING dialog and later blanked the panel,
+    and a click in that state changed 0 px -- indistinguishable from a resume
+    defect unless the save point itself is proven live.
+    """
+
+    def test_a_loading_or_blank_panel_is_not_live(self):
+        self.assertFalse(w.scanout_reacted([], 0))
+        self.assertFalse(w.scanout_reacted([0, 0, 0, 0], 0))
+
+    def test_a_real_tap_that_paints_once_counts(self):
+        # W70 Profile 2: 0 / 34144 / 61221 / ... then it settles.
+        self.assertTrue(w.scanout_reacted([0, 34144, 61221, 61221], 0))
+
+    def test_animation_floor_raises_the_bar(self):
+        self.assertTrue(w.scanout_reacted([60000, 90000], 0))
+        self.assertFalse(w.scanout_reacted([60000, 90000], 30000))
+
+    def test_save_lane_probes_before_it_saves(self):
+        source = (ROOT / 'tools/native_snapshot_witness.py').read_text()
+        probe = source.index('save-liveness')
+        save = source.index("native_snapshot.save(directory / 'qmp'")
+        self.assertLess(probe, save,
+                        'the liveness probe must run before savevm')
+        self.assertIn('scanout_reacted(px, anim_floor)', source)
+        self.assertIn('refusing to save', source)
+
+
 class FrameBufferEvidenceTest(unittest.TestCase):
     def _ppm(self, directory, pixels, width):
         body = b''.join(bytes(px) for px in pixels)

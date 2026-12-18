@@ -125,6 +125,56 @@ class BuildScriptStructure(unittest.TestCase):
                          're-verify the apply order: %r' % (vuc & nack))
 
 
+class LcdifSnapshotContract(unittest.TestCase):
+    """The stock scanout device must survive a fresh-process `-loadvm`.
+
+    `hw/display/imx6ul_lcdif.c` drives the panel from a QEMU virtual-clock
+    timer and raises the guest's `CTRL1.VSYNC_EDGE_IRQ` from it; the guest's
+    mxsfb vsync wait (and the winston repaint/pan loop it gates) only proceeds
+    while that clock keeps ticking.  A snapshot lane therefore depends on
+    three device properties that QEMU keeps in the upstream file (our vsync
+    patch only changes the interrupt accounting, so it must not drop them):
+
+    * `migration/vmstate.h` vmsd registered on the device class (regs + timer);
+    * `post_load` re-arms the frame timer while `CTRL.RUN` is set, because the
+      frame clock is a free-running panel clock, not guest state;
+    * the timer callback reschedules itself instead of stopping on a latched
+      status bit (the W62 regression: a non-acked `CUR_FRAME_DONE` froze the
+      frame/VSYNC clock forever).
+
+    Offline only: no QEMU is executed and no source tree is required.
+    """
+
+    def test_vsync_patch_does_not_drop_snapshot_state(self):
+        text = (PATCH_DIR / 'qemu-11.1.4-lcdif-vsync.patch').read_text()
+        removed = [ln for ln in text.splitlines()
+                   if ln.startswith('-') and not ln.startswith('---')]
+        for needle in ('post_load', 'vmsd', 'VMSTATE', 'vmstate'):
+            self.assertFalse([ln for ln in removed if needle in ln],
+                             'the vsync patch removes %r from the device: '
+                             'the scanout would lose its snapshot state'
+                             % needle)
+        self.assertIn(
+            "+    if (imx6ul_lcdif_is_running(s) && "
+            "!timer_pending(s->frame_timer)) {", text,
+            'post_load must still re-arm the frame timer while CTRL.RUN is set')
+        # The timer callback must reschedule itself and must no longer stop on
+        # a latched CUR_FRAME_DONE status (the pre-W62 freeze).
+        self.assertIn('-    if (!imx6ul_lcdif_is_running(s) || '
+                      'imx6ul_lcdif_frame_done_pending(s)) {', text)
+        self.assertIn('+    imx6ul_lcdif_frame_tick(s);\n'
+                      '+    imx6ul_lcdif_schedule_frame(s);', text)
+        self.assertNotIn('+    imx6ul_lcdif_frame_done(s);', text)
+
+    def test_lcdif_patch_wires_the_scanout_to_the_ipu1_window(self):
+        """The device is only usable if fsl-imx6 maps it and its IRQ."""
+        text = (PATCH_DIR / 'qemu-11.1.4-lcdif.patch').read_text()
+        self.assertIn('TYPE_IMX6UL_LCDIF', text)
+        self.assertIn('FSL_IMX6_IPU_1_ADDR', text)
+        self.assertIn('FSL_IMX6_IPU1_SYNC_IRQ', text)
+        self.assertIn('IMX6ULLCDIFState   lcdif;', text)
+
+
 class PatchApplyCheck(unittest.TestCase):
     """git apply --check of the whole set, in build order, on pristine v11.1.4."""
 
@@ -181,6 +231,24 @@ class PatchApplyCheck(unittest.TestCase):
             spi = (clone / 'hw/ssi/imx_spi.c').read_text()
             self.assertIn('vuc_clock', spi)
             self.assertIn('vuc_sync', spi)
+            # The scanout must keep its vmstate + post_load re-arm: the
+            # guest's mxsfb vsync wait (and the repaint/pan loop it gates)
+            # only runs while the device's virtual-clock frame timer ticks.
+            lcdif = (clone / 'hw/display/imx6ul_lcdif.c').read_text()
+            self.assertIn('VMSTATE_UINT32_ARRAY(regs, IMX6ULLCDIFState', lcdif)
+            self.assertIn('VMSTATE_TIMER_PTR(frame_timer, IMX6ULLCDIFState)',
+                          lcdif)
+            self.assertIn('.post_load = imx6ul_lcdif_post_load', lcdif)
+            post_load = lcdif.split('static int imx6ul_lcdif_post_load')[1]
+            post_load = post_load.split('static const VMStateDescription')[0]
+            self.assertIn('imx6ul_lcdif_schedule_frame(s);', post_load,
+                          'post_load stopped re-arming the panel frame clock')
+            callback = lcdif.split('static void imx6ul_lcdif_frame_timer_cb')[1]
+            callback = callback.split('static uint64_t')[0]
+            self.assertIn('imx6ul_lcdif_schedule_frame(s);', callback)
+            self.assertNotIn('frame_done_pending', callback,
+                             'a latched CUR_FRAME_DONE status must not stop '
+                             'the free-running frame/VSYNC clock')
 
 
 if __name__ == '__main__':

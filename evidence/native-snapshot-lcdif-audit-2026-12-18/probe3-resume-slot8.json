@@ -1,0 +1,314 @@
+{
+  "mode": "resume",
+  "slot": "8",
+  "snapshot_dir": "/tmp/opencode/probe3-snap",
+  "lane": [
+    "--stock-ui",
+    "--headless",
+    "--mem",
+    "2G",
+    "--vcar",
+    "--loadvm",
+    "/tmp/opencode/probe3-snap"
+  ],
+  "click": "1070,670",
+  "vehicle_tested": false,
+  "installable": false,
+  "rootfs": "<assets-checkout>/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+  "rootfs_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "load_wall_s": 1.1,
+  "regs_at_load": {
+    "ctrl": 659233,
+    "ctrl1": 17236480,
+    "tc": 47187840,
+    "cur": 1936719872,
+    "next": 1936719872
+  },
+  "timeline": [
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-01.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 0.1,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-02.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 5.2,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-03.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 10.3,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-04.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 15.4,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-05.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 20.5,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-06.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 25.6,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-07.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 30.8,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-08.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 35.9,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-09.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 41.1,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-10.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 46.2,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-11.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 51.4,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-12.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 56.5,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-13.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 61.7,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-14.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 66.9,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-15.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 72.0,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-16.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 77.1,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-17.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 82.2,
+      "up": null,
+      "diff_first": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/tl-18.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0,
+      "t_s": 87.4,
+      "up": null,
+      "diff_first": 0
+    }
+  ],
+  "timeline_lit": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "timeline_diff_first": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "regs_pre_click": {
+    "ctrl": 659233,
+    "ctrl1": 17236480,
+    "tc": 47187840,
+    "cur": 1936719872,
+    "next": 1936719872
+  },
+  "post": [
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-4.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-5.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-6.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-7.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    },
+    {
+      "path": "/tmp/opencode/probe3-resume/frames/post-8.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 0
+    }
+  ],
+  "post_diff_pre": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "regs_post_click": {
+    "ctrl": 659233,
+    "ctrl1": 17236480,
+    "tc": 47187840,
+    "cur": 1936719872,
+    "next": 1936719872
+  },
+  "guest_fb_changed_px": 0,
+  "console_bytes": 22920,
+  "mt_emit": 1,
+  "pan_tail": [],
+  "failed_tokens": [],
+  "rootfs_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_unchanged": true,
+  "qemu_left": [],
+  "wall_s": 102.1
+}

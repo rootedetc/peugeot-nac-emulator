@@ -1,0 +1,165 @@
+{
+  "mode": "control",
+  "slot": "6",
+  "qmp": "/tmp/opencode/probe2-ctrl/qmp",
+  "lane": [
+    "--stock-ui",
+    "--headless",
+    "--mem",
+    "2G",
+    "--vcar"
+  ],
+  "click": "1070,670",
+  "vehicle_tested": false,
+  "installable": false,
+  "rootfs": "<assets-checkout>/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+  "rootfs_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "ready_wall_s": 312.7,
+  "regs_before": {
+    "ctrl": 659233,
+    "ctrl1": 17236480,
+    "tc": 47187840,
+    "cur": 1936719872,
+    "next": 1936719872
+  },
+  "pre": [
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/pre-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/pre-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/pre-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    }
+  ],
+  "pre_diff": [
+    0,
+    0
+  ],
+  "pan_pre": [
+    "NAC_STOCK_FB t=313.48 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=314.78 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=315.84 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown"
+  ],
+  "post": [
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-4.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-5.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-6.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-7.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-8.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-9.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-10.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-11.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    },
+    {
+      "path": "/tmp/opencode/probe2-ctrl/frames/post-12.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 335891
+    }
+  ],
+  "post_diff": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "regs_after": {
+    "ctrl": 659233,
+    "ctrl1": 17236480,
+    "tc": 47187840,
+    "cur": 1936719872,
+    "next": 1936719872
+  },
+  "pan_after": [
+    "NAC_STOCK_FB t=320.11 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=321.28 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=322.34 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=323.43 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=324.50 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=325.61 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=326.74 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=327.81 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown"
+  ],
+  "mt_emit": 1,
+  "console_bytes": 152395,
+  "rootfs_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_unchanged": true,
+  "qemu_left": [],
+  "wall_s": 333.3
+}

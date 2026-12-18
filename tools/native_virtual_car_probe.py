@@ -54,6 +54,12 @@ def overlay(statusline=None):
                if line.startswith("Environment=NAC_MOCK_EXT_TEMP_RAW="))
     builder.add_file("nac-full/run/systemd/system/nac-broker.service.d/vcar.conf",
                      f"[Service]\n{sensor}\n".encode())
+    builder.add_file("nac-full/run/systemd/system/vcar-audit.service",
+                     (OVERLAY / "run/systemd/system/vcar-audit.service").read_bytes())
+    builder.add_file("nac-full/run/systemd/system/vcar-calibration.service",
+                     (OVERLAY / "run/systemd/system/vcar-calibration.service").read_bytes())
+    builder.add_file("nac-full/scripts/vcar-audit.sh",
+                     (OVERLAY / "scripts/vcar-audit.sh").read_bytes(), 0o755)
     builder.add_file("nac-full/scripts/vcar-seed.sh",
                      (OVERLAY / "scripts/vcar-seed.sh").read_bytes(), 0o755)
     if statusline is not None:

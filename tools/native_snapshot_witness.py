@@ -12,9 +12,12 @@ It drives the three real steps and records only what happened:
 1. **save lane** -- `run-native-qemu.sh --stock-ui --headless --savevm DIR`
    boots the shipped stock OS, waits for the readiness marker
    (`NAC_FULLOS_REPORT_DONE` by default), captures pre-save QMP screendumps of
-   the LCDIF scanout, then calls `tools/native_snapshot.py save DIR/qmp`
-   (HMP `savevm nac-ready`) exactly as documented. The launcher must exit
-   cleanly and `DIR/<name>.saved` must be a qcow2 carrying `nac-ready`.
+   the LCDIF scanout, and optionally checks for a repaint after a separate
+   `--pre-save-click X,Y`. Use a target that leaves the resume click meaningful.
+   When enabled, the witness refuses to save if the panel does not react; a lit
+   loading dialog alone cannot establish liveness. It then calls
+   `tools/native_snapshot.py save DIR/qmp` (HMP `savevm nac-ready`). The launcher
+   must exit cleanly and `DIR/<name>.saved` must be a qcow2 carrying `nac-ready`.
 2. **resume lane** -- `run-native-qemu.sh --stock-ui --headless --loadvm DIR`
    resumes that state. It records the wall time to the first lit scanout
    frame, the guest console bytes that arrive *after* resume (guest liveness),
@@ -46,8 +49,8 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import native_snapshot  # noqa: E402
 from native_p0_witness import (  # noqa: E402
-    Qmp, _find_rootfs_path, build_click, classify_reaction, diff_pixels,
-    record_hash, sustained_causal)
+    CAUSAL_ANIM_FACTOR, CAUSAL_MIN_PX, Qmp, _find_rootfs_path, build_click,
+    classify_reaction, diff_pixels, record_hash, sustained_causal)
 from native_qemu_smoke import ppm_stats  # noqa: E402
 
 DEFAULT_READY = 'NAC_FULLOS_REPORT_DONE'
@@ -246,6 +249,22 @@ def lit_and_sized(rec):
     return (rec.get('w'), rec.get('h')) == FRAME_SIZE and rec.get('lit', 0) > 0
 
 
+def scanout_reacted(post_px, anim_floor_px):
+    """Did the panel react to a click at all?
+
+    The strict resume gate (`sustained_causal`) demands a change in every post
+    frame, which a real stock tap need not produce: the W70 "Profile 2" tap
+    painted 0 / 34144 / 61221 px and then settled. For the *pre-save* probe the
+    only question is whether the guest's HMI is live at the moment the snapshot
+    is taken, so any single visible repaint above the no-click floor counts.
+    A panel that ignores the click is a guest that is still loading, blanked or
+    dead (both observed on this lane), and saving it cannot tell a resume
+    defect apart from the lane's own state.
+    """
+    return bool(post_px) and max(post_px) > max(
+        CAUSAL_MIN_PX, CAUSAL_ANIM_FACTOR * max(0, anim_floor_px or 0))
+
+
 def spawn_lane(console_path, env, extra):
     """Start the launcher in its own session, serial console to a file."""
     log = Path(console_path).open('wb')
@@ -300,8 +319,9 @@ def saved_artifacts(directory):
     return out
 
 
-def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle):
-    """Boot, wait for ready, screendump, save, and verify the artifacts."""
+def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
+              pre_save_click=None):
+    """Boot, wait for ready, screendump, prove the UI is live, save, verify."""
     result = {'phase': 'save-boot', 'lane_args': lane}
     console = Path(out) / 'save-console.log'
     proc, log = spawn_lane(console, env, lane + ['--savevm', str(directory)])
@@ -322,6 +342,46 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle):
         result['guest_uptime_s'] = guest_uptime(console_text(console))
         if not any(lit_and_sized(f) for f in pre):
             return result, 'no lit 1920x720 scanout before save'
+        if pre_save_click is not None:
+            # A lit frame is not a live UI: this lane's Settings module spends
+            # minutes on a LOADING dialog and later blanks the panel, and an
+            # ignored click looks exactly like a "post-resume stall". Only the
+            # guest's own reaction proves the HMI is up at the save point.
+            result['phase'] = 'save-liveness'
+            time.sleep(3)
+            gap = frame(qmp, Path(frames_dir) / 'save-pre-gap.ppm',
+                        'save-pre-gap')
+            if not lit_and_sized(pre[-1]) or not lit_and_sized(gap):
+                return result, 'no lit baseline for the pre-save click'
+            anim_floor = diff_pixels(pre[-1]['path'], gap['path'])
+            w, h = FRAME_SIZE
+            x, y = pre_save_click
+            for batch in build_click(x, y, w, h):
+                reply = qmp.send(batch)
+                if 'error' in reply:
+                    return result, ('pre-save input-send-event rejected: '
+                                    + str(reply))
+                time.sleep(0.05)
+            probe = []
+            for i in range(1, 5):
+                time.sleep(0.8)
+                probe.append(frame(qmp, Path(frames_dir) / f'save-probe-{i}.ppm',
+                                   f'save-probe-{i}'))
+            px = [diff_pixels(gap['path'], p['path']) for p in probe
+                  if lit_and_sized(p)]
+            pre_save_touch_result = {
+                'target_px': [x, y], 'anim_floor_px': anim_floor,
+                'post_click_px': px,
+                'reacted': scanout_reacted(px, anim_floor),
+            }
+            result['pre_save_click'] = pre_save_touch_result
+            if not pre_save_touch_result['reacted']:
+                return result, ('pre-save scanout ignored the click (guest UI '
+                                'is loading/blank, not live); refusing to save '
+                                'a state whose resume could not be judged')
+            if not lit_and_sized(probe[-1]):
+                return result, 'scanout went dark after the pre-save click'
+            result['pre_save_frames'].extend(probe)
         result['phase'] = 'save-request'
         save_t0 = time.monotonic()
         native_snapshot.save(directory / 'qmp', client=qmp)
@@ -546,11 +606,25 @@ def main():
                          'around the click (guest repaint vs panel scanout)')
     ap.add_argument('--resume-only', action='store_true',
                     help='skip the save lane and resume an existing DIR')
+    ap.add_argument('--pre-save-click', metavar='X,Y',
+                    help='opt-in liveness check before save; choose a target '
+                         'that leaves the resume click meaningful')
     ap.add_argument('--control', action='store_true',
                     help='no snapshot: boot the same lane cold and run the '
                          'identical frames+click, so a failed click can be '
                          'attributed to the snapshot or to the stock lane')
     args = ap.parse_args()
+    pre_save_click = None
+    if args.pre_save_click is not None:
+        try:
+            x, y = (int(v) for v in args.pre_save_click.split(','))
+        except ValueError:
+            ap.error('--pre-save-click must be X,Y in panel pixels')
+        if not (0 <= x < FRAME_SIZE[0] and 0 <= y < FRAME_SIZE[1]):
+            ap.error('--pre-save-click falls outside the panel')
+        if args.control or args.resume_only:
+            ap.error('--pre-save-click requires a save lane')
+        pre_save_click = (x, y)
     require_gate()
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
@@ -594,7 +668,8 @@ def main():
         else:
             save_result, err = save_lane(directory, env, out,
                                          args.ready_marker, args.timeout,
-                                         frames_dir, lane, args.settle)
+                                         frames_dir, lane, args.settle,
+                                         pre_save_click=pre_save_click)
             result['save'] = save_result
             if err:
                 failures.append('save: ' + err)

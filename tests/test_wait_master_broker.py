@@ -3,6 +3,7 @@
 from pathlib import Path
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -21,6 +22,24 @@ class TestWaitMasterBroker(unittest.TestCase):
     def test_packed_in_stock_full_boot(self):
         text = BOOT_PY.read_text(encoding='utf-8')
         self.assertIn("'wait-master-broker.sh'", text)
+
+    def test_refreshed_by_the_appended_gal_shim_overlay(self):
+        """The stock lane boots a cached base initramfs (rt-stock-full.cpio.gz).
+
+        stage.sh ships the unit with ExecStartPre=/run/nac-full/
+        wait-master-broker.sh, so the appended gal-shim overlay must refresh the
+        script as a later member; otherwise the script is absent at boot and the
+        unit dies with sh exit status 2 (HMIInternalApplication never starts).
+        """
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import build_gal_shim_overlay as overlay
+        refreshed = dict(overlay.REFRESHED_SCRIPTS)
+        self.assertEqual(
+            refreshed.get('nac-full/scripts/wait-master-broker.sh'),
+            'wait-master-broker.sh')
+        members = overlay.refreshed_script_members()
+        self.assertIn('nac-full/scripts/wait-master-broker.sh',
+                      [name for name, _ in members])
 
     def test_wired_in_stage_dropin(self):
         text = STAGE.read_text(encoding='utf-8')

@@ -436,6 +436,7 @@ journalctl() { echo "ioctl failed"; }
                 'nac-full/scripts/prepare.sh',
                 'nac-full/scripts/report.sh',
                 'nac-full/scripts/stock-home.sh',
+                'nac-full/scripts/wait-master-broker.sh',
                 'nac-full/scripts/with-gal-shim',
                 'nac-full/scripts/gal-bind.sh',
                 'nac-full/run/systemd/system/nac-gal-bind.service',
@@ -683,7 +684,8 @@ int main(void) {
                            'nac-full/scripts/mocks/30-radio-audio.sh',
                            'nac-full/stage.sh',
                            'nac-full/scripts/prepare.sh',
-                           'nac-full/scripts/report.sh'):
+                           'nac-full/scripts/report.sh',
+                           'nac-full/scripts/wait-master-broker.sh'):
                 self.assertIn(member, summary['refreshed'])
             # Later members win at boot: the last record for the name is the
             # worktree copy, not the stale cached one.

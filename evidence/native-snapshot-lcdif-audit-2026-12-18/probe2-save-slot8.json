@@ -1,0 +1,173 @@
+{
+  "mode": "save",
+  "slot": "8",
+  "qmp": "/tmp/opencode/probe2-save-snap/qmp",
+  "lane": [
+    "--stock-ui",
+    "--headless",
+    "--mem",
+    "2G",
+    "--vcar",
+    "--savevm",
+    "/tmp/opencode/probe2-save-snap"
+  ],
+  "click": "1070,670",
+  "vehicle_tested": false,
+  "installable": false,
+  "rootfs": "<assets-checkout>/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+  "rootfs_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "ready_wall_s": 290.8,
+  "regs_before": {
+    "ctrl": 659233,
+    "ctrl1": 17236480,
+    "tc": 47187840,
+    "cur": 1936719872,
+    "next": 1936719872
+  },
+  "pre": [
+    {
+      "path": "/tmp/opencode/probe2-save/frames/pre-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/pre-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/pre-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    }
+  ],
+  "pre_diff": [
+    0,
+    0
+  ],
+  "pan_pre": [
+    "NAC_STOCK_FB t=292.09 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=293.22 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=294.30 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown"
+  ],
+  "post": [
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-1.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-2.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-3.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-4.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-5.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-6.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-7.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-8.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-9.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-10.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-11.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    },
+    {
+      "path": "/tmp/opencode/probe2-save/frames/post-12.ppm",
+      "w": 1920,
+      "h": 720,
+      "lit": 18176
+    }
+  ],
+  "post_diff": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "regs_after": {
+    "ctrl": 659233,
+    "ctrl1": 17236480,
+    "tc": 47187840,
+    "cur": 1936719872,
+    "next": 1936719872
+  },
+  "pan_after": [
+    "NAC_STOCK_FB t=298.64 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=299.96 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=301.07 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=302.17 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=303.26 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=304.36 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=305.46 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+    "NAC_STOCK_FB t=306.66 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown"
+  ],
+  "mt_emit": 1,
+  "console_bytes": 153920,
+  "save_s": 1.3,
+  "launcher_exit": 0,
+  "saved": [
+    "root.qcow2",
+    "root.saved"
+  ],
+  "rootfs_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_unchanged": true,
+  "qemu_left": [],
+  "wall_s": 313.9
+}

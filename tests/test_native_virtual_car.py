@@ -47,6 +47,9 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertIn(b"nac-full/run/systemd/system/nac-mock-vehicle.service.d/vcar.conf", raw)
         self.assertIn(b"nac-full/run/systemd/system/nac-broker.service.d/vcar.conf", raw)
         self.assertEqual(raw.count(b"Environment=NAC_MOCK_EXT_TEMP_RAW=121\n"), 2)
+        for unit in ("vcar-audit.service", "vcar-calibration.service"):
+            self.assertIn(f"nac-full/run/systemd/system/{unit}\0".encode(), raw)
+        self.assertIn(b"nac-full/scripts/vcar-audit.sh\x00", raw)
         self.assertIn(b"nac-full/scripts/vcar-seed.sh", raw)
         for app in vcar.APPS.values():
             self.assertIn(f"nac-full/scripts/vcar/{app}.itz".encode(), raw)

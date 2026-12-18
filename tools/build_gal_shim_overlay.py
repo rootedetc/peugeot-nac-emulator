@@ -90,6 +90,10 @@ WAYLAND_UNIT = 'wayland.service'
 #                                  /run/nac-full and the helpers to /tmp/nac)
 #   nac-full/scripts/prepare.sh    environment/prepare stage
 #   nac-full/scripts/report.sh     the W5 witness report (nac-report.service)
+#   nac-full/scripts/wait-master-broker.sh
+#                                  the uifwkappprocess ExecStartPre barrier
+#                                  (stage.sh names it in the unit, so a cached
+#                                  base image without it fails the app start)
 # and the W2-W4 mock hooks, which nac-mock-*.service sources from the staged
 # copy (`. /run/nac-full/mocks/40-nav-internet.sh`). A stale cached
 # 40-nav-internet.sh is why the 240 s `NAC_MOCK_NET_ENV_READY` Xvfb wait kept
@@ -100,6 +104,7 @@ REFRESHED_SCRIPTS = (
     ('nac-full/scripts/prepare.sh', 'prepare.sh'),
     ('nac-full/scripts/report.sh', 'report.sh'),
     ('nac-full/scripts/stock-home.sh', 'stock-home.sh'),
+    ('nac-full/scripts/wait-master-broker.sh', 'wait-master-broker.sh'),
 )
 MOCK_DIR_MEMBER = 'nac-full/scripts/mocks'
 MOCK_DIR_SOURCE = 'scripts/mocks'
@@ -298,8 +303,11 @@ def extract_member(base: Path, name: str) -> bytes | None:
 def refreshed_script_members() -> list[tuple[str, bytes]]:
     """(member name, source bytes) for every guest script the overlay refreshes.
 
-    stage.sh/prepare.sh/report.sh plus every W2-W4 mock hook under
-    `stock-overlay/scripts/mocks/` (a new mock hook is covered automatically).
+    stage.sh/prepare.sh/report.sh/stock-home.sh/wait-master-broker.sh plus every
+    W2-W4 mock hook under `stock-overlay/scripts/mocks/` (a new mock hook is
+    covered automatically). stage.sh names wait-master-broker.sh in the
+    uifwkappprocess ExecStartPre, so a cached base image without the refreshed
+    copy makes the unit fail with sh's exit 2 and the HMI never starts.
     A missing source is a hard error: packing a half-stale script silently is
     exactly the failure this list exists to prevent.
     """
