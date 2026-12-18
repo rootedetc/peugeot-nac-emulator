@@ -410,54 +410,6 @@ class WitnessTest(unittest.TestCase):
         self.assertEqual(w.verdict(w.parse(text))['verdict'], 'PASS')
 
 
-class CombinedLaneWiringTest(unittest.TestCase):
-    """The combined lane carries the shim into the app child (T-CARPLAY-7)."""
-
-    def setUp(self):
-        self.text = (ROOT / 'emulator-rt/guest/rt-start.sh').read_text()
-        self.host = (ROOT / 'tools/qemu_rt3.py').read_text()
-
-    def test_app_child_preloads_the_shim_only_when_asked(self):
-        self.assertIn('carplay_ld=/tmp/nac/libNacStreamBridge.so', self.text)
-        self.assertIn('NAC_RT_CARPLAY_PRELOAD=', self.text)
-        self.assertIn('LD_PRELOAD="$carplay_ld"', self.text)
-        # exactly one consumer, and its default value is the bridge alone
-        self.assertEqual(self.text.count('LD_PRELOAD="$carplay_ld"'), 1)
-        self.assertIn('carplay_ld=/tmp/nac/libNacStreamBridge.so', self.text)
-
-    def test_host_forwards_the_carplay_env(self):
-        self.assertIn('CARPLAY_ENV_KEYS', self.host)
-        for key in ('NAC_CARPLAY_PROFILE', 'NAC_CARPLAY_W', 'NAC_CARPLAY_H',
-                    'NAC_CARPLAY_PHYS_W', 'NAC_CARPLAY_PHYS_H'):
-            self.assertIn(key, self.host)
-        self.assertIn('resolve_profile(carplay_vars)', self.host)
-
-    def test_witness_targets_the_shipped_app_and_stays_honest(self):
-        w = (ROOT / 'tools/carplay_combined_witness.py').read_text()
-        self.assertIn('/usr/share/ovip/CarPlayApplication/CarPlayApplication', w)
-        self.assertIn('NAC_CARPLAY_PROFILE_APPLIED', w)
-        self.assertIn("'does_not_prove': 'any phone session", w)
-        self.assertIn("'vehicle_tested': False", w)
-
-
-class MissingWorkspaceTest(unittest.TestCase):
-    """A fresh agent worktree has no emulator-rt/images (gitignored).
-
-    tools/carplay_combined_witness.py drives tools/qemu_rt3.py, which opened
-    its single-session lock there. Failing with a bare OSError (evidence:
-    evidence/carplay-fleet-run1) wasted a gated runtime slot, so the missing
-    workspace must be named together with the build command.
-    """
-
-    def test_missing_images_dir_names_prepare_rt(self):
-        src = (ROOT / 'tools/qemu_rt3.py').read_text()
-        guard = src.index('is missing: this workspace has no guest runtime')
-        lock = src.index(".qemu-rt.lock').open('a')")
-        self.assertLess(guard, lock, 'the guard must run before the lock open')
-        self.assertIn('python3 tools/prepare_rt.py', src[guard:lock])
-        self.assertIn('read-only', src[guard:lock])
-
-
 class CliTest(unittest.TestCase):
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ROOT / 'tools/carplay_profiles.py'),

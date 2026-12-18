@@ -1,6 +1,0 @@
-NAC_RT_BRIDGE_LOADED
-NAC_RT_BRIDGE_LOADED
-NAC_RT_BRIDGE_LOADED
-NAC_FAKE_UNIT_START unit=node-startup-controller.service pid=808 t=1554 argv=/usr/lib/node-startup-controller-1/node-startup-controller
-NAC_FAKE_UNIT ok unit=node-startup-controller.service pid=808 path=/system/node-startup-controller.service
-NAC_RT_BRIDGE_LOADED

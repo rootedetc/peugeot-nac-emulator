@@ -1,2 +1,0 @@
-6ba0308c01a6b5eb5e73894bc387d63cc2acf8570fa5a6090a13fa368ea19d3b  emulator-rt/images/rt.cpio.gz (used)
-6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d  firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img (boot card, snapshot=on)

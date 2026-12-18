@@ -1,9 +1,0 @@
-{
-  "tile": "settings",
-  "ok": true,
-  "evidence": "evidence/w1-broker-vs-app",
-  "run_dir": "/tmp/nac-visible-wld66dse",
-  "vehicle_tested": false,
-  "installable": false,
-  "finished": "2026-11-24T23:36:10"
-}

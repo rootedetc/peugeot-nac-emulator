@@ -29,7 +29,6 @@
 #   QEMU_REPO_URL  clone source  (default QEMU gitlab; --repo-url)
 #
 # After a successful build the script prints the exact gated invocation
-# for tools/bench_boot.py and tools/six_tile_witness.py.
 set -eu
 
 SELF_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
@@ -128,10 +127,7 @@ print_invocation() {
     echo "Run it behind the gate (snapshot=on, never outside tools/qemu_gate.sh):"
     echo
     echo "  NAC_QEMU=\"$BIN\" sh tools/qemu_gate.sh \\"
-    echo "      python3 tools/bench_boot.py --label gpt3mhz --env NAC_RT_SMP=4 --deadline 2400"
-    echo
-    echo "  NAC_QEMU=\"$BIN\" sh tools/qemu_gate.sh \\"
-    echo "      python3 tools/six_tile_witness.py --mode combined --skip-build --headless"
+    echo "      ./run-native-qemu.sh --stock-os"
 }
 
 if [ "$DRY_RUN" = 1 ]; then

@@ -12,9 +12,6 @@
 #   org.ovip.uifwk.screenmanagerserver.requestShow(int32 sharedMemoryId)
 # where sharedMemoryId is the slot index in the QSharedMemory registry keyed
 # "shm.screens.uifwk.ovip".  nac_shm_show.c reads that registry with the
-# verified 728-byte slot layout and sends requestShow.  nac-tile-apps.sh only
-# prints NAC_TILE_APP_RECLICK_REQUIRED tile=apps|nav (it has no shm helper), so
-# this hook watches that marker and performs the master show.
 #
 # Markers: NAC_MOCK_NET_* / NAC_MOCK_NAV_*.  Set NAC_MOCK_NAV_NET=0 to disable.
 #
@@ -110,14 +107,6 @@ nac_mock_w4_owned() {
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null \
         | grep -q 'boolean true'
-}
-
-# Start one real app through the stock on-demand launcher (same command the
-# host tile router uses). Its output is appended to the shared launcher log.
-nac_mock_w4_start() {   # tile
-    [ -x /tmp/nac/nac-tile-apps.sh ] || return 1
-    echo "NAC_MOCK_${2:-APP}_START tile=$1 via=nac-tile-apps.sh"
-    ( sh /tmp/nac/nac-tile-apps.sh start "$1" 2>&1 | tee -a /tmp/nac-tile-apps.log ) &
 }
 
 # Show one tile by asking the master for the registered screen id.
@@ -220,26 +209,6 @@ nac_mock_w4_nav_stack() {
 }
 
 
-nac_mock_w4_watch() {
-    tile=$1
-    pattern=$2
-    prefer=$3
-    appname=$4
-    log=/tmp/nac-tile-apps.log
-    while :; do
-        n=0
-        [ -f "$log" ] && n=$(grep -c "NAC_TILE_APP_RECLICK_REQUIRED tile=$tile" "$log" 2>/dev/null)
-        seen=$(nac_mock_w4_seen "$tile")
-        if [ "${n:-0}" -gt "${seen:-0}" ] 2>/dev/null; then
-            echo "$n" >"$NAC_MOCK_W4_DIR/seen-$tile"
-            echo "NAC_MOCK_TRIGGER tile=$tile source=nac-tile-apps.log count=$n"
-            [ "$tile" = nav ] && nac_mock_w4_nav_stack
-            nac_mock_w4_show "$tile" "$pattern" "$prefer" "$appname"
-        fi
-        sleep 2
-    done
-}
-
 nac_mock_w4_trigger_loop() {
     # Accept an explicit trigger file: one tile name per line.
     while :; do
@@ -323,10 +292,8 @@ nac_mock_w4_worker() {
 
     # Start the on-demand triggers first: a carousel click can arrive while the
     # HMI/first-swap wait below is still running.
-    nac_mock_w4_watch apps INTERNET_ 0005 InternetApplication &
-    nac_mock_w4_watch nav NAVIGATION_ 0001 NavigationApp &
     nac_mock_w4_trigger_loop &
-    echo "NAC_MOCK_NET_WATCH=apps,nav"
+    echo "NAC_MOCK_NET_TRIGGER=ready"
 
     # 1) wait for the display and the slirp network (hmi mode brings them up
     #    after the hooks; combined mode before them). See nac_mock_w4_env_wait.
@@ -386,20 +353,6 @@ nac_mock_w4_worker() {
         echo "NAC_MOCK_NAV_STACK=skipped"
     fi
 
-    # 4) optional boot-time starts for focused witness runs. The tile router
-    #    normally starts the apps on a carousel click; these knobs only make
-    #    the same shipped app warm before the click.
-    if [ "$NAC_MOCK_NET_AUTOSTART" = 1 ]; then
-        nac_mock_w4_start apps NET
-    fi
-    if [ "$NAC_MOCK_NAV_AUTOSTART" = 1 ]; then
-        nac_mock_w4_nav_stack
-        nac_mock_w4_start nav NAV
-    fi
-    if [ "$NAC_MOCK_NAV_NET_AUTOSHOW" = 1 ]; then
-        [ "$NAC_MOCK_NET_AUTOSTART" = 1 ] && nac_mock_w4_show apps INTERNET_ 0005 InternetApplication
-        [ "$NAC_MOCK_NAV_AUTOSTART" = 1 ] && nac_mock_w4_show nav NAVIGATION_ 0001 NavigationApp
-    fi
 
     # Keep the worker (and its watch/trigger children) alive.
     wait

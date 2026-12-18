@@ -2,3 +2,8 @@
 # terminators, escape sequences, trailing spaces as recorded). Treated as
 # binary so git never lints, diffs as text, or rewrites the recorded bytes.
 evidence/gal-whitefix-2026-12-13/console.log binary
+# Preserve verbatim serial output and unified-diff context prefixes.
+evidence/**/console.log binary
+evidence/**/console.txt binary
+evidence/**/probe-lines.txt binary
+tools/patches/qemu-vuc-sync.patch whitespace=-blank-at-eol,-blank-at-eof

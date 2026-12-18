@@ -1,9 +1,0 @@
-{
-  "tag": "01-climate",
-  "climate_png": "climate-frame-01-climate.png",
-  "hmi_png": "hmi-frame-01-climate.png",
-  "accepted": true,
-  "reason": "climate frame differs from the HMI frame and has 11704 non-black pixels - still only pixels: the marker lines and the owner answer decide G4",
-  "vehicle_tested": false,
-  "installable": false
-}

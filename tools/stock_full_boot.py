@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
-"""W5 entire-OS lane: boot the stock rootfs with stock systemd as PID 1.
-
-This is the Level-B lane from notes/END-TO-END-GOAL-2026-11-24.md. It does NOT
-use rt-start.sh / hmi-start.sh as the boot owner: the real systemd 204 from the
-Wave-4 rootfs starts everything from stock units, and W5 only installs a
-RAM-only /run/systemd/system overlay (units, drop-ins, masks) before the
-firmware initramfs hand-off.
-
-Two commands:
-
-    python3 tools/stock_full_boot.py --inventory
-        Static only (no QEMU): parse the stock unit tree and write the unit
-        matrix (evidence/m5-units.{json,tsv}). Safe while another lane holds the
-        emulator lock.
-
-    python3 tools/stock_full_boot.py [--with-display] [--timeout 1800]
-        Build emulator-rt/images/rt-stock-full.cpio.gz and boot it once under
-        tools/qemu_gate.sh. Captures console.log, the NAC_FULLOS_* marker set,
-        the failed-unit table and the D-Bus name owners in evidence/m5-<stamp>/.
-
-The lane never writes the firmware tree: the SD rootfs is opened with
-snapshot=on and the image builder only reads firmware/*. The guest overlay is
-RAM-only (initramfs /run tmpfs) and disappears with the QEMU snapshot.
-
-Exit status:
-    0  FULL-OS WITNESS PASS       systemd running, multi-user, bus, NSM, master
-    1  FULL-OS WITNESS PARTIAL    report reached, one required marker missing
-    2  FULL-OS WITNESS FAIL       no report (boot/kernel/QEMU failure)
-"""
+"""Pack the stock systemd overlay and route console witnesses through the native launcher."""
 from __future__ import annotations
 
 import argparse
@@ -55,7 +27,6 @@ FW_INITRD = FW / 'emulator/images/earlyaudio-dynamic-emmc.cpio'
 # The stock lane's board-headless.dtb has the FEC node disabled; the NACF
 # stream and the W2-W4 mocks need the diagnostic board-rt.dtb (FEC on).
 FW_DTB = FW / 'emulator/images/board-rt.dtb'
-DIAG_IMAGE = ROOT / 'emulator-rt/images/rt.cpio.gz'
 IMAGE = ROOT / 'emulator-rt/images/rt-stock-full.cpio.gz'
 OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
 STARTUP_ORDER = OVERLAY / 'scripts/startup-order.list'
@@ -187,27 +158,6 @@ class Builder:
     def finish(self) -> bytes:
         self.parts.append(cpio_record(TRAILER, mode=0, ino=self.next()))
         return b''.join(self.parts)
-
-
-def add_diag_nac(builder: Builder):
-    """Re-emit /nac/* from the diagnostic initramfs (only with --with-display)."""
-    if not DIAG_IMAGE.is_file():
-        raise SystemExit(f'{DIAG_IMAGE} is missing; run tools/prepare_rt.py first')
-    diag = gzip.decompress(DIAG_IMAGE.read_bytes())
-    count = 0
-    for rec in cpio_parse(diag):
-        name = rec['name']
-        if name != 'nac' and not name.startswith('nac/'):
-            continue
-        if name == TRAILER:
-            continue
-        builder.parts.append(cpio_record(
-            name, rec['body'],
-            mode=rec['mode'],  # already carries the newc type bits
-            ino=builder.next(), uid=rec['uid'], gid=rec['gid'],
-            nlink=rec['nlink'], mtime=0))
-        count += 1
-    print(f'  + {count} diagnostic /nac records (Mesa/Xvfb/HMI payload)')
 
 
 def carplay_env_lines(env) -> list[str]:
@@ -577,7 +527,14 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     builder = Builder()
     builder.add_dir('nac-full')
     if with_display:
-        add_diag_nac(builder)
+        guest = OVERLAY.parent
+        builder.add_dir('nac')
+        builder.add_tree(guest / 'assets', 'nac/assets',
+                         skip=('media-cas', 'media-jukebox', 'media-jukebox-alt'))
+        builder.add_tree(guest / 'mesa', 'nac/mesa')
+        for helper in ('datetimedisp-seed.sh', 'libNacPclSeed.so',
+                       'libNacAfwInit.so', 'libNacX11Grab.so', 'libEmpty.so'):
+            builder.add_file('nac/' + helper, (guest / helper).read_bytes(), 0o755)
         builder.add_file('nac-full/with-display', b'1\n', 0o644)
     datetimedisp = datetimedisp_marker(os.environ)
     if datetimedisp:
@@ -669,11 +626,6 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     # The HMI ExecStart variant is selected at build time (same file name).
     variant = 'hmi-app-xvfb.conf' if with_display else 'hmi-app-offscreen.conf'
     variant_text = (OVERLAY / 'variants' / variant).read_text()
-    if with_display:
-        # Keep two concurrent lanes (or a viewer) off the same guest stream
-        # port. The default is still 5555, the documented stable-lane value.
-        variant_text = variant_text.replace('NAC_RT_STREAM=10.0.2.2:5555',
-                                            f'NAC_RT_STREAM=10.0.2.2:{stream_port}')
     if with_display and os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1':
         variant_text += '\nEnvironment=NAC_RT_STATUSBAR_SHARED_LAYOUT=1\n'
     if with_display and os.environ.get('NAC_RT_SIDEBAR_FRAMES') == '1':
@@ -741,7 +693,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # when a profile is requested: the default image stays byte-identical.
         shim = ROOT / 'emulator-rt/guest/libNacCarPlayProfile.so'
         if not shim.is_file():
-            raise SystemExit(f'{shim} is missing; run tools/prepare_rt.py first')
+            raise SystemExit(f'{shim} is missing; run sh emulator-rt/guest-src/build_carplay_profile.sh')
         builder.add_file('nac-full/helpers/libNacCarPlayProfile.so',
                          shim.read_bytes(), 0o755)
         # Second channel for the same env, in the unit file we own. The
@@ -1729,476 +1681,15 @@ def verdict(markers: dict) -> tuple[str, list[str], list[str]]:
     return ('PASS' if not problems else 'PARTIAL'), problems, warnings
 
 
-def port_is_free(port: int) -> bool:
-    import socket
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(('127.0.0.1', port))
-        return True
-    except OSError:
-        return False
-    finally:
-        sock.close()
-
-
-def wait_for_port_free(port: int, timeout: float = 120.0, interval: float = 2.0) -> None:
-    """Block until 127.0.0.1:port can be bound, or timeout (best effort)."""
-    deadline = time.monotonic() + timeout
-    announced = False
-    while time.monotonic() < deadline:
-        if port_is_free(port):
-            if announced:
-                print(f'stream port {port} free again')
-            return
-        if not announced:
-            print(f'stream port {port} still bound by another listener; waiting')
-            announced = True
-        time.sleep(interval)
-
-
-def run_boot(args) -> int:
-    if args.skip_build:
-        if not IMAGE.is_file():
-            raise SystemExit(f'{IMAGE} is missing; run without --skip-build')
-        image = IMAGE
-    else:
-        image = build_image(args.with_display, args.stream_port)
-    run_dir = Path(args.run_dir) if args.run_dir else Path(
-        tempfile.mkdtemp(prefix='nac-fullos-', dir=os.environ.get('TMPDIR', '/tmp')))
-    run_dir.mkdir(parents=True, exist_ok=True)
-    if (run_dir / 'qmp.sock').exists():
-        raise SystemExit(f'{run_dir}/qmp.sock exists; use a fresh --run-dir')
-    stamp = time.strftime('%Y%m%d-%H%M%S')
-    out_dir = Path(args.evidence) if args.evidence else EVIDENCE / f'm5-{stamp}'
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    sys.path.insert(0, str(ROOT / 'tools'))
-    sys.dont_write_bytecode = True
-    import qemu_rt3 as q  # noqa: E402  (import after sys.path setup)
-    qemu = qemu_binary()
-    cmd = q.qemu_argv(qemu, run_dir, image, FW_DTB)
-    at = cmd.index('-append')
-    extra = ' systemd.unit=nac-full-os.target systemd.log_level=info'
-    extra += ' systemd.log_target=console systemd.show_status=1'
-    statusbar_mode = (args.with_display and
-                      os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1')
-    # The b4 cmdline flag used to be implied by shared layout. A/B attribution
-    # needs them independent: NAC_RT_STATUSBAR_B4=1|0 sets the flag explicitly,
-    # and unset keeps the historical default (on whenever shared layout is on).
-    b4_flag = os.environ.get('NAC_RT_STATUSBAR_B4')
-    if b4_flag is None:
-        b4_flag = '1' if statusbar_mode else '0'
-    if b4_flag == '1':
-        extra += ' nac.statusbar_b4=1'
-        if statusbar_mode and os.environ.get('NAC_RT_STATUSBAR_COLUMNS') == '1':
-            extra += ' nac.statusbar_columns=1'
-    cmd[at + 1] += extra
-    (out_dir / 'qemu-argv.txt').write_text(' '.join(cmd) + '\n')
-    print(f'run dir: {run_dir}')
-    print(f'evidence: {out_dir}')
-    # In shared-layout mode the real status bars attach late (about 200 s
-    # under TCG), the first carousel frame with the reparented QML follows, and
-    # the status-line groups can bind their data tens of seconds later. Keep a
-    # bounded window past the old 240 s cap (480 s) so a real post-attach frame
-    # can be selected. The caller's --frame-wait still caps it.
-    capture_timeout = min(args.timeout, args.frame_wait, 480) if statusbar_mode else args.timeout
-    print(f'timeout: {capture_timeout}s (TCG)')
-
-    console = Serial(out_dir / 'console.log', live=args.live)
-    listener = None
-    if args.with_display and not args.no_stream:
-        # A previous lane's listener can outlive its QEMU by a few seconds and
-        # keep 127.0.0.1:5555 bound; the gate does not cover that. Wait for the
-        # port instead of losing the whole bounded run to a stale bind.
-        wait_for_port_free(args.stream_port, timeout=120)
-        listener = FrameListener(args.stream_port, out_dir)
-        try:
-            listener.start()
-        except OSError as exc:
-            raise SystemExit(f'cannot listen on 127.0.0.1:{args.stream_port}: {exc} '
-                             '(still bound after waiting 120 s)')
-        print(f'stream listener: 127.0.0.1:{args.stream_port} (guest 10.0.2.2)')
-    err = (out_dir / 'qemu-stderr.log').open('xb')
-    proc = subprocess.Popen(cmd, cwd=str(FW), stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=err,
-                            start_new_session=True)
-    thread = threading.Thread(target=_reader, args=(proc, console), daemon=True)
-    thread.start()
-    started = time.monotonic()
-    deadline = started + capture_timeout
-    stopped = 'statusbar-frame-timeout' if statusbar_mode else 'timeout'
-    report_at = None
-    try:
-        while time.monotonic() < deadline:
-            if statusbar_mode and listener is not None:
-                with console.lock:
-                    serial_tail = console.tail.decode('utf-8', 'replace')
-                seq, _ = statusbar_capture(serial_tail, listener.frame_pairs, listener.sidebar_ink)
-                if seq is not None and console.has(b'NAC_FULLOS_REPORT_DONE'):
-                    temp_ink, clock_ink = listener.band_ink.get(seq, (0, 0))
-                    # A clock-only early frame is not enough: the outside
-                    # temperature label arrives later. Keep the bounded capture
-                    # running until a shared-window frame carries visible ink in
-                    # both bands, or the deadline decides the run.
-                    if temp_ink >= 24 and clock_ink >= 24:
-                        stopped = 'report-done+statusbar-frame'
-                        break
-            if (not args.hold) and console.has(b'NAC_FULLOS_REPORT_DONE') \
-                    and not statusbar_mode:
-                if report_at is None:
-                    report_at = time.monotonic()
-                    stopped = 'report-done'
-                # The HMI's stock carousel opens on a 5 s timer after its first
-                # render; keep QEMU alive briefly so the host listener can save
-                # a real frame instead of the two startup black swaps.
-                if listener is None or listener.first_nonblack_path:
-                    stopped = 'report-done+frame' if listener is not None else 'report-done'
-                    break
-                if time.monotonic() - report_at >= args.frame_wait:
-                    break
-            elif console.has(b'NAC_FULLOS_RESCUE_SHELL'):
-                stopped = 'rescue-shell'
-                break
-            elif console.has(b'Kernel panic'):
-                stopped = 'kernel-panic'
-                break
-            elif proc.poll() is not None:
-                stopped = f'qemu-exit-{proc.returncode}'
-                break
-            time.sleep(1)
-    except KeyboardInterrupt:
-        # --hold hosts stop the boot with SIGINT once their probe is done; the
-        # finally below still terminates QEMU and the console artifacts are
-        # written after it, exactly as for the other stop reasons.
-        stopped = 'sigint'
-    finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-        thread.join(timeout=5)
-        err.close()
-        console.close()
-
-    text = console.text()
-    (out_dir / 'console.txt').write_text(text)
-    markers = parse_markers(text)
-    (out_dir / 'markers.json').write_text(json.dumps(markers, indent=2) + '\n')
-    (out_dir / 'order.tsv').write_text(
-        'earlier\tlater\tpresent\n' +
-        ''.join(f'{earlier}\t{later}\t{present}\n'
-                for earlier, later, present in order_rows(markers)))
-    cycles = parse_ordering_cycles(text)
-    (out_dir / 'ordering-cycles.tsv').write_text(
-        'unit\tdeleted\tpath\n' +
-        ''.join(f'{cycle["unit"]}\t{cycle["deleted"] or "?"}\t'
-                f'{" -> ".join(cycle["path"])}\n' for cycle in cycles))
-    result, problems, warnings = verdict(markers)
-    order = order_rows(markers)
-    order_bad = order_missing(order)
-    order_na = [row for row in order if row[2] == 'na']
-    order_checked = len(order) - len(order_na)
-    order_contract = markers.get('by_key', {}).get('NAC_FULLOS_ORDER_CONTRACT', [])
-    contract_missing = any('present=0' in line for line in order_contract)
-    if contract_missing:
-        warnings.append(
-            'NAC_FULLOS_ORDER_CONTRACT present=0: startup-order.list did not '
-            'reach /run/nac-full in the guest (order.tsv is empty)')
-    if order and order_bad:
-        warnings.append(
-            f'{len(order_bad)}/{order_checked} startup ordering edge(s) absent '
-            'from effective systemd After=/Before= (order.tsv)')
-    if cycles:
-        warnings.append(
-            f'{len(cycles)} systemd ordering cycle(s) in the console; systemd '
-            'deleted a job to break them (ordering-cycles.tsv)')
-    mock_vehicle_ready = 'NAC_MOCK_VEHICLE_READY' in text
-    hmi_stream_connected = 'NAC_RT_STREAM_CONNECTED' in text
-    statbar_show = 'NAC_RT_STATUSBAR_SHOW_REQUEST' in text
-    statbar_lw = 'NAC_RT_STATUSBAR_ATTACH side=LW' in text
-    statbar_rw = 'NAC_RT_STATUSBAR_ATTACH side=RW' in text
-    compose_frames = re.findall(r'NAC_RT_COMPOSE_FRAME n=(\d+) surfaces=(\d+)', text)
-    software_compose = ('NAC_FULLOS_SOFTWARE_COMPOSITOR=1' in text or
-                        'NAC_FULLOS_STAGE_COMPOSE=software' in text)
-    # The HMI's own QSF lookups (libNacHmiRegister trace on stderr/tty). This
-    # is the decisive client-side fact: QSF may load libHmiAfwkService.so into
-    # the HMI process, so a missing /com object on the master is not a failed
-    # lookup by itself.
-    qsf_loads = []
-    for iface, obj, err in re.findall(
-            r'NAC_HMI_QSF pid=\d+ end iface=(\S+) object=(0x[0-9a-f]+|0) error=(\d+)',
-            text):
-        qsf_loads.append((iface, obj, err))
-    qsf_loads = list(dict.fromkeys(qsf_loads))
-    if args.with_display:
-        if not mock_vehicle_ready:
-            result = 'PARTIAL'
-            problems.append('NAC_MOCK_VEHICLE_READY missing from the console')
-        if not hmi_stream_connected:
-            result = 'PARTIAL'
-            problems.append('NAC_RT_STREAM_CONNECTED missing from the console')
-    stream = listener.stop_and_write() if listener is not None else None
-    if stream is not None:
-        if not stream['connected']:
-            result = 'PARTIAL'
-            problems.append(f'NACF stream never connected on port {stream["port"]}')
-        elif not stream['nonblack_1920x720_ppm']:
-            result = 'PARTIAL'
-            problems.append(
-                f'NACF stream connected but no non-black 1920x720 frame '
-                f'(frames={stream["frames"]})')
-        if stream['nonblack_1920x720_ppm']:
-            print(f'stream frame: {stream["nonblack_1920x720_ppm"]}'
-                  + (f' -> {stream["nonblack_1920x720_png"]}' if stream['nonblack_1920x720_png'] else ''))
-        else:
-            print(f'stream: connected={stream["connected"]} frames={stream["frames"]} '
-                  f'bytes={stream["bytes"]}')
-
-    if statusbar_mode:
-        pairs = listener.frame_pairs if listener is not None else {}
-        ink = listener.sidebar_ink if listener is not None else {}
-        seq, reason = statusbar_capture(text, pairs, ink)
-        capture = {'g3': 'NO_CLAIM', 'reason': reason, 'seq': seq,
-                   'stopped': stopped, 'capture_timeout_seconds': capture_timeout}
-        if seq is None:
-            result = 'PARTIAL'
-            problems.append(f'B4 NO_CLAIM ({stopped}): {reason}')
-        else:
-            ppm, png = pairs[seq]
-            capture.update(ppm=ppm.name, png=png.name)
-        (out_dir / 'statusbar-capture.json').write_text(json.dumps(capture, indent=2) + '\n')
-        evidence_lines = [line for line in text.splitlines() if STATUSBAR_EVIDENCE.search(line)]
-        (out_dir / 'statusbar-markers.txt').write_text('\n'.join(evidence_lines) + '\n')
-        print(f'B4 NO_CLAIM: {reason} (statusbar-capture.json)')
-
-    rows = []
-    for rest in markers['by_key'].get('NAC_FULLOS_UNIT', []):
-        data = fields(rest)
-        rows.append((data.get('unit', '?'), data.get('active', '?'), data.get('sub', '?')))
-    with (out_dir / 'units.tsv').open('w') as fh:
-        fh.write('unit\tactive\tsub\n')
-        for row in rows:
-            fh.write('\t'.join(row) + '\n')
-    failed = [fields(x) for x in markers['by_key'].get('NAC_FULLOS_FAILED', [])]
-    (out_dir / 'failed-units.txt').write_text(
-        ''.join(f'{r.get("unit", "?")}\t{r.get("active", "?")}\t{r.get("sub", "?")}\n'
-                for r in failed))
-    names = [fields(x) for x in markers['by_key'].get('NAC_FULLOS_NAME', [])]
-    (out_dir / 'names.tsv').write_text(
-        ''.join(f'{r.get("name", "?")}\t{r.get("owner", "0")}\n' for r in names))
-    procs = [fields(x) for x in markers['by_key'].get('NAC_FULLOS_PROC', [])]
-    (out_dir / 'procs.tsv').write_text(
-        ''.join(f'{r.get("pattern", "?")}\t{r.get("pid", "0")}\t{r.get("comm", "-")}\n'
-                for r in procs))
-
-    crashes = re.findall(
-        r'Exception: Crash in ([^<]+)<(\d+)>.*?signal (\d+), pc ([0-9a-fx]+), lr ([0-9a-fx]+)',
-        text)
-    crashes = list(dict.fromkeys(crashes))
-    (out_dir / 'crashes.tsv').write_text(
-        ''.join(f'{name}\tpid={pid}\tsignal={sig}\tpc={pc}\tlr={lr}\n'
-                for name, pid, sig, pc, lr in crashes))
-    unit_state = {row[0]: (row[1], row[2]) for row in rows}
-    if args.with_display:
-        hmi_state = unit_state.get('ovip-sys-hmi-uifwkappprocess.service', ('?', '?'))
-        surface_state = unit_state.get('ovip-sys-hmi-uifwksurfacemanager.service', ('?', '?'))
-        display_mgr = next((r.get('owner') for r in names
-                            if r.get('name') == 'com.contiautomotive.DisplayManager'), '0')
-        if software_compose:
-            # The bridge software compositor is the QEMU substitute for the
-            # missing winston/wayland zone manager. The stock DisplayManager/
-            # SurfaceManager units are condition-skipped; require the real
-            # stock status bars instead of their bus names.
-            if not statbar_lw or not statbar_rw:
-                result = 'PARTIAL'
-                problems.append('stock status bars not attached (LW/RW markers)')
-            if not compose_frames:
-                warnings.append('NAC_RT_COMPOSE_FRAME marker missing (frame still required)')
-            warnings.append('software-compose path: stock wayland display units skipped; '
-                            'DisplayManager/DisplayConfiguration names are not claimed')
-            if hmi_state[0] != 'active':
-                warnings.append(f'HMI unit is {hmi_state[0]}/{hmi_state[1]}; '
-                                'process/frame are live (READY not observed)')
-        else:
-            if hmi_state[0] != 'active':
-                result = 'PARTIAL'
-                problems.append(f'HMIInternalApplication unit not READY: {hmi_state}')
-            if surface_state[0] != 'active':
-                result = 'PARTIAL'
-                problems.append(f'SurfaceManager unit not active: {surface_state}')
-            if display_mgr != '1':
-                result = 'PARTIAL'
-                problems.append('com.contiautomotive.DisplayManager not owned')
-            for name, pid, sig, pc, lr in crashes:
-                if name in ('SurfaceManager', 'DispMgrDaemon'):
-                    problems.append(f'{name} crash pid={pid} signal={sig} pc={pc} lr={lr}')
-
-    elapsed = int(time.monotonic() - started)
-    report = [
-        f'# W5 full-OS boot {stamp}',
-        '',
-        f'- result: **{result}**',
-        f'- stopped: `{stopped}` after {elapsed}s',
-        f'- image: `{IMAGE}` (display={int(args.with_display)})',
-        f'- run dir: `{run_dir}`',
-        f'- console: `{out_dir / "console.log"}`',
-        '',
-        '## Required markers',
-        '',
-        f'- report done: {("NAC_FULLOS_REPORT_DONE" in markers["by_key"])}',
-        f'- failed units: {len(failed)}',
-        f'- mock vehicle ready: {mock_vehicle_ready}',
-        f'- HMI stream connected marker: {hmi_stream_connected}',
-        f'- software compositor: {software_compose}',
-        f'- statusbar show requested: {statbar_show}',
-        f'- statusbar attach LW/RW: {statbar_lw}/{statbar_rw}',
-        f'- compose frames: {len(compose_frames)}',
-        f'- crashes: {len(crashes)}',
-        f'- startup order edges: {order_checked - len(order_bad)}/{order_checked} present'
-        f' ({len(order_na)} other-lane)',
-        f'- startup order contract: ' + (
-            'present' if order_contract and not contract_missing
-            else ('missing' if contract_missing else 'not-reported')),
-        f'- startup order missing: ' + (
-            ', '.join(f'{a}->{b}' for a, b, _ in order_bad) or '(none)'),
-        f'- systemd ordering cycles: {len(cycles)}'
-        + (' (' + ', '.join(c['unit'] for c in cycles) + ')' if cycles else ''),
-        f'- names: ' + ', '.join(f'{r.get("name")}={r.get("owner")}' for r in names),
-        f'- HmiAfwk states: ' + ('; '.join(markers["by_key"].get(
-            'NAC_FULLOS_HMIAFKW_STATE', ['-']))),
-        f'- HmiAfwk missing logs: ' + ('; '.join(markers["by_key"].get(
-            'NAC_FULLOS_HMIAFKW_MISSING', ['-']))),
-        '',
-        '## Failed units',
-        '',
-    ]
-    report += [f'- `{r.get("unit", "?")}` active={r.get("active")} sub={r.get("sub")}'
-               for r in failed] or ['- (none)']
-    if stream is not None:
-        report += [
-            '',
-            '## NACF stream',
-            '',
-            f'- connected: {stream["connected"]}',
-            f'- frames: {stream["frames"]} ({stream["bytes"]} bytes)',
-            f'- first seq: {stream["first_seq"]}, last seq: {stream["last_seq"]}',
-            f'- first PPM: `{stream["first_ppm"]}`',
-            f'- last 1920x720 PPM: `{stream["last_1920x720_ppm"]}`',
-            f'- non-black 1920x720 PPM: `{stream["nonblack_1920x720_ppm"]}`',
-            f'- non-black 1920x720 PNG: `{stream["nonblack_1920x720_png"]}`',
-            f'- last non-black 1920x720 PPM: `{stream["last_nonblack_1920x720_ppm"]}`',
-            f'- last non-black 1920x720 PNG: `{stream["last_nonblack_1920x720_png"]}`',
-            f'- non-black frames: {len(stream["nonblack_frames"])}',
-        ]
-    if crashes:
-        report += ['', '## Crashes', ''] + [
-            f'- `{name}` pid={pid} signal={sig} pc={pc} lr={lr}'
-            for name, pid, sig, pc, lr in crashes]
-    if qsf_loads:
-        report += ['', '## HmiAfwk QSF client lookup (HMI process)', ''] + [
-            f'- `{iface}` object={obj} error={err}'
-            for iface, obj, err in qsf_loads]
-    qsf_lines = markers['by_key'].get('NAC_FULLOS_HMIAFKW_QSF', [])
-    if qsf_lines:
-        report += ['', '## HmiAfwk / QSF trace', ''] + [
-            f'- `{line}`' for line in qsf_lines[-30:]]
-    broker_lines = markers['by_key'].get('NAC_FULLOS_BROKER_LOG', [])
-    if broker_lines:
-        report += ['', '## Broker log', ''] + [
-            f'- `{line}`' for line in broker_lines[-20:]]
-    if warnings:
-        report += ['', '## Warnings', ''] + [f'- {w}' for w in warnings]
-    if problems:
-        report += ['', '## Problems', ''] + [f'- {p}' for p in problems]
-    (out_dir / 'summary.md').write_text('\n'.join(report) + '\n')
-
-    print()
-    print(f'FULL-OS WITNESS {result}')
-    print(f'  stopped={stopped} elapsed={elapsed}s units={len(rows)} failed={len(failed)}')
-    if order:
-        print(f'  startup-order edges present={order_checked - len(order_bad)}/{order_checked}'
-              + (f' missing={len(order_bad)}' if order_bad else '')
-              + (f' other-lane={len(order_na)}' if order_na else ''))
-        for earlier, later, _ in order_bad:
-            print(f'  ORDER MISSING {earlier} -> {later}')
-    if contract_missing:
-        print('  startup-order contract MISSING in guest')
-    if cycles:
-        print(f'  systemd ordering cycles={len(cycles)}')
-        for cycle in cycles:
-            print(f'  ORDER CYCLE {cycle["unit"]} deleted={cycle["deleted"] or "?"} '
-                  f'path={" -> ".join(cycle["path"])}')
-    for row in rows:
-        print(f'  unit {row[0]:52s} {row[1]:10s} {row[2]}')
-    for name in names:
-        print(f'  name {name.get("name", "?"):52s} owner={name.get("owner", "0")}')
-    for iface, obj, err in qsf_loads:
-        print(f'  qsf {iface:52s} object={obj} error={err}')
-    for proc_row in procs:
-        if proc_row.get('pid', '0') not in ('0', ''):
-            print(f'  proc {proc_row.get("pattern", "?"):24s} pid={proc_row.get("pid")}')
-    if stream is not None:
-        print(f'  stream connected={stream["connected"]} frames={stream["frames"]} '
-              f'png={stream["nonblack_1920x720_png"]}')
-        print(f'  sidebars attach LW={statbar_lw} RW={statbar_rw} '
-              f'compose_frames={len(compose_frames)} last_png={stream["last_nonblack_1920x720_png"]}')
-    for problem in problems:
-        print(f'  PROBLEM {problem}')
-    for warning in warnings:
-        print(f'  WARN {warning}')
-    print(f'  evidence {out_dir}')
-    return 0 if result == 'PASS' else (1 if result == 'PARTIAL' else 2)
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--inventory', action='store_true',
-                    help='static unit matrix only (no QEMU)')
-    ap.add_argument('--check', action='store_true',
-                    help='static validation of the overlay + built image (no QEMU)')
-    ap.add_argument('--with-display', action='store_true',
-                    help='pack the diagnostic /nac Mesa+Xvfb payload and run the '
-                         'stock HMI with -platform minimalegl on Xvfb :0')
-    ap.add_argument('--stream-port', type=int, default=5555,
-                    help='host TCP port for the NACF stream (guest 10.0.2.2:PORT)')
-    ap.add_argument('--no-stream', action='store_true',
-                    help='do not start the host NACF listener (with --with-display)')
-    ap.add_argument('--require-frame', action='store_true', default=True,
-                    help='with --with-display: PASS requires a non-black '
-                         '1920x720 frame (default on)')
-    ap.add_argument('--frame-wait', type=int, default=120,
-                    help='after NAC_FULLOS_REPORT_DONE, keep QEMU alive up to '
-                         'this many seconds for the first non-black frame')
-    ap.add_argument('--timeout', type=int, default=1800,
-                    help='wall-clock seconds for one TCG boot (default 1800)')
-    ap.add_argument('--run-dir', type=Path, help='QEMU run directory (fresh)')
-    ap.add_argument('--evidence', type=Path, help='evidence directory')
-    ap.add_argument('--live', action='store_true', help='echo the serial console')
-    ap.add_argument('--hold', action='store_true',
-                    help='keep QEMU alive after NAC_FULLOS_REPORT_DONE so a host '
-                         'probe can run against the live guest; stop on panic, '
-                         'rescue shell, QEMU exit or --timeout (SIGINT ends it '
-                         'cleanly and still writes console.txt/markers.json)')
-    ap.add_argument('--skip-build', action='store_true',
-                    help='reuse rt-stock-full.cpio.gz if it exists')
-    ap.add_argument('--no-gate', action='store_true',
-                    help='do not re-exec under tools/qemu_gate.sh (only when the '
-                         'caller already holds the gate)')
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--with-display', action='store_true')
+    ap.add_argument('--skip-build', action='store_true')
+    ap.add_argument('--timeout', type=int, default=1800)
+    ap.add_argument('--evidence', type=Path)
+    ap.add_argument('--stream-port', type=int, default=5555, help=argparse.SUPPRESS)
+    ap.add_argument('--live', action='store_true')
     args = ap.parse_args()
-
-    if args.inventory:
-        return write_inventory(EVIDENCE / 'm5-static')
-    if args.check:
-        return static_check()
-
-    if (os.environ.get('NAC_RT_STATUSBAR_SHARED_LAYOUT') == '1'
-            and (not args.with_display or args.no_stream or args.frame_wait <= 0 or args.timeout <= 0)):
-        ap.error('shared status-bar layout requires display, stream and positive time bounds')
     for knob in ('NAC_RT_DATETIME_DAEMON', 'NAC_RT_HMI_MAPS', 'NAC_RT_STATUSBAR_B4',
                  'NAC_RT_SIDEBAR_FRAMES', 'NAC_RT_ITEM_TREE', 'NAC_RT_ITEM_TEXT',
                  'NAC_RT_TIMEGROUP_PROBE', 'NAC_RT_TEMPGROUP_PROBE',
@@ -2209,11 +1700,20 @@ def main() -> int:
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 
-    if not args.no_gate:
+
+    if args.evidence:
         ensure_gate()
-    if args.skip_build and not IMAGE.is_file():
-        raise SystemExit(f'{IMAGE} is missing; run without --skip-build')
-    return run_boot(args)
+    image = IMAGE if args.skip_build else build_image(args.with_display, args.stream_port)
+    if not args.evidence:
+        return 0
+    args.evidence.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, NAC_STOCK_INITRD=str(image))
+    with (args.evidence / 'console.log').open('wb') as log:
+        try:
+            return subprocess.run([ROOT / 'run-native-qemu.sh', '--stock-ui', '--headless'],
+                                  env=env, stdout=log, timeout=args.timeout).returncode
+        except subprocess.TimeoutExpired:
+            return 124
 
 
 if __name__ == '__main__':

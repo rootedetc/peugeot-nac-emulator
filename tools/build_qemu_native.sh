@@ -28,6 +28,7 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
 # (always on; hw/i2c/imx_i2c.c is touched by no other patch, so the order
 # between them is free).
 for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/imx-i2c-clean-nack.patch" \
+             "$here/patches/qemu-arm-secure-cp15-migrate.patch" \
              "$here/patches/qemu-imx6-gpt-3mhz.patch" \
              "$here/patches/qemu-11.1.4-lcdif.patch" \
              "$here/patches/qemu-11.1.4-lcdif-vsync.patch"; do
@@ -43,4 +44,5 @@ if [ "$1" = --enable-cocoa ]; then
     grep '^#define CONFIG_COCOA' config-host.h
 fi
 mkdir -p "$dest"
+rm -f "$dest/qemu-system-arm"
 cp qemu-system-arm "$dest/"

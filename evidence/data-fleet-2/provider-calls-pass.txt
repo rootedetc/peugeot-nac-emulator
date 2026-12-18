@@ -1,5 +1,0 @@
-echo NAC_MMS_QUEUED tile=media # router'
-NAC_MMS_QUEUED tile=media
-C_MMS_APPLOG_END; tail -60 /tmp/nac-mms-mock.log; echo NAC_MMS_PROVLOG_END'
-NAC_MMS_APPLOG_END
-NAC_MMS_PROVLOG_END

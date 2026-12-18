@@ -1,8 +1,0 @@
-note: NAC_RT_MODE=combined has 1 app(s) but 0 app listener(s); NAC_RT_APPS count should equal len(NAC_RT_PORTS)-1
-NAC combined: listening on 127.0.0.1:5555 streams=['hmi']; logs in /tmp/nac-visible-c_04ewct
-QEMU pid 90347; diagnostic lane
-Console: /tmp/nac-visible-c_04ewct/console.log
-QMP: /tmp/nac-visible-c_04ewct/qmp.sock
-waiting for initramfs shell
-Guest entry launched
-Optional guest command file: /tmp/nac-visible-c_04ewct/extra.cmd

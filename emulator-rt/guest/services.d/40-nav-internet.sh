@@ -12,9 +12,6 @@
 #   org.ovip.uifwk.screenmanagerserver.requestShow(int32 sharedMemoryId)
 # where sharedMemoryId is the slot index in the QSharedMemory registry keyed
 # "shm.screens.uifwk.ovip".  nac_shm_show.c reads that registry with the
-# verified 728-byte slot layout and sends requestShow.  nac-tile-apps.sh only
-# prints NAC_TILE_APP_RECLICK_REQUIRED tile=apps|nav (it has no shm helper), so
-# this hook watches that marker and performs the master show.
 #
 # Markers: NAC_MOCK_NET_* / NAC_MOCK_NAV_*.  Set NAC_MOCK_NAV_NET=0 to disable.
 #
@@ -112,14 +109,6 @@ nac_mock_w4_shm() {   # action name prefer wait
     NAC_SHMSHOW_ACTION="$1" \
     NAC_SHMSHOW_NAME="$2" \
     NAC_SHMSHOW_PREFER="${3:-}" \
-    NAC_SHMSHOW_WAIT_SECS="${4:-0}" \
-    NAC_SHMSHOW_KEYFILE="$keyfile" \
-    NAC_SHMSHOW_ALL="${NAC_MOCK_NAV_NET_DUMP:-0}" \
-    NAC_SHMSHOW_MAX_SLOTS="$NAC_MOCK_NAV_NET_MAX_SLOTS" \
-    LD_PRELOAD="$NAC_MOCK_W4_SO" /bin/busybox true
-}
-
-nac_mock_w4_owned() {
     dbus-send --system --print-reply --reply-timeout=1000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null \
@@ -220,26 +209,6 @@ nac_mock_w4_net_stack() {
         n=0
         while [ "$n" -lt 10 ]; do
             if nac_mock_w4_owned com.contiautomotive.WIFI.MgrService; then
-                echo "NAC_MOCK_NET_WIFI_MOCK=ready wait=${n}s"
-                break
-            fi
-            n=$((n+1)); sleep 1
-        done
-        nac_mock_w4_owned com.contiautomotive.WIFI.MgrService \
-            || echo "NAC_MOCK_NET_WIFI_MOCK=fail"
-    fi
-    if [ "$NAC_MOCK_NET_WIFI_REAL" = "1" ] && [ -x /usr/sbin/wifimgr ] && \
-       ! pidof wifimgr >/dev/null 2>&1; then
-        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
-            XDG_RUNTIME_DIR=/tmp \
-            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
-            DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
-            /usr/sbin/wifimgr >"$NAC_MOCK_W4_DIR/wifimgr.log" 2>&1 & )
-        echo "NAC_MOCK_NET_WIFI launch=wifimgr (hardware may be absent)"
-    fi
-}
-
-# Start one real app through the stock on-demand launcher (same command the
 # host tile router uses). Its output is appended to the shared launcher log.
 nac_mock_w4_start() {   # tile
     [ -x /tmp/nac/nac-tile-apps.sh ] || return 1
@@ -323,8 +292,6 @@ nac_mock_w4_nav_stack() {
     mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
              "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
     cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
-    nac_mock_w4_stage_nav_map
-    if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ]; then
         echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
     else
         echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"
@@ -386,20 +353,6 @@ nac_mock_w4_watch() {
 nac_mock_w4_trigger_loop() {
     # Accept an explicit trigger file: one tile name per line.
     while :; do
-        if [ -f "$NAC_MOCK_W4_DIR/trigger" ]; then
-            while read -r tile pattern prefer; do
-                [ -n "$tile" ] || continue
-                case "$tile" in
-                    apps) nac_mock_w4_show apps "${pattern:-INTERNET_}" "${prefer:-0005}" InternetApplication ;;
-                    appsdump) NAC_MOCK_NAV_NET_DUMP=1 nac_mock_w4_shm dump '' '' 0 ;;
-                    dump) NAC_MOCK_NAV_NET_DUMP=1 nac_mock_w4_shm dump '' '' 0 ;;
-                    id) nac_mock_w4_show_id "$pattern" ;;
-                    nav) nac_mock_w4_nav_stack; nac_mock_w4_show nav "${pattern:-NAVIGATION_}" "${prefer:-0001}" NavigationApp ;;
-                    *) echo "NAC_MOCK_TRIGGER_UNKNOWN tile=$tile" ;;
-                esac
-            done <"$NAC_MOCK_W4_DIR/trigger"
-            : >"$NAC_MOCK_W4_DIR/trigger"
-        fi
         sleep 2
     done
 }
@@ -469,7 +422,7 @@ nac_mock_w4_worker() {
     nac_mock_w4_watch apps INTERNET_ 0005 InternetApplication &
     nac_mock_w4_watch nav NAVIGATION_ 0001 NavigationApp &
     nac_mock_w4_trigger_loop &
-    echo "NAC_MOCK_NET_WATCH=apps,nav"
+    echo "NAC_MOCK_NET_TRIGGER=ready"
 
     # 1) wait for the display and the slirp network (hmi mode brings them up
     #    after the hooks; combined mode before them). See nac_mock_w4_env_wait.

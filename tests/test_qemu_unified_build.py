@@ -85,6 +85,18 @@ class BuildScriptStructure(unittest.TestCase):
         for name in ('qemu-vuc-sync.patch', 'imx-i2c-clean-nack.patch'):
             self.assertIn(name, listed, name + ' missing from build_qemu_native.sh')
 
+    def test_tcg_bank_lookup_on_save_and_restore(self):
+        name = 'qemu-arm-secure-cp15-migrate.patch'
+        self.assertEqual(build_patch_list(), [
+            'qemu-vuc-sync.patch', 'imx-i2c-clean-nack.patch', name,
+            'qemu-imx6-gpt-3mhz.patch', 'qemu-11.1.4-lcdif.patch',
+            'qemu-11.1.4-lcdif-vsync.patch'])
+        patch = (PATCH_DIR / name).read_text()
+        self.assertEqual(patch.count('migration_cpreg_id(cpu->cpreg_indexes[i])'), 2)
+        self.assertIn('tcg_enabled() && (id & CP_REG_ARCH_MASK) == CP_REG_ARM', patch)
+        self.assertIn('!(id & CP_REG_AA32_NS_MASK)', patch)
+        self.assertIn('key &= ~CP_REG_AA32_NS_MASK', patch)
+
     def test_clean_nack_patch_raises_interrupt_on_both_nack_paths(self):
         patch = (PATCH_DIR / 'imx-i2c-clean-nack.patch').read_text()
         self.assertIn('hw/i2c/imx_i2c.c', patch)
@@ -157,7 +169,7 @@ class PatchApplyCheck(unittest.TestCase):
             # the tree the build compiles must really contain both features
             stat = git(['diff', '--stat'], clone).stdout
             for f in ('hw/i2c/imx_i2c.c', 'hw/ssi/imx_spi.c',
-                      'hw/arm/fsl-imx6.c'):
+                      'hw/arm/fsl-imx6.c', 'target/arm/helper.c'):
                 self.assertIn(f, stat,
                              '%s not modified after applying the full set; '
                              'the unified binary would miss a feature' % f)

@@ -1,1 +1,0 @@
-ROOTFS_IMAGE_OK sha256=6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d

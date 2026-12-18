@@ -1,1 +1,0 @@
-chroot /mnt/root /bin/sh -c 'grep -aE "Interface found|DBus servicNAC_MOCK_VEHICLE_SET call=307 n=1 total=42

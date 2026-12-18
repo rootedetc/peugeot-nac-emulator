@@ -1,1 +1,0 @@
- -aE "Interface found|DBus NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y

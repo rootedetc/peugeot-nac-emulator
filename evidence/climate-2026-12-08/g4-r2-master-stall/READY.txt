@@ -1,4 +1,0 @@
-READY g4-ownership-render-discriminator slot=2 qemu_others=1 at=2026-12-08T20:18:10Z
-WT=/tmp/nac-g4-wt OUT=/tmp/g4r2-1796761090
-PIN main=d20f759d payload_sha256=34ff324042d6f754e669ffce134b955c70b3feb69f339dc56edb6bd063dd45f6 rootfs_sha256=6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
-CMD NAC_QEMU_SLOTS=10 NAC_QEMU_MAX_HOST_SLOTS=2 NAC_QEMU_SLOT_PREF=2 NAC_RT_STREAM_PARK=0 NAC_RT_SMP=1 NAC_RT_MEM=1G sh tools/qemu_gate.sh python3 -u tools/climate_witness.py --out /tmp/g4r2-1796761090 --secs 420 --luc-unit ovip-sys-veh-climate --probe-mode none

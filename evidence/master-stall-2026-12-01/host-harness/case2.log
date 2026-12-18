@@ -1,7 +1,0 @@
-=== CASE 2 profile name missing, mock alive (wait expires, no restart)
-NAC_MASTER_MOCK_OWNER name=com.ovip.afw.ProfileManagement owned=0 pid=3787 lived=1 wait=8s
-NAC_MASTER_MOCK_OWNER name=com.contiautomotive.sensor owned=1 pid=3788 lived=1 wait=0s
-NAC_MASTER_MOCK_WAIT done=1 mode=combined
-NAC_MASTER_START attempt=1 t=1796157334 fake_unit=ovip-sys-hmi-uifwkmasterprocess.service argv=/usr/bin/ovip/UIFwkMasterProcess/UIFwkMasterProcess -platform offscreen
-NAC_MASTER_WAIT owned=0 wait=1s attempt=1 pid=3855 lived=0 comm=gone
-NAC_MASTER_WAIT owned=0 wait=1s attempt=2 pid=3897 lived=0 comm=gone

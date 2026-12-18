@@ -1,7 +1,0 @@
-worktree: /private/tmp/nac-w5/fu-l7
-branch:   zeron/w5-fu-l7
-base:     origin/main 439a5f17
-build:    NAC_RT_MINIMAL=1 python3 tools/prepare_rt.py (once, this worktree)
-
-df92a34e173699bc82e497edc512c32fa3994ab19024549e98dd5d86c79cf8d5  emulator-rt/images/rt.cpio.gz
-ba5526febfbb64a31b8730382a426a170e0f30cc4f86d31915ad2647defa8cce  emulator-rt/images/rt-stock.cpio.gz

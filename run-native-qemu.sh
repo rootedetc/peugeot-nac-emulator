@@ -1,7 +1,6 @@
 #!/bin/sh
 # run-native-qemu.sh — native (TCG) QEMU lane for the shipped NAC WHD OS.
 #
-# Two lanes: the default diag lane (small initramfs + framebuffer bridge) and
 # --stock-os (shipped rootfs, shipped HMI, optional RAM-only overlays). Every
 # lane is RAM/disposable: QEMU snapshot=on, nothing written to NAND/eMMC/SWL,
 # no firmware, QML or binary edits. vehicle_tested=false, installable=false.
@@ -16,7 +15,6 @@
 #   ./run-native-qemu.sh --stock-ui --headless       same lane, no window
 #   ./run-native-qemu.sh --stock-os --prepare-only   assemble/print, never boot
 #   ./run-native-qemu.sh --stock-os                  stock lane, plain defaults
-#   ./run-native-qemu.sh                             diag lane (fb0 probe)
 #   ./run-native-qemu.sh --help                      this text
 #
 # --stock-ui (alias --interactive) = --stock-os plus the proven Stock-UI lanes,
@@ -48,12 +46,12 @@
 # 0 sources nothing and changes no argv; 1 with the hook missing fails here,
 # before any build. NAC_STOCK_VUC_HOOK overrides the hook path (offline tests).
 #
-# Requires the standard prepare_rt.py assets. NAC_ASSETS may point to a
+# Requires the staged native assets from README.md. NAC_ASSETS may point to a
 # populated main checkout when launching from an isolated worktree.
 # NAC_RT_SMP selects 1–4 vCPUs (default 4).
 set -eu
 cd "$(dirname "$0")"
-mode=diag
+mode=default
 prepare_only=0
 stock_ui=0
 display_flag=
@@ -290,6 +288,8 @@ fi
 # One line for --stock-ui (stderr, so the guest serial console on stdout stays
 # clean) and for --print-config, which prints it and exits without the gate,
 # the asset scan or a boot.
+# Optional stock overrides require explicit consent above. All boots use systemd.
+mode=stock
 lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null"
 if [ "$print_config" = 1 ]; then
     echo "NAC_NATIVE_CONFIG $lane"
@@ -310,13 +310,9 @@ if [ -z "${NAC_ASSETS:-}" ] && [ ! -d firmware ]; then
     assets=$HOME/Documents/peugeot
 fi
 img=$assets/firmware/w4-44.07.33.32/emulator/images
-if [ "$mode" = stock ]; then
-    base=${NAC_STOCK_INITRD:-$assets/emulator-rt/images/rt-stock-full.cpio.gz}
-else
-    base=$assets/emulator-rt/images/rt.cpio.gz
-fi
+base=${NAC_STOCK_INITRD:-$assets/emulator-rt/images/rt-stock-full.cpio.gz}
 zig=$assets/tools/zig/zig
-qemu=$HOME/nac-qemu-native/qemu-system-arm
+qemu=${NAC_QEMU:-$HOME/nac-qemu-native/qemu-system-arm}
 if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
     # Opt-in ECSPI1 VUC peer (tools/patches/qemu-vuc-sync.patch): only a QEMU
     # built with that patch clocks the peer, so default to the dedicated build
@@ -345,7 +341,7 @@ if [ "$mode" = stock ]; then
     boot_initrd=$base
     append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=info systemd.log_target=console systemd.show_status=1"
     # The stock HMI unit tree preloads /tmp/nac/libNacStreamBridge.so; the same
-    # fb0 build as the diag lane replaces the packed overlay's copy (stage.sh
+    # fb0 build as the framebuffer build replaces the packed overlay's copy (stage.sh
     # copies /nac-full/helpers into /tmp/nac), so the real HMI presents frames
     # straight to /dev/fb0 instead of a TCP viewer this lane never had.
     # GENUINE STOCK DISPLAY (NAC_STOCK_GAL_SHIM=1): stage NO native-fb bridge
@@ -365,7 +361,7 @@ if [ "$mode" = stock ]; then
         mkdir "$tmp/nac"
         "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
             -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \
-            -fPIC -DNAC_NATIVE_FB -c emulator-rt/guest-src/nac_stream_bridge.c -o "$tmp/fb.o"
+            -fPIC -DNAC_NATIVE_FB -c emulator-rt/guest-src/nac_native_display.c -o "$tmp/fb.o"
         "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both --allow-shlib-undefined \
             -o "$tmp/nac/libNacStreamBridge.so" "$tmp/fb.o"
         cp "$tmp/nac/libNacStreamBridge.so" "$tmp/fb0/nac-full/helpers/libNacStreamBridge.so"
@@ -375,7 +371,7 @@ if [ "$mode" = stock ]; then
         mkdir -p "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d"
         cat > "$tmp/fb0/nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-native-fb.conf" <<'EOF'
 # run-native-qemu.sh --stock-os fb0 lane: the HMI presents through the same
-# libNacStreamBridge.so build the diag lane uses; no shipped byte changes.
+# libNacStreamBridge.so build the framebuffer build uses; no shipped byte changes.
 [Service]
 Environment=NAC_NATIVE_TABLET=/dev/input/event0
 Environment=NAC_RT_TRACE_HMI=1
@@ -416,7 +412,7 @@ EOF
                 sh emulator-rt/guest-src/build_gal_soft2d.sh
             libgal_arg="--libgal $tmp/gal/libGAL.so"
             if [ "$home_call" = 1 ]; then
-                # Match prepare_rt.build_dbus_call without changing the base
+                # Compile the stock D-Bus helper without changing the base
                 # archive or the helper used by broker registration replays.
                 rootfs="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
                 "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
@@ -584,32 +580,10 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         mv "$tmp/overlay.img" "$tmp/boot.img"
     fi
     boot_initrd=$tmp/boot.img
-else
-    [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }
-    mkdir "$tmp/nac"
-    cp emulator-rt/guest/native-init.sh emulator-rt/guest/native-tablet.sh emulator-rt/guest/rt-start.sh "$tmp/nac/"
-    chmod +x "$tmp/nac/native-init.sh"
-    "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
-        -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \
-        -fPIC -DNAC_NATIVE_FB -c emulator-rt/guest-src/nac_stream_bridge.c -o "$tmp/fb.o"
-    "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both --allow-shlib-undefined \
-        -o "$tmp/nac/libNacStreamBridge.so" "$tmp/fb.o"
-    # Linux unpacks concatenated initramfs archives in order. Only replace our
-    # own diagnostic helpers, never unpack or write the SD image.
-    (cd "$tmp" && printf '%s\n' nac/* | cpio -o -H newc > native.cpio)
-    gzip -c "$tmp/native.cpio" > "$tmp/native.cpio.gz"
-    cat "$base" "$tmp/native.cpio.gz" > "$tmp/boot.img"
-    boot_initrd=$tmp/boot.img
-    append='console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait rdinit=/nac/native-init.sh'
 fi
 if [ "$prepare_only" = 1 ]; then
     file "$tmp/board.dtb"
-    if [ "$mode" = stock ]; then
-        ls -lh "$boot_initrd"
-    else
-        file "$tmp/nac/libNacStreamBridge.so"
-        cpio -it < "$tmp/native.cpio"
-    fi
+    ls -lh "$boot_initrd"
     exit 0
 fi
 # Headless smoke runs (tools/native_qemu_smoke.py) use NAC_NATIVE_DISPLAY=none

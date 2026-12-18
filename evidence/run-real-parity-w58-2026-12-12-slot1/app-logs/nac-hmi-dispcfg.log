@@ -1,3 +1,0 @@
-NAC_RT_BRIDGE_LOADED
-[   42.599461]~DLT~ 1063~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
-[   52.724396]~DLT~ 1063~WARNING  ~Lost log messages in user buffer when exiting: 16

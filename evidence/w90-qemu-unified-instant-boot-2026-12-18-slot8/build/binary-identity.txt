@@ -1,9 +1,0 @@
-QEMU emulator version 11.1.4 (v11.1.4-dirty)
-8692bc878ea94f3ffeb9817966f986d6e2e89b4e30e08aefe66d9f6d7ccdc9fa  /tmp/w90-qemu-unified/bin/qemu-system-arm
-size: 33155096 bytes
-built: 2026-12-18 04:16:52
-QEMU_JOBS=6, Darwin --enable-cocoa, target-list=arm-softmmu
-controls:
-4e7df693ac454c2d1f23f30155397cb8b549ee9983612cade0736cd14b85515c  /tmp/w88-i2c/qemu-system-arm
-768e7664a0b6baa3df5dc547ec2d73a2f155ca052a0b0960cba4ea638e30a099  /Users/marko/nac-qemu-native-vuc/qemu-system-arm
-b26357050cc1934e221c417086518ce48971bce317e365cc61efa77e64aae78c  /Users/marko/nac-qemu-native/qemu-system-arm

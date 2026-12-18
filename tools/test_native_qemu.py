@@ -20,8 +20,7 @@ class NativeQemu(unittest.TestCase):
 
     def test_shell_and_gate(self):
         for name in ('run-native-qemu.sh', 'tools/build_qemu_native.sh',
-                     'emulator-rt/guest/native-init.sh', 'emulator-rt/guest/native-tablet.sh',
-                     'emulator-rt/guest/rt-start.sh'):
+                     'emulator-rt/guest/stock-overlay/stage.sh'):
             subprocess.run(['sh', '-n', ROOT / name], check=True)
         env = dict(os.environ)
         env.pop('NAC_QEMU_GATE_HELD', None)
@@ -33,7 +32,7 @@ class NativeQemu(unittest.TestCase):
         script = (ROOT / 'run-native-qemu.sh').read_text()
         for arg in ('-display "$display"',
                     'usb-tablet,bus=usb-bus.3', '-nic none',
-                    'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'rdinit=/nac/native-init.sh'):
+                    'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'systemd.unit='):
             self.assertIn(arg, script)
         persist_hook = (ROOT / 'tools/native_vuc_persist_hook.sh').read_text()
         self.assertIn('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
@@ -62,72 +61,6 @@ class NativeQemu(unittest.TestCase):
         # mxsfb_enable_controller(): clk_set_rate(PICOS2KHZ(pixclock) * 1000)
         requested = (1000000000 // pixclock) * 1000
         self.assertEqual(fixed, requested)
-
-    def boot_waits(self, env):
-        rt = (ROOT / 'emulator-rt/guest/rt-start.sh').read_text()
-        start = rt.index('configure_boot_waits()')
-        policy = rt[start:rt.index('\nconfigure_boot_waits\n', start) + 22]
-        return subprocess.check_output(
-            ['/bin/sh', '-c', policy + 'echo "waits $nac_systemd_wait $nac_dispcfg_wait '
-             '$nac_dispmgr_wait"'], text=True, env=env)
-
-    def test_native_lane_gets_fast_boot(self):
-        init = (ROOT / 'emulator-rt/guest/native-init.sh').read_text()
-        for token in ('NAC_NATIVE_FB=1', 'NAC_RT_MODE=hmi', 'NAC_RT_FAST_BOOT=1'):
-            self.assertIn(token, init)
-        native = self.boot_waits({'NAC_RT_MODE': 'hmi', 'NAC_RT_FAST_BOOT': '1',
-                                  'NAC_NATIVE_FB': '1'})
-        self.assertIn('NAC_RT_FAST_BOOT_ACTIVE', native)
-        self.assertIn('waits 2 2 2', native)
-        # Other hmi lanes keep the long probes.
-        stock = self.boot_waits({'NAC_RT_MODE': 'hmi', 'NAC_RT_FAST_BOOT': '1'})
-        self.assertIn('waits 15 20 45', stock)
-        self.assertNotIn('NAC_RT_FAST_BOOT_ACTIVE', stock)
-
-    def native_init_exports(self, extra_env=None):
-        """Evaluate native-init.sh's export preamble and return its env.
-
-        native-init.sh is guest PID 1 (it calls /nac/enter-guest.sh and then
-        sleeps forever), so the test runs only the preamble: everything up to
-        the enter-guest call, with the call replaced by `env`.
-        """
-        init = (ROOT / 'emulator-rt/guest/native-init.sh').read_text()
-        preamble = init.split('/bin/sh /nac/enter-guest.sh')[0]
-        env = {'PATH': '/usr/bin:/bin'}
-        if extra_env:
-            env.update(extra_env)
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / 'preamble.sh'
-            script.write_text(preamble + 'env\n')
-            out = subprocess.check_output(['sh', str(script)], text=True, env=env)
-        return dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
-
-    def test_native_init_enables_trace_and_shared_layout(self):
-        """Wave 59 root cause: native-init.sh never exported NAC_RT_TRACE_HMI.
-
-        Every capture hook in nac_hmi_trace.h is gated on NAC_RT_TRACE_HMI=1;
-        without it hmi_last_rendered stays NULL, comp_surface_count stays
-        0 and /dev/fb0 stays black even when NAC_NATIVE_FB_FRAME fires. The
-        native lane must derive the same combined-lane trio as run-real.sh
-        (trace + reparent + shared layout from the status-bar flag), and unset
-        NAC_RT_STATUSBAR_REPARENT when it is 0 (the reparent helper checks
-        presence, even for the string "0").
-        """
-        env = self.native_init_exports()
-        self.assertEqual(env['NAC_RT_TRACE_HMI'], '1')
-        self.assertEqual(env['NAC_RT_STATUSBAR_REPARENT'], '1')
-        self.assertEqual(env['NAC_RT_STATUSBAR_SHARED_LAYOUT'], '1')
-        # The framebuffer/compose lane flags stay on.
-        self.assertEqual(env['NAC_RT_COMPOSE'], '1')
-        self.assertEqual(env['NAC_RT_STATUSBAR_SHOW'], '1')
-        self.assertEqual(env['NAC_RT_FAST_BOOT'], '1')
-        # An explicit 0 must unset REPARENT (presence check) while SHARED
-        # keeps the caller's explicit 0 and TRACE still derives from the
-        # always-on status bar.
-        off = self.native_init_exports({'NAC_RT_STATUSBAR_REPARENT': '0'})
-        self.assertNotIn('NAC_RT_STATUSBAR_REPARENT', off)
-        self.assertEqual(off['NAC_RT_STATUSBAR_SHARED_LAYOUT'], '0')
-        self.assertEqual(off['NAC_RT_TRACE_HMI'], '1')
 
     def test_smoke_ppm_stats(self):
         import sys

@@ -163,7 +163,6 @@ nac_start_app() {   # tag port binary log
             QT_QPA_PLATFORM=minimalegl QSG_RENDER_LOOP=basic \
             OVIP_UIFWK_WELCOME_ANIMATION=0 OVIP_UIFWK_DUMP_QML_TREE=1 \
             DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
-            NAC_RT_STREAM=10.0.2.2:"$port" \
             NAC_RT_W=${NAC_RT_W:-1920} NAC_RT_H=${NAC_RT_H:-720} \
             NAC_RT_SCREEN=all NAC_RT_SCREEN_DEBUG=0 \
             NAC_RT_PEUGEOT_WELCOME=0 NAC_RT_CAROUSEL_TEST=0 NAC_RT_CAROUSEL_KEEP_OPEN=0 \

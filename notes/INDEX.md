@@ -1,5 +1,8 @@
 # NOTES INDEX — which document is current vs historical
 
+**2026-12-18 update** · [Current board](STATUS-2026-12-18.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
+
+
 Rule: **current truth lives in `GOALS.md` + `notes/STATUS-<date>.md`.** Every
 other note is either a lane reference (still useful) or a historical handoff
 (kept for evidence, not for planning). If a lane note contradicts STATUS, STATUS

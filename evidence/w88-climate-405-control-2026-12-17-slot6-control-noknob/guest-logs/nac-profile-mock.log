@@ -1,7 +1,0 @@
-NAC_MOCK_PROFILE_NAME_OWNED name=com.ovip.afw.ProfileManagement
-NAC_MOCK_PROFILE_SERVICE_NAME rc=1 name=com.ovip.afw.ProfileManagementService
-NAC_MOCK_PROFILE_REGISTER client=1 seat=0
-NAC_MOCK_PROFILE_NOTIFY op=1 client=1 seat=0 user=1
-NAC_MOCK_PROFILE_NOTIFY op=2 client=1 seat=0 user=1
-NAC_MOCK_PROFILE_REGISTER client=1 seat=0
-NAC_MOCK_PROFILE_REGISTER client=1 seat=0

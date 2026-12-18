@@ -14,14 +14,7 @@ owns a 100-port window so that HMI, app and tile streams never collide:
 The owner Mac host class (2026-12-06) grants ten slots; the old three-slot
 limit was the 4 GiB cloud sandbox. Each slot keeps its own 100-port window.
 
-The guest already shifts itself from `NAC_RT_HMI_PORT` / `NAC_RT_APP_PORT_BASE`
-(`emulator-rt/guest/rt-start.sh:540-541`), but two things were still hardcoded
-to slot 1 and would collide in a slot-2+ run:
-
-* `tools/six_tile_witness.py` always passed `--ports 5555-5561`,
-* `emulator-rt/guest/nac-tile-apps.sh` always dialled 5556..5561.
-
-This module is the single source of truth for both, and is pure Python so the
+This module defines the slot map, and is pure Python so the
 mapping can be unit-tested without a guest. Slot 0 / unset means "legacy
 single-slot lane" and keeps the historic ports byte-for-byte.
 
@@ -39,10 +32,6 @@ import os
 BASE_HMI = 5555
 SHIFT = 100
 MAX_SLOT = 10
-# The instant-boot park/release probe sits INSIDE the slot block, never at
-# +100: +100 would land exactly on the next slot's stream base (slot 1 probe
-# 5655 == slot 2 hmi 5655). Same value as qemu_rt3.PARK_PROBE_OFFSET; a test
-# keeps the two from drifting.
 PARK_PROBE_OFFSET = 50
 # Order is the historic allocation and must not change: the tile launcher,
 # the router and the viewer all agree on it.
@@ -158,10 +147,6 @@ def env_for_slot(slot):
         return {}
     hmi = port_for('hmi', slot)
     return {'NAC_RT_HMI_PORT': str(hmi), 'NAC_RT_APP_PORT_BASE': str(hmi + 1),
-            # The tile launcher defaults to slot-1 ports; shift it explicitly.
-            # It is the HMI port, not the media port: nac-tile-apps.sh assigns
-            # media = base+1 .. climate = base+7 (rt-start.sh defaults it to
-            # $nac_hmi_port). The old hmi+1 put every tile one stream high.
             'NAC_TILE_PORT_BASE': str(hmi),
             'NAC_TILE_CLIMATE_PORT': str(port_for('climate', slot)),
             'NAC_RT_STREAM': f'10.0.2.2:{hmi}'}
@@ -171,9 +156,6 @@ def probe_port(slot=0):
     """The instant-boot park/release probe port for a slot.
 
     Inside the slot block (``hmi + 50``): slot 1 -> 5605, slot 2 -> 5705,
-    slot 3 -> 5805. The bridge's own unexported default is ``stream + 100``,
-    which overlaps the next slot's HMI, so a multi-slot lane must export
-    ``NAC_RT_STREAM_PARK_PORT`` to this value (run-real.sh and instant_boot do).
     """
     return port_for('hmi', slot) + PARK_PROBE_OFFSET
 

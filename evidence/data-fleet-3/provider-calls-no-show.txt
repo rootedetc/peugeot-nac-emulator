@@ -1,6 +1,0 @@
-echo NAC_MMS_QUEUED tile=media # router'
-NAC_MMS_QUEUED tile=media
-chroot /mnt/root /bin/sh -c 'echo NAC_MMS_DIAG; dbus-send --system --print-r
-mp/nac-tile-apps/media.log; echo NAC_MMS_DIAG_END'
-NAC_MMS_DIAG
-NAC_MMS_DIAG_END

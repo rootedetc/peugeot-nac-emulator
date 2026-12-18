@@ -152,7 +152,7 @@ def main():
     ap.add_argument('--deadline', type=float, default=180.0)
     ap.add_argument('--poll', type=float, default=10.0,
                     help='screendump interval after NAC_NATIVE_FB_FRAME until pixels are lit')
-    ap.add_argument('--stock-os', action='store_true',
+    ap.add_argument('--stock-os', action='store_true', default=True,
                     help='boot unmodified stock /sbin/init (systemd) via run-native-qemu.sh --stock-os')
     args = ap.parse_args()
     if os.environ.get('NAC_QEMU_GATE_HELD') != '1':

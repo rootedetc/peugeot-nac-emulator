@@ -1,5 +1,0 @@
-QEMU pid 91495; diagnostic lane
-Console: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-mstall-yua4y1rk/run/console.log
-QMP: /var/folders/bb/j8gc4rz549x90lwz8yzzjjym0000gn/T/nac-mstall-yua4y1rk/run/qmp.sock
-waiting for initramfs shell
-[Errno 32] Broken pipe

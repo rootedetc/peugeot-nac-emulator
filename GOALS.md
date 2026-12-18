@@ -1,5 +1,8 @@
 # GOALS — canonical project goals, Definition of Done, and operating plan
 
+**2026-12-18 update** · [Current board](notes/STATUS-2026-12-18.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
+
+
 **Status:** plan of record · **last consolidated:** 2026-12-16 ·
 **Owner:** vehicle owner (`rootedetc`) · **repo:** private monorepo
 `https://github.com/rootedetc/peugeot-nac-emulator`

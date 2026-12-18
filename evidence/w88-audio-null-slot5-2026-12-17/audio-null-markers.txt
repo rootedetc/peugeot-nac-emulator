@@ -1,1 +1,0 @@
-NAC_STOCK_AUDIO_NULL_READY socket=/var/run/pulse/native sink=null driver=module-null-sink.c

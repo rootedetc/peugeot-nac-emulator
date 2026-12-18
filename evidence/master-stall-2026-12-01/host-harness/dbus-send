@@ -1,9 +1,0 @@
-#!/bin/sh
-# host-test stub for the guard's read-only probes. NameHasOwner answers from
-# F3_OWNED; ListNames answers "boolean true". Nothing else is implemented.
-n=none
-for a in "$@"; do
-    case "$a" in string:*) n=${a#string:} ;; esac
-    case "$a" in *ListNames) echo "   boolean true"; exit 0 ;; esac
-done
-case " $F3_OWNED " in *" $n "*) echo "   boolean true" ;; *) echo "   boolean false" ;; esac

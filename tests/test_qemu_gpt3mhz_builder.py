@@ -105,8 +105,7 @@ class DryRunTests(unittest.TestCase):
             out = r.stdout
             self.assertIn('NAC_QEMU="%s/qemu-system-arm" sh tools/qemu_gate.sh'
                           % dest, out)
-            self.assertIn('tools/bench_boot.py', out)
-            self.assertIn('tools/six_tile_witness.py', out)
+            self.assertIn('./run-native-qemu.sh --stock-os', out)
             # The gate is mandatory: no ungated qemu-system-arm invocation.
             for line in out.splitlines():
                 if 'qemu-system-arm' in line and 'qemu_gate.sh' not in line \

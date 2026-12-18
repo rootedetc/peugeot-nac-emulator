@@ -1,17 +1,18 @@
 #!/bin/sh
-# Host-only checks; neither firmware nor QEMU is required.
 set -eu
 cd "$(dirname "$0")/.."
-
-python3 tools/check_rootfs_image.py || echo 'BOOT IMAGE BROKEN: restore rootfs-sd.img from the boot bundle before any QEMU run.'
-python3 tools/nac_multistream.py
-python3 tools/nac_tile_router.py
-python3 -m unittest discover -s tests -p 'test_*.py'
-python3 -m py_compile tools/*.py
-sh -n emulator-rt/guest/rt-start.sh emulator-rt/guest/hmi-start.sh
-
-# Assets are useful for booting, but are not needed for host checks.
-if ! python3 tools/check_assets.py --staged; then
-    printf '%s\n' 'Boot assets incomplete; host checks are unaffected.'
+export PYTHONPATH=tools
+if [ "${NAC_OFFLINE_NO_SD:-0}" = 1 ]; then
+    echo 'SD verification explicitly skipped (offline, no SD access)'
+else
+    python3 tools/check_rootfs_image.py
 fi
-printf '%s\n' 'HOST CHECKS PASS'
+python3 tools/check_assets.py --native
+python3 -m py_compile tools/*.py
+for script in run-native-qemu.sh tools/build_qemu_native.sh tools/qemu_gate*.sh tools/native*.sh emulator-rt/guest/stock-overlay/*.sh; do
+    sh -n "$script"
+done
+python3 tools/full_os_witness.py --self-test
+python3 -m unittest discover -s tools -p 'test_*.py'
+python3 -m unittest discover -s tests -p 'test_*.py'
+echo 'HOST CHECKS PASS'

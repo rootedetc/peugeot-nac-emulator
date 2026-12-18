@@ -111,7 +111,17 @@ def main() -> int:
     ap.add_argument("--repos", action="store_true", help="also check optional repos/")
     ap.add_argument("--staged", action="store_true",
                     help="check the minimal boot bundle layout (tools/fetch_boot_bundle.sh)")
+    ap.add_argument("--native", action="store_true", help="native prerequisites except separately pinned SD")
     args = ap.parse_args()
+    if args.native:
+        for path, minimum, note in STAGED:
+            if path.name in {"zImage", "board-rt.dtb", "earlyaudio-dynamic-emmc.cpio", "libdbus-1.so.3", "zig"}:
+                if not path.is_file() or size(path) < minimum:
+                    raise SystemExit(f"Missing native asset {path}")
+        for path in (ZIG, ROOT / "emulator-rt/images/rt-stock-full.cpio.gz"):
+            if not path.is_file() or not size(path):
+                raise SystemExit(f"Missing native asset {path}")
+        return 0
     required = STAGED if args.staged else REQUIRED
     label = "STAGED BOOT BUNDLE" if args.staged else "REQUIRED ASSETS"
     missing = []

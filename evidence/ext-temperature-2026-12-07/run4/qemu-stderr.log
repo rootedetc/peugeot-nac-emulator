@@ -1,2 +1,0 @@
-qemu-system-arm: -qmp unix:/Users/marko/.local/share/opencode/worktree/b7cbce/fleet-status-temp/evidence/ext-temperature-2026-12-07/run4/qmp.sock,server=on,wait=off: UNIX socket path '/Users/marko/.local/share/opencode/worktree/b7cbce/fleet-status-temp/evidence/ext-temperature-2026-12-07/run4/qmp.sock' is too long
-Path must be less than 104 bytes

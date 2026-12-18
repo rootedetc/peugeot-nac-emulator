@@ -1,2 +1,0 @@
-NAC_FAKE_UNIT_START unit=node-startup-controller.service pid=627 t=1226 argv=/usr/lib/node-startup-controller-1/node-startup-controller
-NAC_FAKE_UNIT ok unit=node-startup-controller.service pid=627 path=/system/node-startup-controller.service

@@ -1,5 +1,0 @@
-NAC_RT_BRIDGE_LOADED
-NAC_RT_BRIDGE_LOADED
-NAC_FAKE_UNIT_START unit=node-state-manager.service pid=558 t=1555 argv=/usr/bin/NodeStateManager
-NAC_FAKE_UNIT ok unit=node-state-manager.service pid=558 path=/system/node-state-manager.service
-NAC_RT_BRIDGE_LOADED
