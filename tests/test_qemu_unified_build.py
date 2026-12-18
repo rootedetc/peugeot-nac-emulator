@@ -82,7 +82,8 @@ class BuildScriptStructure(unittest.TestCase):
 
     def test_both_feature_patches_are_in_the_build(self):
         listed = build_patch_list()
-        for name in ('qemu-vuc-sync.patch', 'imx-i2c-clean-nack.patch'):
+        for name in ('qemu-vuc-sync.patch', 'imx-i2c-clean-nack.patch',
+                     'qemu-11.1.4-usb-audio-hs.patch'):
             self.assertIn(name, listed, name + ' missing from build_qemu_native.sh')
 
     def test_tcg_bank_lookup_on_save_and_restore(self):
@@ -91,7 +92,8 @@ class BuildScriptStructure(unittest.TestCase):
             'qemu-vuc-sync.patch', 'imx-i2c-clean-nack.patch', name,
             'qemu-snapshot-seed.patch',
             'qemu-imx6-gpt-3mhz.patch', 'qemu-11.1.4-lcdif.patch',
-            'qemu-11.1.4-lcdif-vsync.patch'])
+            'qemu-11.1.4-lcdif-vsync.patch',
+            'qemu-11.1.4-usb-audio-hs.patch'])
         patch = (PATCH_DIR / name).read_text()
         self.assertEqual(patch.count('migration_cpreg_id(cpu->cpreg_indexes[i])'), 2)
         self.assertIn('tcg_enabled() && (id & CP_REG_ARCH_MASK) == CP_REG_ARM', patch)
@@ -175,6 +177,124 @@ class LcdifSnapshotContract(unittest.TestCase):
         self.assertIn('IMX6ULLCDIFState   lcdif;', text)
 
 
+class UsbAudioHighSpeedContract(unittest.TestCase):
+    """`-device usb-audio` must realize on sabrelite's ChipIdea EHCI.
+
+    The i.MX6 EHCI on the NAC board has no full-speed companion: its ports
+    are registered with ``USB_SPEED_MASK_HIGH`` only, and
+    ``hw/usb/bus.c:usb_check_attach()`` hard-fails the attach unless
+    ``port->speedmask & dev->speedmask`` is non-empty.  ``usb_desc_init()``
+    builds the device speedmask out of the ``USBDesc``:
+
+    * ``.full``  -> ``USB_SPEED_MASK_FULL``
+    * ``.high``  -> ``USB_SPEED_MASK_HIGH`` (and ``usb_desc_setdefaults()``
+      then serves the ``.high`` descriptor set at ``USB_SPEED_HIGH``)
+
+    Stock v11.1.4 ``hw/usb/dev-audio.c`` fills in ``.full`` only, which is why
+    the stock device is rejected on ``usb-bus.3`` while ``usb-tablet``
+    (``.full`` *and* ``.high``) attaches.  The patch must therefore add a
+    complete USB 2.0 / UAC 1.0 *high-speed* descriptor set: ``bcdUSB`` 0x0200
+    and an isochronous ``bInterval`` of 4 (2^(4-1) = 8 x 125 us = 1 ms, the
+    same 1 ms of PCM the full-speed set sends per 1 ms frame), which is what
+    Linux ``snd-usb-audio`` expects from a high-speed UAC 1.0 endpoint.
+
+    Offline only: the patch text is inspected, no QEMU is executed.
+    """
+
+    NAME = 'qemu-11.1.4-usb-audio-hs.patch'
+
+    def setUp(self):
+        path = PATCH_DIR / self.NAME
+        if not path.exists():
+            self.fail('missing %s: usb-audio cannot attach to the EHCI bus '
+                      'without the high-speed descriptor set' % self.NAME)
+        self.text = path.read_text()
+        self.added = [ln for ln in self.text.splitlines()
+                      if ln.startswith('+') and not ln.startswith('+++')]
+        self.removed = [ln for ln in self.text.splitlines()
+                        if ln.startswith('-') and not ln.startswith('---')]
+        # same lines without the +/- marker, for field-level assertions
+        self.added_body = [ln[1:] for ln in self.added]
+        self.removed_body = [ln[1:] for ln in self.removed]
+
+    def test_patch_only_touches_dev_audio(self):
+        files = set(re.findall(r'^diff --git a/(\S+) b/', self.text, re.M))
+        self.assertEqual(files, {'hw/usb/dev-audio.c'},
+                         'keep the usb-audio HS patch to the one device file so '
+                         'it cannot collide with any other patch: %r' % files)
+
+    def test_device_advertises_a_high_speed_descriptor_set(self):
+        # .high => USB_SPEED_MASK_HIGH in usb_desc_init(); without it the
+        # EHCI port (HIGH only) refuses the attach with a speed mismatch.
+        self.assertIn('+    .high = &desc_device_high,', self.added)
+        self.assertIn('+    .high = &desc_device_multi_high,', self.added)
+        # .full must survive: FS users (and the device qualifier at HS, which
+        # QEMU renders from the *other* speed set) keep working.
+        self.assertEqual([ln for ln in self.removed_body
+                          if ln.strip().startswith('.full')], [])
+        self.assertEqual([ln for ln in self.removed_body
+                          if ln.strip().startswith('.high')], [])
+        self.assertIn('+static const USBDescDevice desc_device_high = {', self.added)
+        self.assertIn('+static const USBDescDevice desc_device_multi_high = {',
+                      self.added)
+        self.assertIn('+static const USBDescIface desc_iface_high[] = {', self.added)
+        self.assertIn('+static const USBDescIface desc_iface_multi_high[] = {',
+                      self.added)
+
+    def test_high_speed_device_descriptor_is_usb_2_0(self):
+        bcdusb = [ln for ln in self.added_body
+                  if ln.strip().startswith('.bcdUSB')]
+        self.assertEqual(len(bcdusb), 2, 'expected one high-speed device '
+                         'descriptor per device variant, got %r' % bcdusb)
+        for ln in bcdusb:
+            self.assertIn('0x0200', ln,
+                          'a high-speed UAC 1.0 device descriptor must report '
+                          'bcdUSB 2.00, got %r' % ln)
+        self.assertEqual([ln for ln in self.removed if '.bcdUSB' in ln], [],
+                         'the full-speed descriptors must keep bcdUSB 1.00')
+
+    def test_high_speed_polling_is_one_millisecond(self):
+        m = re.search(r'#define USBAUDIO_PACKET_INTERVAL_HS (\d+)', self.text)
+        self.assertIsNotNone(m, 'the patch must name the HS polling interval')
+        interval = int(m.group(1))
+        # USB 2.0 9.6.6: for high-speed isochronous endpoints bInterval is an
+        # exponent of 125 us microframes.  snd-usb-audio sizes its URBs from
+        # this, so 4 -> 8 x 125 us = 1 ms, matching USBAUDIO_PACKET_SIZE()
+        # (one millisecond of PCM) and the streaming code, which always moves
+        # exactly one packet per request.
+        self.assertEqual(125 * 2 ** (interval - 1), 1000,
+                         'bInterval %d is not a 1 ms high-speed interval'
+                         % interval)
+
+    def test_every_streaming_endpoint_has_an_hs_twin(self):
+        hs = [ln for ln in self.added_body
+              if ln.strip().startswith('.bInterval')
+              and 'USBAUDIO_PACKET_INTERVAL_HS' in ln]
+        fs = [ln for ln in self.added_body
+              if ln.strip().startswith('.bInterval')
+              and 'USBAUDIO_PACKET_INTERVAL,' in ln]
+        relabelled = [ln for ln in self.removed_body
+                      if ln.strip().startswith('.bInterval')]
+        # stereo (1) + multi 5.1/7.1 (3): every streaming endpoint is copied
+        # into the high-speed set, and the full-speed ones are only renamed.
+        self.assertEqual(len(hs), 4, 'high-speed endpoints missing: %r' % hs)
+        self.assertEqual(len(fs), 4, 'full-speed endpoints lost: %r' % fs)
+        self.assertEqual(len(relabelled), 4)
+        for ln in relabelled:
+            self.assertIn('= 1,', ln,
+                          'the full-speed interval must stay 1 frame: %r' % ln)
+        # the payload is speed independent: no packet-size change anywhere
+        self.assertEqual([ln for ln in self.removed if 'wMaxPacketSize' in ln], [])
+        # ... and the high-speed endpoints still carry 1 ms of PCM (96 B per
+        # channel at 48 kHz), i.e. the copied descriptors are not stubs.
+        hs_sizes = [ln for ln in self.added_body
+                    if ln.strip().startswith('.wMaxPacketSize')
+                    and 'USBAUDIO_PACKET_SIZE(' in ln]
+        self.assertEqual(len(hs_sizes), 4,
+                         'high-speed endpoints must copy the packet sizes: %r'
+                         % hs_sizes)
+
+
 class PatchApplyCheck(unittest.TestCase):
     """git apply --check of the whole set, in build order, on pristine v11.1.4."""
 
@@ -231,6 +351,25 @@ class PatchApplyCheck(unittest.TestCase):
             spi = (clone / 'hw/ssi/imx_spi.c').read_text()
             self.assertIn('vuc_clock', spi)
             self.assertIn('vuc_sync', spi)
+            # `-device usb-audio,bus=usb-bus.3` must be attachable: the
+            # ChipIdea EHCI port is USB_SPEED_MASK_HIGH only, and
+            # usb_desc_init() derives USB_SPEED_MASK_HIGH from `.high`.
+            audio = (clone / 'hw/usb/dev-audio.c').read_text()
+            self.assertIn('.high = &desc_device_high,', audio)
+            self.assertIn('.high = &desc_device_multi_high,', audio)
+            self.assertIn('.full = &desc_device,', audio)
+            self.assertIn('.full = &desc_device_multi,', audio)
+            self.assertEqual(audio.count('.bcdUSB                        = 0x0200,'),
+                             2, 'high-speed device descriptors missing')
+            self.assertEqual(audio.count('.bcdUSB                        = 0x0100,'),
+                             2, 'full-speed device descriptors must survive')
+            self.assertEqual(
+                audio.count('.bInterval             = USBAUDIO_PACKET_INTERVAL_HS,'),
+                4, 'high-speed streaming endpoints are missing bInterval 4')
+            self.assertEqual(
+                audio.count('.bInterval             = USBAUDIO_PACKET_INTERVAL,'),
+                4, 'full-speed streaming endpoints lost bInterval 1 frame')
+            self.assertIn('#define USBAUDIO_PACKET_INTERVAL_HS 4', audio)
             # The scanout must keep its vmstate + post_load re-arm: the
             # guest's mxsfb vsync wait (and the repaint/pan loop it gates)
             # only runs while the device's virtual-clock frame timer ticks.

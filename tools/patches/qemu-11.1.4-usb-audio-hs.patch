@@ -1,0 +1,508 @@
+diff --git a/hw/usb/dev-audio.c b/hw/usb/dev-audio.c
+index e18e0a1..61e1de6 100644
+--- a/hw/usb/dev-audio.c
++++ b/hw/usb/dev-audio.c
+@@ -116,7 +116,18 @@ static unsigned altset_channels[] = {
+ #define USBAUDIO_PACKET_SIZE_BASE 96
+ #define USBAUDIO_PACKET_SIZE(channels) (USBAUDIO_PACKET_SIZE_BASE * channels)
+ #define USBAUDIO_SAMPLE_RATE     48000
++/*
++ * Isochronous endpoint polling interval.
++ *
++ * Full speed: bInterval counts 1 ms frames, so 1 is one packet per frame.
++ * High speed: bInterval is an exponent of 125 us microframes, so 4 is
++ * 2^(4-1) = 8 microframes = 1 ms.  The payload is unchanged
++ * (USBAUDIO_PACKET_SIZE() is one millisecond of PCM), so a high-speed host
++ * polls exactly as often as a full-speed one and the streaming code below
++ * needs no speed-dependent buffering.
++ */
+ #define USBAUDIO_PACKET_INTERVAL 1
++#define USBAUDIO_PACKET_INTERVAL_HS 4
+ 
+ static const USBDescIface desc_iface[] = {
+     {
+@@ -226,7 +237,141 @@ static const USBDescIface desc_iface[] = {
+                 .bEndpointAddress      = USB_DIR_OUT | 0x01,
+                 .bmAttributes          = 0x0d,
+                 .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(2),
+-                .bInterval             = 1,
++                .bInterval             = USBAUDIO_PACKET_INTERVAL,
++                .is_audio              = 1,
++                /* Stereo Headphone Class-specific
++                   AS Audio Data Endpoint Descriptor */
++                .extra = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_ENDPOINT,         /*  u8  bDescriptorType */
++                    DST_EP_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x00,                       /*  u8  bmAttributes */
++                    0x00,                       /*  u8  bLockDelayUnits */
++                    U16(0x0000),                /* u16  wLockDelay */
++                },
++            },
++        }
++    }
++};
++
++/*
++ * USB 2.0 high-speed variant of the interface set above.  A high-speed host
++ * controller (the i.MX6 ChipIdea EHCI on the NAC board has no full-speed
++ * companion) only accepts devices that offer a high-speed configuration, so
++ * the audio function advertises the same UAC 1.0 descriptor tree twice: this
++ * copy differs only in the isochronous bInterval (see
++ * USBAUDIO_PACKET_INTERVAL_HS).  Keep the two sets in sync when touching the
++ * descriptors.
++ */
++static const USBDescIface desc_iface_high[] = {
++    {
++        .bInterfaceNumber              = 0,
++        .bNumEndpoints                 = 0,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_CONTROL,
++        .iInterface                    = STRING_USBAUDIO_CONTROL,
++        .ndesc                         = 4,
++        .descs = (USBDescOther[]) {
++            {
++                /* Headphone Class-Specific AC Interface Header Descriptor */
++                .data = (uint8_t[]) {
++                    0x09,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_HEADER,              /*  u8  bDescriptorSubtype */
++                    U16(0x0100),                /* u16  bcdADC */
++                    U16(0x2b),                  /* u16  wTotalLength */
++                    0x01,                       /*  u8  bInCollection */
++                    0x01,                       /*  u8  baInterfaceNr */
++                }
++            },{
++                /* Generic Stereo Input Terminal ID1 Descriptor */
++                .data = (uint8_t[]) {
++                    0x0c,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_INPUT_TERMINAL,      /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bTerminalID */
++                    U16(0x0101),                /* u16  wTerminalType */
++                    0x00,                       /*  u8  bAssocTerminal */
++                    0x02,                       /*  u8  bNrChannels */
++                    U16(0x0003),                /* u16  wChannelConfig */
++                    0x00,                       /*  u8  iChannelNames */
++                    STRING_INPUT_TERMINAL,      /*  u8  iTerminal */
++                }
++            },{
++                /* Generic Stereo Feature Unit ID2 Descriptor */
++                .data = (uint8_t[]) {
++                    0x0d,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_FEATURE_UNIT,        /*  u8  bDescriptorSubtype */
++                    0x02,                       /*  u8  bUnitID */
++                    0x01,                       /*  u8  bSourceID */
++                    0x02,                       /*  u8  bControlSize */
++                    U16(0x0001),                /* u16  bmaControls(0) */
++                    U16(0x0002),                /* u16  bmaControls(1) */
++                    U16(0x0002),                /* u16  bmaControls(2) */
++                    STRING_FEATURE_UNIT,        /*  u8  iFeature */
++                }
++            },{
++                /* Headphone Output Terminal ID3 Descriptor */
++                .data = (uint8_t[]) {
++                    0x09,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_OUTPUT_TERMINAL,     /*  u8  bDescriptorSubtype */
++                    0x03,                       /*  u8  bUnitID */
++                    U16(0x0301),                /* u16  wTerminalType (SPK) */
++                    0x00,                       /*  u8  bAssocTerminal */
++                    0x02,                       /*  u8  bSourceID */
++                    STRING_OUTPUT_TERMINAL,     /*  u8  iTerminal */
++                }
++            }
++        },
++    },{
++        .bInterfaceNumber              = 1,
++        .bAlternateSetting             = ALTSET_OFF,
++        .bNumEndpoints                 = 0,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_STREAMING,
++        .iInterface                    = STRING_NULL_STREAM,
++    },{
++        .bInterfaceNumber              = 1,
++        .bAlternateSetting             = ALTSET_STEREO,
++        .bNumEndpoints                 = 1,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_STREAMING,
++        .iInterface                    = STRING_REAL_STREAM,
++        .ndesc                         = 2,
++        .descs = (USBDescOther[]) {
++            {
++                /* Headphone Class-specific AS General Interface Descriptor */
++                .data = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bTerminalLink */
++                    0x00,                       /*  u8  bDelay */
++                    0x01, 0x00,                 /* u16  wFormatTag */
++                }
++            },{
++                /* Headphone Type I Format Type Descriptor */
++                .data = (uint8_t[]) {
++                    0x0b,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_FORMAT_TYPE,         /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bFormatType */
++                    0x02,                       /*  u8  bNrChannels */
++                    0x02,                       /*  u8  bSubFrameSize */
++                    0x10,                       /*  u8  bBitResolution */
++                    0x01,                       /*  u8  bSamFreqType */
++                    U24(USBAUDIO_SAMPLE_RATE),  /* u24  tSamFreq */
++                }
++            }
++        },
++        .eps = (USBDescEndpoint[]) {
++            {
++                .bEndpointAddress      = USB_DIR_OUT | 0x01,
++                .bmAttributes          = 0x0d,
++                .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(2),
++                .bInterval             = USBAUDIO_PACKET_INTERVAL_HS,
+                 .is_audio              = 1,
+                 /* Stereo Headphone Class-specific
+                    AS Audio Data Endpoint Descriptor */
+@@ -260,6 +405,28 @@ static const USBDescDevice desc_device = {
+     },
+ };
+ 
++/*
++ * High-speed device descriptor: same configuration, but bcdUSB 2.00 so the
++ * guest sees a USB 2.0 device at 480 Mbit/s, which is what the EHCI port
++ * reports.  usb_desc_setdefaults() picks this set for USB_SPEED_HIGH.
++ */
++static const USBDescDevice desc_device_high = {
++    .bcdUSB                        = 0x0200,
++    .bMaxPacketSize0               = 64,
++    .bNumConfigurations            = 1,
++    .confs = (USBDescConfig[]) {
++        {
++            .bNumInterfaces        = 2,
++            .bConfigurationValue   = DEV_CONFIG_VALUE,
++            .iConfiguration        = STRING_CONFIG,
++            .bmAttributes          = USB_CFG_ATT_ONE | USB_CFG_ATT_SELFPOWER,
++            .bMaxPower             = 0x32,
++            .nif = ARRAY_SIZE(desc_iface_high),
++            .ifs = desc_iface_high,
++        },
++    },
++};
++
+ static const USBDesc desc_audio = {
+     .id = {
+         .idVendor          = USBAUDIO_VENDOR_NUM,
+@@ -270,6 +437,7 @@ static const USBDesc desc_audio = {
+         .iSerialNumber     = STRING_SERIALNUMBER,
+     },
+     .full = &desc_device,
++    .high = &desc_device_high,
+     .str  = usb_audio_stringtable,
+ };
+ 
+@@ -389,7 +557,7 @@ static const USBDescIface desc_iface_multi[] = {
+                 .bEndpointAddress      = USB_DIR_OUT | 0x01,
+                 .bmAttributes          = 0x0d,
+                 .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(2),
+-                .bInterval             = 1,
++                .bInterval             = USBAUDIO_PACKET_INTERVAL,
+                 .is_audio              = 1,
+                 /* Stereo Headphone Class-specific
+                    AS Audio Data Endpoint Descriptor */
+@@ -442,7 +610,7 @@ static const USBDescIface desc_iface_multi[] = {
+                 .bEndpointAddress      = USB_DIR_OUT | 0x01,
+                 .bmAttributes          = 0x0d,
+                 .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(6),
+-                .bInterval             = 1,
++                .bInterval             = USBAUDIO_PACKET_INTERVAL,
+                 .is_audio              = 1,
+                 /* Stereo Headphone Class-specific
+                    AS Audio Data Endpoint Descriptor */
+@@ -495,7 +663,253 @@ static const USBDescIface desc_iface_multi[] = {
+                 .bEndpointAddress      = USB_DIR_OUT | 0x01,
+                 .bmAttributes          = 0x0d,
+                 .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(8),
+-                .bInterval             = 1,
++                .bInterval             = USBAUDIO_PACKET_INTERVAL,
++                .is_audio              = 1,
++                /* Stereo Headphone Class-specific
++                   AS Audio Data Endpoint Descriptor */
++                .extra = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_ENDPOINT,         /*  u8  bDescriptorType */
++                    DST_EP_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x00,                       /*  u8  bmAttributes */
++                    0x00,                       /*  u8  bLockDelayUnits */
++                    U16(0x0000),                /* u16  wLockDelay */
++                },
++            },
++        }
++    }
++};
++
++/*
++ * USB 2.0 high-speed variant of the interface set above.  A high-speed host
++ * controller (the i.MX6 ChipIdea EHCI on the NAC board has no full-speed
++ * companion) only accepts devices that offer a high-speed configuration, so
++ * the audio function advertises the same UAC 1.0 descriptor tree twice: this
++ * copy differs only in the isochronous bInterval (see
++ * USBAUDIO_PACKET_INTERVAL_HS).  Keep the two sets in sync when touching the
++ * descriptors.
++ */
++static const USBDescIface desc_iface_multi_high[] = {
++    {
++        .bInterfaceNumber              = 0,
++        .bNumEndpoints                 = 0,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_CONTROL,
++        .iInterface                    = STRING_USBAUDIO_CONTROL,
++        .ndesc                         = 4,
++        .descs = (USBDescOther[]) {
++            {
++                /* Headphone Class-Specific AC Interface Header Descriptor */
++                .data = (uint8_t[]) {
++                    0x09,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_HEADER,              /*  u8  bDescriptorSubtype */
++                    U16(0x0100),                /* u16  bcdADC */
++                    U16(0x37),                  /* u16  wTotalLength */
++                    0x01,                       /*  u8  bInCollection */
++                    0x01,                       /*  u8  baInterfaceNr */
++                }
++            },{
++                /* Generic Stereo Input Terminal ID1 Descriptor */
++                .data = (uint8_t[]) {
++                    0x0c,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_INPUT_TERMINAL,      /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bTerminalID */
++                    U16(0x0101),                /* u16  wTerminalType */
++                    0x00,                       /*  u8  bAssocTerminal */
++                    0x08,                       /*  u8  bNrChannels */
++                    U16(0x063f),                /* u16  wChannelConfig */
++                    0x00,                       /*  u8  iChannelNames */
++                    STRING_INPUT_TERMINAL,      /*  u8  iTerminal */
++                }
++            },{
++                /* Generic Stereo Feature Unit ID2 Descriptor */
++                .data = (uint8_t[]) {
++                    0x19,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_FEATURE_UNIT,        /*  u8  bDescriptorSubtype */
++                    0x02,                       /*  u8  bUnitID */
++                    0x01,                       /*  u8  bSourceID */
++                    0x02,                       /*  u8  bControlSize */
++                    U16(0x0001),                /* u16  bmaControls(0) */
++                    U16(0x0002),                /* u16  bmaControls(1) */
++                    U16(0x0002),                /* u16  bmaControls(2) */
++                    U16(0x0002),                /* u16  bmaControls(3) */
++                    U16(0x0002),                /* u16  bmaControls(4) */
++                    U16(0x0002),                /* u16  bmaControls(5) */
++                    U16(0x0002),                /* u16  bmaControls(6) */
++                    U16(0x0002),                /* u16  bmaControls(7) */
++                    U16(0x0002),                /* u16  bmaControls(8) */
++                    STRING_FEATURE_UNIT,        /*  u8  iFeature */
++                }
++            },{
++                /* Headphone Output Terminal ID3 Descriptor */
++                .data = (uint8_t[]) {
++                    0x09,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AC_OUTPUT_TERMINAL,     /*  u8  bDescriptorSubtype */
++                    0x03,                       /*  u8  bUnitID */
++                    U16(0x0301),                /* u16  wTerminalType (SPK) */
++                    0x00,                       /*  u8  bAssocTerminal */
++                    0x02,                       /*  u8  bSourceID */
++                    STRING_OUTPUT_TERMINAL,     /*  u8  iTerminal */
++                }
++            }
++        },
++    },{
++        .bInterfaceNumber              = 1,
++        .bAlternateSetting             = ALTSET_OFF,
++        .bNumEndpoints                 = 0,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_STREAMING,
++        .iInterface                    = STRING_NULL_STREAM,
++    },{
++        .bInterfaceNumber              = 1,
++        .bAlternateSetting             = ALTSET_STEREO,
++        .bNumEndpoints                 = 1,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_STREAMING,
++        .iInterface                    = STRING_REAL_STREAM,
++        .ndesc                         = 2,
++        .descs = (USBDescOther[]) {
++            {
++                /* Headphone Class-specific AS General Interface Descriptor */
++                .data = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bTerminalLink */
++                    0x00,                       /*  u8  bDelay */
++                    0x01, 0x00,                 /* u16  wFormatTag */
++                }
++            },{
++                /* Headphone Type I Format Type Descriptor */
++                .data = (uint8_t[]) {
++                    0x0b,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_FORMAT_TYPE,         /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bFormatType */
++                    0x02,                       /*  u8  bNrChannels */
++                    0x02,                       /*  u8  bSubFrameSize */
++                    0x10,                       /*  u8  bBitResolution */
++                    0x01,                       /*  u8  bSamFreqType */
++                    U24(USBAUDIO_SAMPLE_RATE),  /* u24  tSamFreq */
++                }
++            }
++        },
++        .eps = (USBDescEndpoint[]) {
++            {
++                .bEndpointAddress      = USB_DIR_OUT | 0x01,
++                .bmAttributes          = 0x0d,
++                .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(2),
++                .bInterval             = USBAUDIO_PACKET_INTERVAL_HS,
++                .is_audio              = 1,
++                /* Stereo Headphone Class-specific
++                   AS Audio Data Endpoint Descriptor */
++                .extra = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_ENDPOINT,         /*  u8  bDescriptorType */
++                    DST_EP_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x00,                       /*  u8  bmAttributes */
++                    0x00,                       /*  u8  bLockDelayUnits */
++                    U16(0x0000),                /* u16  wLockDelay */
++                },
++            },
++        }
++    },{
++        .bInterfaceNumber              = 1,
++        .bAlternateSetting             = ALTSET_51,
++        .bNumEndpoints                 = 1,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_STREAMING,
++        .iInterface                    = STRING_REAL_STREAM,
++        .ndesc                         = 2,
++        .descs = (USBDescOther[]) {
++            {
++                /* Headphone Class-specific AS General Interface Descriptor */
++                .data = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bTerminalLink */
++                    0x00,                       /*  u8  bDelay */
++                    0x01, 0x00,                 /* u16  wFormatTag */
++                }
++            },{
++                /* Headphone Type I Format Type Descriptor */
++                .data = (uint8_t[]) {
++                    0x0b,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_FORMAT_TYPE,         /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bFormatType */
++                    0x06,                       /*  u8  bNrChannels */
++                    0x02,                       /*  u8  bSubFrameSize */
++                    0x10,                       /*  u8  bBitResolution */
++                    0x01,                       /*  u8  bSamFreqType */
++                    U24(USBAUDIO_SAMPLE_RATE),  /* u24  tSamFreq */
++                }
++            }
++        },
++        .eps = (USBDescEndpoint[]) {
++            {
++                .bEndpointAddress      = USB_DIR_OUT | 0x01,
++                .bmAttributes          = 0x0d,
++                .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(6),
++                .bInterval             = USBAUDIO_PACKET_INTERVAL_HS,
++                .is_audio              = 1,
++                /* Stereo Headphone Class-specific
++                   AS Audio Data Endpoint Descriptor */
++                .extra = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_ENDPOINT,         /*  u8  bDescriptorType */
++                    DST_EP_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x00,                       /*  u8  bmAttributes */
++                    0x00,                       /*  u8  bLockDelayUnits */
++                    U16(0x0000),                /* u16  wLockDelay */
++                },
++            },
++        }
++    },{
++        .bInterfaceNumber              = 1,
++        .bAlternateSetting             = ALTSET_71,
++        .bNumEndpoints                 = 1,
++        .bInterfaceClass               = USB_CLASS_AUDIO,
++        .bInterfaceSubClass            = USB_SUBCLASS_AUDIO_STREAMING,
++        .iInterface                    = STRING_REAL_STREAM,
++        .ndesc                         = 2,
++        .descs = (USBDescOther[]) {
++            {
++                /* Headphone Class-specific AS General Interface Descriptor */
++                .data = (uint8_t[]) {
++                    0x07,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_GENERAL,             /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bTerminalLink */
++                    0x00,                       /*  u8  bDelay */
++                    0x01, 0x00,                 /* u16  wFormatTag */
++                }
++            },{
++                /* Headphone Type I Format Type Descriptor */
++                .data = (uint8_t[]) {
++                    0x0b,                       /*  u8  bLength */
++                    USB_DT_CS_INTERFACE,        /*  u8  bDescriptorType */
++                    DST_AS_FORMAT_TYPE,         /*  u8  bDescriptorSubtype */
++                    0x01,                       /*  u8  bFormatType */
++                    0x08,                       /*  u8  bNrChannels */
++                    0x02,                       /*  u8  bSubFrameSize */
++                    0x10,                       /*  u8  bBitResolution */
++                    0x01,                       /*  u8  bSamFreqType */
++                    U24(USBAUDIO_SAMPLE_RATE),  /* u24  tSamFreq */
++                }
++            }
++        },
++        .eps = (USBDescEndpoint[]) {
++            {
++                .bEndpointAddress      = USB_DIR_OUT | 0x01,
++                .bmAttributes          = 0x0d,
++                .wMaxPacketSize        = USBAUDIO_PACKET_SIZE(8),
++                .bInterval             = USBAUDIO_PACKET_INTERVAL_HS,
+                 .is_audio              = 1,
+                 /* Stereo Headphone Class-specific
+                    AS Audio Data Endpoint Descriptor */
+@@ -529,6 +943,23 @@ static const USBDescDevice desc_device_multi = {
+     },
+ };
+ 
++static const USBDescDevice desc_device_multi_high = {
++    .bcdUSB                        = 0x0200,
++    .bMaxPacketSize0               = 64,
++    .bNumConfigurations            = 1,
++    .confs = (USBDescConfig[]) {
++        {
++            .bNumInterfaces        = 2,
++            .bConfigurationValue   = DEV_CONFIG_VALUE,
++            .iConfiguration        = STRING_CONFIG,
++            .bmAttributes          = USB_CFG_ATT_ONE | USB_CFG_ATT_SELFPOWER,
++            .bMaxPower             = 0x32,
++            .nif = ARRAY_SIZE(desc_iface_multi_high),
++            .ifs = desc_iface_multi_high,
++        }
++    },
++};
++
+ static const USBDesc desc_audio_multi = {
+     .id = {
+         .idVendor          = USBAUDIO_VENDOR_NUM,
+@@ -539,6 +970,7 @@ static const USBDesc desc_audio_multi = {
+         .iSerialNumber     = STRING_SERIALNUMBER,
+     },
+     .full = &desc_device_multi,
++    .high = &desc_device_multi_high,
+     .str  = usb_audio_stringtable,
+ };
+ 

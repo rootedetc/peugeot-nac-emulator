@@ -29,13 +29,18 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
 # between them is free). qemu-snapshot-seed.patch is the only patch that
 # touches block.c: it stages the private savevm/loadvm overlay on any POSIX
 # host (the earlier __APPLE__-only copy used copyfile(3) and failed to retain
-# the saved state off macOS).
+# the saved state off macOS). qemu-11.1.4-usb-audio-hs.patch is the only
+# patch that touches hw/usb/dev-audio.c: it adds a USB 2.0 high-speed
+# descriptor set (bcdUSB 0x0200, isochronous bInterval 4 = 1 ms) so
+# `-device usb-audio` realizes on the sabrelite ChipIdea EHCI (usb-bus.3),
+# whose ports advertise USB_SPEED_MASK_HIGH with no full-speed companion.
 for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/imx-i2c-clean-nack.patch" \
              "$here/patches/qemu-arm-secure-cp15-migrate.patch" \
              "$here/patches/qemu-snapshot-seed.patch" \
              "$here/patches/qemu-imx6-gpt-3mhz.patch" \
              "$here/patches/qemu-11.1.4-lcdif.patch" \
-             "$here/patches/qemu-11.1.4-lcdif-vsync.patch"; do
+             "$here/patches/qemu-11.1.4-lcdif-vsync.patch" \
+             "$here/patches/qemu-11.1.4-usb-audio-hs.patch"; do
     git apply --reverse --check "$patch" 2>/dev/null || git apply "$patch"
 done
 mkdir -p build-arm
