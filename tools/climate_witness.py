@@ -382,12 +382,9 @@ def bands(frame):
 # NAC_RT_STREAM=<host>:<port>), and the host viewer already routes a burst to a
 # named stream (`queue_click_burst_stream`), so the missing piece was purely
 # host-side and climate-specific. The point is NEVER defaulted here: it is read
-# from the run's own QML-tree dump (WindowManager::dumpQmlTree rows in the
-# exported DLT, e.g. `class: LabelToggleButton_QMLTYPE_13 ... w: 528 h: 97` and
-# the `PrimaryScreen ... x: 320 y: 0 w: 1280 h: 720` placement), so a control
-# click is a measured target and not a guess. Coordinates are the CLIMATE
-# STREAM's own frame space: the app screen sits at x=320 in the 1920-wide
-# frame, so app-local x maps to stream x = app x + 320; y is unchanged.
+# from the raw climate-frame PNG and checked against the QML tree. The
+# PrimaryScreen placement in the window manager is not necessarily the
+# origin in the raw app buffer. Never add a fixed compositor offset.
 #
 # FAIL-CLOSED CONTRACT (2026-12-16 review): queuing a burst is not a control.
 # The first version exited 0 whenever the host accepted the burst, even with no
@@ -496,6 +493,15 @@ def pixel_diff(before, after):
                          if a[i:i + 3] != b[i:i + 3])
     out['frame_changed'] = 0 if a == b else 1
     return out
+
+
+def drain_settle(server, seconds, *, clock=time.monotonic, sleep=time.sleep):
+    """Keep reading NACF during settle, before sampling the click baseline."""
+    # The guest's SO_SNDTIMEO is 3s, shorter than the default 8s settle.
+    deadline = clock() + seconds
+    while clock() < deadline:
+        server.poll()
+        sleep(max(0.0, min(0.05, deadline - clock())))
 
 
 def control_step(server, out, control, *, poll=None, settle=6.0,
@@ -774,7 +780,7 @@ def main():
                     help='OPT-IN DIAGNOSTIC: after the accepted climate frame, '
                          'click ONE named visible control through the real NACI '
                          'path. X,Y are the climate stream frame coordinates '
-                         '(the app screen sits at x=320, so app-local x + 320) '
+                         '(use climate-frame-*.png, without a compositor offset) '
                          'and must be inside the frame (out-of-frame points are '
                          'refused, never clamped). NAME is the item\'s objectName '
                          '(`obj:` in the run\'s dumpQmlTree rows) or its QML '
@@ -1085,7 +1091,7 @@ def main():
                     snapshot(server, frame, '01-climate')
                     send_cmd('grep -aE "Interface found|DBus service config OK'
                              '|ClimateService" /tmp/nac-tile-apps/climate.log')
-                    time.sleep(a.settle)
+                    drain_settle(server, a.settle)
                     # Opt-in: click ONE named visible control, then capture the
                     # frame the click produced. Without --control the run's
                     # behaviour and evidence are unchanged.

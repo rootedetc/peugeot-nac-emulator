@@ -493,5 +493,23 @@ class WitnessWiringTests(unittest.TestCase):
         self.assertNotIn("for line in [l for l in con.splitlines()", self.SRC)
 
 
+class SettleTests(unittest.TestCase):
+    def test_default_settle_keeps_stream_drained(self):
+        now = [0.0]
+        polls = []
+
+        class Reader:
+            def poll(self):
+                polls.append(now[0])
+
+        def advance(dt):
+            now[0] += dt
+
+        climate_witness.drain_settle(Reader(), 8, clock=lambda: now[0], sleep=advance)
+        self.assertEqual(now[0], 8)
+        self.assertEqual(polls[0], 0)
+        self.assertLess(max(b - a for a, b in zip(polls, polls[1:] + now)), 0.051)
+
+
 if __name__ == '__main__':
     unittest.main()
