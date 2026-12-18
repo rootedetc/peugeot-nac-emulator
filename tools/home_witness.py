@@ -134,21 +134,23 @@ esac
 # --------------------------------------------------------------------------
 INJECTOR_SRC = (r'''#!/bin/sh
 # nac-home-inject.sh - ONE bracketed dispatch of the stock HOME command.
-# The dispatch is emulator-rt/guest/nac-home-cmd.sh, unchanged; this wrapper
-# only re-emits the injector's own acknowledgement (`NAC_TILE_HOME_CMD sent=...`)
-# as HOMEZ records, so the witness reads a guest record instead of a console
-# tail. Nothing here is fabricated: a marker absent from the injector's output
-# is absent from the records too.
+# One guest counter per tile token. Never dispatch a duplicate.
+# Emit only records read from the unmodified stock command helper.
 # Usage: nac-home-inject.sh <token> <command> [helper]
 t=$1; c=$2; h=${3:-ROOT_PLACEHOLDER}; d=$(dirname "$h"); b=${NAC_WIT_BB:-/bin/busybox}
 $h "$t" BEGIN DISPATCH
 $h "$t" SPEAK DISPATCH
 g() { $h "$t" PAY DISPATCH "$1"; }
+count="$d/.hw.$t.count"
 n=0
-[ -f $d/.hw.count ] && n=$(cat $d/.hw.count 2>/dev/null)
-n=$(( ${n:-0} + 1 ))
-echo "$n" > $d/.hw.count 2>/dev/null
+[ ! -f "$count" ] || n=$(cat "$count") || exit 1
+n=$((n+1))
+echo "$n" > "$count" || exit 1
 g "inject_count=$n"
+if [ "$n" != 1 ]; then
+    $h "$t" END DISPATCH
+    exit 1
+fi
 if [ ! -f $d/nac-home-cmd.sh ]; then
     g missing=1
     $h "$t" END DISPATCH

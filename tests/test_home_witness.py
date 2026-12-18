@@ -715,8 +715,6 @@ class WireFormat(unittest.TestCase):
                         NAC_WIT_HMI_LOG=str(self.hmi),
                         NAC_WIT_MASTER_LOG=str(self.master))
         self.env.pop('PYTHONPATH', None)
-        # a fresh dispatch counter per test (the injector counts into the root)
-        self.nac.joinpath('.hw.count').unlink(missing_ok=True)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -927,6 +925,11 @@ class WireFormat(unittest.TestCase):
         stock.chmod(0o755)
         r1 = self.run_cmd("'sh %%s %%s 36' %% (H.INJECTOR, %r)" % TOK)
         r2 = self.run_cmd("'sh %%s %%s 36' %% (H.INJECTOR, %r)" % TOK)
+        self.assertNotEqual(r2['rc'], 0)
+        self.assertNotIn('NAC_TILE_HOME_CMD|sent=1', r2['out'])
+        other = self.run_cmd("H.dispatch_command('aaccee11', '36')")
+        self.assertIn('PAYLOAD DISPATCH inject_count=1', other['out'])
+        self.assertIn('NAC_TILE_HOME_CMD|sent=1', other['out'])
         counts = self.hw(
             'import json\n'
             f'a = H.values(H.blocks(H.parse_records({r1["out"]!r}, {TOK!r}),'
