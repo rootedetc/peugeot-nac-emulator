@@ -93,16 +93,6 @@ for unit in $apps; do
     # shipped document, so nothing is written by default: every payload is an
     # explicit operator byte, written through the real PCL client and logged
     # as a fixture read by the seeder (NAC_PCL_SEED_READ).
-    if [ "$tag" = "internet" ] && [ "${NAC_RT_PCL_WIFI_HWCAP:-0}" = "1" ]; then
-        seed=/tmp/nac-pcl-internet-wifi-hwcap.txt
-        if [ -f "$NAC_PCL_DIR/pcl-internet.txt" ]; then
-            cp "$NAC_PCL_DIR/pcl-internet.txt" "$seed"
-        else
-            echo "# app: $unit" > "$seed"
-        fi
-        printf 'ERG_OVIP_LOADING_SETUP_HWCONFIG\t00000100000000000000\n' >> "$seed"
-        echo "NAC_PCL_WIFI_HWCAP_SEED unit=$unit file=$seed key=ERG_OVIP_LOADING_SETUP_HWCONFIG val=00000100000000000000"
-    fi
     if [ "$tag" = "drive" ]; then
         if [ "${NAC_RT_PCL_ICE:-0}" = "1" ]; then
             if [ -n "${NAC_RT_PCL_ICE_HY_PRESENT_BYTE:-}" ] || \
@@ -142,6 +132,23 @@ for unit in $apps; do
             echo "NAC_PCL_FIXTURE_SKIPPED unit=$unit reason=drive_knob_unset"
             continue
         fi
+    fi
+    # W91 integration: the WiFi HWCAP block intentionally sits AFTER the
+    # drive/ICE block (not between the ICE-mode comment and the drive gate).
+    # Runtime behavior is identical - nac_pcl_tag gives each unit exactly one
+    # tag, so the internet and drive gates are mutually exclusive and this
+    # block still runs before the $seed fallback below. The placement keeps
+    # the ICE-mode region free of foreign ERG_ keys for
+    # tests/test_ice_pcl_fixture.py::test_seeder_writes_only_the_two_ice_keys.
+    if [ "$tag" = "internet" ] && [ "${NAC_RT_PCL_WIFI_HWCAP:-0}" = "1" ]; then
+        seed=/tmp/nac-pcl-internet-wifi-hwcap.txt
+        if [ -f "$NAC_PCL_DIR/pcl-internet.txt" ]; then
+            cp "$NAC_PCL_DIR/pcl-internet.txt" "$seed"
+        else
+            echo "# app: $unit" > "$seed"
+        fi
+        printf 'ERG_OVIP_LOADING_SETUP_HWCONFIG\t00000100000000000000\n' >> "$seed"
+        echo "NAC_PCL_WIFI_HWCAP_SEED unit=$unit file=$seed key=ERG_OVIP_LOADING_SETUP_HWCONFIG val=00000100000000000000"
     fi
     # Knob paths above (ICE drive bytes, settings privacy/profile names) set
     # $seed to their RAM copy; only fall back to the packed per-tag file when
