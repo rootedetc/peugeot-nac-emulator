@@ -25,8 +25,10 @@ yields a pristine v11.1.4); it never mutates the source tree, which sibling
 waves may be building from concurrently.  Offline only: no network, no QEMU
 executable is ever run.  vehicle_tested=false, installable=false.
 """
+import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -199,6 +201,18 @@ class UsbAudioHighSpeedContract(unittest.TestCase):
     same 1 ms of PCM the full-speed set sends per 1 ms frame), which is what
     Linux ``snd-usb-audio`` expects from a high-speed UAC 1.0 endpoint.
 
+    Descriptors alone are not enough.  The i.MX6 ChipIdea host reports an
+    embedded transaction translator (``hcd->has_tt``), so its guest never
+    trusts PED to mean "high speed": Linux ``ehci_port_speed()`` decodes
+    PORTSC[27:26] instead, and 00 means *full speed*.  Stock v11.1.4 leaves
+    those two bits zero for every port (they are not in ``PORTSC_RO_MASK``
+    and no code ever writes them), which is exactly what
+    ``usb 1-1: new full-speed USB device ... using ci_hdrc`` shows even
+    though the device already served its ``.high`` descriptor set (the
+    guest then asks for a DEVICE_QUALIFIER and warns "not running at top
+    speed").  The patch must therefore also make ``ehci_port_read()``
+    report the negotiated speed there.
+
     Offline only: the patch text is inspected, no QEMU is executed.
     """
 
@@ -218,11 +232,48 @@ class UsbAudioHighSpeedContract(unittest.TestCase):
         self.added_body = [ln[1:] for ln in self.added]
         self.removed_body = [ln[1:] for ln in self.removed]
 
-    def test_patch_only_touches_dev_audio(self):
+    def test_patch_touches_only_usb_speed_path(self):
         files = set(re.findall(r'^diff --git a/(\S+) b/', self.text, re.M))
-        self.assertEqual(files, {'hw/usb/dev-audio.c'},
-                         'keep the usb-audio HS patch to the one device file so '
-                         'it cannot collide with any other patch: %r' % files)
+        self.assertEqual(files,
+                         {'hw/usb/dev-audio.c', 'hw/usb/hcd-ehci.c',
+                          'include/hw/usb/ehci-regs.h'},
+                         'the usb-audio HS patch must stay inside hw/usb plus '
+                         'the EHCI register header so it cannot collide with '
+                         'any other patch: %r' % files)
+        # no sibling patch may touch these files, or the apply order matters
+        for other in sorted(PATCH_DIR.glob('*.patch')):
+            if other.name == self.NAME:
+                continue
+            touched = set(re.findall(r'^diff --git a/(\S+) b/',
+                                     other.read_text(), re.M))
+            self.assertFalse(touched & files,
+                             '%s also edits %r' % (other.name,
+                                                   sorted(touched & files)))
+
+    def test_ehci_reports_the_negotiated_port_speed(self):
+        # PORTSC[27:26]: 0 = full, 1 = low, 2 = high (embedded-TT EHCIs).
+        for name, value in (('PORTSC_PSPD', r'\(3 << 26\)'),
+                            ('PORTSC_PSPD_SH', '26'),
+                            ('PORTSC_PSPD_FULL', '0'),
+                            ('PORTSC_PSPD_LOW', '1'),
+                            ('PORTSC_PSPD_HIGH', '2')):
+            self.assertRegex(self.text,
+                             r'(?m)^\+#define %s\s+%s' % (name, value),
+                             'missing EHCI port-speed encoding: %s' % name)
+        # the port read must derive the field from the attached device and
+        # keep it out of the stored (guest-writable) port state
+        ehci = [ln for ln in self.added_body if 'PORTSC_PSPD' in ln]
+        self.assertTrue(any('ehci_port_speed_field(s, port)' in ln
+                            for ln in ehci),
+                        'ehci_port_read() does not report the port speed: %r'
+                        % ehci)
+        self.assertTrue(any('val &= ~PORTSC_PSPD;' in ln for ln in ehci),
+                        'ehci_port_write() still latches guest port-speed bits')
+        self.assertIn('+    case USB_SPEED_HIGH:', self.added,
+                      'a high-speed device must decode as 480 Mbit/s')
+        self.assertIn('+        return PORTSC_PSPD_HIGH << PORTSC_PSPD_SH;',
+                      self.added,
+                      'a high-speed device must decode as 480 Mbit/s')
 
     def test_device_advertises_a_high_speed_descriptor_set(self):
         # .high => USB_SPEED_MASK_HIGH in usb_desc_init(); without it the
@@ -294,6 +345,46 @@ class UsbAudioHighSpeedContract(unittest.TestCase):
         self.assertEqual(len(hs_sizes), 4,
                          'high-speed endpoints must copy the packet sizes: %r'
                          % hs_sizes)
+
+    def test_patched_ehci_port_speed_syntax_checks(self):
+        """gcc -fsyntax-only of the patched hcd-ehci.c with QEMU's own flags.
+
+        The patch edits an existing file, so the closest offline check is to
+        reuse the exact compile line qemu's build directory recorded for it
+        (headers, config-host.h, glib) and only swap the output for
+        ``-fsyntax-only``.  Never runs QEMU and never writes to the tree.
+        """
+        src = find_source()
+        if src is None:
+            self.skipTest('no QEMU v11.1.4 source tree (set QEMU_SRC or build '
+                          'one at %s)' % ', '.join(SRC_CANDIDATES))
+        if 'PORTSC_PSPD' not in (src / 'hw' / 'usb' / 'hcd-ehci.c').read_text():
+            self.skipTest('source tree does not carry the patch yet')
+        db = src / 'build-arm' / 'compile_commands.json'
+        if not db.exists():
+            self.skipTest('no configured build dir to borrow headers from')
+        entries = [e for e in json.loads(db.read_text())
+                   if e['file'].endswith('hw/usb/hcd-ehci.c')]
+        if not entries:
+            self.skipTest('hcd-ehci.c is not in the configured build')
+        entry = entries[0]
+        cmd, drop = [], False
+        for arg in shlex.split(entry['command']):
+            if drop:
+                drop = False
+                continue
+            if arg == '-o':
+                drop = True
+                continue
+            if arg == '-c':
+                continue
+            cmd.append(arg)
+        cmd.append('-fsyntax-only')
+        r = subprocess.run(cmd, cwd=entry['directory'], capture_output=True,
+                           text=True)
+        self.assertEqual(r.returncode, 0,
+                         'the patched hw/usb/hcd-ehci.c does not compile:\n%s'
+                         % r.stderr)
 
 
 class Gal2dDeviceContract(unittest.TestCase):
@@ -501,6 +592,15 @@ class PatchApplyCheck(unittest.TestCase):
                 audio.count('.bInterval             = USBAUDIO_PACKET_INTERVAL,'),
                 4, 'full-speed streaming endpoints lost bInterval 1 frame')
             self.assertIn('#define USBAUDIO_PACKET_INTERVAL_HS 4', audio)
+            # ... and the port must report 480 Mbit/s: the i.MX6 ChipIdea
+            # guest decodes PORTSC[27:26] (embedded TT), so a zero field made
+            # every device enumerate as full speed even with .high present.
+            ehci = (clone / 'hw/usb/hcd-ehci.c').read_text()
+            self.assertIn('ehci_port_speed_field(s, port)', ehci)
+            self.assertIn('val &= ~PORTSC_PSPD;', ehci)
+            regs = (clone / 'include/hw/usb/ehci-regs.h').read_text()
+            self.assertIn('#define PORTSC_PSPD_HIGH      2', regs)
+            self.assertIn('#define PORTSC_PSPD_SH        26', regs)
             # The scanout must keep its vmstate + post_load re-arm: the
             # guest's mxsfb vsync wait (and the repaint/pan loop it gates)
             # only runs while the device's virtual-clock frame timer ticks.

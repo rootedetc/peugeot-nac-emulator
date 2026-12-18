@@ -38,6 +38,12 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
 # descriptor set (bcdUSB 0x0200, isochronous bInterval 4 = 1 ms) so
 # `-device usb-audio` realizes on the sabrelite ChipIdea EHCI (usb-bus.3),
 # whose ports advertise USB_SPEED_MASK_HIGH with no full-speed companion.
+# Descriptors alone are not enough there: the guest reports an embedded
+# transaction translator (hcd->has_tt), so Linux ehci_port_speed() decodes
+# PORTSC[27:26] instead of trusting PED, and stock v11.1.4 leaves that field
+# 00 (full speed) for every port - every device on ci_hdrc enumerated as
+# full-speed. The patch therefore also derives PORTSC[27:26] from dev->speed
+# in hw/usb/hcd-ehci.c (encoding in include/hw/usb/ehci-regs.h).
 # qemu-11.1.4-nac-gal2d.patch is the only patch that adds hw/misc/nac-gal2d.c
 # and the only one that touches hw/misc/{Kconfig,meson.build}: it is the
 # optional host-side 2D blitter the guest's software libGAL offloads its

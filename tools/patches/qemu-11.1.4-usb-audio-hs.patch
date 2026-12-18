@@ -514,3 +514,87 @@ index e18e0a1..bc489fd 100644
  }
  
  static const TypeInfo usb_audio_info = {
+diff --git a/hw/usb/hcd-ehci.c b/hw/usb/hcd-ehci.c
+index 28a60e4..7ee8c46 100644
+--- a/hw/usb/hcd-ehci.c
++++ b/hw/usb/hcd-ehci.c
+@@ -930,14 +930,41 @@ static uint64_t ehci_opreg_read(void *ptr, hwaddr addr,
+     return val;
+ }
+ 
++/*
++ * The speed of the device on this port, in the encoding the embedded-TT
++ * EHCIs (i.MX6 ChipIdea) use for PORTSC[27:26].  Reporting it is what lets
++ * such a guest see a high-speed device at 480 Mbit/s: its ehci_port_speed()
++ * decodes this field instead of assuming every enabled port is high speed,
++ * and a zero field means "full speed" (see ehci-regs.h).
++ */
++static uint32_t ehci_port_speed_field(EHCIState *s, uint32_t port)
++{
++    USBDevice *dev = s->ports[port].dev;
++
++    if (dev == NULL || !dev->attached) {
++        return PORTSC_PSPD_FULL << PORTSC_PSPD_SH;
++    }
++
++    switch (dev->speed) {
++    case USB_SPEED_LOW:
++        return PORTSC_PSPD_LOW << PORTSC_PSPD_SH;
++    case USB_SPEED_HIGH:
++        return PORTSC_PSPD_HIGH << PORTSC_PSPD_SH;
++    case USB_SPEED_FULL:
++    default:
++        return PORTSC_PSPD_FULL << PORTSC_PSPD_SH;
++    }
++}
++
+ static uint64_t ehci_port_read(void *ptr, hwaddr addr,
+                                unsigned size)
+ {
+     EHCIState *s = ptr;
++    uint32_t port = addr >> 2;
+     uint32_t val;
+ 
+-    val = s->portsc[addr >> 2];
+-    trace_usb_ehci_portsc_read(addr + s->portscbase, addr >> 2, val);
++    val = (s->portsc[port] & ~PORTSC_PSPD) | ehci_port_speed_field(s, port);
++    trace_usb_ehci_portsc_read(addr + s->portscbase, port, val);
+     return val;
+ }
+ 
+@@ -979,6 +1006,10 @@ static void ehci_port_write(void *ptr, hwaddr addr,
+     uint32_t old = *portsc;
+     USBDevice *dev = s->ports[port].dev;
+ 
++    /* PORTSC[27:26] is read-only: ehci_port_read() derives it from the
++     * attached device, so never latch a guest write of those bits. */
++    val &= ~PORTSC_PSPD;
++
+     trace_usb_ehci_portsc_write(addr + s->portscbase, addr >> 2, val);
+ 
+     /* Clear rwc bits */
+diff --git a/include/hw/usb/ehci-regs.h b/include/hw/usb/ehci-regs.h
+index 3e91b8e..22dcecb 100644
+--- a/include/hw/usb/ehci-regs.h
++++ b/include/hw/usb/ehci-regs.h
+@@ -79,4 +79,20 @@
+ #define PORTSC_CSC           (1 << 1)     // Connect Status Change
+ #define PORTSC_CONNECT       (1 << 0)     // Current Connect Status
+ 
++/*
++ * Port Speed field.  The base EHCI spec leaves PORTSC[27:26] reserved, but
++ * controllers with an embedded transaction translator report the speed of
++ * the attached device there, and their guests read it instead of inferring
++ * "high speed" from PED alone (Linux: ehci_port_speed() decodes
++ * PORTSC[27:26] whenever hcd->has_tt is set, and the i.MX6 ChipIdea host
++ * driver always sets it).  Reporting 00 for everything is why every device
++ * on ci_hdrc used to enumerate as full speed.  The field is read-only: it
++ * is derived from dev->speed in ehci_port_read().
++ */
++#define PORTSC_PSPD           (3 << 26)   // Port Speed
++#define PORTSC_PSPD_SH        26          // Port Speed shift
++#define PORTSC_PSPD_FULL      0           // 12 Mbit/s
++#define PORTSC_PSPD_LOW       1           // 1.5 Mbit/s
++#define PORTSC_PSPD_HIGH      2           // 480 Mbit/s
++
+ #endif /* HW_USB_EHCI_REGS_H */
