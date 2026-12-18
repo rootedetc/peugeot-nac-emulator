@@ -296,7 +296,11 @@ def mock_env_lines(env) -> list[str]:
                   'NAC_MOCK_CLOCK_STATUS_PULSE_MS',
                   'NAC_MOCK_CLOCK_STATUS_PULSE_MAX',
                   'NAC_MOCK_CLOCK_STATUS_PULSE_FIRST_MS',
-                  'NAC_MOCK_CLOCK_STATUS_PULSE_ID')
+                  'NAC_MOCK_CLOCK_STATUS_PULSE_ID',
+                  # DateTime push pacing (see nac_mock_vehicle.c). Same grammar:
+                  # the guest keeps its 45 s default unless a run asks for
+                  # something else (0 = historical every-round push).
+                  'NAC_MOCK_CLOCK_NOTIFY_EVERY_MS')
     for key in pulse_keys:
         value = env.get(key)
         if value is None:

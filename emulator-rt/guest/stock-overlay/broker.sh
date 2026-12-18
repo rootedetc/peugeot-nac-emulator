@@ -374,7 +374,15 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
         # Prefer observed system-bus names over activation filenames.
         # InternetDataService indicates process presence only, not UI focus.
         # Drive failed before registration, so use its declared Name=.
+        #
+        # Settings is FIRST on purpose (2026-12-18 headed run,
+        # /tmp/nac-headed-best.log:1773): it is the small, fast, primary
+        # interactive app, and the user needs *one* real screen while the
+        # heavy apps (Climate, Media writ large) are still starting under TCG.
+        # Climate used to be first and stayed in `activating` for its whole
+        # budget, which used to abort the queue (see the DEFER below).
         hmi_app_specs="
+ovip-sys-hmi-settings.service:com.ovip.interHMI.Communication.SettingsHMI
 ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
 ovip-sys-media-app.service:com.ovip.interHMI.Communication.MediaHMI
 ovip-sys-veh-drive-app.service:com.ovip.hmi.DriveService
@@ -393,30 +401,39 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             st=$(systemctl is-active "$unit" 2>/dev/null || true)
             if [ "$st" = "active" ] || owned "$bus"; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=already_active active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0)"
-            elif ! owned "$DEST" || ! owned "$IDEST"; then
+                continue
+            fi
+            if ! owned "$DEST" || ! owned "$IDEST"; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=missing_hmi"
-            elif systemctl --no-block start "$unit"; then
-                tries=0
-                while [ "$tries" -lt 15 ]; do
-                    st=$(systemctl is-active "$unit" 2>/dev/null || true)
-                    if [ "$st" = "active" ] || owned "$bus"; then
-                        break
-                    fi
-                    tries=$((tries + 1))
-                    sleep 1
-                done
+                continue
+            fi
+            if ! systemctl --no-block start "$unit"; then
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
+                continue
+            fi
+            tries=0
+            while [ "$tries" -lt 15 ]; do
                 st=$(systemctl is-active "$unit" 2>/dev/null || true)
-                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
-                # A timed-out start is still consuming resources under TCG.
-                # Leave later apps to stock activation if startup is incomplete.
-                if [ "$st" != active ] && ! owned "$bus"; then
-                    echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown}"
+                if [ "$st" = "active" ] || owned "$bus"; then
                     break
                 fi
+                tries=$((tries + 1))
                 sleep 1
-            else
-                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
+            done
+            st=$(systemctl is-active "$unit" 2>/dev/null || true)
+            echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
+            if [ "$st" != active ] && ! owned "$bus"; then
+                # A timed-out start is still consuming resources under TCG, but
+                # leaving the rest of the queue unstarted is worse: in the
+                # 2026-12-18 headed run Climate sat in `activating` for its
+                # whole budget and this `break` (the old behaviour) kept
+                # Settings/Drive/Internet/Phone/Media from ever being started,
+                # so the user saw only sidebars and "The module is loading".
+                # Report the stuck unit and start the remaining apps anyway.
+                echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown} next=continue"
+                continue
             fi
+            sleep 1
         done
     fi
 fi

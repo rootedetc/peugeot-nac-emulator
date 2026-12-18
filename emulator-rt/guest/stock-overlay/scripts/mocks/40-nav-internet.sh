@@ -135,8 +135,46 @@ nac_mock_w4_owned() {
 # native lane stages no typed WiFi mock.
 # The paths and bins are overridable for offline tests only; the defaults are
 # the guest's own.
+#
+# Two hard rules, both learned from /tmp/nac-headed-best.log (2026-12-18):
+#
+#  1) Run once. The hook is sourced by nac-mock-net.service *and* by the
+#     rt-start.sh service-hook loader, and both can land within 100 ms of each
+#     other. Two `NAC_MOCK_NET_CONNMAN launch=connmand` lines (log 609/614)
+#     mean two raw connmands fighting for net.connman, and the loser takes the
+#     name away from the winner in a loop. A state marker makes the second
+#     invocation a no-op.
+#  2) Never compete with systemd. When the image does carry connman.service
+#     (loaded, activating or active) that unit owns /usr/sbin/connmand and the
+#     name; spawning a raw `/usr/sbin/connmand` next to it made connman.service
+#     crash-loop (status=1/FAILURE x19 in the same log) because the second
+#     process cannot own net.connman. The hook then only *waits* for the name.
+
+# 1 when systemd knows a connman.service it is responsible for.
+nac_mock_w4_connman_unit() {
+    command -v systemctl >/dev/null 2>&1 || return 1
+    _nac_cm_st=$(systemctl is-active connman.service 2>/dev/null || true)
+    case "$_nac_cm_st" in
+        active|activating|reloading|deactivating|failed) return 0 ;;
+    esac
+    # is-active says "inactive" for masked/absent units too; LoadState tells a
+    # real unit (loaded) from an unknown one (not-found).
+    _nac_cm_ld=$(systemctl show -p LoadState --value connman.service 2>/dev/null || true)
+    case "$_nac_cm_ld" in
+        loaded) return 0 ;;
+    esac
+    return 1
+}
+
 nac_mock_w4_net_stack() {
     [ "$NAC_MOCK_NET_CONNMAN" = 1 ] || { echo "NAC_MOCK_NET_CONNMAN=skipped"; return 0; }
+    # 1) single-shot guard (see the comment block above)
+    _nac_net_ran="$NAC_MOCK_W4_DIR/net-stack.ran"
+    if [ -e "$_nac_net_ran" ]; then
+        echo "NAC_MOCK_NET_CONNMAN=skipped reason=already_ran marker=$_nac_net_ran"
+        return 0
+    fi
+    : >"$_nac_net_ran" 2>/dev/null || true
     # connmand opens /var/lib/connman and /var/run/connman and the stock unit
     # points main.conf at a /Data/mnt-wt symlink. /var and /Data are guest tmpfs
     # in this lane, so create the chain (NAC_MOCK_CONNMAN_ROOT is a test-only
@@ -151,7 +189,10 @@ nac_mock_w4_net_stack() {
         mkdir -p "$(dirname "$NAC_MOCK_CONNMAN_CONF")" 2>/dev/null
         printf '[General]\n' >"$NAC_MOCK_CONNMAN_CONF" 2>/dev/null
     fi
-    if [ -x "$NAC_MOCK_CONNMAN_BIN" ] && ! pidof connmand >/dev/null 2>&1; then
+    if nac_mock_w4_connman_unit; then
+        # systemd's own unit owns the binary and the bus name: do not fight it.
+        echo "NAC_MOCK_NET_CONNMAN=systemd unit=connman.service launch=no"
+    elif [ -x "$NAC_MOCK_CONNMAN_BIN" ] && ! pidof connmand >/dev/null 2>&1; then
         ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
             XDG_RUNTIME_DIR=/tmp \
             DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \

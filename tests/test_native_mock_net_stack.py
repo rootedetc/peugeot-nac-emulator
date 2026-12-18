@@ -36,14 +36,8 @@ class TestNativeMockNetStack(unittest.TestCase):
         self.bin = self.dir / "bin"
         self.bin.mkdir()
 
-    def _source(self, owner=True, **env):
-        """Source the hook with a stub dbus-send; return (rc, stdout)."""
-        stub = self.bin / "dbus-send"
-        stub.write_text(
-            "#!/bin/sh\n"
-            + ("echo 'method return\n boolean true'\n" if owner
-               else "echo 'method return\n boolean false'\n"))
-        stub.chmod(0o755)
+    def _env(self, **env):
+        """Guest-like environment for sourcing the hook (no systemd, no guest)."""
         full = {
             "PATH": f"{self.bin}:/usr/bin:/bin",
             "NAC_MOCK_NAV_NET": "1",
@@ -58,6 +52,17 @@ class TestNativeMockNetStack(unittest.TestCase):
             "NAC_MOCK_CONNMAN_AUTH_BIN": str(self.dir / "no-auth-agent"),
         }
         full.update(env)
+        return full
+
+    def _source(self, owner=True, **env):
+        """Source the hook with a stub dbus-send; return (rc, stdout)."""
+        stub = self.bin / "dbus-send"
+        stub.write_text(
+            "#!/bin/sh\n"
+            + ("echo 'method return\n boolean true'\n" if owner
+               else "echo 'method return\n boolean false'\n"))
+        stub.chmod(0o755)
+        full = self._env(**env)
         proc = subprocess.run(
             ["/bin/sh", "-c",
              f'. "{HOOK}"\nnac_mock_w4_net_stack\nprintf "RC=%s\\n" "$?"'],
@@ -101,6 +106,58 @@ class TestNativeMockNetStack(unittest.TestCase):
         self.assertIn(SKIPPED, out)
         self.assertNotIn(READY, out)
         self.assertNotIn(FAIL, out)
+
+    def test_second_invocation_does_not_launch_a_second_connmand(self):
+        """The hook is sourced twice at boot; only one may own net.connman.
+
+        /tmp/nac-headed-best.log line 609 and 614 both read
+        ``NAC_MOCK_NET_CONNMAN launch=connmand``: two raw connmands fighting for
+        the name.
+        """
+        fake = self.dir / "connmand"
+        log = self.dir / "connmand.calls"
+        fake.write_text(f"#!/bin/sh\necho called >>{log}\nsleep 30\n")
+        fake.chmod(0o755)
+        stub = self.bin / "dbus-send"
+        stub.write_text("#!/bin/sh\necho 'method return\n boolean true'\n")
+        stub.chmod(0o755)
+        script = (f'. "{HOOK}"\nnac_mock_w4_net_stack\nnac_mock_w4_net_stack\n'
+                  'printf "DONE\\n"\n')
+        proc = subprocess.run(
+            ["/bin/sh", "-c", script], capture_output=True, text=True,
+            env=self._env(NAC_MOCK_CONNMAN_BIN=str(fake),
+                          NAC_MOCK_NET_CONNMAN_WAIT="1"), timeout=60)
+        out = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, out)
+        self.assertEqual(out.count("launch=connmand"), 1, out)
+        self.assertIn("reason=already_ran", out)
+        # The launch branch is what emits the marker, so one marker == one spawn.
+        self.assertEqual(out.count("NAC_MOCK_NET_CONNMAN launch=connmand"), 1, out)
+
+    def test_does_not_fight_systemd_connman_service(self):
+        """If systemd owns connman.service, the hook must not spawn connmand.
+
+        A second raw /usr/sbin/connmand next to the unit stole net.connman and
+        made connman.service crash-loop (status=1/FAILURE x19).
+        """
+        fake = self.dir / "connmand"
+        log = self.dir / "connmand.calls"
+        fake.write_text(f"#!/bin/sh\necho called >>{log}\nsleep 30\n")
+        fake.chmod(0o755)
+        stub = self.bin / "systemctl"
+        stub.write_text(
+            "#!/bin/sh\n"
+            "case \"$1\" in\n"
+            "  is-active) echo active ;;\n"
+            "  show) echo loaded ;;\n"
+            "esac\n"
+            "exit 0\n")
+        stub.chmod(0o755)
+        rc, out = self._source(NAC_MOCK_CONNMAN_BIN=str(fake),
+                               NAC_MOCK_NET_CONNMAN_WAIT="1")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("unit=connman.service launch=no", out)
+        self.assertNotIn("NAC_MOCK_NET_CONNMAN launch=connmand", out)
 
     def test_report_observes_the_connection_names(self):
         """A live run must be able to tell "no provider" from "app rejected it"."""

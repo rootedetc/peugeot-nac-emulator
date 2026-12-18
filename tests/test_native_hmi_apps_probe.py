@@ -1,11 +1,17 @@
 """Offline checks for the native HMI diagnostics."""
 from pathlib import Path
+import os
 import subprocess
 import sys
+import tempfile
+import textwrap
 import unittest
 from unittest.mock import Mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+ROOT = Path(__file__).resolve().parents[1]
+BROKER = ROOT / "emulator-rt/guest/stock-overlay/broker.sh"
+
+sys.path.insert(0, str(ROOT / "tools"))
 import native_hmi_apps_probe as probe
 
 
@@ -45,3 +51,103 @@ class HmiProbeTests(unittest.TestCase):
                            ("conn-phone-app", "PhoneService"),
                            ("conn-internet-app", "internet.InternetDataService")):
             self.assertIn(f"ovip-sys-{unit}.service:com.ovip.hmi.{name}\n", broker)
+
+
+class HmiAppQueueTests(unittest.TestCase):
+    """The stock HMI app queue must not be cancelled by one stuck unit.
+
+    /tmp/nac-headed-best.log (2026-12-18, dev 2ccb67c5) line 1773 shows
+    ``ovip-sys-veh-climate.service ... active=activating`` and line 1774
+    ``NAC_STOCK_HMI_DEFER after=ovip-sys-veh-climate.service`` - and nothing
+    after it: the old ``break`` left Settings, Drive, Internet, Phone and Media
+    unstarted, so the user saw only the sidebars and "The module is loading".
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.act = self.dir / "active"
+        self.act.mkdir()
+
+    def _run(self, **env):
+        broker = BROKER.read_text()
+        start = broker.index('if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then')
+        # The FOREGROUND block that owns the HMI app queue (second occurrence).
+        start = broker.index('if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then',
+                             start + 1)
+        block = broker[start:broker.index('echo "NAC_FULLOS_HMIAFKW_FINAL"')]
+        script = textwrap.dedent(f"""
+            ACT='{self.act}'
+            DEST=master
+            IDEST=legacy
+            systemctl() {{
+                last=
+                for last in "$@"; do :; done
+                case "$1" in
+                    is-active)
+                        [ -e "$ACT/$2" ] && echo active || echo activating
+                        return 0 ;;
+                esac
+                echo "SYSTEMCTL $last"
+                case "$last" in
+                    *veh-climate*) return 0 ;;   # accepted, never active
+                    *hmi-settings*) b=com.ovip.interHMI.Communication.SettingsHMI ;;
+                    *media-app*) b=com.ovip.interHMI.Communication.MediaHMI ;;
+                    *veh-drive-app*) b=com.ovip.hmi.DriveService ;;
+                    *conn-phone-app*) b=com.ovip.hmi.PhoneService ;;
+                    *conn-internet-app*) b=com.ovip.hmi.internet.InternetDataService ;;
+                    *) b= ;;
+                esac
+                : >"$ACT/$last"
+                [ -z "$b" ] || : >"$ACT/$b"
+                return 0
+            }}
+            owned() {{
+                case "$1" in
+                    master|legacy) return 0 ;;
+                esac
+                [ -e "$ACT/$1" ]
+            }}
+            sleep() {{ :; }}
+        """) + block
+        full = dict(os.environ, NAC_STOCK_FOREGROUND="1", NAC_STOCK_HMI_APPS="1")
+        full.update(env)
+        proc = subprocess.run(["/bin/sh", "-c", script], capture_output=True,
+                              text=True, env=full, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.splitlines()
+
+    def test_settings_is_queued_first(self):
+        lines = self._run()
+        started = [l.split()[-1] for l in lines if l.startswith("SYSTEMCTL ")]
+        self.assertTrue(started, lines)
+        self.assertEqual(started[0], "ovip-sys-hmi-settings.service", started)
+
+    def test_stuck_climate_does_not_cancel_the_queue(self):
+        lines = self._run()
+        defer = [l for l in lines if l.startswith("NAC_STOCK_HMI_DEFER ")]
+        self.assertEqual(len(defer), 1, lines)
+        self.assertIn("after=ovip-sys-veh-climate.service", defer[0])
+        self.assertIn("next=continue", defer[0])
+        # Every remaining carousel app is still started after the stuck one.
+        after = lines[lines.index(defer[0]):]
+        started = " ".join(l for l in after if l.startswith("SYSTEMCTL "))
+        for unit in ("ovip-sys-media-app.service",
+                     "ovip-sys-veh-drive-app.service",
+                     "ovip-sys-conn-phone-app.service",
+                     "ovip-sys-conn-internet-app.service"):
+            self.assertIn(unit, started, after)
+            self.assertIn(f"unit={unit} bus=", "\n".join(after))
+
+    def test_no_break_aborts_the_queue(self):
+        text = BROKER.read_text()
+        i = text.index("NAC_STOCK_HMI_DEFER")
+        tail = text[i:text.index("NAC_FULLOS_HMIAFKW_FINAL")]
+        # The old code did `break` here, which is what stranded the carousel.
+        self.assertNotIn("break", tail)
+        self.assertIn("next=continue", tail)
+        # Settings first in the spec list, before the heavy apps.
+        specs = text.index("hmi_app_specs=\"")
+        self.assertLess(text.index("ovip-sys-hmi-settings.service:", specs),
+                        text.index("ovip-sys-veh-climate.service:", specs))

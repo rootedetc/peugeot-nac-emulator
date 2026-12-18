@@ -274,6 +274,7 @@ static long long g_last_echo_ms;
 static int echo_armed(int id);
 static void echo_fire(void);
 static void notify_all(void);
+static int clock_notify_id(int id);   /* CarInfo DateTime ids, see 734..740 */
 /* Opt-in: pack the BSI clock into the clock-registration payloads. The five
  * SIG_ID_{ANNEE,MOIS,JOUR,HEURE,MINUTE}_HORLOGE_REP ids are called out by
  * CarInfo's own log strings, so those are the default set; the packed payload
@@ -286,6 +287,20 @@ static int g_bsi_clock_n;
 static long long g_t0_ms;
 static long long g_last_notify_ms;
 static long long g_last_clock_ms;
+/* CarInfo DateTime push pacing. The 2 s notify round pushes every registered
+ * id, and the clock/format/display-type ids (734..740) are the ones the shipped
+ * CarInfo turns into a clock write plus its SystemTimeUpdated /
+ * TimeFormatUpdated / DisplayTypeUpdated signals. Pushing them every round made
+ * the guest write the clock every 2 s: /tmp/nac-headed-best.log (2026-12-18)
+ * carried 521 NAC_MOCK_CARINFO_SIGNAL lines and 192 kernel "Time has been
+ * changed" prints in ~4 minutes on the 115200 console, which is pure TCG boot
+ * cost. They are now pushed once when a client registers them and then every
+ * NAC_MOCK_CLOCK_NOTIFY_EVERY_MS (default 45000 = 45 s) instead of every round.
+ * 0 = historical behaviour (every notify round). */
+static int g_clock_notify_every_ms = 45000;
+static long long g_last_clock_notify_ms;
+static int g_notify_with_clock = 1;   /* 1 = this round carries 734..740 */
+static int g_clock_pace_logged;
 static int g_clock_kicks;
 /* Post-ownership re-kick: once CarInfo owns the name the HMI has to be able to
  * see a status pulse while its DateTime client is subscribed. */
@@ -1240,6 +1255,7 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
 {
     int i;
     int nreg_before = pc ? pc->nreg : 0;
+    int clock_new = 0;
     if (on && n > 0) {
         /* Which sensor ids a client asks for is the only way to see what the
          * shipped app expects (CarInfo's date/time set, the HMI clock). Print
@@ -1255,6 +1271,11 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
     for (i = 0; i < n; i++) {
         int id = ids[i];
         if (id < 0 || id >= MAX_IDS) continue;
+        /* A client that subscribes to the clock gets one push straight away
+         * (the paced round would otherwise be up to 45 s late). Only a real
+         * *new* subscription counts, so a repeated register of the same set
+         * does not turn the pacing back into a 2 s flood. */
+        if (on && !pc->registered[id] && clock_notify_id(id)) clock_new = 1;
         if (on && !pc->registered[id]) { pc->registered[id] = 1; pc->nreg++; }
         if (!on && pc->registered[id]) { pc->registered[id] = 0; pc->nreg--; }
         if (on && g_tagids) {
@@ -1277,6 +1298,7 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
     for (i = 0; i < n && i < 24; i++) fprintf(stderr, "%s%d", i ? "," : "", ids[i]);
     fprintf(stderr, "\n");
     if (pc && pc->nreg != nreg_before) pc->obs_version++;
+    if (clock_new) g_last_clock_notify_ms = 0;   /* push 734..740 next round */
     if (g_observe && pc && n > 0) {
         /* nreg_* is the registered-set size around this call, so a reader can
          * tell a repeated registration (n=53, before==after) from real
@@ -1557,6 +1579,14 @@ static void echo_fire(void)
     notify_all();
 }
 
+/* Is this one of the CarInfo DateTime ids (time format 734, clock frame
+ * 735/737..740, clock display type 736)? Only those are paced. */
+static int clock_notify_id(int id)
+{
+    return id == 734 || id == 736 ||
+           (id >= 735 && id <= 740);
+}
+
 /* Send newSignalNotification to one connection for its registered ids.
  * Emits on both shipped object paths because the two client families use
  * /com/contiautomotive/sensor and /com/contiautomotive/sensorserver. */
@@ -1609,6 +1639,14 @@ static void notify_conn(pointer conn, struct peer_conn *pc)
         }
         for (i = 0; i < MAX_IDS; i++) {
             if (!pc->registered[i]) continue;
+            if (!g_notify_with_clock && clock_notify_id(i)) {
+                if (!g_clock_pace_logged) {
+                    g_clock_pace_logged = 1;
+                    fprintf(stderr, "NAC_MOCK_CARINFO_PUSH_PACED every_ms=%d ids=734..740\n",
+                            g_clock_notify_every_ms);
+                }
+                continue;
+            }
             append_signal_current(&arr, i);
             /* The id list and its bytes are the only evidence that the push
              * left the mock at all; without them a silent consumer cannot be
@@ -1959,6 +1997,15 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         if (k && k[0] >= '0' && k[0] <= '9') g_clock_kicks_max = (int)(k[0] - '0');
     }
     {
+        /* DateTime push pacing (see g_clock_notify_every_ms). 0 restores the
+         * historical every-round push; the guest default is 45 s. */
+        const char *pn = getenv("NAC_MOCK_CLOCK_NOTIFY_EVERY_MS");
+        if (pn && pn[0] >= '0' && pn[0] <= '9') {
+            g_clock_notify_every_ms = (int)strtol(pn, 0, 10);
+            if (g_clock_notify_every_ms < 0) g_clock_notify_every_ms = 0;
+        }
+    }
+    {
         const char *k = getenv("NAC_MOCK_CLOCK_OWNED_KICKS");
         const char *e = getenv("NAC_MOCK_CLOCK_OWNED_EVERY_MS");
         if (k && k[0] >= '0' && k[0] <= '9') g_owned_kick_max = (int)strtol(k, 0, 10);
@@ -2282,7 +2329,17 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         }
         elapsed = now - g_last_notify_ms;
         if (elapsed >= 2000) {
+            /* CarInfo DateTime ids (734..740) are paced (see
+             * g_clock_notify_every_ms): every 2 s they made the shipped CarInfo
+             * rewrite the guest clock and re-emit its DateTime signals on the
+             * 115200 console. */
+            g_notify_with_clock = 1;
+            if (g_clock_notify_every_ms > 0 &&
+                now - g_last_clock_notify_ms < g_clock_notify_every_ms)
+                g_notify_with_clock = 0;
+            if (g_notify_with_clock) g_last_clock_notify_ms = now;
             notify_all();
+            g_notify_with_clock = 1;
             g_last_notify_ms = now;
         }
         if (now - g_last_clock_ms >= 30000 &&

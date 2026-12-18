@@ -276,7 +276,13 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertIn("NAC_VUC_QEMU", message)
             self.assertNotIn(str(home / probe.QEMU_INSTALLS[1]), message)
 
-    def test_prestart_stops_on_unfinished_unit(self):
+    def test_prestart_continues_past_an_unfinished_unit(self):
+        """One stuck unit must not cancel the rest of the HMI app queue.
+
+        The 2026-12-18 headed boot (/tmp/nac-headed-best.log:1773) had Climate
+        stuck in ``activating``; the old ``break`` here left Settings, Drive,
+        Internet, Phone and Media unstarted and the user saw only sidebars.
+        """
         repo = Path(__file__).resolve().parents[1]
         broker = (repo / "emulator-rt/guest/stock-overlay/broker.sh").read_text()
         start = broker.index("for spec in $hmi_app_specs")
@@ -295,12 +301,22 @@ class TestW91CarouselProbe(unittest.TestCase):
                 fi
             }
         """
-        for result, expected in (("activating", ["start climate"]),
+        for result, expected in (("activating", ["start climate", "start media"]),
                                  ("active", ["start climate", "start media"])):
             output = subprocess.check_output(
                 ["sh", "-c", setup + f"result={result}\n" + loop], text=True)
             self.assertEqual([x for x in output.splitlines() if x.startswith("start ")],
                              expected)
+            # A timed-out unit is reported, and the queue moves on.
+            defer = [x for x in output.splitlines() if x.startswith("NAC_STOCK_HMI_DEFER")]
+            if result == "activating":
+                self.assertTrue(defer, output)
+                self.assertIn("after=climate", defer[0])
+                self.assertIn("next=continue", defer[0])
+                # ...and the next unit is still started despite that.
+                self.assertIn("start media", output)
+            else:
+                self.assertEqual(defer, [], output)
 
     def test_hmi_apps_opt_in_wiring(self):
         repo = Path(__file__).resolve().parent.parent
