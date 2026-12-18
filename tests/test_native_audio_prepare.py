@@ -1,0 +1,207 @@
+"""Offline contract tests for the native-audio `prepare` PulseAudio generator.
+
+The generated config picks `module-alsa-sink` only when a real ALSA card with a
+playback PCM exists; otherwise it must keep the proven
+`module-pipe-sink`/ttymxc1 fallback. These tests drive the shipped script with
+realistic procfs trees (real `/proc/asound/cards` textbook formats), so a
+regression such as parsing the bracketed card ID ("[imxesai") instead of the
+card number fails here without a boot.
+"""
+
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "emulator-rt/guest/stock-overlay/native-audio/nac-native-audio.sh"
+
+PIPE_LINE = ("load-module module-pipe-sink file=/tmp/nac-native-audio.pcm "
+             "sink_name=nac_native_pcm format=s16le rate=44100 channels=2")
+ALSASINK = "load-module module-alsa-sink sink_name=nac_native_alsa device=hw:%s ignore_dB=1 tsched=0"
+NATIVE_UNIX = "load-module module-native-protocol-unix"
+PIPE_MARKER = ("NAC_NATIVE_AUDIO_PREPARE card=none sink=module-pipe-sink "
+               "pcm=/tmp/nac-native-audio.pcm")
+
+# Textbook /proc/asound/cards bodies. Field 1 is the card number, field 2 the
+# bracketed card ID; the second physical line belongs to the same card.
+HDA_FIRST_CARD = """\
+ 0 [PCH            ]: HDA-Intel - HDA Intel PCH
+                      HDA Intel PCH at 0xf7f10000 irq 33
+ 1 [HDMI           ]: HDA-Intel - HDA Intel HDMI
+                      HDA Intel HDMI at 0xf7f0c000 irq 34
+"""
+
+IMX_SINGLE_CARD = """\
+ 0 [imxesai        ]: imx-audio - imx-audio-esai
+                      imx-audio-esai
+"""
+
+IMX_SPDIF_CAPTURE_ONLY = """\
+ 0 [imxspdif       ]: imx-spdif - imx-spdif
+                      imx-spdif
+"""
+
+TWO_IMX_CARDS = """\
+ 0 [imxspdif       ]: imx-spdif - imx-spdif
+                      imx-spdif
+ 1 [imxaudioxc     ]: imx-audio-xc - imx-audio-xc
+                      imx-audio-xc
+"""
+
+
+class NativeAudioPrepareTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        self.asound = self.work / "asound"
+        self.asound.mkdir()
+        self.out = self.work / "pulse-native.pa"
+
+    def write_cards(self, text):
+        (self.asound / "cards").write_text(text)
+
+    def add_card(self, number, playbacks=(), captures=(0,)):
+        card = self.asound / f"card{number}"
+        card.mkdir(exist_ok=True)
+        (card / "id").write_text(f"card{number}\n")
+        for index in playbacks:
+            (card / f"pcm{index}p").mkdir(exist_ok=True)
+        for index in captures:
+            (card / f"pcm{index}c").mkdir(exist_ok=True)
+
+    def prepare(self, env=None):
+        run_env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C",
+                   "NAC_ASOUND_ROOT": str(self.asound)}
+        if env:
+            run_env.update(env)
+        result = subprocess.run(
+            ["sh", str(SCRIPT), "prepare", "/etc/pulse/default.pa", str(self.out)],
+            capture_output=True, text=True, timeout=20, env=run_env)
+        return result
+
+    def prepared_lines(self):
+        return self.out.read_text().splitlines()
+
+    def test_first_card_number_drives_the_alsa_sink(self):
+        self.write_cards(HDA_FIRST_CARD)
+        self.add_card(0, playbacks=(0,), captures=(0,))
+        self.add_card(1, playbacks=(3,), captures=(3,))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines(), [
+            ".fail",
+            ALSASINK % "0,0",
+            "set-default-sink nac_native_alsa",
+            NATIVE_UNIX,
+        ])
+        self.assertEqual(
+            result.stdout.strip(),
+            "NAC_NATIVE_AUDIO_PREPARE card=0 pcm=0 sink=module-alsa-sink")
+
+    def test_card_id_is_never_used_as_the_device_number(self):
+        """Regression: awk $2 produced '[imxesai', so hw:[imxesai,0 was emitted."""
+        self.write_cards(IMX_SINGLE_CARD)
+        self.add_card(0, playbacks=(0,), captures=(0,))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = self.out.read_text()
+        self.assertIn(ALSASINK % "0,0", config)
+        for bogus in ("[imxesai", "hw:imxesai", "hw:[", "card=[", "pcm= "):
+            with self.subTest(bogus=bogus):
+                self.assertNotIn(bogus, config)
+                self.assertNotIn(bogus, result.stdout)
+
+    def test_plain_unindented_card_line_still_matches(self):
+        self.write_cards("0 [Loopback ]: Loopback - Loopback\n"
+                         "                      Loopback 1\n")
+        self.add_card(0, playbacks=(0,), captures=(0,))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "0,0")
+
+    def test_playback_pcm_index_is_carried_into_the_device_string(self):
+        self.write_cards(IMX_SINGLE_CARD)
+        self.add_card(0, playbacks=(2,), captures=(0,))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "0,2")
+        self.assertIn("card=0 pcm=2", result.stdout)
+
+    def test_capture_only_card_keeps_the_pipe_sink(self):
+        self.write_cards(IMX_SPDIF_CAPTURE_ONLY)
+        self.add_card(0, playbacks=(), captures=(0, 1))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines(), [
+            ".fail", PIPE_LINE, "set-default-sink nac_native_pcm", NATIVE_UNIX])
+        self.assertEqual(result.stdout.strip(), PIPE_MARKER)
+
+    def test_first_capture_only_card_does_not_hide_a_playback_card(self):
+        self.write_cards(TWO_IMX_CARDS)
+        self.add_card(0, playbacks=(), captures=(0,))
+        self.add_card(1, playbacks=(0,), captures=(0,))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "1,0")
+        self.assertIn("card=1 pcm=0", result.stdout)
+
+    def test_card_without_a_proc_directory_falls_back(self):
+        self.write_cards(IMX_SINGLE_CARD)
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], PIPE_LINE)
+        self.assertEqual(result.stdout.strip(), PIPE_MARKER)
+
+    def test_no_proc_entry_and_empty_cards_file_fall_back(self):
+        missing = self.prepare()
+        self.assertEqual(missing.returncode, 0, missing.stderr)
+        self.assertEqual(missing.stdout.strip(), PIPE_MARKER)
+        self.assertEqual(self.out.read_text(),
+                         "\n".join([".fail", PIPE_LINE,
+                                    "set-default-sink nac_native_pcm",
+                                    NATIVE_UNIX]) + "\n")
+        (self.asound / "cards").write_text("")
+        empty = self.prepare()
+        self.assertEqual(empty.returncode, 0, empty.stderr)
+        self.assertEqual(empty.stdout.strip(), PIPE_MARKER)
+        self.assertIn(PIPE_LINE, self.out.read_text())
+
+    def test_only_numeric_playback_pcm_nodes_are_accepted(self):
+        self.write_cards(IMX_SINGLE_CARD)
+        card = self.asound / "card0"
+        card.mkdir()
+        (card / "id").write_text("imxesai\n")
+        (card / "pcm0p-malformed").mkdir()
+        (card / "pcm_dummy").mkdir()
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], PIPE_LINE)
+        self.assertEqual(result.stdout.strip(), PIPE_MARKER)
+
+    def test_generated_config_is_atomic(self):
+        self.write_cards(IMX_SINGLE_CARD)
+        self.add_card(0, playbacks=(0,), captures=(0,))
+        self.assertEqual(self.prepare().returncode, 0)
+        self.assertTrue(self.out.is_file())
+        leftovers = [p for p in self.work.iterdir() if p.name.startswith("pulse-native.pa.")]
+        self.assertEqual(leftovers, [])
+
+    def test_prepare_requires_both_arguments(self):
+        for args in ([], ["/etc/pulse/default.pa"]):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    ["sh", str(SCRIPT), "prepare", *args],
+                    capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_shipped_script_has_no_dollar_two_procfs_parse(self):
+        source = SCRIPT.read_text()
+        self.assertNotIn("{print $2; exit}", source)
+        self.assertIn("{print $1}", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

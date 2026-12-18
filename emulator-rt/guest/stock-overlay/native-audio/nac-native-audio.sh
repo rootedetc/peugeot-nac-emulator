@@ -5,16 +5,43 @@ case "${1:-}" in
 prepare)
     stock=${2:?}
     out=${3:?}
+    # /proc/asound/cards lines are ` 0 [imxesai   ]: platform - ...`: field 1 is
+    # the card NUMBER and field 2 is the bracketed card ID ("[imxesai"). The
+    # number is what hw:N,M and /proc/asound/cardN use, so parse field 1. The
+    # path root is overridable only so the offline tests can drive real procfs
+    # fixtures; the guest unit never sets it.
+    asound=${NAC_ASOUND_ROOT:-/proc/asound}
     card=
-    if [ -r /proc/asound/cards ]; then
-        card=$(awk '/^ *[0-9]+ +\[/{print $2; exit}' /proc/asound/cards)
+    pcm=
+    if [ -r "$asound/cards" ]; then
+        cards=$(awk '/^ *[0-9]+ +\[/{print $1}' "$asound/cards" 2>/dev/null) || cards=
+        # A card only backs module-alsa-sink if it exposes a playback PCM. Cards
+        # that register capture-only (or no PCM at all) must keep the pipe sink,
+        # or pulseaudio would fail to load the module and the lane would lose
+        # audio entirely.
+        for candidate in $cards; do
+            case "$candidate" in
+                ''|*[!0-9]*) continue ;;
+            esac
+            for node in "$asound/card$candidate"/pcm*p; do
+                [ -e "$node" ] || [ -L "$node" ] || continue
+                name=${node##*/pcm}
+                pcm_index=${name%p}
+                case "$pcm_index" in
+                    ''|*[!0-9]*) continue ;;
+                esac
+                pcm=$pcm_index
+                card=$candidate
+                break 2
+            done
+        done
     fi
     tmp=$(mktemp "$out.XXXXXX")
     trap 'rm -f "$tmp"' EXIT
     {
         echo '.fail'
-        if [ -n "$card" ] && [ -e "/proc/asound/card/$card" ]; then
-                echo "load-module module-alsa-sink sink_name=nac_native_alsa device=hw:$card,0 ignore_dB=1 tsched=0"
+        if [ -n "$card" ]; then
+                echo "load-module module-alsa-sink sink_name=nac_native_alsa device=hw:$card,$pcm ignore_dB=1 tsched=0"
                 echo 'set-default-sink nac_native_alsa'
         else
             echo 'load-module module-pipe-sink file=/tmp/nac-native-audio.pcm sink_name=nac_native_pcm format=s16le rate=44100 channels=2'
@@ -24,7 +51,7 @@ prepare)
     } >"$tmp"
     mv -f "$tmp" "$out"
     if [ -n "$card" ]; then
-        echo "NAC_NATIVE_AUDIO_PREPARE card=$card sink=module-alsa-sink"
+        echo "NAC_NATIVE_AUDIO_PREPARE card=$card pcm=$pcm sink=module-alsa-sink"
     else
         echo 'NAC_NATIVE_AUDIO_PREPARE card=none sink=module-pipe-sink pcm=/tmp/nac-native-audio.pcm'
     fi
