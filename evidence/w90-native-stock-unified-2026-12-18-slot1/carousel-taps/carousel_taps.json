@@ -1,0 +1,14 @@
+{
+  "before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "carousel_settled": false,
+  "taps": [],
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "cleanup": {
+    "verified_no_descendants": true,
+    "remaining_pids": [],
+    "detail": "launcher exited; no live process with run group, QMP argument or observed PID"
+  }
+}

@@ -1,0 +1,420 @@
+armed api=7 sites=44
+master_panel_armed sites=6
+aec_armed sites=64
+aec_reject site=loaded count=1 base=80293000
+aec_reject site=loaded count=2 base=801b1000
+aec_reject site=loaded count=4 base=801b1000
+aec_reject site=loaded count=8 base=801b1000
+aec_reject site=system_key count=1 base=80287000
+aec_reject site=manager_change count=1 pc=80292fc8 translated_match=0
+aec_reject site=manager_change count=2 pc=80292fc8 translated_match=0
+aec_reject site=loaded count=16 base=801b1000
+aec_reject site=manager_change count=4 pc=80292fc8 translated_match=0
+aec_reject site=loaded count=32 base=801b1000
+aec_reject site=service_get count=1 pc=8003ecbc translated_match=0
+aec_reject site=lc_client count=1 pc=0001ae14 translated_match=0
+aec_reject site=lc_client count=2 pc=0001ae14 translated_match=0
+aec_reject site=lc_client count=4 pc=0001ae14 translated_match=0
+aec_reject site=lc_client count=8 pc=0001ae14 translated_match=0
+aec_reject site=loaded count=64 base=76f72000
+aec_reject site=lc_client count=16 pc=0001ae14 translated_match=0
+aec_reject site=manager_ready count=1 pc=8013f024 translated_match=0
+aec_reject site=system_key count=2 base=8014d000
+aec_reject site=manager_ready count=2 pc=8013f024 translated_match=0
+aec_reject site=manager_ready count=4 pc=8013f024 translated_match=0
+aec_reject site=manager_ready count=8 pc=8013f024 translated_match=0
+aec_reject site=system_key count=4 base=8014d000
+aec_reject site=manager_ready count=16 pc=8013f024 translated_match=0
+aec_reject site=system_key count=8 base=8014d000
+aec_reject site=manager_ready count=32 pc=8013f024 translated_match=0
+aec_reject site=manager_ready count=64 pc=8013f024 translated_match=0
+aec_reject site=manager_ready count=128 pc=8013f024 translated_match=0
+aec_reject site=system_key count=16 base=8014d000
+aec_reject site=manager_ready count=256 pc=8013f024 translated_match=0
+aec_reject site=manager_ready count=512 pc=8013f024 translated_match=0
+aec_reject site=loaded count=128 base=76f72000
+aec_reject site=loaded count=256 base=76f72000
+aec_reject site=loaded count=512 base=76f72000
+aec_reject site=system_key count=32 base=8014d000
+aec_reject site=system_key count=64 base=8014d000
+aec_reject site=system_key count=128 base=00066000
+aec_reject site=system_key count=256 base=00066000
+aec_reject site=manager_change count=8 pc=80292fc8 translated_match=0
+aec_reject site=manager_change count=16 pc=80292fc8 translated_match=0
+aec_reject site=policy_change count=1 pc=800bf118 translated_match=0
+aec_reject site=update count=1 base=35070000
+aec_reject site=update count=2 base=35070000
+aec_reject site=update count=4 base=35070000
+aec_reject site=nsm_result count=1 pc=3505f568 translated_match=0
+aec_reject site=nsm_result count=2 pc=3505f568 translated_match=0
+aec_reject site=update count=8 base=35070000
+aec_reject site=nsm_result count=4 pc=3505f568 translated_match=0
+aec_reject site=manager_change count=32 pc=80292fc8 translated_match=0
+aec_reject site=manager_change count=64 pc=80292fc8 translated_match=0
+aec_reject site=manager_change count=128 pc=80292fc8 translated_match=0
+aec_reject site=nsm_result count=8 pc=3505f568 translated_match=0
+aec_reject site=update count=16 base=35070000
+aec_reject site=nsm_result count=16 pc=3505f568 translated_match=0
+aec_reject site=nsm_result count=32 pc=3505f568 translated_match=0
+aec_reject site=nsm_result count=64 pc=3505f568 translated_match=0
+aec_reject site=manager_change count=256 pc=80292fc8 translated_match=0
+aec_reject site=nsm_result count=128 pc=3505f568 translated_match=0
+aec_reject site=nsm_result count=256 pc=3505f568 translated_match=0
+aec_reject site=nsm_result count=512 pc=3505f568 translated_match=0
+aec_reject site=nsm_result count=1024 pc=3505f568 translated_match=0
+aec_reject site=update count=32 base=35070000
+aec_reject site=nsm_result count=2048 pc=3505f568 translated_match=0
+aec_reject site=nsm_result count=4096 pc=3505f568 translated_match=0
+aec_reject site=update count=64 base=35070000
+aec_reject site=nsm_result count=8192 pc=3505f568 translated_match=0
+aec_reject site=update count=128 base=35070000
+aec_reject site=manager_ready count=1024 pc=8013f024 translated_match=0
+aec_reject site=system_key count=512 base=8000e000
+aec_reject site=loaded count=1024 base=00012000
+aec_reject site=loaded count=2048 base=00012000
+aec_reject site=manager_get count=1 pc=351e6454 translated_match=0
+aec_reject site=manager_get count=2 pc=351e6454 translated_match=0
+aec_reject site=loaded count=4096 base=8015e000
+aec_reject site=reply_pop count=1 base=00018000
+aec_reject site=reply_pop count=2 base=00018000
+aec_reject site=reply_pop count=4 base=00018000
+aec_reject site=reply_pop count=8 base=00018000
+aec_reject site=reply_pop count=16 base=00018000
+aec_reject site=reply_pop count=32 base=00018000
+aec_reject site=registration_pack count=1 pc=7f15e1a4 translated_match=0
+aec_reject site=manager_change count=512 pc=80292fc8 translated_match=0
+aec_reject site=reply_pop count=64 base=00018000
+aec_reject site=backend_session count=1 pc=00043e6c translated_match=0
+aec_reject site=manager_get count=4 pc=351e6454 translated_match=0
+aec_reject site=onuser_entry count=1 pc=35349b60 translated_match=0
+aec_reject site=onuser_entry count=2 pc=35349b60 translated_match=0
+aec_reject site=system_key count=1024 base=8014d000
+aec_reject site=onuser_entry count=4 pc=36beab60 translated_match=0
+aec_reject site=onuser_entry count=8 pc=36beab60 translated_match=0
+aec_reject site=onuser_entry count=16 pc=36beab60 translated_match=0
+aec_reject site=manager_get count=8 pc=351e6454 translated_match=0
+aec_producer event=session_init us=98647012023 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=0 r1=19912560 lr=00017404 bias=00000000 name_ptr=000253d4 initial=1
+aec_producer event=session_init us=98647012155 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19913088 lr=00017404 bias=00000000 name_ptr=000253d4 initial=1
+aec_producer event=session_init us=98647012206 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19913616 lr=00017404 bias=00000000 name_ptr=000253d4 initial=1
+aec_producer event=session_init us=98647012237 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19914144 lr=00017404 bias=00000000 name_ptr=000253d4 initial=1
+aec_producer event=session_init us=98647012403 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19914672 lr=00017404 bias=00000000 name_ptr=000253d4 initial=1
+aec_producer event=session_init us=98647012446 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19915200 lr=00017404 bias=00000000 name_ptr=000253e8 initial=1
+aec_producer event=session_init us=98647012496 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19915728 lr=00017404 bias=00000000 name_ptr=000253e8 initial=1
+aec_producer event=session_init us=98647012526 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19916256 lr=00017404 bias=00000000 name_ptr=000253e8 initial=1
+aec_producer event=session_init us=98647012620 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19916784 lr=00017404 bias=00000000 name_ptr=000253e8 initial=1
+aec_producer event=session_init us=98647012700 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19917312 lr=00017404 bias=00000000 name_ptr=000253e8 initial=1
+aec_producer event=session_init us=98647012730 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19917840 lr=00017404 bias=00000000 name_ptr=000253f8 initial=1
+aec_producer event=session_init us=98647012810 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19918368 lr=00017404 bias=00000000 name_ptr=000253f8 initial=1
+aec_producer event=session_init us=98647012837 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19918896 lr=00017404 bias=00000000 name_ptr=000253f8 initial=1
+aec_producer event=session_init us=98647012874 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19919424 lr=00017404 bias=00000000 name_ptr=000253f8 initial=1
+aec_producer event=session_init us=98647012905 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19919952 lr=00017404 bias=00000000 name_ptr=000253f8 initial=1
+aec_producer event=session_init us=98647012979 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19920480 lr=00017404 bias=00000000 name_ptr=0002540c initial=1
+aec_producer event=session_init us=98647013040 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19921008 lr=00017404 bias=00000000 name_ptr=0002540c initial=1
+aec_producer event=session_init us=98647013078 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19921536 lr=00017404 bias=00000000 name_ptr=0002540c initial=1
+aec_producer event=session_init us=98647013119 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19922064 lr=00017404 bias=00000000 name_ptr=0002540c initial=1
+aec_producer event=session_init us=98647013181 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19922592 lr=00017404 bias=00000000 name_ptr=0002540c initial=1
+aec_producer event=session_init us=98647013208 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19923120 lr=00017404 bias=00000000 name_ptr=00025424 initial=1
+aec_producer event=session_init us=98647013235 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19923648 lr=00017404 bias=00000000 name_ptr=00025424 initial=1
+aec_producer event=session_init us=98647013265 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19924176 lr=00017404 bias=00000000 name_ptr=00025424 initial=1
+aec_producer event=session_init us=98647013291 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19924704 lr=00017404 bias=00000000 name_ptr=00025424 initial=1
+aec_producer event=session_init us=98647013317 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19925232 lr=00017404 bias=00000000 name_ptr=00025424 initial=1
+aec_producer event=session_init us=98647013342 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19925760 lr=00017404 bias=00000000 name_ptr=0002543c initial=1
+aec_producer event=session_init us=98647013384 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19926288 lr=00017404 bias=00000000 name_ptr=0002543c initial=1
+aec_producer event=session_init us=98647013420 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19926816 lr=00017404 bias=00000000 name_ptr=0002543c initial=1
+aec_producer event=session_init us=98647013446 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19927344 lr=00017404 bias=00000000 name_ptr=0002543c initial=1
+aec_producer event=session_init us=98647013504 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19927872 lr=00017404 bias=00000000 name_ptr=0002543c initial=1
+aec_producer event=session_init us=98647013564 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19928400 lr=00017404 bias=00000000 name_ptr=00025448 initial=1
+aec_producer event=session_init us=98647013595 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19928928 lr=00017404 bias=00000000 name_ptr=00025448 initial=1
+aec_producer event=session_init us=98647013627 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19929456 lr=00017404 bias=00000000 name_ptr=00025448 initial=1
+aec_producer event=session_init us=98647013666 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19929984 lr=00017404 bias=00000000 name_ptr=00025448 initial=1
+aec_producer event=session_init us=98647013836 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19930512 lr=00017404 bias=00000000 name_ptr=00025448 initial=1
+aec_producer event=session_init us=98647014096 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19931040 lr=00017404 bias=00000000 name_ptr=00025460 initial=1
+aec_producer event=session_init us=98647014171 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19931568 lr=00017404 bias=00000000 name_ptr=00025460 initial=1
+aec_producer event=session_init us=98647014258 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19932096 lr=00017404 bias=00000000 name_ptr=00025460 initial=1
+aec_producer event=session_init us=98647014353 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19932624 lr=00017404 bias=00000000 name_ptr=00025460 initial=1
+aec_producer event=session_init us=98647014380 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19933152 lr=00017404 bias=00000000 name_ptr=00025460 initial=1
+aec_producer event=session_init us=98647014437 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19933680 lr=00017404 bias=00000000 name_ptr=00025470 initial=1
+aec_producer event=session_init us=98647014500 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19934208 lr=00017404 bias=00000000 name_ptr=00025470 initial=1
+aec_producer event=session_init us=98647014685 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19934736 lr=00017404 bias=00000000 name_ptr=00025470 initial=1
+aec_producer event=session_init us=98647014717 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19935264 lr=00017404 bias=00000000 name_ptr=00025470 initial=1
+aec_producer event=session_init us=98647014743 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19935792 lr=00017404 bias=00000000 name_ptr=00025470 initial=1
+aec_producer event=session_init us=98647014778 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19936320 lr=00017404 bias=00000000 name_ptr=0002547c initial=1
+aec_producer event=session_init us=98647014869 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19936848 lr=00017404 bias=00000000 name_ptr=0002547c initial=1
+aec_producer event=session_init us=98647014960 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19937376 lr=00017404 bias=00000000 name_ptr=0002547c initial=1
+aec_producer event=session_init us=98647014990 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19937904 lr=00017404 bias=00000000 name_ptr=0002547c initial=1
+aec_producer event=session_init us=98647015021 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19938432 lr=00017404 bias=00000000 name_ptr=0002547c initial=1
+aec_producer event=session_init us=98647015124 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19938960 lr=00017404 bias=00000000 name_ptr=00025488 initial=1
+aec_producer event=session_init us=98647015203 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19939488 lr=00017404 bias=00000000 name_ptr=00025488 initial=1
+aec_producer event=session_init us=98647015349 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19940608 lr=00017404 bias=00000000 name_ptr=00025488 initial=1
+aec_producer event=session_init us=98647015380 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19941136 lr=00017404 bias=00000000 name_ptr=00025488 initial=1
+aec_producer event=session_init us=98647015449 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19941664 lr=00017404 bias=00000000 name_ptr=00025488 initial=1
+aec_producer event=session_init us=98647015522 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19942192 lr=00017404 bias=00000000 name_ptr=0002549c initial=1
+aec_producer event=session_init us=98647015590 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19942720 lr=00017404 bias=00000000 name_ptr=0002549c initial=1
+aec_producer event=session_init us=98647015697 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19943248 lr=00017404 bias=00000000 name_ptr=0002549c initial=1
+aec_producer event=session_init us=98647015780 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19943776 lr=00017404 bias=00000000 name_ptr=0002549c initial=1
+aec_producer event=session_init us=98647015841 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19944304 lr=00017404 bias=00000000 name_ptr=0002549c initial=1
+aec_producer event=session_init us=98647015902 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19944832 lr=00017404 bias=00000000 name_ptr=000254b4 initial=1
+aec_producer event=session_init us=98647016286 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19945360 lr=00017404 bias=00000000 name_ptr=000254b4 initial=1
+aec_producer event=session_init us=98647016388 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19945888 lr=00017404 bias=00000000 name_ptr=000254b4 initial=1
+aec_producer event=session_init us=98647016448 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19946416 lr=00017404 bias=00000000 name_ptr=000254b4 initial=1
+aec_producer event=session_init us=98647016478 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19946944 lr=00017404 bias=00000000 name_ptr=000254b4 initial=1
+aec_producer event=session_init us=98647016550 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19947472 lr=00017404 bias=00000000 name_ptr=000254cc initial=1
+aec_producer event=session_init us=98647016580 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19948000 lr=00017404 bias=00000000 name_ptr=000254cc initial=1
+aec_producer event=session_init us=98647016650 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19948528 lr=00017404 bias=00000000 name_ptr=000254cc initial=1
+aec_producer event=session_init us=98647016677 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19949056 lr=00017404 bias=00000000 name_ptr=000254cc initial=1
+aec_producer event=session_init us=98647016705 homes=0 cpu=0 pc=00017414 verified=1 translated_match=1 r0=19802016 r1=19949584 lr=00017404 bias=00000000 name_ptr=000254cc initial=1
+aec_reject site=onuser_entry count=32 pc=36beab60 translated_match=0
+aec_producer event=rtp_open us=98647181432 homes=0 cpu=0 pc=755e3db0 verified=1 translated_match=1 r0=9 r1=2 lr=755e3db0 bias=755cf000
+aec_producer event=rtp_write us=98647182430 homes=0 cpu=0 pc=755e2a74 verified=1 translated_match=1 r0=9 r1=1948247332 lr=755e2a04 bias=755cf000 length=6 payload=c10000000000
+aec_producer event=rtp_written us=98647183992 homes=0 cpu=0 pc=755e2a78 verified=1 translated_match=1 r0=6 r1=2 lr=755e2a78 bias=755cf000
+aec_producer event=rtp_read us=98647216296 homes=0 cpu=0 pc=755e3f24 verified=1 translated_match=1 r0=9 r1=1948247080 lr=755f320c bias=755cf000
+aec_producer event=rtp_return us=98647219774 homes=0 cpu=0 pc=755e3f28 verified=1 translated_match=1 r0=3 r1=2 lr=755e3f28 bias=755cf000
+aec_producer event=sem_update us=98647220914 homes=0 cpu=0 pc=755e041c verified=1 translated_match=1 r0=5 r1=1969171852 lr=755e4ca0 bias=755cf000
+aec_producer event=onuser_event us=98647220970 homes=0 cpu=0 pc=755e4ca0 verified=1 translated_match=1 r0=5 r1=1969171852 lr=755e4ca0 bias=755cf000
+aec_producer event=rtp_read us=98647222556 homes=0 cpu=0 pc=755e3f24 verified=1 translated_match=1 r0=9 r1=1948247080 lr=755ee250 bias=755cf000
+aec_producer event=onuser_entry us=98647223977 homes=0 cpu=1 pc=755dcb60 verified=1 translated_match=1 r0=1969222936 r1=1205 lr=755dd118 bias=755cf000
+aec_producer event=onuser_dispatch us=98647224472 homes=0 cpu=1 pc=755e1618 verified=1 translated_match=1 r0=0 r1=0 lr=755dcb8c bias=755cf000
+aec_producer event=session_write us=98647225100 homes=0 cpu=1 pc=755e04b4 verified=1 translated_match=1 r0=0 r1=32 lr=755e1658 bias=755cf000
+aec_producer event=product_pack us=98647225195 homes=0 cpu=1 pc=755e0538 verified=1 translated_match=1 r0=1701080910 r1=1952543827 lr=00000000 bias=755cf000 value=32
+aec_producer event=nsm_set us=98647225237 homes=0 cpu=1 pc=755e0564 verified=1 translated_match=1 r0=3 r1=1958728544 lr=755f1764 bias=755cf000 value=32
+aec_producer event=nsm_result us=98647226362 homes=0 cpu=1 pc=755e0568 verified=1 translated_match=1 r0=1 r1=0 lr=00017bc8 bias=755cf000 value=32
+aec_producer event=rtp_write us=98647229092 homes=0 cpu=1 pc=755e2a74 verified=1 translated_match=1 r0=9 r1=1958731152 lr=755e2a04 bias=755cf000 length=3
+aec_producer event=rtp_written us=98647238176 homes=0 cpu=0 pc=755e2a78 verified=1 translated_match=1 r0=3 r1=2 lr=755e2a78 bias=755cf000
+aec_producer event=sem_update us=98647239627 homes=0 cpu=0 pc=755e041c verified=1 translated_match=1 r0=0 r1=1969173372 lr=755e54a4 bias=755cf000
+aec_reject site=reply_pop count=128 base=00018000
+aec_reject site=manager_change count=1024 pc=80292fc8 translated_match=0
+aec_reject site=onuser_entry count=64 pc=36beab60 translated_match=0
+aec_reject site=registration_pack count=2 pc=36be91a4 translated_match=0
+aec_reject site=lc_signal count=1 pc=352608a8 translated_match=0
+aec_reject site=lc_signal count=2 pc=352608a8 translated_match=0
+aec_reject site=lc_signal count=4 pc=352608a8 translated_match=0
+aec_reject site=onuser_entry count=128 pc=36beab60 translated_match=0
+aec_reject site=manager_get count=16 pc=351e6454 translated_match=0
+aec_reject site=service_get count=2 pc=7f047cbc translated_match=0
+aec_reject site=service_get count=4 pc=7f047cbc translated_match=0
+aec_reject site=manager_get count=32 pc=351e6454 translated_match=0
+aec_reject site=system_key count=2048 base=8000e000
+aec_reject site=onuser_entry count=256 pc=36beab60 translated_match=0
+aec_reject site=constructor count=1 base=73913000
+aec_reject site=constructor count=2 base=73913000
+aec_reject site=onuser_entry count=512 pc=36beab60 translated_match=0
+aec_reject site=registration_pack count=4 pc=355d71a4 translated_match=0
+aec_reject site=service_get count=8 pc=7f047cbc translated_match=0
+aec_producer event=lc_service us=98652976464 homes=0 cpu=2 pc=73937a38 verified=1 translated_match=1
+aec_producer event=lc_nsm us=98652977177 homes=0 cpu=2 pc=739374d4 verified=1 translated_match=1
+aec_producer event=lc_register us=98652986771 homes=0 cpu=2 pc=73937174 verified=1 translated_match=1
+aec_producer event=lc_client us=98652990165 homes=0 cpu=2 pc=73936e14 verified=1 translated_match=1
+aec_producer event=sem_update us=98653003508 homes=0 cpu=1 pc=755e041c verified=1 translated_match=1 r0=2 r1=1969179748 lr=755e8b84 bias=755cf000
+aec_producer event=lc_changed us=98653016608 homes=0 cpu=1 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=255
+aec_producer event=lc_registered us=98653026985 homes=0 cpu=1 pc=73938778 verified=1 translated_match=1 arg1=1
+aec_producer event=lc_get us=98653027304 homes=0 cpu=1 pc=73938480 verified=1 translated_match=1
+aec_reject site=service_get count=16 pc=7f047cbc translated_match=0
+aec_reject site=service_get count=32 pc=7f047cbc translated_match=0
+aec_reject site=update count=256 base=3514b000
+aec_reject site=loaded count=8192 base=00012000
+aec_producer event=startup_change us=98654341826 homes=0 cpu=0 pc=74174d30 verified=1 translated_match=1 enum=3
+aec_producer event=policy_change us=98654341965 homes=0 cpu=0 pc=74185118 verified=1 translated_match=1 enum=3
+aec_producer event=manager_change us=98654346200 homes=0 cpu=0 pc=7416efc8 verified=1 translated_match=1 enum=3
+aec_producer event=manager_ready us=98654347682 homes=0 cpu=0 pc=7416f024 verified=1 translated_match=1 ready_byte=1
+aec_producer event=lc_received us=98654360822 homes=0 cpu=3 pc=73935e60 verified=1 translated_match=1 arg1=32 arg2=1
+aec_producer event=lc_changed us=98654361770 homes=0 cpu=3 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=32
+aec_producer event=lc_convert us=98654362503 homes=0 cpu=3 pc=7393590c verified=1 translated_match=1 arg1=32
+aec_producer event=lc_signal us=98654363386 homes=0 cpu=3 pc=7393d8a8 verified=1 translated_match=1 arg1=2
+aec_producer event=policy_session us=98654390675 homes=0 cpu=1 pc=74174f6c verified=1 translated_match=1 enum=2
+aec_producer event=policy_change us=98654391631 homes=0 cpu=1 pc=74185118 verified=1 translated_match=1 enum=0
+aec_producer event=manager_change us=98654391670 homes=0 cpu=1 pc=7416efc8 verified=1 translated_match=1 enum=0
+aec_producer event=manager_ready us=98654392092 homes=0 cpu=1 pc=7416f024 verified=1 translated_match=1 ready_byte=1
+aec_producer event=lc_changed us=98654417991 homes=0 cpu=3 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=32
+aec_reject site=manager_ready count=2048 pc=8013f024 translated_match=0
+aec_reject site=system_key count=4096 base=8014d000
+aec_reject site=manager_get count=64 pc=351e6454 translated_match=0
+aec_reject site=registration_pack count=8 pc=73d1f1a4 translated_match=0
+aec_reject site=onuser_entry count=1024 pc=73b53b60 translated_match=0
+aec_reject site=reply_pop count=256 base=35ebf000
+aec_reject site=service_get count=64 pc=37241cbc translated_match=0
+aec_sites event=constructor hmi=0 calls=0 homes=0 image=unknown us=98659826668 control_pages=111
+aec_sites event=loaded hmi=0 calls=0 homes=0 image=unknown us=98659835678 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0 image=unknown us=98659837626
+aec_sites event=register hmi=0 calls=0 homes=0 image=unknown us=98659837700 control_pages=111 bias=71459000 cpu=0 got=7145e800 lr=36c29c8c sp=7454a2a0
+aec_producer event=registration_pack us=98659852170 homes=0 cpu=1 pc=741701a4 verified=1 translated_match=1 frame=708fe178 context0=0 id=0000000000000005
+aec_producer event=registration_send us=98659852308 homes=0 cpu=1 pc=7417020c verified=1 translated_match=1 frame=708fe178 context0=0
+aec_sites event=dispatch hmi=0 calls=0 homes=0 image=unknown us=98659857080 control_pages=111 bias=71459000 cpu=0 got=7145e800 lr=71463d7c sp=7454a9d8 self=73c20498 id=0000000000000005 ctx=7454a9e4
+aec_sites event=plt_load hmi=0 calls=0 homes=0 image=unknown us=98659857169 bias=71459000 cpu=0 got=7145e800 lr=71463d90 sp=7454a9d8 self=73c20498 id=0000000000000005 ctx=7454a9e4
+aec_sites event=reply hmi=0 calls=0 homes=0 image=unknown us=98659857308 control_pages=111 bias=71459000 cpu=0 got=7145fe80 lr=71463d90 sp=7454a9d8 self=73c20498 id=0000000000000005 ctx=7454a9e4 context0=0
+aec_sites event=context hmi=0 calls=0 homes=0 image=unknown us=98659857386 bias=71459000 cpu=0 got=7145fe80 lr=71463d90 sp=7454a150 saved=71463d90
+aec_sites event=id_branch hmi=0 calls=0 homes=0 image=unknown us=98659857693 bias=71459000 cpu=0 got=7145fe80 lr=350365c8 sp=7454a150 saved=71463d90
+aec_sites event=id_valid hmi=0 calls=0 homes=0 image=unknown us=98659857757 bias=71459000 cpu=0 got=7145fe80 lr=350365c8 sp=7454a150
+aec_sites event=available hmi=0 calls=0 homes=0 image=unknown us=98659857815 bias=71459000 cpu=0 got=7145fe80 lr=350365c8 sp=7454a150
+aec_reject site=reply count=1 base=37780000
+aec_producer event=lc_service us=98678057752 homes=0 cpu=3 pc=73937a38 verified=1 translated_match=1
+aec_reject site=onuser_entry count=2048 pc=36beab60 translated_match=0
+aec_reject site=manager_get count=128 pc=351e6454 translated_match=0
+aec_sites event=forward hmi=0 calls=0 homes=0 image=unknown us=98698676718 control_pages=111 bias=71459000 cpu=0 got=7145fe80 lr=7145ffe4 sp=7454a150 saved=71463d90 context0=0
+aec_sites event=update hmi=0 calls=0 homes=0 image=unknown us=98698676993 control_pages=111 bias=71459000 cpu=0 got=7145fe80 lr=7145fff0 sp=7454a150 context0=0
+aec_sites event=system_key hmi=0 calls=0 homes=0 image=unknown us=98698677460 bias=71459000 cpu=0 got=7145fe80 lr=7145fa68 sp=745498f0 key_equal=0
+aec_sites event=reply_pop hmi=0 calls=0 homes=0 image=unknown us=98698680433 bias=71459000 cpu=0 got=7145fe80 lr=71460028 sp=7454a9b4 resume=71463d90
+aec_sites event=continuation hmi=0 calls=0 homes=0 image=unknown us=98698680509 bias=71459000 cpu=0 got=7145fe80 lr=71460028 sp=7454a9d8
+aec_sites event=cleanup hmi=0 calls=0 homes=0 image=unknown us=98698680589 bias=71459000 cpu=0 got=7145fe80 lr=71460028 sp=7454a9d8
+aec_sites event=loaded hmi=0 calls=0 homes=0 image=unknown us=98715123919 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0 image=unknown us=98715126914
+aec_reject site=register count=1 base=71460000
+aec_producer event=registration_pack us=98715139916 homes=0 cpu=1 pc=741701a4 verified=1 translated_match=1 frame=708fe178 context0=0 id=000000000000001e
+aec_producer event=registration_send us=98715139983 homes=0 cpu=1 pc=7417020c verified=1 translated_match=1 frame=708fe178 context0=0
+aec_reject site=constructor count=4 base=71460000
+aec_sites event=loaded hmi=0 calls=0 homes=0 image=unknown us=98715837799 loaded=1
+aec_sites event=metadata_call hmi=0 calls=0 homes=0 image=unknown us=98715839326
+aec_reject site=register count=2 base=71460000
+aec_producer event=registration_pack us=98715846726 homes=0 cpu=1 pc=741701a4 verified=1 translated_match=1 frame=708fe178 context0=0 id=000000000000000c
+aec_producer event=registration_send us=98715846790 homes=0 cpu=1 pc=7417020c verified=1 translated_match=1 frame=708fe178 context0=0
+aec_sites event=entry hmi=1 calls=0 homes=0 image=unknown us=98716003014
+aec_reject site=service_get count=128 pc=37241cbc translated_match=0
+aec_producer event=rtp_write us=98716145016 homes=0 cpu=0 pc=755e2a74 verified=1 translated_match=1 r0=9 r1=1958731156 lr=755e2a04 bias=755cf000 length=3
+aec_producer event=rtp_written us=98716145169 homes=0 cpu=0 pc=755e2a78 verified=1 translated_match=1 r0=3 r1=2 lr=755e2a78 bias=755cf000
+aec_producer event=lc_changed us=98716149721 homes=0 cpu=3 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=255
+aec_producer event=lc_changed us=98716156417 homes=0 cpu=3 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=255
+aec_producer event=lc_changed us=98716165912 homes=0 cpu=3 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=255
+aec_reject site=reply_pop count=512 base=35ebf000
+aec_sites event=dispatch hmi=0 calls=0 homes=0 image=unknown us=98716201760 candidate=return_chain translated=71463000 control_pages=111 bias=732e9000 cpu=2 got=732ee800 lr=732f3d7c sp=7ea6f418 self=009c5c40 id=000000000000000c ctx=7ea6f424
+aec_sites event=plt_load hmi=0 calls=0 homes=0 image=unknown us=98716201838 candidate=return_chain translated=7145e000 bias=732e9000 cpu=2 got=732ee800 lr=732f3d90 sp=7ea6f418 self=009c5c40 id=000000000000000c ctx=7ea6f424
+aec_sites event=reply hmi=0 calls=0 homes=0 image=unknown us=98716201957 candidate=return_chain translated=7145f000 control_pages=111 bias=732e9000 cpu=2 got=732efe80 lr=732f3d90 sp=7ea6f418 self=009c5c40 id=000000000000000c ctx=7ea6f424 context0=0
+aec_sites event=context hmi=0 calls=0 homes=0 image=unknown us=98716202036 candidate=return_chain translated=7145f000 bias=732e9000 cpu=2 got=732efe80 lr=732f3d90 sp=7ea6eb90 saved=732f3d90
+aec_sites event=id_branch hmi=0 calls=0 homes=0 image=unknown us=98716202619 bias=732e9000 cpu=2 got=732efe80 lr=350365c8 sp=7ea6eb90 saved=732f3d90
+aec_sites event=id_valid hmi=0 calls=0 homes=0 image=unknown us=98716202674 bias=732e9000 cpu=2 got=732efe80 lr=350365c8 sp=7ea6eb90
+aec_sites event=available hmi=0 calls=0 homes=0 image=unknown us=98716202727 bias=732e9000 cpu=2 got=732efe80 lr=350365c8 sp=7ea6eb90
+aec_sites event=forward hmi=0 calls=0 homes=0 image=unknown us=98716213880 candidate=return_chain translated=7145f000 control_pages=111 bias=732e9000 cpu=2 got=732efe80 lr=732effe4 sp=7ea6eb90 saved=732f3d90 context0=0
+aec_sites event=update hmi=0 calls=0 homes=0 image=unknown us=98716214537 control_pages=111 bias=732e9000 cpu=2 got=732efe80 lr=732efff0 sp=7ea6eb90 context0=0
+aec_sites event=system_key hmi=0 calls=0 homes=0 image=unknown us=98716219814 bias=732e9000 cpu=2 got=732efe80 lr=732efa68 sp=7ea6e330 key_equal=0
+aec_sites event=reply_pop hmi=0 calls=0 homes=0 image=unknown us=98716222751 candidate=return_chain translated=71460000 bias=732e9000 cpu=2 got=732efe80 lr=732f0028 sp=7ea6f3f4 resume=732f3d90
+aec_sites event=continuation hmi=0 calls=0 homes=0 image=unknown us=98716222802 candidate=return_chain translated=71463000 bias=732e9000 cpu=2 got=732efe80 lr=732f0028 sp=7ea6f418
+aec_sites event=cleanup hmi=0 calls=0 homes=0 image=unknown us=98716222848 candidate=return_chain translated=71463000 bias=732e9000 cpu=2 got=732efe80 lr=732f0028 sp=7ea6f418
+aec_reject site=registration_pack count=16 pc=376e21a4 translated_match=0
+aec_reject site=service_get count=256 pc=37241cbc translated_match=0
+aec_sites event=carousel_control hmi=1 calls=0 homes=0 image=unknown us=98716408089
+carousel event=registration homes=0 cpu=3
+reg 1 1 request
+reg 2 1 deferred
+reg 3 2 request
+reg 4 2 deferred
+aec_reject site=policy_change count=2 pc=377c4118 translated_match=0
+aec_sites event=dispatch hmi=0 calls=0 homes=0 image=unknown us=98721819468 candidate=return_chain translated=71463000 control_pages=111 bias=73b1e000 cpu=2 got=73b23800 lr=73b28d7c sp=7ed78368 self=01d598c0 id=000000000000001e ctx=7ed78374
+aec_sites event=plt_load hmi=0 calls=0 homes=0 image=unknown us=98721819549 candidate=return_chain translated=7145e000 bias=73b1e000 cpu=2 got=73b23800 lr=73b28d90 sp=7ed78368 self=01d598c0 id=000000000000001e ctx=7ed78374
+aec_sites event=reply hmi=0 calls=0 homes=0 image=unknown us=98721819656 candidate=return_chain translated=7145f000 control_pages=111 bias=73b1e000 cpu=2 got=73b24e80 lr=73b28d90 sp=7ed78368 self=01d598c0 id=000000000000001e ctx=7ed78374 context0=0
+aec_sites event=context hmi=0 calls=0 homes=0 image=unknown us=98721819736 candidate=return_chain translated=7145f000 bias=73b1e000 cpu=2 got=73b24e80 lr=73b28d90 sp=7ed77ae0 saved=73b28d90
+aec_sites event=id_branch hmi=0 calls=0 homes=0 image=unknown us=98721820070 candidate=return_chain translated=7145f000 bias=73b1e000 cpu=2 got=73b24e80 lr=350365c8 sp=7ed77ae0 saved=73b28d90
+aec_sites event=id_valid hmi=0 calls=0 homes=0 image=unknown us=98721820117 candidate=return_chain translated=71460000 bias=73b1e000 cpu=2 got=73b24e80 lr=350365c8 sp=7ed77ae0
+aec_sites event=available hmi=0 calls=0 homes=0 image=unknown us=98721820162 candidate=return_chain translated=7145f000 bias=73b1e000 cpu=2 got=73b24e80 lr=350365c8 sp=7ed77ae0
+aec_reject site=lc_nsm count=1 pc=3775e4d4 translated_match=0
+aec_producer event=sem_update us=98721831019 homes=0 cpu=3 pc=755e041c verified=1 translated_match=1 r0=1 r1=1969175800 lr=755e8ef0 bias=755cf000
+aec_producer event=lc_changed us=98721853787 homes=0 cpu=3 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=1
+aec_producer event=lc_changed us=98721853996 homes=0 cpu=3 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=1
+aec_sites event=forward hmi=0 calls=0 homes=0 image=unknown us=98721863031 candidate=return_chain translated=7145f000 control_pages=111 bias=73b1e000 cpu=0 got=73b24e80 lr=73b24fe4 sp=7ed77ae0 saved=73b28d90 context0=0
+aec_sites event=update hmi=0 calls=0 homes=0 image=unknown us=98721863186 candidate=return_chain translated=7145f000 control_pages=111 bias=73b1e000 cpu=0 got=73b24e80 lr=73b24ff0 sp=7ed77ae0 context0=0
+aec_sites event=system_key hmi=0 calls=0 homes=0 image=unknown us=98721863401 candidate=return_chain translated=7145f000 bias=73b1e000 cpu=0 got=73b24e80 lr=73b24a68 sp=7ed77280 key_equal=0
+aec_sites event=reply_pop hmi=0 calls=0 homes=0 image=unknown us=98721863754 bias=73b1e000 cpu=0 got=73b24e80 lr=73b25028 sp=7ed78344 resume=73b28d90
+aec_sites event=continuation hmi=0 calls=0 homes=0 image=unknown us=98721863803 bias=73b1e000 cpu=0 got=73b24e80 lr=73b25028 sp=7ed78368
+aec_sites event=cleanup hmi=0 calls=0 homes=0 image=unknown us=98721863852 bias=73b1e000 cpu=0 got=73b24e80 lr=73b25028 sp=7ed78368
+aec_reject site=onuser_entry count=4096 pc=73ad4b60 translated_match=0
+aec_reject site=reply count=2 base=36ee0000
+aec_reject site=reply count=4 base=37412000
+aec_reject site=lc_nsm count=2 pc=3736e4d4 translated_match=0
+aec_reject site=service_get count=512 pc=37241cbc translated_match=0
+aec_reject site=service_get count=1024 pc=37241cbc translated_match=0
+aec_reject site=reply count=8 base=37357000
+aec_reject site=reply count=16 base=37357000
+aec_reject site=reply count=32 base=37357000
+aec_reject site=reply count=64 base=37357000
+aec_reject site=service_get count=2048 pc=37241cbc translated_match=0
+aec_sites event=lifecycle_call hmi=1 calls=1 homes=0 image=unknown us=98725754665
+aec_sites event=loaded hmi=1 calls=1 homes=0 image=unknown us=98725786593 loaded=1
+aec_sites event=metadata_call hmi=1 calls=1 homes=0 image=unknown us=98725787665
+aec_sites event=register hmi=1 calls=1 homes=0 image=unknown us=98725787713 control_pages=111 bias=6d429000 cpu=1 got=6d42e800 lr=36c29c8c sp=7ee92f18
+aec_producer event=registration_pack us=98725796752 homes=0 cpu=1 pc=741701a4 verified=1 translated_match=1 frame=708fe178 context0=0 id=000000000000001d
+aec_producer event=registration_send us=98725796815 homes=0 cpu=1 pc=7417020c verified=1 translated_match=1 frame=708fe178 context0=0
+aec_reject site=reply count=128 base=37357000
+aec_sites event=dispatch hmi=1 calls=1 homes=0 image=unknown us=98730055948 candidate=return_chain translated=71463000 control_pages=111 bias=6d429000 cpu=2 got=6d42e800 lr=6d433d7c sp=7ee94478 self=013c90f0 id=000000000000001d ctx=7ee94484
+aec_sites event=plt_load hmi=1 calls=1 homes=0 image=unknown us=98730056047 candidate=return_chain translated=7145e000 bias=6d429000 cpu=2 got=6d42e800 lr=6d433d90 sp=7ee94478 self=013c90f0 id=000000000000001d ctx=7ee94484
+aec_sites event=reply hmi=1 calls=1 homes=0 image=unknown us=98730056231 candidate=return_chain translated=7145f000 control_pages=111 bias=6d429000 cpu=2 got=6d42fe80 lr=6d433d90 sp=7ee94478 self=013c90f0 id=000000000000001d ctx=7ee94484 context0=0
+aec_sites event=context hmi=1 calls=1 homes=0 image=unknown us=98730056319 candidate=return_chain translated=7145f000 bias=6d429000 cpu=2 got=6d42fe80 lr=6d433d90 sp=7ee93bf0 saved=6d433d90
+aec_sites event=id_branch hmi=1 calls=1 homes=0 image=unknown us=98730056909 candidate=return_chain translated=732ef000 bias=6d429000 cpu=2 got=6d42fe80 lr=350365c8 sp=7ee93bf0 saved=6d433d90
+aec_sites event=id_valid hmi=1 calls=1 homes=0 image=unknown us=98730056971 candidate=return_chain translated=732f0000 bias=6d429000 cpu=2 got=6d42fe80 lr=350365c8 sp=7ee93bf0
+aec_sites event=available hmi=1 calls=1 homes=0 image=unknown us=98730057030 candidate=return_chain translated=732ef000 bias=6d429000 cpu=2 got=6d42fe80 lr=350365c8 sp=7ee93bf0
+aec_sites event=forward hmi=1 calls=1 homes=0 image=internal us=98730066574 control_pages=111 bias=6d429000 cpu=2 got=6d42fe80 lr=6d42ffe4 sp=7ee93bf0 saved=6d433d90 context0=0
+aec_sites event=update hmi=1 calls=1 homes=0 image=internal us=98730066859 candidate=return_chain translated=732ef000 control_pages=111 bias=6d429000 cpu=2 got=6d42fe80 lr=6d42fff0 sp=7ee93bf0 context0=0
+aec_sites event=system_key hmi=1 calls=1 homes=0 image=internal us=98730067420 candidate=return_chain translated=732ef000 bias=6d429000 cpu=2 got=6d42fe80 lr=6d42fa68 sp=7ee93390 key_equal=0
+aec_sites event=started_call hmi=1 calls=1 homes=0 image=internal us=98730068823
+carousel event=started homes=0 cpu=2
+carousel event=user_on homes=0 cpu=2
+aec_sites event=reply_pop hmi=1 calls=1 homes=0 image=internal us=98730070144 candidate=return_chain translated=71460000 bias=6d429000 cpu=2 got=6d42fe80 lr=6d430028 sp=7ee94454 resume=6d433d90
+aec_sites event=continuation hmi=1 calls=1 homes=0 image=internal us=98730070229 candidate=return_chain translated=71463000 bias=6d429000 cpu=2 got=6d42fe80 lr=6d430028 sp=7ee94478
+aec_sites event=cleanup hmi=1 calls=1 homes=0 image=internal us=98730070312 candidate=return_chain translated=71463000 bias=6d429000 cpu=2 got=6d42fe80 lr=6d430028 sp=7ee94478
+aec_producer event=sem_update us=98742214416 homes=0 cpu=2 pc=755e041c verified=1 translated_match=1 r0=1 r1=1969177632 lr=755e8d84 bias=755cf000
+aec_producer event=lc_changed us=98742228535 homes=0 cpu=1 pc=73935998 verified=1 translated_match=1 arg2=1 arg3=3
+mapping site=31 code=master
+entry broker=1
+reg 5 0 available
+reg 6 1 replay
+reg 7 1 provider
+reg 8 1 outbound
+reg 9 2 replay
+reg 10 2 provider
+reg 11 2 outbound
+entry broker=2
+entry broker=3
+entry broker=4
+aec_reject site=reply count=256 base=37357000
+aec_reject site=loaded count=16384 base=8015e000
+mapping site=31 code=screen
+aec_reject site=id_valid count=1 base=66f3d000
+aec_reject site=lc_nsm count=4 pc=3736e4d4 translated_match=0
+aec_reject site=lc_nsm count=8 pc=3736e4d4 translated_match=0
+aec_reject site=service_get count=4096 pc=37241cbc translated_match=0
+aec_reject site=update count=512 base=3514b000
+begin seq=1 fd=21
+home seq=1 pid=2786 tid=2786 fd=21 count=5
+consumer seq=1
+hotkey seq=1 disabled=0
+guard seq=1 allowed=1
+reg 12 0 home1
+scan seq=1 rows=0 0 0 0 0 0 0 0 0 0 0 0 0
+filter seq=1 accepted=0
+done seq=1
+aec_reject site=lc_convert count=1 pc=7416090c translated_match=0
+aec_reject site=lc_convert count=2 pc=7416090c translated_match=0
+aec_reject site=lc_convert count=4 pc=7416090c translated_match=0
+aec_reject site=onuser_entry count=8192 pc=36beab60 translated_match=0
+aec_reject site=manager_get count=256 pc=00024454 translated_match=0
+aec_reject site=manager_get count=512 pc=00024454 translated_match=0
+aec_reject site=manager_get count=1024 pc=00024454 translated_match=0
+aec_reject site=manager_get count=2048 pc=00024454 translated_match=0
+aec_reject site=manager_get count=4096 pc=00024454 translated_match=0
+aec_reject site=manager_get count=8192 pc=00024454 translated_match=0
+aec_reject site=lc_nsm count=16 pc=3736e4d4 translated_match=0
+aec_reject site=service_get count=8192 pc=37241cbc translated_match=0
+aec_reject site=rtp_written count=1 pc=36888a78 translated_match=0
+aec_reject site=lc_register count=1 pc=3541d174 translated_match=0
+aec_reject site=lc_register count=2 pc=3541d174 translated_match=0
+aec_reject site=lc_register count=4 pc=3541d174 translated_match=0
+aec_reject site=lc_register count=8 pc=3541d174 translated_match=0
+master_panel event=luc_timeout homes=1 us=98841851196
+master_panel event=luc_from_timeout homes=1 us=98841855154
+master_panel event=fallback_show homes=1 us=98841856493 panel=0
+aec_reject site=rtp_written count=2 pc=36888a78 translated_match=0
+aec_reject site=lc_nsm count=32 pc=3736e4d4 translated_match=0
+aec_reject site=lc_register count=16 pc=3541d174 translated_match=0
+aec_reject site=lc_register count=32 pc=3540a174 translated_match=0
+aec_reject site=lc_register count=64 pc=3540a174 translated_match=0
+aec_reject site=lc_register count=128 pc=3540a174 translated_match=0
+aec_reject site=lc_register count=256 pc=3540a174 translated_match=0
+aec_reject site=lc_register count=512 pc=3540a174 translated_match=0
+aec_reject site=reply count=512 base=37357000
+aec_reject site=lc_register count=1024 pc=3540a174 translated_match=0
+aec_reject site=manager_ready count=4096 pc=35d42024 translated_match=0
+carousel event=runup homes=1 cpu=2
+carousel event=runup homes=1 cpu=2
+aec_reject site=rtp_open count=1 pc=3678bdb0 translated_match=0
+aec_reject site=rtp_open count=2 pc=3678bdb0 translated_match=0
+aec_reject site=rtp_open count=4 pc=3678bdb0 translated_match=0
+aec_reject site=update count=1024 base=37259000
+aec_reject site=service_get count=16384 pc=37241cbc translated_match=0
+aec_reject site=lc_nsm count=64 pc=3736e4d4 translated_match=0
+aec_reject site=reply_pop count=1024 base=35ebf000
