@@ -68,6 +68,45 @@ def git(args, cwd, **kw):
                           text=True, **kw)
 
 
+def syntax_check_patched_file(src_root, relpath):
+    """``gcc -fsyntax-only`` of ``relpath`` as patched inside ``src_root``.
+
+    Reuses the exact compile line the configured v11.1.4 build directory
+    recorded for the same file (config-host.h, generated qapi headers, glib)
+    and re-points the *quoted* include search at ``src_root`` first, so the
+    compiler sees the patched copy and its patched headers, not the sibling
+    source tree.  Never runs QEMU and never writes into ``src_root``.
+    """
+    build = find_source()
+    if build is None:
+        raise unittest.SkipTest('no QEMU v11.1.4 source tree (set QEMU_SRC)')
+    database = build / 'build-arm' / 'compile_commands.json'
+    if not database.exists():
+        raise unittest.SkipTest('no configured build dir to borrow headers from')
+    entries = [e for e in json.loads(database.read_text())
+               if e['file'].endswith('/' + relpath)]
+    if not entries:
+        raise unittest.SkipTest('%s is not in the configured build' % relpath)
+    entry = entries[0]
+    tokens = shlex.split(entry['command'])
+    cmd, drop = [tokens[0]], False
+    for arg in tokens[1:]:
+        if drop:
+            drop = False
+            continue
+        if arg == '-o':
+            drop = True
+            continue
+        if arg == '-c':
+            continue
+        cmd.append(arg)
+    cmd[cmd.index(entry['file'])] = str(src_root / relpath)
+    cmd = cmd[:1] + ['-iquote', str(src_root / 'include'),
+                     '-iquote', str(src_root)] + cmd[1:] + ['-fsyntax-only']
+    return subprocess.run(cmd, cwd=entry['directory'], capture_output=True,
+                          text=True)
+
+
 class BuildScriptStructure(unittest.TestCase):
     def test_build_script_parses(self):
         subprocess.run(['sh', '-n', str(BUILD)], check=True)
@@ -573,6 +612,26 @@ class PatchApplyCheck(unittest.TestCase):
             spi = (clone / 'hw/ssi/imx_spi.c').read_text()
             self.assertIn('vuc_clock', spi)
             self.assertIn('vuc_sync', spi)
+            # The inject queue must stamp QEMU's authoritative sequence and
+            # recompute the negotiated checksum itself: a host CLI process per
+            # frame would otherwise repeat sequence 0 and ntw.ko would drop
+            # every frame after the first as a duplicate.
+            self.assertIn('vuc_rtp_stamp', spi)
+            self.assertIn('s->vuc_rx_seq = (s->vuc_rx_seq + 1) & 0x1f;', spi)
+            self.assertIn('if (f[2] >> 5) {', spi)
+            self.assertIn('s->vuc_crc_type == 2', spi)
+            self.assertIn('s->vuc_crc_type = check;', spi)
+            self.assertIn('VMSTATE_UINT8_V(vuc_crc_type, IMXSPIState, 2)', spi)
+            self.assertIn('s->vuc_crc_type = 1;', spi)
+            # ... and read/truncate the shared queue under one flock() rather
+            # than fopen(r)/fopen(w), which loses what the host appends in
+            # between.
+            self.assertIn('open(s->vuc_inject_path, O_RDWR)', spi)
+            self.assertIn('flock(fd, LOCK_EX | LOCK_NB)', spi)
+            self.assertIn('ftruncate(fd, (off_t)rem)', spi)
+            self.assertIn('flock(fd, LOCK_UN)', spi)
+            self.assertNotIn('fopen(s->vuc_inject_path, "w")', spi)
+            self.assertIn('#include <sys/file.h>', spi)
             # `-device usb-audio,bus=usb-bus.3` must be attachable: the
             # ChipIdea EHCI port is USB_SPEED_MASK_HIGH only, and
             # usb_desc_init() derives USB_SPEED_MASK_HIGH from `.high`.
@@ -619,6 +678,12 @@ class PatchApplyCheck(unittest.TestCase):
             self.assertNotIn('frame_done_pending', callback,
                              'a latched CUR_FRAME_DONE status must not stop '
                              'the free-running frame/VSYNC clock')
+            # Last: the patched ECSPI1 peer itself must still compile, with
+            # QEMU's own -Werror flags, against the v11.1.4 headers.
+            r = syntax_check_patched_file(clone, 'hw/ssi/imx_spi.c')
+            self.assertEqual(r.returncode, 0,
+                             'the patched hw/ssi/imx_spi.c does not compile:\n%s'
+                             % r.stderr)
 
 
 if __name__ == '__main__':

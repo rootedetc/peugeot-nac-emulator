@@ -17,19 +17,20 @@ index eec9673..753d5f8 100644
              return;
          }
 diff --git a/hw/ssi/imx_spi.c b/hw/ssi/imx_spi.c
-index 8e014b7..ab09f17 100644
+index 8e014b7..560c28f 100644
 --- a/hw/ssi/imx_spi.c
 +++ b/hw/ssi/imx_spi.c
-@@ -9,6 +9,8 @@
+@@ -9,6 +9,9 @@
   */
  
  #include "qemu/osdep.h"
++#include <sys/file.h>
 +#include "qemu/timer.h"
 +#include "qemu/bswap.h"
  #include "hw/core/irq.h"
  #include "hw/ssi/imx_spi.h"
  #include "migration/vmstate.h"
-@@ -58,6 +60,33 @@ static const char *imx_spi_reg_name(uint32_t reg)
+@@ -58,6 +61,35 @@ static const char *imx_spi_reg_name(uint32_t reg)
      }
  }
  
@@ -48,7 +49,7 @@ index 8e014b7..ab09f17 100644
 + * deadlines and peer protocol state travel with the guest. */
 +static const VMStateDescription vmstate_imx_spi_vuc = {
 +    .name = TYPE_IMX_SPI "/vuc",
-+    .version_id = 1,
++    .version_id = 2,
 +    .minimum_version_id = 1,
 +    .needed = imx_spi_has_vuc,
 +    .pre_load = imx_spi_vuc_pre_load,
@@ -56,6 +57,8 @@ index 8e014b7..ab09f17 100644
 +        VMSTATE_UINT32(vuc_home_seen, IMXSPIState),
 +        VMSTATE_UINT8(vuc_rx_seq, IMXSPIState),
 +        VMSTATE_TIMER_PTR(vuc_clock, IMXSPIState),
++        /* Added in v2: a v1 stream loads with the XOR default. */
++        VMSTATE_UINT8_V(vuc_crc_type, IMXSPIState, 2),
 +        VMSTATE_END_OF_LIST()
 +    },
 +};
@@ -63,7 +66,7 @@ index 8e014b7..ab09f17 100644
  static const VMStateDescription vmstate_imx_spi = {
      .name = TYPE_IMX_SPI,
      .version_id = 1,
-@@ -69,6 +98,10 @@ static const VMStateDescription vmstate_imx_spi = {
+@@ -69,6 +101,10 @@ static const VMStateDescription vmstate_imx_spi = {
          VMSTATE_UINT32_ARRAY(regs, IMXSPIState, ECSPI_MAX),
          VMSTATE_END_OF_LIST()
      },
@@ -74,7 +77,7 @@ index 8e014b7..ab09f17 100644
  };
  
  static void imx_spi_txfifo_reset(IMXSPIState *s)
-@@ -114,6 +147,13 @@ static void imx_spi_update_irq(IMXSPIState *s)
+@@ -114,6 +150,13 @@ static void imx_spi_update_irq(IMXSPIState *s)
          s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TF;
      }
  
@@ -88,7 +91,7 @@ index 8e014b7..ab09f17 100644
      level = s->regs[ECSPI_STATREG] & s->regs[ECSPI_INTREG] ? 1 : 0;
  
      qemu_set_irq(s->irq, level);
-@@ -232,6 +272,258 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
+@@ -232,6 +275,301 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
              fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
  }
  
@@ -112,21 +115,30 @@ index 8e014b7..ab09f17 100644
 +    uint8_t rx[256] = { 0 };
 +    unsigned used = 0;
 +
-+    /* The guest sends both checksum variants during negotiation. Select
-+     * XOR and only acknowledge complete, checksum-valid frames. */
++    /* The guest sends both checksum variants during negotiation: the first
++     * frame that validates selects the checksum this link keeps using (XOR,
++     * type 1, until the guest proves type 2). Only complete, checksum-valid
++     * frames are acknowledged. */
 +    for (unsigned i = 0; i + 5 <= n; i++) {
 +        unsigned len = tx[i + 3];
-+        uint8_t ctrl = tx[i + 2], check = 0;
++        uint8_t ctrl = tx[i + 2], x = 0, sum = 0, check = 0;
 +
 +        if (tx[i] != 0xaa || tx[i + 1] != 0xaa || i + len + 5 > n) {
 +            continue;
 +        }
 +        for (unsigned j = i + 2; j < i + len + 5; j++) {
-+            check ^= tx[j];
++            x ^= tx[j];
++            sum += tx[j];
 +        }
-+        if (check || used + 13 > sizeof(rx)) {
++        if (!x) {
++            check = 1;
++        } else if (tx[i + len + 4] == (uint8_t)((sum << 3) | 1)) {
++            check = 2;
++        }
++        if (!check || used + 13 > sizeof(rx)) {
 +            continue;
 +        }
++        s->vuc_crc_type = check;
 +        if (ctrl == 0x60 && !len) {
 +            memcpy(rx + used, "\xaa\xaa\x60\x00\x60", 5);
 +            used += 5;
@@ -267,45 +279,79 @@ index 8e014b7..ab09f17 100644
 +    return hi < 0 ? (int)n : -1;
 +}
 +
++/* Stamp QEMU's authoritative 5-bit data sequence onto a caller-supplied data
++ * frame and recompute its checksum with the link's negotiated type. The host
++ * CLI runs as a fresh process per frame, so every tools/native_vuc_rtp.py
++ * invocation starts at sequence zero and ntw.ko would drop the frames after
++ * the first as duplicates. Admin frames (control >= 0x20, e.g. the 0x60 SYNC)
++ * carry no data sequence: they stay byte-for-byte verbatim. */
++static void vuc_rtp_stamp(IMXSPIState *s, uint8_t *f, unsigned n)
++{
++    uint8_t x = 0, sum = 0;
++
++    if (f[2] >> 5) {
++        return;
++    }
++    f[2] = s->vuc_rx_seq & 0x1f;
++    s->vuc_rx_seq = (s->vuc_rx_seq + 1) & 0x1f;
++    for (unsigned i = 2; i + 1 < n; i++) {
++        x ^= f[i];
++        sum += f[i];
++    }
++    f[n - 1] = s->vuc_crc_type == 2 ? (uint8_t)((sum << 3) | 1) : x;
++}
++
 +/* Generalized host-side VUC RTP injection. Polls NAC_VUC_INJECT_PATH, a queue
 + * of hex-encoded, already-RTP-framed lines written by
 + * tools/native_vuc_rtp.py (one complete frame per line, '#' comments allowed),
 + * and clocks every checksum-valid frame to the guest as if it had arrived on
 + * ECSPI1. This is the native /dev/vuc_* path for steering-wheel keys, ignition
 + * and CAN life phase, outside temperature and vehicle-state frames, and it is
-+ * independent of the HOME trigger above, which keeps its old semantics. */
++ * independent of the HOME trigger above, which keeps its old semantics.
++ *
++ * The queue is shared with the host, so it is read and rewritten under an
++ * exclusive flock() of the same descriptor: open(O_RDWR), lock, consume the
++ * whole lines, rewrite any partial trailing line over the consumed prefix and
++ * ftruncate to it. A single descriptor means nothing the host appended between
++ * the read and the rewrite can be lost. */
 +static void vuc_inject_poll(void *opaque)
 +{
 +    IMXSPIState *s = opaque;
 +    uint8_t raw[260];
 +    char buf[1024] = { 0 };
 +    char txt[1024] = { 0 };
-+    FILE *fp;
-+    size_t got, consumed = 0;
++    ssize_t got;
++    size_t consumed = 0, rem;
 +    unsigned frames = 0, dropped = 0;
++    int fd;
 +
 +    timer_mod(s->vuc_inject_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
 +    if (!imx_spi_is_enabled(s) || imx_spi_channel_is_master(s) ||
 +        !s->vuc_inject_path || !s->vuc_inject_path[0]) {
 +        return;
 +    }
-+    fp = fopen(s->vuc_inject_path, "r");
-+    if (!fp) {
++    fd = open(s->vuc_inject_path, O_RDWR);
++    if (fd < 0) {
 +        return;
 +    }
-+    got = fread(buf, 1, sizeof(buf) - 1, fp);
-+    fclose(fp);
-+    if (!got) {
++    /* The host appends under LOCK_EX (tools/native_vuc_rtp.py); if it holds
++     * the lock right now this tick is skipped, the next one retries. */
++    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
++        close(fd);
 +        return;
++    }
++    got = read(fd, buf, sizeof(buf) - 1);
++    if (got <= 0) {
++        goto unlock;
 +    }
 +    /* Consume only whole lines: a partial trailing line stays queued. */
-+    for (size_t i = 0; i < got; i++) {
++    for (ssize_t i = 0; i < got; i++) {
 +        if (buf[i] == '\n') {
 +            consumed = i + 1;
 +        }
 +    }
 +    if (!consumed) {
-+        return;
++        goto unlock;
 +    }
 +    memcpy(txt, buf, consumed);
 +    txt[consumed] = 0;
@@ -321,33 +367,33 @@ index 8e014b7..ab09f17 100644
 +            if (n < 0 || !vuc_rtp_valid(raw, (unsigned)n)) {
 +                dropped++;
 +            } else {
++                vuc_rtp_stamp(s, raw, (unsigned)n);
 +                vuc_push_rx(s, raw, (unsigned)n);
 +                frames++;
 +            }
 +        }
 +        line = next;
 +    }
-+    fp = fopen(s->vuc_inject_path, "w");
-+    if (!fp) {
-+        qemu_log("NAC_VUC_INJECT cannot re-open queue for truncation\n");
-+        return;
++    /* Same descriptor, same lock: rewrite the unconsumed tail in place. */
++    rem = (size_t)got - consumed;
++    if (lseek(fd, 0, SEEK_SET) != 0 ||
++        (rem && write(fd, buf + consumed, rem) != (ssize_t)rem) ||
++        ftruncate(fd, (off_t)rem)) {
++        qemu_log("NAC_VUC_INJECT rewrite of %zu bytes failed\n", rem);
 +    }
-+    if (got > consumed &&
-+        fwrite(buf + consumed, 1, got - consumed, fp) != got - consumed) {
-+        qemu_log("NAC_VUC_INJECT rewrite of %zu bytes failed\n",
-+                 got - consumed);
-+    }
-+    fclose(fp);
 +    if (frames || dropped) {
-+        qemu_log("NAC_VUC_INJECT frames=%u dropped=%u rtp_seq=%u\n",
-+                 frames, dropped, s->vuc_rx_seq);
++        qemu_log("NAC_VUC_INJECT frames=%u dropped=%u rtp_seq=%u crc=%u\n",
++                 frames, dropped, s->vuc_rx_seq, s->vuc_crc_type);
 +    }
++unlock:
++    flock(fd, LOCK_UN);
++    close(fd);
 +}
 +
  static void imx_spi_common_reset(IMXSPIState *s)
  {
      int i;
-@@ -293,6 +585,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
+@@ -293,6 +631,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
  
      if (imx_spi_is_enabled(s)) {
          switch (index) {
@@ -360,7 +406,7 @@ index 8e014b7..ab09f17 100644
          case ECSPI_RXDATA:
              if (fifo32_is_empty(&s->rx_fifo)) {
                  /* value is undefined */
-@@ -365,6 +663,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
+@@ -365,6 +709,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
          }
  
          fifo32_push(&s->tx_fifo, (uint32_t)value);
@@ -370,12 +416,13 @@ index 8e014b7..ab09f17 100644
  
          if (imx_spi_channel_is_master(s) &&
              (s->regs[ECSPI_CONREG] & ECSPI_CONREG_SMC)) {
-@@ -460,6 +761,22 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
+@@ -460,6 +807,23 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
      IMXSPIState *s = IMX_SPI(dev);
      int i;
  
 +    if (s->vuc_sync) {
 +        s->vuc_rx_seq = 1;
++        s->vuc_crc_type = 1;
 +        s->vuc_clock = timer_new_ms(QEMU_CLOCK_VIRTUAL, vuc_clock, s);
 +        if (s->vuc_home_trigger_path && s->vuc_home_trigger_path[0]) {
 +            s->vuc_home_poll = timer_new_ms(QEMU_CLOCK_REALTIME,
@@ -394,10 +441,10 @@ index 8e014b7..ab09f17 100644
  
      memory_region_init_io(&s->iomem, OBJECT(dev), &imx_spi_ops, s,
 diff --git a/include/hw/ssi/imx_spi.h b/include/hw/ssi/imx_spi.h
-index 9a95127..4c37cc3 100644
+index 9a95127..0c5b1cc 100644
 --- a/include/hw/ssi/imx_spi.h
 +++ b/include/hw/ssi/imx_spi.h
-@@ -101,6 +101,14 @@ struct IMXSPIState {
+@@ -101,6 +101,16 @@ struct IMXSPIState {
      Fifo32 rx_fifo;
      Fifo32 tx_fifo;
  
@@ -409,6 +456,8 @@ index 9a95127..4c37cc3 100644
 +    QEMUTimer *vuc_inject_poll;
 +    uint32_t vuc_home_seen;
 +    uint8_t vuc_rx_seq;
++    /* Negotiated RTP checksum: 1 = XOR, 2 = shifted sum. */
++    uint8_t vuc_crc_type;
      int16_t burst_length;
  };
  

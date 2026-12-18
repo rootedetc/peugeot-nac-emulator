@@ -18,6 +18,13 @@ The host CLI writes one frame per invocation into a running guest's queue:
     python3 tools/native_vuc_rtp.py --queue PATH can <hex>
     python3 tools/native_vuc_rtp.py --queue PATH chan 7 <hex>
 
+A fresh process per frame means the encoded data sequence restarts at 0 every
+invocation, so it is only advisory: the QEMU peer stamps the link's own
+``s->vuc_rx_seq`` and recomputes the negotiated checksum on every data frame it
+clocks to the guest (admin frames, e.g. SYNC ``0x60``, travel verbatim). The
+appends are taken under ``fcntl.flock(LOCK_EX)`` on the queue file, matching the
+peer's ``LOCK_EX | LOCK_NB`` read-and-truncate, so no line is ever lost.
+
 ``run-native-qemu.sh`` arms that queue (``NAC_NATIVE_VUC_SYNC=1``, ``--stock-ui``,
 ``--vcar`` or an explicit ``NAC_VUC_INJECT_PATH``) and prints its path in one
 ``NAC_VUC_INJECT path=...`` marker line on the boot's stderr.
@@ -34,6 +41,7 @@ Honesty boundary (see ``notes/re/vuc-sim-emmc-storage-2026-12-12.md``):
   vehicle state). Those are *caller-supplied* here — nothing is guessed.
 """
 import argparse
+import fcntl
 from functools import reduce
 from operator import xor
 
@@ -267,8 +275,15 @@ class InjectQueue:
     The QEMU peer polls the file every 100 ms, clocks every checksum-valid
     whole line to the guest, then truncates what it consumed and leaves a
     partial trailing line queued. Sends are therefore whole-line atomic appends
-    (one ``write`` per batch); keep it single-writer and never edit the file by
-    hand while a guest is running.
+    (one ``write`` per batch) taken under ``fcntl.flock(LOCK_EX)``, which the
+    peer honours with ``LOCK_EX | LOCK_NB``: it skips a tick instead of
+    truncating a line while it is being appended. Keep it single-writer and
+    never edit the file by hand while a guest is running.
+
+    The RTP data sequence in the encoded frames is only advisory: the peer
+    stamps its own ``s->vuc_rx_seq`` (and recomputes the checksum) on every
+    data frame, so a fresh CLI process per frame can never collide with the
+    sequence ntw.ko already saw.
     """
 
     def __init__(self, path, *, crc_type=1):
@@ -296,14 +311,24 @@ class InjectQueue:
         return packets
 
     def send_frames(self, packets):
-        """Append already-framed packets as whole lines (one write)."""
+        """Append already-framed packets as whole lines under an flock."""
         block = queue_text(packets)
         if not block:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.path, "a", encoding="ascii") as fp:
-            fp.write(block)
-            fp.flush()
+            fcntl.flock(fp.fileno(), fcntl.LOCK_EX)
+            try:
+                fp.write(block)
+                fp.flush()
+            finally:
+                fcntl.flock(fp.fileno(), fcntl.LOCK_UN)
+
+    # The peer's poll rewrites the same file; ``enqueue`` names that contract
+    # for callers that only care about "append these frames safely".
+    def enqueue(self, packets):
+        """Locked whole-line append (alias of send_frames)."""
+        self.send_frames(packets)
 
 
 # --- host CLI ---------------------------------------------------------------

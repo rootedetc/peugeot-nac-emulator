@@ -221,6 +221,60 @@ class QemuPatchContract(unittest.TestCase):
         self.assertIn('(sum << 3) | 1', self.text)
         self.assertIn('f[3] + 5 != n', self.text)
 
+    def test_inject_restamps_the_rtp_sequence(self):
+        """A process per frame restarts the host sequence at 0; the peer must
+        stamp its own s->vuc_rx_seq or ntw.ko drops the rest as duplicates."""
+        self.assertIn('vuc_rtp_stamp(s, raw, (unsigned)n);', self.text)
+        self.assertIn('s->vuc_rx_seq = (s->vuc_rx_seq + 1) & 0x1f;', self.text)
+        stamp = self.text.split('static void vuc_rtp_stamp', 1)[1]
+        stamp = stamp.split('static void vuc_inject_poll', 1)[0]
+        # data frames only: admin frames (>= 0x20, e.g. the 0x60 SYNC) verbatim
+        self.assertIn('if (f[2] >> 5) {', stamp)
+        self.assertIn('f[2] = s->vuc_rx_seq & 0x1f;', stamp)
+        # checksum recomputed with the negotiated type, not the caller's byte
+        self.assertIn('s->vuc_crc_type == 2', stamp)
+        self.assertIn('f[n - 1] = ', stamp)
+        self.assertIn('s->vuc_crc_type = check;', self.text)
+
+    def test_inject_queue_is_locked_not_truncated_after_close(self):
+        """fopen(r)/fclose/fopen(w) loses lines the host appends in between."""
+        self.assertIn('open(s->vuc_inject_path, O_RDWR)', self.text)
+        self.assertIn('flock(fd, LOCK_EX | LOCK_NB)', self.text)
+        self.assertIn('flock(fd, LOCK_UN)', self.text)
+        self.assertIn('ftruncate(fd, (off_t)rem)', self.text)
+        self.assertIn('lseek(fd, 0, SEEK_SET)', self.text)
+        self.assertIn('#include <sys/file.h>', self.text)
+        self.assertNotIn('fopen(s->vuc_inject_path, "w")', self.text)
+        poll = self.text.split('static void vuc_inject_poll', 1)[1]
+        poll = poll.split('static void imx_spi_common_reset', 1)[0]
+        self.assertIn('LOCK_NB', poll)
+        self.assertLess(poll.index('flock(fd, LOCK_EX | LOCK_NB)'),
+                        poll.index('read(fd, buf'), 'the lock must come first')
+        self.assertLess(poll.index('read(fd, buf'),
+                        poll.index('ftruncate(fd,'), 'truncate under the lock')
+
+
+class HostAppendLock(unittest.TestCase):
+    """InjectQueue appends under fcntl.flock(LOCK_EX), like the peer reads."""
+
+    def test_send_frames_takes_an_exclusive_flock(self):
+        source = SCRIPT.read_text()
+        self.assertIn('import fcntl', source)
+        body = source.split('def send_frames', 1)[1].split('def enqueue', 1)[0]
+        self.assertIn('fcntl.flock(fp.fileno(), fcntl.LOCK_EX)', body)
+        self.assertIn('fcntl.flock(fp.fileno(), fcntl.LOCK_UN)', body)
+        self.assertLess(body.index('LOCK_EX'), body.index('fp.write(block)'))
+
+    def test_enqueue_is_the_same_locked_append(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            q = InjectQueue(_Path(tmp) / 'vuc-inject.hex')
+            frames = q.send('home')
+            q.enqueue(q.encode('lc'))
+            lines = q.path.read_text().splitlines()
+            self.assertEqual(lines[0], frames[0].hex())
+            self.assertEqual([decode(bytes.fromhex(x))[1] for x in lines],
+                             [VUC_HOME_KEY_PAYLOAD, VUC_LC_ON_REQUEST_PAYLOAD])
+
 
 SCRIPT = _Path(__file__).resolve().parent / 'native_vuc_rtp.py'
 LAUNCHER = _Path(__file__).resolve().parents[1] / 'run-native-qemu.sh'
