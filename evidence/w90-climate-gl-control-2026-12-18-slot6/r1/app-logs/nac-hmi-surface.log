@@ -1,0 +1,3 @@
+NAC_RT_BRIDGE_LOADED
+NAC_RT_CRASH sig=11 pc=360f3be4 lr=37674f30 sp=7e931d48 fault=00000014 pc_sym=wl_proxy_add_listener+0x0 in /usr/lib/libwayland-client.so.0
+NAC_RT_CRASH_LR sym=_ZN5uifwk5zones14WaylandMonitorC1ERNS0_15WaylandIviShellERNS0_15WaylandListenerE+0x6c8 in /usr/lib/ovip/UIFramework/ZoneManagement/libZoneManagement.so.1

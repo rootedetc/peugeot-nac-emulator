@@ -1,0 +1,22 @@
+CLIMATE R1 tag=01-climate split=contradiction owned=True alias_owned=False
+CLIMATE R1 tag=01-climate_REASON the bus answers owned=1 for com.ovip.hmi.ClimateService but the app never logged "DBus service config OK" - check NAC_TILE_CLIMATE_OWNER_PID before believing the app owns it
+CLIMATE R1 tag=01-climate_MARK iface_found seen=0
+CLIMATE R1 tag=01-climate_MARK access_granted seen=0
+CLIMATE R1 tag=01-climate_MARK create_adaptor seen=0
+CLIMATE R1 tag=01-climate_MARK service_registered seen=0
+CLIMATE R1 tag=01-climate_MARK config_ok seen=0
+CLIMATE R1 tag=01-climate_MARK g2_service_impl_null seen=0
+CLIMATE R1 tag=01-climate_MARK g3_adaptor_plugin_null seen=0
+CLIMATE R1 tag=01-climate_MARK g1b_dbus_server_null seen=0
+CLIMATE R1 tag=01-climate_DLT adjunct=absent records=0 used=0
+CLIMATE R2 tag=01-climate frontLeftTemperature unread
+CLIMATE R2 tag=01-climate frontRightTemperature unread
+CLIMATE R2 tag=01-climate temperatureLevel unread
+CLIMATE R2 tag=01-climate_NOTE frontLeftTemperature not in this console: min/max/step/temperatureType unmeasured
+CLIMATE R3 tag=01-climate registration_n=24 bound=SIG_ID_ETAT_ASR_PLUS=741 SIG_ID_MODE_ENERGY_SAVER=653 SIG_ID_ETAT_MONO=644 SIG_ID_TYPE_DIR=407
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=13
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=655
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=654
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=646
+CLIMATE R3 tag=01-climate_UNBOUND name=- value=656
+CLIMATE R3 tag=01-climate_NOTE 5 line(s) could not be inverted (bare "Received signal:" without a value, or a value outside 1..n) - recorded as unbound, never fitted
