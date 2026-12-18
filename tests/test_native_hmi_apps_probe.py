@@ -37,11 +37,11 @@ class HmiProbeTests(unittest.TestCase):
         subprocess.run(["sh", "-n"], input=files["hmi-diag.sh"], check=True)
         self.assertNotIn("zz-tcg.conf", files)
 
-    def test_activation_names_not_filenames(self):
+    def test_observed_and_declared_bus_names(self):
         broker = (Path(__file__).resolve().parents[1] /
                   "emulator-rt/guest/stock-overlay/broker.sh").read_text()
-        for unit, name in (("veh-climate", "ClimateHMIService"),
+        for unit, name in (("veh-climate", "ClimateService"),
                            ("veh-drive-app", "DriveService"),
                            ("conn-phone-app", "PhoneService"),
-                           ("conn-internet-app", "InternetService")):
+                           ("conn-internet-app", "internet.InternetDataService")):
             self.assertIn(f"ovip-sys-{unit}.service:com.ovip.hmi.{name}\n", broker)

@@ -371,14 +371,15 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
         # starve HMIInternalApplication under TCG.  Stagger each unit until
         # systemd reports active (or a bounded wait expires) so Mesa softpipe
         # + Qt5 startup does not thrash CPU/RAM all at once.
-        # Check the Name= in stock D-Bus activation files. Several
-        # filenames differ from the name registered by the HMI adaptor.
+        # Prefer observed system-bus names over activation filenames.
+        # InternetDataService indicates process presence only, not UI focus.
+        # Drive failed before registration, so use its declared Name=.
         hmi_app_specs="
-ovip-sys-veh-climate.service:com.ovip.hmi.ClimateHMIService
+ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
 ovip-sys-media-app.service:com.ovip.interHMI.Communication.MediaHMI
 ovip-sys-veh-drive-app.service:com.ovip.hmi.DriveService
 ovip-sys-conn-phone-app.service:com.ovip.hmi.PhoneService
-ovip-sys-conn-internet-app.service:com.ovip.hmi.InternetService
+ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
 "
         if [ "${NAC_STOCK_HMI_APPS:-0}" = "all" ]; then
             hmi_app_specs="$hmi_app_specs
