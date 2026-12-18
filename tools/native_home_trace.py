@@ -1,4 +1,4 @@
-"""Pinned macOS QEMU HOME observer build and conservative offline readout.
+"""Pinned native QEMU HOME observer build and conservative offline readout.
 
 The readout validates the opt-in W87 records (lifecycle and relocated AEC
 observations) without inferring transitions from absence. Offline:
@@ -6,12 +6,12 @@ observations) without inferring transitions from absence. Offline:
 """
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 
-HEADER = Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')
 SOURCE = Path(__file__).with_suffix('.c')
 # The trace declares how many instruction sites were instrumented, so a trace
 # from an older observer cannot be read as "the guest never ran that stage".
@@ -45,9 +45,23 @@ REG_EVENTS = ('request', 'ready', 'direct', 'deferred', 'replay', 'provider',
               'outbound', 'broker', 'master', 'appended', 'removed',
               'available', 'unavailable', 'home1', 'home2')
 ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
+# The plugin ABI is host-independent, but the observer module must match the
+# exact QEMU binary and qemu-plugin.h it is loaded into. Both hosts build the
+# same v11.1.4 source, so the header digest is shared while the binaries differ.
+QEMU_PINS = {
+    'darwin': '02c462bfb28cd3a96df10380b0fa8557ef5418cae7a1434c92772d2893216af3',
+    'linux': '4f2d02a5770ecb014ba06ae11bef78ce709bf341481099a917000a52dee75889',
+}
+HEADER_PIN = '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9'
+HEADERS = {
+    'darwin': (Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h'),),
+    # build_qemu_native.sh installs the pinned header beside the binary; the
+    # QEMU_SRC default is the v11.1.4 checkout that build was made from.
+    'linux': (Path.home() / 'nac-qemu-native/include/qemu-plugin.h',
+              Path(os.environ.get('QEMU_SRC', '/tmp/nac-native-11.1.4')) /
+              'include/plugins/qemu-plugin.h'),
+}
 PINS = {
-    'qemu': '02c462bfb28cd3a96df10380b0fa8557ef5418cae7a1434c92772d2893216af3',
-    'header': '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9',
     'kernel': '6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852',
     # W87 AEC page hashes pin the executable and both relocated libraries.
     'usr/bin/ovip/HMIInternalApplication/HMIInternalApplication':
@@ -73,23 +87,52 @@ PINS = {
 }
 
 
+def _pinned_header():
+    """First header on this host whose bytes match the pinned digest."""
+    candidates = HEADERS.get(sys.platform, ())
+    for path in candidates:
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == HEADER_PIN:
+            return path
+    # Keep HEADER a Path for callers/tests; build() rejects an unmatched digest.
+    return candidates[0] if candidates else Path('/nonexistent/qemu-plugin.h')
+
+
+HEADER = _pinned_header()
+
+
 def build(qemu, firmware, output):
     root = firmware / 'unpacked/rootfs-nand/ubifs-root'
+    if sys.platform not in QEMU_PINS:
+        raise SystemExit(f'HOME trace unsupported platform: {sys.platform}')
+    pins = {'qemu': QEMU_PINS[sys.platform], 'header': HEADER_PIN, **PINS}
     paths = {'qemu': qemu, 'header': HEADER, 'kernel': firmware / 'emulator/images/zImage'}
-    for name, expected in PINS.items():
+    for name, expected in pins.items():
         path = paths.get(name, root / name)
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise SystemExit(f'HOME trace unsupported build: {name}')
     flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0'],
                                     text=True).split()
+    if sys.platform == 'darwin':
+        link = ['-bundle', '-Wl,-undefined,dynamic_lookup']
+        qemu_nm = ['nm', '-gU', qemu]
+        module_nm = ['nm', '-gu', output]
+    else:
+        link = ['-shared', '-fPIC']
+        qemu_nm = ['nm', '-D', '--defined-only', qemu]
+        module_nm = ['nm', '-u', output]
     subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
-                    '-bundle', '-Wl,-undefined,dynamic_lookup', '-fvisibility=hidden',
+                    *link, '-fvisibility=hidden',
                     '-I' + str(HEADER.parent), str(SOURCE), *flags, '-o', str(output)],
                    check=True)
-    symbols = subprocess.check_output(['nm', '-gU', qemu], text=True)
-    imports = subprocess.check_output(['nm', '-gu', output], text=True)
-    required = set(re.findall(r'_qemu_plugin_\w+', imports))
-    if not required or not required <= set(re.findall(r'_qemu_plugin_\w+', symbols)):
+
+    def plugin_symbols(command):
+        # macOS nm prefixes C symbols with '_'; the plugin API is the same.
+        names = re.findall(r'_?qemu_plugin_\w+',
+                           subprocess.check_output(command, text=True))
+        return {re.sub(r'^_', '', name) for name in names}
+
+    required = plugin_symbols(module_nm)
+    if not required or not required <= plugin_symbols(qemu_nm):
         raise SystemExit('HOME trace QEMU API mismatch')
     print('NAC_HOME_TRACE_BUILD pinned=1 api=7')
 

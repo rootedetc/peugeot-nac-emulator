@@ -46,3 +46,8 @@ fi
 mkdir -p "$dest"
 rm -f "$dest/qemu-system-arm"
 cp qemu-system-arm "$dest/"
+# The HOME trace plugin compiles against the matching header, so install the
+# v11.1.4 one beside the binary (tools/native_home_trace.py pins its digest).
+mkdir -p "$dest/include"
+rm -f "$dest/include/qemu-plugin.h"
+cp ../include/plugins/qemu-plugin.h "$dest/include/"

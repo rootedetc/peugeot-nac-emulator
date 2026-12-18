@@ -289,6 +289,30 @@ class W87Readout(unittest.TestCase):
             self.assertFalse(json.loads(proc.stdout)['valid'])
 
 
+class Provenance(unittest.TestCase):
+    def test_host_pins_are_exact_and_separate(self):
+        self.assertEqual(set(h.QEMU_PINS), {'darwin', 'linux'})
+        self.assertEqual(set(h.HEADERS), {'darwin', 'linux'})
+        self.assertNotEqual(h.QEMU_PINS['darwin'], h.QEMU_PINS['linux'])
+        for digest in (*h.QEMU_PINS.values(), h.HEADER_PIN):
+            self.assertRegex(digest, r'\A[0-9a-f]{64}\Z')
+        # QEMU and header stay out of the firmware-asset registry.
+        self.assertNotIn('qemu', h.PINS)
+        self.assertNotIn('header', h.PINS)
+
+    def test_installed_host_artifacts_match_pins(self):
+        if sys.platform not in h.QEMU_PINS:
+            self.skipTest('no native QEMU pins for this host')
+        qemu = Path.home() / 'nac-qemu-native/qemu-system-arm'
+        if not qemu.is_file():
+            self.skipTest('no installed native QEMU binary')
+        self.assertEqual(hashlib.sha256(qemu.read_bytes()).hexdigest(),
+                         h.QEMU_PINS[sys.platform])
+        if h.HEADER.is_file():
+            self.assertEqual(hashlib.sha256(h.HEADER.read_bytes()).hexdigest(),
+                             h.HEADER_PIN)
+
+
 class MappingProvenance(unittest.TestCase):
     def test_first_hits_are_site_specific(self):
         enter = 'mapping site=31 code=master\nentry broker=1\n'
@@ -303,16 +327,20 @@ class MappingProvenance(unittest.TestCase):
                 self.assertFalse(h.mapping_provenance(bad))
 
 
-@unittest.skipUnless(h.HEADER.exists() and sys.platform == 'darwin', 'macOS QEMU 11.1.4 headers')
+@unittest.skipUnless(h.HEADER.is_file() and sys.platform in h.QEMU_PINS,
+                     'pinned QEMU 11.1.4 plugin headers')
 class Plugin(unittest.TestCase):
     def test_callbacks_and_attribution(self):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp) / 'fixture'
             flags = subprocess.check_output(['pkg-config','--cflags','--libs','glib-2.0'],
                                             text=True).split()
-            subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror','-Wl,-dead_strip',
-                            '-I'+str(h.HEADER.parent), *flags,
-                            str(ROOT/'tests/native_home_trace_fixture.c'),'-o',fixture],check=True)
+            link = (['-Wl,-dead_strip'] if sys.platform == 'darwin' else
+                    ['-Wl,--gc-sections', '-Wl,--unresolved-symbols=ignore-all'])
+            subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror',*link,
+                            '-I'+str(h.HEADER.parent),
+                            str(ROOT/'tests/native_home_trace_fixture.c'), *flags,
+                            '-o',fixture],check=True)
             if os.environ.get('NAC_ASSETS'):
                 usr = Path(os.environ['NAC_ASSETS']) / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr'
                 app = (usr/'bin/ovip/HMIInternalApplication/HMIInternalApplication').read_bytes()

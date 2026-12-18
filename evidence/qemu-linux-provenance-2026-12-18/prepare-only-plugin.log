@@ -1,0 +1,47 @@
+NAC_HOME_TRACE_BUILD pinned=1 api=7
+NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay
+NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display diag=0
+NAC_GAL_SOFT2D_BUILD src=/home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-3046f10f-85272e54b56b9dba/emulator-rt/guest-src/nac_gal_soft2d.c out=/tmp/nac-native.BLum8VsA/gal/libGAL.so bytes=77216 sha256=6cd75efe6e1d5cced6a6eeeeb0ec6bf638747befca716095a36f1a5ebe830906
+NAC_WAYLAND_EGL_BUILD src=/home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-3046f10f-85272e54b56b9dba/emulator-rt/guest-src/nac_wayland_egl.c out=/tmp/nac-native.BLum8VsA/gal/libNacWaylandEgl.so bytes=9128 sha256=b040cb62740759200725651a74ea1b4cac74f6d65fc6afc8201836b03e27bd78
+NAC_GAL_SHIM_CPIO mode=shim out=/tmp/nac-native.BLum8VsA/gal.cpio.gz members=30 mask_src=base mask_removed=wayland.service bytes=80501 libgal_sha256=6cd75efe6e1d5cced6a6eeeeb0ec6bf638747befca716095a36f1a5ebe830906 wayland_egl_sha256=b040cb62740759200725651a74ea1b4cac74f6d65fc6afc8201836b03e27bd78 refreshed=8
+NAC_GAL_SHIM_MEMBER nac-full/scripts/with-galcore-stub
+NAC_GAL_SHIM_MEMBER nac-full/scripts/galcore-stub.sh
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-galcore-stub.service
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-full-os.target.d/zz-galcore-stub.conf
+NAC_GAL_SHIM_MEMBER nac-full/stage.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/broker.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/prepare.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/report.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/stock-home.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/mocks/20-vehicle-status.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/mocks/30-radio-audio.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/mocks/40-nav-internet.sh
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-xvfb.service.d/zz-gal.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf
+NAC_GAL_SHIM_MEMBER nac-full/scripts/home-watch.sh
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-full-os.target.d/zz-home-watch.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-home-watch.service
+NAC_GAL_SHIM_MEMBER nac-full/scripts/with-gal-shim
+NAC_GAL_SHIM_MEMBER nac-full/scripts/gal-bind.sh
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-gal-bind.service
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-full-os.target.d/zz-gal-shim.conf
+NAC_GAL_SHIM_MEMBER nac-full/helpers/libGAL.so
+NAC_GAL_SHIM_MEMBER nac-full/helpers/libNacWaylandEgl.so
+NAC_GAL_SHIM_MEMBER nac-full/helpers/libNacSettingsPath.so
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-settings.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-systemapp.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/mask.list
+NAC_GAL_SHIM_REFRESHED nac-full/stage.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/broker.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/prepare.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/report.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/stock-home.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/mocks/20-vehicle-status.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/mocks/30-radio-audio.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/mocks/40-nav-internet.sh
+NAC_STOCK_INPUT off=1 hint=NAC_STOCK_INPUT=1 for seat-bound input
+/tmp/nac-native.BLum8VsA/board.dtb: Device Tree Blob version 17, size=58395, boot CPU=0, string block size=4019, DT structure block size=54320
+-rw-rw---- 1 mkojic mkojic 48M Dec 18 18:50 /tmp/nac-native.BLum8VsA/boot.img

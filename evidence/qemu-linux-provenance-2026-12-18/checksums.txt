@@ -1,0 +1,17 @@
+# 2026-12-18 Linux x86_64 HOME-observer provenance pins
+
+## QEMU binary pinned by tools/native_home_trace.py (linux)
+4f2d02a5770ecb014ba06ae11bef78ce709bf341481099a917000a52dee75889  /home/mkojic/nac-qemu-native/qemu-system-arm
+# same build as evidence/qemu-linux-unified-2026-12-18/checksums.txt
+# macOS pin unchanged: 02c462bfb28cd3a96df10380b0fa8557ef5418cae7a1434c92772d2893216af3
+
+## qemu-plugin.h pinned on both hosts (v11.1.4 API 7)
+335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9  /home/mkojic/nac-qemu-native/include/qemu-plugin.h
+# build_qemu_native.sh now installs this header beside the binary; the
+# QEMU_SRC checkout include/plugins/qemu-plugin.h is the fallback.
+
+## pinned SD rootfs (read-only backing, snapshot=on only)
+6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d  /home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-38702a56-f9c69de5d6e969c0/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img
+
+## host
+Linux x86_64, Ubuntu 24.04, kernel 7.0.0-44, Python 3.12.3
