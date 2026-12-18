@@ -495,6 +495,34 @@ class Gal2dDeviceContract(unittest.TestCase):
         self.assertIn('ST_EBOUNDS', self.text)
         self.assertIn('VMSTATE_UINT32_ARRAY(regs, NacGal2DState', self.text)
 
+    def test_v2_adds_a_translated_source_through_the_vcpu_mmu(self):
+        """VERSION 2 / GAL2D_FLAG_SRC_GVA: SRC_ADDR may be a guest vaddr.
+
+        The wl_shm client surfaces the compositor composites have 4 KiB pages
+        that are not physically contiguous, so they carry no bus address.  The
+        device translates the source page by page against the current vCPU's
+        page tables instead.
+        """
+        self.assertIn('#define NAC_GAL2D_VERSION   2u', self.text)
+        self.assertIn('#define R_FLAGS        0x38', self.text)
+        self.assertIn('#define GAL2D_FLAG_SRC_GVA 1u', self.text)
+        self.assertIn('#define NAC_GAL2D_GVA_PAGE 0x1000u', self.text)
+        # the translation itself: the same walk a vCPU load would perform
+        self.assertIn('#include "hw/core/cpu.h"', self.text)
+        self.assertIn('cpu_memory_rw_debug(current_cpu', self.text)
+        # 4 KiB granularity, one page per access
+        self.assertIn('NAC_GAL2D_GVA_PAGE - page_off', self.text)
+        # ... and the whole source span is validated BEFORE any destination
+        # byte is written, so a refused command leaves memory untouched
+        check = self.text.index('nac_gal2d_gva_check(src, sspan)')
+        write = self.text.index('dbase = nac_gal2d_map(dst, dspan, true);')
+        self.assertLess(check, write)
+        # FLAGS == 0 keeps the v1 ABI (physical source) byte-identical
+        self.assertIn('bool src_gva = (flags & GAL2D_FLAG_SRC_GVA) != 0;',
+                      self.text)
+        self.assertIn('if (flags & ~GAL2D_FLAG_MASK)', self.text)
+        self.assertIn('sbase = nac_gal2d_map(src, sspan, false);', self.text)
+
     def test_device_file_syntax_checks_against_qemu_headers(self):
         src = find_source()
         if src is None:

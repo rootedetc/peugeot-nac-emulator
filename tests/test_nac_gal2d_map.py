@@ -16,6 +16,19 @@ wayland.service.d/zz-gal-shim.conf — so its ELF constructor maps the page in
 winston's own address space (no exec hop, which would discard the mapping)
 and exports the address for libGAL's lazy probe.
 
+The window is resolved through UIO first: wayland.service runs as User=graphic
+(+SupplementaryGroups=video kmem) while /dev/mem is 0640 root:kmem, so the
+original O_RDWR open there fails with EACCES and the offload never came up.
+tools/native-lcdif.dtsi therefore declares
+
+    nac_gal2d@0204c000 { compatible = "generic-uio"; reg = <0x0204c000 0x1000>; };
+
+the root-only gal-bind.sh (Before=wayland.service) loads uio_of_genirq, finds
+the uio whose name is "nac_gal2d", chowns it root:video 0660 and records it in
+/run/nac-gal2d-uio. The preload reads that file, else scans /sys/class/uio,
+and only falls back to /dev/mem when UIO is absent (unpatched QEMU / the DT
+override not applied).
+
 What this file pins (all offline; no QEMU, no device access, no firmware
 bytes read or written):
 
@@ -183,6 +196,46 @@ class SourceContract(unittest.TestCase):
             self.assertNotIn(bad, self.src)
         self.assertGreaterEqual(self.src.count('return 0;'), 5)
 
+    def test_uio_window_is_preferred_over_dev_mem(self):
+        """User=graphic cannot open /dev/mem (0640 root:kmem) -> UIO first."""
+        self.assertIn('#define NAC_GAL2D_UIO_PATH   "/run/nac-gal2d-uio"',
+                      self.src)
+        self.assertIn('#define NAC_GAL2D_UIO_CLASS  "/sys/class/uio"', self.src)
+        self.assertIn('#define NAC_GAL2D_UIO_NAME   "nac_gal2d"', self.src)
+        # discovery runs before the /dev/mem fallback, and a UIO window maps
+        # offset 0 (page 0 of /dev/uioN IS the register page)
+        i_uio = self.src.index('uio_device(uio, (int)sizeof(uio))')
+        i_mem = self.src.index('        dev = "/dev/mem";')
+        self.assertLess(i_uio, i_mem, 'UIO must be tried before /dev/mem')
+        self.assertIn('offset = 0;', self.src)
+        # the class scan is exactly the documented name match
+        self.assertIn('if (!str_eq(line, NAC_GAL2D_UIO_NAME)) continue;',
+                      self.src)
+
+    def test_dtsi_declares_the_generic_uio_node(self):
+        """The /dev/uioN node has to exist: uio_of_genirq binds generic-uio."""
+        dtsi = (ROOT / 'tools/native-lcdif.dtsi').read_text()
+        self.assertIn('compatible = "generic-uio";', dtsi)
+        self.assertIn('nac_gal2d@0204c000', dtsi)
+        self.assertIn('reg = <0x0204c000 0x1000>;', dtsi)
+        # a root-level node: &{/} is the root of the composed board DTB
+        self.assertIn('&{/} {', dtsi)
+
+    def test_gal_bind_prepares_the_uio_node_before_wayland(self):
+        """The node is 0600 root:root; gal-bind.sh (root) fixes that."""
+        script = (ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/'
+                         'gal-bind.sh').read_text()
+        self.assertIn('uio_of_genirq', script)
+        self.assertIn('modprobe', script)
+        self.assertIn('chown root:video', script)
+        self.assertIn('chmod 0660', script)
+        self.assertIn('/run/nac-gal2d-uio', script)
+        unit = (ROOT / 'emulator-rt/guest/stock-overlay/gal-shim/'
+                       'nac-gal-bind.service').read_text()
+        self.assertIn('Before=wayland.service', unit)
+        # ... and the unit is root: no User= override
+        self.assertNotIn('User=', unit)
+
     def test_no_firmware_or_qemu_bytes_are_referenced(self):
         for forbidden in ('ubifs', 'firmware/', 'rootfs', 'NAND'):
             self.assertNotIn(forbidden, self.src)
@@ -211,7 +264,9 @@ class HostBehaviour(unittest.TestCase):
     def probe(self, env_extra):
         env = {k: v for k, v in os.environ.items()
                if k not in ('NAC_GAL2D_MMIO', 'NAC_GAL2D_MAP_DEV',
-                            'NAC_GAL2D_MAP_OFFSET', 'NAC_GAL2D_MAP_TRACE')}
+                            'NAC_GAL2D_MAP_OFFSET', 'NAC_GAL2D_MAP_TRACE',
+                            'NAC_GAL2D_UIO_PATH', 'NAC_GAL2D_UIO_CLASS',
+                            'NAC_GAL2D_UIO_DEV_DIR', 'NAC_GAL2D_UIO_INDEX')}
         env.update(env_extra)
         run = subprocess.run([sys.executable, '-c', PROBE, str(self.so)],
                              env=env, capture_output=True, text=True)
@@ -284,6 +339,43 @@ class HostBehaviour(unittest.TestCase):
         self.assertEqual(out['rc'], 1)
         self.assertEqual(out['window'], 0)
         self.assertEqual(out['env'], '0x7f000000')
+
+    def test_uio_path_file_wins_over_dev_mem(self):
+        """A /dev/uioN mapping is taken when the path file names it."""
+        page = self.page('uio-ok.img')
+        path_file = Path(self.dir) / 'uio-path'
+        path_file.write_text(str(page) + '\n')
+        out = self.probe({'NAC_GAL2D_UIO_PATH': str(path_file)})
+        self.assertEqual(out['rc'], 1, out)
+        self.assertEqual(out['magic'], MAGIC)
+        self.assertEqual(out['env'], '0x%08x' % (out['window'] & 0xFFFFFFFF))
+
+    def test_uio_class_scan_finds_the_nac_gal2d_name(self):
+        class_dir = Path(self.dir) / 'class'
+        (class_dir / 'uio0').mkdir(parents=True, exist_ok=True)
+        (class_dir / 'uio0' / 'name').write_text('other-device\n')
+        (class_dir / 'uio1').mkdir(exist_ok=True)
+        (class_dir / 'uio1' / 'name').write_text('nac_gal2d\n')
+        dev_dir = Path(self.dir) / 'dev'
+        dev_dir.mkdir(exist_ok=True)
+        (dev_dir / 'uio1').write_bytes(self.page('uio1.img').read_bytes())
+        out = self.probe({'NAC_GAL2D_UIO_PATH': str(Path(self.dir) / 'none'),
+                          'NAC_GAL2D_UIO_CLASS': str(class_dir),
+                          'NAC_GAL2D_UIO_DEV_DIR': str(dev_dir) + '/',
+                          'NAC_GAL2D_UIO_INDEX': '1'})
+        self.assertEqual(out['rc'], 1, out)
+        self.assertEqual(out['magic'], MAGIC)
+
+    def test_no_uio_means_dev_mem_fallback_is_silent(self):
+        """No path file, no nac_gal2d uio, no /dev/mem: stay silent."""
+        class_dir = Path(self.dir) / 'class-empty'
+        class_dir.mkdir(exist_ok=True)
+        out = self.probe({'NAC_GAL2D_UIO_PATH': str(Path(self.dir) / 'none'),
+                          'NAC_GAL2D_UIO_CLASS': str(class_dir),
+                          'NAC_GAL2D_UIO_DEV_DIR': str(self.dir) + '/'})
+        self.assertEqual(out['rc'], 0)
+        self.assertEqual(out['window'], 0)
+        self.assertEqual(out['env'], '')
 
     def test_bad_offset_value_disables_the_probe(self):
         out = self.probe({'NAC_GAL2D_MAP_DEV': str(self.page('bad-off.img')),

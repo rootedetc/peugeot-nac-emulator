@@ -20,6 +20,45 @@ exec >/dev/console 2>&1
 
 echo "NAC_GAL_BIND_BEGIN pid=$$"
 
+# --- nac-gal2d UIO window ---------------------------------------------------
+# The host 2D blitter MMIO page (0x0204c000, see
+# tools/patches/qemu-11.1.4-nac-gal2d.patch) has to be mapped by
+# wayland.service, which runs as User=graphic with SupplementaryGroups=video
+# kmem. /dev/mem is 0640 root:kmem on the stock rootfs, so an O_RDWR open
+# there fails with EACCES and the offload never comes up. This unit is
+# Before=wayland.service and runs as root, so it loads the uio driver for the
+# `generic-uio` DT node tools/native-lcdif.dtsi declares and hands the
+# resulting /dev/uioN to group video (0660) - WITHOUT widening /dev/mem for
+# every process on the system.
+#
+# Best effort by construction: an unpatched QEMU, a kernel without the uio
+# modules or a DTB without the node all leave us with no device, the preload
+# (nac_gal2d_map.c) then falls back to /dev/mem, and libGAL to its software
+# loop. Nothing here can fail the boot.
+nac_gal2d_uio() {
+    rm -f /run/nac-gal2d-uio
+    for module in uio uio_pdrv_genirq uio_of_genirq; do
+        modprobe "$module" >/dev/null 2>&1
+    done
+    found=
+    for dir in /sys/class/uio/uio*; do
+        [ -e "$dir/name" ] || continue
+        uio_name=$(cat "$dir/name" 2>/dev/null)
+        [ "$uio_name" = "nac_gal2d" ] || continue
+        found=${dir##*/}
+        break
+    done
+    if [ -z "$found" ]; then
+        echo "NAC_GAL2D_UIO state=absent reason=no-device"
+        return 0
+    fi
+    chown root:video "/dev/$found" 2>/dev/null
+    chmod 0660 "/dev/$found" 2>/dev/null
+    printf '%s\n' "/dev/$found" > /run/nac-gal2d-uio 2>/dev/null
+    echo "NAC_GAL2D_UIO state=ready device=/dev/$found group=video"
+}
+nac_gal2d_uio
+
 if [ ! -e /tmp/nac/libGAL.so ]; then
     echo "NAC_GAL_BIND state=skipped reason=shim-absent path=/tmp/nac/libGAL.so"
     echo "NAC_GAL_BIND_DONE"

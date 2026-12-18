@@ -22,6 +22,13 @@ Two layers, both offline (no QEMU, no guest, no firmware byte touched):
    the VPU block at 0x02040000 and below the AIPS-1 config port at
    0x0207c000), so no stock i.MX6 peripheral is shadowed.
 
+VERSION 2 (the second half of the same lane) adds R_FLAGS /
+GAL2D_FLAG_SRC_GVA so a wl_shm client surface — whose 4 KiB pages are not
+physically contiguous, i.e. it has no bus address at all — is offloaded
+through its LOGICAL address, translated page by page against the vCPU page
+tables.  The library fault-touches one byte per source page first.  FLAGS == 0
+is the VERSION 1 ABI unchanged.
+
 Honesty: vehicle_tested=false · installable=false ·
 installability_verified=false.  Runtime (QEMU) verification of the device is
 the lane lead's step; this file only pins the offline contracts.
@@ -147,6 +154,80 @@ class DeviceContract(unittest.TestCase):
                              "register %s is at 0x%x in the device but 0x%x in "
                              "the guest library" % (dev_name, dev[dev_name],
                                                     guest[guest_name]))
+
+    def test_v2_flags_register_matches_the_guest_library(self):
+        """VERSION 2 adds R_FLAGS; both sides must agree on offset and bits."""
+        dev = defines("\n".join(self.added), "R_")
+        guest = defines(self.guest, "GAL2D_R_")
+        self.assertIn("FLAGS", dev, "the device has no R_FLAGS register")
+        self.assertIn("FLAGS", guest, "the guest library has no GAL2D_R_FLAGS")
+        self.assertEqual(dev["FLAGS"], guest["FLAGS"],
+                         "R_FLAGS is at 0x%x in the device but 0x%x in the "
+                         "library" % (dev["FLAGS"], guest["FLAGS"]))
+        self.assertEqual(dev["FLAGS"], 0x38, "R_FLAGS must extend the v1 file")
+        # the flag bit is the ABI: SRC_ADDR means "virtual" when it is set
+        dev_flags = defines("\n".join(self.added), "GAL2D_FLAG_")
+        guest_flags = defines(self.guest, "GAL2D_FLAG_")
+        self.assertIn("SRC_GVA", dev_flags)
+        self.assertEqual(dev_flags["SRC_GVA"], guest_flags["SRC_GVA"],
+                         "GAL2D_FLAG_SRC_GVA differs between device and guest")
+        self.assertEqual(dev_flags["SRC_GVA"], 1)
+        # and the version the device answers is exactly the one the guest
+        # requires before it will use the flag
+        dev_version = defines("\n".join(self.added), "NAC_GAL2D_")["VERSION"]
+        self.assertEqual(dev_version, 2)
+        self.assertEqual(defines(self.guest, "GAL2D_")["VERSION_GVA"],
+                         dev_version,
+                         "the library must not use SRC_GVA against a v1 "
+                         "device, and must use it against this one")
+
+    def test_v1_abi_stays_backwards_compatible(self):
+        """FLAGS == 0 must reproduce the v1 semantics exactly."""
+        self.assertIn("GAL2D_FLAG_MASK    GAL2D_FLAG_SRC_GVA", self.patch)
+        self.assertIn("if (flags & ~GAL2D_FLAG_MASK)", self.patch)
+        self.assertIn("bool src_gva = (flags & GAL2D_FLAG_SRC_GVA) != 0;",
+                      self.patch)
+        # the v1 physical path is untouched: the device still maps the source
+        # with address_space_map when the flag is clear
+        self.assertIn("sbase = nac_gal2d_map(src, sspan, false);", self.patch)
+
+    def test_device_translates_gva_source_pages(self):
+        """SRC_GVA: per-4 KiB translation through the vCPU page tables."""
+        self.assertIn("nac_gal2d_gva_read", self.patch)
+        self.assertIn("nac_gal2d_gva_check", self.patch)
+        # a vCPU-based translation, bounded to one 4 KiB page per access
+        self.assertIn("cpu_memory_rw_debug(current_cpu", self.patch)
+        self.assertIn("#define NAC_GAL2D_GVA_PAGE 0x1000u", self.patch)
+        self.assertIn('#include "hw/core/cpu.h"', self.patch)
+        # every source page is validated BEFORE the destination is mapped for
+        # writing, so a refused command cannot paint half a rectangle
+        check = self.patch.index("nac_gal2d_gva_check(src, sspan)")
+        write = self.patch.index("dbase = nac_gal2d_map(dst, dspan, true);")
+        self.assertLess(check, write,
+                        "the GVA source must be validated before the "
+                        "destination is written")
+        self.assertIn("return ST_EBOUNDS;", self.patch)
+
+    def test_guest_library_offloads_wl_shm_sources(self):
+        """phys_size != 0 (wl_shm client buffer) must not stay in TCG."""
+        guest = self.guest
+        # the v1 rule that rejected every wl_shm surface is gone ...
+        self.assertNotIn("if (!src->physical || src->phys_size) return 0;", guest)
+        # ... replaced by a source-side decision that uses the logical address
+        self.assertIn("src_gva = 1;", guest)
+        self.assertIn("(gal_uintptr)src->logical", guest)
+        self.assertIn("g_gal2d_version < GAL2D_VERSION_GVA", guest)
+        # the destination still has to be real bus memory
+        self.assertIn("if (!dst->physical || dst->phys_size) return 0;", guest)
+        # demand-paged PTEs are faulted in one byte per 4 KiB source page
+        self.assertIn("gal2d_touch_pages", guest)
+        self.assertIn("#define GAL2D_PAGE_BYTES     4096u", guest)
+        self.assertLess(guest.index("gal2d_touch_pages((const unsigned char"),
+                        guest.index("g_gal2d[GAL2D_R_CMD / 4]"),
+                        "the pages must be touched before CMD is written")
+        # the flag is only written when the window answered VERSION >= 2
+        self.assertIn("g_gal2d[GAL2D_R_FLAGS / 4]", guest)
+        self.assertIn("g_gal2d_version >= GAL2D_VERSION_GVA", guest)
 
     def test_command_numbers_match(self):
         dev = defines("\n".join(self.added), "CMD_")

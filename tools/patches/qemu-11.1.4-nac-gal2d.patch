@@ -39,7 +39,7 @@ index eec9673..45e6ba4 100644
      if (!memory_region_init_rom(&s->rom, OBJECT(dev), "imx6.rom",
                                  FSL_IMX6_ROM_SIZE, errp)) {
 diff --git a/hw/misc/Kconfig b/hw/misc/Kconfig
-index 1543ee6..1e4592f 100644
+index 1543ee6..5bcb33b 100644
 --- a/hw/misc/Kconfig
 +++ b/hw/misc/Kconfig
 @@ -258,3 +258,6 @@ config XLNX_ZYNQ_DDRC
@@ -63,10 +63,10 @@ index 23265f6..f4ab40d 100644
  system_ss.add(when: 'CONFIG_ARM11SCU', if_true: files('arm11scu.c'))
 diff --git a/hw/misc/nac-gal2d.c b/hw/misc/nac-gal2d.c
 new file mode 100644
-index 0000000..f94e05d
+index 0000000..2b0c21a
 --- /dev/null
 +++ b/hw/misc/nac-gal2d.c
-@@ -0,0 +1,456 @@
+@@ -0,0 +1,599 @@
 +/*
 + * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
 + *
@@ -89,7 +89,7 @@ index 0000000..f94e05d
 + * Register file (all 32-bit, little endian, byte offsets):
 + *
 + *   0x00 MAGIC        RO  0x4e414732 ("NAG2")
-+ *   0x04 VERSION      RO  1
++ *   0x04 VERSION      RO  2
 + *   0x08 CMD          RW  write triggers an operation, reads 0
 + *   0x0c STATUS       RO  0 OK, 1 bad parameter, 2 out of bounds,
 + *                         3 unsupported combination
@@ -103,6 +103,10 @@ index 0000000..f94e05d
 + *   0x2c FILL_COLOR   RW  FILL colour, 0xAARRGGBB
 + *   0x30 SRC_ALPHA    RW  global source alpha 0..255 (255 = unused)
 + *   0x34 BPP          RW  bytes per pixel of the rectangle (1,2,3,4)
++ *   0x38 FLAGS        RW  operation flags (VERSION 2, 0 = VERSION 1 ABI):
++ *                         1 GAL2D_FLAG_SRC_GVA - SRC_ADDR is a guest VIRTUAL
++ *                           address (a wl_shm client buffer) instead of a
++ *                           guest physical one
 + *
 + * Commands:
 + *
@@ -132,6 +136,7 @@ index 0000000..f94e05d
 +
 +#include "qemu/osdep.h"
 +#include "qemu/units.h"
++#include "hw/core/cpu.h"
 +#include "hw/core/sysbus.h"
 +#include "hw/misc/nac_gal2d.h"
 +#include "system/address-spaces.h"
@@ -141,7 +146,7 @@ index 0000000..f94e05d
 +#include "qom/object.h"
 +
 +#define NAC_GAL2D_MAGIC     0x4e414732u  /* "NAG2" */
-+#define NAC_GAL2D_VERSION   1u
++#define NAC_GAL2D_VERSION   2u
 +
 +/* Register byte offsets (see the header comment). */
 +#define R_MAGIC        0x00
@@ -158,6 +163,11 @@ index 0000000..f94e05d
 +#define R_FILL_COLOR   0x2c
 +#define R_SRC_ALPHA    0x30
 +#define R_BPP          0x34
++#define R_FLAGS        0x38
++
++/* R_FLAGS bits (VERSION >= 2).  0 keeps the VERSION 1 ABI exactly. */
++#define GAL2D_FLAG_SRC_GVA 1u
++#define GAL2D_FLAG_MASK    GAL2D_FLAG_SRC_GVA
 +
 +#define CMD_NONE       0u
 +#define CMD_FILL       1u
@@ -171,13 +181,18 @@ index 0000000..f94e05d
 +
 +#define NAC_GAL2D_MAX_DIM 16384u
 +
++/* Source-page granularity for the GVA path (4 KiB, one guest page). */
++#define NAC_GAL2D_GVA_PAGE 0x1000u
++
 +struct NacGal2DState {
 +    /*< private >*/
 +    SysBusDevice parent_obj;
 +
 +    /*< public >*/
 +    MemoryRegion iomem;
-+    uint32_t regs[0x38 / 4];
++    uint32_t regs[0x40 / 4];
++    /* Row bounce buffer for the GVA source path (one max-size row). */
++    uint8_t *gva_row;
 +    uint32_t status;
 +    uint32_t pixels;
 +};
@@ -236,6 +251,75 @@ index 0000000..f94e05d
 +    address_space_unmap(&address_space_memory, host, len, write, len);
 +}
 +
++/* Read LEN bytes of guest VIRTUAL memory at VA, one 4 KiB page at a time.
++ *
++ * The wl_shm client surfaces winston composites have non-contiguous 4 KiB
++ * pages behind a single logical (mapped) range, so they carry no usable
++ * physical address and the guest library cannot hand one over.  The vCPU's
++ * own page tables are the authority for those addresses: cpu_memory_rw_debug
++ * walks them exactly as a vCPU load would (including a demand-paged mapping
++ * the guest faulted in just before the command) and reads through
++ * address_space_rw, so no guest page-table state is invented here.
++ *
++ * The access NEVER exceeds one 4 KiB page, so the caller's bounce buffer
++ * stays bounded and no read straddles a guest page boundary.  Returns false
++ * when a page is unmapped or the access fails: the caller then refuses the
++ * rectangle with ERR_BOUNDS.
++ */
++static bool nac_gal2d_gva_read(hwaddr va, uint8_t *buf, uint32_t len)
++{
++    while (len) {
++        uint32_t page_off = (uint32_t)(va & (NAC_GAL2D_GVA_PAGE - 1));
++        uint32_t chunk = NAC_GAL2D_GVA_PAGE - page_off;
++
++        if (chunk > len) {
++            chunk = len;
++        }
++        if (!current_cpu ||
++            cpu_memory_rw_debug(current_cpu, va, buf, chunk, false) != 0) {
++            return false;
++        }
++        va += chunk;
++        buf += chunk;
++        len -= chunk;
++    }
++    return true;
++}
++
++/* Validate EVERY source page of the span before a single destination byte is
++ * written: the guest library falls back by re-running its software loop, so a
++ * partially painted rectangle would be blended twice.  One byte per page is
++ * enough to make the same translation the copy below will perform. */
++static bool nac_gal2d_gva_check(hwaddr base, hwaddr span)
++{
++    hwaddr end = base + span;
++    hwaddr page;
++    uint8_t probe;
++
++    if (end < base) {                       /* 32/64-bit wrap */
++        return false;
++    }
++    for (page = base & ~(hwaddr)(NAC_GAL2D_GVA_PAGE - 1); page < end;
++         page += NAC_GAL2D_GVA_PAGE) {
++        if (!current_cpu ||
++            cpu_memory_rw_debug(current_cpu, page, &probe, 1, false) != 0) {
++            return false;
++        }
++    }
++    return true;
++}
++
++/* Lazily allocated per-row bounce buffer for the GVA source path (one maximum
++ * size row: NAC_GAL2D_MAX_DIM pixels of 4 bytes).  A VERSION 1 guest never
++ * allocates it. */
++static uint8_t *nac_gal2d_gva_buffer(NacGal2DState *s)
++{
++    if (!s->gva_row) {
++        s->gva_row = g_malloc0((size_t)NAC_GAL2D_MAX_DIM * 4);
++    }
++    return s->gva_row;
++}
++
 +/* Byte span of HEIGHT rows of ROW_BYTES each, ROW_STRIDE apart. */
 +static bool nac_gal2d_span(uint32_t rows, uint32_t row_bytes, uint32_t stride,
 +                           hwaddr *span)
@@ -272,11 +356,11 @@ index 0000000..f94e05d
 +        return ST_EBOUNDS;
 +    }
 +    for (y = 0; y < h; y++) {
-+        uint8_t *row = base + (size_t)y * stride;
++        uint8_t *row = base + (uint32_t)y * stride;
 +        for (x = 0; x < w; x++) {
 +            /* little-endian ARGB store truncated to the surface width
 +             * (4 = A8R8G8B8/X8R8G8B8, 2 = RGB565-class, 1 = index8) */
-+            memcpy(row + (size_t)x * bpp, px, bpp);
++            memcpy(row + (uint32_t)x * bpp, px, bpp);
 +        }
 +    }
 +    nac_gal2d_unmap(base, span, true);
@@ -286,11 +370,11 @@ index 0000000..f94e05d
 +
 +static uint32_t nac_gal2d_exec_copy(NacGal2DState *s, uint32_t w, uint32_t h,
 +                                    uint32_t bpp, hwaddr dst, hwaddr dstride,
-+                                    hwaddr src, hwaddr sstride)
++                                    hwaddr src, hwaddr sstride, bool src_gva)
 +{
 +    uint32_t row_bytes = w * bpp;
 +    hwaddr dspan, sspan;
-+    uint8_t *dbase, *sbase;
++    uint8_t *dbase, *sbase = NULL, *rowbuf = NULL;
 +    uint32_t y;
 +
 +    if (row_bytes / bpp != w ||
@@ -298,21 +382,47 @@ index 0000000..f94e05d
 +        !nac_gal2d_span(h, row_bytes, sstride, &sspan)) {
 +        return ST_EPARAM;
 +    }
-+    sbase = nac_gal2d_map(src, sspan, false);
-+    if (!sbase) {
-+        return ST_EBOUNDS;
++    if (src_gva) {
++        if (!nac_gal2d_gva_check(src, sspan)) {
++            return ST_EBOUNDS;
++        }
++        rowbuf = nac_gal2d_gva_buffer(s);
++    } else {
++        sbase = nac_gal2d_map(src, sspan, false);
++        if (!sbase) {
++            return ST_EBOUNDS;
++        }
 +    }
 +    dbase = nac_gal2d_map(dst, dspan, true);
 +    if (!dbase) {
-+        nac_gal2d_unmap(sbase, sspan, false);
++        if (sbase) {
++            nac_gal2d_unmap(sbase, sspan, false);
++        }
 +        return ST_EBOUNDS;
 +    }
 +    for (y = 0; y < h; y++) {
-+        memcpy(dbase + (size_t)y * dstride, sbase + (size_t)y * sstride,
-+               row_bytes);
++        const uint8_t *srow;
++
++        if (rowbuf) {
++            if (!nac_gal2d_gva_read(src + (hwaddr)y * sstride, rowbuf,
++                                    row_bytes)) {
++                /* unreachable after nac_gal2d_gva_check(), unless the guest
++                 * remapped its own pages behind us: refuse rather than paint
++                 * a partially translated rectangle */
++                nac_gal2d_unmap(dbase, dspan, true);
++                s->pixels = 0;
++                return ST_EBOUNDS;
++            }
++            srow = rowbuf;
++        } else {
++            srow = sbase + (uint32_t)y * sstride;
++        }
++        memcpy(dbase + (uint32_t)y * dstride, srow, row_bytes);
 +    }
 +    nac_gal2d_unmap(dbase, dspan, true);
-+    nac_gal2d_unmap(sbase, sspan, false);
++    if (sbase) {
++        nac_gal2d_unmap(sbase, sspan, false);
++    }
 +    s->pixels = w * h;
 +    return ST_OK;
 +}
@@ -341,12 +451,13 @@ index 0000000..f94e05d
 +
 +static uint32_t nac_gal2d_exec_blend(NacGal2DState *s, uint32_t w, uint32_t h,
 +                                     hwaddr dst, hwaddr dstride,
-+                                     hwaddr src, hwaddr sstride)
++                                     hwaddr src, hwaddr sstride, bool src_gva)
 +{
 +    uint32_t row_bytes = w * 4;
 +    hwaddr dspan, sspan;
 +    uint32_t *dbase;
-+    const uint32_t *sbase;
++    const uint8_t *sbase = NULL;
++    uint8_t *rowbuf = NULL;
 +    uint32_t x, y;
 +
 +    if ((dstride & 3) || (sstride & 3)) {
@@ -361,24 +472,47 @@ index 0000000..f94e05d
 +        !nac_gal2d_span(h, row_bytes, sstride, &sspan)) {
 +        return ST_EPARAM;
 +    }
-+    sbase = nac_gal2d_map(src, sspan, false);
-+    if (!sbase) {
-+        return ST_EBOUNDS;
++    if (src_gva) {
++        if (!nac_gal2d_gva_check(src, sspan)) {
++            return ST_EBOUNDS;
++        }
++        rowbuf = nac_gal2d_gva_buffer(s);
++    } else {
++        sbase = nac_gal2d_map(src, sspan, false);
++        if (!sbase) {
++            return ST_EBOUNDS;
++        }
 +    }
 +    dbase = nac_gal2d_map(dst, dspan, true);
 +    if (!dbase) {
-+        nac_gal2d_unmap((void *)sbase, sspan, false);
++        if (sbase) {
++            nac_gal2d_unmap((void *)sbase, sspan, false);
++        }
 +        return ST_EBOUNDS;
 +    }
 +    for (y = 0; y < h; y++) {
-+        const uint32_t *srow = sbase + (size_t)y * sstride / 4;
-+        uint32_t *drow = dbase + (size_t)y * dstride / 4;
++        const uint32_t *srow;
++        uint32_t *drow = dbase + (uint32_t)y * dstride / 4;
++
++        if (rowbuf) {
++            if (!nac_gal2d_gva_read(src + (hwaddr)y * sstride, rowbuf,
++                                    row_bytes)) {
++                nac_gal2d_unmap(dbase, dspan, true);
++                s->pixels = 0;
++                return ST_EBOUNDS;
++            }
++            srow = (const uint32_t *)rowbuf;
++        } else {
++            srow = (const uint32_t *)(sbase + (uint32_t)y * sstride);
++        }
 +        for (x = 0; x < w; x++) {
 +            drow[x] = nac_gal2d_blend_px(drow[x], srow[x]);
 +        }
 +    }
 +    nac_gal2d_unmap(dbase, dspan, true);
-+    nac_gal2d_unmap((void *)sbase, sspan, false);
++    if (sbase) {
++        nac_gal2d_unmap((void *)sbase, sspan, false);
++    }
 +    s->pixels = w * h;
 +    return ST_OK;
 +}
@@ -392,22 +526,31 @@ index 0000000..f94e05d
 +    hwaddr dstride = s->regs[R_DST_STRIDE / 4];
 +    hwaddr src = s->regs[R_SRC_ADDR / 4];
 +    hwaddr sstride = s->regs[R_SRC_STRIDE / 4];
++    uint32_t flags = s->regs[R_FLAGS / 4];
++    bool src_gva = (flags & GAL2D_FLAG_SRC_GVA) != 0;
 +
 +    s->pixels = 0;
 +    if (!w || !h || w > NAC_GAL2D_MAX_DIM || h > NAC_GAL2D_MAX_DIM ||
 +        bpp < 1 || bpp > 4) {
 +        return ST_EPARAM;
 +    }
++    /* An unknown flag means the guest expects a semantic this device does not
++     * have: refuse instead of silently painting a different picture. */
++    if (flags & ~GAL2D_FLAG_MASK) {
++        return ST_EPARAM;
++    }
 +    switch (cmd) {
 +    case CMD_FILL:
 +        return nac_gal2d_exec_fill(s, w, h, bpp, dst, dstride);
 +    case CMD_BLIT_COPY:
-+        return nac_gal2d_exec_copy(s, w, h, bpp, dst, dstride, src, sstride);
++        return nac_gal2d_exec_copy(s, w, h, bpp, dst, dstride, src, sstride,
++                                   src_gva);
 +    case CMD_BLIT_BLEND:
 +        if (bpp != 4) {
 +            return ST_ENOTSUP;
 +        }
-+        return nac_gal2d_exec_blend(s, w, h, dst, dstride, src, sstride);
++        return nac_gal2d_exec_blend(s, w, h, dst, dstride, src, sstride,
++                                    src_gva);
 +    default:
 +        return ST_EPARAM;
 +    }
@@ -490,7 +633,7 @@ index 0000000..f94e05d
 +    .version_id = 1,
 +    .minimum_version_id = 1,
 +    .fields = (const VMStateField[]) {
-+        VMSTATE_UINT32_ARRAY(regs, NacGal2DState, 0x38 / 4),
++        VMSTATE_UINT32_ARRAY(regs, NacGal2DState, 0x40 / 4),
 +        VMSTATE_UINT32(status, NacGal2DState),
 +        VMSTATE_UINT32(pixels, NacGal2DState),
 +        VMSTATE_END_OF_LIST()
@@ -525,10 +668,10 @@ index 0000000..f94e05d
 +type_init(nac_gal2d_register_types)
 diff --git a/include/hw/misc/nac_gal2d.h b/include/hw/misc/nac_gal2d.h
 new file mode 100644
-index 0000000..3c234f0
+index 0000000..c91fbec
 --- /dev/null
 +++ b/include/hw/misc/nac_gal2d.h
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,45 @@
 +/*
 + * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
 + *
@@ -538,6 +681,18 @@ index 0000000..3c234f0
 + * 1:1 blit / straight-alpha blend rectangles that the library would
 + * otherwise paint pixel-by-pixel in TCG, but straight into guest RAM at
 + * host speed.
++ *
++ * VERSION 2 adds R_FLAGS (0x38): GAL2D_FLAG_SRC_GVA makes SRC_ADDR a guest
++ * VIRTUAL address, which is what a wl_shm client surface needs (its 4 KiB
++ * pages are not physically contiguous, so it has no bus address to hand in).
++ * FLAGS == 0 is the VERSION 1 ABI unchanged, so an older guest library keeps
++ * working against a newer device and vice versa (a VERSION 1 device simply
++ * refuses nothing: the old library never writes 0x38).
++ *
++ * The device also answers as the UIO platform device `nac_gal2d@0204c000`
++ * (compatible = "generic-uio", declared by tools/native-lcdif.dtsi), so the
++ * guest compositor can map the window through /dev/uioN instead of /dev/mem
++ * (which is 0640 root:kmem and unreadable for User=graphic).
 + *
 + * MMIO window: 0x0204c000, one 4 KiB page.  On i.MX6DQ/DL/6S the AIPS-1
 + * peripheral aperture is 0x02000000..0x021fffff; the modelled peripherals

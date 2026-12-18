@@ -48,6 +48,30 @@
     i2c1 = "/soc/aips-bus@02100000/i2c@021a4000";
     i2c2 = "/soc/aips-bus@02100000/i2c@021a8000";
 };
+/*
+ * nac-gal2d as a UIO device (emulator lane only).
+ *
+ * The host 2D blitter window (tools/patches/qemu-11.1.4-nac-gal2d.patch,
+ * 0x0204c000) must be mapped by the stock compositor, which runs as
+ * User=graphic with SupplementaryGroups=video kmem.  /dev/mem is
+ * 0640 root:kmem on that rootfs, so an O_RDWR open from wayland.service
+ * fails with EACCES and the offload never comes up.  The shipped kernel
+ * already builds uio/uio_pdrv_genirq/uio_of_genirq as modules, and
+ * uio_of_genirq binds exactly `compatible = "generic-uio"`, so declaring
+ * the window here gives the lane a /dev/uioN node that the root-only
+ * nac-gal-bind.service can hand to group video (chown root:video, 0660)
+ * WITHOUT widening /dev/mem for the whole system.
+ *
+ * 0x0204c000 is the reserved i.MX6 AIPS-1 hole (above the VPU block, below
+ * the AIPS-1 configuration port) - no stock peripheral is described here,
+ * and the node is inert unless uio_of_genirq is loaded (gal-bind.sh).
+ */
+&{/} {
+    nac_gal2d: nac_gal2d@0204c000 {
+        compatible = "generic-uio";
+        reg = <0x0204c000 0x1000>;
+    };
+};
 
 &{/soc} {
     lcdif@02400000 {

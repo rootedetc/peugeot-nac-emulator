@@ -15,6 +15,10 @@ Three layers, all offline (no QEMU, no firmware writes, no device access):
    double-buffered framebuffer page offsets (address and rect forms), the
    generic FilterBlitEx2 damage window and its clip matrix.
 
+   VERSION 2 of the offload (R_FLAGS / GAL2D_FLAG_SRC_GVA) is pinned
+   separately in TestGal2dGvaSource: a wl_shm client source is offloaded from
+   its LOGICAL address with one byte of each 4 KiB page fault-touched first.
+
 2. ARM build: run emulator-rt/guest-src/build_gal_soft2d.sh (zig cc,
    guest eglibc 2.18 target, soname libGAL.so) producing the BUILD PRODUCT
    a temporary libGAL.so — a gitignored product that is
@@ -190,6 +194,58 @@ class TestHostBehaviour(unittest.TestCase):
                         r"gal:\s+dst-rect-top=0x[0-9a-f]+\n"
                         r"gal:\s+dst-rect-right=0x[0-9a-f]+\n"
                         r"gal:\s+dst-rect-bottom=0x[0-9a-f]+\n")
+
+
+class TestGal2dGvaSource(unittest.TestCase):
+    """VERSION 2 source path: wl_shm client buffers are offloaded too.
+
+    A wl_shm client surface is a LOGICAL mmap whose 4 KiB pages are not
+    physically contiguous, so the shim gives it a synthetic address range
+    (``phys_size != 0``) and the physical-only offload rule in
+    ``gal2d_blit()`` rejected 100% of real client blits.  With a VERSION >= 2
+    window the library instead fault-touches one byte per source page and
+    hands the device ``SRC_ADDR = logical`` plus ``FLAGS =
+    GAL2D_FLAG_SRC_GVA``; the device (hw/misc/nac-gal2d.c) translates each page
+    through the vCPU page tables.
+    """
+
+    def setUp(self):
+        self.text = SRC.read_text()
+
+    def test_the_physical_only_rejection_is_gone(self):
+        self.assertNotIn("if (!src->physical || src->phys_size) return 0;",
+                         self.text)
+        # the destination keeps the rule: the device cannot write a client
+        # surface through the page tables
+        self.assertIn("if (!dst->physical || dst->phys_size) return 0;",
+                      self.text)
+
+    def test_gva_is_gated_on_the_device_version(self):
+        self.assertIn("#define GAL2D_R_FLAGS       0x38u", self.text)
+        self.assertIn("#define GAL2D_VERSION_GVA    2u", self.text)
+        self.assertIn("g_gal2d_version < GAL2D_VERSION_GVA", self.text)
+        self.assertIn("g_gal2d_version = g_gal2d[GAL2D_R_VERSION / 4];",
+                      self.text)
+        # the flag register is only written for a v2 window (a v1 device has
+        # no 0x38 and nothing after it must change)
+        self.assertIn(
+            "if (g_gal2d_version >= GAL2D_VERSION_GVA)\n"
+            "        g_gal2d[GAL2D_R_FLAGS / 4]  = src_gva ? "
+            "GAL2D_FLAG_SRC_GVA : 0u;", self.text)
+
+    def test_source_pages_are_fault_touched_before_the_command(self):
+        self.assertIn("#define GAL2D_PAGE_BYTES     4096u", self.text)
+        self.assertIn("static void gal2d_touch_pages", self.text)
+        span = self.text.index("span = (gctUINT32)((unsigned long long)(h - 1)")
+        touch = self.text.index("gal2d_touch_pages((const unsigned char *)")
+        cmd = self.text.index("g_gal2d[GAL2D_R_CMD / 4]        = cmd;")
+        self.assertLess(span, touch)
+        self.assertLess(touch, cmd, "the command must be last")
+
+    def test_no_new_device_syscall_is_imported(self):
+        # the fault-touch is a plain load: the ABI test above stays valid
+        for forbidden in ("msync(", "madvise(", "mlock(", "mincore("):
+            self.assertNotIn(forbidden, self.text)
 
 
 class TestArmBuild(unittest.TestCase):

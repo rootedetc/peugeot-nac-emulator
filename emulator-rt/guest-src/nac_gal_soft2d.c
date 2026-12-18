@@ -899,10 +899,20 @@ static int filter_window(const struct shim_surf *dst,
 /*                                                                          */
 /* Offload preconditions (all checked every time):                          */
 /*   - the window is mapped and answers MAGIC;                              */
-/*   - both surfaces carry a REAL bus address the plugin handed in           */
+/*   - the DESTINATION carries a REAL bus address the plugin handed in       */
 /*     (phys_size == 0).  A synthetic 0x60000000-space address is a shim     */
 /*     invention with no guest memory behind it; blitting "there" would      */
 /*     paint nothing, so those surfaces keep the software path;              */
+/*   - the SOURCE either carries a real bus address (phys_size == 0) or is a */
+/*     wl_shm client surface (phys_size != 0: a logical mmap whose 4 KiB     */
+/*     pages are NOT physically contiguous, so it has no bus address at all).*/
+/*     For the latter the library uses the VERSION 2 GAL2D_FLAG_SRC_GVA      */
+/*     path: it fault-touches one byte per 4 KiB source page (so winston's   */
+/*     demand-paged PTEs are all present before the command) and hands the   */
+/*     device the LOGICAL address, which the device translates page by page  */
+/*     through the vCPU page tables.  This is the majority of real client    */
+/*     traffic - with the physical-only rule, 100% of wl_shm blits stayed in */
+/*     the software loop;                                                     */
 /*   - the rectangle is 1:1, inside both surfaces' registered width, with    */
 /*     matching bytes per pixel (4 for the blend);                           */
 /*   - the device reports OK and the pixel count it painted.                 */
@@ -923,6 +933,15 @@ static int filter_window(const struct shim_surf *dst,
 #define GAL2D_R_FILL_COLOR  0x2cu
 #define GAL2D_R_SRC_ALPHA   0x30u
 #define GAL2D_R_BPP         0x34u
+#define GAL2D_R_FLAGS       0x38u          /* VERSION >= 2 */
+
+/* R_FLAGS bits (VERSION 2).  Writing 0 keeps the VERSION 1 ABI exactly: an
+ * older device never looks at 0x38, and this library only sets the flag when
+ * it has read VERSION >= 2 from the window. */
+#define GAL2D_FLAG_SRC_GVA   1u
+#define GAL2D_VERSION_GVA    2u
+
+#define GAL2D_PAGE_BYTES     4096u         /* guest page = source translate unit */
 
 #define GAL2D_CMD_FILL        1u
 #define GAL2D_CMD_BLIT_COPY   2u
@@ -932,6 +951,7 @@ static int filter_window(const struct shim_surf *dst,
 
 static volatile gctUINT32 *g_gal2d;      /* register window, or 0          */
 static int g_gal2d_state = -1;           /* -1 unprobed, 0 absent, 1 usable */
+static gctUINT32 g_gal2d_version;        /* R_VERSION read at probe time   */
 
 /* Hex parser for the environment value (no strtoul import). */
 static int gal2d_parse_hex(const char *s, gctUINT32 *out) {
@@ -967,9 +987,26 @@ static int gal2d_usable(void) {
         g_gal2d = 0;
         return 0;
     }
+    g_gal2d_version = g_gal2d[GAL2D_R_VERSION / 4];
+    if (g_gal2d_version >= GAL2D_VERSION_GVA)
+        trace_once("gal: gal2d v2 gva source\n");
     g_gal2d_state = 1;
     trace_once("gal: gal2d offload active\n");
     return 1;
+}
+
+/* Fault in every 4 KiB page of a wl_shm client buffer before the device is
+ * asked to read it.  The device translates source addresses through the vCPU
+ * page tables, which only see PTEs the guest has already populated; winston's
+ * wl_shm mappings are demand-paged, so a fresh buffer can have holes that the
+ * device would (correctly) refuse with ERR_BOUNDS even though every byte the
+ * rectangle touches is valid guest memory.  One byte per page is enough, and
+ * it is a plain load - this library still imports no device syscall. */
+static void gal2d_touch_pages(const unsigned char *base, gctUINT32 span) {
+    volatile const unsigned char *p = base;
+    gctUINT32 off;
+    for (off = 0; off < span; off += GAL2D_PAGE_BYTES)
+        (void)p[off];
 }
 
 /* Hand one 1:1 rectangle to the device.  Returns 1 only when the device
@@ -981,14 +1018,22 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
                       int sx, int sy, int dx, int dy, int w, int h,
                       gctUINT32 cmd) {
     unsigned long long saddr, daddr;
-    int bpp_bytes;
-    gctUINT32 status, pixels;
+    int bpp_bytes, src_gva = 0;
+    gctUINT32 status, pixels, span;
 
     if (!gal2d_usable()) return 0;
     if (!src || !dst || !src->logical || !dst->logical) return 0;
-    /* real bus memory only: phys_size != 0 is the synthetic shim space */
-    if (!src->physical || src->phys_size) return 0;
+    /* Destination must be real bus memory: phys_size != 0 is the synthetic
+     * shim space (nothing exists there) or a client surface, which the device
+     * cannot write through its page tables. */
     if (!dst->physical || dst->phys_size) return 0;
+    /* Source: a real bus address, or - VERSION 2 - the LOGICAL address of a
+     * wl_shm client surface, which the device translates through the vCPU
+     * page tables (see gal2d_touch_pages). */
+    if (!src->physical || src->phys_size) {
+        if (g_gal2d_version < GAL2D_VERSION_GVA) return 0;
+        src_gva = 1;
+    }
     if (sx < 0 || sy < 0 || dx < 0 || dy < 0 || w <= 0 || h <= 0) return 0;
     if (src->stride <= 0 || dst->stride <= 0) return 0;
     if (src->w > 0 && sx + w > src->w) return 0;
@@ -996,13 +1041,25 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     bpp_bytes = dst->bpp / 8;
     if (bpp_bytes < 1 || bpp_bytes > 4 || src->bpp != dst->bpp) return 0;
     if (cmd == GAL2D_CMD_BLIT_BLEND && bpp_bytes != 4) return 0;
-    saddr = (unsigned long long)src->physical
-            + (unsigned long long)sy * (unsigned long long)src->stride
-            + (unsigned long long)sx * (unsigned long long)bpp_bytes;
+    if (src_gva) {
+        saddr = (unsigned long long)(gal_uintptr)src->logical
+                + (unsigned long long)sy * (unsigned long long)src->stride
+                + (unsigned long long)sx * (unsigned long long)bpp_bytes;
+    } else {
+        saddr = (unsigned long long)src->physical
+                + (unsigned long long)sy * (unsigned long long)src->stride
+                + (unsigned long long)sx * (unsigned long long)bpp_bytes;
+    }
     daddr = (unsigned long long)dst->physical
             + (unsigned long long)dy * (unsigned long long)dst->stride
             + (unsigned long long)dx * (unsigned long long)bpp_bytes;
     if (saddr > 0xFFFFFFFFull || daddr > 0xFFFFFFFFull) return 0;
+    span = (gctUINT32)((unsigned long long)(h - 1) *
+                       (unsigned long long)src->stride +
+                       (unsigned long long)w * (unsigned long long)bpp_bytes);
+    if (span < (gctUINT32)(w * bpp_bytes)) return 0;   /* overflow */
+    if (src_gva)
+        gal2d_touch_pages((const unsigned char *)(gal_uintptr)saddr, span);
 
     g_gal2d[GAL2D_R_WIDTH / 4]      = (gctUINT32)w;
     g_gal2d[GAL2D_R_HEIGHT / 4]     = (gctUINT32)h;
@@ -1012,6 +1069,8 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     g_gal2d[GAL2D_R_SRC_ADDR / 4]   = (gctUINT32)saddr;
     g_gal2d[GAL2D_R_SRC_STRIDE / 4] = (gctUINT32)src->stride;
     g_gal2d[GAL2D_R_SRC_ALPHA / 4]  = 255u;   /* the software path has none */
+    if (g_gal2d_version >= GAL2D_VERSION_GVA)
+        g_gal2d[GAL2D_R_FLAGS / 4]  = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
     g_gal2d[GAL2D_R_CMD / 4]        = cmd;    /* triggers the device      */
     status = g_gal2d[GAL2D_R_STATUS / 4];
     pixels = g_gal2d[GAL2D_R_PIXELS / 4];
