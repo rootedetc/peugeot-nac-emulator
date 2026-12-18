@@ -1,0 +1,13 @@
+
+/tmp/w90tracked.so:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+0001d0d8 <hit_probe_log>:
+   1d328: e3540000     	cmp	r4, #0
+   1d32c: 0a00001a     	beq	0x1d39c <hit_probe_log+0x2c4> @ imm = #0x68
+   1d330: e1a0000b     	mov	r0, r11
+   1d334: e12fff34     	blx	r4
+   1d338: e3500000     	cmp	r0, #0
+   1d33c: 0a000016     	beq	0x1d39c <hit_probe_log+0x2c4> @ imm = #0x58
+   1d340: e5906004     	ldr	r6, [r0, #0x4]

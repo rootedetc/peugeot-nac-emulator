@@ -1,0 +1,79 @@
+NAC_TILE_CLIMATE_REPORT begin
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 5113
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+--- introspect
+NAC_SENSOR_NOTIFY conn=4 pid=5113 n=24 round=1 nreg_after=24 part=1/3 ids=407,482,634,641,642,643,644,645
+NAC_SENSOR_NOTIFY conn=4 pid=5113 n=24 round=1 nreg_after=24 part=2/3 ids=646,647,648,649,650,651,652,653
+NAC_SENSOR_NOTIFY conn=4 pid=5113 n=24 round=1 nreg_after=24 part=3/3 ids=654,655,656,659,718,719,720,741
+NAC_SENSOR_NOTIFY_SENT conn=4 pid=5113 round=1 path=sensor rc=1
+NAC_SENSOR_NOTIFY_SENT conn=4 pid=5113 round=1 path=sensorserver rc=1
+method return sender=:1.677 -> dest=:1.687 reply_serial=2
+   string "<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<node>
+  <interface name="com.ovip.hmi.ClimateHMIService">
+    <signal name="sgnClimateDataNotification">
+      <arg direction="out" type="i"/>
+      <arg direction="out" type="s"/>
+--- watch
+--- exit
+--- applog
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=registerFor
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=allocateBroker
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltStartSession
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afw.ApplicationExecutionControl path=/com/ovip/afw/ApplicationExecutionControl/ControlService iface=com.ovip.afw.ControlService.ControlServiceInterface method=onRegisterApplication
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltApplicationIdAvailable
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=GetNameOwner
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=com.ovip.afwk.ResourcesResetManager path=/com/ovip/afwk/ResourcesResetManager/Client iface=com.ovip.afwk.ResourcesResetManager.IResourcesResetClientService method=registerResetClient
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltAlive
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=RequestName
+NAC_DBUS_CALL svc=org.freedesktop.DBus path=/org/freedesktop/DBus iface=org.freedesktop.DBus method=NameHasOwner
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltRegisterInputCommand
+NAC_DBUS_CALL svc=org.ovip.uifwk path=/Public/Broker iface=org.ovip.uifwk.clientbroker method=sltInitializationDone
+NAC_DBUS_CALL svc= path=/com/contiautomotive/sensorserver iface=com.contiautomotive.sensor.ISensorServer method=setSignals
+--- clhm
+--- stream
+NAC_RT_STREAM_CONNECTED=10.0.2.2:6062
+--- dlt
+2010/12/13 14:15:00.176000   18697140 134 ECU1 CLAP 0X0C log info V 1 [void CClimateFunctionLogic::processDatLiClimHeatWindscreenInfo(com::contiautomotive::sensor::TSignalList&) Received signal SIG_ID_ETAT_ASR_PLUS with value: 24]
+2010/12/13 14:15:00.176000   18697140 138 ECU1 CLAP 0X0C log info V 1 [void CClimateFunctionLogic::getSignalsForEnergySaverScreen(com::contiautomotive::sensor::TSignalList&) Received signal 650 with value: 13]
+2010/12/13 14:15:00.177978   18697200 139 ECU1 CLAP 0X0C log info V 1 [void CClimateFunctionLogic::getSignalsForEnergySaverScreen(com::contiautomotive::sensor::TSignalList&) Received signal SIG_ID_MODE_ENERGY_SAVER with value: 16]
+2010/12/13 14:15:00.180000   18697340 148 ECU1 CLAP 0X0C log info V 1 [void CClimateRearFunctionLogic::processRearFunctionNotifications(com::contiautomotive::sensor::TSignalList) Received signal SIG_ID_ETAT_REAR with value 20]
+2010/12/13 14:15:00.184000   18697359 156 ECU1 CLAP 0X0C log info V 1 [void CMonozoneModeDisplayLogic::processDatLiMonozoneModeDisplay(com::contiautomotive::sensor::TSignalList) Received signal SIG_ID_ETAT_MONO with value: 7]
+2010/12/13 14:15:00.184000   18697599 160 ECU1 CLAP 0X0C log info V 1 [qint32 CTemperatureFunctionLogic::retrieveSignalValues(com::contiautomotive::sensor::TSignalList&, com::contiautomotive::sensor::ESignalId, qint32) Received signal: 655 with value: 18]
+2010/12/13 14:15:00.184000   18697680 163 ECU1 CLAP 0X0C log info V 1 [qint32 CTemperatureFunctionLogic::retrieveSignalValues(com::contiautomotive::sensor::TSignalList&, com::contiautomotive::sensor::ESignalId, qint32) Received signal: 654 with value: 17]
+2010/12/13 14:15:00.184000   18697680 166 ECU1 CLAP 0X0C log info V 1 [qint32 CTemperatureFunctionLogic::retrieveSignalValues(com::contiautomotive::sensor::TSignalList&, com::contiautomotive::sensor::ESignalId, qint32) Received signal: 646 with value: 9]
+2010/12/13 14:15:00.186000   18697720 169 ECU1 CLAP 0X0C log info V 1 [qint32 CTemperatureFunctionLogic::retrieveSignalValues(com::contiautomotive::sensor::TSignalList&, com::contiautomotive::sensor::ESignalId, qint32) Received signal: 656 with value: 19]
+2010/12/13 14:15:00.192000   18697760 174 ECU1 CLAP 0X0C log info V 1 [void CTemperatureFunctionLogic::processDatLiForTypeDir(qint32, com::contiautomotive::sensor::TSignalList&) Received SIG_ID_TYPE_DIR with value: 1]
+2010/12/13 14:15:00.193978   18697760 176 ECU1 CLAP 0X0C log info V 1 [void CTypingModesDisplayLogic::processDatLiTypingModesDisplay(com::contiautomotive::sensor::TSignalList) Received signal SIG_ID_TYPAGE with value 5]
+--- applogrcv
+--- dltpresence
+2010/12/13 14:15:01.398000   18689660 090 ECU1 CLAP 0X0C log info V 1 [CGlobal::EInfoSetClimCfgValues CClimateProgrammingLogic::getAvailability() Presence: CGlobal::EInfoSetClimCfgValues(INFO_SET_CLIM_CFG_INVALID)]
+2010/12/13 14:15:01.402022   18689700 018 ECU1 CLAP FWKT log  V 1 [void ClimateProgrammingBLAdaptor::updateFeaturePresence() featurePresence = CGlobal::EInfoSetClimCfgValues(INFO_SET_CLIM_CFG_INVALID)]
+2010/12/13 14:15:01.589978   18691579 092 ECU1 CLAP 0X0C log error V 1 [CGlobal::EInfoSetClimCfgValues CClimateProgrammingLogic::getDatDgClimateProgPresence() DAT_DG_CLIM_PRECOND: Invalid 255]
+2010/12/13 14:15:00.180000   18697200 142 ECU1 CLAP 0X0C log info V 1 [virtual bool CPStateInit::datLiClimateProgPresenceChangedNotif() _Insignal: sgnClimAbsent()]
+2010/12/13 14:15:00.180000   18697300 145 ECU1 CLAP 0X0C log info V 1 [CGlobal::EInfoSetClimCfgValues CClimateProgrammingLogic::getAvailability() Presence: CGlobal::EInfoSetClimCfgValues(INFO_SET_CLIM_CFG_ABSENT)]
+2010/12/13 14:15:00.180000   18697300 025 ECU1 CLAP FWKT log  V 1 [void ClimateProgrammingBLAdaptor::updateFeaturePresence() featurePresence = CGlobal::EInfoSetClimCfgValues(INFO_SET_CLIM_CFG_ABSENT)]
+--- names
+      string "com.ovip.hmi.ClimateService"
+      string "com.vehicle.airq"
+NAC_TILE_CLIMATE_REPORT end

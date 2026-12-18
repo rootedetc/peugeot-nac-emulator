@@ -1,0 +1,24 @@
+SIX_CLIMATE_OWNER_BLOCK
+SIX_CLIMATE_OWNER_PID pid=5282
+SIX_CLIMATE_LAUNCH_PID pid=5274
+SIX_CLIMATE_PROC pid=5282
+cmdline=/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication -platform minimalegl 
+comm=ClimateApplicat
+status Name:	ClimateApplicat
+status State:	S (sleeping)
+status Pid:	5282
+status PPid:	5274
+status Uid:	0	0	0	0
+status Threads:	12
+SIX_CLIMATE_PROC_END pid=5282
+SIX_CLIMATE_PROC pid=5274
+cmdline=sh /tmp/nac/nac-tile-apps.sh start climate 
+comm=sh
+status Name:	sh
+status State:	S (sleeping)
+status Pid:	5274
+status PPid:	1
+status Uid:	0	0	0	0
+status Threads:	1
+SIX_CLIMATE_PROC_END pid=5274
+SIX_CLIMATE_OWNER_BLOCK_END

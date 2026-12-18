@@ -1,0 +1,9 @@
+CLIMATE CONTROL name=LabelToggleButton_QMLTYPE_18 stream=climate x=488 y=671 queued=1
+CLIMATE CONTROL_DIFF before_nb=11704 after_nb=11704 changed=0 frame_changed=0 fresh_frame=0
+CLIMATE CONTROL_EXPORT status=hit_not_observed source=/tmp/nac-tile-apps/climate.log path=evidence/w90-climate-gl-control-2026-12-18-slot6/r6/app-logs/climate.log
+CLIMATE CONTROL_RELEASE -
+CLIMATE CONTROL_HIT -
+CLIMATE CONTROL_NO_WINDOW count=0
+CLIMATE CONTROL_VERDICT name=LabelToggleButton_QMLTYPE_18 claim=no-claim delivery=unproven response=no_fresh_frame state=no-claim reason=delivery_hit_not_observed
+CLIMATE CONTROL_STATE_DELTA tag=02-climate status=no_post_click_marker markers_before=9 markers_after=9 call_before=200 call_after=200 total_before=14 total_after=14 stores_delta=- calls_delta=-
+CLIMATE CONTROL_STATE_DELTA_NOTE tag=02-climate observation=setSignals-writes-through-com.contiautomotive.sensor claim=none state=no-claim rate_limit=first-5-then-every-50th-unless-verbose

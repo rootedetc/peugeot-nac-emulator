@@ -1,0 +1,11 @@
+/ # NAC_TILE_START_BEGIN tile=climate mode=start
+NAC_TILE_APP_LAUNCH tile=climate pid=5105 port=6062 bin=/usr/bin/ovip/Vehicle/ClimateApplication/ClimateApplication
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 5113
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
+NAC_TILE_APP_SHOW tile=climate via=domain dest=com.ovip.hmi.ClimateService path=/OClimateHMIService method=com.ovip.hmi.ClimateHMIService.sltShowClimateScreen
+NAC_TILE_CLIMATE_BUS expected=com.ovip.hmi.ClimateService alias=com.ovip.hmi.ClimateHMIService path=/OClimateHMIService iface=com.ovip.hmi.ClimateHMIService
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateService owned=1
+NAC_TILE_CLIMATE_OWNER_PID name=com.ovip.hmi.ClimateService    uint32 5113
+NAC_TILE_CLIMATE_OWNER name=com.ovip.hmi.ClimateHMIService owned=0
