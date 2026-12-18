@@ -277,18 +277,21 @@ def main():
 
                 hmi_apps = env.get("NAC_STOCK_HMI_APPS") in ("1", "all")
 
-                # Fire on-demand hardware ECSPI1 VUC HOME #1
-                home_seq = 1
-                trigger_vuc_home(trig, home_seq)
-                result["steps"].append({"name": "trigger_home_1", "seq": home_seq, "t_s": round(time.monotonic() - t0, 2)})
-
+                # Fire on-demand hardware ECSPI1 VUC HOME (up to 3 attempts when
+                # all stock HMI apps are starting concurrently under TCG).
                 p_carousel = out / "02-after-home-carousel.png"
-                carousel_ok, carousel_wait_s = poll_for_carousel(qmp, p_carousel, timeout_s=20.0, interval_s=0.5)
-                if not carousel_ok:
-                    home_seq += 1
+                home_seq = 0
+                carousel_ok = False
+                carousel_wait_s = 0.0
+                for attempt in range(1, 4):
+                    home_seq = attempt
                     trigger_vuc_home(trig, home_seq)
-                    carousel_ok, extra_wait = poll_for_carousel(qmp, p_carousel, timeout_s=20.0, interval_s=0.5)
-                    carousel_wait_s = round(carousel_wait_s + extra_wait, 2)
+                    result["steps"].append({"name": f"trigger_home_{attempt}", "seq": home_seq, "t_s": round(time.monotonic() - t0, 2)})
+                    carousel_ok, wait_s = poll_for_carousel(qmp, p_carousel, timeout_s=20.0, interval_s=0.5)
+                    carousel_wait_s = round(carousel_wait_s + wait_s, 2)
+                    if carousel_ok:
+                        break
+                    time.sleep(3.0)
                 diff1 = diff_pixels(p_before, p_carousel)
                 result["steps"].append({
                     "name": "after_home_1",

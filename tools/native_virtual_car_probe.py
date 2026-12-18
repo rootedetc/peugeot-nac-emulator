@@ -58,7 +58,12 @@ def overlay():
 
 
 if __name__ == "__main__":
-    path = stock.build_image(True)
-    with path.open("ab") as archive:
-        archive.write(gzip.compress(overlay(), mtime=0))
-    print("NAC_STOCK_INITRD=" + str(path))
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == "--overlay-out":
+        out = Path(sys.argv[2])
+        out.write_bytes(gzip.compress(overlay(), mtime=0))
+    else:
+        path = stock.build_image(True)
+        with path.open("ab") as archive:
+            archive.write(gzip.compress(overlay(), mtime=0))
+        print("NAC_STOCK_INITRD=" + str(path))

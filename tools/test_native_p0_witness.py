@@ -1495,6 +1495,7 @@ class LauncherWiring(unittest.TestCase):
             'cat "$base" ${native_cpio:+"$native_cpio"} '
             '${gal_cpio:+"$gal_cpio"} ${input_cpio:+"$input_cpio"} '
             '${aec_cpio:+"$aec_cpio"} ${audio_cpio:+"$audio_cpio"} '
+            '${vcar_cpio:+"$vcar_cpio"} '
             '> "$tmp/overlay.img"', flat)
         # The AEC watcher and the audio null sink must never precede input:
         # their members are only additive, and input's udev rules must stay a

@@ -75,20 +75,29 @@ if [ ! -f "$SEEDER" ]; then
     exit 0
 fi
 
-# 1. Declare the key in the master's per-app RCT.  The PCL client resolves
-#    /Data/mnt-wt/<app>/resource-table-cfg.itz (the diagnostic hmi-start.sh
-#    stages the same candidate set).  A copy failure is reported, never faked.
-copies=0
-for root in /Data/mnt-wt /Data/mnt-rd /Data/mnt-c; do
-    for sub in "" /node /defaultData /user/1 /shared_public; do
-        dir="$root/$APP$sub"
-        mkdir -p "$dir" 2>/dev/null || continue
-        if cp "$RCT" "$dir/resource-table-cfg.itz" 2>/dev/null; then
-            copies=$((copies + 1))
-        fi
-    done
+# 1. Wait for /Data/mnt-wt to be mounted and writable before staging the RCT.
+wt_wait=0
+while [ "$wt_wait" -lt 15 ] && [ ! -w /Data/mnt-wt ]; do
+    wt_wait=$((wt_wait + 1))
+    sleep 1
 done
-log "RCT_STAGE app=$APP rct=$RCT copies=$copies"
+log "MNT_WT wait=${wt_wait}s writable=$([ -w /Data/mnt-wt ] && echo 1 || echo 0)"
+
+stage_rct() {
+    copies=0
+    for root in /Data/mnt-wt /Data/mnt-rd /Data/mnt-c; do
+        for sub in "" /node /defaultData /user/1 /shared_public; do
+            dir="$root/$APP$sub"
+            mkdir -p "$dir" 2>/dev/null || continue
+            if cp "$RCT" "$dir/resource-table-cfg.itz" 2>/dev/null; then
+                copies=$((copies + 1))
+            fi
+        done
+    done
+    log "RCT_STAGE app=$APP rct=$RCT copies=$copies"
+}
+
+stage_rct
 if [ "$copies" -eq 0 ]; then
     log "STOP reason=rct_not_staged"
     exit 0
@@ -135,6 +144,7 @@ fi
 
 # 3. Write the one-byte keys with the real PCL API (libNacPclSeed constructor:
 #    pclInitLibrary(app,0) -> pclKeyWriteData(0,key,0,0,buf,1)).
+#    Use a bounded retry loop to avoid intermittent PAS/mnt-wt readiness races.
 {
     printf '%s\t%s\n' "$KEY" "$VALUE"
     if [ "$TEMP" = "1" ]; then
@@ -145,27 +155,38 @@ fi
     exit 0
 }
 log "SEED_BEGIN file=$SEED_FILE"
-LD_PRELOAD="$SEEDER" \
-    NAC_PCL_SEED_APP="$APP" \
-    NAC_PCL_SEED_FILE="$SEED_FILE" \
-    NAC_PCL_SEED_READBACK=1 \
-    /bin/busybox sleep 2 >"$SEED_LOG" 2>&1
-rc=$?
-cat "$SEED_LOG"
-log "SEED_RC rc=$rc"
+SEED_RETRIES=${NAC_DATETIMEDISP_RETRIES:-5}
+attempt=1
+seed_ok=0
+while [ "$attempt" -le "$SEED_RETRIES" ]; do
+    if [ "$attempt" -gt 1 ]; then
+        sleep 2
+        stage_rct
+    fi
+    LD_PRELOAD="$SEEDER" \
+        NAC_PCL_SEED_APP="$APP" \
+        NAC_PCL_SEED_FILE="$SEED_FILE" \
+        NAC_PCL_SEED_READBACK=1 \
+        /bin/busybox sleep 2 >"$SEED_LOG" 2>&1
+    rc=$?
+    cat "$SEED_LOG"
+    log "SEED_RC attempt=$attempt rc=$rc"
 
-ok=1
-grep -q "NAC_PCL_SEED_READ key=$KEY .*hex=$VALUE" "$SEED_LOG" || ok=0
-if [ "$TEMP" = "1" ]; then
-    grep -q "NAC_PCL_SEED_READ key=$TEMP_KEY .*hex=$TEMP_VALUE" "$SEED_LOG" || ok=0
-fi
-# The seeder reports ok=<number of keys written>; a two-key fixture is
-# therefore ok=2, not ok=1.  Match any positive count so the wrapper summary
-# does not contradict its own successful per-key readbacks.
-if grep -Eq "NAC_PCL_SEED_DONE app=$APP ok=[1-9][0-9]* fail=0" "$SEED_LOG" &&
-   [ "$ok" = "1" ]; then
-    log "DONE ok=1 app=$APP key=$KEY value=$VALUE temp=$TEMP"
+    ok=1
+    grep -q "NAC_PCL_SEED_READ key=$KEY .*hex=$VALUE" "$SEED_LOG" || ok=0
+    if [ "$TEMP" = "1" ]; then
+        grep -q "NAC_PCL_SEED_READ key=$TEMP_KEY .*hex=$TEMP_VALUE" "$SEED_LOG" || ok=0
+    fi
+    if grep -Eq "NAC_PCL_SEED_DONE app=$APP ok=[1-9][0-9]* fail=0" "$SEED_LOG" &&
+       [ "$ok" = "1" ]; then
+        seed_ok=1
+        break
+    fi
+    attempt=$((attempt + 1))
+done
+if [ "$seed_ok" = "1" ]; then
+    log "DONE ok=1 app=$APP key=$KEY value=$VALUE temp=$TEMP attempts=$attempt"
 else
-    log "DONE ok=0 app=$APP reason=seed_readback"
+    log "DONE ok=0 app=$APP reason=seed_readback attempts=$SEED_RETRIES"
 fi
 exit 0

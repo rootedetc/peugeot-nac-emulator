@@ -279,6 +279,12 @@ if [ "$audio_null" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_AUDIO_NULL=1 requires --stock-os" >&2
     exit 2
 fi
+vcar=${NAC_STOCK_VCAR:-0}
+case $vcar in 0|1) ;; *) echo "NAC_STOCK_VCAR must be 0 or 1 (got $vcar)" >&2; exit 2 ;; esac
+if [ "$vcar" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_VCAR=1 requires --stock-os" >&2
+    exit 2
+fi
 # ---- Lane 3 VUC/persist hook (opt-in, --stock-os only) ----------------------
 # Strict 0|1 and inert by default: 0 (or unset) sources nothing, adds no cpio
 # member and no QEMU argv, so the default assembly stays byte-identical. 1 with
@@ -306,7 +312,7 @@ fi
 # the asset scan or a boot.
 # Optional stock overrides require explicit consent above. All boots use systemd.
 mode=stock
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     echo "NAC_NATIVE_CONFIG $lane"
@@ -576,6 +582,12 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
             cpio -it < "$tmp/audio-null.cpio" | sed 's/^/NAC_STOCK_AUDIO_NULL_MEMBER /'
         fi
     fi
+    vcar_cpio=""
+    if [ "$vcar" = 1 ]; then
+        vcar_cpio="$tmp/vcar.cpio.gz"
+        python3 tools/native_virtual_car_probe.py --overlay-out "$vcar_cpio"
+        echo "NAC_STOCK_VCAR overlay=$vcar_cpio"
+    fi
     # Lane 3 VUC/persist hook: sourced only when NAC_STOCK_VUC_PERSIST=1, after
     # every other cpio exists so it can inspect "$tmp"/"$base" if it wants to.
     vuc_cpio=""
@@ -587,7 +599,7 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
-        ${audio_cpio:+"$audio_cpio"} > "$tmp/overlay.img"
+        ${audio_cpio:+"$audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} > "$tmp/overlay.img"
     if [ -n "$vuc_cpio" ]; then
         # Appended LAST so the hook's own files win over every earlier member;
         # with NAC_STOCK_VUC_PERSIST=0 this branch is never taken and the two
