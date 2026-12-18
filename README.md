@@ -22,12 +22,18 @@ Always launch through `tools/qemu_gate.sh` and choose a free slot (`NAC_QEMU_SLO
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --stock-ui --vcar
 
-# Save a ready VM snapshot, then resume in ~3 s (private directory, never committed)
+# Save a ready VM snapshot, then resume it (private directory, never committed)
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --stock-ui --savevm /tmp/nac-snap
 # Once ready, in another terminal: python3 tools/native_snapshot.py save /tmp/nac-snap/qmp
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --stock-ui --loadvm /tmp/nac-snap
+# Linux runs the same two lanes headless (no cocoa backend):
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 sh tools/qemu_gate.sh \
+  ./run-native-qemu.sh --stock-ui --headless --loadvm /tmp/nac-snap
+# Runtime witness (gated, save + resume + frames + touch, writes result.json):
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 sh tools/qemu_gate.sh \
+  python3 tools/native_snapshot_witness.py --out /tmp/nac-snap-witness
 
 # Attach a local MP3 file (or directory) as a virtual USB stick + live host audio
 # (macOS CoreAudio; on Linux paplay/pw-cat/aplay are auto-detected, pin one with
@@ -37,6 +43,14 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 ```
 
 The default binary is `$HOME/nac-qemu-native/qemu-system-arm`. The packer rebuilds `emulator-rt/images/rt-stock-full.cpio.gz` from the firmware initramfs and stock overlay. Rebuild after changing guest assets. Add `--headless` for serial output, `--scale 2` to fit the window, or `--mem 2G` to adjust guest RAM. Use `./run-native-qemu.sh --stock-ui --print-config` to inspect settings without launching QEMU.
+
+### Snapshot lane notes
+
+`--savevm`/`--loadvm` are POSIX: the patched QEMU stages the disposable overlay
+(`tools/patches/qemu-snapshot-seed.patch`) and the launcher keeps QEMU's temp
+child inside the private snapshot directory. Linux requires `--headless`. A
+snapshot directory is host-local scratch: never commit it, and recreate it
+after changing the QEMU patch set (the vmstate layout is version-pinned).
 
 ### Current limitations
 

@@ -89,6 +89,7 @@ class BuildScriptStructure(unittest.TestCase):
         name = 'qemu-arm-secure-cp15-migrate.patch'
         self.assertEqual(build_patch_list(), [
             'qemu-vuc-sync.patch', 'imx-i2c-clean-nack.patch', name,
+            'qemu-snapshot-seed.patch',
             'qemu-imx6-gpt-3mhz.patch', 'qemu-11.1.4-lcdif.patch',
             'qemu-11.1.4-lcdif-vsync.patch'])
         patch = (PATCH_DIR / name).read_text()

@@ -26,9 +26,13 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
 # qemu-vuc-sync.patch: the unified binary carries BOTH the ECSPI1 VUC peer
 # (runtime-opt-in via NAC_NATIVE_VUC_SYNC=1) and the I2C clean-NACK interrupt
 # (always on; hw/i2c/imx_i2c.c is touched by no other patch, so the order
-# between them is free).
+# between them is free). qemu-snapshot-seed.patch is the only patch that
+# touches block.c: it stages the private savevm/loadvm overlay on any POSIX
+# host (the earlier __APPLE__-only copy used copyfile(3) and failed to retain
+# the saved state off macOS).
 for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/imx-i2c-clean-nack.patch" \
              "$here/patches/qemu-arm-secure-cp15-migrate.patch" \
+             "$here/patches/qemu-snapshot-seed.patch" \
              "$here/patches/qemu-imx6-gpt-3mhz.patch" \
              "$here/patches/qemu-11.1.4-lcdif.patch" \
              "$here/patches/qemu-11.1.4-lcdif-vsync.patch"; do

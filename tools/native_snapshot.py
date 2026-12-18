@@ -1,4 +1,9 @@
-"""Manage private macOS snapshot=on overlays and request a clean QMP save."""
+"""Manage private snapshot=on overlays and request a clean QMP save.
+
+POSIX hosts share one implementation: the launcher exports the snapshot
+directory and tools/patches/qemu-snapshot-seed.patch stages the overlay with
+read/write(2) + link(2). Only the window differs (macOS cocoa, Linux headless).
+"""
 import argparse
 import json
 from pathlib import Path
@@ -32,8 +37,17 @@ def validate(directory, vuc):
             raise ValueError(f'No nac-ready snapshot in {disk}')
 
 
-def save(sock):
-    client = Qmp(sock, timeout=120)
+def save(sock, client=None):
+    """Request HMP `savevm nac-ready` and quit.
+
+    A QEMU `-qmp unix:...,server=on` chardev accepts ONE client: an observer
+    (a witness holding the socket for screendumps) already owns it, and a
+    second connect() would block forever waiting for the greeting. Callers that
+    hold a client pass it in; the standalone CLI keeps opening its own.
+    """
+    owned = client is None
+    if owned:
+        client = Qmp(sock, timeout=120)
     try:
         result = client.cmd({'execute': 'human-monitor-command',
                              'arguments': {'command-line': 'savevm nac-ready'}})
@@ -43,7 +57,8 @@ def save(sock):
         if 'error' in result:
             raise RuntimeError(result)
     finally:
-        client.close()
+        if owned:
+            client.close()
 
 
 if __name__ == '__main__':

@@ -15,8 +15,9 @@
 #   ./run-native-qemu.sh --stock-ui --headless       same lane, no window
 #   ./run-native-qemu.sh --stock-os --prepare-only   assemble/print, never boot
 #   ./run-native-qemu.sh --stock-os                  stock lane, plain defaults
-#   --savevm DIR  Start with a new private snapshot directory on macOS.
-#                 Once ready, run python3 tools/native_snapshot.py save DIR/qmp
+#   --savevm DIR  Start with a new private snapshot directory (POSIX host;
+#                 Linux runs headless). Once ready, run
+#                 python3 tools/native_snapshot.py save DIR/qmp
 #   --loadvm DIR  Resume nac-ready with identical hardware and overlay options.
 #                 Requires the patched binary and qemu-img. Keep DIR private.
 #   ./run-native-qemu.sh --stock-ui --vcar           Stock OS UI + virtual car
@@ -755,15 +756,20 @@ if [ "$home_trace_plugin" = 1 ]; then
 fi
 unset NAC_SNAPSHOT_CAPTURE NAC_SNAPSHOT_WORK NAC_SNAPSHOT_ROOT NAC_SNAPSHOT_VUC
 if [ -n "$snapshot_mode" ]; then
-    if [ "$(uname -s)" != Darwin ]; then
-        # Not a launcher quirk: the snapshot staging is the __APPLE__ block of
-        # tools/patches/qemu-arm-secure-cp15-migrate.patch (block.c copyfile +
-        # link), so a Linux arm-softmmu build has no capture path. Fail closed
-        # with the reason instead of a bare exit 2.
-        echo "run-native-qemu.sh: $snapshot_mode is macOS-only" >&2
-        echo '  the snapshot staging lives in the __APPLE__ block of tools/patches/qemu-arm-secure-cp15-migrate.patch (block.c), so the Linux build cannot capture it; boot the stock lane without the snapshot flags instead' >&2
-        exit 2
-    fi
+    # Every supported host runs the same QEMU patches; only the window differs
+    # (Darwin cocoa, Linux headless). The snapshot mechanism itself is POSIX:
+    # tools/patches/qemu-snapshot-seed.patch stages the private overlay with
+    # read/write(2) + link(2), not macOS copyfile(3).
+    case $(uname -s) in
+        Darwin) ;;
+        Linux)
+            if [ "$display" != none ]; then
+                echo 'run-native-qemu.sh: --savevm/--loadvm on Linux need --headless (no cocoa backend)' >&2
+                exit 2
+            fi ;;
+        *) echo "run-native-qemu.sh: --savevm/--loadvm need macOS or Linux (got $(uname -s))" >&2
+           exit 2 ;;
+    esac
     export NAC_SNAPSHOT_ROOT="$img/rootfs-sd.img"
     export NAC_SNAPSHOT_WORK="$snapshot_dir"
     if [ "$vuc_persist" = 1 ]; then
@@ -772,7 +778,6 @@ if [ -n "$snapshot_mode" ]; then
     if [ "$snapshot_mode" = --savevm ]; then
         python3 tools/native_snapshot.py prepare "$snapshot_dir" --root "$NAC_SNAPSHOT_ROOT"             ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"}
         export NAC_SNAPSHOT_CAPTURE=1
-        NAC_NATIVE_QMP=${NAC_NATIVE_QMP:-$snapshot_dir/qmp}
     else
         python3 tools/native_snapshot.py validate "$snapshot_dir"             ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"}
         if [ "$vuc_persist" = 1 ]; then
@@ -780,6 +785,16 @@ if [ -n "$snapshot_mode" ]; then
         fi
         set -- -loadvm nac-ready "$@"
     fi
+    # Both lanes expose the same QMP socket: save needs it for `savevm`, and a
+    # resumed lane is otherwise unobservable (no screendump, no input events).
+    NAC_NATIVE_QMP=${NAC_NATIVE_QMP:-$snapshot_dir/qmp}
+    # QEMU creates each disposable child in $TMPDIR (block.c create_tmp_file).
+    # Keeping it inside the private snapshot directory is what lets the staged
+    # seed copy and the retained <name>.saved hard link share one filesystem;
+    # on Linux /tmp is tmpfs and /var/tmp is on the root fs, so a cross-device
+    # link(2) would fail with EXDEV.
+    TMPDIR=$snapshot_dir
+    export TMPDIR
 fi
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
