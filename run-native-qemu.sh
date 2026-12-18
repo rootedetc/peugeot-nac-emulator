@@ -31,7 +31,34 @@
 #   ./run-native-qemu.sh --stock-ui --mem 2G         custom guest RAM size
 #   NAC_NATIVE_PRINT_ARGV=1 --stock-os --headless    print the assembled QEMU
 #                                                    argv, never boot (tests)
+#   ./run-native-qemu.sh --stock-ui --net            Stock OS UI on emulated
+#                                                    Ethernet (imx.enet.0)
 #   ./run-native-qemu.sh --help                      this text
+#
+# --net (or NAC_NATIVE_NET=1) replaces the default `-nic none` with QEMU's
+# user-mode (slirp) back end bound to the SoC's only NIC model, so the modeled
+# `imx.enet` FEC gets a peer, the guest's eth0 is 10.0.2.15/24 behind 10.0.2.2,
+# and connmand has an online uplink. Default (unset/0) is byte-identical:
+# `-nic none` is still the argv every earlier lane boots with.
+#   NAC_NATIVE_NET_HOSTFWD  host->guest TCP forwards, whitespace and/or comma
+#                           separated, e.g. `tcp::5555-:5555` (= host
+#                           127.0.0.1:5555 -> guest 10.0.2.15:5555). Use one per
+#                           port you need on the host (CarPlay RTSP 7000-7100,
+#                           SSH 22, a debug port). UDP is refused on purpose:
+#                           QEMU's slirp rejects `hostfwd=udp`, so the guest's
+#                           mDNS/Bonjour (UDP 5353) can never be queried from the
+#                           host; Bonjour evidence is a guest-side capture.
+#   NAC_NATIVE_NET_BACKEND  `user` (the only wired back end; default).
+# The back end must exist in the pinned binary: `-netdev user` comes from
+# libslirp and is dropped when QEMU was configured without it (this repo's
+# build is such a binary until libslirp is installed -- macOS: brew install
+# libslirp, Debian/Ubuntu: apt install libslirp-dev, then
+# QEMU_SRC=/tmp/nac-native-11.1.4 rm -rf .../build-arm; sh
+# tools/build_qemu_native.sh). The launcher asks the binary itself with the
+# offline `-netdev help` (never boots) and fails closed with that hint instead
+# of letting QEMU report a terse parser error. The resolved NIC is reported as
+# `NAC_NATIVE_NET nic=...` and, for the offline argv witness, as
+# `NAC_NATIVE_ARGV_NIC -nic ...`.
 #
 # --stock-ui (alias --interactive) = --stock-os plus the proven Stock-UI lanes,
 # each still overridable by an explicit env value (an explicit 0 wins):
@@ -131,6 +158,7 @@ audio_live=0
 audio_serial=0
 vcar_flag=0
 mem_flag=
+net_flag=
 while [ "$#" -gt 0 ]; do
     case $1 in
         --savevm|--loadvm)
@@ -164,6 +192,7 @@ while [ "$#" -gt 0 ]; do
         --audio-live) audio_live=1; shift ;;
         --audio-serial) audio_serial=1; shift ;;
         --vcar) vcar_flag=1; shift ;;
+        --net) net_flag=1; shift ;;
         --mem)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --mem needs a size (e.g. 1G, 2G)" >&2; exit 2; }
             mem_flag=$2; shift 2 ;;
@@ -258,6 +287,50 @@ fi
 case $audio_streamer in
     *' '*) echo "NAC_AUDIO_STREAMER must be a single path without spaces (got '$audio_streamer')" >&2; exit 2 ;;
 esac
+# ---- native Ethernet (--net / NAC_NATIVE_NET=1) -----------------------------
+# Strict 0/1: unset/0 keeps `-nic none` (byte-identical argv for every earlier
+# lane), 1 gives the modeled imx.enet FEC a slirp peer so the guest's eth0 comes
+# up as 10.0.2.15/24 behind 10.0.2.2 and connmand gets an online uplink.
+net=${net_flag:-${NAC_NATIVE_NET:-0}}
+case $net in
+    0|1) ;;
+    *) echo "NAC_NATIVE_NET must be 0 or 1 (got '$net')" >&2; exit 2 ;;
+esac
+net_backend=${NAC_NATIVE_NET_BACKEND:-user}
+case $net_backend in
+    user) ;;
+    *) echo "NAC_NATIVE_NET_BACKEND must be user (got '$net_backend')" >&2
+       echo '  imx.enet is the only modeled NIC and user-mode networking is the only wired back end' >&2
+       exit 2 ;;
+esac
+# The -nic spec is exactly the two argv words every lane already carries in the
+# default case (`-nic none`); --net only changes the spec.
+net_nic_spec=none
+net_hostfwd=
+if [ "$net" = 1 ]; then
+    net_nic_spec=user,model=imx.enet,ipv6=on
+    # hostfwd entries, whitespace and/or comma separated. slirp forwards TCP
+    # only: QEMU refuses hostfwd=udp outright, so mDNS (UDP 5353) is unreachable
+    # from the host and Bonjour evidence has to come from the guest side.
+    net_hostfwd=$(printf '%s' "${NAC_NATIVE_NET_HOSTFWD:-}" | tr ',' ' ')
+    for fwd in $net_hostfwd; do
+        case $fwd in
+            tcp:*) ;;
+            udp:*) echo "run-native-qemu.sh: NAC_NATIVE_NET_HOSTFWD refuses '$fwd': QEMU slirp cannot forward UDP" >&2
+                   echo '  mDNS/Bonjour (UDP 5353) stays guest-side; capture it in the guest, not on the host' >&2
+                   exit 2 ;;
+            *) echo "run-native-qemu.sh: NAC_NATIVE_NET_HOSTFWD needs tcp: entries (got '$fwd')" >&2
+               echo '  example: NAC_NATIVE_NET_HOSTFWD="tcp::5555-:5555 tcp::2222-:22"' >&2
+               exit 2 ;;
+        esac
+        case $fwd in
+            *[!A-Za-z0-9.:_\[\]-]*)
+                echo "run-native-qemu.sh: NAC_NATIVE_NET_HOSTFWD has an unsafe character in '$fwd'" >&2
+                exit 2 ;;
+        esac
+        net_nic_spec="$net_nic_spec,hostfwd=$fwd"
+    done
+fi
 if [ "$audio_live" = 1 ] && [ "$audio_serial" = 1 ] && [ -z "$audio_streamer" ]; then
     echo "run-native-qemu.sh: --audio-serial has no host PCM sink on $(uname -s)" >&2
     echo '  set NAC_AUDIO_STREAMER to a streamer script (Darwin: tools/macos_coreaudio_stream.py, Linux: tools/linux_pcm_stream.py)' >&2
@@ -489,11 +562,14 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci net=$net"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
         echo "NAC_VUC_INJECT path=${NAC_VUC_INJECT_PATH:-per-run}"
+    fi
+    if [ "$net" = 1 ]; then
+        echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend"
     fi
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
@@ -1124,6 +1200,25 @@ if [ "$bt_hci" = 1 ]; then
     bt_qemu_args="-chardev socket,id=nacbt,path=$bt_sock,server=on,wait=off -serial chardev:nacbt"
     echo "NAC_BT_HCI controller=csr-bluecore framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1" >&2
 fi
+# Native Ethernet back-end check: `-netdev user` is libslirp, which a QEMU
+# configured without slirp simply does not have. Ask the pinned binary itself
+# with `-netdev help` (prints and exits, never boots, holds no gate slot) and
+# fail closed with the fix instead of letting --net die in QEMU's parser. The
+# offline argv witness still prints the assembled line and marks
+# available=0, so a test can pin both the intent and the verdict.
+if [ "$net" = 1 ]; then
+    if "$qemu" -M sabrelite -netdev help 2>/dev/null | grep -qx "$net_backend"; then
+        echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend hostfwd=${net_hostfwd:-none}" >&2
+    elif [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
+        echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend available=0" >&2
+    else
+        echo "run-native-qemu.sh: this QEMU has no '$net_backend' network backend (built without libslirp)" >&2
+        echo '  macOS: brew install libslirp | Debian/Ubuntu: apt install libslirp-dev' >&2
+        echo '  then: QEMU_SRC=/tmp/nac-native-11.1.4 rm -rf /tmp/nac-native-11.1.4/build-arm && sh tools/build_qemu_native.sh' >&2
+        echo '  without it, run the lane with -nic none (default) and capture guest-side' >&2
+        exit 2
+    fi
+fi
 # Offline argv witness (tests, no boot): one element per line plus the QEMU
 # binary. NAC_NATIVE_PRINT_ARGV=1 is inert everywhere else, so every existing
 # lane keeps its byte-identical command line.
@@ -1132,11 +1227,15 @@ if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
     for a in "$@"; do
         echo "NAC_NATIVE_ARGV $a"
     done
+    # The NIC words sit in the fixed command line, not in "$@", so they get
+    # their own line: `-nic none` by default, `-nic user,model=imx.enet,...`
+    # with --net. Two argv words either way (`-nic`, spec).
+    echo "NAC_NATIVE_ARGV_NIC -nic $net_nic_spec"
     exit 0
 fi
 "$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
-    -display "$display" -monitor none -serial stdio $bt_qemu_args -nic none "$@" \
+    -display "$display" -monitor none -serial stdio $bt_qemu_args -nic "$net_nic_spec" "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \
     -append "$append" \
     -drive "file=$img/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on" \
