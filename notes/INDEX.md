@@ -37,7 +37,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-14.md` | **Current board (updated 2026-12-16).** Linux x86_64 combined carousel and native stock scanout verified separately; native carousel, Navigation frame and Media browsing remain open. Includes Wave 80–87 history and Linux follow-ups. |
+| `notes/STATUS-2026-12-18.md` | **Current board.** Native systemd launcher, Linux snapshot and touch limits, HOME broker and WHD asset status, virtual-car telemetry, and USB/PCM evidence. |
+| `notes/STATUS-2026-12-14.md` | **Historical board (updated 2026-12-16).** Linux x86_64 combined carousel and native stock scanout verified separately. Includes Wave 80–87 history and Linux follow-ups. |
 | `evidence/linux-x86-bringup-2026-12-16/README.md` | Linux reference captures and run limits: combined carousel, shipped Media screen, and native stock touch before/after. |
 | `notes/STATUS-2026-12-13.md` | **Historical/detailed evidence:** Waves 61–81 evidence detail. Waves 71–81 include empty HOME filter lists and the stop at unobserved broker forwarding; pass=false; superseded as the current board by 2026-12-14. |
 | `notes/STATUS-2026-12-12.md` | **Prior board:** 2026-12-12 milestones — G2/D3 5-of-6 counted stock HOME passes, NavKit crash counters cleared to 0, CarPlay S3 service active + AEC `onLaunchApplication(5)` `rc=0` probe, Native QEMU LCDIF framebuffer verified live (sidebars; centre UI black) + unmodified stock systemd boot (17/20 units), Climate G4 keys live, Media G5 ownership, Wave 60 pivot to hardware-boundary virtualization, ~65% overall. |
@@ -103,7 +104,7 @@ at nac-exploit-lab.
 ## Waves 61–70 — native stock-OS / P0 lane notes (2026-12-12 → 2026-12-13)
 
 For Wave 72 and Wave 73 runtime results and local witness paths, see
-the [current P0 board](STATUS-2026-12-13.md#p0-stock-ui--touch--wave-73-verification).
+the [historical P0 board](STATUS-2026-12-13.md#p0-stock-ui--touch--wave-73-verification).
 
 Lane note → sanitized runtime summary in
 `evidence/p0-native-lvds-2026-12-13/` (see that directory's `README.md` for the

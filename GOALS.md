@@ -18,9 +18,8 @@ read-only-backing overlay exception in `AGENTS.md`.
 ## 0. G-list — the 1:1 bar (canonical)
 
 The numbered capabilities the emulator must reach. Each row names its
-acceptance test and where its evidence lives. Status column is mirrored from
-`notes/STATUS-<latest>.md` (currently `notes/STATUS-2026-12-14.md`); this table is the goal board, STATUS is the live
-queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
+acceptance test and where its evidence lives. This table is the goal board;
+[STATUS](notes/STATUS-2026-12-18.md) is the live queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
 fixtures, fake units, fake phone) so the REAL UI renders real screens;
 host-drawn UI presented as progress is forbidden and gets reverted (G8).
 
@@ -33,6 +32,14 @@ six-tile carousel remains unverified. Media opens and
 the shipped service lists the jukebox; browsing and playback remain open.
 Existing counted HOME acceptance stays at 5/6. See the [current board](notes/STATUS-2026-12-14.md)
 and [Linux captures](evidence/linux-x86-bringup-2026-12-16/README.md).
+
+**Linux checkpoint (2026-12-18):** The native systemd launcher is the only
+supported path. Linux restores a lit stock frame and an advancing guest clock
+from a snapshot; an interactive post-restore repaint is not yet verified.
+Both HOME rows reach the native broker and the filter accepts the event, but
+the visible six-tile return still needs the owner's WHD asset archive and a
+completed witness. The USB/PCM witness does not prove that the stock Media app
+can browse or play. See the [current board](notes/STATUS-2026-12-18.md).
 
 | # | Capability | Est. % | Acceptance | Evidence / status |
 |---|---|---:|---|---|
@@ -286,7 +293,7 @@ that will become its future repo. If unsure, ask/record in
 ## 7. Where to start
 
 1. This file.
-2. `notes/STATUS-2026-12-14.md` — current verified state and priorities (updated 2026-12-16).
+2. `notes/STATUS-2026-12-18.md` — current verified state and priorities.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — gate and evidence discipline.
 5. `notes/UPSTREAM-WATCH-2026-11-27.md` — external context (what exists publicly).
