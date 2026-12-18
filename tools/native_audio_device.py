@@ -22,7 +22,20 @@ import sys
 
 AUDIODEV_ID = "nacaudio"
 DEVICE_ID = "nac-usb-audio"
-BUS = "usb-bus.3"  # same ChipIdea bus the verified usb-tablet attaches to
+# The card gets its own ChipIdea root port. Every ChipIdea bus on sabrelite is a
+# single-port EHCI (no companion controller, no hub), so a second device on an
+# occupied bus fails at realize time:
+#   qemu-system-arm: -device usb-tablet,bus=usb-bus.3: tried to attach usb
+#   device QEMU USB Tablet to a bus with no free ports
+# The shipped board.dtb exposes three of the four controllers the machine
+# creates, so only usb-bus.0, usb-bus.1 and usb-bus.3 can ever reach the guest
+# (verified: they enumerate as usb 1-1, 2-1 and 3-1 = ci_hdrc.0/.1/.2). A device
+# on usb-bus.2 is realized by QEMU and then never seen by Linux -- no USB bus, no
+# snd-usb-audio, silent fallback to the pipe sink. The launcher pins
+# usb-bus.1 to the /dev/persist medium and usb-bus.3 to the usb-tablet, so
+# usb-bus.0 is the one free guest-visible port (and the --usb-mp3 medium's, which
+# is why the launcher rejects arming both).
+BUS = "usb-bus.0"
 
 BACKENDS = ("none", "wav", "coreaudio", "pa", "pipewire", "alsa", "sdl", "oss",
             "jack", "dsound", "spice")

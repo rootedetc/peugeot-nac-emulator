@@ -651,6 +651,32 @@ bt_hci_pid=
 # The verdict is cached for the run and reported as a marker, never inferred
 # from a QEMU version string.
 if [ "$audio_device" = usb ]; then
+    # One device per ChipIdea root port. Every ChipIdea bus is a single-port
+    # EHCI (no companion controller, no hub), so a second device on an occupied
+    # bus kills the realize: "tried to attach usb device ... to a bus with no
+    # free ports". The shipped board.dtb exposes three of the four controllers
+    # the machine builds, and they are the only ones that can reach the guest:
+    #   usb-bus.0 -> usb 1-1 (ci_hdrc.0)   free, or the --usb-mp3 medium
+    #   usb-bus.1 -> usb 2-1 (ci_hdrc.1)   /dev/persist medium
+    #   usb-bus.3 -> usb 3-1 (ci_hdrc.2)   usb-tablet
+    # usb-bus.2 realizes in QEMU but is absent from the DTB: a card attached
+    # there is never enumerated by Linux (no snd-usb-audio, silent pipe-sink
+    # fallback), which is why the card takes usb-bus.0.
+    # tools/native_audio_device.py carries the same default; NAC_AUDIO_USB_BUS
+    # overrides both.
+    audio_usb_bus=${NAC_AUDIO_USB_BUS:-usb-bus.0}
+    if [ "$audio_usb_bus" = usb-bus.0 ] && [ "$usb_mp3_flag" = 1 ]; then
+        cat >&2 <<'NAC_ERR'
+run-native-qemu.sh: --audio-live and --usb-mp3 both need the one free guest
+  USB port (usb-bus.0): the shipped board.dtb exposes three single-port
+  ChipIdea controllers and /dev/persist (usb-bus.1) plus the usb-tablet
+  (usb-bus.3) already own the other two. Two devices cannot share a root port
+  ("tried to attach usb device ... to a bus with no free ports").
+  Use --audio-serial for the witness lane, drop --usb-mp3, or set
+  NAC_STOCK_VUC_PERSIST=0 and NAC_AUDIO_USB_BUS=usb-bus.1 to free a port.
+NAC_ERR
+        exit 2
+    fi
     usb_probe=${NAC_AUDIO_USB_PROBE:-auto}
     case $usb_probe in
         auto|'') usb_probe=auto ;;
@@ -659,12 +685,12 @@ if [ "$audio_device" = usb ]; then
     esac
     if [ "$usb_probe" = auto ] && [ "$prepare_only" = 1 ]; then
         # Assemble/print lanes never boot, so they never probe.
-        echo "NAC_NATIVE_AUDIO_USB qemu=unprobed device=usb-audio bus=usb-bus.3" >&2
+        echo "NAC_NATIVE_AUDIO_USB qemu=unprobed device=usb-audio bus=$audio_usb_bus" >&2
     elif [ "$usb_probe" = auto ]; then
         usb_probe=1
         "$qemu" -M sabrelite -display none -monitor none -serial none -nic none -S \
             -audiodev none,id=nacprobe \
-            -device usb-audio,audiodev=nacprobe,bus=usb-bus.3 \
+            -device "usb-audio,audiodev=nacprobe,bus=$audio_usb_bus" \
             >/dev/null 2>&1 &
         probe_pid=$!
         sleep "${NAC_AUDIO_USB_PROBE_WAIT:-2}"
@@ -678,7 +704,7 @@ if [ "$audio_device" = usb ]; then
     if [ "$usb_probe" = auto ]; then
         : # assemble/print only: the requested lane stays as-is, no verdict
     elif [ "$usb_probe" = 1 ]; then
-        echo "NAC_NATIVE_AUDIO_USB qemu=supported device=usb-audio bus=usb-bus.3" >&2
+        echo "NAC_NATIVE_AUDIO_USB qemu=supported device=usb-audio bus=$audio_usb_bus" >&2
     else
         audio_device=serial
         echo "NAC_NATIVE_AUDIO_FALLBACK reason=qemu-usb-fs-unsupported to=serial-witness" >&2
@@ -1159,12 +1185,12 @@ if [ "$audio_device" = usb ]; then
         audio_backend_args="$audio_backend_args --wav-tee $NAC_AUDIO_WAV_TEE"
     fi
     # shellcheck disable=SC2086
-    audio_qemu_args=$(python3 tools/native_audio_device.py --live $audio_backend_args) || {
+    audio_qemu_args=$(python3 tools/native_audio_device.py --live --bus "$audio_usb_bus" $audio_backend_args) || {
         echo "run-native-qemu.sh: --audio-live cannot build the USB-audio device (see above)" >&2
         exit 1; }
     # shellcheck disable=SC2086
     set -- $audio_qemu_args "$@"
-    echo "NAC_NATIVE_AUDIO_USB device=usb-audio bus=usb-bus.3 backend=$(python3 tools/native_audio_device.py --live --print-backend $audio_backend_args)" >&2
+    echo "NAC_NATIVE_AUDIO_USB device=usb-audio bus=$audio_usb_bus backend=$(python3 tools/native_audio_device.py --live --print-backend $audio_backend_args)" >&2
 fi
 # Lane 3 VUC/persist argv: empty unless NAC_STOCK_VUC_PERSIST=1 sourced a hook
 # that set it, so the default command line is exactly the one every earlier

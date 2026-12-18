@@ -74,10 +74,10 @@ class UsbAudioArgv(unittest.TestCase):
         self.assertEqual(
             argv,
             ["-audiodev", "none,id=nacaudio",
-             "-device", "usb-audio,audiodev=nacaudio,bus=usb-bus.3,"
+             "-device", "usb-audio,audiodev=nacaudio,bus=usb-bus.0,"
                         "id=nac-usb-audio"])
-        # The verified usb-tablet bus must be the one the card attaches to.
-        self.assertIn("usb-bus.3", argv[-1])
+        # One device per ChipIdea root port: the card takes the free one.
+        self.assertIn("usb-bus.0", argv[-1])
 
     def test_cli_prints_one_line(self):
         out = subprocess.run(
@@ -87,7 +87,7 @@ class UsbAudioArgv(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(out.stdout.strip().split(),
                          ["-audiodev", "none,id=nacaudio", "-device",
-                          "usb-audio,audiodev=nacaudio,bus=usb-bus.3,"
+                          "usb-audio,audiodev=nacaudio,bus=usb-bus.0,"
                           "id=nac-usb-audio"])
 
     def test_cli_prints_resolved_backend(self):
@@ -223,6 +223,73 @@ class GuestCardSelection(unittest.TestCase):
                 env=dict(os.environ, NAC_NATIVE_ASOUND_ROOT=tmp,
                          NAC_NATIVE_AUDIO_CARD="1"))
             self.assertIn("device=hw:1,0", out.read_text())
+
+class ChipideaPortDisjointness(unittest.TestCase):
+    """Every lane must claim its own ChipIdea root port.
+
+    sabrelite registers four single-port EHCI buses (usb-bus.0 .. usb-bus.3)
+    and the guest-facing lanes pin one device each:
+
+    * usb-bus.0 -- guest usb 1-1 (ci_hdrc.0): free, or the ``--usb-mp3`` medium
+    * usb-bus.1 -- guest usb 2-1 (ci_hdrc.1): the disposable ``/dev/persist``
+      ext4 medium
+    * usb-bus.2 -- *not in the shipped board.dtb*: QEMU realizes a device here
+      and the guest never sees it (no snd-usb-audio, silent pipe-sink fallback)
+    * usb-bus.3 -- guest usb 3-1 (ci_hdrc.2): the usb-tablet the input lane has
+      always used
+
+    Two devices on one bus is not a speed problem but a port problem: QEMU's
+    realize fails with "tried to attach usb device ... to a bus with no free
+    ports" and the whole boot dies before the guest starts. The card used to
+    sit on usb-bus.3 next to the tablet, so `--audio-live` could not boot at
+    all once the genuine usb-audio lane was armed.
+    """
+
+    def test_module_bus_is_the_free_port(self):
+        self.assertEqual(device.BUS, "usb-bus.0")
+
+    def test_bus_two_is_never_a_target(self):
+        # QEMU builds four ChipIdea controllers, the shipped board.dtb wires
+        # three of them (buses .0/.1/.3). A card on .2 is realized and then
+        # never enumerated, which is exactly the silent no-sound failure the
+        # gated boot showed, so no lane may name it.
+        text = LAUNCHER.read_text()
+        self.assertNotIn('bus=usb-bus.2', text)
+        self.assertNotIn('usb-bus.2', device.BUS)
+
+    def test_launcher_defaults_match_the_module(self):
+        text = LAUNCHER.read_text()
+        self.assertIn('audio_usb_bus=${NAC_AUDIO_USB_BUS:-usb-bus.0}', text)
+        # The card's bus is passed to the tool and reported in every marker.
+        self.assertIn('native_audio_device.py --live --bus "$audio_usb_bus"', text)
+        self.assertEqual(
+            text.count('device=usb-audio bus=$audio_usb_bus'), 3,
+            'the unprobed/supported probe verdict and the device marker must '
+            'all report the real bus')
+        # The probe device takes the same resolved bus, never a literal one.
+        self.assertIn('usb-audio,audiodev=nacprobe,bus=$audio_usb_bus', text)
+        self.assertNotIn('usb-audio,audiodev=nacprobe,bus=usb-bus', text)
+
+    def test_no_two_lanes_share_a_bus(self):
+        launcher = LAUNCHER.read_text()
+        # Tablet: the unconditional tail of the QEMU command line.
+        self.assertIn('-device usb-tablet,bus=usb-bus.3', launcher)
+        # persist medium: the VUC hook is the only writer of that argv word.
+        hook = (ROOT / 'tools/native_vuc_persist_hook.sh').read_text()
+        self.assertIn('usb-storage,drive=nacvucpersist,bus=usb-bus.1', hook)
+        # mp3 medium: the jukebox stays on bus 0 so /dev/sda stays stable.
+        self.assertIn('bus=usb-bus.0', launcher)
+        buses = {'audio': device.BUS, 'tablet': 'usb-bus.3',
+                 'persist': 'usb-bus.1'}
+        self.assertEqual(sorted(buses.values()), sorted(set(buses.values())),
+                         'two lanes claim one single-port bus: %r' % buses)
+
+    def test_override_keeps_the_contract(self):
+        argv = device.audio_argv("none", "usb-bus.1")
+        self.assertIn("bus=usb-bus.1", argv[-1])
+        with self.assertRaises(ValueError):
+            device.audio_argv("none", "usb bus 3")
+
 
 
 if __name__ == "__main__":
