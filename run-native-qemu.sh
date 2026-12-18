@@ -553,8 +553,10 @@ fi
 # fails here instead of silently booting something else.
 gal_stub=${NAC_STOCK_GALCORE_STUB:-0}
 gal_shim=${NAC_STOCK_GAL_SHIM:-0}
+gal2d=${NAC_GAL2D:-1}
 case $gal_stub in 0|1) ;; *) echo "NAC_STOCK_GALCORE_STUB must be 0 or 1 (got $gal_stub)" >&2; exit 2 ;; esac
 case $gal_shim in 0|1) ;; *) echo "NAC_STOCK_GAL_SHIM must be 0 or 1 (got $gal_shim)" >&2; exit 2 ;; esac
+case $gal2d in 0|1) ;; *) echo "NAC_GAL2D must be 0 or 1 (got $gal2d)" >&2; exit 2 ;; esac
 if [ "$gal_shim" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_GAL_SHIM=1 requires --stock-os" >&2; exit 2
 fi
@@ -786,7 +788,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1097,24 +1099,26 @@ EOF
                 --tool "$zig" \
                 -- sh emulator-rt/guest-src/build_wayland_egl.sh
             wlegl_arg="--wayland-egl $tmp/gal/libNacWaylandEgl.so"
-            # Guest-side blitter-window preload (nac_gal2d_map.c): maps the
-            # nac-gal2d MMIO page (0x0204c000, MAGIC 0x4e414732) into the stock
-            # winston process and exports NAC_GAL2D_MMIO for the software libGAL
-            # above, whose ABI forbids open/mmap/ioctl itself. Silent fallback
-            # when /dev/mem or MAGIC is absent, so an unpatched QEMU runs the
-            # same software loop. Same content-addressed host cache as the other
-            # per-boot guest builds (NAC_BUILD_CACHE=0 forces a rebuild).
-            python3 tools/host_build_cache.py --name gal2d-map \
-                --out "$tmp/gal/libNacGal2dMap.so" \
-                --out-env NAC_GAL2D_MAP_OUT \
-                --key-file emulator-rt/guest-src/build_gal2d_map.sh \
-                --key-file "${NAC_GAL2D_MAP_SRC:-emulator-rt/guest-src/nac_gal2d_map.c}" \
-                --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
-                --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
-                --key-env NAC_GAL2D_MAP_SRC \
-                --tool "$zig" \
-                -- sh emulator-rt/guest-src/build_gal2d_map.sh
-            gal2d_map_arg="--gal2d-map $tmp/gal/libNacGal2dMap.so"
+            if [ "$gal2d" = 1 ]; then
+                # Guest-side blitter-window preload (nac_gal2d_map.c): maps the
+                # nac-gal2d MMIO page (0x0204c000, MAGIC 0x4e414732) into the stock
+                # winston process and exports NAC_GAL2D_MMIO for the software libGAL
+                # above, whose ABI forbids open/mmap/ioctl itself. Silent fallback
+                # when /dev/mem or MAGIC is absent, so an unpatched QEMU runs the
+                # same software loop. Same content-addressed host cache as the other
+                # per-boot guest builds (NAC_BUILD_CACHE=0 forces a rebuild).
+                python3 tools/host_build_cache.py --name gal2d-map \
+                    --out "$tmp/gal/libNacGal2dMap.so" \
+                    --out-env NAC_GAL2D_MAP_OUT \
+                    --key-file emulator-rt/guest-src/build_gal2d_map.sh \
+                    --key-file "${NAC_GAL2D_MAP_SRC:-emulator-rt/guest-src/nac_gal2d_map.c}" \
+                    --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                    --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                    --key-env NAC_GAL2D_MAP_SRC \
+                    --tool "$zig" \
+                    -- sh emulator-rt/guest-src/build_gal2d_map.sh
+                gal2d_map_arg="--gal2d-map $tmp/gal/libNacGal2dMap.so"
+            fi
         fi
         listing=""
         if [ "$prepare_only" = 1 ]; then listing="--print-listing"; fi

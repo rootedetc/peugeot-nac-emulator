@@ -610,6 +610,29 @@ class VucPersistHook(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_gal2d_toggle_in_config_and_launcher(self):
+        # Default is NAC_GAL2D=1 (gal2d=1 in resolved config).
+        res = self.run_launcher('--stock-ui', '--print-config')
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('gal2d=1', res.stdout)
+
+        # NAC_GAL2D=0 disables the preload and logs gal2d=0.
+        res = self.run_launcher('--stock-ui', '--print-config', NAC_GAL2D='0')
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('gal2d=0', res.stdout)
+
+        # Non-0/1 values fail closed before booting.
+        res = self.run_launcher('--stock-ui', '--print-config', NAC_GAL2D='2')
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('NAC_GAL2D must be 0 or 1', res.stderr)
+
+        # Launcher only appends --gal2d-map when gal2d=1.
+        launcher = (Path(__file__).resolve().parents[1]
+                    / 'run-native-qemu.sh').read_text()
+        self.assertIn('if [ "$gal2d" = 1 ]; then', launcher)
+        self.assertIn('gal2d_map_arg="--gal2d-map $tmp/gal/libNacGal2dMap.so"',
+                      launcher)
+
     def _assets(self):
         for cand in (Path.cwd(), Path.home() / 'Documents/peugeot'):
             if ((cand / 'emulator-rt/images/rt-stock-full.cpio.gz').is_file()

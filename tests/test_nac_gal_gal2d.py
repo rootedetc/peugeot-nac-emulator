@@ -265,6 +265,32 @@ class DeviceContract(unittest.TestCase):
         self.assertIn("ST_EBOUNDS", text)
         self.assertIn("ST_EPARAM", text)
 
+    def test_device_requires_direct_writable_ram_span(self):
+        # Sol 6.2 hardening: address_space_map() can return a bounce buffer for
+        # non-RAM addresses (MMIO, ROM, unassigned space), which would silently
+        # drop writes on unmap or touch unintended regions.  nac_gal2d_map()
+        # must require a full direct RAM span (mapped == len, backed by RAM,
+        # not ROM when writing), unmap with access_len=0 on reject, and let
+        # callers return ST_EBOUNDS (GAL2D_ERR_BOUNDS) for software fallback.
+        added = "\n".join(self.added)
+        m = re.search(
+            r"static void \*nac_gal2d_map\(hwaddr addr, hwaddr len, bool write\)\n\{(.*?)\n\}",
+            added, re.S)
+        self.assertIsNotNone(m, "nac_gal2d_map() missing from patch")
+        body = m.group(1)
+        self.assertIn("memory_region_from_host(host, &ram_addr)", body)
+        self.assertIn("mapped != len", body)
+        self.assertIn("memory_region_is_ram(mr)", body)
+        self.assertIn("memory_region_is_rom(mr)", body)
+        self.assertIn(
+            "address_space_unmap(&address_space_memory, host, mapped, write, 0);",
+            body)
+        # ST_EBOUNDS (2) is non-zero != GAL2D_STATUS_OK, triggering fallback.
+        dev_st = defines(added, "ST_")
+        guest_st = defines(self.guest, "GAL2D_STATUS_")
+        self.assertEqual(dev_st["EBOUNDS"], 2)
+        self.assertNotEqual(dev_st["EBOUNDS"], guest_st["OK"])
+
     def test_device_has_vmstate(self):
         self.assertIn("VMSTATE_UINT32_ARRAY(regs, NacGal2DState", self.patch)
         self.assertIn("dc->vmsd = &vmstate_nac_gal2d;", self.patch)

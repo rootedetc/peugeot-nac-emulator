@@ -66,7 +66,7 @@ new file mode 100644
 index 0000000..2b0c21a
 --- /dev/null
 +++ b/hw/misc/nac-gal2d.c
-@@ -0,0 +1,599 @@
+@@ -0,0 +1,605 @@
 +/*
 + * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
 + *
@@ -227,6 +227,8 @@ index 0000000..2b0c21a
 +static void *nac_gal2d_map(hwaddr addr, hwaddr len, bool write)
 +{
 +    hwaddr mapped = len;
++    ram_addr_t ram_addr;
++    MemoryRegion *mr;
 +    void *host;
 +
 +    if (!len || addr + len < addr) {    /* empty or 32/64-bit wrap */
@@ -237,10 +239,14 @@ index 0000000..2b0c21a
 +    if (!host) {
 +        return NULL;
 +    }
-+    if (mapped < len) {
-+        /* a RAM block boundary inside the rectangle: refuse rather than
-+         * paint half of it */
-+        address_space_unmap(&address_space_memory, host, mapped, write, mapped);
++    /* Require a full, direct RAM mapping (not a bounce buffer for MMIO, ROM,
++     * or unassigned space).  On reject, pass access_len=0 so unmap neither
++     * flushes a bounce buffer nor dirties guest pages; callers return
++     * ST_EBOUNDS (GAL2D_ERR_BOUNDS) so the guest falls back to software. */
++    mr = memory_region_from_host(host, &ram_addr);
++    if (mapped != len || !mr || !memory_region_is_ram(mr) ||
++        (write && memory_region_is_rom(mr))) {
++        address_space_unmap(&address_space_memory, host, mapped, write, 0);
 +        return NULL;
 +    }
 +    return host;
