@@ -549,6 +549,19 @@ fi
 if [ "$bt_hci" = 1 ] && [ ! -f tools/native_bt_hci.py ]; then
     echo "NAC_NATIVE_BT_HCI=1 requires tools/native_bt_hci.py" >&2; exit 2
 fi
+# NAC_BT_HCI_HOST=<dev_id> proxies the guest's standard HCI/ACL/SCO to the host
+# laptop's own radio (hci<N>) instead of answering with the virtual CSR chip;
+# the CSR vendor channels (BCCMD/HQ) are still answered locally. Opt-in, empty
+# by default so every earlier lane's argv and behaviour is unchanged.
+bt_hci_host=${NAC_BT_HCI_HOST:-}
+if [ -n "$bt_hci_host" ]; then
+    case $bt_hci_host in
+        ''|*[!0-9]*) echo "NAC_BT_HCI_HOST must be a device number, e.g. 0 for hci0 (got $bt_hci_host)" >&2; exit 2 ;;
+    esac
+    if [ "$bt_hci" != 1 ]; then
+        echo "NAC_BT_HCI_HOST=$bt_hci_host requires NAC_NATIVE_BT_HCI=1" >&2; exit 2
+    fi
+fi
 if [ "$vuc_persist" = 1 ] && [ ! -f "$vuc_hook" ]; then
     echo "NAC_STOCK_VUC_PERSIST=1 requires $vuc_hook (Lane 3 VUC/persist hook)" >&2
     echo "  expected contract: vuc_cpio=<extra initramfs archive>, vuc_qemu_args=<extra QEMU argv>" >&2
@@ -562,7 +575,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci net=$net"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1219,12 +1232,17 @@ if [ "$bt_hci" = 1 ]; then
     bt_args="--socket $bt_sock --trace"
     if [ -n "${NAC_BT_HCI_BD_ADDR:-}" ]; then bt_args="$bt_args --bd-addr $NAC_BT_HCI_BD_ADDR"; fi
     if [ "${NAC_BT_HCI_H4:-0}" = 1 ]; then bt_args="$bt_args --h4"; fi
+    if [ -n "$bt_hci_host" ]; then bt_args="$bt_args --host-hci $bt_hci_host"; fi
     # The responder must not inherit the guest console stdout.
     # shellcheck disable=SC2086
     python3 tools/native_bt_hci.py $bt_args >/dev/null &
     bt_hci_pid=$!
     bt_qemu_args="-chardev socket,id=nacbt,path=$bt_sock,server=on,wait=off -serial chardev:nacbt"
-    echo "NAC_BT_HCI controller=csr-bluecore framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1" >&2
+    if [ -n "$bt_hci_host" ]; then
+        echo "NAC_BT_HCI controller=host-proxy host=hci$bt_hci_host vendor_channels=bccmd,hq framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1" >&2
+    else
+        echo "NAC_BT_HCI controller=csr-bluecore framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1" >&2
+    fi
 fi
 # Native Ethernet back-end check: `-netdev user` is libslirp, which a QEMU
 # configured without slirp simply does not have. Ask the pinned binary itself

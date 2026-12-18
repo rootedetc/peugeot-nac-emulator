@@ -33,8 +33,18 @@ What is deliberately NOT claimed: pairing, ACL/SCO data paths, NVM/EFS
 persistence, .hcf firmware patch download, chip-version-based patch selection.
 `vehicle_tested=false`, `installable=false`; nothing here writes firmware.
 
+Host-adapter proxy (opt-in, `--host-hci DEV_ID` / `NAC_BT_HCI_HOST`):
+standard HCI on the guest's BCSP HCI/ACL/SCO channels is forwarded
+bidirectionally to a real Linux `hci<DEV_ID>` adapter through a
+`BTPROTO_HCI` socket, while the CSR-proprietary BCCMD (protocol id 2) and HQ
+(protocol id 3) channels stay answered locally by `VirtualCsrController`, and
+an `H4Parser` adds/strips the H4 packet indicator at that boundary. The
+`HostHciTransport` abstraction is mockable, so the whole proxy is unit-tested
+with no root and no radio.
+
 Usage:
     python3 tools/native_bt_hci.py --socket PATH [--trace] [--timeout SECS]
+    python3 tools/native_bt_hci.py --socket PATH --host-hci 0   # proxy hci0
     python3 tools/native_bt_hci.py --self-test
     python3 tools/native_bt_hci.py --describe-wire     # protocol document
 
@@ -43,7 +53,9 @@ Started by run-native-qemu.sh behind NAC_NATIVE_BT_HCI=1.
 from __future__ import annotations
 
 import argparse
+import errno
 import os
+import select
 import socket
 import struct
 import sys
@@ -68,6 +80,11 @@ BCSP_CH_ACL = 2             # HCI-transport view of protocol id 2 (unused here)
 BCSP_CH_BCCMD = 2           # host-transport view: PROTOCOL_INFO2 = BCCMD
 BCSP_CH_SCO = 3             # HCI-transport view of protocol id 3 (unused here)
 BCSP_CH_HQ = 3              # host-transport view: PROTOCOL_INFO3 = HQ
+# In the same PS-key table INFO4 = "HCI" (kept as channel 1 by this responder,
+# the value the stock stack uses), INFO5 = "ACL" and INFO6 = "SCO". Those two
+# ids are what a host-adapter proxy forwards as H4 ACL/SCO data.
+BCSP_CH_ACL_DATA = 5        # CSR_PSKEY_HOSTIO_PROTOCOL_INFO5 = "ACL"
+BCSP_CH_SCO_DATA = 6        # CSR_PSKEY_HOSTIO_PROTOCOL_INFO6 = "SCO"
 
 
 def crc16_ccitt(data: bytes, crc: int = 0xFFFF) -> int:
@@ -439,19 +456,359 @@ def bccmd_message(mtype: int, seqno: int, varid: int, data: bytes = b'',
 
 
 # ---------------------------------------------------------------------------
+# H4 packet framing (the host-adapter side of the proxy)
+# ---------------------------------------------------------------------------
+# A Linux HCI socket (BTPROTO_HCI, HCI_CHANNEL_USER or HCI_CHANNEL_RAW) speaks
+# H4: one packet-type indicator byte in front of the packet. BCSP carries the
+# same packet without that indicator on its own channel, so the proxy adds it
+# on the way out and strips it on the way back.
+H4_CMD = 0x01
+H4_ACL = 0x02
+H4_SCO = 0x03
+H4_EVT = 0x04
+
+
+def h4_packet_length(buf) -> int:
+    """Total on-wire length (indicator included) of buf[0:], or 0 if short."""
+    if not buf:
+        return 0
+    ind = buf[0]
+    # Header lengths *include* the indicator byte.
+    if ind == H4_CMD:                  # ind | opcode(2) | plen(1) | params
+        header, index = 4, 3
+    elif ind == H4_ACL:                # ind | handle(2) | dlen(2) | data
+        header, index = 5, 3
+    elif ind == H4_SCO:                # ind | handle(2) | dlen(1) | data
+        header, index = 4, 3
+    elif ind == H4_EVT:                # ind | code(1) | plen(1) | params
+        header, index = 3, 2
+    else:
+        return -1                      # not a known H4 packet type
+    if len(buf) < header:
+        return 0
+    if ind == H4_ACL:
+        return header + (buf[index] | (buf[index + 1] << 8))
+    return header + buf[index]
+
+
+class H4Parser:
+    """Byte stream -> complete H4 packets (indicator byte included)."""
+
+    def __init__(self) -> None:
+        self._buf = bytearray()
+        self.dropped = 0                   # bytes discarded looking for a type
+
+    def feed(self, data: bytes) -> list[bytes]:
+        self._buf += data
+        packets = []
+        while self._buf:
+            need = h4_packet_length(self._buf)
+            if need < 0:
+                self._buf.pop(0)
+                self.dropped += 1
+                continue
+            if need == 0 or len(self._buf) < need:
+                break
+            packets.append(bytes(self._buf[:need]))
+            del self._buf[:need]
+        return packets
+
+
+# ---------------------------------------------------------------------------
+# Host adapter transport (Linux hci<N>) — mockable boundary
+# ---------------------------------------------------------------------------
+# Python's socket module only ever binds a BTPROTO_HCI socket with the classic
+# 1-tuple, which always selects HCI_CHANNEL_RAW — and on CPython 3.12 a longer
+# tuple is accepted and *silently ignored* (it ``succeeds`` even for a device
+# that does not exist), so the channel cannot be requested through it. The
+# channel field lives in struct sockaddr_hci, so the bind is done explicitly
+# through libc: HCI_CHANNEL_USER first (exclusive ownership, what a host-side
+# stack proxy wants, needs CAP_NET_ADMIN) and HCI_CHANNEL_RAW second (needs the
+# adapter down, no exclusive ownership).
+AF_BLUETOOTH = getattr(socket, 'AF_BLUETOOTH', 31)
+BTPROTO_HCI = getattr(socket, 'BTPROTO_HCI', 1)
+HCI_CHANNEL_RAW = 0x00
+HCI_CHANNEL_USER = 0x01
+
+try:                                        # bare-bones hosts may lack ctypes
+    import ctypes
+except ImportError:                         # pragma: no cover
+    ctypes = None
+
+
+class SockaddrHci(ctypes.Structure if ctypes is not None else object):
+    """struct sockaddr_hci { sa_family_t; unsigned short dev; unsigned short channel; }"""
+
+    if ctypes is not None:
+        _fields_ = [('hci_family', ctypes.c_ushort),
+                    ('hci_dev', ctypes.c_ushort),
+                    ('hci_channel', ctypes.c_ushort)]
+
+
+def bind_host_hci_socket(fd: int, dev_id: int, channel: int) -> None:
+    """bind(fd, sockaddr_hci{dev_id, channel}). Raises OSError with errno."""
+    if ctypes is None:                      # pragma: no cover
+        raise OSError(errno.ENOTSUP, 'ctypes is unavailable')
+    libc = ctypes.CDLL(None, use_errno=True)
+    addr = SockaddrHci(AF_BLUETOOTH, dev_id & 0xFFFF, channel & 0xFFFF)
+    ctypes.set_errno(0)
+    rc = libc.bind(fd, ctypes.byref(addr), ctypes.sizeof(addr))
+    if rc != 0:
+        code = ctypes.get_errno() or errno.EINVAL
+        raise OSError(code, os.strerror(code))
+
+
+class HostHciError(RuntimeError):
+    """A host-adapter problem with an actionable message (never a wire fault)."""
+
+
+def describe_host_hci_error(dev_id: int, exc: BaseException,
+                            action: str = 'bind') -> str:
+    """One-line, actionable explanation of a host HCI socket failure."""
+    name = 'hci%d' % dev_id
+    code = getattr(exc, 'errno', None)
+    if isinstance(exc, TypeError) or code is None and isinstance(exc, ValueError):
+        return ('cannot %s %s: this Python does not accept the sockaddr_hci form; '
+                'HCI_CHANNEL_USER needs Python >= 3.11 or run this proxy as root '
+                'so the raw channel fallback is permitted (%s)' % (action, name, exc))
+    if code in (errno.EPERM, errno.EACCES):
+        return ('cannot %s %s: %s — the user channel needs CAP_NET_ADMIN. Run as '
+                'root, or grant it: sudo setcap cap_net_admin+eip "$(command -v '
+                'python3)"; the raw-channel fallback additionally needs the '
+                'adapter down (sudo hciconfig %s down) and CAP_NET_RAW'
+                % (action, name, os.strerror(code), name))
+    if code == errno.EBUSY:
+        return ('cannot %s %s: %s — the adapter is already owned by another '
+                'user-channel client (bluetoothd/BlueZ, btmgmt or a previous '
+                'proxy). Stop bluetoothd (`sudo systemctl stop bluetooth`), run '
+                '`sudo hciconfig %s down`, or pick another adapter with '
+                '--host-hci <dev_id>' % (action, name, os.strerror(code), name))
+    if code == errno.EALREADY:
+        return ('cannot %s %s: %s — the raw channel needs the adapter down '
+                '(sudo hciconfig %s down) and releases it again on exit; the '
+                'user channel (run as root) does not have that requirement'
+                % (action, name, os.strerror(code), name))
+    if code in (errno.ENODEV, errno.ENXIO, errno.ENOENT):
+        return ('cannot %s %s: %s — no such adapter on this host. Present '
+                'adapters: %s (see /sys/class/bluetooth)'
+                % (action, name, os.strerror(code), list_host_hci_devices()))
+    return ('cannot %s %s: %s%s' % (action, name, type(exc).__name__, exc))
+
+
+def list_host_hci_devices() -> list[str]:
+    """Adapter names from sysfs, best effort, never raises."""
+    try:
+        return sorted(os.listdir('/sys/class/bluetooth'))
+    except OSError:
+        return []
+
+
+class HostHciTransport:
+    """Bidirectional H4 packet transport to one host adapter.
+
+    Subclasses implement open/close/send_h4/recv_h4. Packets are always full H4
+    packets with the indicator byte, so the proxy never has to know how the
+    packets travel. `fileno()` returns a pollable descriptor, or None for a
+    pull-only (mock) transport.
+    """
+
+    name = 'host-hci'
+
+    def open(self) -> 'HostHciTransport':
+        raise NotImplementedError
+
+    def close(self) -> None:
+        raise NotImplementedError
+
+    def fileno(self):
+        return None
+
+    def send_h4(self, packet: bytes) -> None:
+        raise NotImplementedError
+
+    def recv_h4(self, max_packets: int = 64) -> list[bytes]:
+        raise NotImplementedError
+
+    # -- convenience -------------------------------------------------------
+    def command(self, opcode: int, params: bytes = b'') -> bytes:
+        return bytes((H4_CMD,)) + struct.pack('<HB', opcode, len(params)) + params
+
+
+class LinuxHostHciTransport(HostHciTransport):
+    """Real host adapter behind an AF_BLUETOOTH/BTPROTO_HCI socket."""
+
+    def __init__(self, dev_id: int, trace=None):
+        self.dev_id = int(dev_id)
+        self.channel: int | None = None
+        self.name = 'hci%d' % self.dev_id
+        self._sock = None
+        self._parser = H4Parser()
+        self._trace = trace or (lambda *a: None)
+        self.sent = 0
+        self.received = 0
+
+    # Bind order: the exclusive user channel first, the plain raw socket second.
+    CHANNELS = (HCI_CHANNEL_USER, HCI_CHANNEL_RAW)
+
+    def _bind(self, sock, channel: int) -> None:
+        """One bind attempt; overridable so tests never need a real adapter."""
+        bind_host_hci_socket(sock.fileno(), self.dev_id, channel)
+
+    def open(self):
+        if self._sock is not None:
+            return self
+        try:
+            sock = socket.socket(AF_BLUETOOTH, socket.SOCK_RAW, BTPROTO_HCI)
+        except OSError as exc:
+            raise HostHciError(describe_host_hci_error(
+                self.dev_id, exc, 'create an HCI socket for')) from exc
+        failures = []
+        for channel in self.CHANNELS:
+            try:
+                self._bind(sock, channel)
+            except (OSError, TypeError, ValueError) as exc:
+                failures.append((channel, exc))
+                continue
+            self._sock = sock
+            self.channel = channel
+            sock.setblocking(False)
+            self._trace('host-hci %s channel=%s' % (
+                self.name,
+                'user' if channel == HCI_CHANNEL_USER else 'raw'))
+            return self
+        sock.close()
+        messages = [describe_host_hci_error(self.dev_id, exc) for _ch, exc in failures]
+        if len(messages) > 1:
+            messages[-1] = 'raw-channel fallback: ' + messages[-1]
+        raise HostHciError('; '.join(messages) or
+                           describe_host_hci_error(self.dev_id, OSError()))
+
+    def close(self):
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            finally:
+                self._sock = None
+                self.channel = None
+
+    def fileno(self):
+        return self._sock.fileno() if self._sock is not None else None
+
+    def send_h4(self, packet):
+        if self._sock is None:
+            raise HostHciError('host-hci %s is not open' % self.name)
+        total = 0
+        while total < len(packet):
+            try:
+                total += self._sock.send(packet[total:])
+            except BlockingIOError:
+                select.select([], [self._sock], [], 0.5)
+            except OSError as exc:
+                raise HostHciError(describe_host_hci_error(
+                    self.dev_id, exc, 'write to')) from exc
+        self.sent += 1
+
+    def recv_h4(self, max_packets=64):
+        if self._sock is None:
+            return []
+        packets = []
+        while len(packets) < max_packets:
+            try:
+                chunk = self._sock.recv(4096)
+            except BlockingIOError:
+                break
+            except OSError as exc:
+                raise HostHciError(describe_host_hci_error(
+                    self.dev_id, exc, 'read from')) from exc
+            if not chunk:
+                break
+            packets.extend(self._parser.feed(chunk))
+        self.received += len(packets)
+        return packets
+
+
+class MockHostHciTransport(HostHciTransport):
+    """In-memory stand-in for tests: no root, no radio, no kernel socket.
+
+    Commands are recorded and, by default, answered with a Command Complete
+    carrying status 0 — enough to prove the bidirectional path end to end.
+    `queue()` injects packets the adapter would deliver (an incoming connection
+    event, ACL data), `sent` keeps everything the guest sent.
+    """
+
+    name = 'mock-hci'
+
+    def __init__(self, responder=None, trace=None):
+        self.opened = 0
+        self.closed = 0
+        self.sent: list[bytes] = []
+        self._inbox: list[bytes] = []
+        self._responder = responder or self.default_responder
+        self._trace = trace or (lambda *a: None)
+
+    # -- pluggable answer ---------------------------------------------------
+    def default_responder(self, packet: bytes) -> list[bytes]:
+        if packet[:1] != bytes((H4_CMD,)) or len(packet) < 4:
+            return []
+        opcode = packet[1] | (packet[2] << 8)
+        if opcode == 0x0C03:                       # HCI_Reset
+            return [bytes((H4_EVT, EVT_CMD_COMPLETE, 4, 1, 0x03, 0x0C, 0x00))]
+        return [bytes((H4_EVT, EVT_CMD_COMPLETE, 4, 1,
+                       opcode & 0xFF, opcode >> 8, 0x00))]
+
+    def queue(self, packet: bytes) -> None:
+        self._inbox.append(bytes(packet))
+
+    # -- HostHciTransport ---------------------------------------------------
+    def open(self):
+        if not self.opened or self.closed:      # idempotent, like the Linux one
+            self.opened += 1
+            self.closed = 0
+        return self
+
+    def close(self):
+        if self.opened and not self.closed:
+            self.closed += 1
+
+    def send_h4(self, packet):
+        self.sent.append(bytes(packet))
+        self._trace('mock-hci<- %s' % bytes(packet).hex())
+        for answer in self._responder(bytes(packet)):
+            self.queue(answer)
+
+    def recv_h4(self, max_packets=64):
+        out, self._inbox = self._inbox[:max_packets], self._inbox[max_packets:]
+        return out
+
+
+# ---------------------------------------------------------------------------
 # Serial peer (QEMU chardev)
 # ---------------------------------------------------------------------------
 class BtSerialPeer:
-    """Drives a socket chardev. QEMU side: server=on,wait=off; this is the client."""
+    """Drives a socket chardev. QEMU side: server=on,wait=off; this is the client.
+
+    With `host_hci` set, standard HCI (BCSP channel 1) and ACL/SCO data
+    (channels 5/6) are proxied to that host adapter, while BCCMD (2) and HQ (3)
+    stay answered locally: the vendor channels never exist on a host adapter.
+    """
+
+    # BCSP channel -> H4 indicator, for the channels the host adapter handles.
+    HOST_FORWARD = {BCSP_CH_HCI: H4_CMD,
+                    BCSP_CH_ACL_DATA: H4_ACL,
+                    BCSP_CH_SCO_DATA: H4_SCO}
 
     def __init__(self, path: str, controller: VirtualCsrController | None = None,
-                 trace=None, use_bcsp: bool = True):
+                 trace=None, use_bcsp: bool = True,
+                 host_hci: HostHciTransport | None = None):
         self.path = path
         self.ctrl = controller or VirtualCsrController()
         self.parser = BcspParser()
         self.use_bcsp = use_bcsp
+        self.host = host_hci
         self._trace = trace or (lambda *a: None)
         self._pending_h4 = bytearray()
+        self.host_to_guest = 0
+        self.guest_to_host = 0
 
     def _connect(self, timeout: float = 20.0) -> socket.socket:
         deadline = time.time() + timeout
@@ -470,25 +827,45 @@ class BtSerialPeer:
 
     def serve_forever(self, idle_timeout: float | None = None) -> int:
         sock = self._connect()
-        self._trace('connected path=%s' % self.path)
-        buf = b''
+        if self.host is not None:
+            self.host.open()
+        self._trace('connected path=%s%s' % (
+            self.path, '' if self.host is None else ' host=%s' % self.host.name))
         last_rx = time.time()
         with sock:
-            while True:
-                if idle_timeout is not None and time.time() - last_rx > idle_timeout:
-                    self._trace('idle-timeout')
-                    return 0
-                try:
-                    chunk = sock.recv(4096)
-                except socket.timeout:
-                    continue
-                if not chunk:
-                    self._trace('peer-closed')
-                    return 0
-                last_rx = time.time()
-                for out in self.feed(chunk):
-                    sock.sendall(out)
-                buf = b''
+            try:
+                while True:
+                    if idle_timeout is not None and time.time() - last_rx > idle_timeout:
+                        self._trace('idle-timeout')
+                        return 0
+                    if self.host is not None:
+                        # Poll both directions: the adapter's events/ACL data
+                        # must reach the guest while the guest is quiet.
+                        fds = [sock]
+                        host_fd = self.host.fileno()
+                        if host_fd is not None:
+                            fds.append(host_fd)
+                        readable, _, _ = select.select(fds, [], [], 0.2)
+                        for out in self.drain_host():
+                            sock.sendall(out)
+                            last_rx = time.time()
+                        if sock not in readable:
+                            continue
+                    try:
+                        chunk = sock.recv(4096)
+                    except socket.timeout:
+                        continue
+                    if not chunk:
+                        self._trace('peer-closed')
+                        return 0
+                    last_rx = time.time()
+                    for out in self.feed(chunk):
+                        sock.sendall(out)
+            finally:
+                if self.host is not None:
+                    self.host.close()
+                    self._trace('host-closed guest_to_host=%d host_to_guest=%d'
+                                % (self.guest_to_host, self.host_to_guest))
 
     def feed(self, chunk: bytes) -> list[bytes]:
         """Protocol core, no socket required (unit-tested directly)."""
@@ -521,12 +898,27 @@ class BtSerialPeer:
                 break
             frame = bytes(self._pending_h4[:need])
             del self._pending_h4[:need]
+            if self.host is not None and ind in (0x01, 0x02, 0x03):
+                # Raw-H4 fallback plus host proxy: forward as-is.
+                self.host.send_h4(frame)
+                self.guest_to_host += 1
+                continue
             if ind == 0x01:
                 for evt in self.ctrl.handle_hci(frame[1:]):
                     out.append(b'\x04' + evt)
         return out
 
     def _respond(self, channel: int, payload: bytes) -> list[bytes]:
+        if self.host is not None:
+            indicator = self.HOST_FORWARD.get(channel)
+            if indicator is not None:
+                # Standard HCI: hand the packet to the real adapter with its H4
+                # indicator; the answer arrives asynchronously via drain_host().
+                self.host.send_h4(bytes((indicator,)) + payload)
+                self.guest_to_host += 1
+                self._trace('forward-guest ch=%d ind=%d %s'
+                            % (channel, indicator, payload[:4].hex()))
+                return []
         if channel == BCSP_CH_LINK:
             self._trace('bcsp-link %s' % payload.hex())
             return []
@@ -538,13 +930,48 @@ class BtSerialPeer:
                     for evt in self.ctrl.handle_hci(payload)]
         if channel == BCSP_CH_BCCMD:
             # Vendor channel used before HCI Reset: never parsed as ACL data and
-            # never answered with an HCI event.
+            # never answered with an HCI event. Answered locally even when a
+            # host adapter is proxied — a host radio has no BCCMD channel.
             return [bcsp_frame(BCSP_CH_BCCMD, resp)
                     for resp in self.ctrl.handle_bccmd(payload)]
         if channel == BCSP_CH_HQ:
             self.ctrl.handle_hq(payload)
             return []
         self._trace('bcsp-unhandled channel=%d %s' % (channel, payload.hex()))
+        return []
+
+    # -- host adapter -> guest --------------------------------------------
+    def drain_host(self) -> list[bytes]:
+        """Wrap whatever the host adapter has for the guest's framing."""
+        if self.host is None:
+            return []
+        out: list[bytes] = []
+        for packet in self.host.recv_h4():
+            made = self._wrap_for_guest(packet)
+            if made:
+                self.host_to_guest += 1
+                self._trace('forward-host ind=%d %s'
+                            % (packet[0], packet[:6].hex()))
+            out.extend(made)
+        return out
+
+    def _wrap_for_guest(self, packet: bytes) -> list[bytes]:
+        """One H4 packet from the adapter -> zero or more guest-side writes."""
+        if not packet:
+            return []
+        indicator, body = packet[0], packet[1:]
+        if not self.use_bcsp:
+            return [packet]
+        if indicator == H4_EVT:
+            # Events keep the responder's existing convention: channel 1,
+            # packet_type 3, H4 indicator stripped.
+            return [bcsp_frame(BCSP_CH_HCI, body, 3)]
+        if indicator == H4_ACL:
+            return [bcsp_frame(BCSP_CH_ACL_DATA, body, 2)]
+        if indicator == H4_SCO:
+            return [bcsp_frame(BCSP_CH_SCO_DATA, body, 2)]
+        # 0x01 (command) never travels adapter -> guest.
+        self._trace('host-undeliverable ind=%d' % indicator)
         return []
 
 
@@ -597,6 +1024,17 @@ Physical boundary: one SoC UART (guest /dev/ttymxc<N>) wired to a QEMU
 8. HQ (protocol id 3) payloads are recorded and left unanswered on purpose:
    the boundary has no evidence for a correct HQ answer, so guessing one would
    be fabricated chip behaviour; the stack's own timeout path stays intact.
+9. Optional host-adapter proxy (`--host-hci DEV_ID` / `NAC_BT_HCI_HOST`):
+   standard HCI is no longer answered by the virtual controller. BCSP channel
+   1 (HCI commands/events) and channels 5/6 (ACL/SCO data, per
+   CSR_PSKEY_HOSTIO_PROTOCOL_INFO5/6) are forwarded to the host's `hci<DEV>`
+   adapter through an AF_BLUETOOTH/BTPROTO_HCI socket, adding the H4 indicator
+   on the way out (0x01/0x02/0x03) and stripping it on the way back (events
+   -> channel 1 type 3, ACL -> channel 5 type 2, SCO -> channel 6 type 2).
+   BCCMD (id 2) and HQ (id 3) stay local: a host radio has no such channels.
+   The user channel needs CAP_NET_ADMIN and exclusive ownership of the
+   adapter; if the socket or the adapter is unavailable the proxy exits with a
+   one-line actionable error instead of silently faking a controller.
 
 Not implemented (honest scope): .hcf firmware/NVM patch download and
 chip-version-based patch selection, pairing, ACL/SCO data paths, sleep/wake
@@ -613,11 +1051,24 @@ def main(argv=None) -> int:
     ap.add_argument('--timeout', type=float, default=None,
                     help='exit after this many idle seconds (default: never)')
     ap.add_argument('--h4', action='store_true', help='raw H4 instead of BCSP')
+    ap.add_argument('--host-hci', type=int, default=None, metavar='DEV_ID',
+                    help='proxy standard HCI/ACL/SCO to the host adapter hci<DEV_ID> '
+                         'instead of answering HCI with the virtual CSR controller '
+                         '(BCCMD/HQ stay local). Needs CAP_NET_ADMIN; env: '
+                         'NAC_BT_HCI_HOST')
     ap.add_argument('--bd-addr', default=DEFAULT_BD_ADDR.hex())
     ap.add_argument('--name', default=DEFAULT_NAME.decode())
     ap.add_argument('--describe-wire', action='store_true')
     ap.add_argument('--self-test', action='store_true')
     args = ap.parse_args(argv)
+    if args.host_hci is None and os.environ.get('NAC_BT_HCI_HOST'):
+        try:
+            args.host_hci = int(os.environ['NAC_BT_HCI_HOST'])
+        except ValueError:
+            ap.error('NAC_BT_HCI_HOST must be a device number, e.g. 0 for hci0 '
+                     '(got %r)' % os.environ['NAC_BT_HCI_HOST'])
+    if args.host_hci is not None and args.host_hci < 0:
+        ap.error('--host-hci needs a non-negative device id (got %d)' % args.host_hci)
 
     if args.describe_wire:
         sys.stdout.write(WIRE_NOTE)
@@ -639,6 +1090,15 @@ def main(argv=None) -> int:
     trace = (lambda msg: print('NAC_BT_HCI ' + msg, file=sys.stderr, flush=True)) \
         if args.trace else (lambda msg: None)
     peer = BtSerialPeer(args.socket, ctrl, trace=trace, use_bcsp=not args.h4)
+    if args.host_hci is not None:
+        host = LinuxHostHciTransport(args.host_hci, trace=trace)
+        try:
+            host.open()
+        except HostHciError as exc:
+            print('NAC_BT_HCI host-adapter error: %s' % exc, file=sys.stderr,
+                  flush=True)
+            return 2
+        peer.host = host
     try:
         rc = peer.serve_forever(args.timeout)
     except OSError as exc:

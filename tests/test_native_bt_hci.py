@@ -380,5 +380,284 @@ class LauncherWiringTest(unittest.TestCase):
         self.assertNotIn('bluetooth', mask)
 
 
+class H4FramingTest(unittest.TestCase):
+    """H4 is the host-adapter side of the proxy: indicator byte in front."""
+
+    def test_packet_lengths(self):
+        # header lengths include the indicator: cmd 4, acl 5, sco 4, evt 3.
+        self.assertEqual(nb.h4_packet_length(b'\x01\x03\x0c\x00'), 4)
+        self.assertEqual(nb.h4_packet_length(b'\x04\x0e\x04\x01\x03\x0c\x00'), 7)
+        self.assertEqual(nb.h4_packet_length(b'\x02\x01\x20\x02\x00\xaa\xbb'), 7)
+        self.assertEqual(nb.h4_packet_length(b'\x03\x01\x00\x02\xaa\xbb'), 6)
+        self.assertEqual(nb.h4_packet_length(b'\x04\x0e'), 0)     # short
+        self.assertEqual(nb.h4_packet_length(b'\x09'), -1)        # not H4
+        self.assertEqual(nb.h4_packet_length(b''), 0)
+
+    def test_parser_reassembles_fragments_and_drops_junk(self):
+        cmd = b'\x01\x03\x0c\x00'
+        acl = b'\x02\x01\x00\x02\x00ab'
+        parser = nb.H4Parser()
+        out = []
+        for i in range(0, len(cmd + acl), 3):
+            out.extend(parser.feed((cmd + acl)[i:i + 3]))
+        self.assertEqual(out, [cmd, acl])
+        parser = nb.H4Parser()
+        self.assertEqual(parser.feed(b'\x09\x09' + cmd), [cmd])
+        self.assertEqual(parser.dropped, 2)
+
+
+class HostHciProxyTest(unittest.TestCase):
+    """Host adapter proxying: standard HCI/ACL/SCO forwarded, vendor local.
+
+    Everything here runs against MockHostHciTransport, i.e. no root, no radio,
+    no kernel socket: the abstraction is the seam the proxy is tested through.
+    """
+
+    def setUp(self):
+        self.mock = nb.MockHostHciTransport()
+        self.ctrl = nb.VirtualCsrController()
+        self.peer = nb.BtSerialPeer('/nonexistent', self.ctrl, host_hci=self.mock)
+
+    def _frames(self, out):
+        parser = nb.BcspParser()
+        frames = []
+        for chunk in out:
+            frames.extend(parser.feed(chunk))
+        return frames
+
+    def test_hci_command_is_forwarded_with_its_h4_indicator(self):
+        out = self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_HCI, b'\x03\x0c\x00'))
+        # Nothing is answered locally any more: the real adapter answers.
+        self.assertEqual(out, [])
+        self.assertEqual(self.mock.sent, [b'\x01\x03\x0c\x00'])
+        self.assertEqual(self.peer.guest_to_host, 1)
+        # The virtual controller never saw the command.
+        self.assertEqual(self.ctrl.seen_opcodes, [])
+        self.assertEqual(self.ctrl.reset_count, 0)
+
+    def test_host_event_comes_back_on_channel_one_as_an_event_packet(self):
+        self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_HCI, b'\x03\x0c\x00'))
+        out = self.peer.drain_host()
+        self.assertEqual(len(out), 1)
+        channel, ptype, evt = self._frames(out)[0]
+        self.assertEqual((channel, ptype), (nb.BCSP_CH_HCI, 3))
+        self.assertEqual(evt[0], nb.EVT_CMD_COMPLETE)
+        self.assertEqual(evt[3] | (evt[4] << 8), 0x0C03)   # same opcode echoed
+        self.assertEqual(self.peer.host_to_guest, 1)
+
+    def test_acl_data_is_bidirectional_on_channel_five(self):
+        acl_body = b'\x01\x20\x02\x00\xaa\xbb'          # handle, len, payload
+        out = self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_ACL_DATA, acl_body))
+        self.assertEqual(out, [])
+        self.assertEqual(self.mock.sent, [b'\x02' + acl_body])
+        # Adapter -> guest: an inbound ACL packet reappears on channel 5.
+        self.mock.queue(b'\x02' + acl_body)
+        frames = self._frames(self.peer.drain_host())
+        self.assertEqual([(c, t, p) for c, t, p in frames],
+                         [(nb.BCSP_CH_ACL_DATA, 2, acl_body)])
+
+    def test_sco_data_is_forwarded_on_channel_six(self):
+        sco_body = b'\x01\x00\x02\x11\x22'
+        self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_SCO_DATA, sco_body))
+        self.assertEqual(self.mock.sent, [b'\x03' + sco_body])
+        self.mock.queue(b'\x03' + sco_body)
+        self.assertEqual([(c, t, p) for c, t, p in self._frames(self.peer.drain_host())],
+                         [(nb.BCSP_CH_SCO_DATA, 2, sco_body)])
+
+    def test_bccmd_is_still_answered_locally_and_never_leaves_the_host(self):
+        req = nb.bccmd_message(nb.BCCMD_GETREQ, 7, nb.VARID_BUILDID)
+        out = self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_BCCMD, req))
+        self.assertEqual(len(out), 1)
+        channel, _ptype, payload = self._frames(out)[0]
+        self.assertEqual(channel, nb.BCSP_CH_BCCMD)
+        mtype, seqno, varid, status, data = nb.bccmd_parse(payload)
+        self.assertEqual((mtype, seqno, varid), (nb.BCCMD_GETRESP, 7, nb.VARID_BUILDID))
+        self.assertEqual(status, nb.BCCMD_STATUS_OK)
+        self.assertEqual(struct.unpack('<H', data)[0], nb.BCCMD_BUILD_ID)
+        # A host radio has no BCCMD channel: nothing was proxied.
+        self.assertEqual(self.mock.sent, [])
+        self.assertEqual(self.peer.guest_to_host, 0)
+
+    def test_hq_is_still_local_and_unanswered(self):
+        self.assertEqual(self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_HQ, b'\x00\x01')),
+                         [])
+        self.assertEqual(self.ctrl.hq_requests, [b'\x00\x01'])
+        self.assertEqual(self.mock.sent, [])
+
+    def test_unknown_varid_still_gets_a_bccmd_status_not_a_host_error(self):
+        req = nb.bccmd_message(nb.BCCMD_GETREQ, 1, 0x1234)
+        out = self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_BCCMD, req))
+        _mt, _sq, _vid, status, _data = nb.bccmd_parse(self._frames(out)[0][2])
+        self.assertEqual(status, nb.BCCMD_STATUS_UNKNOWN_VARID)
+
+    def test_no_forwarded_packet_produces_a_hardware_error_event(self):
+        for channel, body in ((nb.BCSP_CH_HCI, b'\x03\x0c\x00'),
+                              (nb.BCSP_CH_ACL_DATA, bytes(6)),
+                              (nb.BCSP_CH_SCO_DATA, bytes(4))):
+            for chunk in self.peer.feed(nb.bcsp_frame(channel, body)):
+                for _c, _t, payload in self._frames([chunk]):
+                    self.assertNotEqual(payload[0], nb.EVT_HARDWARE_ERROR)
+
+    def test_guest_sync_is_still_answered_with_a_host_adapter_present(self):
+        self.assertEqual(self.peer.feed(b'\xc0\xc0'), [b'\xc0'])
+
+    def test_h4_fallback_mode_forwards_too(self):
+        peer = nb.BtSerialPeer('/nonexistent', self.ctrl, use_bcsp=False,
+                               host_hci=self.mock)
+        self.assertEqual(peer.feed(b'\x01\x03\x0c\x00'), [])
+        self.assertEqual(self.mock.sent, [b'\x01\x03\x0c\x00'])
+        # The mock's default responder already queued the Command Complete.
+        self.assertEqual(peer.drain_host(), [b'\x04\x0e\x04\x01\x03\x0c\x00'])
+
+    def test_custom_responder_shapes_the_answer(self):
+        connection = bytes((nb.H4_EVT, 0x03, 11, 0x00, 0x01, 0x00,
+                            0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x01))
+        mock = nb.MockHostHciTransport(responder=lambda pkt: [connection])
+        peer = nb.BtSerialPeer('/nonexistent', host_hci=mock)
+        peer.feed(nb.bcsp_frame(nb.BCSP_CH_HCI, b'\x05\x04\x0d\x00'))
+        channel, ptype, evt = self._frames(peer.drain_host())[0]
+        self.assertEqual((channel, ptype, evt[0]), (nb.BCSP_CH_HCI, 3, 0x03))
+        self.assertEqual(evt, connection[1:])
+
+    def test_without_a_host_transport_the_virtual_controller_still_answers(self):
+        peer = nb.BtSerialPeer('/nonexistent', nb.VirtualCsrController())
+        frames = self._frames(peer.feed(nb.bcsp_frame(nb.BCSP_CH_HCI, b'\x03\x0c\x00')))
+        self.assertEqual(frames[0][2][0], nb.EVT_CMD_COMPLETE)
+        self.assertEqual(peer.drain_host(), [])
+
+
+class HostHciErrorTest(unittest.TestCase):
+    """A host socket that cannot be used must fail cleanly and actionably."""
+
+    def test_permission_denied_names_cap_net_admin(self):
+        exc = OSError(nb.errno.EPERM, 'Operation not permitted')
+        msg = nb.describe_host_hci_error(0, exc)
+        self.assertIn('hci0', msg)
+        self.assertIn('CAP_NET_ADMIN', msg)
+        self.assertIn('setcap', msg)
+
+    def test_busy_adapter_names_the_owner_and_the_knob(self):
+        exc = OSError(nb.errno.EBUSY, 'Device or resource busy')
+        msg = nb.describe_host_hci_error(1, exc)
+        self.assertIn('hci1', msg)
+        self.assertIn('bluetoothd', msg)
+        self.assertIn('--host-hci', msg)
+
+    def test_missing_adapter_lists_present_ones(self):
+        exc = OSError(nb.errno.ENODEV, 'No such device')
+        msg = nb.describe_host_hci_error(7, exc)
+        self.assertIn('hci7', msg)
+        self.assertIn('/sys/class/bluetooth', msg)
+
+    def test_bad_sockaddr_form_is_explained(self):
+        msg = nb.describe_host_hci_error(0, TypeError('bad number of arguments'))
+        self.assertIn('sockaddr_hci', msg)
+        self.assertIn('hci0', msg)
+
+    def test_open_failure_raises_one_actionable_error(self):
+        """Both bind attempts denied -> one message naming the real cause."""
+        transport = nb.LinuxHostHciTransport(0)
+        transport._bind = lambda sock, channel: (_ for _ in ()).throw(
+            OSError(nb.errno.EPERM, 'Operation not permitted'))
+        with self.assertRaises(nb.HostHciError) as caught:
+            transport.open()
+        message = str(caught.exception)
+        self.assertIn('CAP_NET_ADMIN', message)
+        self.assertIn('raw-channel fallback', message)
+        self.assertIsNone(transport._sock)
+
+    def test_busy_adapter_is_reported_not_swallowed(self):
+        transport = nb.LinuxHostHciTransport(0)
+        transport._bind = lambda sock, channel: (_ for _ in ()).throw(
+            OSError(nb.errno.EBUSY, 'Device or resource busy'))
+        with self.assertRaises(nb.HostHciError) as caught:
+            transport.open()
+        self.assertIn('bluetoothd', str(caught.exception))
+        self.assertIsNone(transport._sock)
+
+    def test_open_prefers_the_user_channel_then_falls_back_to_raw(self):
+        """The channel really is requested: user first, raw second."""
+        transport = nb.LinuxHostHciTransport(3)
+        tried = []
+
+        def fake_bind(sock, channel):
+            tried.append(channel)
+            if channel == nb.HCI_CHANNEL_USER:
+                raise OSError(nb.errno.EPERM, 'Operation not permitted')
+
+        transport._bind = fake_bind
+        try:
+            transport.open()
+            self.assertEqual(tried, [nb.HCI_CHANNEL_USER, nb.HCI_CHANNEL_RAW])
+            self.assertEqual(transport.channel, nb.HCI_CHANNEL_RAW)
+            self.assertIsNotNone(transport.fileno())
+        finally:
+            transport.close()
+        self.assertIsNone(transport.fileno())
+
+    def test_the_bind_is_a_real_sockaddr_hci_not_a_python_tuple(self):
+        """CPython accepts a 3-tuple and ignores the channel, so the bind is
+        done through libc with struct sockaddr_hci."""
+        self.assertTrue(hasattr(nb, 'bind_host_hci_socket'))
+        self.assertEqual(nb.SockaddrHci._fields_[2][0], 'hci_channel')
+        # A closed fd must fail rather than pretend to bind.
+        with self.assertRaises(OSError):
+            nb.bind_host_hci_socket(-1, 0, nb.HCI_CHANNEL_USER)
+
+    def test_cli_refuses_a_bad_nac_bt_hci_host(self):
+        env = dict(os.environ, NAC_BT_HCI_HOST='hci0')
+        res = subprocess.run([sys.executable, str(ROOT / 'tools/native_bt_hci.py'),
+                              '--socket', '/nonexistent', '--self-test'],
+                             capture_output=True, text=True, env=env)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn('device number', res.stderr)
+
+    def test_linux_transport_without_open_refuses_to_send(self):
+        with self.assertRaises(nb.HostHciError):
+            nb.LinuxHostHciTransport(0).send_h4(b'\x01\x03\x0c\x00')
+
+    def test_mock_transport_is_a_host_transport(self):
+        self.assertIsInstance(nb.MockHostHciTransport(), nb.HostHciTransport)
+        self.assertIsInstance(nb.LinuxHostHciTransport(0), nb.HostHciTransport)
+        self.assertIsNone(nb.MockHostHciTransport().fileno())
+        self.assertIsNone(nb.LinuxHostHciTransport(0).fileno())
+
+
+class HostHciLauncherTest(LauncherWiringTest):
+    """NAC_BT_HCI_HOST: opt-in, validated, and inert by default."""
+
+    def test_default_lane_string_reports_no_host(self):
+        res = self._config('--stock-os', '--print-config')
+        self.assertEqual(res.returncode, 0, res.stderr)
+        line = [l for l in res.stdout.splitlines()
+                if l.startswith('NAC_NATIVE_CONFIG ')][0]
+        self.assertIn('bt_hci_host=0', line)
+
+    def test_host_device_lands_in_the_lane_string(self):
+        res = self._config('--stock-os', '--print-config',
+                           env={'NAC_NATIVE_BT_HCI': '1', 'NAC_BT_HCI_HOST': '0'})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        line = [l for l in res.stdout.splitlines()
+                if l.startswith('NAC_NATIVE_CONFIG ')][0]
+        self.assertIn('bt_hci_host=0', line)
+        self.assertIn('bt_hci=1', line)
+
+    def test_host_device_requires_the_bt_lane_and_a_number(self):
+        res = self._config('--stock-os', '--print-config',
+                           env={'NAC_BT_HCI_HOST': '0'})
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('requires NAC_NATIVE_BT_HCI=1', res.stderr)
+        res = self._config('--stock-os', '--print-config',
+                           env={'NAC_NATIVE_BT_HCI': '1', 'NAC_BT_HCI_HOST': 'hci0'})
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('device number', res.stderr)
+
+    def test_launcher_passes_the_flag_only_when_selected(self):
+        script = LAUNCHER.read_text()
+        self.assertIn('--host-hci $bt_hci_host', script)
+        self.assertIn('bt_hci_host=${NAC_BT_HCI_HOST:-}', script)
+        self.assertIn('NAC_BT_HCI controller=host-proxy host=hci$bt_hci_host', script)
+
+
 if __name__ == '__main__':
     unittest.main()
