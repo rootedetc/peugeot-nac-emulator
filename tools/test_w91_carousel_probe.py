@@ -487,6 +487,25 @@ class TestOfflinePrerequisites(unittest.TestCase):
         self.assertEqual(required[str(probe.ROOTFS_IMAGE)], probe.ROOTFS_MIN_BYTES)
         self.assertEqual(required[str(probe.WHD_ARCHIVE)], probe.WHD_MIN_BYTES)
 
+    def test_preflight_honors_stock_initrd_override(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = self.repo(d)
+            assets = self.assets(d, initrd=False)
+            custom = d / 'custom.cpio.gz'
+            custom.write_bytes(b'x')
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            plan = probe.preflight({'HOME': str(home),
+                                    'NAC_ASSETS': str(assets),
+                                    'NAC_STOCK_INITRD': str(custom)}, root)
+            self.assertEqual(plan['assets'], assets)
+            with self.assertRaises(SystemExit) as caught:
+                probe.preflight({'HOME': str(home),
+                                 'NAC_ASSETS': str(assets),
+                                 'NAC_STOCK_INITRD': str(d / 'missing.cpio.gz')},
+                                root)
+            self.assertIn('NAC_STOCK_INITRD', str(caught.exception))
+
     def test_main_needs_an_output_directory(self):
         with mock.patch.object(sys, 'argv', ['w91_carousel_probe.py']):
             with self.assertRaises(SystemExit) as caught:

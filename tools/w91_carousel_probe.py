@@ -67,7 +67,7 @@ def resolve_assets(environ=None, root=None) -> Path:
     env = os.environ if environ is None else environ
     root = ROOT if root is None else Path(root)
     if env.get('NAC_ASSETS'):
-        return Path(env['NAC_ASSETS'])
+        return Path(env['NAC_ASSETS']).absolute()
     if (root / 'firmware').is_dir():
         return root
     return _home(env) / 'Documents/peugeot'
@@ -79,7 +79,7 @@ def qemu_candidates(environ=None) -> list[Path]:
     explicit = env.get('NAC_VUC_QEMU')
     if explicit:
         # A deliberate override is honoured or rejected, never second-guessed.
-        return [Path(explicit)]
+        return [Path(explicit).absolute()]
     home = _home(env)
     return [home / relative for relative in QEMU_INSTALLS]
 
@@ -158,7 +158,11 @@ def preflight(environ=None, root=None) -> dict:
     env = os.environ if environ is None else environ
     launcher = launcher_command(root)
     assets = resolve_assets(env, root)
+    initrd_override = env.get('NAC_STOCK_INITRD')
     for path, minimum, note in REQUIRED_ASSETS:
+        if path == STOCK_INITRD and initrd_override:
+            path = Path(initrd_override).absolute()
+            note += '; selected by NAC_STOCK_INITRD'
         target = assets / path
         if not target.is_file() or target.stat().st_size < minimum:
             raise _asset_error(path, assets, minimum, note)
@@ -399,9 +403,11 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
     qemu_bin = Path(qemu) if qemu is not None else resolve_vuc_qemu(env)
     # Export the one asset root the preflight verified, so the launcher opens the
     # same tree instead of re-deriving it from its own cwd.
-    env.setdefault("NAC_ASSETS", str(assets))
-    env["NAC_VUC_QEMU"] = str(qemu_bin)
-    env["NAC_QEMU"] = str(qemu_bin)
+    env["NAC_ASSETS"] = str(assets.absolute())
+    if env.get("NAC_STOCK_INITRD"):
+        env["NAC_STOCK_INITRD"] = str(Path(env["NAC_STOCK_INITRD"]).absolute())
+    env["NAC_VUC_QEMU"] = str(qemu_bin.absolute())
+    env["NAC_QEMU"] = env["NAC_VUC_QEMU"]
     env["NAC_HOME_PLUGIN_OUT"] = str(trace)
     env["NAC_VUC_HOME_TRIGGER_PATH"] = str(trig)
     env["NAC_VUC_PERSIST_DIR"] = str(persist)

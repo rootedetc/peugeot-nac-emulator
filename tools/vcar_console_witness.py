@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Classify a `--vcar` console log offline into PASS / FAIL / INCONCLUSIVE.
+
+The 2026-12-18 slot-2 lane was recorded by eye as "reached its timeout without a
+completed report", which is not a verdict: the same log simultaneously proves
+that the audit units loaded and sampled, that calibration never ran, and that
+the boot report was *blocked* rather than late. This tool derives that split
+from the console text alone -- it starts no QEMU, touches no firmware and reads
+only the marker lines the guest already prints:
+
+  NAC_STOCK_VCAR overlay=...                 the vcar archive was appended
+  Unit vcar-*.service failed to load ...     staging is incomplete
+  VCAR_BEGIN / VCAR_END                      one audit sample
+  VCAR_AUDIT_DONE samples=N                  the audit loop ran to its end
+  VCAR_SEED app=... | VCAR_CALIBRATION_SKIPPED_no_snapshot_mount
+  NAC_MOCK_VEHICLE_EXT_TEMP id=405 ...       the published telemetry value
+  NAC_FULLOS_BROKER_HMI hmi=<pid> ...        the broker's HMI gate
+  NAC_FULLOS_REPORT_BEGIN/-DONE              the machine-checkable report
+
+Why the report can be missing: `nac-report.service` is ordered
+`After=nac-broker.service`, and `broker.sh` waits up to
+NAC_FULLOS_BROKER_HMI_SECS (240 s) for HMIInternalApplication to own
+`com.ovip.uifwk.internalApplicationService`. A lane that never starts the HMI
+app (hmi=0) therefore holds the report hostage for four minutes, and the 240 s
+`nac-report.timer` fallback does not help because the unit's start job is
+already queued behind the broker. Only a `NAC_FULLOS_BROKER_DONE` followed by
+`NAC_FULLOS_REPORT_BEGIN` proves the run reached the report.
+
+Usage:
+    python3 tools/vcar_console_witness.py CONSOLE_LOG [--json]
+
+Exit status: 0 PASS, 1 FAIL, 2 INCONCLUSIVE, 3 usage/read error.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+# Every app the calibration unit seeds into /Data/mnt-wt (tools/native_virtual_car_probe.APPS).
+APPS = ('climate', 'drive', 'internet', 'settings-userprofile')
+AUDIT_SAMPLES = 4          # `for delay in 10 30 60 90` in vcar-audit.sh
+EXT_TEMP = 'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=121 tenths=205'
+
+UNIT_FAILED = re.compile(r'Unit (vcar-[a-z]+)\.service failed to load')
+AUDIT_DONE = re.compile(r'^VCAR_AUDIT_DONE samples=(\d+)$')
+SEEDED = re.compile(r'^VCAR_SEED app=(\S+)$')
+BROKER_HMI = re.compile(r'^NAC_FULLOS_BROKER_HMI hmi=(\d+)')
+
+
+class Facts:
+    """What the console text states, with no interpretation."""
+
+    def __init__(self, text: str):
+        self.overlay = None
+        self.units_failed = []
+        self.samples = 0
+        self.audit_done = None
+        self.seeded = []
+        self.calibration_skipped = False
+        self.mnt_wt_absent = False
+        self.ext_temp = False
+        self.broker_hmi = None      # last hmi= value, None if the line never printed
+        self.broker_done = False
+        self.report_begin = False
+        self.report_done = False
+        self.failed_units = []
+        for line in text.splitlines():
+            line = line.strip()
+            if line.startswith('NAC_STOCK_VCAR overlay='):
+                self.overlay = line.split('=', 1)[1].strip()
+            match = UNIT_FAILED.search(line)
+            if match:
+                self.units_failed.append(match.group(1))
+            if line == 'VCAR_BEGIN' or line.startswith('VCAR_BEGIN '):
+                self.samples += 1
+            match = AUDIT_DONE.match(line)
+            if match:
+                self.audit_done = int(match.group(1))
+            match = SEEDED.match(line)
+            if match:
+                self.seeded.append(match.group(1))
+            if line == 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount':
+                self.calibration_skipped = True
+            if line == 'VCAR_MOUNT /Data/mnt-wt absent':
+                self.mnt_wt_absent = True
+            if line.startswith(EXT_TEMP):
+                self.ext_temp = True
+            match = BROKER_HMI.match(line)
+            if match:
+                self.broker_hmi = int(match.group(1))
+            if line.startswith('NAC_FULLOS_BROKER_DONE'):
+                self.broker_done = True
+            if line.startswith('NAC_FULLOS_REPORT_BEGIN'):
+                self.report_begin = True
+            if line.startswith('NAC_FULLOS_REPORT_DONE'):
+                self.report_done = True
+            if line.startswith('NAC_FULLOS_FAILED '):
+                self.failed_units.append(line.split(None, 1)[1])
+
+    def as_dict(self):
+        return {'overlay': self.overlay, 'units_failed': self.units_failed,
+                'audit_samples': self.samples, 'audit_done_samples': self.audit_done,
+                'seeded': self.seeded,
+                'calibration_skipped': self.calibration_skipped,
+                'mnt_wt_absent': self.mnt_wt_absent,
+                'ext_temp': self.ext_temp, 'broker_hmi': self.broker_hmi,
+                'broker_done': self.broker_done,
+                'report_begin': self.report_begin,
+                'report_done': self.report_done,
+                'failed_units': self.failed_units}
+
+
+def check(facts: Facts):
+    """Return (verdict, reasons, next_marker).
+
+    Each requirement is (name, ok, marker, reason). A broken staging member is a
+    FAIL -- the archive the lane booted cannot do the job. Anything else that is
+    missing is INCONCLUSIVE: the lane's parameters (HMI app, persist medium,
+    timeout) did not let the guest reach the marker, so no property of the stock
+    system has been tested either way.
+    """
+    needs = [
+        ('overlay', bool(facts.overlay), 'NAC_STOCK_VCAR overlay=',
+         'the vcar archive was never appended to the boot image'),
+        ('units', not facts.units_failed, 'Unit vcar-audit.service failed to load',
+         'staged unit(s) missing from the booted archive: %s'
+         % (', '.join(facts.units_failed) or 'none')),
+        ('audit', facts.audit_done == AUDIT_SAMPLES, 'VCAR_AUDIT_DONE samples=%d'
+         % AUDIT_SAMPLES,
+         'audit printed %d of %d samples (audit_done=%s): the run was truncated'
+         % (facts.samples, AUDIT_SAMPLES, facts.audit_done)),
+        ('telemetry', facts.ext_temp, EXT_TEMP,
+         'the mock vehicle never published the extended-temperature value'),
+        ('calibration', sorted(facts.seeded) == sorted(APPS),
+         'VCAR_SEED app=%s' % '|'.join(APPS),
+         'calibration wrote %d of %d PCL tables%s'
+         % (len(facts.seeded), len(APPS),
+            ' (skipped: no /Data/mnt-wt persist medium in this lane)'
+            if facts.calibration_skipped else '')),
+        ('broker', bool(facts.broker_done) and bool(facts.broker_hmi),
+         'NAC_FULLOS_BROKER_HMI hmi=<pid>',
+         'the broker never passed its HMI gate (hmi=%s, done=%s); '
+         'nac-report.service is After=nac-broker.service, so the report is '
+         'blocked for up to 240 s and the timeout wins'
+         % ('missing' if facts.broker_hmi is None else facts.broker_hmi,
+            int(facts.broker_done))),
+        ('report', facts.report_begin and facts.report_done,
+         'NAC_FULLOS_REPORT_BEGIN',
+         'no completed unit/D-Bus report reached the console'),
+    ]
+    reasons = ['%s: %s' % (name, reason)
+               for name, ok, _marker, reason in needs if not ok]
+    # A unit that cannot load is the archive's own defect (FAIL). A missing
+    # launcher line or any later gap only means this log cannot answer the
+    # question (INCONCLUSIVE): a truncated log must never read as a defect.
+    staging = [name for name, ok, _m, _r in needs
+               if not ok and name == 'units']
+    verdict = 'FAIL' if staging else ('PASS' if not reasons else 'INCONCLUSIVE')
+    next_marker = None
+    for name, ok, marker, _reason in needs:
+        if not ok:
+            next_marker = marker
+            break
+    return verdict, reasons, next_marker
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('console', help='serial console log of a --vcar run')
+    parser.add_argument('--json', action='store_true', help='machine-readable verdict')
+    args = parser.parse_args(argv)
+    try:
+        text = Path(args.console).read_text(errors='replace')
+    except OSError as error:
+        print('vcar witness: %s' % error, file=sys.stderr)
+        return 3
+    facts = Facts(text)
+    verdict, reasons, next_marker = check(facts)
+    if args.json:
+        print(json.dumps({'console': args.console, 'verdict': verdict,
+                          'reasons': reasons, 'next_marker': next_marker,
+                          'facts': facts.as_dict()}, indent=2))
+    else:
+        print('VCAR_WITNESS verdict=%s console=%s' % (verdict, args.console))
+        for reason in reasons:
+            print('  - %s' % reason)
+        if next_marker:
+            print('  next marker: %s' % next_marker)
+        if facts.failed_units:
+            print('  failed units: %s' % ', '.join(facts.failed_units))
+    return {'PASS': 0, 'FAIL': 1, 'INCONCLUSIVE': 2}[verdict]
+
+
+if __name__ == '__main__':
+    sys.exit(main())

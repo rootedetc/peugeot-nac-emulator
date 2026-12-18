@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Offline tests for tools/vcar_console_witness.py (no QEMU, no firmware).
+
+The fixtures are console text only. The last one replays the marker sequence the
+2026-12-18 slot-2 lane actually printed, which is the case that used to be
+recorded as prose ("reached its timeout without a completed report") instead of
+a classified verdict.
+"""
+import io
+import sys
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import vcar_console_witness as witness  # noqa: E402
+
+AUDIT = ROOT / 'emulator-rt/guest/stock-overlay/scripts/vcar-audit.sh'
+
+
+def sample(uptime):
+    return (
+        'VCAR_BEGIN epoch=1795513261 uptime=%s\n'
+        'VCAR_MOUNT /Data/mnt-wt ext4 rw\n'
+        'VCAR_MOUNT /media/nav/map absent\n'
+        'VCAR_DEVICE /dev/vuc_can present\n'
+        'VCAR_DEVICE /dev/fb0 present\n'
+        'VCAR_END rc=1\n' % uptime)
+
+
+def complete_run(samples=witness.AUDIT_SAMPLES, seeded=witness.APPS,
+                 hmi=1468, report=True):
+    parts = ['NAC_STOCK_VCAR overlay=/tmp/nac-native.x/vcar.cpio.gz\n']
+    parts += [sample(55.0 + 30 * i) for i in range(samples)]
+    if samples == witness.AUDIT_SAMPLES:
+        parts.append('VCAR_AUDIT_DONE samples=%d\n' % samples)
+    parts.append('VCAR_SEED app=internet\n')
+    for app in seeded:
+        if app != 'internet':
+            parts.append('VCAR_SEED app=%s\n' % app)
+    parts.append('NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=121 tenths=205 '
+                 'source=NAC_MOCK_EXT_TEMP_RAW\n')
+    if hmi is not None:
+        parts.append('NAC_FULLOS_BROKER_HMI hmi=%d internal_service=1 wait=9s\n'
+                     % hmi)
+        parts.append('NAC_FULLOS_BROKER_DONE t=12s\n')
+    if report:
+        parts.append('NAC_FULLOS_REPORT_BEGIN pid=900 uptime=233.1\n')
+        parts.append('NAC_FULLOS_REPORT_DONE\n')
+    return ''.join(parts)
+
+
+class VerdictTest(unittest.TestCase):
+    def verdict(self, text):
+        return witness.check(witness.Facts(text))
+
+    def test_complete_run_passes(self):
+        verdict, reasons, next_marker = self.verdict(complete_run())
+        self.assertEqual(verdict, 'PASS')
+        self.assertEqual(reasons, [])
+        self.assertIsNone(next_marker)
+
+    def test_a_stale_image_that_cannot_load_the_units_fails(self):
+        text = ('NAC_STOCK_VCAR overlay=/tmp/x/vcar.cpio.gz\n'
+                'Cannot add dependency job for unit vcar-audit.service, '
+                'ignoring: Unit vcar-audit.service failed to load: No such file '
+                'or directory.\n')
+        verdict, reasons, next_marker = self.verdict(text)
+        self.assertEqual(verdict, 'FAIL')
+        self.assertEqual(next_marker, 'Unit vcar-audit.service failed to load')
+        self.assertTrue(any('vcar-audit' in reason for reason in reasons))
+        self.assertIn('missing from the booted archive: vcar-audit',
+                      ' '.join(reasons))
+
+    def test_an_audit_cut_off_by_the_timeout_is_not_done(self):
+        # The observed lane: three samples, no terminal marker.
+        text = complete_run(samples=3, seeded=(), hmi=None, report=False)
+        facts = witness.Facts(text)
+        self.assertEqual(facts.samples, 3)
+        self.assertIsNone(facts.audit_done)
+        verdict, _reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+
+    def test_a_completed_loop_with_the_wrong_count_is_also_not_done(self):
+        text = complete_run(samples=3) + 'VCAR_AUDIT_DONE samples=3\n'
+        verdict, reasons, next_marker = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertEqual(next_marker, 'VCAR_AUDIT_DONE samples=4')
+        self.assertTrue(any('truncated' in reason for reason in reasons))
+
+    def test_calibration_skipped_for_want_of_a_medium_is_inconclusive(self):
+        text = complete_run(seeded=())
+        text = text.replace('VCAR_SEED app=internet\n',
+                            'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n')
+        verdict, reasons, next_marker = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertEqual(next_marker, 'VCAR_SEED app=climate|drive|internet|'
+                                      'settings-userprofile')
+        self.assertTrue(any('persist medium' in reason for reason in reasons))
+
+    def test_a_report_without_the_broker_gate_names_the_blocker(self):
+        # No HMI app in the lane -> broker.sh sits in its 240 s HMI wait, so
+        # NAC_FULLOS_BROKER_DONE never prints and the report is blocked behind
+        # it. The verdict must name that chain, not just "no report".
+        text = complete_run(hmi=None, report=False)
+        verdict, reasons, next_marker = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertEqual(next_marker, 'NAC_FULLOS_BROKER_HMI hmi=<pid>')
+        self.assertTrue(any('After=nac-broker.service' in reason
+                            for reason in reasons))
+        self.assertTrue(any('240 s' in reason for reason in reasons))
+
+    def test_report_begin_without_report_done_is_not_a_report(self):
+        text = complete_run() .replace('NAC_FULLOS_REPORT_DONE\n', '')
+        verdict, _reasons, next_marker = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertEqual(next_marker, 'NAC_FULLOS_REPORT_BEGIN')
+
+    def test_the_observed_slot2_fixed_lane_is_inconclusive_with_a_marker(self):
+        """Replay of /tmp/opencode/vcar-slot2-fixed/console.log markers.
+
+        Units present, sampled at uptime 55/86/146, calibration skipped for lack
+        of /Data/mnt-wt, HMI app absent so the broker never printed
+        NAC_FULLOS_BROKER_HMI/DONE, no report -- and the host timeout killed QEMU.
+        """
+        text = ('NAC_STOCK_VCAR overlay=/tmp/nac-native.xzqRWM3D/vcar.cpio.gz\n'
+                'NAC_FULLOS_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0\n'
+                + sample(55.0) + 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n'
+                + sample(86.0) + sample(146.16)
+                + 'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=121 tenths=205 '
+                  'source=NAC_MOCK_EXT_TEMP_RAW\n'
+                  'NAC_FULLOS_BROKER_MASTER owner=1 wait=24s\n'
+                  'NAC_FULLOS_HMIAFKW_PIDS master=2396 hmi=0\n'
+                  'qemu-system-arm: terminating on signal 15 from pid 1 (timeout)\n')
+        facts = witness.Facts(text)
+        self.assertEqual(facts.samples, 3)
+        self.assertTrue(facts.calibration_skipped)
+        self.assertIsNone(facts.broker_hmi)
+        self.assertFalse(facts.report_begin)
+        verdict, reasons, next_marker = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertEqual(next_marker, 'VCAR_AUDIT_DONE samples=4')
+        self.assertIn('calibration', ' '.join(reasons))
+
+    def test_an_empty_log_is_inconclusive_and_never_passes(self):
+        verdict, reasons, _next = self.verdict('')
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertEqual(len(reasons), 6)  # every gate but the unit load
+
+
+class AuditScriptContractTest(unittest.TestCase):
+    """The terminal marker the witness requires must be what the guest prints."""
+
+    def test_the_audit_loop_prints_a_terminal_marker(self):
+        text = AUDIT.read_text()
+        self.assertIn('echo "VCAR_AUDIT_DONE samples=$samples"', text)
+        self.assertIn('samples=$((samples + 1))', text)
+        self.assertLess(text.index('samples=0'), text.index('for delay in'))
+        # The marker is the script's last command: the loop really ended.
+        self.assertTrue(text.rstrip().endswith(
+            'echo "VCAR_AUDIT_DONE samples=$samples"'))
+
+    def test_the_witness_requires_exactly_the_four_delays(self):
+        self.assertEqual(witness.AUDIT_SAMPLES, 4)
+        self.assertIn('for delay in 10 30 60 90; do', AUDIT.read_text())
+
+
+class CommandLineTest(unittest.TestCase):
+    def run_main(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            status = witness.main(list(argv))
+        return status, out.getvalue()
+
+    def test_exit_codes_follow_the_verdict(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'console.log'
+            path.write_text(complete_run())
+            self.assertEqual(self.run_main(str(path))[0], 0)
+            path.write_text(complete_run()[:0])
+            self.assertEqual(self.run_main(str(path))[0], 2)
+            path.write_text('Unit vcar-audit.service failed to load\n')
+            self.assertEqual(self.run_main(str(path))[0], 1)
+            self.assertEqual(self.run_main(str(Path(tmp) / 'absent.log'))[0], 3)
+
+    def test_json_mode_carries_the_next_marker(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'console.log'
+            path.write_text(complete_run(samples=3, hmi=None, report=False))
+            status, out = self.run_main(str(path), '--json')
+        self.assertEqual(status, 2)
+        payload = json.loads(out)
+        self.assertEqual(payload['verdict'], 'INCONCLUSIVE')
+        self.assertEqual(payload['next_marker'], 'VCAR_AUDIT_DONE samples=4')
+        self.assertEqual(payload['facts']['audit_samples'], 3)
+
+
+if __name__ == '__main__':
+    unittest.main()
