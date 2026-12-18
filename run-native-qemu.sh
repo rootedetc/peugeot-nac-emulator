@@ -23,9 +23,14 @@
 #   ./run-native-qemu.sh --stock-ui --vcar           Stock OS UI + virtual car
 #   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
 #                                                    USB MP3 + live host audio
-#                                                    (CoreAudio on macOS,
-#                                                     paplay/pw-cat/aplay on Linux)
+#                                                    (genuine QEMU usb-audio
+#                                                     on the ChipIdea bus)
+#   ./run-native-qemu.sh --stock-ui --audio-live --audio-serial
+#                                                    legacy ttymxc1 UART
+#                                                    witness bridge (opt-in)
 #   ./run-native-qemu.sh --stock-ui --mem 2G         custom guest RAM size
+#   NAC_NATIVE_PRINT_ARGV=1 --stock-os --headless    print the assembled QEMU
+#                                                    argv, never boot (tests)
 #   ./run-native-qemu.sh --help                      this text
 #
 # --stock-ui (alias --interactive) = --stock-os plus the proven Stock-UI lanes,
@@ -50,14 +55,31 @@
 # guest console, starting before the stock AFW unit.
 # NAC_STOCK_AUDIO_NULL=1 (stock only): use the shipped null sink with a RAM-only
 # PulseAudio config. The readiness probe checks the native socket and sink.
-# --audio-live streams the guest PCM chardev to the host sink of this platform:
-# macOS AudioToolbox (tools/macos_coreaudio_stream.py, zero dependencies) and
-# Linux paplay / pw-cat / aplay in that preference order
-# (tools/linux_pcm_stream.py). The Linux lane resolves and preflights the
-# player before the boot, so a session without a sound server fails here with
-# the install hint instead of after a 90 s boot. NAC_AUDIO_PLAYER pins one
-# player (name or absolute path, forwarded to the Linux streamer);
-# NAC_AUDIO_STREAMER replaces the streamer command on any host.
+# --audio-live uses the genuine hardware path: QEMU `usb-audio` on the same
+# ChipIdea bus the verified usb-tablet uses. The shipped 3.10.53 rootfs carries
+# kernel/sound/usb/snd-usb-audio.ko and modules.alias has the generic USB audio
+# class alias (ic01isc01), so stock udev/ALSA/PulseAudio claim it with no guest
+# change -- real-time, unlike the 115200-baud ttymxc1 witness bridge.
+#   NAC_AUDIO_BACKEND   host audiodev (coreaudio|pa|pipewire|alsa|wav|none);
+#                       default: coreaudio on macOS, pa on Linux, and `none`
+#                       for any headless lane, so a windowless boot never fails
+#                       on a missing sound server.
+#   NAC_AUDIO_WAV_TEE   capture the USB-audio stream to a WAV file on the host
+#                       (uses the wav audiodev; works headless, no server).
+#   NAC_AUDIO_SERIAL=1  (or --audio-serial) keep the OLD witness lane: guest
+#                       module-pipe-sink -> /dev/ttymxc1 -> -serial socket ->
+#                       streamer. Slower than real time, kept only for proof.
+#   NAC_AUDIO_USB_PROBE=auto|1|0  auto (default) asks the pinned QEMU binary
+#                       whether it can attach a full-speed usb-audio device to the
+#                       high-speed Chipidea port; 1/0 pins the verdict. On a
+#                       binary that cannot, the lane prints
+#                       NAC_NATIVE_AUDIO_FALLBACK reason=qemu-usb-fs-unsupported
+#                       and uses the ttymxc1 witness bridge, so no lane fails.
+#                       Boundary (verified against v11.1.4): QEMU EHCI ports are
+#                       USB_SPEED_MASK_HIGH only and split transfers are TODO,
+#                       while usb-audio is USB 1.0 full speed -> realize fails.
+#   NAC_AUDIO_STREAMER / NAC_AUDIO_PLAYER apply to that serial witness lane.
+#   NAC_AUDIO_SOCK keeps exposing the serial socket without the streamer.
 # Lane 3 VUC/persist hook (NAC_STOCK_VUC_PERSIST, strict 0|1, --stock-os only):
 # 1 sources tools/native_vuc_persist_hook.sh, which may set vuc_cpio (an extra
 # initramfs archive, appended last) and vuc_qemu_args (extra QEMU argv, e.g. a
@@ -81,6 +103,7 @@ snapshot_mode=
 print_config=0
 usb_mp3=
 audio_live=0
+audio_serial=0
 vcar_flag=0
 mem_flag=
 while [ "$#" -gt 0 ]; do
@@ -114,6 +137,7 @@ while [ "$#" -gt 0 ]; do
             case "$_u" in /*) usb_mp3=$_u ;; *) usb_mp3=$orig_pwd/$_u ;; esac
             shift ;;
         --audio-live) audio_live=1; shift ;;
+        --audio-serial) audio_serial=1; shift ;;
         --vcar) vcar_flag=1; shift ;;
         --mem)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --mem needs a size (e.g. 1G, 2G)" >&2; exit 2; }
@@ -193,6 +217,12 @@ fi
 # host; NAC_AUDIO_PLAYER is forwarded to the Linux streamer to pin its player.
 # Unset/unused = no argv change for every lane that does not pass --audio-live.
 audio_streamer=${NAC_AUDIO_STREAMER:-}
+case ${NAC_AUDIO_SERIAL:-0} in
+    0) ;;
+    1) audio_serial=1 ;;
+    *) echo "NAC_AUDIO_SERIAL must be 0 or 1 (got '${NAC_AUDIO_SERIAL}')" >&2; exit 2 ;;
+esac
+if [ "$audio_serial" = 1 ]; then audio_live=1; fi
 if [ -z "$audio_streamer" ]; then
     case $(uname -s) in
         Darwin) audio_streamer=tools/macos_coreaudio_stream.py ;;
@@ -203,10 +233,18 @@ fi
 case $audio_streamer in
     *' '*) echo "NAC_AUDIO_STREAMER must be a single path without spaces (got '$audio_streamer')" >&2; exit 2 ;;
 esac
-if [ "$audio_live" = 1 ] && [ -z "$audio_streamer" ]; then
-    echo "run-native-qemu.sh: --audio-live has no host PCM sink on $(uname -s)" >&2
+if [ "$audio_live" = 1 ] && [ "$audio_serial" = 1 ] && [ -z "$audio_streamer" ]; then
+    echo "run-native-qemu.sh: --audio-serial has no host PCM sink on $(uname -s)" >&2
     echo '  set NAC_AUDIO_STREAMER to a streamer script (Darwin: tools/macos_coreaudio_stream.py, Linux: tools/linux_pcm_stream.py)' >&2
     exit 2
+fi
+# The genuine lane is the default: --audio-live without --audio-serial means
+# QEMU usb-audio + a host audiodev (or `none` when headless).
+audio_device=none
+if [ "$audio_serial" = 1 ]; then
+    audio_device=serial
+elif [ "$audio_live" = 1 ]; then
+    audio_device=usb
 fi
 # Opt-in gal-shim lane (winston-fbdev-design-2026-12-12 option B). Strict 0/1:
 # unset/0 = byte-identical default assembly, 1 = arm the lane, anything else
@@ -400,7 +438,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     echo "NAC_NATIVE_CONFIG $lane"
@@ -453,6 +491,64 @@ done
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
 audio_streamer_pid=
 bt_hci_pid=
+# ---- genuine USB-audio capability probe -------------------------------------
+# The stock kernel ships snd-usb-audio and modules.alias carries the generic
+# USB-audio class alias, but QEMU 11.1.4's Chipidea root port is an EHCI model
+# that registers HIGH speed only (hw/usb/hcd-ehci.c: usb_register_port(...
+# USB_SPEED_MASK_HIGH)) while QEMU's usb-audio is a full-speed USB 1.0 device
+# (hw/usb/dev-audio.c: .bcdUSB = 0x0100). Attaching it fails at realize time
+# ("Warning: speed mismatch ... (full speed) to bus usb-bus.3 (high speed)",
+# QEMU exit 1), and QEMU's EHCI has no split transactions for a full-speed
+# device behind a high-speed port ("TODO: split transfers are not
+# implemented"). Everything else on this path is genuine: shipped module,
+# stock udev/ALSA/PulseAudio, real descriptors.
+#
+# So --audio-live asks the pinned binary itself, once, before the boot, and
+# falls back to the ttymxc1 witness lane instead of failing. The probe is a
+# paused (-S) QEMU that never executes guest code and is killed immediately;
+# it runs inside the gate the launcher already holds, one QEMU at a time.
+#   NAC_AUDIO_USB_PROBE=auto|1|0   auto (default): probe; 1/0: pin the verdict
+# The verdict is cached for the run and reported as a marker, never inferred
+# from a QEMU version string.
+if [ "$audio_device" = usb ]; then
+    usb_probe=${NAC_AUDIO_USB_PROBE:-auto}
+    case $usb_probe in
+        auto|'') usb_probe=auto ;;
+        0|1) ;;
+        *) echo "NAC_AUDIO_USB_PROBE must be auto, 0 or 1 (got '$usb_probe')" >&2; exit 2 ;;
+    esac
+    if [ "$usb_probe" = auto ] && [ "$prepare_only" = 1 ]; then
+        # Assemble/print lanes never boot, so they never probe.
+        echo "NAC_NATIVE_AUDIO_USB qemu=unprobed device=usb-audio bus=usb-bus.3" >&2
+    elif [ "$usb_probe" = auto ]; then
+        usb_probe=1
+        "$qemu" -M sabrelite -display none -monitor none -serial none -nic none -S \
+            -audiodev none,id=nacprobe \
+            -device usb-audio,audiodev=nacprobe,bus=usb-bus.3 \
+            >/dev/null 2>&1 &
+        probe_pid=$!
+        sleep "${NAC_AUDIO_USB_PROBE_WAIT:-2}"
+        if kill -0 "$probe_pid" 2>/dev/null; then
+            kill "$probe_pid" 2>/dev/null || true
+        else
+            usb_probe=0
+        fi
+        wait "$probe_pid" 2>/dev/null || true
+    fi
+    if [ "$usb_probe" = auto ]; then
+        : # assemble/print only: the requested lane stays as-is, no verdict
+    elif [ "$usb_probe" = 1 ]; then
+        echo "NAC_NATIVE_AUDIO_USB qemu=supported device=usb-audio bus=usb-bus.3" >&2
+    else
+        audio_device=serial
+        echo "NAC_NATIVE_AUDIO_FALLBACK reason=qemu-usb-fs-unsupported to=serial-witness" >&2
+        if [ -z "$audio_streamer" ]; then
+            echo 'run-native-qemu.sh: --audio-live needs a host PCM sink for the serial fallback' >&2
+            echo '  (no QEMU usb-audio support in this binary and no streamer: set NAC_AUDIO_STREAMER)' >&2
+            exit 2
+        fi
+    fi
+fi
 cleanup_native() {
     if [ -n "${bt_hci_pid:-}" ]; then
         kill "$bt_hci_pid" 2>/dev/null || true
@@ -849,11 +945,11 @@ if [ -n "${usb_mp3_img:-}" ]; then
         -device "usb-storage,drive=nacjukebox,bus=usb-bus.0" "$@"
 fi
 audio_sock=""
-if [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
+if [ "$audio_device" = serial ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
     audio_sock=${NAC_AUDIO_SOCK:-$tmp/nac-audio.sock}
     rm -f "$audio_sock"
     set -- -serial "unix:$audio_sock,server=on,wait=off" "$@"
-    if [ "$audio_live" = 1 ]; then
+    if [ "$audio_device" = serial ]; then
         audio_args="--unix $audio_sock"
         if [ "${NAC_AUDIO_NO_DEVICE:-0}" = 1 ]; then
             audio_args="$audio_args --no-audio-device"
@@ -862,7 +958,7 @@ if [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
             audio_args="$audio_args --wav-tee $NAC_AUDIO_WAV_TEE"
         fi
         [ -f "$audio_streamer" ] || {
-            echo "run-native-qemu.sh: --audio-live streamer not found: $audio_streamer" >&2
+            echo "run-native-qemu.sh: --audio-serial streamer not found: $audio_streamer" >&2
             exit 1; }
         # Linux: prove the host sink exists before QEMU boots. A session with no
         # sound server would otherwise only show up as a dead background
@@ -871,13 +967,40 @@ if [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
         if [ "$audio_streamer" = tools/linux_pcm_stream.py ] &&
            [ "${NAC_AUDIO_NO_DEVICE:-0}" != 1 ]; then
             python3 "$audio_streamer" --check-player >&2 || {
-                echo "run-native-qemu.sh: --audio-live has no host PCM player (see the hint above)" >&2
+                echo "run-native-qemu.sh: --audio-serial has no host PCM player (see the hint above)" >&2
                 exit 1; }
         fi
         # shellcheck disable=SC2086
         python3 "$audio_streamer" $audio_args &
         audio_streamer_pid=$!
     fi
+fi
+# Genuine hardware audio: QEMU usb-audio on the ChipIdea bus, claimed by the
+# shipped snd-usb-audio module. The backend is resolved in one place
+# (tools/native_audio_device.py): explicit NAC_AUDIO_BACKEND wins, then
+# NAC_AUDIO_WAV_TEE, then `none` for headless, then the platform host sink.
+if [ "$audio_device" = usb ]; then
+    audio_backend_args=""
+    if [ "$display" = none ]; then audio_backend_args="$audio_backend_args --headless"; fi
+    # NAC_AUDIO_NO_DEVICE=1 keeps its old meaning: never open a host device.
+    # The USB card still exists in the guest and its frames are simply discarded
+    # by QEMU (backend `none`), so a guest-side playback proof needs no server.
+    if [ "${NAC_AUDIO_NO_DEVICE:-0}" = 1 ]; then
+        audio_backend_args="$audio_backend_args --headless"
+    fi
+    if [ -n "${NAC_AUDIO_BACKEND:-}" ]; then
+        audio_backend_args="$audio_backend_args --backend $NAC_AUDIO_BACKEND"
+    fi
+    if [ -n "${NAC_AUDIO_WAV_TEE:-}" ]; then
+        audio_backend_args="$audio_backend_args --wav-tee $NAC_AUDIO_WAV_TEE"
+    fi
+    # shellcheck disable=SC2086
+    audio_qemu_args=$(python3 tools/native_audio_device.py --live $audio_backend_args) || {
+        echo "run-native-qemu.sh: --audio-live cannot build the USB-audio device (see above)" >&2
+        exit 1; }
+    # shellcheck disable=SC2086
+    set -- $audio_qemu_args "$@"
+    echo "NAC_NATIVE_AUDIO_USB device=usb-audio bus=usb-bus.3 backend=$(python3 tools/native_audio_device.py --live --print-backend $audio_backend_args)" >&2
 fi
 # Lane 3 VUC/persist argv: empty unless NAC_STOCK_VUC_PERSIST=1 sourced a hook
 # that set it, so the default command line is exactly the one every earlier
@@ -903,6 +1026,16 @@ if [ "$bt_hci" = 1 ]; then
     bt_hci_pid=$!
     bt_qemu_args="-chardev socket,id=nacbt,path=$bt_sock,server=on,wait=off -serial chardev:nacbt"
     echo "NAC_BT_HCI controller=csr-bluecore framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1-or-2" >&2
+fi
+# Offline argv witness (tests, no boot): one element per line plus the QEMU
+# binary. NAC_NATIVE_PRINT_ARGV=1 is inert everywhere else, so every existing
+# lane keeps its byte-identical command line.
+if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
+    echo "NAC_NATIVE_ARGV_QEMU $qemu"
+    for a in "$@"; do
+        echo "NAC_NATIVE_ARGV $a"
+    done
+    exit 0
 fi
 "$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \

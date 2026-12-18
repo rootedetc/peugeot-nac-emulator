@@ -1,46 +1,67 @@
 #!/bin/sh
 set -eu
 
+# ALSA card selection for the native-audio overlay.
+#
+# `--audio-live` now presents a genuine QEMU `usb-audio` device on the emulated
+# ChipIdea bus, which the stock snd-usb-audio module claims (modules.alias has
+# the generic ic01isc01 class alias). /proc/asound/cardN holds one directory per
+# registered card; the previous implementation took column 2 of
+# /proc/asound/cards, i.e. the literal string "[imxesai", so its ALSA branch
+# could never match and every lane fell back to the slower-than-real-time
+# module-pipe-sink -> ttymxc1 witness bridge.
+#
+# NAC_NATIVE_ASOUND_ROOT exists only so the offline test can point the same
+# logic at a fixture tree; the guest default is the real /proc/asound.
+asound=${NAC_NATIVE_ASOUND_ROOT:-${NAC_ASOUND_ROOT:-/proc/asound}}
+
+pick_card() {
+    forced=${NAC_NATIVE_AUDIO_CARD:-}
+    if [ -n "$forced" ]; then
+        case $forced in ''|*[!0-9]*) echo "NAC_NATIVE_AUDIO_CARD must be a card index (got '$forced')" >&2; return 2 ;; esac
+        echo "$forced:0"
+        return 0
+    fi
+    # /proc/asound/cards lines are ` 0 [imxesai   ]: platform - ...`: field 1 is
+    # the card NUMBER and field 2 is the bracketed card ID ("[imxesai").
+    candidates=
+    if [ -r "$asound/cards" ]; then
+        candidates=$(awk '/^ *[0-9]+ +\[/{print $1}' "$asound/cards" 2>/dev/null) || candidates=
+    else
+        for dir in "$asound"/card[0-9]*; do
+            [ -e "$dir" ] || continue
+            n=${dir##*/card}
+            case $n in ''|*[!0-9]*) continue ;; esac
+            candidates="$candidates $n"
+        done
+    fi
+    for candidate in $candidates; do
+        case "$candidate" in ''|*[!0-9]*) continue ;; esac
+        for node in "$asound/card$candidate"/pcm*p; do
+            [ -e "$node" ] || [ -L "$node" ] || continue
+            name=${node##*/pcm}
+            pcm_index=${name%p}
+            case "$pcm_index" in ''|*[!0-9]*) continue ;; esac
+            echo "$candidate:$pcm_index"
+            return 0
+        done
+    done
+    return 0
+}
+
 case "${1:-}" in
 prepare)
     stock=${2:?}
     out=${3:?}
-    # /proc/asound/cards lines are ` 0 [imxesai   ]: platform - ...`: field 1 is
-    # the card NUMBER and field 2 is the bracketed card ID ("[imxesai"). The
-    # number is what hw:N,M and /proc/asound/cardN use, so parse field 1. The
-    # path root is overridable only so the offline tests can drive real procfs
-    # fixtures; the guest unit never sets it.
-    asound=${NAC_ASOUND_ROOT:-/proc/asound}
-    card=
-    pcm=
-    if [ -r "$asound/cards" ]; then
-        cards=$(awk '/^ *[0-9]+ +\[/{print $1}' "$asound/cards" 2>/dev/null) || cards=
-        # A card only backs module-alsa-sink if it exposes a playback PCM. Cards
-        # that register capture-only (or no PCM at all) must keep the pipe sink,
-        # or pulseaudio would fail to load the module and the lane would lose
-        # audio entirely.
-        for candidate in $cards; do
-            case "$candidate" in
-                ''|*[!0-9]*) continue ;;
-            esac
-            for node in "$asound/card$candidate"/pcm*p; do
-                [ -e "$node" ] || [ -L "$node" ] || continue
-                name=${node##*/pcm}
-                pcm_index=${name%p}
-                case "$pcm_index" in
-                    ''|*[!0-9]*) continue ;;
-                esac
-                pcm=$pcm_index
-                card=$candidate
-                break 2
-            done
-        done
-    fi
+    picked=$(pick_card) || exit 2
+    card=${picked%%:*}
+    pcm=${picked#*:}
+    if [ -z "$picked" ]; then card=; pcm=; fi
     tmp=$(mktemp "$out.XXXXXX")
     trap 'rm -f "$tmp"' EXIT
     {
         echo '.fail'
-        if [ -n "$card" ]; then
+        if [ -n "$card" ] && [ -e "$asound/card$card" ]; then
                 echo "load-module module-alsa-sink sink_name=nac_native_alsa device=hw:$card,$pcm ignore_dB=1 tsched=0"
                 echo 'set-default-sink nac_native_alsa'
         else
@@ -50,7 +71,7 @@ prepare)
         echo 'load-module module-native-protocol-unix'
     } >"$tmp"
     mv -f "$tmp" "$out"
-    if [ -n "$card" ]; then
+    if [ -n "$card" ] && [ -e "$asound/card$card" ]; then
         echo "NAC_NATIVE_AUDIO_PREPARE card=$card pcm=$pcm sink=module-alsa-sink"
     else
         echo 'NAC_NATIVE_AUDIO_PREPARE card=none sink=module-pipe-sink pcm=/tmp/nac-native-audio.pcm'
@@ -145,6 +166,17 @@ jukebox)
     ;;
 audit)
     echo "NAC_NATIVE_AUDIO_AUDIT snd_usb=$(grep -qE 'snd-usb-audio|usb_audio' /proc/modules 2>/dev/null && echo 1 || echo 0)"
+    # One line per registered card: index, id, playback PCM presence. The USB
+    # card is the genuine sink; imxesai has no usable DMA in the emulator.
+    for dir in "$asound"/card[0-9]*; do
+        [ -e "$dir" ] || continue
+        n=${dir##*/card}
+        id=$(cat "$dir/id" 2>/dev/null || echo none)
+        pcm=0
+        [ -e "$dir/pcm0p" ] && pcm=1
+        echo "NAC_NATIVE_ALSA_CARD index=$n id=$id pcm0p=$pcm"
+    done
+    echo "NAC_NATIVE_ALSA_SINK_CARD=$(pick_card 2>/dev/null || true)"
     echo "NAC_NATIVE_USB_AUDIT ci_hdrc=$(grep -q ci_hdrc /proc/modules 2>/dev/null && echo 1 || echo 0)"
     echo "NAC_NATIVE_STORAGE_AUDIT usb_storage=$(grep -q usb_storage /proc/modules 2>/dev/null && echo 1 || echo 0)"
     echo "NAC_NATIVE_VFAT_AUDIT vfat=$(grep -q vfat /proc/filesystems 2>/dev/null && echo 1 || echo 0)"
