@@ -106,6 +106,27 @@ def resolve(path: Path) -> Path:
     return candidate if candidate.exists() else path
 
 
+def asset_candidates(path: Path) -> list[Path]:
+    """Every location resolve() considered, for actionable native errors."""
+    tried = [path]
+    assets = os.environ.get("NAC_ASSETS")
+    if assets:
+        try:
+            tried.append(Path(assets) / path.relative_to(ROOT))
+        except ValueError:
+            pass
+    return tried
+
+
+def native_error(path: Path) -> SystemExit:
+    tried = " | ".join(str(candidate) for candidate in asset_candidates(path))
+    return SystemExit(
+        f"Missing native asset {path}\n"
+        f"  tried    : {tried}\n"
+        f"  hint     : set NAC_ASSETS to a checkout holding the staged native"
+        f" bundle (see ASSETS.md)")
+
+
 def zig_problem(path: Path) -> str | None:
     """Why the Zig toolchain cannot build here, or None when it can.
 
@@ -141,11 +162,11 @@ def main() -> int:
             if path.name in {"zImage", "board-rt.dtb", "earlyaudio-dynamic-emmc.cpio", "libdbus-1.so.3", "zig"}:
                 actual = resolve(path)
                 if not actual.is_file() or size(actual) < minimum:
-                    raise SystemExit(f"Missing native asset {path}")
+                    raise native_error(path)
         for path in (ZIG, ROOT / "emulator-rt/images/rt-stock-full.cpio.gz"):
             actual = resolve(path)
             if not actual.is_file() or not size(actual):
-                raise SystemExit(f"Missing native asset {path}")
+                raise native_error(path)
         return 0
     required = STAGED if args.staged else REQUIRED
     label = "STAGED BOOT BUNDLE" if args.staged else "REQUIRED ASSETS"

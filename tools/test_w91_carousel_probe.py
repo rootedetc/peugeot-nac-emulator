@@ -102,12 +102,15 @@ class TestW91CarouselProbe(unittest.TestCase):
             carousel = _make_carousel(d / "carousel.png")
             fg = _make_foreground(d / "fg.png")
             qmp = _FakeQmp([loading, fg, fg])
+            # diff_pixels/center_bright_pixels walk 1.38M pixels in Python, so
+            # each fake poll costs ~1.5 s on a loaded host. The budget only
+            # bounds a hung poll; it is not a timing assertion.
             info = probe.poll_for_foreground(
                 qmp,
                 d / "fg-out.png",
                 loading,
                 carousel,
-                timeout_s=2.0,
+                timeout_s=30.0,
                 interval_s=0.01,
             )
             self.assertTrue(info["settled"])

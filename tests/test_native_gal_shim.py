@@ -41,6 +41,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import firmware_assets  # noqa: E402
 
 import stock_full_boot  # noqa: E402  (Builder + cpio_parse for verification)
 import build_gal_shim_overlay  # noqa: E402
@@ -1275,7 +1276,6 @@ class ReportLaneWaitBudget(unittest.TestCase):
                    + ('echo "NAC_NATIVE_FB_FRAME frame=1"; ' if marker_found
                       else ':; ') + '}\n'
                    'sleep() { echo "SLEPT $1"; }\n'
-                   'export -f journalctl 2>/dev/null || true\n'
                    # report.sh calls /usr/bin/journalctl by absolute path; point
                    # that at the stub through a shell function is impossible, so
                    # the stub is injected by rewriting the call.
@@ -1445,11 +1445,16 @@ class MesaWaylandHardening(unittest.TestCase):
         return {posixpath.basename(name): data for name, data in files.items()}
 
     @staticmethod
+    def _stock_rootfs():
+        rootfs = (Path(firmware_assets.fw_root()) /
+                  'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
+        return rootfs if rootfs.is_dir() else None
+
+    @staticmethod
     def _stock_lib_names():
-        rootfs = ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'
-        if not rootfs.is_dir():
-            rootfs = Path('/Users/marko/Documents/peugeot/firmware/'
-                          'w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
+        rootfs = MesaWaylandHardening._stock_rootfs()
+        if rootfs is None:
+            return set()
         return {path.name for path in rootfs.rglob('*.so*')}
 
     def test_shell_scripts_parse(self):
@@ -1491,6 +1496,13 @@ class MesaWaylandHardening(unittest.TestCase):
                 },
                 capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
+            # The Linux build records SONAME=libNacWaylandEgl.so, so the
+            # loader resolves the DT_NEEDED name, not the output file name.
+            # A macOS dylib records its install_name instead. Provide the
+            # SONAME beside the build so the smoke binary runs on both hosts.
+            soname = tmp / 'libNacWaylandEgl.so'
+            if soname != host and not soname.exists():
+                soname.symlink_to(host.name)
 
             smoke = tmp / 'wlegl_smoke.c'
             smoke.write_text(
@@ -1602,6 +1614,16 @@ class MesaWaylandHardening(unittest.TestCase):
     def test_mesa_elf_transitive_needed_closure(self):
         mesa = self._mesa_deb_files()
         stock = self._stock_lib_names()
+        if not stock:
+            self.skipTest('stock rootfs libs not staged: set NAC_ASSETS to the '
+                          'populated firmware checkout')
+        missing_roots = [name for name in ('libm.so.6',
+                                           'libstdc++.so.6.0.19')
+                         if name not in stock]
+        if missing_roots:
+            self.skipTest('stock rootfs is a partial staging (missing %s): set '
+                          'NAC_ASSETS to the populated firmware checkout'
+                          % ', '.join(missing_roots))
         allowed_patterns = (
             'libEGL.so*', 'libGLESv2.so*', 'libglapi.so*', 'libgbm.so*',
             'libdrm*.so*', 'libLLVM-3.8.so*', 'libstdc++.so*', 'libgcc_s.so*',
@@ -1649,8 +1671,9 @@ class MesaWaylandHardening(unittest.TestCase):
             self.assertIn(b'GLIBCXX_3.4.20', mesa[name], name)
         stock_stdlib = next(
             (path for path in (
-                Path('/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/'
-                     'unpacked/rootfs-nand/ubifs-root/lib/libstdc++.so.6.0.19'),
+                Path(firmware_assets.require(
+                    'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/'
+                    'lib/libstdc++.so.6.0.19')),
                 ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/'
                 'lib/libstdc++.so.6.0.19',
             ) if path.is_file()),
@@ -1681,6 +1704,13 @@ class MesaWaylandHardening(unittest.TestCase):
         self.assertNotIn('libfreetype.so*', allowlist)
 
     def test_general_stock_qt_units_and_wayland_isolation(self):
+        rootfs = self._stock_rootfs()
+        if rootfs is None or not any(
+                (rootfs / rel).is_dir() for rel in (
+                    'etc/systemd/system', 'lib/systemd/system',
+                    'usr/lib/systemd/system')):
+            self.skipTest('stock systemd units not staged: set NAC_ASSETS to '
+                          'the populated firmware checkout')
         units = build_gal_shim_overlay.discover_mesa_wayland_client_units()
         for unit in (
             'ovip-sys-hmi-uifwkappprocess.service',

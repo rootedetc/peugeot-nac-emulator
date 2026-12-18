@@ -52,7 +52,11 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             self.assertIsNotNone(m, f'missing drop-in heredoc for {rel}')
             body = m.group(1)
             # Never override ExecStart or -platform in stock-wayland mode.
-            self.assertNotIn('ExecStart', body, f'{rel} must not override ExecStart')
+            # ExecStartPre/ExecStartPost hooks are additive and allowed.
+            self.assertFalse(
+                [line for line in body.splitlines()
+                 if line.strip().startswith('ExecStart=')],
+                f'{rel} must not override ExecStart')
             self.assertNotIn('offscreen', body, f'{rel} must not force offscreen')
             self.assertIn('Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1', body)
             self.assertIn('Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)

@@ -317,6 +317,7 @@ class GuestScripts(unittest.TestCase):
                  'NAC_MT_LOG': str(log),
                  'NAC_MT_RULES_SRC': str(MT_RULES),
                  'NAC_MT_RULES_DIR': str(rules_dir),
+                 'NAC_MT_DIR': str(tree / 'run/nac-input'),
                  'NAC_MT_UINPUT': str(tree / 'dev/uinput'),   # absent -> fail-open
                  'NAC_MT_SOURCE': str(tree / 'dev/input/nac-tablet0'),
                  'NAC_MT_WAIT': '1',

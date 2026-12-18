@@ -23,6 +23,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
+import firmware_assets  # noqa: E402
 import stock_persist_vuc as spv  # noqa: E402
 
 MASK_LIST = REPO / 'emulator-rt/guest/stock-overlay/mask.list'
@@ -31,9 +32,12 @@ OVERLAY = REPO / 'emulator-rt/guest/stock-overlay/vuc-persist'
 NTW_KO_REL = ('firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/'
               '3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/'
               'kernel/oip/ntw.ko')
-NTW_KO = Path(os.environ.get('NAC_ASSETS') or REPO) / NTW_KO_REL
-if not NTW_KO.is_file():
-    NTW_KO = Path.home() / 'Documents/peugeot' / NTW_KO_REL
+# The hook reads the guest ntw.ko under $assets (run-native-qemu.sh sets that
+# to NAC_ASSETS); tests source the hook directly, so pass the same root and
+# resolve the kernel module through the shared asset resolver instead of a
+# checkout-local or macOS-only path.
+ASSETS = firmware_assets.fw_root()
+NTW_KO = firmware_assets.require(NTW_KO_REL)
 
 
 def newc_members(compressed):
@@ -144,14 +148,23 @@ class UdevRuleTests(unittest.TestCase):
                     spv.udev_rule_text(bad)
 
 
+def require_persist_assets(case):
+    """The persist lane needs the guest ntw.ko from the unpacked rootfs."""
+    if not NTW_KO.is_file():
+        case.skipTest('guest ntw.ko not staged: set NAC_ASSETS to the '
+                      'populated firmware checkout')
+
+
 class StockOverlayTests(unittest.TestCase):
     """The appended RAM cpio and its separate snapshot-backed disk."""
 
     def stage(self, out, gal_shim=False):
+        require_persist_assets(self)
         return spv.build_stock_overlay(out, MASK_LIST, NTW_KO,
                                        gal_shim=gal_shim)
 
     def test_stages_mount_and_vuc_files_without_touching_source_artifacts(self):
+        require_persist_assets(self)
         import tempfile
         before = hashlib.sha256(NTW_KO.read_bytes()).hexdigest()
         with tempfile.TemporaryDirectory() as tmp:
@@ -275,6 +288,7 @@ class StockOverlayTests(unittest.TestCase):
             self.assertIn(b'nac-full/mask.list', result.stdout)
 
     def test_hook_default_is_noop_and_optin_is_snapshot_safe(self):
+        require_persist_assets(self)
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             env = os.environ.copy()
@@ -285,14 +299,14 @@ class StockOverlayTests(unittest.TestCase):
                 '"$NAC_VUC_PERSIST_QEMU_ARGS" "$NAC_VUC_PERSIST_CPIO" '
                 '"$vuc_qemu_args" "$vuc_cpio"')
             result = subprocess.run(
-                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(ASSETS)],
                 env=env, text=True, capture_output=True, check=True)
             self.assertIn('ARGS=\nCPIO=\nVARGS=\nVCPIO=\n', result.stdout)
             self.assertEqual([], list(Path(tmp).iterdir()))
 
             env['NAC_STOCK_VUC_PERSIST'] = '1'
             result = subprocess.run(
-                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(ASSETS)],
                 env=env, text=True, capture_output=True, check=True)
             self.assertIn('snapshot=on', result.stdout)
             self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.0',
@@ -312,6 +326,7 @@ class StockOverlayTests(unittest.TestCase):
         # run-native-qemu.sh consumes vuc_qemu_args via intentional word
         # splitting (`set -- $vuc_qemu_args "$@"`): the multi-flag string must
         # split into exactly the -drive/-device argv, with no quoting needed.
+        require_persist_assets(self)
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             command = (
@@ -319,7 +334,7 @@ class StockOverlayTests(unittest.TestCase):
                 'set -- $vuc_qemu_args; '
                 'for a in "$@"; do printf "[%s]\\n" "$a"; done')
             result = subprocess.run(
-                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(ASSETS)],
                 env=dict(os.environ, NAC_STOCK_VUC_PERSIST='1'),
                 text=True, capture_output=True, check=True)
             tokens = [line[1:-1] for line in result.stdout.splitlines()
@@ -338,6 +353,7 @@ class StockOverlayTests(unittest.TestCase):
         # must still resolve then, or the witness correctly fails closed.
         # NAC_VUC_PERSIST_DIR opts the staging dir out of $tmp for exactly
         # that case; the default stays $tmp/vuc-persist.
+        require_persist_assets(self)
         import tempfile
         with tempfile.TemporaryDirectory() as tmp, \
                 tempfile.TemporaryDirectory() as persist_dir:
@@ -347,7 +363,7 @@ class StockOverlayTests(unittest.TestCase):
             env = dict(os.environ, NAC_STOCK_VUC_PERSIST='1',
                        NAC_VUC_PERSIST_DIR=persist_dir)
             result = subprocess.run(
-                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(REPO)],
+                ['sh', '-c', command, 'sh', str(HOOK), tmp, str(ASSETS)],
                 env=env, text=True, capture_output=True, check=True)
             lines = dict(line.split('=', 1) for line in result.stdout.splitlines()
                          if line.startswith(('ARGS=', 'CPIO=')))
@@ -361,6 +377,7 @@ class StockOverlayTests(unittest.TestCase):
             self.assertEqual([], list(Path(tmp).iterdir()))
 
     def test_hook_forwards_gal_shim_mask_mode(self):
+        require_persist_assets(self)
         import tempfile
         command = (
             'set -e; mode=stock; tmp="$2"; assets="$3"; '
@@ -372,7 +389,7 @@ class StockOverlayTests(unittest.TestCase):
                                NAC_STOCK_GAL_SHIM=gal_shim)
                     result = subprocess.run(
                         ['sh', '-c', command, 'sh', str(HOOK), tmp,
-                         str(REPO)],
+                         str(ASSETS)],
                         env=env, text=True, capture_output=True, check=True)
                     cpio_path = next(
                         line.partition('=')[2]
@@ -392,17 +409,18 @@ class StockOverlayTests(unittest.TestCase):
         import tempfile
         if not shutil.which('dtc') or not shutil.which('cpio'):
             self.skipTest('requires dtc and cpio')
-        if not ((REPO / 'emulator-rt/images/rt-stock-full.cpio.gz').is_file()
-                and (REPO / 'firmware/w4-44.07.33.32/emulator/images/'
+        if not ((ASSETS / 'emulator-rt/images/rt-stock-full.cpio.gz').is_file()
+                and (ASSETS / 'firmware/w4-44.07.33.32/emulator/images/'
                      'board-rt.dtb').is_file()
-                and (REPO / 'tools/zig/zig').is_file()):
+                and (ASSETS / 'tools/zig/zig').is_file()
+                and NTW_KO.is_file()):
             self.skipTest('requires local stock assets in this checkout')
         base_env = os.environ.copy()
         for key in ('NAC_STOCK_VUC_PERSIST', 'NAC_STOCK_VUC_HOOK',
                     'NAC_STOCK_GAL_SHIM', 'NAC_STOCK_GALCORE_STUB',
                     'NAC_STOCK_LVDS', 'NAC_STOCK_INPUT', 'NAC_STOCK_MT_TOUCH'):
             base_env.pop(key, None)
-        base_env['NAC_ASSETS'] = str(REPO)
+        base_env['NAC_ASSETS'] = str(ASSETS)
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(base_env, NAC_STOCK_VUC_PERSIST='1')
             res = subprocess.run(
@@ -432,7 +450,7 @@ class StockOverlayTests(unittest.TestCase):
             with self.subTest(flag=flag, mode=mode):
                 result = subprocess.run(
                     ['sh', '-c', 'set -e; mode=$2; tmp=$3; assets=$4; . "$1"',
-                     'sh', str(HOOK), mode, '/tmp', str(REPO)],
+                     'sh', str(HOOK), mode, '/tmp', str(ASSETS)],
                     env=dict(os.environ, NAC_STOCK_VUC_PERSIST=flag),
                     text=True, capture_output=True)
                 self.assertNotEqual(0, result.returncode)

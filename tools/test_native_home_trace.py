@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import native_home_trace as h
 import native_p0_witness as w
+import firmware_assets
 
 CONSOLE = ('NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=91 comm=UIFwkMasterProc\r\n'
            'NAC_HOME_DLT input 2000 0 0 1 1 ECU1 UIMP FWKT log info V 1 '
@@ -289,6 +290,23 @@ class W87Readout(unittest.TestCase):
             self.assertFalse(json.loads(proc.stdout)['valid'])
 
 
+def pinned_installed_qemu():
+    """The installed QEMU binary, only when it matches this host's pin.
+
+    The observer module must be loaded into the exact build it was compiled
+    and symbol-checked against. Provenance.test_installed_host_artifacts_
+    match_pins owns the failure when the installed binary is something else;
+    the behavioural fixture tests can only run against the pinned build, so
+    they skip instead of reporting its absence as a fixture failure.
+    """
+    qemu = Path.home() / 'nac-qemu-native/qemu-system-arm'
+    if sys.platform not in h.QEMU_PINS or not qemu.is_file():
+        return None
+    if hashlib.sha256(qemu.read_bytes()).hexdigest() != h.QEMU_PINS[sys.platform]:
+        return None
+    return qemu
+
+
 class Provenance(unittest.TestCase):
     def test_host_pins_are_exact_and_separate(self):
         self.assertEqual(set(h.QEMU_PINS), {'darwin', 'linux'})
@@ -341,10 +359,14 @@ class Plugin(unittest.TestCase):
                             '-I'+str(h.HEADER.parent),
                             str(ROOT/'tests/native_home_trace_fixture.c'), *flags,
                             '-o',fixture],check=True)
-            if os.environ.get('NAC_ASSETS'):
-                usr = Path(os.environ['NAC_ASSETS']) / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr'
-                app = (usr/'bin/ovip/HMIInternalApplication/HMIInternalApplication').read_bytes()
-                lib = (usr/'lib/ovip/AppFwk/Core/libControlService.so').read_bytes()
+            usr = (Path(firmware_assets.fw_root()) / 'firmware/w4-44.07.33.32'
+                   '/unpacked/rootfs-nand/ubifs-root/usr')
+            app_path = (usr / 'bin/ovip/HMIInternalApplication/'
+                        'HMIInternalApplication')
+            lib_path = usr / 'lib/ovip/AppFwk/Core/libControlService.so'
+            if app_path.is_file() and lib_path.is_file():
+                app = app_path.read_bytes()
+                lib = lib_path.read_bytes()
                 raw = app[0x3000:0x6000]+lib[0x6000:0x7000]+lib[0xa000:0xb000]
                 def observe(data):
                     return subprocess.check_output([fixture,'90'],input=data)
@@ -376,11 +398,19 @@ class Plugin(unittest.TestCase):
                 return subprocess.check_output([fixture,str(mode)], input=page).decode()
             for mode in (50, 54, 55, 56):
                 self.assertIn('stop reason=mapping', mapping(mode, bytes(4096)))
-            root = (Path(os.environ.get('NAC_ASSETS', ROOT)) /
+            root = (Path(firmware_assets.fw_root()) /
                     'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
-            if root.is_dir():
-                internal = (root / 'usr/lib/ovip/HMIInternal/HMIInternalApplication'
-                            / 'libHMIInternalApplication.so.1.0.0').read_bytes()
+            internal_path = (root / 'usr/lib/ovip/HMIInternal/HMIInternalApplication'
+                             / 'libHMIInternalApplication.so.1.0.0')
+            mapping_pages = [root / 'usr/lib/ovip/UIFramework' /
+                             (name + '.so.1.0.0') for name in (
+                                 'HMIMasterLib/libHMIMasterLib',
+                                 'ScreenManager/libHmiScreenManager')]
+            # The observer's carousel/mapping pages are only exercised when
+            # the pinned rootfs files are staged in this checkout.
+            if internal_path.is_file() and all(
+                    path.is_file() for path in mapping_pages):
+                internal = internal_path.read_bytes()
                 sites = re.findall(r'\[(\w+)\] = \{0x3790([0-9a-f]{4}),', h.SOURCE.read_text())
                 self.assertEqual(len(sites), 10)
                 for mode, (name, offset) in enumerate(sites + [('registration', 'de78')], 70):
@@ -544,19 +574,27 @@ class Plugin(unittest.TestCase):
             self.assertFalse(h.summarize(run(1), CONSOLE, None)['attributed'])
 
     def test_actual_signatures_and_build(self):
-        firmware = Path(os.environ.get('NAC_ASSETS',ROOT)) / 'firmware/w4-44.07.33.32'
+        firmware = (Path(firmware_assets.fw_root()) /
+                    'firmware/w4-44.07.33.32')
         if not (firmware/'emulator/images/zImage').is_file():
             self.skipTest('set NAC_ASSETS to pinned firmware checkout')
+        qemu = pinned_installed_qemu()
+        if qemu is None:
+            self.skipTest('installed QEMU is not the pinned build')
+        root = firmware / 'unpacked/rootfs-nand/ubifs-root'
+        # The ScreenManager pin validates the excluded mapping separately.
+        pinned = [root / name for name in h.PINS
+                  if '/' in name and '/ScreenManager/' not in name]
+        if not all(path.is_file() for path in pinned):
+            self.skipTest('pinned rootfs images not staged: set NAC_ASSETS to '
+                          'the populated firmware checkout')
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'observer.so'
-            h.build(Path.home()/'nac-qemu-native/qemu-system-arm',firmware,out)
+            h.build(qemu, firmware, out)
             self.assertTrue(out.is_file())
             with self.assertRaises(SystemExit):
                 h.build(out,firmware,out)
-        root = firmware / 'unpacked/rootfs-nand/ubifs-root'
-        # The ScreenManager pin validates the excluded mapping separately.
-        images = [(root / name).read_bytes() for name in h.PINS
-                  if '/' in name and '/ScreenManager/' not in name]
+        images = [path.read_bytes() for path in pinned]
         sites = re.findall(r'\{(0x[\da-f]+),(0x[\da-f]+)\}', h.SOURCE.read_text())
         # Literal tripwire: 50 sites[] entries (TOTAL_SITES = the 44 base COUNT
         # sites in h.SITES plus the 6 LUC_* master-panel sites added by d5eecc31)

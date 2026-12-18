@@ -44,6 +44,9 @@ case $nac_vuc_persist in
         persist_dir=${NAC_VUC_PERSIST_DIR:-$tmp/vuc-persist}
         mkdir -p "$persist_dir" || return 1
         ntw_ko=$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
+        if [ ! -r "$ntw_ko" ] && [ -n "${NAC_ASSETS:-}" ]; then
+            ntw_ko=$NAC_ASSETS/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
+        fi
         if [ ! -r "$ntw_ko" ]; then
             ntw_ko=$HOME/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
         fi

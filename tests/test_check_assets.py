@@ -169,6 +169,19 @@ class TestNacAssetsFallback(unittest.TestCase):
             with mock.patch.dict(os.environ, {'NAC_ASSETS': assets}):
                 self.assertEqual(check_assets.resolve(path), path)
 
+    def test_native_error_names_every_candidate(self):
+        # A partial NAC_ASSETS tree must not produce an error that only names
+        # the worktree path: the reader needs the root that was consulted.
+        with tempfile.TemporaryDirectory() as local, \
+                tempfile.TemporaryDirectory() as assets:
+            root = Path(local)
+            with mock.patch.object(check_assets, 'ROOT', root), \
+                    mock.patch.dict(os.environ, {'NAC_ASSETS': assets}):
+                message = str(check_assets.native_error(root / self.REL))
+            self.assertIn(str(root / self.REL), message)
+            self.assertIn(str(Path(assets) / self.REL), message)
+            self.assertIn('NAC_ASSETS', message)
+
 
 if __name__ == '__main__':
     unittest.main()

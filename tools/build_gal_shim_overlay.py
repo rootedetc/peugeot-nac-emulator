@@ -171,13 +171,18 @@ def discover_mesa_wayland_client_units() -> tuple[str, ...]:
     """
     rootfs = os.environ.get('NAC_GAL_ROOTFS')
     if not rootfs:
-        candidates = (
-            ROOT / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root',
-            Path('/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/'
-                 'unpacked/rootfs-nand/ubifs-root'),
-        )
-        rootfs = str(next((path for path in candidates if path.is_dir()),
-                          candidates[0]))
+        rootfs = str(ROOT / 'firmware/w4-44.07.33.32/unpacked/'
+                     'rootfs-nand/ubifs-root')
+        try:
+            import firmware_assets
+        except ImportError:  # pragma: no cover - standalone copy
+            firmware_assets = None
+        if firmware_assets is not None:
+            rootfs = str(firmware_assets.require(
+                'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'))
+        elif not Path(rootfs).is_dir():
+            rootfs = str(Path.home() / 'Documents/peugeot/firmware/'
+                         'w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
     root = Path(rootfs)
     found = set(MESA_WAYLAND_CLIENT_UNITS_DEFAULT)
     markers = (

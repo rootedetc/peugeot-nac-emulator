@@ -50,7 +50,12 @@ ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 # same v11.1.4 source, so the header digest is shared while the binaries differ.
 QEMU_PINS = {
     'darwin': '02c462bfb28cd3a96df10380b0fa8557ef5418cae7a1434c92772d2893216af3',
-    'linux': '4f2d02a5770ecb014ba06ae11bef78ce709bf341481099a917000a52dee75889',
+    # The current unified build carries all seven tools/patches (including
+    # qemu-snapshot-seed.patch), so the six-patch binary this used to name is
+    # no longer the installed QEMU. Re-pinned from the seven-patch build
+    # installed by tools/build_qemu_native.sh (it exports the NAC_SNAPSHOT
+    # symbols the seed patch adds).
+    'linux': 'ff24d53a159282bc90d5118152e79fbd2ee9a23f7df91bca7f72879d3585cba5',
 }
 HEADER_PIN = '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9'
 HEADERS = {
