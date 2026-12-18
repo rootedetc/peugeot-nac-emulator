@@ -39,15 +39,52 @@ DEFAULT_MARKERS = (
 )
 
 
+# Bare (non-NAC_RT_*) guest knobs a boot lane may set and that the evidence
+# MUST record: qemu_rt3 forwards these verbatim by exact name (pinned by
+# tests/test_b8_det_forwarding.py), so a run that claims the B8 deterministic
+# ProfileManagement stub has to show the knob in its env snapshot. Explicit
+# names only -- the snapshot must never leak arbitrary host environment.
+BARE_ENV_KEYS = ('NAC_PROFILE_DET', 'NAC_PROFILE_MOCK_OP1_TICKS',
+                 'NAC_PROFILE_MOCK_OP2_TICKS')
+
+
 def env_snapshot(env):
-    """Every NAC_RT_* setting that reaches the guest/qemu_rt3, sorted.
+    """Every setting that reaches the guest/qemu_rt3, sorted.
 
     The old JSON echoed only NAC_RT_SMP, so a run's real configuration (MEM,
     TB_SIZE, QUIET_KERNEL, ...) could not be reproduced from its evidence.
-    Only the boot lane's own NAC_RT_ namespace is recorded: no generic host
-    environment, therefore no secrets (tokens/keys never live there).
+    The boot lane's own NAC_RT_ namespace plus the explicit bare guest knobs
+    in BARE_ENV_KEYS are recorded: no generic host environment, therefore no
+    secrets (tokens/keys never live there).
     """
-    return {k: env[k] for k in sorted(env) if k.startswith('NAC_RT_')}
+    return {k: env[k] for k in sorted(env)
+            if k.startswith('NAC_RT_') or k in BARE_ENV_KEYS}
+
+
+def build_env(overrides=()):
+    """The bench launch env: caller env + lane defaults + explicit overrides.
+
+    Starts from the caller's environment, so an exported bare guest knob
+    (NAC_PROFILE_DET=1, ...) reaches run_visible_emu -> qemu_rt3 -> the guest
+    verbatim; the NAC_RT_* setdefaults only fill UNSET slots, and explicit
+    overrides (--env KEY=VALUE) win over everything.
+    """
+    env = dict(os.environ)
+    env.setdefault('NAC_RT_W', '1920')
+    env.setdefault('NAC_RT_H', '720')
+    env.setdefault('NAC_RT_COMPOSE', '1')
+    env.setdefault('NAC_RT_STATUSBAR_SHOW', '1')
+    env.setdefault('NAC_RT_CAROUSEL_TEST', '1')
+    env.setdefault('NAC_RT_CAROUSEL_KEEP_OPEN', '1')
+    env.setdefault('NAC_RT_SUPPRESS_ONOFF', '1')
+    env.setdefault('NAC_RT_PEUGEOT_WELCOME', '1')
+    env.setdefault('NAC_RT_DBUS_TRACE', '0')
+    env.setdefault('NAC_RT_HMI_TAIL', '0')
+    env.setdefault('NAC_RT_DLT', '0')
+    env.setdefault('NAC_RT_APPS', '0')
+    for key, value in overrides:
+        env[key] = value
+    return env
 
 
 def any_qemu_alive():
@@ -275,24 +312,13 @@ def main() -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     result_path = out_dir / f'{args.label}.json'
 
-    env = dict(os.environ)
-    env.setdefault('NAC_RT_W', '1920')
-    env.setdefault('NAC_RT_H', '720')
-    env.setdefault('NAC_RT_COMPOSE', '1')
-    env.setdefault('NAC_RT_STATUSBAR_SHOW', '1')
-    env.setdefault('NAC_RT_CAROUSEL_TEST', '1')
-    env.setdefault('NAC_RT_CAROUSEL_KEEP_OPEN', '1')
-    env.setdefault('NAC_RT_SUPPRESS_ONOFF', '1')
-    env.setdefault('NAC_RT_PEUGEOT_WELCOME', '1')
-    env.setdefault('NAC_RT_DBUS_TRACE', '0')
-    env.setdefault('NAC_RT_HMI_TAIL', '0')
-    env.setdefault('NAC_RT_DLT', '0')
-    env.setdefault('NAC_RT_APPS', '0')
+    overrides = []
     for kv in args.env:
         key, _, value = kv.partition('=')
         if not key:
             ap.error(f'bad --env {kv!r}')
-        env[key] = value
+        overrides.append((key, value))
+    env = build_env(overrides)
 
     # Use the gate's actual slot, even if it differs from the preference.
     from qemu_slots import port_for, slot_from_env

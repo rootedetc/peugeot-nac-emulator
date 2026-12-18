@@ -1,0 +1,1 @@
+768e7664a0b6baa3df5dc547ec2d73a2f155ca052a0b0960cba4ea638e30a099  /Users/marko/nac-qemu-native-vuc/qemu-system-arm

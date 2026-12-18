@@ -521,6 +521,29 @@ def lane_env(mode: str, overlay: Path | None, tag: str) -> dict:
     return env
 
 
+# Bare guest knobs the instant-boot lane may carry. The guest reads them as
+# BARE names (hmi-start.sh compares ${NAC_PROFILE_DET:-0}; the profile stub
+# getenv()s the same spelling) and qemu_rt3 forwards them verbatim by exact
+# name (pinned by tests/test_b8_det_forwarding.py). They are NOT NAC_RT_*
+# names, so the lane_env -> os.environ filter in main() must name them
+# explicitly: a bare knob dropped there is measured "off" in the guest (the
+# run7/8 and B15 inert-knob class). Opt-in only: unset keeps the guest
+# default (0), and bench_boot.env_snapshot records them in the evidence.
+BARE_LANE_PASSTHROUGH = ('NAC_PROFILE_DET', 'NAC_PROFILE_MOCK_OP1_TICKS',
+                         'NAC_PROFILE_MOCK_OP2_TICKS')
+
+
+def lane_env_forwarded_keys(env):
+    """The lane_env entries main() may push into os.environ for the launch.
+
+    NAC_RT_* plus the gate hold plus the explicit bare guest knobs above.
+    Anything else (generic host environment) stays out of the launch env.
+    """
+    return {k: v for k, v in env.items()
+            if k.startswith('NAC_RT_') or k == 'NAC_QEMU_GATE_HELD'
+            or k in BARE_LANE_PASSTHROUGH}
+
+
 # ------------------------------------------------------ in-band release -----
 # Why this exists (2026-12-01, B7): the restored UART delivers nothing and the
 # guest-side park markers go to an HMI log tailed only onto that UART, so a
@@ -1982,7 +2005,7 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
     write_progress('starting')
     env = lane_env(args.mode, overlay if args.mode in ('create', 'resume') else None, tag)
     env['NAC_QEMU_GATE_HELD'] = '1'
-    os.environ.update({k: v for k, v in env.items() if k.startswith('NAC_RT_') or k == 'NAC_QEMU_GATE_HELD'})
+    os.environ.update(lane_env_forwarded_keys(env))
     if args.mode in ('cold', 'smoke'):
         os.environ.pop('NAC_RT_DISK_OVERLAY', None)
         os.environ.pop('NAC_RT_LOADVM', None)

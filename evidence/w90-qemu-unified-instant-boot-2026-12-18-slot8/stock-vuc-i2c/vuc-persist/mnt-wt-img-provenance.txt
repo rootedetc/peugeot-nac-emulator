@@ -1,0 +1,5 @@
+mnt-wt.img (disposable snapshot=on persist staging image, NAC_VUC_PERSIST_DIR)
+4b62ba96654b450a444bfe0dab22f57b6e379b5ae8d594a236b11f262eccd5ca  evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/stock-vuc-i2c/vuc-persist/mnt-wt.img
+size: 8388608 bytes
+moved to /tmp/w90-vuc-persist-mnt-wt.img after the run's post-exit inspection (witness result.json qemu_drive verified; rootfs sha matched before/after). Not committed: raw disk images are never committed under evidence/ (repo convention; .gitignore keeps raw frame dumps out too).
+f7af72878e331b512c82b4f25a77649592c2eff63474c893f9d07a89fecdbd95  evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/stock-vuc-i2c/vuc-persist/vuc-persist.cpio.gz

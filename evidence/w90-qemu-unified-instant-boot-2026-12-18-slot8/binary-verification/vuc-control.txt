@@ -1,0 +1,238 @@
+stp x, x, [sp, #-]!
+stp x, x, [sp, #]
+stp x, x, [sp, #]
+stp x, x, [sp, #]
+add x, sp, #
+sub sp, sp, #
+adrp x, <_xpc_string_get_string_ptr+>
+ldr x, [x, #]
+ldr x, [x]
+stur x, [x, #-]
+movi.d v,
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+ldr w, [x, #]
+tbz w, #, <_vuc_clock+>
+lsr w, w,
+ubfx w, w, ,
+lsr w, w, w
+tbnz w, #, <_vuc_clock+>
+mov x, x
+add x, x, #
+bl <_fifo_is_empty>
+tbnz w, #, <_vuc_clock+>
+add x, x, #
+bl <_fifo_is_empty>
+tbz w, #, <_vuc_clock+>
+mov w, # ; =
+mov w, # ; =
+movi.d v,
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+b <_vuc_clock+>
+mov x, # ; =
+add x, sp, #
+add x, x, #
+bl <_fifo_pop>
+mov x, x
+add x, x, #
+bl <_fifo_pop>
+orr w, w, w, lsl
+add x, x, #
+bl <_fifo_pop>
+orr w, w, w, lsl
+add x, x, #
+bl <_fifo_pop>
+orr w, w, w, lsl
+rev w, w
+str w, [x, x]
+add x, x, #
+add x, x, #
+bl <_fifo_is_empty>
+tbnz w, #, <_vuc_clock+>
+cmp x, #
+mov x, x
+b.lo <_vuc_clock+>
+movi.d v,
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+stp q, q, [sp, #]
+cmp x, #
+b.ne <_vuc_clock+>
+mov w, # ; =
+b <_vuc_clock+>
+mov w, # ; =
+mov w, # ; =
+add x, sp, #
+orr x, x, #
+add x, sp, #
+mov w, # ; =
+mov w, # ; =
+mov x, # ; =
+movk x, #, lsl
+movk x, #, lsl
+movk x, #, lsl
+mov w, # ; =
+mov w, # ; =
+movk w, #, lsl
+b <_vuc_clock+>
+add x, x, w, uxtw
+strb w, [x, #]
+str w, [x]
+add w, w, #
+add w, w, w
+add w, w, #
+add w, w, #
+add w, w, #
+cmp w, w
+b.hi <_vuc_clock+>
+mov w, w
+ldrb w, [x, x]
+cmp w, #
+b.ne <_vuc_clock+>
+add w, w, #
+ldrb w, [x, w, uxtw]
+add w, w, #
+ldrb w, [x, w, uxtw]
+cmp w, #
+add w, w, w
+add w, w, #
+ccmp w, w, #, eq
+b.hi <_vuc_clock+>
+add w, w, #
+cmp w, w
+b.hs <_vuc_clock+>
+mov w, # ; =
+add x, x, x
+add w, w, #
+mov x, x
+ldrb w, [x], #
+eor w, w, w
+subs w, w, #
+b.ne <_vuc_clock+>
+cmp w, w
+cset w, ne
+b <_vuc_clock+>
+mov w, # ; =
+tbnz w, #, <_vuc_clock+>
+sub w, w, #
+cmn w, #
+b.lo <_vuc_clock+>
+ldrb w, [x, x]
+cmp w, #
+b.ne <_vuc_clock+>
+cbz w, <_vuc_clock+>
+cmp w, #
+b.hi <_vuc_clock+>
+cbz w, <_vuc_clock+>
+add x, x, w, uxtw
+strh w, [x]
+orr w, w, #
+strb w, [x, #]
+strb wzr, [x, #]
+strb w, [x, #]
+add w, w, #
+cmp w, #
+b.ne <_vuc_clock+>
+add x, x, x
+ldr w, [x]
+eor w, w, w
+ldrh w, [x, #]
+orr w, w, w
+cbz w, <_vuc_clock+>
+mov x, x
+b <_vuc_clock+>
+str x, [x, w, uxtw]
+add w, w, #
+b <_vuc_clock+>
+ldr w, [sp, #]
+ldr w, [sp, #]
+rev w, w
+rev w, w
+stp x, x, [sp, #]
+stp x, x, [sp]
+adrp x, <_xpc_string_get_string_ptr+>
+add x, x, #
+bl <_qemu_log>
+cmp w, w
+csel w, w, w, hi
+cbz w, <_vuc_clock+>
+mov w, # ; =
+add x, sp, #
+ldr w, [x, w, uxtw]
+add x, x, #
+bl <_fifo_num_free>
+cmp w, #
+b.ls <_vuc_clock+>
+rev w, w
+add x, x, #
+and w, w, #
+bl <_fifo_push>
+ubfx w, w, ,
+add x, x, #
+bl <_fifo_push>
+ubfx w, w, ,
+add x, x, #
+bl <_fifo_push>
+lsr w, w,
+add x, x, #
+bl <_fifo_push>
+add w, w, #
+cmp w, w
+b.lo <_vuc_clock+>
+b <_vuc_clock+>
+ldr w, [x, #]
+orr w, w, #
+str w, [x, #]
+ldr w, [x, #]
+orr w, w, #
+str w, [x, #]
+mov x, x
+bl <_imx_spi_update_irq>
+ldur x, [x, #-]
+adrp x, <_xpc_string_get_string_ptr+>
+ldr x, [x, #]
+ldr x, [x]
+cmp x, x
+b.ne <_vuc_clock+>
+add sp, sp, #
+ldp x, x, [sp, #]
+ldp x, x, [sp, #]
+ldp x, x, [sp, #]
+ldp x, x, [sp], #
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+mov x, # ; =
+ret
+bl <_xpc_string_get_string_ptr+>

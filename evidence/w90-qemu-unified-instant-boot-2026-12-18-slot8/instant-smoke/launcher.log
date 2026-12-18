@@ -1,0 +1,22 @@
+qemu-gate: acquired slot 8 (pid 54862)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:6255,6256,6257,6258,6259,6260,6261 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-day68dir
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:6305 -> guest 10.0.2.15:6305
+QEMU pid 54902; diagnostic lane
+Console: /tmp/nac-visible-day68dir/console.log
+QMP: /tmp/nac-visible-day68dir/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 822 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-day68dir/extra.cmd
+INSTANT smoke first carousel frame t=260.80s nonblack=13983 seq=0
+INSTANT smoke NAC_RT_COMBINED_CAROUSEL_READY t=269.07s
+INSTANT park: parked=True dt=2.13s ack=hmi-socket-dropped
+INSTANT smoke: savevm smoke at t=271.20s
+INSTANT smoke savevm valid=True
+NAC_TILE_ROUTER reset (restore barrier)
+INSTANT smoke loadvm return='' err=None dt=0.24s (load-relative)
+INSTANT unpark: sent=True
+save_png: no composited frame yet; nothing to save
+INSTANT DONE {"label": "w90-det-smoke", "load_to_input_ready_s": null, "mode": "smoke", "phases": {"hmi_generations": [0, 1], "interaction": {"click": {}, "home": {}, "input_ready_at": null}, "loadvm": {"info_snapshots_after": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             419 MiB 2026-12-18 04:27:44  0000:04:31.133         --\r\n", "loadvm_return": "", "loadvm_seconds": 0.24, "query_status_after": {"running": true, "status": "running"}, "t_request_from_qemu_s": 271.685, "t_return_from_qemu_s": 271.924, "tag": "smoke"}, "park": {"ack": "hmi-socket-dropped", "command": "touch /tmp/nac/stream-park", "parked": true, "requested": true, "seconds": 2.13, "t_request": 98085.64836525}, "reconnect_markers": {"NAC_RT_STREAM_CONNECTED": 0, "NAC_RT_STREAM_LOST": 0}, "reload": null, "restore_epoch": 1, "restore_server_epoch": 1, "savevm": {"info_snapshots": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             419 MiB 2026-12-18 04:27:44  0000:04:31.133         --\r\n", "parsed": {"line": "--      smoke             419 MiB 2026-12-18 04:27:44  0000:04:31.133         --", "tag": "smoke", "vm_clock": "0000:04:31.133", "vm_state_bytes": 439353344}, "query_status": {"running": true, "status": "running"}, "savevm_return": "", "savevm_seconds": 0.43, "tag": "smoke", "valid": true}, "t_carousel_marker": 269.07, "t_first_frame": 260.8, "t_first_frame_after_load_s": null, "t_input_ready_s": null, "t_load_request_s": 0.0, "t_load_return_s": 0.238, "unpark": {"command": "rm -f /tmp/nac/stream-park", "sent": true}}, "reason": "interaction-incomplete", "t_carousel_marker_s": 269.07, "t_first_carousel_frame_s": 260.8, "within_5s_budget": null}
+Guest launcher exited (1); logs in /tmp/nac-visible-day68dir

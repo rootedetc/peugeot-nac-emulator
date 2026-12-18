@@ -1,0 +1,1 @@
+control-vuc-only addr21=0 timeouts=0 adv7182=0

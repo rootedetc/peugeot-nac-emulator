@@ -1,0 +1,485 @@
+{
+  "mode": "smoke",
+  "label": "w90-det-smoke",
+  "tag": "smoke",
+  "attempt": 1,
+  "overlay": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/emulator-rt/images/nac-instant.qcow2",
+  "loadvm": null,
+  "reason": "interaction-incomplete",
+  "t_first_carousel_frame_s": 260.8,
+  "t_carousel_marker_s": 269.07,
+  "phases": {
+    "t_first_frame": 260.8,
+    "t_carousel_marker": 269.07,
+    "savevm": {
+      "tag": "smoke",
+      "savevm_return": "",
+      "info_snapshots": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             419 MiB 2026-12-18 04:27:44  0000:04:31.133         --\r\n",
+      "parsed": {
+        "tag": "smoke",
+        "vm_state_bytes": 439353344,
+        "vm_clock": "0000:04:31.133",
+        "line": "--      smoke             419 MiB 2026-12-18 04:27:44  0000:04:31.133         --"
+      },
+      "query_status": {
+        "status": "running",
+        "running": true
+      },
+      "valid": true,
+      "savevm_seconds": 0.43
+    },
+    "loadvm": {
+      "tag": "smoke",
+      "loadvm_return": "",
+      "query_status_after": {
+        "status": "running",
+        "running": true
+      },
+      "info_snapshots_after": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             419 MiB 2026-12-18 04:27:44  0000:04:31.133         --\r\n",
+      "loadvm_seconds": 0.24,
+      "t_request_from_qemu_s": 271.685,
+      "t_return_from_qemu_s": 271.924
+    },
+    "restore_epoch": 1,
+    "restore_server_epoch": 1,
+    "park": {
+      "requested": true,
+      "command": "touch /tmp/nac/stream-park",
+      "parked": true,
+      "seconds": 2.13,
+      "ack": "hmi-socket-dropped",
+      "t_request": 98085.64836525
+    },
+    "unpark": {
+      "command": "rm -f /tmp/nac/stream-park",
+      "sent": true
+    },
+    "t_load_request_s": 0.0,
+    "t_load_return_s": 0.238,
+    "t_first_frame_after_load_s": null,
+    "t_input_ready_s": null,
+    "reload": null,
+    "interaction": {
+      "click": {},
+      "home": {},
+      "input_ready_at": null
+    },
+    "hmi_generations": [
+      0,
+      1
+    ],
+    "reconnect_markers": {
+      "NAC_RT_STREAM_CONNECTED": 0,
+      "NAC_RT_STREAM_LOST": 0
+    }
+  },
+  "manifest_verified": null,
+  "env": {
+    "NAC_PROFILE_DET": "1",
+    "NAC_RT_AEC_DEBUG": "1",
+    "NAC_RT_APPS": "auto",
+    "NAC_RT_APP_SERVICES": "1",
+    "NAC_RT_CAROUSEL_KEEP_OPEN": "1",
+    "NAC_RT_CAROUSEL_TEST": "1",
+    "NAC_RT_COMPOSE": "1",
+    "NAC_RT_DBUS_TRACE": "0",
+    "NAC_RT_DBUS_WATCH": "1",
+    "NAC_RT_DLT": "0",
+    "NAC_RT_FAKE_UNITS": "1",
+    "NAC_RT_H": "720",
+    "NAC_RT_HMI_PORT": "6255",
+    "NAC_RT_HMI_TAIL": "0",
+    "NAC_RT_MEM": "1G",
+    "NAC_RT_NAVIGATE": "0",
+    "NAC_RT_NO_TABLET": "1",
+    "NAC_RT_PAYLOAD_MENU": "0",
+    "NAC_RT_PEUGEOT_WELCOME": "1",
+    "NAC_RT_PORT": "6255",
+    "NAC_RT_SCREEN_DEBUG": "1",
+    "NAC_RT_SEED_HMI_LUC": "1",
+    "NAC_RT_SEED_RCT": "1",
+    "NAC_RT_SIDEBAR_SETTINGS_APP": "0",
+    "NAC_RT_SMP": "2",
+    "NAC_RT_STATUSBAR_SHOW": "1",
+    "NAC_RT_STREAM_PARK": "1",
+    "NAC_RT_STREAM_PARK_AUTO_S": "0",
+    "NAC_RT_STREAM_PARK_PORT": "6305",
+    "NAC_RT_SUPPRESS_ONOFF": "1",
+    "NAC_RT_SYSTEMD_SHIM": "1",
+    "NAC_RT_TILE_LUC_SET_APP": "1",
+    "NAC_RT_TRACE_HMI": "1",
+    "NAC_RT_W": "1920",
+    "NAC_RT_WHDSHELL": "0"
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "27.2.0",
+    "ncpu": 10,
+    "qemu": "qemu-system-arm",
+    "qemu_version": "QEMU emulator version 11.1.4 (v11.1.4-dirty)"
+  },
+  "gate_wait_seconds": 0.0,
+  "port_wait_seconds": 0.0,
+  "evidence": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/instant-smoke",
+  "vehicle_tested": false,
+  "installable": false,
+  "finished": "2026-12-18T04:27:44",
+  "home_attempted": false,
+  "home_proof": "none",
+  "home_pass": false,
+  "home_control": "stock-0x20",
+  "home_command": null,
+  "home_reply_ok": false,
+  "home_shows_delta": null,
+  "tile_interaction_pass": false,
+  "full_interaction_pass": false,
+  "claim": "no tile proof",
+  "rootfs_base_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_base_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_base_untouched": true,
+  "stream_park": {
+    "requested": true,
+    "command": "touch /tmp/nac/stream-park",
+    "parked": true,
+    "seconds": 2.13,
+    "ack": "hmi-socket-dropped",
+    "t_request": 98085.64836525
+  },
+  "stream_unpark": {
+    "command": "rm -f /tmp/nac/stream-park",
+    "sent": true
+  },
+  "stream_release": {
+    "requested": true,
+    "parked_capture": true,
+    "console": null,
+    "probe": null,
+    "release_ports": "console(none: restored UART), probe=6305, slirp-forward={tcp::6305-:10.0.2.15:6305} streams={'hmi': 6255, 'media': 6256, 'nav': 6257, 'settings': 6258, 'phone': 6259, 'apps': 6260, 'drive': 6261}",
+    "release_cmd": "NAC_RT_STREAM_PARK_PORT=6305 ./run-real.sh --resume (forward host tcp::6305 -> guest 10.0.2.15:6305, view-only)",
+    "fresh_frame_after_load_s": null,
+    "input_ready_s": null,
+    "qemu_start_to_first_frame_s": 260.8,
+    "qemu_start_to_input_ready_s": null,
+    "auto_seconds_env": 0,
+    "console_ack": null
+  },
+  "release_claim": "unreleased: fresh frame at none s (the stream channel stayed silent), over-5s-or-untimed",
+  "liveness": {
+    "kind": "smoke",
+    "interaction_required": true,
+    "snapshot_written": true,
+    "guest_output_required_for_verdict": false,
+    "host_side": "QMP query-status + viewer listener counters (instant_liveness)"
+  },
+  "host_liveness": {
+    "verdict": "alive",
+    "terminal_verdict": null,
+    "terminal_at_s": null,
+    "qemu_pid": 54901,
+    "qemu_process_alive": true,
+    "qemu_exit_code": null,
+    "qmp_reachable": true,
+    "qmp_status": "running",
+    "qmp_last": {
+      "ok": true,
+      "reachable": true,
+      "path": "/tmp/nac-visible-day68dir/qmp.sock",
+      "greeting": [
+        "QMP"
+      ],
+      "status": "running",
+      "running": true,
+      "cpus": [
+        {
+          "cpu-index": 0,
+          "thread-id": 54902,
+          "qom-path": "/machine/soc/cpu0"
+        },
+        {
+          "cpu-index": 1,
+          "thread-id": 54902,
+          "qom-path": "/machine/soc/cpu1"
+        }
+      ],
+      "seconds": 0.0
+    },
+    "first_frame_at_s": 261.01,
+    "first_frame_total": 1,
+    "streams": {
+      "listening": true,
+      "streams": 7,
+      "accepted_connections": 1,
+      "connected": 0,
+      "frames_total": 7,
+      "detail": {
+        "hmi": {
+          "port": 6255,
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": false,
+          "frames_on_connection": 7,
+          "total_frames": 7,
+          "latest_frame": null,
+          "disconnect_reason": "instant smoke loadvm"
+        },
+        "media": {
+          "port": 6256,
+          "listening": true,
+          "accepted_connections": 0,
+          "connected": false,
+          "frames_on_connection": 0,
+          "total_frames": 0,
+          "latest_frame": null,
+          "disconnect_reason": "instant smoke loadvm"
+        },
+        "nav": {
+          "port": 6257,
+          "listening": true,
+          "accepted_connections": 0,
+          "connected": false,
+          "frames_on_connection": 0,
+          "total_frames": 0,
+          "latest_frame": null,
+          "disconnect_reason": "instant smoke loadvm"
+        },
+        "settings": {
+          "port": 6258,
+          "listening": true,
+          "accepted_connections": 0,
+          "connected": false,
+          "frames_on_connection": 0,
+          "total_frames": 0,
+          "latest_frame": null,
+          "disconnect_reason": "instant smoke loadvm"
+        },
+        "phone": {
+          "port": 6259,
+          "listening": true,
+          "accepted_connections": 0,
+          "connected": false,
+          "frames_on_connection": 0,
+          "total_frames": 0,
+          "latest_frame": null,
+          "disconnect_reason": "instant smoke loadvm"
+        },
+        "apps": {
+          "port": 6260,
+          "listening": true,
+          "accepted_connections": 0,
+          "connected": false,
+          "frames_on_connection": 0,
+          "total_frames": 0,
+          "latest_frame": null,
+          "disconnect_reason": "instant smoke loadvm"
+        },
+        "drive": {
+          "port": 6261,
+          "listening": true,
+          "accepted_connections": 0,
+          "connected": false,
+          "frames_on_connection": 0,
+          "total_frames": 0,
+          "latest_frame": null,
+          "disconnect_reason": "instant smoke loadvm"
+        }
+      }
+    },
+    "samples": [
+      {
+        "t": 270.54,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 6
+        }
+      },
+      {
+        "t": 270.59,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 6
+        }
+      },
+      {
+        "t": 270.81,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 270.86,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 270.92,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 270.98,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 271.03,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 271.09,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 271.14,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 271.2,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 1,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 271.68,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 0,
+          "frames_total": 7
+        }
+      },
+      {
+        "t": 271.98,
+        "verdict": "alive",
+        "qemu_pid": 54901,
+        "qemu_process_alive": true,
+        "qmp_reachable": true,
+        "qmp_ok": true,
+        "qmp_status": "running",
+        "frames_observed": 1,
+        "streams": {
+          "listening": true,
+          "accepted_connections": 1,
+          "connected": 0,
+          "frames_total": 7
+        }
+      }
+    ],
+    "sample_count": 306,
+    "independent_of_guest": true,
+    "note": "host-side only: QMP query-status + the viewer listener counters; no guest byte, marker or frame is required"
+  }
+}

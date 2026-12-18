@@ -20,7 +20,15 @@ if [ ! -e "$src" ]; then
 fi
 cd "$src"
 test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
-for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/qemu-imx6-gpt-3mhz.patch" \
+# Patch order is the apply order below; every patch must git apply --check
+# cleanly on a pristine v11.1.4 tree in this exact sequence (pinned by
+# tests/test_qemu_unified_build.py). imx-i2c-clean-nack.patch sits alongside
+# qemu-vuc-sync.patch: the unified binary carries BOTH the ECSPI1 VUC peer
+# (runtime-opt-in via NAC_NATIVE_VUC_SYNC=1) and the I2C clean-NACK interrupt
+# (always on; hw/i2c/imx_i2c.c is touched by no other patch, so the order
+# between them is free).
+for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/imx-i2c-clean-nack.patch" \
+             "$here/patches/qemu-imx6-gpt-3mhz.patch" \
              "$here/patches/qemu-11.1.4-lcdif.patch" \
              "$here/patches/qemu-11.1.4-lcdif-vsync.patch"; do
     git apply --reverse --check "$patch" 2>/dev/null || git apply "$patch"

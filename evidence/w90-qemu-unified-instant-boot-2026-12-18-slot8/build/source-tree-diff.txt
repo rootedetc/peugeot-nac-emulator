@@ -1,0 +1,266 @@
+QEMU source: fresh 'git clone --depth 1 --branch v11.1.4 https://gitlab.com/qemu-project/qemu.git' -> /tmp/w90-qemu-unified/src
+HEAD: d82d183997549b1c62836a19621dad1cb48fbaf5
+v11.1.4^{commit}: d82d183997549b1c62836a19621dad1cb48fbaf5
+
+=== git diff --stat (patched working tree the binary was compiled from):
+ hw/arm/Kconfig            |  1 +
+ hw/arm/fsl-imx6.c         | 17 +++++++++
+ hw/display/imx6ul_lcdif.c | 56 +++++++++++++++++++++---------
+ hw/i2c/imx_i2c.c          | 19 ++++++++--
+ hw/ssi/imx_spi.c          | 88 +++++++++++++++++++++++++++++++++++++++++++++++
+ hw/timer/imx_gpt.c        |  2 +-
+ include/hw/arm/fsl-imx6.h |  2 ++
+ include/hw/ssi/imx_spi.h  |  2 ++
+ 8 files changed, 167 insertions(+), 20 deletions(-)
+
+=== git diff hw/i2c/imx_i2c.c hw/ssi/imx_spi.c hw/arm/fsl-imx6.c include/hw/ssi/imx_spi.h include/hw/arm/fsl-imx6.h:
+diff --git a/hw/arm/fsl-imx6.c b/hw/arm/fsl-imx6.c
+index eec9673..d278f4a 100644
+--- a/hw/arm/fsl-imx6.c
++++ b/hw/arm/fsl-imx6.c
+@@ -102,6 +102,8 @@ static void fsl_imx6_init(Object *obj)
+ 
+     object_initialize_child(obj, "eth", &s->eth, TYPE_IMX_ENET);
+ 
++    object_initialize_child(obj, "lcdif", &s->lcdif, TYPE_IMX6UL_LCDIF);
++
+     object_initialize_child(obj, "pcie", &s->pcie, TYPE_DESIGNWARE_PCIE_HOST);
+     object_initialize_child(obj, "pcie4-msi-irq", &s->pcie4_msi_irq,
+                             TYPE_OR_IRQ);
+@@ -372,6 +374,9 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+         };
+ 
+         /* Initialize the SPI */
++        if (i == 0 && g_strcmp0(g_getenv("NAC_NATIVE_VUC_SYNC"), "1") == 0) {
++            s->spi[i].vuc_sync = true;
++        }
+         if (!sysbus_realize(SYS_BUS_DEVICE(&s->spi[i]), errp)) {
+             return;
+         }
+@@ -415,6 +420,18 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+     sysbus_connect_irq(SYS_BUS_DEVICE(&s->eth), 1,
+                        qdev_get_gpio_in(gic, FSL_IMX6_ENET_MAC_1588_IRQ));
+ 
++    /*
++     * NAC emulator: an i.MX LCDIF (mxsfb) scanout where the unmodelled IPU1
++     * lives, so a guest device-tree node "fsl,imx28-lcdif" at 0x02400000
++     * (IRQ 6) gives a framebuffer that QEMU's display window shows.
++     */
++    if (!sysbus_realize(SYS_BUS_DEVICE(&s->lcdif), errp)) {
++        return;
++    }
++    sysbus_mmio_map(SYS_BUS_DEVICE(&s->lcdif), 0, FSL_IMX6_IPU_1_ADDR);
++    sysbus_connect_irq(SYS_BUS_DEVICE(&s->lcdif), 0,
++                       qdev_get_gpio_in(gic, FSL_IMX6_IPU1_SYNC_IRQ));
++
+     /*
+      * SNVS
+      */
+diff --git a/hw/i2c/imx_i2c.c b/hw/i2c/imx_i2c.c
+index 9b2d100..4d745a2 100644
+--- a/hw/i2c/imx_i2c.c
++++ b/hw/i2c/imx_i2c.c
+@@ -231,8 +231,17 @@ static void imx_i2c_write(void *opaque, hwaddr offset,
+             if (s->address == ADDR_RESET) {
+                 if (i2c_start_transfer(s->bus, extract32(s->i2dr_write, 1, 7),
+                                        extract32(s->i2dr_write, 0, 1))) {
+-                    /* if non zero is returned, the address is not valid */
++                    /*
++                     * No slave acknowledged the address (NACK). Real
++                     * hardware sets IIF and raises the interrupt here, so
++                     * the guest driver's ISR completes the transfer with
++                     * an error immediately. Without the interrupt the
++                     * driver waits out its whole timeout per probe (the
++                     * NAC boot logged ~5 s stalls per absent addr:21
++                     * adv7182 probe on i2c-1).
++                     */
+                     s->i2sr |= I2SR_RXAK;
++                    imx_i2c_raise_interrupt(s);
+                 } else {
+                     s->address = s->i2dr_write;
+                     s->i2sr &= ~I2SR_RXAK;
+@@ -240,10 +249,16 @@ static void imx_i2c_write(void *opaque, hwaddr offset,
+                 }
+             } else { /* This is a normal data write */
+                 if (i2c_send(s->bus, s->i2dr_write)) {
+-                    /* if the target return non zero then end the transfer */
++                    /*
++                     * The target NACKed the data byte: end the transfer
++                     * and raise the interrupt like real hardware does, so
++                     * the guest driver finishes the transfer at once
++                     * instead of waiting for its timeout.
++                     */
+                     s->i2sr |= I2SR_RXAK;
+                     s->address = ADDR_RESET;
+                     i2c_end_transfer(s->bus);
++                    imx_i2c_raise_interrupt(s);
+                 } else {
+                     s->i2sr &= ~I2SR_RXAK;
+                     imx_i2c_raise_interrupt(s);
+diff --git a/hw/ssi/imx_spi.c b/hw/ssi/imx_spi.c
+index 8e014b7..fa3fec5 100644
+--- a/hw/ssi/imx_spi.c
++++ b/hw/ssi/imx_spi.c
+@@ -9,6 +9,8 @@
+  */
+ 
+ #include "qemu/osdep.h"
++#include "qemu/timer.h"
++#include "qemu/bswap.h"
+ #include "hw/core/irq.h"
+ #include "hw/ssi/imx_spi.h"
+ #include "migration/vmstate.h"
+@@ -114,6 +116,13 @@ static void imx_spi_update_irq(IMXSPIState *s)
+         s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TF;
+     }
+ 
++    if (s->vuc_sync) {
++        if (fifo32_is_empty(&s->tx_fifo)) {
++            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TDR;
++        } else {
++            s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TDR;
++        }
++    }
+     level = s->regs[ECSPI_STATREG] & s->regs[ECSPI_INTREG] ? 1 : 0;
+ 
+     qemu_set_irq(s->irq, level);
+@@ -232,6 +241,73 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
+             fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
+ }
+ 
++/* External master for the Continental ECSPI1 slave. Clock one FIFO
++ * transaction after the guest has filled TX. */
++static void vuc_clock(void *opaque)
++{
++    IMXSPIState *s = opaque;
++    uint8_t tx[256] = { 0 };
++    unsigned n = 0;
++
++
++    if (!imx_spi_is_enabled(s) || imx_spi_channel_is_master(s) ||
++        fifo32_is_empty(&s->tx_fifo)) {
++        return;
++    }
++    while (!fifo32_is_empty(&s->tx_fifo) && n < sizeof(tx)) {
++        stl_be_p(tx + n, fifo32_pop(&s->tx_fifo));
++        n += 4;
++    }
++    uint8_t rx[256] = { 0 };
++    unsigned used = 0;
++
++    /* The guest sends both checksum variants during negotiation. Select
++     * XOR and only acknowledge complete, checksum-valid frames. */
++    for (unsigned i = 0; i + 5 <= n; i++) {
++        unsigned len = tx[i + 3];
++        uint8_t ctrl = tx[i + 2], check = 0;
++
++        if (tx[i] != 0xaa || tx[i + 1] != 0xaa || i + len + 5 > n) {
++            continue;
++        }
++        for (unsigned j = i + 2; j < i + len + 5; j++) {
++            check ^= tx[j];
++        }
++        if (check || used + 13 > sizeof(rx)) {
++            continue;
++        }
++        if (ctrl == 0x60 && !len) {
++            memcpy(rx + used, "\xaa\xaa\x60\x00\x60", 5);
++            used += 5;
++        } else if (ctrl < 32 && len) {
++            uint8_t ack = 0x20 | ctrl;
++            uint8_t reply[] = { 0xaa, 0xaa, ack, 0, ack };
++
++            memcpy(rx + used, reply, sizeof(reply));
++            used += sizeof(reply);
++            /* First inbound frame after sync, channel 1, LC mode 2.
++             * Repeat sequence zero on a duplicate boot request. */
++            if (len == 6 && !memcmp(tx + i + 4, "\x81\0\0\0\0\0", 6)) {
++                memcpy(rx + used, "\xaa\xaa\0\x03\x01\x02\x02\x02", 8);
++                used += 8;
++            }
++        }
++        i += len + 4;
++    }
++    qemu_log("VUC ECSPI1 tx=%u hdr=%08x data=%08x rx=%u\n",
++             n, ldl_be_p(tx + 8), ldl_be_p(tx + 12), used);
++    for (unsigned i = 0; i < MAX(n, used); i += 4) {
++        uint32_t word = ldl_be_p(rx + i);
++        if (fifo32_is_full(&s->rx_fifo)) {
++            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_RO;
++            break;
++        }
++        fifo32_push(&s->rx_fifo, word);
++    }
++    s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
++    imx_spi_update_irq(s);
++}
++
+ static void imx_spi_common_reset(IMXSPIState *s)
+ {
+     int i;
+@@ -293,6 +369,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
+ 
+     if (imx_spi_is_enabled(s)) {
+         switch (index) {
++        case ECSPI_TESTREG:
++            if (s->vuc_sync) {
++                value = fifo32_num_used(&s->tx_fifo) |
++                        (fifo32_num_used(&s->rx_fifo) << 8);
++            }
++            break;
+         case ECSPI_RXDATA:
+             if (fifo32_is_empty(&s->rx_fifo)) {
+                 /* value is undefined */
+@@ -365,6 +447,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
+         }
+ 
+         fifo32_push(&s->tx_fifo, (uint32_t)value);
++        if (s->vuc_sync && !imx_spi_channel_is_master(s)) {
++            timer_mod(s->vuc_clock, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 1);
++        }
+ 
+         if (imx_spi_channel_is_master(s) &&
+             (s->regs[ECSPI_CONREG] & ECSPI_CONREG_SMC)) {
+@@ -460,6 +545,9 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
+     IMXSPIState *s = IMX_SPI(dev);
+     int i;
+ 
++    if (s->vuc_sync) {
++        s->vuc_clock = timer_new_ms(QEMU_CLOCK_VIRTUAL, vuc_clock, s);
++    }
+     s->bus = ssi_create_bus(dev, "spi");
+ 
+     memory_region_init_io(&s->iomem, OBJECT(dev), &imx_spi_ops, s,
+diff --git a/include/hw/arm/fsl-imx6.h b/include/hw/arm/fsl-imx6.h
+index 376deea..fe9f2c9 100644
+--- a/include/hw/arm/fsl-imx6.h
++++ b/include/hw/arm/fsl-imx6.h
+@@ -30,6 +30,7 @@
+ #include "hw/sd/sdhci.h"
+ #include "hw/ssi/imx_spi.h"
+ #include "hw/net/imx_fec.h"
++#include "hw/display/imx6ul_lcdif.h"
+ #include "hw/net/flexcan.h"
+ #include "hw/usb/chipidea.h"
+ #include "hw/usb/imx-usb-phy.h"
+@@ -76,6 +77,7 @@ struct FslIMX6State {
+     IMXUSBPHYState     usbphy[FSL_IMX6_NUM_USB_PHYS];
+     ChipideaState      usb[FSL_IMX6_NUM_USBS];
+     IMXFECState        eth;
++    IMX6ULLCDIFState   lcdif;  /* NAC emulator: scanout at the IPU1 address */
+     FlexcanState       flexcan[FSL_IMX6_NUM_CANS];
+     DesignwarePCIEHost pcie;
+     OrIRQState         pcie4_msi_irq;
+diff --git a/include/hw/ssi/imx_spi.h b/include/hw/ssi/imx_spi.h
+index 9a95127..20f7e45 100644
+--- a/include/hw/ssi/imx_spi.h
++++ b/include/hw/ssi/imx_spi.h
+@@ -101,6 +101,8 @@ struct IMXSPIState {
+     Fifo32 rx_fifo;
+     Fifo32 tx_fifo;
+ 
++    bool vuc_sync;
++    QEMUTimer *vuc_clock;
+     int16_t burst_length;
+ };
+ 

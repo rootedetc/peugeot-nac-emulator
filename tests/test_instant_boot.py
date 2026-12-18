@@ -245,6 +245,52 @@ class TestLaneEnv(unittest.TestCase):
                 self.assertEqual(env['NAC_RT_W'], '1920')
                 self.assertEqual(env['NAC_RT_PAYLOAD_MENU'], '0')
 
+    def test_lane_env_carries_an_exported_bare_det_knob(self):
+        """W90: NAC_PROFILE_DET is a BARE guest knob (not NAC_RT_*).
+
+        lane_env starts from the caller env, so an exported NAC_PROFILE_DET=1
+        must ride along verbatim into the launch env; unset stays unset
+        (opt-in, guest default 0).
+        """
+        overlay = ROOT / 'emulator-rt/images/x.qcow2'
+        with EnvGuard():
+            os.environ.pop('NAC_PROFILE_DET', None)
+            try:
+                unset = instant_boot.lane_env('smoke', None, 'smoke')
+                self.assertNotIn('NAC_PROFILE_DET', unset)
+                os.environ['NAC_PROFILE_DET'] = '1'
+                got = instant_boot.lane_env('smoke', None, 'smoke')
+                self.assertEqual(got.get('NAC_PROFILE_DET'), '1')
+            finally:
+                os.environ.pop('NAC_PROFILE_DET', None)
+
+    def test_lane_env_forwarded_keys_names_the_bare_knobs_explicitly(self):
+        """The lane_env -> os.environ filter must not drop bare guest knobs.
+
+        A NAC_RT_*-only filter silently measures the B8 det treatment "off"
+        in the guest (run7/8 / B15 inert-knob class); the filter must forward
+        the explicit bare names and nothing else generic.
+        """
+        env = {'NAC_RT_SMP': '4', 'NAC_QEMU_GATE_HELD': '1',
+               'NAC_PROFILE_DET': '1', 'NAC_PROFILE_MOCK_OP1_TICKS': '15',
+               'PATH': '/usr/bin', 'NAC_UNRELATED': '1', 'SECRET': 'x'}
+        got = instant_boot.lane_env_forwarded_keys(env)
+        self.assertEqual(got.get('NAC_PROFILE_DET'), '1')
+        self.assertEqual(got.get('NAC_PROFILE_MOCK_OP1_TICKS'), '15')
+        self.assertEqual(got.get('NAC_RT_SMP'), '4')
+        self.assertEqual(got.get('NAC_QEMU_GATE_HELD'), '1')
+        for dropped in ('PATH', 'NAC_UNRELATED', 'SECRET'):
+            self.assertNotIn(dropped, got)
+
+    def test_evidence_snapshot_records_the_bare_det_knob(self):
+        """instant_boot evidence uses bench_boot.env_snapshot: the knob a run
+        claims must appear in its recorded env (W90 honesty gap)."""
+        import bench_boot
+        snap = bench_boot.env_snapshot({'NAC_PROFILE_DET': '1',
+                                        'NAC_RT_SMP': '4', 'PATH': '/x'})
+        self.assertEqual(snap.get('NAC_PROFILE_DET'), '1')
+        self.assertNotIn('PATH', snap)
+
 
 class FakeQmp(threading.Thread):
     """A minimal QMP server: greeting, capabilities, scripted command replies."""

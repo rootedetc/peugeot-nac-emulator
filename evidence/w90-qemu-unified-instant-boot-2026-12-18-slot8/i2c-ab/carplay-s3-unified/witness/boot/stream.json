@@ -1,0 +1,20 @@
+{
+  "port": 6255,
+  "connected": true,
+  "frames": 5,
+  "bytes": 20737836,
+  "first_seq": 0,
+  "last_seq": 4,
+  "first_ppm": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-last-1920x720-seq4.ppm",
+  "nonblack_1920x720_ppm": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-1920x720-seq2-seq2.ppm",
+  "nonblack_1920x720_png": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-1920x720-seq2-seq2.png",
+  "nonblack_frames": [
+    "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-1920x720-seq2-seq2.ppm",
+    "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-1920x720-seq3-seq3.ppm",
+    "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-1920x720-seq4-seq4.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-1920x720-seq4-seq4.ppm",
+  "last_nonblack_1920x720_png": "/Users/marko/orca/workspaces/peugeot/w90-qemu-unified-instant-boot/evidence/w90-qemu-unified-instant-boot-2026-12-18-slot8/i2c-ab/carplay-s3-unified/witness/boot/frame-1920x720-seq4-seq4.png",
+  "error": null
+}
