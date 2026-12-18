@@ -367,6 +367,26 @@ if [ "$vuc_persist" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_VUC_PERSIST=1 requires --stock-os" >&2; exit 2
 fi
 vuc_hook=${NAC_STOCK_VUC_HOOK:-tools/native_vuc_persist_hook.sh}
+# ---- Virtual Bluetooth HCI hardware boundary (opt-in, --stock-os only) ------
+# The stock bluetooth.service runs Continental's CSR Synergy stack
+# (/usr/sbin/btsvc_main), which talks to a CSR BlueCore/Hydra combo chip over a
+# UART with BCSP framing; there is no BlueZ, no hciattach and no btusb path, and
+# this QEMU build has no usb-bt-dongle. The genuine boundary we can supply is
+# that UART: a QEMU -chardev socket on one SoC UART, answered by
+# tools/native_bt_hci.py as the chip (BCSP framing + the boot-time HCI command
+# set). Strict 0|1 and inert by default, so every earlier lane's argv stays
+# byte-identical; 1 adds exactly one -chardev and one -serial.
+#   guest tty: ttymxc1 when no other -serial is present (the audio lane takes
+#   uart2), ttymxc2 when --audio-live/NAC_AUDIO_SOCK adds one. The launcher
+#   prints NAC_BT_HCI on stderr so a boot witness knows which node to look at.
+bt_hci=${NAC_NATIVE_BT_HCI:-0}
+case $bt_hci in 0|1) ;; *) echo "NAC_NATIVE_BT_HCI must be 0 or 1 (got $bt_hci)" >&2; exit 2 ;; esac
+if [ "$bt_hci" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_NATIVE_BT_HCI=1 requires --stock-os" >&2; exit 2
+fi
+if [ "$bt_hci" = 1 ] && [ ! -f tools/native_bt_hci.py ]; then
+    echo "NAC_NATIVE_BT_HCI=1 requires tools/native_bt_hci.py" >&2; exit 2
+fi
 if [ "$vuc_persist" = 1 ] && [ ! -f "$vuc_hook" ]; then
     echo "NAC_STOCK_VUC_PERSIST=1 requires $vuc_hook (Lane 3 VUC/persist hook)" >&2
     echo "  expected contract: vuc_cpio=<extra initramfs archive>, vuc_qemu_args=<extra QEMU argv>" >&2
@@ -380,7 +400,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none}"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     echo "NAC_NATIVE_CONFIG $lane"
@@ -432,7 +452,11 @@ for tool in dtc cpio gzip; do
 done
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
 audio_streamer_pid=
+bt_hci_pid=
 cleanup_native() {
+    if [ -n "${bt_hci_pid:-}" ]; then
+        kill "$bt_hci_pid" 2>/dev/null || true
+    fi
     if [ -n "${audio_streamer_pid:-}" ]; then
         kill "$audio_streamer_pid" 2>/dev/null || true
     fi
@@ -862,9 +886,27 @@ if [ -n "${vuc_qemu_args:-}" ]; then
     # shellcheck disable=SC2086
     set -- $vuc_qemu_args "$@"
 fi
+# Virtual Bluetooth HCI boundary argv: empty unless NAC_NATIVE_BT_HCI=1, so the
+# default command line is exactly the one every earlier lane used. QEMU owns the
+# socket (server=on,wait=off) and the responder connects as the guest boots.
+# The variable is deliberately expanded unquoted: it carries two argv words.
+bt_qemu_args=
+if [ "$bt_hci" = 1 ]; then
+    bt_sock=${NAC_BT_HCI_SOCK:-$tmp/nac-bt-hci.sock}
+    rm -f "$bt_sock"
+    bt_args="--socket $bt_sock --trace"
+    if [ -n "${NAC_BT_HCI_BD_ADDR:-}" ]; then bt_args="$bt_args --bd-addr $NAC_BT_HCI_BD_ADDR"; fi
+    if [ "${NAC_BT_HCI_H4:-0}" = 1 ]; then bt_args="$bt_args --h4"; fi
+    # The responder must not inherit the guest console stdout.
+    # shellcheck disable=SC2086
+    python3 tools/native_bt_hci.py $bt_args >/dev/null &
+    bt_hci_pid=$!
+    bt_qemu_args="-chardev socket,id=nacbt,path=$bt_sock,server=on,wait=off -serial chardev:nacbt"
+    echo "NAC_BT_HCI controller=csr-bluecore framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1-or-2" >&2
+fi
 "$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
-    -display "$display" -monitor none -serial stdio -nic none "$@" \
+    -display "$display" -monitor none -serial stdio $bt_qemu_args -nic none "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \
     -append "$append" \
     -drive "file=$img/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on" \
