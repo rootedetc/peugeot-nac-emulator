@@ -1,5 +1,5 @@
 diff --git a/hw/usb/dev-audio.c b/hw/usb/dev-audio.c
-index e18e0a1..61e1de6 100644
+index e18e0a1..bc489fd 100644
 --- a/hw/usb/dev-audio.c
 +++ b/hw/usb/dev-audio.c
 @@ -116,7 +116,18 @@ static unsigned altset_channels[] = {
@@ -506,3 +506,11 @@ index e18e0a1..61e1de6 100644
      .str  = usb_audio_stringtable,
  };
  
+@@ -1011,6 +1443,7 @@ static void usb_audio_class_init(ObjectClass *klass, const void *data)
+     k->handle_data    = usb_audio_handle_data;
+     k->unrealize      = usb_audio_unrealize;
+     k->set_interface  = usb_audio_set_interface;
++    k->handle_attach  = usb_desc_attach;
+ }
+ 
+ static const TypeInfo usb_audio_info = {

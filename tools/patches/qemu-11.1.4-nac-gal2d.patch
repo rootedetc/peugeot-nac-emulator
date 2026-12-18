@@ -42,18 +42,13 @@ diff --git a/hw/misc/Kconfig b/hw/misc/Kconfig
 index 1543ee6..1e4592f 100644
 --- a/hw/misc/Kconfig
 +++ b/hw/misc/Kconfig
-@@ -258,3 +258,11 @@ config XLNX_ZYNQ_DDRC
+@@ -258,3 +258,6 @@ config XLNX_ZYNQ_DDRC
      bool
  
  source macio/Kconfig
 +
 +config NAC_GAL2D
 +    bool
-+    help
-+      NAC emulator host-accelerated 2D blitter.  Performs the guest's
-+      solid fill / 1:1 blit / straight-alpha blend rectangles directly on
-+      guest RAM at host speed.  Emulator-only, modelled on no real device;
-+      mapped in a hole of the stock i.MX6 memory map.
 diff --git a/hw/misc/meson.build b/hw/misc/meson.build
 index 23265f6..f4ab40d 100644
 --- a/hw/misc/meson.build
