@@ -15,12 +15,14 @@ class TestW90WifiHwcapFixture(unittest.TestCase):
         conn = sqlite3.connect(f'file:{rct}?mode=ro', uri=True)
         try:
             row = conn.execute(
-                "SELECT ResourceID, Data FROM LocalDB WHERE ResourceID='ERG_OVIP_LOADING_SETUP_VARIANTS'"
+                "SELECT ResourceID, DataSize, Data FROM LocalDB WHERE ResourceID='ERG_OVIP_LOADING_SETUP_VARIANTS'"
             ).fetchone()
         finally:
             conn.close()
         self.assertIsNotNone(row)
-        blob = row[1]
+        self.assertEqual(row[1], 212)  # DataSize must equal sizeof(PersistenceConfigurationKey_s)
+        blob = row[2]
+        self.assertEqual(len(blob), 212)
         self.assertEqual(blob[16], 10)  # len=10 bytes
         self.assertTrue(blob[20:].startswith(b'ovip-sys-conn-internet-app\x00'))
 
