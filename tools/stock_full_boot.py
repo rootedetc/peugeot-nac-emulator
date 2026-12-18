@@ -35,7 +35,7 @@ STARTUP_ORDER = OVERLAY / 'scripts/startup-order.list'
 # but report.sh reads it from that runtime path.
 PACKED_SCRIPTS = ('prepare.sh', 'report.sh', 'xvfb.sh', 'net.sh',
                   'crash-extract.sh', 'hmi-assets.sh', 'broker.sh',
-                  'startup-order.list')
+                  'wait-master-broker.sh', 'startup-order.list')
 ROOTFS = FW / 'unpacked/rootfs-nand/ubifs-root'
 EVIDENCE = ROOT / 'evidence'
 GATE = ROOT / 'tools/qemu_gate.sh'

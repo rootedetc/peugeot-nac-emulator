@@ -153,6 +153,7 @@ EOF
 After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwksurfacemanager.service ovip-sys-hmi-uifwkmasterprocess.service ovip-core-ssw-carinfo.service nac-hmi-assets.service
 Wants=ovip-core-ssw-carinfo.service
 [Service]
+ExecStartPre=/bin/sh /run/nac-full/wait-master-broker.sh
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
