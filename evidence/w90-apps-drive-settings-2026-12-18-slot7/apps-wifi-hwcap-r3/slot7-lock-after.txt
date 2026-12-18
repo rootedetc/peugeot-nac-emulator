@@ -1,0 +1,1 @@
+ls: /tmp/nac-qemu-gate.lock.slot7: No such file or directory

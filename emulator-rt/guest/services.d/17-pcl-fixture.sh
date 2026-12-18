@@ -100,8 +100,8 @@ for unit in $apps; do
         else
             echo "# app: $unit" > "$seed"
         fi
-        printf 'ERG_OVIP_LOADING_SETUP_VARIANTS\t00000100000000000000\n' >> "$seed"
-        echo "NAC_PCL_WIFI_HWCAP_SEED unit=$unit file=$seed key=ERG_OVIP_LOADING_SETUP_VARIANTS val=00000100000000000000"
+        printf 'ERG_OVIP_LOADING_SETUP_HWCONFIG\t00000100000000000000\n' >> "$seed"
+        echo "NAC_PCL_WIFI_HWCAP_SEED unit=$unit file=$seed key=ERG_OVIP_LOADING_SETUP_HWCONFIG val=00000100000000000000"
     fi
     if [ "$tag" = "drive" ]; then
         if [ "${NAC_RT_PCL_ICE:-0}" = "1" ]; then

@@ -15,7 +15,7 @@ class TestW90WifiHwcapFixture(unittest.TestCase):
         conn = sqlite3.connect(f'file:{rct}?mode=ro', uri=True)
         try:
             row = conn.execute(
-                "SELECT ResourceID, DataSize, Data FROM LocalDB WHERE ResourceID='ERG_OVIP_LOADING_SETUP_VARIANTS'"
+                "SELECT ResourceID, DataSize, Data FROM LocalDB WHERE ResourceID='ERG_OVIP_LOADING_SETUP_HWCONFIG'"
             ).fetchone()
         finally:
             conn.close()
@@ -32,7 +32,7 @@ class TestW90WifiHwcapFixture(unittest.TestCase):
         self.assertIn('NAC_RT_PCL_WIFI_HWCAP:-0}', hmi)
         self.assertIn('rct-factory-internet-wifi-hwcap.itz', hmi)
         self.assertIn('NAC_RT_PCL_WIFI_HWCAP:-0}', pcl)
-        self.assertIn('ERG_OVIP_LOADING_SETUP_VARIANTS', pcl)
+        self.assertIn('ERG_OVIP_LOADING_SETUP_HWCONFIG', pcl)
         self.assertIn('00000100000000000000', pcl)
 
     def test_env_forwarding_audit_pins_knob(self):
