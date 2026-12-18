@@ -917,6 +917,9 @@ if [ "$mode" = stock ]; then
     fi
     echo "NAC_NATIVE_BOOT_CONSOLE quiet=$boot_quiet log_level=$boot_log_level show_status=$boot_show_status" >&2
     append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=$boot_log_level systemd.log_target=console systemd.show_status=$boot_show_status"
+    if [ "$stock_ui" = 1 ] && [ "$display" != none ]; then
+        append="$append nac.interactive=1"
+    fi
     # The stock HMI unit tree preloads /tmp/nac/libNacStreamBridge.so; the same
     # fb0 build as the framebuffer build replaces the packed overlay's copy (stage.sh
     # copies /nac-full/helpers into /tmp/nac), so the real HMI presents frames

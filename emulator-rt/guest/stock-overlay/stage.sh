@@ -249,6 +249,14 @@ EOF
     fi
     echo "NAC_FULLOS_STAGE_MASKS applied=1"
 
+    # Allow normal activation, but don't spin on missing hardware under TCG.
+    if $BB grep -qw 'nac[.]interactive=1' /proc/cmdline; then
+        for unit in connman.service bluetooth.service; do
+            d=/run/nac-etc-systemd/$unit.d
+            $BB mkdir -p "$d" && printf '[Service]\nRestart=no\n' > "$d/zz-nac-interactive.conf"
+        done
+    fi
+
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
         echo "NAC_FULLOS_STAGE_FAIL reason=bind-/etc/systemd/system"
         exit 1

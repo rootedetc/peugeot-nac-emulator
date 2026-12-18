@@ -29,6 +29,12 @@ exec >/dev/console 2>&1
 
 echo "NAC_FULLOS_PREPARE_BEGIN pid=$$"
 
+# Interactive TCG only: avoid piping every crash into stock wd_trigger/report
+# compression. The kernel rejects non-regular core destinations.
+if /bin/busybox grep -qw 'nac[.]interactive=1' /proc/cmdline; then
+    echo /dev/null > /proc/sys/kernel/core_pattern || echo NAC_CORE_POLICY_FAILED
+fi
+
 # Boot-splash milestone (interactive lanes only): run-native-qemu.sh creates
 # /run/nac-boot/milestones only when it packed nac-boot-splash.service, so this
 # is a no-op on every headless lane. Best-effort, never a gate.

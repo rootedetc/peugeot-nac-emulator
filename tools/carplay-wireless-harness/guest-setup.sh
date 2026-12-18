@@ -83,7 +83,9 @@ fi
 # Include startup announcements in the observation window.
 CAPTURE_SECS=${CWH_CAPTURE_SECS:-15}
 capture_started=0
-if [ -x /tmp/nac/cwh_capture ]; then
+if grep -qw 'nac[.]interactive=1' /proc/cmdline; then
+    say "CAPTURE af_packet=0 note=interactive-boot"
+elif [ -x /tmp/nac/cwh_capture ]; then
     # Record the exit code alongside output. No wait on the background job:
     # a missing exit line at the existing readout means completion is unknown.
     (
