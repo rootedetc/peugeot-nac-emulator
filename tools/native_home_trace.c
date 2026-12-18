@@ -99,6 +99,7 @@ static struct {
     uint32_t sp, fd, pid, tid;
     uint64_t physical;
     enum site phase;
+    unsigned char home_channel;
     int disabled, guard, emitted;
     Scan scan;
     gint64 expires;
@@ -461,7 +462,7 @@ static void execute(unsigned cpu_id, void *data)
     Cpu *cpu = &cpus[cpu_id];
     uint32_t sp, r0, r1, r2, lr, fd;
     uint64_t physical;
-    static const unsigned char expected[] = {15,1,36,5,1};
+    static const unsigned char home_payload[] = {1,36,5,1};
     unsigned char frame[5];
     g_mutex_lock(&lock);
     if (g_atomic_int_get(&stopped)) goto out;
@@ -560,7 +561,10 @@ static void execute(unsigned cpu_id, void *data)
     case RETURNED:
         if ((call.phase!=LIBC_TLS && call.phase!=PTHREAD_TLS) || r0!=5 ||
             !reg(cpu,R6,&fd) || fd!=call.fd || !load(cpu,sp+36,frame,5) ||
-            memcmp(frame,expected,5)) goto incomplete;
+            (frame[0]!=15 && frame[0]!=5) ||
+            memcmp(frame+1,home_payload,4)) goto incomplete;
+        /* Legacy retry uses channel 15, ECSPI1 VUC uses channel 5. */
+        call.home_channel=frame[0];
         homes++;
         call.expires=now+10000000;
         fprintf(logfile,"home seq=%u pid=%u tid=%u fd=%u count=5\n",
@@ -569,7 +573,7 @@ static void execute(unsigned cpu_id, void *data)
     case COMMAND:
         if (call.phase!=RETURNED || !reg(cpu,LR,&lr) || lr!=sites[DONE].pc ||
             !reg(cpu,R1,&r1) || r1!=sp+16 || !load(cpu,r1,frame,5) ||
-            memcmp(frame,expected,5)) goto incomplete;
+            frame[0]!=call.home_channel || memcmp(frame+1,home_payload,4)) goto incomplete;
         fprintf(logfile,"consumer seq=%u\n",sequence);
         break;
     case HOTKEY:

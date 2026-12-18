@@ -183,9 +183,11 @@ int main(int argc, char **argv)
     if (mode==5) bytes[4]=0;
     if (mode==6) ids[1]=0;
     step(mode==1 ? PTHREAD_TLS : LIBC_TLS,24,0);
+    if (mode==28 || mode==29) bytes[0]=5;
     step(RETURNED,0,mode==7 ? 4 : 5);
     regs[LR]=sites[DONE].pc;
     regs[R1]=STACK+16;
+    if (mode==29) bytes[0]=15;
     step(COMMAND,0,0);
     step(HOTKEY,88,mode==2);
     if (mode!=2) step(GUARD,88,mode!=3);

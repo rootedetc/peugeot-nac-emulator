@@ -334,6 +334,8 @@ class Plugin(unittest.TestCase):
             def run(mode):
                 return subprocess.check_output([fixture,str(mode)], text=True)
 
+            self.assertIn('consumer seq=1', run(28))
+            self.assertIn('incomplete seq=1 site=4 phase=3', run(29))
             for mode in (47, 48, 49):
                 trace = run(mode)
                 self.assertIn('reg-gap', trace)
