@@ -69,6 +69,18 @@ class ForwardingClassification(unittest.TestCase):
         self.assertEqual(A.audit(['NAC_NOT_A_KNOB'])['NAC_NOT_A_KNOB'],
                          A.HOST_ONLY)
 
+    def test_w89_wifi_reown_knobs_are_forwarded_verbatim(self):
+        # W89 regression: the re-own discriminator is read by
+        # services.d/41-wifi-mock.sh INSIDE the guest; an allowlist miss
+        # would measure the knob as off (inert-knob run).
+        got = A.audit([
+            'NAC_WIFI_MOCK_REOWN', 'NAC_WIFI_MOCK_REOWN_WAIT',
+            'NAC_WIFI_MOCK_REOWN_POLL', 'NAC_WIFI_MOCK_REOWN_SETTLE',
+            'NAC_WIFI_MOCK_REOWN_APP_NAME',
+        ])
+        for name, verdict in got.items():
+            self.assertEqual(verdict, A.FORWARDED_VERBATIM, name)
+
 
 if __name__ == '__main__':
     unittest.main()
