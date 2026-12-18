@@ -10,7 +10,11 @@ case $(uname -s) in
         jobs=${QEMU_JOBS:-$(sysctl -n hw.ncpu)}
         ;;
     Linux)
-        set -- --disable-cocoa --disable-gtk --disable-sdl --disable-vnc
+        if [ "${NAC_QEMU_HEADLESS_BUILD:-0}" != 1 ] && pkg-config --exists sdl2 2>/dev/null; then
+            set -- --disable-cocoa --disable-gtk --enable-sdl --disable-vnc
+        else
+            set -- --disable-cocoa --disable-gtk --disable-sdl --disable-vnc
+        fi
         jobs=${QEMU_JOBS:-$(getconf _NPROCESSORS_ONLN)}
         ;;
     *) echo 'Native QEMU builds require macOS or Linux' >&2; exit 1 ;;

@@ -195,8 +195,8 @@ case $smp in
     *) echo "run-native-qemu.sh: NAC_RT_SMP must be 1, 2, 3 or 4 (got $smp)" >&2; exit 2 ;;
 esac
 case $display_flag in
-    ''|cocoa|none) ;;
-    *) echo "run-native-qemu.sh: --display must be cocoa or none (got $display_flag)" >&2; exit 2 ;;
+    ''|cocoa|sdl|none) ;;
+    *) echo "run-native-qemu.sh: --display must be cocoa, sdl or none (got $display_flag)" >&2; exit 2 ;;
 esac
 # ---- --stock-ui defaults (P3 ergonomics) ------------------------------------
 # One command for the interactive Stock UI. Only unset/empty env values take the
@@ -222,7 +222,7 @@ if [ -z "$display" ]; then
     esac
 fi
 case $display in
-    cocoa|cocoa,*) ;;
+    cocoa|cocoa,*|sdl|sdl,*) ;;
     none) ;;
     *) echo "Bad NAC_NATIVE_DISPLAY=$display" >&2; exit 2 ;;
 esac
@@ -989,10 +989,13 @@ if [ -n "$snapshot_mode" ]; then
     case $(uname -s) in
         Darwin) ;;
         Linux)
-            if [ "$display" != none ]; then
-                echo 'run-native-qemu.sh: --savevm/--loadvm on Linux need --headless (no cocoa backend)' >&2
-                exit 2
-            fi ;;
+            case $display in
+                none|sdl|sdl,*) ;;
+                *)
+                    echo 'run-native-qemu.sh: --savevm/--loadvm on Linux need --headless or --display sdl (no cocoa backend)' >&2
+                    exit 2
+                    ;;
+            esac ;;
         *) echo "run-native-qemu.sh: --savevm/--loadvm need macOS or Linux (got $(uname -s))" >&2
            exit 2 ;;
     esac
