@@ -1,0 +1,238 @@
+{
+  "app_log_max_bytes": 4194304,
+  "app_logs": {
+    "cap_bytes": 4194304,
+    "files": {
+      "media.log": {
+        "attempts": 1,
+        "bytes": 25315,
+        "chunks": 66,
+        "dropped_records": 0,
+        "file_bytes": 25315,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/media.log",
+        "sha256": "b63250b37067366ce237a674d23bf32273ca3e9b7c36fc2a33472cdefca2c75c",
+        "source": "/tmp/nac-tile-apps/media.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-combined-hmi.log": {
+        "attempts": 1,
+        "bytes": 45324,
+        "chunks": 119,
+        "dropped_records": 0,
+        "file_bytes": 45324,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-combined-hmi.log",
+        "sha256": "425cf725ab14fe35491c06cdee1ee186ac062d5623ef5ea599c48eb12aa15a7d",
+        "source": "/tmp/nac-combined-hmi.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-dbus-watch.log": {
+        "attempts": 1,
+        "bytes": 2874,
+        "chunks": 8,
+        "dropped_records": 0,
+        "file_bytes": 2874,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-dbus-watch.log",
+        "sha256": "781a00c95fa045aef420849d612313ac09a997af3e0d2d659c281529b73d5cc5",
+        "source": "/tmp/nac-dbus-watch.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-carinfo.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-carinfo.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-carinfo.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-datetime.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-datetime.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-datetime.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispcfg.log": {
+        "attempts": 1,
+        "bytes": 191,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 191,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-dispcfg.log",
+        "sha256": "14c37d1518d629bc7d9cda5b8361eadfc0ae3348123d562fa59a162e4ea49c2d",
+        "source": "/tmp/nac-hmi-dispcfg.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispmgr.log": {
+        "attempts": 1,
+        "bytes": 21,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 21,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-dispmgr.log",
+        "sha256": "62a5075d3f732b99234bc3f6ca3fa9f9eccdc87a438fcaab3297833f140db572",
+        "source": "/tmp/nac-hmi-dispmgr.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-framework.log": {
+        "attempts": 1,
+        "bytes": 6604,
+        "chunks": 18,
+        "dropped_records": 0,
+        "file_bytes": 6604,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-framework.log",
+        "sha256": "d046062702bc472a39615a0198590a6091dcfc0086712a0f1e035aa6056f8b52",
+        "source": "/tmp/nac-hmi-framework.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-master.log": {
+        "attempts": 1,
+        "bytes": 4828,
+        "chunks": 13,
+        "dropped_records": 0,
+        "file_bytes": 4828,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-master.log",
+        "sha256": "709b5bb02298d2a25541fa2a49ff93674d832638625d4140ac276161176d74df",
+        "source": "/tmp/nac-hmi-master.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsc.log": {
+        "attempts": 1,
+        "bytes": 389,
+        "chunks": 2,
+        "dropped_records": 0,
+        "file_bytes": 389,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-nsc.log",
+        "sha256": "25389adb2fe9b230e2bd5a74331a117a58f79e08b7d2e415f23809515ad1048c",
+        "source": "/tmp/nac-hmi-nsc.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsm.log": {
+        "attempts": 1,
+        "bytes": 161,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 161,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-nsm.log",
+        "sha256": "3e256ce03e87763298112de78ce2d534dfe90aebdd215eb9f677ad71e265852a",
+        "source": "/tmp/nac-hmi-nsm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-surface.log": {
+        "attempts": 1,
+        "bytes": 334,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 334,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-surface.log",
+        "sha256": "4d998b040cefe5655bf3ed741969c0e06706f6ddc09ec87cf9a134a0b7fe2aa8",
+        "source": "/tmp/nac-hmi-surface.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemapp.log": {
+        "attempts": 1,
+        "bytes": 3187,
+        "chunks": 9,
+        "dropped_records": 0,
+        "file_bytes": 3187,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-systemapp.log",
+        "sha256": "64bc265a877f74567d19b9494033bc3b460fbc9532000b8080ba82594b00d707",
+        "source": "/tmp/nac-hmi-systemapp.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemduser.log": {
+        "attempts": 1,
+        "bytes": 42,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 42,
+        "path": "evidence/w90-rt-touch-depth2-followup-2026-12-18-slot6/media-mouse-3tracks/app-logs/nac-hmi-systemduser.log",
+        "sha256": "77734e8ab25f8c79c865eb7a428e28ca0faba7cd2f31672e23e2dc53edb8c4d8",
+        "source": "/tmp/nac-hmi-systemduser.log",
+        "status": "exported",
+        "truncated": false
+      }
+    },
+    "groups": {
+      "app": {
+        "globs": "/tmp/nac-tile-apps/media.log",
+        "matches": 1
+      },
+      "hmi": {
+        "globs": "/tmp/nac-hmi-carinfo.log,/tmp/nac-hmi-datetime.log,/tmp/nac-hmi-dispcfg.log,/tmp/nac-hmi-dispmgr.log,/tmp/nac-hmi-framework.log,/tmp/nac-hmi-master.log,/tmp/nac-hmi-nsc.log,/tmp/nac-hmi-nsm.log,/tmp/nac-hmi-surface.log,/tmp/nac-hmi-systemapp.log,/tmp/nac-hmi-systemduser.log,/tmp/nac-combined-hmi.log",
+        "matches": 12
+      },
+      "nav": {
+        "globs": "/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "watch": {
+        "globs": "/tmp/nac-dbus-watch.log",
+        "matches": 1
+      }
+    }
+  },
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-profile-mock.log",
+      "status": "absent"
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "completed": true,
+    "counts": {
+      "det_notify_op1": 0,
+      "det_notify_op2": 0,
+      "det_ready": 0,
+      "det_register": 0,
+      "edges": 0,
+      "notify_all": 0,
+      "notify_op1": 0,
+      "notify_op2": 0,
+      "promote": 0,
+      "ready": 0,
+      "register": 0,
+      "register_all": 0,
+      "skipped": 0
+    },
+    "log": {
+      "path": "/tmp/nac-profile-mock.log",
+      "present": "0"
+    },
+    "present": true
+  },
+  "vehicle_tested": false
+}

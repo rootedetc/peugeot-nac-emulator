@@ -1068,10 +1068,10 @@ static int parse_int_array(pointer call, int *ids, int max)
  * newSignalNotification. Storing them makes a write visible to the next
  * getSignals/newSignalNotification instead of being dropped; the reply stays
  * empty, exactly like the shipped server's void status. */
-static int store_signal_list(pointer call, int peer_pid, int call_no)
+static int store_signal_list(pointer call, int peer_pid, int call_no, int *changed_out)
 {
     nac_slot it, arr, st, sub;
-    int n = 0;
+    int n = 0, changed = 0;
     if (!dbus_message_iter_init(call, &it)) return 0;
     if (dbus_message_iter_get_arg_type(&it) != DBUS_TYPE_ARRAY) return 0;
     dbus_message_iter_recurse(&it, &arr);
@@ -1106,9 +1106,21 @@ static int store_signal_list(pointer call, int peer_pid, int call_no)
             if (slot < 0 && g_nset < MAX_EXTRA) {
                 slot = g_nset++;
                 g_set[slot].id = (int)id;
-            } else if (slot >= 0 && has_value && g_observe && g_set[slot].value != (int)value) {
-                fprintf(stderr, "NAC_MOCK_VALUE_CHANGE pid=%d call=%d id=%d old=%d new=%d\n",
-                        peer_pid, call_no, (int)id, g_set[slot].value, (int)value);
+                changed++;
+            } else if (slot >= 0) {
+                int diff = (has_value && g_set[slot].value != (int)value) ||
+                           (g_set[slot].len != len);
+                if (!diff) {
+                    for (j = 0; j < len; j++)
+                        if (g_set[slot].data[j] != bytes[j]) { diff = 1; break; }
+                }
+                if (diff) {
+                    changed++;
+                    if (has_value && g_observe && g_set[slot].value != (int)value) {
+                        fprintf(stderr, "NAC_MOCK_VALUE_CHANGE pid=%d call=%d id=%d old=%d new=%d\n",
+                                peer_pid, call_no, (int)id, g_set[slot].value, (int)value);
+                    }
+                }
             }
             if (slot >= 0) {
                 g_set[slot].value = (int)value;
@@ -1119,6 +1131,7 @@ static int store_signal_list(pointer call, int peer_pid, int call_no)
         }
         if (!dbus_message_iter_next(&arr)) break;
     }
+    if (changed_out) *changed_out = changed;
     return n;
 }
 
@@ -1336,16 +1349,20 @@ static int handle_method(pointer conn, pointer msg)
     /* ---- ISensorServer methods ---------------------------------------- */
     if (cstreq(member, "setSignals")) {
         static int set_calls;
+        int changed = 0;
         observe_ensure_pid(pc);
-        int written = store_signal_list(msg, pc ? pc->pid : 0, set_calls + 1);
+        int written = store_signal_list(msg, pc ? pc->pid : 0, set_calls + 1, &changed);
         /* Always observable, but rate limited: the app writes continuously, so
-         * log the first calls plus every 50th. Verbose mode logs every call. */
+         * log the first calls, every 50th, and any call that actually changed
+         * stored state (new id or mutated value/bytes). */
         set_calls++;
-        if (g_verbose || set_calls <= 5 || set_calls % 50 == 0)
+        if (g_verbose || changed > 0 || set_calls <= 5 || set_calls % 50 == 0)
             fprintf(stderr,
                     "NAC_MOCK_VEHICLE_SET call=%d n=%d total=%d\n",
                     set_calls, written, g_nset);
-        return send_reply_empty(conn, msg);
+        int rc = send_reply_empty(conn, msg);
+        if (changed > 0) notify_all();
+        return rc;
     }
     if (cstreq(member, "registerFor") || cstreq(member, "unRegisterFor")) {
         n = parse_int_array(msg, ids, 256);

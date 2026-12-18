@@ -586,6 +586,17 @@ def control_step(server, out, control, *, poll=None, settle=6.0,
             'queued_reason': reason, 'fresh_frame': fresh, **d}
 
 
+def _control_name_matches(expected, hit_name, hit_cls):
+    """Strict control-name match: exact objectName/class, or a bare QML class
+    prefix matching Qt's per-run dynamic `<Prefix>_QMLTYPE_<digits>` suffix."""
+    if expected in (hit_name, hit_cls):
+        return True
+    if '_QMLTYPE_' not in expected and hit_cls.startswith(expected + '_QMLTYPE_'):
+        suffix = hit_cls[len(expected) + len('_QMLTYPE_'):]
+        return suffix.isdigit()
+    return False
+
+
 def attested_hit(manifest, control):
     """The named hit as attested by the VERIFIED climate app-log export.
 
@@ -646,7 +657,7 @@ def attested_hit(manifest, control):
         if release != (x, y):
             reason = 'hit_unattributed'
             continue
-        if name not in (h.group('name'), h.group('cls')):
+        if not _control_name_matches(name, h.group('name'), h.group('cls')):
             reason = 'hit_mismatch'
             continue
         if h.group('vis') != '1' or h.group('en') != '1':
