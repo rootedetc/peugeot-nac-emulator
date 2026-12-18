@@ -1,4 +1,6 @@
 """Pack opt-in systemd vehicle fixtures into a private stock display initrd."""
+import os
+import native_hmi_apps_probe
 import gzip
 from pathlib import Path
 import tempfile
@@ -41,6 +43,7 @@ def calibration(name):
 
 def overlay(statusline=None):
     builder = stock.Builder()
+    native_hmi_apps_probe.pack(builder, os.environ)
     for unit, name in (("nac-full-os.target", "target"),
                        ("nac-mock-vehicle.service", "sensor")):
         builder.add_file(f"nac-full/run/systemd/system/{unit}.d/vcar.conf",
