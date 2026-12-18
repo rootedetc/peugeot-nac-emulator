@@ -212,7 +212,7 @@ class BridgeMediaTourChannel(unittest.TestCase):
         body = m.group(0)
         self.assertIn('BaseButton', body)
         self.assertIn('_ZN10BaseButton8activateEv', body)
-        self.assertIn('childAt', body)
+        self.assertIn('childItems', body)
         # no row function, no DB function, no render call in the input path
         for forbidden in ('MMS_DB', 'openDb', 'eglSwapBuffers', 'QPicture'):
             self.assertNotIn(forbidden, body)

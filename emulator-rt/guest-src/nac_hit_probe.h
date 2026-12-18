@@ -73,3 +73,26 @@ static int nac_hit_probe_format(char *out, int cap, long x, long y, int depth,
     *p = 0;
     return (int)(p - out);
 }
+
+/* Scene-space bounding box containment for recursive childItems() hit walk. */
+static int nac_hit_rect_contains(double wx, double wy,
+                                 double sx, double sy, double iw, double ih)
+{
+    return iw > 0.0 && ih > 0.0 &&
+           wx >= sx && wx < sx + iw &&
+           wy >= sy && wy < sy + ih;
+}
+
+/* Priority rank for selecting the real Qt event recipient among overlapping
+ * visible items under (wx, wy):
+ *   3 = enabled UiKit BaseButton (handles press/release directly)
+ *   2 = enabled item accepting mouse buttons (MouseArea / interactive control)
+ *   1 = any other visible item (e.g. plain QQuickItem overlay)
+ *   0 = not eligible (invisible or outside) */
+static int nac_hit_pick_rank(int inside, int vis, int en, int amb, int is_button)
+{
+    if (!inside || vis == 0) return 0;
+    if (is_button && en == 1) return 3;
+    if (amb > 0 && en == 1) return 2;
+    return 1;
+}

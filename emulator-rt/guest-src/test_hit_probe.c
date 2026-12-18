@@ -118,6 +118,31 @@ int main(void)
         (void)guard;
     }
 
+    /* Scene-rect containment: half-open [sx, sx+w) x [sy, sy+h), 0x0 never contains. */
+    if (!nac_hit_rect_contains(528.0, 671.0, 416.0, 623.0, 224.0, 106.0) ||
+        nac_hit_rect_contains(848.0, 671.0, 416.0, 623.0, 224.0, 106.0) ||
+        !nac_hit_rect_contains(848.0, 671.0, 640.0, 623.0, 224.0, 106.0) ||
+        nac_hit_rect_contains(528.0, 671.0, 528.0, 671.0, 0.0, 0.0)) {
+        printf("FAIL rect containment\n");
+        failures++;
+    } else {
+        printf("ok   rect containment\n");
+    }
+
+    /* Priority ranking: enabled BaseButton (3) > enabled mouse-accepting item (2)
+     * > plain visible overlay (1) > invisible/outside (0). */
+    if (nac_hit_pick_rank(1, 1, 1, 3, 1) != 3 ||
+        nac_hit_pick_rank(1, 1, 1, 1, 0) != 2 ||
+        nac_hit_pick_rank(1, 1, 1, 0, 0) != 1 ||
+        nac_hit_pick_rank(1, 1, 0, 3, 1) != 1 ||
+        nac_hit_pick_rank(1, 0, 1, 3, 1) != 0 ||
+        nac_hit_pick_rank(0, 1, 1, 3, 1) != 0) {
+        printf("FAIL pick rank\n");
+        failures++;
+    } else {
+        printf("ok   pick rank\n");
+    }
+
     printf(failures ? "RESULT FAIL (%d)\n" : "RESULT PASS (%d)\n", failures);
     return failures ? 1 : 0;
 }

@@ -70,8 +70,8 @@ DLSYM_DEFAULT = "dlsym((void *)0, "
 HIT_SYMBOLS = (
     # QQuickWindow::contentItem() const
     ("contentItem", "_ZNK12QQuickWindow11contentItemEv"),
-    # QQuickItem::childAt(qreal, qreal) const
-    ("childAt", "_ZNK10QQuickItem7childAtEdd"),
+    # QQuickItem::childItems() const (recursive reverse-order walk)
+    ("childItems", "_ZNK10QQuickItem10childItemsEv"),
     # QQuickItem::isVisible() const
     ("isVisible", "_ZNK10QQuickItem9isVisibleEv"),
     # QQuickItem::isEnabled() const
@@ -194,7 +194,7 @@ class BridgeProbeTest(unittest.TestCase):
             self.assertIn(DLSYM_DEFAULT + f'"{symbol}"', self.src, name)
 
     def test_walk_is_bounded_by_the_shared_constant(self):
-        self.assertIn("depth < NAC_HIT_PROBE_MAX_DEPTH", self.code)
+        self.assertIn("depth > NAC_HIT_PROBE_MAX_DEPTH", self.code)
 
     def test_no_line_when_formatting_refuses(self):
         # fail-closed: a refused format must not print

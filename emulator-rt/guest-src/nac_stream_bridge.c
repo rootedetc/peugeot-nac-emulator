@@ -2426,62 +2426,167 @@ static int hit_probe_enabled(void) {
     return hit_probe_cached;
 }
 
+/* Recursive childItems() diagnostic walk (GUI thread only, NAC_RT_HIT_PROBE=1).
+ * QQuickItem::childAt() stops at the first (topmost) visible sibling whose
+ * bounding box contains (x, y) — e.g. a full-screen transparent overlay or
+ * empty container — and skips 0x0 unclipped containers. Walking childItems()
+ * in reverse order (matching Qt Quick's paint/hit order) reveals every item
+ * whose bounding box contains (wx, wy), along with its class, objectName,
+ * scene rect, z, visible, enabled, clip, and acceptedMouseButtons. */
+struct hit_tree_ctx {
+    void (*child_items)(void *, const void *);
+    int (*is_visible)(const void *);
+    int (*is_enabled)(const void *);
+    int (*is_clip)(const void *);
+    int (*accepted_buttons)(const void *);
+    double (*pos_x)(const void *);
+    double (*pos_y)(const void *);
+    double (*width)(const void *);
+    double (*height)(const void *);
+    double (*z_val)(const void *);
+    const char *(*class_name)(const void *);
+    void (*object_name)(void *, const void *);
+    void (*dispose_qstr)(void *);
+    void *(*meta_object)(const void *);
+    void *(*meta_cast)(void *, void *);
+    void *btn_meta;
+    double wx, wy;
+    int logged;
+    int max_log;
+    void *best_item;
+    int best_depth;
+    int best_rank;
+};
+
+static void hit_item_meta(const struct hit_tree_ctx *ctx, void *item,
+                          const char **out_cls, char *out_name, int name_cap) {
+    *out_cls = "-";
+    out_name[0] = 0;
+    if (!item) return;
+    void **vptr = *(void ***)item;
+    void *(*meta_virtual)(const void *) = vptr ? (void *(*)(const void *))vptr[0] : 0;
+    void *meta = meta_virtual ? meta_virtual(item) : 0;
+    if (!meta && ctx->meta_object) meta = ctx->meta_object(item);
+    if (meta && ctx->class_name) {
+        const char *c = ctx->class_name(meta);
+        if (c && c[0]) *out_cls = c;
+    }
+    if (ctx->object_name && ctx->dispose_qstr) {
+        hmi_qstring qn = {0};
+        ctx->object_name(&qn, item);
+        if (qn.d) {
+            hmi_qstring_copy(&qn, out_name, name_cap);
+            ctx->dispose_qstr(&qn);
+        }
+    }
+}
+
+static void hit_probe_walk_tree(struct hit_tree_ctx *ctx, void *item,
+                                int depth, double sx, double sy) {
+    if (!item || depth > NAC_HIT_PROBE_MAX_DEPTH) return;
+    int vis = ctx->is_visible ? ctx->is_visible(item) : -1;
+    int en = ctx->is_enabled ? ctx->is_enabled(item) : -1;
+    int clp = ctx->is_clip ? ctx->is_clip(item) : -1;
+    int amb = ctx->accepted_buttons ? ctx->accepted_buttons(item) : -1;
+    double ix = ctx->pos_x ? ctx->pos_x(item) : 0.0;
+    double iy = ctx->pos_y ? ctx->pos_y(item) : 0.0;
+    double iw = ctx->width ? ctx->width(item) : 0.0;
+    double ih = ctx->height ? ctx->height(item) : 0.0;
+    double iz = ctx->z_val ? ctx->z_val(item) : 0.0;
+    double nsx = sx + ix;
+    double nsy = sy + iy;
+    int inside = nac_hit_rect_contains(ctx->wx, ctx->wy, nsx, nsy, iw, ih);
+    if (vis == 0) return;
+    int is_btn = (inside && ctx->btn_meta && ctx->meta_cast &&
+                  ctx->meta_cast(ctx->btn_meta, item) != 0);
+    int rank = nac_hit_pick_rank(inside, vis, en, amb, is_btn);
+    if (rank > ctx->best_rank ||
+        (rank == ctx->best_rank && rank > 0 && rank < 3 && depth > ctx->best_depth)) {
+        ctx->best_item = item;
+        ctx->best_depth = depth;
+        ctx->best_rank = rank;
+    }
+    if ((inside || depth <= 2) && ctx->logged < ctx->max_log) {
+        const char *cls = "-";
+        char name[64];
+        hit_item_meta(ctx, item, &cls, name, sizeof(name));
+        fprintf(stderr,
+                "NAC_HIT_TREE d=%d ptr=%p cls=%s name=%s rect=%.0f,%.0f,%.0fx%.0f "
+                "z=%.1f vis=%d en=%d clip=%d amb=%d in=%d\n",
+                depth, item, cls, name[0] ? name : "-",
+                nsx, nsy, iw, ih, iz, vis, en, clp, amb, inside);
+        ctx->logged++;
+    }
+    if (clp == 1 && !inside) return;
+    if (!ctx->child_items) return;
+    void *storage[2] = {0, 0};
+    ctx->child_items(storage, item);
+    char *data = (char *)((void **)storage)[0];
+    if (!data) return;
+    int begin = *(int *)(data + 8);
+    int end = *(int *)(data + 12);
+    if (begin < 0 || end < begin || end - begin > 1024) return;
+    char *array = data + 16;
+    for (int i = end - 1; i >= begin; --i) {
+        void *ch = *(void **)(array + (__SIZE_TYPE__)i * sizeof(void *));
+        if (ch) hit_probe_walk_tree(ctx, ch, depth + 1, nsx, nsy);
+    }
+}
+
 static void hit_probe_log(void *win, double wx, double wy) {
     void *(*content_item)(const void *) = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
-    void *(*child_at)(const void *, double, double) = dlsym((void *)0, "_ZNK10QQuickItem7childAtEdd");
     int (*is_visible)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
     int (*is_enabled)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isEnabledEv");
     double (*pos_x)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
     double (*pos_y)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
     const char *(*class_name)(const void *) = dlsym((void *)0, "_ZNK11QMetaObject9classNameEv");
-    /* QString is non-trivial, so ARM uses a hidden return pointer even
-     * though the value is only one word. Match ScreenID::getName. */
     void (*dispose)(void *) = dlsym((void *)0, "_ZN7QStringD1Ev");
     void (*object_name)(void *, const void *) = dlsym((void *)0, "_ZNK7QObject10objectNameEv");
     void *(*meta_object)(const void *) = dlsym((void *)0, "_ZNK7QObject10metaObjectEv");
+    static void *kit;
+    if (!kit) kit = dlopen("/usr/lib/qt5/qml/UiKit/libdeclarative_uikitplugin.so.1.0.0", 1 | 4);
     const char *cls = 0;
-    const char *name = 0;
     int vis = -1, en = -1, depth = -1;
-    void *item = win && content_item ? content_item(win) : 0;
-    double cx = wx, cy = wy;
+    void *root = win && content_item ? content_item(win) : 0;
+    void *item = root;
     char objname[64];
     char line[256];
     int n;
 
     objname[0] = 0;
-    if (item && child_at) {
-        depth = 0;
-        while (depth < NAC_HIT_PROBE_MAX_DEPTH) {
-            void *child = child_at(item, cx, cy);
-            double dx, dy;
-            if (!child) break;
-            item = child;
-            depth++;
-            if (!pos_x || !pos_y) break;   /* cannot convert into the child frame */
-            dx = pos_x(item); dy = pos_y(item);
-            cx -= dx; cy -= dy;
-            fprintf(stderr, "NAC_HIT_PATH depth=%d dx=%g dy=%g local=%g,%g\n",
-                    depth, dx, dy, cx, cy);
-            /* NaN or an absurd offset means the coordinate model broke; stop
-             * with the deepest child found so far instead of guessing on. */
-            if (!(cx > -1048576.0 && cx < 1048576.0 &&
-                  cy > -1048576.0 && cy < 1048576.0)) break;
+    if (root) {
+        struct hit_tree_ctx ctx;
+        ctx.child_items = dlsym((void *)0, "_ZNK10QQuickItem10childItemsEv");
+        ctx.is_visible = is_visible;
+        ctx.is_enabled = is_enabled;
+        ctx.is_clip = dlsym((void *)0, "_ZNK10QQuickItem4clipEv");
+        ctx.accepted_buttons = dlsym((void *)0, "_ZNK10QQuickItem20acceptedMouseButtonsEv");
+        ctx.pos_x = pos_x;
+        ctx.pos_y = pos_y;
+        ctx.width = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+        ctx.height = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+        ctx.z_val = dlsym((void *)0, "_ZNK10QQuickItem1zEv");
+        ctx.class_name = class_name;
+        ctx.object_name = object_name;
+        ctx.dispose_qstr = dispose;
+        ctx.meta_object = meta_object;
+        ctx.meta_cast = dlsym((void *)0, "_ZNK11QMetaObject4castEP7QObject");
+        ctx.btn_meta = kit ? dlsym(kit, "_ZN10BaseButton16staticMetaObjectE") : 0;
+        ctx.wx = wx;
+        ctx.wy = wy;
+        ctx.logged = 0;
+        ctx.max_log = 32;
+        ctx.best_item = 0;
+        ctx.best_depth = -1;
+        ctx.best_rank = 0;
+        hit_probe_walk_tree(&ctx, root, 0, 0.0, 0.0);
+        if (ctx.best_item) {
+            item = ctx.best_item;
+            depth = ctx.best_depth;
+        } else {
+            depth = 0;
         }
-    }
-    if (item) {
-        void **vptr = *(void ***)item;
-        void *(*meta_virtual)(const void *) = vptr ? (void *(*)(const void *))vptr[0] : 0;
-        void *meta = meta_virtual ? meta_virtual(item) : 0;
-        if (!meta && meta_object) meta = meta_object(item);
-        if (meta && class_name) cls = class_name(meta);
-        if (object_name && dispose) {
-            hmi_qstring qn = {0};
-            object_name(&qn, item);
-            if (qn.d) {
-                hmi_qstring_copy(&qn, objname, sizeof(objname));
-                dispose(&qn);
-            }
-        }
+        hit_item_meta(&ctx, item, &cls, objname, sizeof(objname));
         if (is_visible) vis = is_visible(item);
         if (is_enabled) en = is_enabled(item);
     }
@@ -2541,10 +2646,11 @@ static int media_tour_enabled(void) {
         nac_hit_probe_enabled(getenv("NAC_RT_MEDIA_TOUR"));
 }
 
-/* Shared stock activation walk: deepest visible+enabled QQuickItem under
- * (x,y) in window coordinates; if it casts to the UiKit BaseButton, call the
- * stock BaseButton::activate(). Returns 1 activated, 0 no button under the
- * point, -1 API unavailable. GUI thread only. */
+/* Shared stock activation walk: topmost visible+enabled UiKit BaseButton
+ * under (x,y) in window coordinates, walking childItems() in reverse paint
+ * order (never shallow childAt(), which stops on an empty depth-2 overlay).
+ * Returns 1 activated, 0 no button under the point, -1 API unavailable.
+ * GUI thread only. */
 static int stock_button_activate(void *win, double x, double y) {
     static void *kit;
     if (!kit) kit = dlopen("/usr/lib/qt5/qml/UiKit/libdeclarative_uikitplugin.so.1.0.0", 1 | 4);
@@ -2552,23 +2658,39 @@ static int stock_button_activate(void *win, double x, double y) {
     void (*activate)(void *) = kit ? dlsym(kit, "_ZN10BaseButton8activateEv") : 0;
     void *(*cast)(void *, void *) = dlsym((void *)0, "_ZNK11QMetaObject4castEP7QObject");
     void *(*content)(void *) = dlsym((void *)0, "_ZNK12QQuickWindow11contentItemEv");
-    void *(*child)(void *, double, double) = dlsym((void *)0, "_ZNK10QQuickItem7childAtEdd");
-    double (*px)(void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
-    double (*py)(void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
-    _Bool (*visible)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
-    _Bool (*enabled)(void *) = dlsym((void *)0, "_ZNK10QQuickItem9isEnabledEv");
-    if (!meta || !activate || !cast || !content || !child || !px || !py || !visible || !enabled)
+    void (*child_items)(void *, const void *) = dlsym((void *)0, "_ZNK10QQuickItem10childItemsEv");
+    double (*px)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1xEv");
+    double (*py)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem1yEv");
+    double (*pw)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem5widthEv");
+    double (*ph)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem6heightEv");
+    int (*visible)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isVisibleEv");
+    int (*enabled)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem9isEnabledEv");
+    int (*clip)(const void *) = dlsym((void *)0, "_ZNK10QQuickItem4clipEv");
+    if (!meta || !activate || !cast || !content || !child_items ||
+        !px || !py || !pw || !ph || !visible || !enabled)
         return -1;
-    void *item = content(win);
-    for (int i = 0; item && i < NAC_HIT_PROBE_MAX_DEPTH; ++i) {
-        item = child(item, x, y);
-        if (!item || !visible(item) || !enabled(item)) return 0;
-        if (cast(meta, item)) {
-            activate(item);
-            return 1;
-        }
-        x -= px(item);
-        y -= py(item);
+    void *root = content(win);
+    if (!root) return 0;
+    struct hit_tree_ctx ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.child_items = child_items;
+    ctx.is_visible = visible;
+    ctx.is_enabled = enabled;
+    ctx.is_clip = clip;
+    ctx.pos_x = px;
+    ctx.pos_y = py;
+    ctx.width = pw;
+    ctx.height = ph;
+    ctx.meta_cast = cast;
+    ctx.btn_meta = meta;
+    ctx.wx = x;
+    ctx.wy = y;
+    ctx.max_log = 0; /* silent walk; hit_probe_log handles logging */
+    ctx.best_depth = -1;
+    hit_probe_walk_tree(&ctx, root, 0, 0.0, 0.0);
+    if (ctx.best_rank == 3 && ctx.best_item) {
+        activate(ctx.best_item);
+        return 1;
     }
     return 0;
 }
