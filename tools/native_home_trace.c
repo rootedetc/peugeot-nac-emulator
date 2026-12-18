@@ -164,6 +164,46 @@ static struct {
     bool closed, failed;
 } life;
 
+/* Stock HMI apps share libHMIInternalApplication and may register the same
+ * numeric rows from another client. Track the first client only, and ignore
+ * later clients instead of calling them a gap: attribution needs exactly one
+ * carousel sequence. A full table fails closed. */
+#define FOREIGN_MAX 8
+static struct { uint64_t obj; } foreign_clients[FOREIGN_MAX];
+static struct { uint32_t iface; } foreign_ifaces[FOREIGN_MAX];
+static unsigned foreign_client_count, foreign_iface_count;
+
+static bool foreign_obj(uint64_t physical)
+{
+    for (unsigned i=0;i<foreign_client_count;i++)
+        if (foreign_clients[i].obj==physical) return true;
+    return false;
+}
+
+static bool note_foreign_obj(uint64_t physical)
+{
+    if (foreign_obj(physical)) return true;
+    if (foreign_client_count>=FOREIGN_MAX) return false;
+    foreign_clients[foreign_client_count++].obj=physical;
+    return true;
+}
+
+static bool foreign_face(uint32_t iface)
+{
+    for (unsigned i=0;i<foreign_iface_count;i++)
+        if (foreign_ifaces[i].iface==iface) return true;
+    return false;
+}
+
+/* Only meaningful once the tracked interface is known; otherwise a real
+ * provider could be mislabelled and its dispatch dropped. */
+static void note_foreign_face(uint32_t iface)
+{
+    if (!iface || !life.iface || iface==life.iface || foreign_face(iface) ||
+        foreign_iface_count>=FOREIGN_MAX) return;
+    foreign_ifaces[foreign_iface_count++].iface=iface;
+}
+
 static unsigned signature(const uint32_t *in, const uint32_t *out)
 {
     if (in[0]==15 && !in[1] && in[2]==36 && in[3]==5 && !in[4] && !out[1]) {
@@ -256,16 +296,26 @@ static bool registration(Cpu *cpu, enum site site, uint32_t sp)
     if (!kind) return site!=FIRST && site!=SECOND && !(site==PROVIDER && life.provided);
     switch (site) {
     case FIRST: case SECOND:
-        if (kind!=(site==FIRST ? 1u : 2u) || life.requested+1!=kind ||
-            !ram(self,&physical) || (life.client && physical!=life.client)) return false;
+        if (!ram(self,&physical)) return false;
+        if (life.client && physical!=life.client)
+            return note_foreign_obj(physical);
+        if (kind!=(site==FIRST ? 1u : 2u)) return false;
+        /* The tracked client may register again after a restart. */
+        if (kind==1 && life.requested==2) life.requested=0;
+        if (life.requested+1!=kind) return false;
         life.client=physical;
         life.requested=kind;
         life.input=a; life.output=b;
         return record(kind,"request");
     case LOOKUP:
         /* 36 bytes pushed plus 276 bytes locals, saved LR at sp+308. */
+        if (!reg(cpu,R7,&client) || !ram(client,&physical)) return false;
+        if (life.client && physical!=life.client) {
+            note_foreign_face(self);
+            return true;
+        }
         if (life.requested!=kind || a!=life.input || b!=life.output ||
-            !reg(cpu,R7,&client) || !ram(client,&physical) || physical!=life.client ||
+            physical!=life.client ||
             !load(cpu,sp+308,&lr,4) || lr!=sites[kind==1 ? FIRST : SECOND].pc+4)
             return false;
         if (self && !ram(sp+308,&life.lookup_slot)) return false;
@@ -274,6 +324,7 @@ static bool registration(Cpu *cpu, enum site site, uint32_t sp)
         life.iface=self;
         return record(kind,self ? "ready" : "deferred");
     case REPLAY: case DIRECT:
+        if (foreign_face(self)) return true;
         if (!self || self!=life.iface) return false;
         if (site==DIRECT) {
             /* 0x375f82f4 may repurpose r7 as sp+20 after LOOKUP. Bind
@@ -283,8 +334,14 @@ static bool registration(Cpu *cpu, enum site site, uint32_t sp)
                 !load(cpu,sp+308,&lr,4) || lr!=sites[kind==1 ? FIRST : SECOND].pc+4)
                 return false;
             life.ready=0;
-        } else if (!reg(cpu,R7,&client) || !ram(client,&physical) ||
-                   physical!=life.client) return false;
+        } else {
+            if (!reg(cpu,R7,&client) || !ram(client,&physical)) return false;
+            if (life.client && physical!=life.client) {
+                note_foreign_face(self);
+                return true;
+            }
+            if (physical!=life.client) return false;
+        }
         if (sp<472 || !ram(sp-4,&life.caller_slot)) return false;
         life.sent=false;
         life.caller_sp=sp;
@@ -292,6 +349,7 @@ static bool registration(Cpu *cpu, enum site site, uint32_t sp)
         life.provided=kind;
         return record(kind,site==REPLAY ? "replay" : "direct");
     case PROVIDER:
+        if (foreign_face(self)) return true;
         if (life.provided!=kind || !reg(cpu,LR,&lr) || lr!=life.caller_lr ||
             sp!=life.caller_sp || !ram(sp-4,&physical) || physical!=life.caller_slot ||
             !self || self!=life.iface) return false;

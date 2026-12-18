@@ -416,6 +416,19 @@ class Plugin(unittest.TestCase):
                         self.assertEqual(row.get('first_unobserved'), missing)
                         if mode == 46:
                             self.assertEqual(row['observed'][-2:], ['appended', 'removed'])
+            # Another HMI client registering the same numeric rows is not a
+            # gap: the tracked sequence stays byte-identical to mode 46.
+            for mode in (100, 101):
+                trace = run(mode)
+                self.assertNotIn('reg-gap', trace)
+                self.assertEqual(trace, run(46))
+                self.assertEqual(lifecycle(pair(mode)), lifecycle(pair(46)))
+            # A genuine re-registration by the tracked client resets the kind
+            # sequence instead of failing it.
+            again = run(102)
+            self.assertNotIn('reg-gap', again)
+            self.assertIn('reg 5 1 request', again)
+            self.assertIn('reg 6 2 request', again)
             good = pair(46)
             screen = 'mapping site=31 code=screen\n'
             self.assertEqual(lifecycle(good + screen), lifecycle(good))

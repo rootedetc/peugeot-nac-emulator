@@ -94,7 +94,7 @@ int main(int argc, char **argv)
         life_hit(0,GSIZE_TO_POINTER(0x106000 | 5));
         return 0;
     }
-    if (mode>=70) {
+    if (mode>=70 && mode<100) {
         assert(fread(code,1,sizeof code,stdin)==sizeof code);
         enum site site=mode==80 ? FIRST : STARTED+mode-70;
         assert(site<COUNT);
@@ -121,6 +121,14 @@ int main(int argc, char **argv)
         return 0;
     }
     if (mode>=40) {
+        /* Modes 100/101 replay the mode-46 path after a second, unrelated
+         * HMI client registers the same numeric rows: 100 = FIRST only,
+         * 101 = both kinds. The tracked sequence must still be attributed.
+         * Mode 102 re-registers the tracked client's own rows. */
+        bool foreign = mode>=100 && mode<=101;
+        bool re_register = mode==102;
+        unsigned foreign_kinds = mode==101 ? 2u : 1u;
+        if (mode>=100) mode=46;
         for (unsigned i=0;i<2;i++) {
             enum site source=i ? SECOND : FIRST;
             input[6]=!i; output[0]=i ? 2 : 32; output[2]=i ? 9773 : 178;
@@ -139,6 +147,20 @@ int main(int argc, char **argv)
                 step(OUTBOUND,472,0);
                 if (mode==63) step(OUTBOUND,472,0);
                 step(mode==64 ? REPLAY_RET : DIRECT_RET,0,0);
+            }
+        }
+        if (foreign) {
+            for (unsigned i=0;i<foreign_kinds;i++) {
+                input[6]=!i; output[0]=i ? 2 : 32; output[2]=i ? 9773 : 178;
+                regs[R1]=LINE; regs[R2]=LINE+28;
+                step(i ? SECOND : FIRST,0,0x70506000);
+            }
+        }
+        if (re_register) {
+            for (unsigned i=0;i<2;i++) {
+                input[6]=!i; output[0]=i ? 2 : 32; output[2]=i ? 9773 : 178;
+                regs[R1]=LINE; regs[R2]=LINE+28;
+                step(i ? SECOND : FIRST,0,CLIENT);
             }
         }
         if (mode!=40 && mode<60) step(AVAILABLE,0,IFACE);
