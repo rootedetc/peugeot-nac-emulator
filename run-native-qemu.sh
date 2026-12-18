@@ -366,6 +366,58 @@ if [ "$(uname -s)" = Linux ]; then
             fi ;;
     esac
 fi
+# ---- host pointer safety (SDL lanes) ---------------------------------------
+# ui/sdl2.c grabs the host pointer on HOVER, not on click:
+#   SDL_WINDOWEVENT_ENTER / SDL_WINDOWEVENT_FOCUS_GAINED
+#     -> absolute_mouse_grab()  (ui/sdl2.c:287)
+#     -> sdl_grab_start()       (ui/sdl2.c:251)
+#     -> SDL_SetWindowGrab(SDL_TRUE)  (ui/sdl2.c:274)
+# and sdl_hide_cursor() then does SDL_ShowCursor(SDL_DISABLE) plus
+# SDL_SetRelativeMouseMode(SDL_TRUE) for a relative device. SDL2's Wayland
+# driver implements SDL_SetWindowGrab() with zwp_pointer_constraints_v1, so that
+# grab confines the pointer to the QEMU window the instant it enters it. Two
+# launcher-only guards, both inert outside an SDL lane, neither touching a
+# guest/firmware byte:
+#   * -display sdl,show-cursor=on keeps the host cursor visible and makes both
+#     cursor helpers no-ops (no hidden pointer, never any relative mouse mode), 
+#   * LD_PRELOAD of tools/nac_sdl_nograb.c makes the SDL grab entry points
+#     no-ops, so hover never confines the pointer; the absolute usb-tablet still
+#     receives every motion/click while the window is focused, because an
+#     absolute pointer never needs a grab.
+# display_arg is what reaches QEMU. $display stays the resolved backend name, so
+# --print-config and the NAC_NATIVE_CONFIG lane line are unchanged for every
+# existing caller; NAC_SDL_POINTER_GRAB=0 opts the preload guard out.
+# Not affected: -display cocoa (macOS Cocoa has its own grab policy and is left
+# byte-identical) and -display none (no window, no pointer).
+display_arg=$display
+sdl_pointer=off
+case $display in
+    sdl|sdl,*)
+        case $display in
+            *show-cursor=*) sdl_pointer=user ;;   # caller chose explicitly
+            *) display_arg="$display,show-cursor=on"; sdl_pointer=show-cursor ;;
+        esac ;;
+esac
+sdl_nograb=0
+case ${NAC_SDL_POINTER_GRAB:-1} in
+    1) if [ "$sdl_pointer" != off ]; then sdl_nograb=1; fi ;;
+    0) ;;
+    *) echo "NAC_SDL_POINTER_GRAB must be 0 or 1 (got '${NAC_SDL_POINTER_GRAB}')" >&2; exit 2 ;;
+esac
+if [ "$print_config" = 0 ]; then
+    case $display in
+        sdl|sdl,*)
+            # Both are plain SDL2 hints the caller may still override: keep the
+            # host's keyboard shortcuts (no keyboard-shortcuts-inhibit) and let
+            # the focus click reach the guest ("only when I click inside").
+            if [ -z "${SDL_GRAB_KEYBOARD:-}" ]; then
+                SDL_GRAB_KEYBOARD=0; export SDL_GRAB_KEYBOARD
+            fi
+            if [ -z "${SDL_MOUSE_FOCUS_CLICKTHROUGH:-}" ]; then
+                SDL_MOUSE_FOCUS_CLICKTHROUGH=1; export SDL_MOUSE_FOCUS_CLICKTHROUGH
+            fi ;;
+    esac
+fi
 # ---- interactive early-boot splash (boot_splash=0|1) ------------------------
 # Headed lanes only: a cold boot spends ~2 min before winston's first frame, so
 # an SDL/Cocoa window would show a black screen the whole time. When enabled, a
@@ -734,7 +786,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1579,6 +1631,10 @@ fi
 # lane keeps its byte-identical command line.
 if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
     echo "NAC_NATIVE_ARGV_QEMU $qemu"
+    # The display is part of the fixed command line, not of "$@", so it gets
+    # its own witness line: -display sdl lanes carry show-cursor=on.
+    echo "NAC_NATIVE_ARGV_DISPLAY -display $display_arg"
+    echo "NAC_NATIVE_ARGV_POINTER show_cursor=$sdl_pointer nograb=$sdl_nograb"
     for a in "$@"; do
         echo "NAC_NATIVE_ARGV $a"
     done
@@ -1588,9 +1644,34 @@ if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
     echo "NAC_NATIVE_ARGV_NIC -nic $net_nic_spec"
     exit 0
 fi
+# Host pointer-grab guard, built into this run's private temp dir (see
+# display_arg above). Fail-open: with no host compiler the lane still runs with
+# show-cursor=on, so the cursor stays visible and relative mode stays off.
+sdl_nograb_so=
+if [ "$sdl_nograb" = 1 ]; then
+    host_cc=${NAC_HOST_CC:-}
+    if [ -z "$host_cc" ]; then
+        for c in cc gcc clang; do
+            if command -v "$c" >/dev/null 2>&1; then host_cc=$c; break; fi
+        done
+    fi
+    if [ -n "$host_cc" ] && "$host_cc" -shared -fPIC -O2 \
+            -o "$tmp/nac-sdl-nograb.so" tools/nac_sdl_nograb.c \
+            2>"$tmp/nac-sdl-nograb.log"; then
+        sdl_nograb_so=$tmp/nac-sdl-nograb.so
+        echo "NAC_SDL_POINTER grab=none guard=preload show_cursor=$sdl_pointer so=$sdl_nograb_so cc=$host_cc" >&2
+    else
+        echo "NAC_SDL_POINTER grab=hover guard=show-cursor-only show_cursor=$sdl_pointer reason=no-host-compiler" >&2
+        echo '  install cc/gcc for the pointer-grab shim; QEMU can still confine the pointer on hover' >&2
+    fi
+    if [ -n "$sdl_nograb_so" ]; then
+        LD_PRELOAD="$sdl_nograb_so${LD_PRELOAD:+:$LD_PRELOAD}"
+        export LD_PRELOAD
+    fi
+fi
 "$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
-    -display "$display" -monitor none -serial stdio $bt_qemu_args -nic "$net_nic_spec" "$@" \
+    -display "$display_arg" -monitor none -serial stdio $bt_qemu_args -nic "$net_nic_spec" "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \
     -append "$append" \
     -drive "file=$img/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on" \

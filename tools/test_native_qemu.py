@@ -30,7 +30,11 @@ class NativeQemu(unittest.TestCase):
 
     def test_display_and_storage(self):
         script = (ROOT / 'run-native-qemu.sh').read_text()
-        for arg in ('-display "$display"',
+        # The window backend reaches QEMU as "$display_arg": the resolved
+        # `-display sdl` lane adds show-cursor=on there so QEMU never hides the
+        # host pointer (ui/sdl2.c sdl_hide_cursor) — see the host pointer-grab
+        # guard tests/test_native_sdl_pointer_grab.py.
+        for arg in ('-display "$display_arg"', 'nac_sdl_nograb',
                     'usb-tablet,bus=usb-bus.3', '-nic none',
                     'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'systemd.unit='):
             self.assertIn(arg, script)
