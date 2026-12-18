@@ -940,6 +940,12 @@ class LauncherAssembly(unittest.TestCase):
                 'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
                            'nac-full/mask.list'):
                 self.assertIn(f'NAC_GAL_SHIM_MEMBER {member}', r.stdout)
+            # A cached base image carries the harness script from its own build;
+            # the appended overlay must refresh it so an interactive boot skips
+            # the diagnostic cwh_capture (468c9b9c) instead of running it.
+            self.assertIn('NAC_GAL_SHIM_REFRESHED '
+                          'nac-full/scripts/carplay-wireless-harness.sh',
+                          r.stdout)
 
     def test_lvds_opt_out_preserves_gal(self):
         r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',

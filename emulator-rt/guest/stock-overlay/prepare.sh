@@ -30,9 +30,17 @@ exec >/dev/console 2>&1
 echo "NAC_FULLOS_PREPARE_BEGIN pid=$$"
 
 # Interactive TCG only: avoid piping every crash into stock wd_trigger/report
-# compression. The kernel rejects non-regular core destinations.
+# compression. The kernel rejects non-regular core destinations, so a plain
+# path (not a `|helper`) is the only value that keeps the reporter out of the
+# loop. The boot evidence has to say which policy won, hence the markers:
+# stage.sh also masks wd_trigger@.service because a stock sysctl may re-apply
+# its own core_pattern after this unit has run.
 if /bin/busybox grep -qw 'nac[.]interactive=1' /proc/cmdline; then
-    echo /dev/null > /proc/sys/kernel/core_pattern || echo NAC_CORE_POLICY_FAILED
+    if echo /dev/null > /proc/sys/kernel/core_pattern 2>/dev/null; then
+        echo "NAC_CORE_POLICY core=null pattern=$(cat /proc/sys/kernel/core_pattern 2>/dev/null)"
+    else
+        echo NAC_CORE_POLICY_FAILED
+    fi
 fi
 
 # Boot-splash milestone (interactive lanes only): run-native-qemu.sh creates

@@ -106,6 +106,19 @@ REFRESHED_SCRIPTS = (
     ('nac-full/scripts/stock-home.sh', 'stock-home.sh'),
     ('nac-full/scripts/wait-master-broker.sh', 'wait-master-broker.sh'),
 )
+# Same idea, but the source lives outside stock-overlay/. The wireless-CarPlay
+# harness script is packed by stock_full_boot.py ONLY when the base image was
+# built with NAC_FULLOS_CARPLAY_HARNESS=1, so a cached
+# emulator-rt/images/rt-stock-full.cpio.gz kept running the OLD guest-setup.sh:
+# the interactive skip of the diagnostic cwh_capture (468c9b9c) never reached
+# the guest, which is why an interactive boot still ran it and crashed.
+# The file is always present in the worktree; it only ever lands in a lane
+# whose base image carries carplay-wireless-harness.service, because without
+# that unit nothing runs it.
+REFRESHED_ROOT_SCRIPTS = (
+    ('nac-full/scripts/carplay-wireless-harness.sh',
+     'tools/carplay-wireless-harness/guest-setup.sh'),
+)
 MOCK_DIR_MEMBER = 'nac-full/scripts/mocks'
 MOCK_DIR_SOURCE = 'scripts/mocks'
 
@@ -318,6 +331,12 @@ def refreshed_script_members() -> list[tuple[str, bytes]]:
             raise SystemExit(f'refresh source missing: '
                              f'{source.relative_to(ROOT)}')
         members.append((member, source.read_bytes()))
+    for member, rel in REFRESHED_ROOT_SCRIPTS:
+        source = ROOT / rel
+        if not source.is_file():
+            raise SystemExit(f'refresh source missing: '
+                             f'{source.relative_to(ROOT)}')
+        members.append((member, source.read_bytes().replace(b'\r\n', b'\n')))
     mocks = sorted((OVERLAY / MOCK_DIR_SOURCE).glob('*.sh'))
     if not mocks:
         raise SystemExit('refresh source missing: '

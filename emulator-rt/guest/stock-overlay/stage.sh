@@ -249,12 +249,26 @@ EOF
     fi
     echo "NAC_FULLOS_STAGE_MASKS applied=1"
 
-    # Allow normal activation, but don't spin on missing hardware under TCG.
+    # Interactive TCG only: allow normal activation, but don't spin on missing
+    # hardware and don't let the stock crash reporter compress a core dump.
+    # The initramfs busybox is minimal: `printf` is NOT symlinked into PATH (see
+    # the header of this file), so a bare `printf` printed "printf: not found"
+    # twice and the redirection still created an EMPTY drop-in, which is why
+    # Restart=no never applied and connman/bluetooth kept restart-storming.
+    # Every applet must be called as an applet of the full rootfs busybox.
     if $BB grep -qw 'nac[.]interactive=1' /proc/cmdline; then
         for unit in connman.service bluetooth.service; do
             d=/run/nac-etc-systemd/$unit.d
-            $BB mkdir -p "$d" && printf '[Service]\nRestart=no\n' > "$d/zz-nac-interactive.conf"
+            $BB mkdir -p "$d" && $BB printf '[Service]\nRestart=no\n' > "$d/zz-nac-interactive.conf"
         done
+        # The stock crash reporter starts wd_trigger@<pid>.service for every
+        # aborting process (sem_cfg's `timeout -s SIGABRT`, the harness helper)
+        # and each one compresses a 68-100 MB core. prepare.sh sets
+        # core_pattern=/dev/null, but a stock sysctl may be re-applied later in
+        # boot, so mask the template too: a unit mask cannot be overwritten at
+        # runtime, and masking a template covers every @<pid> instance.
+        $BB ln -sfn /dev/null /run/nac-etc-systemd/wd_trigger@.service
+        echo 'NAC_FULLOS_STAGE_INTERACTIVE restart=no masked=wd_trigger@.service'
     fi
 
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
