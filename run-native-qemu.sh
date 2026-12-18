@@ -99,6 +99,19 @@
 # mkfs.ext4 degrades to the tmpfs /Data with a warning instead of failing the
 # boot; NAC_STOCK_VUC_PERSIST=0 opts out.
 #
+# NAC_VUC_INJECT_PATH (host-only, exported, never an argv word) names the queue
+# of complete RTP frames the opt-in VUC-synced QEMU clocks to the guest's
+# ECSPI1 /dev/vuc_* path. It is armed on --stock-ui, --vcar and
+# NAC_NATIVE_VUC_SYNC=1, and by an explicit NAC_VUC_INJECT_PATH on any lane;
+# otherwise the queue is a per-run file in this run's private temp dir. One
+# marker line names it:
+#   NAC_VUC_INJECT path=/tmp/nac-native.XXXXXXXX/nac-vuc-inject.hex
+# Write frames from the host with tools/native_vuc_rtp.py:
+#   python3 tools/native_vuc_rtp.py --queue PATH home
+#   python3 tools/native_vuc_rtp.py --queue PATH can <hex>
+#   (home|lc|sync|key <hex>|can <hex>|chan <n> <hex>; --dry-run prints only)
+# NAC_VUC_HOME_TRIGGER_PATH keeps its old HOME-counter semantics on every lane.
+#
 # Requires the staged native assets from README.md. NAC_ASSETS may point to a
 # populated main checkout when launching from an isolated worktree.
 # NAC_RT_SMP selects 1–4 vCPUs (default 4).
@@ -401,6 +414,25 @@ if [ "$vcar" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_VCAR=1 requires --stock-os" >&2
     exit 2
 fi
+# ---- generalized ECSPI1 VUC RTP injection channel (host-only) ---------------
+# The opt-in VUC-synced QEMU (tools/patches/qemu-vuc-sync.patch) clocks complete
+# RTP frames from the NAC_VUC_INJECT_PATH queue to the guest exactly like
+# guest-side ECSPI1 traffic, so steering-wheel keys, CAN life phase, outside
+# temperature and vehicle-state frames arrive through ntw.ko's /dev/vuc_* path.
+# tools/native_vuc_rtp.py is the host writer:
+#   python3 tools/native_vuc_rtp.py --queue PATH home
+# Armed for the interactive lanes (--stock-ui, --vcar) and whenever the peer is
+# requested (NAC_NATIVE_VUC_SYNC=1), and by an explicit NAC_VUC_INJECT_PATH on
+# any lane; the default is a per-run file inside this run's private temp dir.
+# The path is exported, never added to argv, so every lane's command line stays
+# byte-identical and an unpatched QEMU simply ignores the variable.
+# NAC_VUC_HOME_TRIGGER_PATH is a separate channel: it is inherited unchanged and
+# still needs no prompt from this script (tools/w91_carousel_probe.py sets it).
+vuc_inject=0
+if [ "$stock_ui" = 1 ] || [ "$vcar" = 1 ] || \
+   [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ] || [ -n "${NAC_VUC_INJECT_PATH:-}" ]; then
+    vuc_inject=1
+fi
 # ---- Lane 3 VUC/persist hook (opt-in, --stock-os only) ----------------------
 # Strict 0|1 and inert by default: 0 (or unset) sources nothing, adds no cpio
 # member and no QEMU argv, so the default assembly stays byte-identical. 1 with
@@ -456,9 +488,12 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
+    if [ "$vuc_inject" = 1 ]; then
+        echo "NAC_VUC_INJECT path=${NAC_VUC_INJECT_PATH:-per-run}"
+    fi
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
 fi
@@ -507,6 +542,16 @@ for tool in dtc cpio gzip; do
     exit 1
 done
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
+# Host-side VUC RTP injection queue (armed above). Resolve the single path the
+# peer polls, export it so a patched QEMU arms vuc_inject_poll at machine init
+# and report it in one marker line. The default lives in this run's private temp
+# dir, so it disappears with the run; a caller-provided NAC_VUC_INJECT_PATH is
+# used verbatim. No argv change.
+if [ "$vuc_inject" = 1 ]; then
+    vuc_inject_path=${NAC_VUC_INJECT_PATH:-$tmp/nac-vuc-inject.hex}
+    export NAC_VUC_INJECT_PATH="$vuc_inject_path"
+    echo "NAC_VUC_INJECT path=$vuc_inject_path" >&2
+fi
 audio_streamer_pid=
 bt_hci_pid=
 # ---- genuine USB-audio capability probe -------------------------------------

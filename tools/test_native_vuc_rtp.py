@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -217,3 +220,170 @@ class QemuPatchContract(unittest.TestCase):
         self.assertIn('f[n - 1] == x', self.text)
         self.assertIn('(sum << 3) | 1', self.text)
         self.assertIn('f[3] + 5 != n', self.text)
+
+
+SCRIPT = _Path(__file__).resolve().parent / 'native_vuc_rtp.py'
+LAUNCHER = _Path(__file__).resolve().parents[1] / 'run-native-qemu.sh'
+
+
+def run_cli(*args):
+    """`python3 tools/native_vuc_rtp.py ...` — offline, no QEMU, no guest."""
+    return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)],
+                          capture_output=True, text=True, timeout=60)
+
+
+class HostCli(unittest.TestCase):
+    """The one-command host writer for a running guest's inject queue."""
+
+    def test_home_queues_one_whole_line_and_prints_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'run' / 'nac-vuc-inject.hex'
+            res = run_cli('--queue', queue, 'home')
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout, 'aaaa0005050124050121\n')
+            # one whole line, newline-terminated: the peer only consumes whole
+            # lines, so the file must be exactly what format_queue_entry yields
+            self.assertEqual(queue.read_text(), 'aaaa0005050124050121\n')
+            self.assertEqual(decode(bytes.fromhex(queue.read_text().strip())),
+                             (0, VUC_HOME_KEY_PAYLOAD))
+
+    def test_every_command_appends_one_decodable_frame(self):
+        cases = [
+            (('lc',), VUC_LC_ON_REQUEST_PAYLOAD),
+            (('can', '01', '03', '01', '02'), bytes.fromhex('01 03 01 02')),
+            (('chan', '7', '07', '08'), bytes.fromhex('07 08')),
+            (('key', '05', '01', '24', '05', '01'), VUC_HOME_KEY_PAYLOAD),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'vuc-inject.hex'
+            for argv, payload in cases:
+                res = run_cli('--queue', queue, *argv)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                last = bytes.fromhex(queue.read_text().splitlines()[-1])
+                self.assertEqual(decode(last), (0, payload))
+            res = run_cli('--queue', queue, 'sync')
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(queue.read_text().splitlines()[-1], 'aaaa600060')
+            self.assertEqual(len(queue.read_text().splitlines()), 5)
+
+    def test_sequence_is_pinned_per_invocation(self):
+        """Each invocation is its own process: sequence comes from --seq/--start."""
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'vuc-inject.hex'
+            for _ in range(3):
+                self.assertEqual(run_cli('--queue', queue, 'home').returncode, 0)
+            self.assertEqual([decode(bytes.fromhex(x))[0]
+                              for x in queue.read_text().splitlines()],
+                             [0, 0, 0])
+            self.assertEqual(run_cli('--queue', queue, '--seq', '7', 'home')
+                             .returncode, 0)
+            self.assertEqual(run_cli('--queue', queue, '--start', '31', 'lc')
+                             .returncode, 0)
+            lines = queue.read_text().splitlines()
+            self.assertEqual([decode(bytes.fromhex(x))[0] for x in lines[-2:]],
+                             [7, 31])
+
+    def test_crc_type_is_honoured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'vuc-inject.hex'
+            res = run_cli('--queue', queue, '--crc-type', '2', 'sync')
+            self.assertEqual(res.returncode, 0, res.stderr)
+            packet = bytes.fromhex(queue.read_text().strip())
+            self.assertEqual(packet, bytes.fromhex('aaaa600001'))
+            self.assertEqual(decode(packet, crc_type=2), (0x60, b''))
+
+    def test_dry_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'vuc-inject.hex'
+            res = run_cli('--queue', queue, '--dry-run', 'home')
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stdout, 'aaaa0005050124050121\n')
+            self.assertFalse(queue.exists())
+
+    def test_rejected_commands_exit_2_and_queue_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'vuc-inject.hex'
+            for argv in (('bogus',), ('home', 'now'), ('can',), ('can', '012'),
+                         ('chan', '0', '0102'), ('chan', '5', '06', '01'),
+                         ('raw', 'aaaa010381030283')):
+                res = run_cli('--queue', queue, *argv)
+                self.assertEqual(res.returncode, 2, (argv, res.stdout))
+                self.assertIn('native_vuc_rtp.py: error:', res.stderr)
+                self.assertFalse(queue.exists(), argv)
+            # --queue is mandatory: the CLI never guesses a guest's queue path
+            res = run_cli('home')
+            self.assertEqual(res.returncode, 2)
+            self.assertIn('--queue', res.stderr)
+
+
+def launcher_env(**extra):
+    """A clean lane: no inherited NAC_* flags, no held gate slot."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('NAC_')}
+    env.pop('NAC_QEMU_GATE_HELD', None)
+    env.update(extra)
+    return env
+
+
+def print_config(*args, **env_vars):
+    """`--print-config` (no gate, no asset scan, no boot) -> (cfg, stdout)."""
+    res = subprocess.run([str(LAUNCHER), '--print-config', *args],
+                         env=launcher_env(**env_vars), capture_output=True,
+                         text=True, timeout=120)
+    if res.returncode != 0:
+        raise AssertionError('rc=%s stderr=%s' % (res.returncode, res.stderr))
+    line = [l for l in res.stdout.splitlines()
+            if l.startswith('NAC_NATIVE_CONFIG ')]
+    assert len(line) == 1, res.stdout
+    cfg = dict(part.split('=', 1) for part in line[0].split()[1:])
+    return cfg, res.stdout
+
+
+class LauncherWiring(unittest.TestCase):
+    """run-native-qemu.sh arms and reports the inject queue (offline only)."""
+
+    def markers(self, stdout):
+        return [l for l in stdout.splitlines() if l.startswith('NAC_VUC_INJECT ')]
+
+    def test_interactive_lanes_arm_the_queue(self):
+        for args in (('--stock-ui',), ('--vcar',)):
+            with self.subTest(args=args):
+                cfg, stdout = print_config(*args)
+                self.assertEqual(cfg['vuc_inject'], '1')
+                self.assertEqual(self.markers(stdout), ['NAC_VUC_INJECT path=per-run'])
+
+    def test_vuc_sync_arms_the_queue_without_stock_ui(self):
+        cfg, stdout = print_config(NAC_NATIVE_VUC_SYNC='1')
+        self.assertEqual(cfg['vuc_inject'], '1')
+        self.assertEqual(self.markers(stdout), ['NAC_VUC_INJECT path=per-run'])
+
+    def test_plain_stock_lane_stays_inert(self):
+        cfg, stdout = print_config('--stock-os')
+        self.assertEqual(cfg['vuc_inject'], '0')
+        self.assertEqual(self.markers(stdout), [])
+
+    def test_explicit_path_wins_and_arms_any_lane(self):
+        cfg, stdout = print_config('--stock-os',
+                                   NAC_VUC_INJECT_PATH='/tmp/nac-q/vuc.hex')
+        self.assertEqual(cfg['vuc_inject'], '1')
+        self.assertEqual(self.markers(stdout),
+                         ['NAC_VUC_INJECT path=/tmp/nac-q/vuc.hex'])
+        cfg, stdout = print_config('--stock-ui',
+                                   NAC_VUC_INJECT_PATH='/tmp/nac-q/vuc.hex')
+        self.assertEqual(self.markers(stdout),
+                         ['NAC_VUC_INJECT path=/tmp/nac-q/vuc.hex'])
+
+    def test_boot_exports_the_resolved_path_and_keeps_home_trigger(self):
+        script = LAUNCHER.read_text()
+        # exported (inherited by QEMU), never an argv word: every lane's command
+        # line stays byte-identical and the queue is not a QEMU device
+        self.assertIn('export NAC_VUC_INJECT_PATH="$vuc_inject_path"', script)
+        self.assertIn('vuc_inject_path=${NAC_VUC_INJECT_PATH:-$tmp/', script)
+        self.assertIn('echo "NAC_VUC_INJECT path=$vuc_inject_path" >&2', script)
+        boot = script.split('"$qemu" -M', 1)[1]
+        self.assertNotIn('NAC_VUC_INJECT', boot)
+        # the HOME counter channel keeps its own semantics: this script neither
+        # sets nor clears it, so a caller-provided path is inherited untouched
+        self.assertNotIn('NAC_VUC_HOME_TRIGGER_PATH=', script)
+        self.assertNotIn('export NAC_VUC_HOME_TRIGGER_PATH', script)
+        self.assertIn('NAC_VUC_HOME_TRIGGER_PATH', (
+            _Path(__file__).resolve().parent / 'w91_carousel_probe.py').read_text())

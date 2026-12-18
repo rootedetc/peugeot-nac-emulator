@@ -12,6 +12,16 @@ The QEMU ECSPI1 VUC peer (``tools/patches/qemu-vuc-sync.patch``, opt-in via
 Everything in this module is offline: it encodes frames and (optionally)
 appends them to a queue file. No guest, no QEMU run, no firmware bytes.
 
+The host CLI writes one frame per invocation into a running guest's queue:
+
+    python3 tools/native_vuc_rtp.py --queue PATH home
+    python3 tools/native_vuc_rtp.py --queue PATH can <hex>
+    python3 tools/native_vuc_rtp.py --queue PATH chan 7 <hex>
+
+``run-native-qemu.sh`` arms that queue (``NAC_NATIVE_VUC_SYNC=1``, ``--stock-ui``,
+``--vcar`` or an explicit ``NAC_VUC_INJECT_PATH``) and prints its path in one
+``NAC_VUC_INJECT path=...`` marker line on the boot's stderr.
+
 Honesty boundary (see ``notes/re/vuc-sim-emmc-storage-2026-12-12.md``):
 
 * verified: SOF ``aa aa``, FC/control byte, length byte, XOR (type 1) and
@@ -23,6 +33,7 @@ Honesty boundary (see ``notes/re/vuc-sim-emmc-storage-2026-12-12.md``):
   every CAN payload layout (ignition, life phase, outside temperature,
   vehicle state). Those are *caller-supplied* here — nothing is guessed.
 """
+import argparse
 from functools import reduce
 from operator import xor
 
@@ -293,3 +304,83 @@ class InjectQueue:
         with open(self.path, "a", encoding="ascii") as fp:
             fp.write(block)
             fp.flush()
+
+
+# --- host CLI ---------------------------------------------------------------
+#
+# One command per invocation, encoded through encode_command() and appended as
+# one whole queue line, so a shell script can drive a running guest:
+#
+#   python3 tools/native_vuc_rtp.py --queue PATH home
+#   python3 tools/native_vuc_rtp.py --queue PATH key 05 01 24 05 01
+#   python3 tools/native_vuc_rtp.py --queue PATH can 01 03 01 02
+#   python3 tools/native_vuc_rtp.py --queue PATH chan 7 07 08
+#
+# The queue file is the same one the QEMU ECSPI1 VUC peer polls (see
+# InjectQueue): whole lines only, one frame per line, single writer.
+
+COMMAND_HELP = ("one injection command: home | lc [hex] | sync | "
+                "key <hex> | can <hex> | chan <n> <hex> | raw <frame-hex>")
+
+
+def build_parser():
+    """Argument parser for the host injection CLI (pure, testable)."""
+    parser = argparse.ArgumentParser(
+        prog="native_vuc_rtp.py",
+        description="Queue native VUC RTP frames for a running QEMU guest "
+                    "through its NAC_VUC_INJECT_PATH file. One command per "
+                    "invocation; the frame is appended as one whole queue "
+                    "line and its hex is printed.")
+    parser.add_argument("--queue", required=True, metavar="PATH",
+                        help="NAC_VUC_INJECT_PATH file of the running guest "
+                             "(the NAC_VUC_INJECT path=... marker line)")
+    parser.add_argument("--crc-type", type=int, choices=(1, 2), default=1,
+                        help="negotiated RTP checksum type (default 1)")
+    parser.add_argument("--seq", type=int, default=None,
+                        help="pin the RTP data sequence instead of the queue's "
+                             "own per-channel counter")
+    parser.add_argument("--start", type=int, default=0,
+                        help="first sequence for a fresh queue (default 0)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the frame and queue nothing")
+    parser.add_argument("command", nargs="+", metavar="COMMAND",
+                        help=COMMAND_HELP)
+    return parser
+
+
+def queue_command(queue_path, command, *, crc_type=1, seq=None, start=0,
+                  dry_run=False):
+    """Encode one command line and append it to ``queue_path`` (pure-ish).
+
+    Returns the encoded frame. ``dry_run`` encodes and validates but writes
+    nothing, which is what the offline tests use.
+    """
+    if isinstance(command, (list, tuple)):
+        command = " ".join(command)
+    packet = encode_command(command, Sequencer(start), crc_type=crc_type,
+                            seq=seq)
+    if not dry_run:
+        InjectQueue(queue_path, crc_type=crc_type).send_frames([packet])
+    return packet
+
+
+def main(argv=None):
+    """CLI entry point; returns the process exit status."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    line = " ".join(args.command)
+    try:
+        packet = queue_command(args.queue, line, crc_type=args.crc_type,
+                               seq=args.seq, start=args.start,
+                               dry_run=args.dry_run)
+    except ValueError as exc:
+        parser.error("%s: %s" % (line, exc))
+    except OSError as exc:
+        parser.exit(1, "native_vuc_rtp.py: cannot queue into %s: %s\n"
+                    % (args.queue, exc))
+    print(packet.hex())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
