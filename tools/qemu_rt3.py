@@ -1597,6 +1597,13 @@ def main():
                  'NAC_WIFI_MOCK_ENABLE_CODE', 'NAC_WIFI_MOCK_READY_CODE',
                  'NAC_WIFI_MOCK_DISABLE_CODE', 'NAC_WIFI_MOCK_AP_CODE',
                  'NAC_WIFI_MOCK_AP_OFF_CODE',
+                 # W89 re-own discriminator (41-wifi-mock.sh): creates the
+                 # NameOwnerChanged transition the shipped Qt 5.5
+                 # QDBusServiceWatcher needs; a knob not forwarded here is
+                 # measured "off" in the guest.
+                 'NAC_WIFI_MOCK_REOWN', 'NAC_WIFI_MOCK_REOWN_WAIT',
+                 'NAC_WIFI_MOCK_REOWN_POLL', 'NAC_WIFI_MOCK_REOWN_SETTLE',
+                 'NAC_WIFI_MOCK_REOWN_APP_NAME',
 
                  'NAC_MMS_MOCK_TRACKS', 'NAC_MMS_MOCK_ALBUM', 'NAC_MMS_MOCK_ARTIST',
                  'NAC_TILE_MEDIA_SOURCES', 'NAC_TILE_MEDIA_SOURCES_X',
