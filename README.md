@@ -66,12 +66,17 @@ Every stock boot (`--stock-os`, `--stock-ui`, `--vcar`) also attaches a disposab
 ### Interactive boot splash
 
 A headed lane (`display=sdl` / `display=cocoa`) additionally packs a pre-Wayland
-boot progress splash: `emulator-rt/guest-src/nac_boot_splash.c`, built static ARM
+verbose boot console: `emulator-rt/guest-src/nac_boot_splash.c`, built static ARM
 musl through `tools/host_build_cache.py` and started by `nac-boot-splash.service`
-(`After=nac-prepare.service`, `Before=wayland.service`). It owns `/dev/fb0` only
-while nothing else does: a dark page with the product title, a progress bar with
-a percentage, and the latest real boot milestone (milestone files plus the last
-`/dev/kmsg` record). The moment `/tmp/wayland-0` appears it stops writing,
+(no `After=nac-prepare.service`, `Before=wayland.service`). It owns `/dev/fb0`
+only while nothing else does: a black terminal that scrolls real boot records
+(milestone files plus `/dev/kmsg`) as a classic Linux verbose log — green
+`[  OK  ]` for a completed step, red `[FAILED]` for a failed one, indented text
+for work in progress, raw kernel lines at the left margin — with a slim progress
+bar along the bottom. The page is cleared once; after that each new record costs
+exactly one line (the text block `memmove`s up one line height when it fills)
+and the bar is only extended when the percentage changes, so an idle tick writes
+zero framebuffer bytes. The moment `/tmp/wayland-0` appears it stops writing,
 unmaps and exits 0, so `winston` takes the framebuffer with no interference. It
 never draws or replaces an HMI screen (G8).
 

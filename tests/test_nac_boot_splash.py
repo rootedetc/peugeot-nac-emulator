@@ -1,25 +1,32 @@
 #!/usr/bin/env python3
-"""Offline checks for the interactive early-boot progress splash.
+"""Offline checks for the interactive early-boot verbose console.
 
 `emulator-rt/guest-src/nac_boot_splash.c` is the pre-Wayland boot indicator the
 launcher packs for HEADED lanes only (`display=sdl` / `display=cocoa`, i.e.
-`boot_splash=1`). It owns /dev/fb0 while nothing else does, draws a progress bar
-plus the latest real boot milestone, and hands the framebuffer back the instant
-`/tmp/wayland-0` appears. It must never draw an HMI screen (GOALS.md G8).
+`boot_splash=1`). It owns /dev/fb0 while nothing else does, clears the page
+exactly once, and then behaves like a classic Linux verbose console: a black
+terminal, green `[  OK  ]` badges, red `[FAILED]` badges, indented in-progress
+lines, raw kernel records at the left margin, and a slim progress bar that only
+grows. It hands the framebuffer back the instant `/tmp/wayland-0` appears. It
+must never draw an HMI screen (GOALS.md G8).
 
 These tests pin, offline and without QEMU:
 
-  * the helper itself, built for the host and executed against a throwaway raw
-    1920x720 32bpp framebuffer file: dark background, rendered bitmap text, a
-    progress bar that advances with real elapsed time, milestone lines, a clean
-    `EXIT reason=frames`, and exit 0;
+  * the console itself, built for the host and executed against a throwaway raw
+    1920x720 32bpp framebuffer file: a pure black page, real green `[  OK  ]`
+    and red `[FAILED]` badge pixels, `[  OK  ]`/`[FAILED]`/indented/raw line
+    shapes, and a clean `EXIT reason=frames` with exit 0;
+  * append-only rendering: each new line costs exactly one row, the text block
+    scrolls up by one line height when it fills (a scrolled screen is
+    byte-identical to a fresh screen showing the same last N lines), and a tick
+    that brings no new line and no new percentage writes ZERO framebuffer bytes;
   * the clean handoff: a pre-existing Wayland sentinel means NOT ONE byte of the
     framebuffer is written, and a sentinel that appears mid-run stops all writes
     and exits 0 with `reason=wayland` (the bytes are frozen afterwards);
   * SIGTERM and timeout both stop writing immediately and exit 0;
   * the launcher contract: `--headless` (any `NAC_BOOT_SPLASH`, even 1) always
     reports `boot_splash=0`, so lit-vs-black /dev/fb0 witnesses can never see
-    the splash, while `--display sdl` / `--display cocoa` default to 1;
+    the console, while `--display sdl` / `--display cocoa` default to 1;
   * the overlay is opt-in: exactly the splash cpio is appended when
     `boot_splash=1`, and the unit starts as early as systemd allows
     (no `After=nac-prepare.service`, Before=wayland.service, wanted by both
@@ -56,8 +63,31 @@ LAUNCHER = ROOT / 'run-native-qemu.sh'
 WIDTH, HEIGHT = 1920, 720
 FB_BYTES = WIDTH * HEIGHT * 4
 
-DRAW_RE = re.compile(
-    r'NAC_BOOT_SPLASH DRAW frame=(\d+) percent=(\d+) milestone=(.*)$')
+# Console geometry, mirroring console_layout() for a 1920x720 page.
+SCALE = max(1, min(4, HEIGHT // 240))
+CELL_W, CELL_H = 6, 8
+CHAR_W = CELL_W * SCALE
+LINE_H = (CELL_H + 2) * SCALE
+MARGIN_X = max(4, WIDTH // 24)
+TOP = max(2, HEIGHT // 32)
+BAR_H = max(3, HEIGHT // 96)
+BAR_Y = HEIGHT - HEIGHT // 24
+BADGE_CHARS = 9
+ROWS = (BAR_Y - TOP) // LINE_H
+
+BLACK = (0, 0, 0)
+OK_GREEN = (0x3f, 0xc4, 0x5c)
+FAIL_RED = (0xdf, 0x4a, 0x4a)
+MSG_TEXT = (0xd6, 0xdc, 0xe3)
+RAW_TEXT = (0xa8, 0xb0, 0xb9)
+TROUGH = (0x14, 0x18, 0x1c)
+BAR_FILL = (0xcf, 0xd8, 0xe2)
+
+LINE_RE = re.compile(
+    r'NAC_BOOT_SPLASH LINE row=(\d+) kind=(ok|fail|start|raw) text=(.*)$')
+BAR_RE = re.compile(r'NAC_BOOT_SPLASH BAR percent=(\d+)$')
+BEGIN_RE = re.compile(
+    r'NAC_BOOT_SPLASH BEGIN fb=(\S+) width=(\d+) height=(\d+) bpp=(\d+)')
 
 
 def _cc():
@@ -73,13 +103,31 @@ def pixel(buf, x, y):
     return (buf[off + 2], buf[off + 1], buf[off])
 
 
-def lit_count(buf, x0, x1, y0, y1, background=(11, 13, 16)):
+def count_color(buf, rgb, x0, x1, y0, y1):
     n = 0
     for y in range(y0, y1):
         for x in range(x0, x1):
-            if pixel(buf, x, y) != background:
+            if pixel(buf, x, y) == rgb:
                 n += 1
     return n
+
+
+def count_non_black(buf, x0, x1, y0, y1):
+    n = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if pixel(buf, x, y) != BLACK:
+                n += 1
+    return n
+
+
+def text_strip(buf, y0, y1):
+    """Raw bytes of the text area rows [y0, y1)."""
+    return buf[y0 * WIDTH * 4:y1 * WIDTH * 4]
+
+
+def row_y(row):
+    return TOP + row * LINE_H
 
 
 class SplashSource(unittest.TestCase):
@@ -105,6 +153,20 @@ class SplashSource(unittest.TestCase):
         for ui_word in ('carousel', 'six-tile', 'sidebar', 'window.qml'):
             self.assertNotIn(ui_word, code)
         self.assertIn('percent', code.lower())
+
+    def test_rendering_is_append_only(self):
+        """One clear, then one line per event -- never a full repaint."""
+        text = SRC.read_text()
+        # Exactly one full-page fill, in console_clear().
+        self.assertEqual(text.count('fill_rect(c, 0, 0, c->width, c->height'),
+                         1)
+        self.assertIn('memmove(', text)             # the scroll
+        self.assertIn('static void console_put(', text)
+        self.assertIn('static int console_bar(', text)
+        # The bar growth is gated on a percentage change, and the main loop
+        # only reports a draw when something was actually appended.
+        self.assertRegex(text, r'percent <= k->percent\) return 0')
+        self.assertIn('if (drew) fflush(stdout);', text)
 
 
 class SplashFbAbi(unittest.TestCase):
@@ -161,7 +223,7 @@ class SplashFbAbi(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-class SplashFramebuffer(unittest.TestCase):
+class SplashConsole(unittest.TestCase):
     """Executes the delivered helper (host build) on a raw fb0 file."""
 
     @classmethod
@@ -181,6 +243,7 @@ class SplashFramebuffer(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
+    # -- helpers ---------------------------------------------------------
     def _fb(self, name='fb0'):
         path = self.tmp / name
         path.write_bytes(b'')
@@ -188,77 +251,251 @@ class SplashFramebuffer(unittest.TestCase):
             fh.truncate(FB_BYTES)
         return path
 
-    def _run(self, fb, *extra, timeout=60):
-        cmd = [str(self.bin), '--fb', str(fb), '--width', str(WIDTH),
-               '--height', str(HEIGHT), '--bpp', '32', '--no-proc',
-               '--sentinel', str(self.tmp / 'wayland-0'), *map(str, extra)]
-        return subprocess.run(cmd, capture_output=True, text=True,
-                              timeout=timeout)
+    def _ms(self, name, labels):
+        """Milestone dir holding `labels` as NN-<label> in the given order."""
+        d = self.tmp / name
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir()
+        for i, label in enumerate(labels):
+            (d / f'{10 + i:02d}-{label.replace(" ", "-")}').write_text('')
+        return d
 
-    def test_draws_background_text_and_a_percentage(self):
-        fb = self._fb('draw')
-        proc = self._run(fb, '--frames', 6, '--interval-ms', 120,
-                         '--estimate-seconds', 1)
+    def _cmd(self, fb, *extra):
+        return [str(self.bin), '--fb', str(fb), '--width', str(WIDTH),
+                '--height', str(HEIGHT), '--bpp', '32', '--no-proc',
+                '--sentinel', str(self.tmp / 'wayland-0'), *map(str, extra)]
+
+    def _run(self, fb, *extra, timeout=60):
+        return subprocess.run(self._cmd(fb, *extra), capture_output=True,
+                              text=True, timeout=timeout)
+
+    def _popen(self, fb, *extra):
+        return subprocess.Popen(self._cmd(fb, *extra), stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+
+    @staticmethod
+    def _lines(proc):
+        return [(int(m.group(1)), m.group(2), m.group(3))
+                for m in (LINE_RE.search(ln) for ln in proc.stdout.splitlines())
+                if m]
+
+    # -- the console itself ----------------------------------------------
+    def test_clears_once_to_black_and_prints_classic_console_lines(self):
+        fb = self._fb('console')
+        kmsg = self.tmp / 'console-kmsg.log'
+        kmsg.write_text('6,1,1000000,-;Starting stock dbus.service\n'
+                        '6,2,1000100,-;Started Session 1 of user root.\n'
+                        '6,3,1000200,-;Failed to start foo.service\n')
+        ms = self._ms('console-ms', ['prepare'])
+        proc = self._run(fb, '--frames', 3, '--interval-ms', 50,
+                         '--estimate-seconds', 120, '--milestones', ms,
+                         '--kmsg', kmsg)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn('NAC_BOOT_SPLASH BEGIN', proc.stdout)
-        self.assertIn(f'width={WIDTH} height={HEIGHT} bpp=32', proc.stdout)
-        buf = fb.read_bytes()
-        self.assertEqual(pixel(buf, 4, 4), (11, 13, 16))          # dark page
-        self.assertGreater(lit_count(buf, 100, 1800, 120, 200), 1000)   # title
-        self.assertGreater(lit_count(buf, 100, 1800, 330, 390), 10000)  # bar
-        self.assertGreater(lit_count(buf, 100, 400, 400, 460), 200)     # "NN%"
-        draws = [m for m in (DRAW_RE.search(ln) for ln in proc.stdout.splitlines())
-                 if m]
-        self.assertGreaterEqual(len(draws), 2)
+        begin = BEGIN_RE.search(proc.stdout)
+        self.assertIsNotNone(begin, proc.stdout)
+        self.assertEqual((int(begin.group(2)), int(begin.group(3)),
+                          int(begin.group(4))), (WIDTH, HEIGHT, 32))
+        self.assertIn(f'NAC_BOOT_SPLASH CONSOLE rows={ROWS} scale={SCALE}',
+                      proc.stdout)
         self.assertIn('NAC_BOOT_SPLASH EXIT reason=frames', proc.stdout)
 
-    def test_progress_bar_advances_with_elapsed_time(self):
-        # percent=0 run: the trough is drawn but never filled.
-        empty = self._fb('empty')
-        proc = self._run(empty, '--frames', 1, '--interval-ms', 0,
+        # A pure black page: no title band, no cartesian gradients, no page
+        # fill colour -- a terminal, not a UI frame.
+        buf = fb.read_bytes()
+        for y in (2, 4, HEIGHT - 30, HEIGHT - 5, HEIGHT - 1):
+            for x in (2, 4, WIDTH - 3, WIDTH - 1):
+                self.assertEqual(pixel(buf, x, y), BLACK, (x, y))
+        # Line shapes: the reported row of each line really carries its text.
+        lines = self._lines(proc)
+        kinds = [k for _, k, _ in lines]
+        self.assertEqual(kinds, ['raw', 'ok', 'start', 'ok', 'fail'], proc.stdout)
+        self.assertEqual([r for r, _, _ in lines], [0, 1, 2, 3, 4])
+        self.assertEqual(lines[1][2], 'prepare')
+        self.assertEqual(lines[2][2], 'Starting stock dbus.service')
+        self.assertEqual(lines[3][2], 'Started Session 1 of user root.')
+        self.assertEqual(lines[4][2], 'Failed to start foo.service')
+        for row, _, _ in lines:
+            self.assertGreater(count_non_black(buf, MARGIN_X, WIDTH - MARGIN_X,
+                                               row_y(row), row_y(row) + LINE_H),
+                               40, f'row {row} is empty')
+
+    def test_ok_badge_is_green_and_failed_badge_is_red(self):
+        fb = self._fb('badges')
+        kmsg = self.tmp / 'badge-kmsg.log'
+        kmsg.write_text('6,1,1000000,-;Failed to start foo.service\n')
+        ms = self._ms('badge-ms', ['dbus'])
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--milestones', ms,
+                         '--kmsg', kmsg)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = {k: r for r, k, _ in self._lines(proc)}
+        buf = fb.read_bytes()
+
+        ok_y = row_y(lines['ok'])
+        badge_x0, badge_x1 = MARGIN_X, MARGIN_X + 8 * CHAR_W
+        green = count_color(buf, OK_GREEN, badge_x0, badge_x1, ok_y,
+                            ok_y + LINE_H)
+        self.assertGreater(green, 200, 'the [  OK  ] badge is not green')
+        # The badge is drawn only for the OK line, never for a message body.
+        self.assertEqual(count_color(buf, OK_GREEN, MARGIN_X + BADGE_CHARS * CHAR_W,
+                                     WIDTH - MARGIN_X, ok_y, ok_y + LINE_H), 0)
+        self.assertGreater(count_color(buf, MSG_TEXT, MARGIN_X + BADGE_CHARS * CHAR_W,
+                                       WIDTH - MARGIN_X, ok_y, ok_y + LINE_H), 40)
+
+        fail_y = row_y(lines['fail'])
+        self.assertGreater(count_color(buf, FAIL_RED, badge_x0, badge_x1, fail_y,
+                                       fail_y + LINE_H), 200,
+                           'the [FAILED] badge is not red')
+        # Different lines, different rows: the OK and FAILED badges never mix.
+        self.assertEqual(count_color(buf, OK_GREEN, badge_x0, badge_x1, fail_y,
+                                     fail_y + LINE_H), 0)
+        self.assertEqual(count_color(buf, FAIL_RED, badge_x0, badge_x1, ok_y,
+                                     ok_y + LINE_H), 0)
+        self.assertGreater(count_color(buf, MSG_TEXT, MARGIN_X + BADGE_CHARS * CHAR_W,
+                                       WIDTH - MARGIN_X, fail_y,
+                                       fail_y + LINE_H), 40)
+
+    def test_raw_kernel_lines_sit_at_the_left_margin_in_grey(self):
+        fb = self._fb('raw')
+        kmsg = self.tmp / 'raw-kmsg.log'
+        kmsg.write_text('6,1,1000000,-;booting the stock kernel\n')
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--kmsg', kmsg)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = self._lines(proc)
+        raw_rows = [r for r, k, _ in lines if k == 'raw']
+        self.assertGreaterEqual(len(raw_rows), 2, proc.stdout)
+        buf = fb.read_bytes()
+        row = raw_rows[-1]
+        self.assertGreater(count_color(buf, RAW_TEXT, MARGIN_X,
+                                       MARGIN_X + 24 * CHAR_W, row_y(row),
+                                       row_y(row) + LINE_H), 40)
+        # No badge and no indent: a raw record starts at the left margin.
+        self.assertEqual(count_color(buf, OK_GREEN, MARGIN_X,
+                                     MARGIN_X + 8 * CHAR_W, row_y(row),
+                                     row_y(row) + LINE_H), 0)
+        self.assertGreater(count_non_black(buf, MARGIN_X,
+                                           MARGIN_X + 2 * CHAR_W, row_y(row),
+                                           row_y(row) + LINE_H), 0)
+
+    # -- append-only rendering -------------------------------------------
+    def test_no_new_input_means_zero_framebuffer_writes(self):
+        """An idle tick is a poll + sleep, not a repaint."""
+        fb = self._fb('idle')
+        ms = self._ms('idle-ms', ['dbus'])
+        proc = self._popen(fb, '--frames', 60, '--interval-ms', 25,
+                           '--estimate-seconds', 100000, '--milestones', ms)
+        try:
+            time.sleep(0.4)                    # both lines are printed by now
+            frozen = fb.read_bytes()
+            time.sleep(0.6)                    # ~24 idle ticks later
+            self.assertIsNone(proc.poll(), 'the console exited early')
+            again = fb.read_bytes()
+            out, err = proc.communicate(timeout=20)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(fb.read_bytes(), frozen,
+                         'an idle tick repainted the framebuffer')
+        self.assertEqual(again, frozen)
+        # The markers agree: one banner line, one milestone line, no bar.
+        self.assertEqual(len(self._lines(_Proc(out))), 2, out)
+        self.assertFalse(BAR_RE.search(out), out)
+        self.assertIn('percent=0', out)
+        self.assertIn('EXIT reason=frames', out)
+
+    def test_new_lines_append_one_row_each_and_never_repaint(self):
+        fb = self._fb('append')
+        ms = self._ms('append-ms', ['dbus', 'wayland'])
+        # Two ticks with no new input in between: the second tick must not
+        # move anything, so the first two rows keep their exact pixels.
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 40,
+                         '--estimate-seconds', 120, '--milestones', ms)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        rows = [r for r, _, _ in self._lines(proc)]
+        self.assertEqual(rows, [0, 1, 2], proc.stdout)
+        buf = fb.read_bytes()
+        # Every text row below the last one is untouched black page.
+        last_y = row_y(rows[-1])
+        self.assertEqual(count_non_black(buf, 0, WIDTH, last_y + LINE_H,
+                                         BAR_Y - 2),
+                         0, 'a row below the newest line was written')
+
+    def test_full_page_scrolls_and_matches_a_fresh_render(self):
+        """The memmove scroll leaves exactly the last ROWS lines on screen."""
+        labels = [f'line {i:02d}' for i in range(30)]
+        scrolled = self._fb('scrolled')
+        proc = self._run(scrolled, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--milestones',
+                         self._ms('scroll-ms', labels))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = self._lines(proc)
+        self.assertEqual(len(lines), 1 + 30, proc.stdout)
+        rows = [r for r, _, _ in lines]
+        # Append-only ordering: one row per line, clamped at the last row.
+        self.assertEqual(rows[:ROWS], list(range(ROWS)))
+        self.assertEqual(rows[ROWS:], [ROWS - 1] * (len(rows) - ROWS))
+        scrolled_bytes = scrolled.read_bytes()
+        # The screen holds the last ROWS lines of that log.
+        visible = [t for _, _, t in lines[-ROWS:]]
+        self.assertEqual(visible, labels[-ROWS:])
+
+        # A fresh console printing exactly those lines must be identical: the
+        # scroll can only have moved rows, never smeared or skipped one.
+        fresh = self._fb('fresh')
+        proc = self._run(fresh, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--milestones',
+                         self._ms('fresh-ms', labels[-ROWS:]))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(text_strip(fresh.read_bytes(), 0, BAR_Y - TOP),
+                         text_strip(scrolled_bytes, 0, BAR_Y - TOP),
+                         'scrolling did not reproduce a fresh render')
+        # The banner (a raw left-margin line) has scrolled off the top: row 0
+        # now carries the green badge of the oldest still-visible milestone.
+        self.assertGreater(count_color(scrolled_bytes, OK_GREEN, MARGIN_X,
+                                       MARGIN_X + 8 * CHAR_W, row_y(0),
+                                       row_y(0) + LINE_H), 150)
+
+    def test_progress_bar_grows_only_when_the_percentage_changes(self):
+        fb = self._fb('bar')
+        proc = self._run(fb, '--frames', 12, '--interval-ms', 100,
+                         '--estimate-seconds', 1)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        bars = [int(m.group(1)) for m in
+                (BAR_RE.search(ln) for ln in proc.stdout.splitlines()) if m]
+        self.assertTrue(bars, proc.stdout)
+        self.assertEqual(bars, sorted(set(bars)), 'percent must strictly grow')
+        self.assertGreater(bars[-1], 0, proc.stdout)
+        # BAR markers are the only ticks that wrote the bar: strictly fewer
+        # writes than ticks, and the trough is drawn once.
+        self.assertLess(len(bars), 12)
+
+        buf = fb.read_bytes()
+        mid = BAR_Y + BAR_H // 2
+        filled = sum(1 for x in range(MARGIN_X, WIDTH - MARGIN_X)
+                     if pixel(buf, x, mid) == BAR_FILL)
+        self.assertGreater(filled, 0)
+        self.assertLess(filled, WIDTH - 2 * MARGIN_X)
+        # The bar is the page's only non-black band outside the text area.
+        self.assertEqual(count_non_black(buf, 0, WIDTH, BAR_Y + BAR_H + 2, HEIGHT),
+                         0)
+
+    def test_percent_zero_draws_the_trough_but_no_fill(self):
+        fb = self._fb('bar-zero')
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 0,
                          '--estimate-seconds', 100000)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn('percent=0', proc.stdout)
-        # A real 1 s progress estimate over ~0.7 s of elapsed time must fill.
-        grown = self._fb('grown')
-        proc = self._run(grown, '--frames', 8, '--interval-ms', 100,
-                         '--estimate-seconds', 1)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        percents = [int(m.group(2)) for m in
-                    (DRAW_RE.search(ln) for ln in proc.stdout.splitlines()) if m]
-        self.assertTrue(percents, proc.stdout)
-        self.assertEqual(percents, sorted(percents), 'percent must be monotonic')
-        self.assertGreater(percents[-1], 0, proc.stdout)
-        bar_y = HEIGHT * 48 // 100 + HEIGHT // 52
-        fg = (216, 226, 240)
-        filled_empty = sum(1 for x in range(WIDTH // 12, WIDTH - WIDTH // 12)
-                           if pixel(empty.read_bytes(), x, bar_y) == fg)
-        filled_grown = sum(1 for x in range(WIDTH // 12, WIDTH - WIDTH // 12)
-                           if pixel(grown.read_bytes(), x, bar_y) == fg)
-        self.assertEqual(filled_empty, 0)
-        self.assertGreater(filled_grown, 0)
+        self.assertFalse(BAR_RE.search(proc.stdout), proc.stdout)
+        buf = fb.read_bytes()
+        mid = BAR_Y + BAR_H // 2
+        self.assertEqual(sum(1 for x in range(MARGIN_X, WIDTH - MARGIN_X)
+                             if pixel(buf, x, mid) == BAR_FILL), 0)
+        self.assertGreater(sum(1 for x in range(MARGIN_X, WIDTH - MARGIN_X)
+                               if pixel(buf, x, mid) == TROUGH), 100)
 
-    def test_milestone_dir_lines_are_rendered(self):
-        fb = self._fb('ms')
-        ms = self.tmp / 'milestones'
-        ms.mkdir(exist_ok=True)
-        (ms / '20-dbus-bus').write_text('')
-        (ms / '60-wayland-start').write_text('')
-        proc = self._run(fb, '--frames', 2, '--interval-ms', 0, '--milestones', ms)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn('milestone=wayland start', proc.stdout)
-        # Text is really on the framebuffer, not just in the marker line.
-        self.assertGreater(lit_count(fb.read_bytes(), 100, 1200, 400, 500), 200)
-
-    def test_kmsg_line_becomes_the_latest_milestone(self):
-        fb = self._fb('kmsg')
-        kmsg = self.tmp / 'kmsg.log'
-        kmsg.write_text('6,1,1000000,-;nac-prepare: tmpfs data roots ready\n'
-                        '6,2,1000100,-;Starting stock dbus.service\n')
-        proc = self._run(fb, '--frames', 3, '--interval-ms', 0, '--kmsg', kmsg)
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn('milestone=Starting stock dbus.service', proc.stdout)
-
+    # -- handoff and shutdown --------------------------------------------
     def test_wayland_sentinel_already_up_writes_nothing(self):
         fb = self._fb('preskip')
         (self.tmp / 'wayland-0').write_text('')
@@ -266,7 +503,7 @@ class SplashFramebuffer(unittest.TestCase):
             proc = self._run(fb, '--frames', 3, '--interval-ms', 0)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn('state=skipped reason=wayland-already-up', proc.stdout)
-            self.assertNotIn('DRAW', proc.stdout)
+            self.assertNotIn('LINE row=', proc.stdout)
             self.assertEqual(set(fb.read_bytes()), {0})
         finally:
             (self.tmp / 'wayland-0').unlink(missing_ok=True)
@@ -275,15 +512,11 @@ class SplashFramebuffer(unittest.TestCase):
         fb = self._fb('handoff')
         sentinel = self.tmp / 'wayland-0'
         sentinel.unlink(missing_ok=True)
-        proc = subprocess.Popen(
-            [str(self.bin), '--fb', str(fb), '--width', str(WIDTH),
-             '--height', str(HEIGHT), '--bpp', '32', '--no-proc',
-             '--sentinel', str(sentinel), '--frames', '0',
-             '--interval-ms', '50', '--estimate-seconds', '120'],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc = self._popen(fb, '--frames', 0, '--interval-ms', 50,
+                           '--estimate-seconds', 120)
         try:
             time.sleep(0.4)
-            self.assertIsNone(proc.poll(), 'the splash stopped too early')
+            self.assertIsNone(proc.poll(), 'the console stopped too early')
             sentinel.write_text('')
             out, err = proc.communicate(timeout=10)
         finally:
@@ -297,16 +530,11 @@ class SplashFramebuffer(unittest.TestCase):
         frozen = fb.read_bytes()
         time.sleep(0.3)
         self.assertEqual(fb.read_bytes(), frozen,
-                         'the splash kept writing after the handoff')
+                         'the console kept writing after the handoff')
 
     def test_sigterm_stops_cleanly(self):
         fb = self._fb('sigterm')
-        proc = subprocess.Popen(
-            [str(self.bin), '--fb', str(fb), '--width', str(WIDTH),
-             '--height', str(HEIGHT), '--bpp', '32', '--no-proc',
-             '--sentinel', str(self.tmp / 'wayland-0'), '--interval-ms', '100',
-             '--timeout', '60'],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc = self._popen(fb, '--interval-ms', 100, '--timeout', 60)
         time.sleep(0.4)
         proc.send_signal(signal.SIGTERM)
         out, err = proc.communicate(timeout=10)
@@ -322,6 +550,22 @@ class SplashFramebuffer(unittest.TestCase):
         self.assertIn('EXIT reason=timeout', proc.stdout)
         self.assertLess(time.time() - started, 30)
 
+    def test_long_lines_are_clipped_to_one_row(self):
+        fb = self._fb('clip')
+        kmsg = self.tmp / 'clip-kmsg.log'
+        kmsg.write_text('6,1,1000000,-;' + 'kernel ' * 40 + '\n')
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--kmsg', kmsg)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = self._lines(proc)
+        self.assertEqual(len(lines), 2, proc.stdout)
+        row = lines[-1][0]
+        buf = fb.read_bytes()
+        # Nothing of the wrapped tail leaks into the row below.
+        self.assertEqual(count_non_black(buf, 0, WIDTH, row_y(row) + LINE_H,
+                                         BAR_Y - 2), 0)
+
+    # -- framebuffer bring-up --------------------------------------------
     def test_missing_framebuffer_is_a_clean_failure(self):
         started = time.time()
         proc = self._run(self.tmp / 'does-not-exist', '--frames', 1,
@@ -330,20 +574,13 @@ class SplashFramebuffer(unittest.TestCase):
         self.assertIn('state=no-fb', proc.stdout)
         self.assertLess(time.time() - started, 10)
 
-    def _popen(self, fb, *extra):
-        return subprocess.Popen(
-            [str(self.bin), '--fb', str(fb), '--width', str(WIDTH),
-             '--height', str(HEIGHT), '--bpp', '32', '--no-proc', *map(str, extra)],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-
     def test_late_framebuffer_is_picked_up_after_a_short_poll(self):
         # devtmpfs / mxsfb can finish after systemd starts the unit, so the
         # helper must not give up on the first ENOENT.
         fb = self.tmp / 'late-fb0'
         fb.unlink(missing_ok=True)
         proc = self._popen(fb, '--fb-wait', 10, '--frames', 1,
-                           '--interval-ms', 0, '--estimate-seconds', 1,
-                           '--sentinel', self.tmp / 'wayland-0')
+                           '--interval-ms', 0, '--estimate-seconds', 1)
         time.sleep(0.5)
         fb.write_bytes(b'')
         with fb.open('r+b') as fh:
@@ -369,8 +606,8 @@ class SplashFramebuffer(unittest.TestCase):
         fb.unlink(missing_ok=True)
         sentinel = self.tmp / 'wait-wayland-0'
         sentinel.unlink(missing_ok=True)
-        proc = self._popen(fb, '--fb-wait', 20, '--sentinel', sentinel,
-                           '--frames', 0)
+        proc = self._popen(fb, '--fb-wait', 20, '--frames', 0,
+                           '--sentinel', sentinel)
         try:
             time.sleep(0.4)
             sentinel.write_text('')
@@ -383,13 +620,20 @@ class SplashFramebuffer(unittest.TestCase):
             fb.unlink(missing_ok=True)
         self.assertEqual(proc.returncode, 0, err)
         self.assertIn('state=skipped reason=wayland-already-up', out)
-        self.assertNotIn('DRAW', out)
+        self.assertNotIn('LINE row=', out)
         self.assertFalse(fb.exists(), 'the framebuffer was opened during the wait')
 
     def test_bad_arguments_are_refused(self):
         for extra in (('--bpp', '16'), ('--width', '100'), ('--interval-ms', 'x')):
             proc = self._run(self._fb('bad'), *extra, '--frames', 1)
             self.assertEqual(proc.returncode, 2, proc.stdout)
+
+
+class _Proc:
+    """Tiny stand-in so a finished run's markers can be re-parsed."""
+
+    def __init__(self, stdout):
+        self.stdout = stdout
 
 
 class LauncherWiring(unittest.TestCase):
@@ -475,7 +719,7 @@ class LauncherWiring(unittest.TestCase):
 
 
 class GuestMilestoneWriters(unittest.TestCase):
-    """Real guest milestones feed the bar; headless lanes never see the dir."""
+    """Real guest milestones feed the console; headless lanes never see the dir."""
 
     OVERLAY = ROOT / 'emulator-rt' / 'guest' / 'stock-overlay'
 

@@ -1,13 +1,28 @@
-/* nac_boot_splash.c --- interactive-only early-boot progress splash on /dev/fb0.
+/* nac_boot_splash.c --- interactive-only early-boot verbose console on /dev/fb0.
  *
  * WHY THIS EXISTS
  * ---------------
  * A cold QEMU boot of the stock NAC tree takes roughly two minutes before
  * `winston` produces the first frame, and an interactive SDL/Cocoa window shows
  * nothing but black for that whole stretch. This helper gives the headed
- * operator a fake-free boot readout: it owns /dev/fb0 strictly BEFORE Wayland
- * exists, draws a progress bar plus the latest real boot milestone, and hands
- * the framebuffer back the instant the compositor comes up.
+ * operator a fake-free boot readout that reads like a classic Linux verbose
+ * console: a black page with monospace log lines, a green `[  OK  ]` badge for
+ * a completed boot step, a red `[FAILED]` badge for a failed one, plain
+ * indented text for work in progress, and a slim progress bar at the bottom.
+ *
+ * APPEND-ONLY RENDERING
+ * ---------------------
+ * The page is cleared exactly once at startup. After that the helper is a
+ * terminal, not an animator:
+ *
+ *   * a new log line (from /dev/kmsg or a milestone file) costs exactly one
+ *     line: the text area is memmove()d up by one line height and the single
+ *     new bottom line is drawn (`console_put`); nothing above it is touched;
+ *   * the progress bar is only extended, and only when the percentage actually
+ *     changes (`console_bar`);
+ *   * a tick that brings no new line and no new percentage performs ZERO
+ *     framebuffer writes (`drew` stays 0 in the main loop) -- it just polls,
+ *     sleeps and re-checks the handoff sentinels.
  *
  * HARD BOUNDARIES (see AGENTS.md, GOALS.md G8)
  * -------------------------------------------
@@ -17,12 +32,12 @@
  *   * Interactive lanes only. run-native-qemu.sh packs the unit only for
  *     headed runs (display=sdl/cocoa); every --headless / display=none lane
  *     keeps boot_splash=0, so P0 and snapshot witnesses that measure
- *     lit-vs-black /dev/fb0 frames can never see this splash.
+ *     lit-vs-black /dev/fb0 frames can never see this console.
  *   * Clean handoff: the moment /tmp/wayland-0 appears (or a `winston`
  *     process exists, or SIGTERM/timeout), it stops writing, unmaps and exits
  *     0 without touching the framebuffer again.
  *   * RAM-only guest tooling for the QEMU lane: no shipped/firmware byte is
- *     read-modify-written, no NAND/eMMC/SWL is touched, nothing is flashed.
+ *     read-modify-written, no flash device is touched, nothing is installed.
  *     vehicle_tested=false, installable=false.
  *   * It starts as early as systemd allows (wanted by sysinit.target and
  *     nac-full-os.target, no ordering after nac-prepare.service), so it polls
@@ -40,12 +55,14 @@
  *
  * Markers (stdout, one line each):
  *   NAC_BOOT_SPLASH BEGIN fb=.. width=.. height=.. bpp=.. line_length=..
- *   NAC_BOOT_SPLASH DRAW frame=N percent=P milestone=...
+ *   NAC_BOOT_SPLASH CONSOLE rows=.. scale=.. line_height=.. cols=..
+ *   NAC_BOOT_SPLASH LINE row=N kind=ok|fail|start|raw text=...
+ *   NAC_BOOT_SPLASH BAR percent=P
  *   NAC_BOOT_SPLASH state=skipped reason=wayland-already-up
  *   NAC_BOOT_SPLASH state=fb-ready path=.. waited_ms=..
  *   NAC_BOOT_SPLASH state=no-fb path=.. err=..
  *   NAC_BOOT_SPLASH EXIT reason=wayland|sentinel|sigterm|timeout|frames|fb-error \
- *       frames=N percent=P
+ *       frames=N percent=P lines=N
  *
  * Exit codes: 0 clean (including every skip/timeout path), 2 usage,
  * 3 cannot open mmap the framebuffer.
@@ -121,9 +138,22 @@ typedef char nac_fb_fix_smem_len_check[(offsetof(struct nac_fb_fix_screeninfo, s
 typedef char nac_fb_var_bpp_check[(offsetof(struct nac_fb_var_screeninfo, bits_per_pixel) == 24) ? 1 : -1];
 
 #define NAC_MAX_SENTINELS 8
-#define NAC_MAX_MILESTONES 24
 #define NAC_MAX_TEXT 96
-#define NAC_MAX_SHOWN 6
+#define NAC_QUEUE_LEN 128
+#define NAC_MAX_MS_FILES 64
+#define NAC_MAX_MS_SEEN 128
+
+/* Console cell geometry. The shipped menu font is 5x7; a lowercase cell needs
+ * one descender row, so every glyph box is 5x8 with one column of spacing. */
+#define NAC_CELL_W 6
+#define NAC_CELL_H 8
+#define NAC_BADGE_CHARS 9            /* width of "[  OK  ] " in characters */
+
+/* Line kinds, i.e. the systemd-style prefix the operator recognises. */
+#define NAC_KIND_OK 0                /* green "[  OK  ]" + message */
+#define NAC_KIND_FAIL 1              /* red   "[FAILED]" + message */
+#define NAC_KIND_START 2             /* plain indented in-progress message */
+#define NAC_KIND_RAW 3               /* left-margin kernel/console message */
 
 static volatile sig_atomic_t nac_stop;
 
@@ -182,129 +212,288 @@ static void fill_rect(struct canvas *c, int x, int y, int w, int h, uint32_t col
     }
 }
 
-/* 5x7 bitmap font from nac_menu_font.h, scaled by `scale`. Lowercase and any
- * non-ASCII separators collapse to the uppercase/dash glyphs the table has. */
-static void draw_text(struct canvas *c, int x, int y, int scale,
-                      const char *text, uint32_t col)
+/* Lowercase glyphs for the classic console look. nac_menu_font.h only carries
+ * the 5x7 uppercase table the shipped menus use; a verbose boot log needs
+ * "Started stock dbus.service", not "STARTED STOCK DBUS.SERVICE". Boxes are
+ * 5x8 (row 7 holds the descenders of g/j/p/q/y), bit 0 = leftmost column. */
+static const unsigned char nac_console_lower[26][NAC_CELL_H] = {
+    {0x00, 0x00, 0x0e, 0x10, 0x1e, 0x11, 0x1e, 0x00}, /* a */
+    {0x01, 0x01, 0x0d, 0x13, 0x11, 0x11, 0x0f, 0x00}, /* b */
+    {0x00, 0x00, 0x0e, 0x11, 0x01, 0x11, 0x0e, 0x00}, /* c */
+    {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x1e, 0x00}, /* d */
+    {0x00, 0x00, 0x0e, 0x11, 0x1f, 0x01, 0x0e, 0x00}, /* e */
+    {0x0c, 0x12, 0x02, 0x07, 0x02, 0x02, 0x02, 0x00}, /* f */
+    {0x00, 0x00, 0x1e, 0x11, 0x1e, 0x10, 0x10, 0x0e}, /* g */
+    {0x01, 0x01, 0x0d, 0x13, 0x11, 0x11, 0x11, 0x00}, /* h */
+    {0x04, 0x00, 0x06, 0x04, 0x04, 0x04, 0x0e, 0x00}, /* i */
+    {0x08, 0x00, 0x0c, 0x08, 0x08, 0x08, 0x09, 0x06}, /* j */
+    {0x01, 0x01, 0x09, 0x05, 0x03, 0x05, 0x09, 0x00}, /* k */
+    {0x06, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0e, 0x00}, /* l */
+    {0x00, 0x00, 0x0b, 0x15, 0x15, 0x11, 0x11, 0x00}, /* m */
+    {0x00, 0x00, 0x0d, 0x13, 0x11, 0x11, 0x11, 0x00}, /* n */
+    {0x00, 0x00, 0x0e, 0x11, 0x11, 0x11, 0x0e, 0x00}, /* o */
+    {0x00, 0x00, 0x0f, 0x11, 0x0f, 0x01, 0x01, 0x01}, /* p */
+    {0x00, 0x00, 0x16, 0x19, 0x1e, 0x10, 0x10, 0x10}, /* q */
+    {0x00, 0x00, 0x0d, 0x13, 0x01, 0x01, 0x01, 0x00}, /* r */
+    {0x00, 0x00, 0x0e, 0x01, 0x0e, 0x10, 0x0f, 0x00}, /* s */
+    {0x02, 0x02, 0x07, 0x02, 0x02, 0x12, 0x0c, 0x00}, /* t */
+    {0x00, 0x00, 0x11, 0x11, 0x11, 0x19, 0x16, 0x00}, /* u */
+    {0x00, 0x00, 0x11, 0x11, 0x11, 0x0a, 0x04, 0x00}, /* v */
+    {0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0a, 0x00}, /* w */
+    {0x00, 0x00, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x00}, /* x */
+    {0x00, 0x00, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x0e}, /* y */
+    {0x00, 0x00, 0x1f, 0x08, 0x04, 0x02, 0x1f, 0x00}, /* z */
+};
+
+/* One monospace glyph, `scale` device pixels per font pixel. Anything the two
+ * tables do not carry (including the separators a sanitiser rewrote) is blank,
+ * never a substitute glyph, so a log line can never read as something else. */
+static void draw_char(struct canvas *c, int x, int y, int scale, int ch,
+                      uint32_t col)
 {
-    int cx = x;
-    const unsigned char *s = (const unsigned char *)text;
-    for (; *s; ++s) {
-        int ch = *s;
-        int row, glyph_row, glyph_col;
-        if (ch >= 'a' && ch <= 'z') ch -= 32;
-        if (ch < 32 || ch > 126) ch = '-';
-        for (glyph_row = 0; glyph_row < 7; ++glyph_row) {
-            unsigned char bits = nac_menu_font[ch][glyph_row];
-            for (glyph_col = 0; glyph_col < 5; ++glyph_col) {
-                if (!(bits & (1u << glyph_col))) continue;
-                for (row = 0; row < scale; ++row) {
-                    int py = y + glyph_row * scale + row;
-                    int px = cx + glyph_col * scale;
-                    fill_rect(c, px, py, scale, 1, col);
-                }
-            }
+    int row, bit;
+    for (row = 0; row < NAC_CELL_H; ++row) {
+        unsigned char bits;
+        if (ch >= 'a' && ch <= 'z') {
+            bits = nac_console_lower[ch - 'a'][row];
+        } else if (row < 7 && ch > 32 && ch < 127) {
+            bits = nac_menu_font[ch][row];
+        } else {
+            bits = 0;
         }
-        cx += 6 * scale;
+        if (!bits) continue;
+        for (bit = 0; bit < 5; ++bit)
+            if (bits & (1u << bit))
+                fill_rect(c, x + bit * scale, y + row * scale, scale, scale, col);
     }
 }
 
-static int text_width(int scale, const char *text)
+/* Draws at most `max_chars` characters: the console never lets a long kernel
+ * line wrap into the next row, because that row is owned by the next event. */
+static void draw_text(struct canvas *c, int x, int y, int scale,
+                      const char *text, int max_chars, uint32_t col)
 {
-    return (int)strlen(text) * 6 * scale;
+    int cx = x, n = 0;
+    const unsigned char *s = (const unsigned char *)text;
+    for (; *s && (max_chars < 0 || n < max_chars); ++s, ++n) {
+        int ch = *s;
+        if (ch == '\t') ch = ' ';
+        if (ch < 32 || ch > 126) ch = ' ';
+        draw_char(c, cx, y, scale, ch, col);
+        cx += NAC_CELL_W * scale;
+    }
+}
+
+/* ----------------------------------------------------------- line plumbing */
+
+/* Sanitiser: the console font only carries printable ASCII, and a kernel
+ * record may arrive with a tab, a control byte or an embedded source prefix. */
+static int clean_line(char *dst, const char *src)
+{
+    int i, n = 0;
+    for (i = 0; src[i] && n < NAC_MAX_TEXT - 1; ++i) {
+        unsigned char ch = (unsigned char)src[i];
+        if (ch == '\t') ch = ' ';
+        if (ch < 32 || ch > 126) continue;
+        dst[n++] = (char)ch;
+    }
+    dst[n] = 0;
+    while (n > 0 && dst[n - 1] == ' ') dst[--n] = 0;
+    {
+        int lead = 0;
+        while (dst[lead] == ' ') ++lead;
+        if (lead) memmove(dst, dst + lead, (size_t)(n - lead) + 1);
+    }
+    return (int)strlen(dst);
+}
+
+/* Bounded copy: dirent names and record text are attacker-sized, the console
+ * buffers are not. */
+static void copy_str(char *dst, size_t cap, const char *src)
+{
+    size_t n = strlen(src);
+    if (n >= cap) n = cap - 1;
+    memcpy(dst, src, n);
+    dst[n] = 0;
+}
+
+static int starts_with_ci(const char *s, const char *prefix)
+{
+    for (; *prefix; ++s, ++prefix) {
+        int a = (unsigned char)*s, b = (unsigned char)*prefix;
+        if (a >= 'A' && a <= 'Z') a += 32;
+        if (a != b) return 0;
+    }
+    return 1;
+}
+
+static int contains_ci(const char *s, const char *needle)
+{
+    for (; *s; ++s)
+        if (starts_with_ci(s, needle)) return 1;
+    return 0;
+}
+
+/* Classify a console record into the systemd-style prefix the operator knows.
+ * Only the record's own words are used, so the badge never claims more than
+ * the boot actually reported (vehicle_tested=false: this is a readout). */
+static int classify(const char *text)
+{
+    static const char *const failures[] = {
+        "fail", "error", "panic", "fatal", "denied", "timeout", "emerg", 0
+    };
+    static const char *const done[] = {
+        "started ", "reached ", "mounted ", "created ", "listening on",
+        "inserted ", "found device", "stopped ", "unmounted ", 0
+    };
+    static const char *const busy[] = {
+        "starting ", "stopping ", "reloading ", "mounting ", "creating ",
+        "listening", "waiting ", "expecting ", "dependency ", 0
+    };
+    int i;
+    for (i = 0; failures[i]; ++i)
+        if (contains_ci(text, failures[i])) return NAC_KIND_FAIL;
+    for (i = 0; done[i]; ++i)
+        if (starts_with_ci(text, done[i])) return NAC_KIND_OK;
+    for (i = 0; busy[i]; ++i)
+        if (starts_with_ci(text, busy[i])) return NAC_KIND_START;
+    return NAC_KIND_RAW;
+}
+
+static const char *kind_name(int kind)
+{
+    switch (kind) {
+    case NAC_KIND_OK: return "ok";
+    case NAC_KIND_FAIL: return "fail";
+    case NAC_KIND_START: return "start";
+    default: return "raw";
+    }
+}
+
+/* Pending console lines. Producers append in arrival order; the main loop
+ * drains one tick at a time, so a burst of kernel records becomes a burst of
+ * lines instead of one line overwriting another. */
+struct qline {
+    int kind;
+    char text[NAC_MAX_TEXT];
+};
+
+static struct qline nac_q[NAC_QUEUE_LEN];
+static int nac_q_head;
+static int nac_q_count;
+
+static void queue_push(int kind, const char *text)
+{
+    char clean[NAC_MAX_TEXT];
+    int slot;
+    if (clean_line(clean, text) == 0) return;
+    if (nac_q_count >= NAC_QUEUE_LEN) {   /* oldest first: drop the stalest */
+        nac_q_head = (nac_q_head + 1) % NAC_QUEUE_LEN;
+        --nac_q_count;
+    }
+    slot = (nac_q_head + nac_q_count) % NAC_QUEUE_LEN;
+    nac_q[slot].kind = kind;
+    memcpy(nac_q[slot].text, clean, strlen(clean) + 1);
+    ++nac_q_count;
+}
+
+static int queue_pop(struct qline *out)
+{
+    if (nac_q_count <= 0) return 0;
+    *out = nac_q[nac_q_head];
+    nac_q_head = (nac_q_head + 1) % NAC_QUEUE_LEN;
+    --nac_q_count;
+    return 1;
 }
 
 /* ---------------------------------------------------------------- milestones */
 
-struct milestone {
+struct ms_file {
     int order;
-    char text[NAC_MAX_TEXT];
+    char name[NAC_MAX_TEXT];
 };
 
-static struct milestone nac_ms[NAC_MAX_MILESTONES];
-static int nac_ms_count;
+static char nac_ms_seen[NAC_MAX_MS_SEEN][NAC_MAX_TEXT];
+static int nac_ms_seen_count;
 
-static void milestone_add(int order, const char *text)
+static int ms_already_seen(const char *name)
 {
-    char clean[NAC_MAX_TEXT];
-    int i, n = 0;
-    /* Sanitiser: the framebuffer font only has the printable ASCII range. */
-    for (i = 0; text[i] && n < NAC_MAX_TEXT - 1; ++i) {
-        unsigned char ch = (unsigned char)text[i];
-        if (ch == '\t') ch = ' ';
-        if (ch < 32 || ch > 126) continue;
-        clean[n++] = (char)ch;
-    }
-    clean[n] = 0;
-    while (n > 0 && clean[n - 1] == ' ') clean[--n] = 0;
-    while (clean[0] == ' ') memmove(clean, clean + 1, strlen(clean));
-    if (!clean[0]) return;
-    /* De-duplicate so a repeated kmsg line never fills the screen. */
-    for (i = 0; i < nac_ms_count; ++i)
-        if (!strcmp(nac_ms[i].text, clean)) return;
-    if (nac_ms_count >= NAC_MAX_MILESTONES) {
-        memmove(nac_ms, nac_ms + 1, sizeof(nac_ms[0]) * (NAC_MAX_MILESTONES - 1));
-        nac_ms_count = NAC_MAX_MILESTONES - 1;
-    }
-    nac_ms[nac_ms_count].order = order;
-    memcpy(nac_ms[nac_ms_count].text, clean, (size_t)n + 1);
-    ++nac_ms_count;
+    int i;
+    for (i = 0; i < nac_ms_seen_count; ++i)
+        if (!strcmp(nac_ms_seen[i], name)) return 1;
+    return 0;
 }
 
-static int cmp_ms(const void *a, const void *b)
+static void ms_mark_seen(const char *name)
 {
-    const struct milestone *x = a, *y = b;
+    if (nac_ms_seen_count >= NAC_MAX_MS_SEEN) return;   /* never grows */
+    copy_str(nac_ms_seen[nac_ms_seen_count], NAC_MAX_TEXT, name);
+    ++nac_ms_seen_count;
+}
+
+static int cmp_ms_file(const void *a, const void *b)
+{
+    const struct ms_file *x = a, *y = b;
     if (x->order != y->order) return x->order < y->order ? -1 : 1;
-    return strcmp(x->text, y->text);
+    return strcmp(x->name, y->name);
 }
 
-static void milestone_sort(void)
-{
-    if (nac_ms_count > 1)
-        qsort(nac_ms, (size_t)nac_ms_count, sizeof(nac_ms[0]), cmp_ms);
-}
-
-/* Milestone files: /run/nac-boot/milestones/NN-label. Cheap and race-free,
- * but note the helper only reads - it never creates its milestone files. */
+/* Milestone files: /run/nac-boot/milestones/NN-label, written by the guest
+ * scripts only when the directory exists. Each file is turned into exactly one
+ * console line, in numeric order, and never twice: the parse of the name (not
+ * a guess about the boot) decides both the order and the wording. */
 static void poll_milestone_dir(const char *dir)
 {
     DIR *d;
     struct dirent *e;
+    struct ms_file files[NAC_MAX_MS_FILES];
+    int count = 0, i;
     if (!dir || !dir[0]) return;
     d = opendir(dir);
     if (!d) return;
     while ((e = readdir(d)) != NULL) {
-        const char *name = e->d_name;
         int order = 0;
-        const char *p = name;
-        char label[NAC_MAX_TEXT];
-        if (name[0] == '.') continue;
-        while (*p >= '0' && *p <= '9') { order = order * 10 + (*p - '0'); ++p; }
-        if (*p == '-' || *p == '_') ++p;
-        if (!*p) continue;
-        snprintf(label, sizeof(label), "%.*s", NAC_MAX_TEXT - 1, p);
+        if (e->d_name[0] == '.') continue;
+        if (ms_already_seen(e->d_name)) continue;
+        /* The NN- prefix orders the milestones; the rest is the label. */
         {
-            int i;
-            for (i = 0; label[i]; ++i) {
-                if (label[i] == '-' || label[i] == '_') label[i] = ' ';
-            }
+            const char *p = e->d_name;
+            while (*p >= '0' && *p <= '9') { order = order * 10 + (*p - '0'); ++p; }
+            if (*p == '-' || *p == '_') ++p;
+            if (!*p) continue;
         }
-        milestone_add(order, label);
+        if (count >= NAC_MAX_MS_FILES) break;
+        files[count].order = order;
+        copy_str(files[count].name, NAC_MAX_TEXT, e->d_name);
+        ++count;
     }
     closedir(d);
+    if (count > 1) qsort(files, (size_t)count, sizeof(files[0]), cmp_ms_file);
+    for (i = 0; i < count; ++i) {
+        char label[NAC_MAX_TEXT];
+        const char *p = files[i].name;
+        int j;
+        while (*p >= '0' && *p <= '9') ++p;
+        if (*p == '-' || *p == '_') ++p;
+        copy_str(label, sizeof(label), p);
+        for (j = 0; label[j]; ++j)
+            if (label[j] == '-' || label[j] == '_') label[j] = ' ';
+        ms_mark_seen(files[i].name);
+        queue_push(NAC_KIND_OK, label);
+    }
 }
 
-/* /dev/kmsg: the kernel + systemd console records the real boot writes.
- * Best-effort (root may be restricted); the splash still animates without it. */
-static void kmsg_record(char *line, int *seq)
+/* /dev/kmsg: the kernel + systemd console record the real boot writes.
+ * Best-effort (root may be restricted); the console still works without it. */
+static void kmsg_record(char *line)
 {
     const char *msg = strchr(line, ';');
     msg = msg ? msg + 1 : line;
-    if (strstr(msg, "nac-boot-splash")) return;
-    milestone_add(1000 + (*seq)++, msg);
+    if (strstr(msg, "nac-boot-splash")) return;      /* never echo ourselves */
+    queue_push(classify(msg), msg);
 }
 
-static int kmsg_drain(int fd, int *seq)
+static int kmsg_drain(int fd)
 {
     char buf[1024];
     int got = 0;
@@ -319,7 +508,7 @@ static int kmsg_drain(int fd, int *seq)
         while (*p) {
             char *nl = strchr(p, '\n');
             if (nl) *nl = 0;
-            kmsg_record(p, seq);
+            kmsg_record(p);
             if (!nl) break;
             p = nl + 1;
         }
@@ -359,6 +548,147 @@ static int winston_running(void)
     }
     closedir(d);
     return found;
+}
+
+/* ------------------------------------------------------------- the console */
+
+struct console {
+    struct canvas c;
+    int scale, char_w, line_h;
+    int mx, top, rows, max_chars;
+    int next_row;          /* rows already printed; == rows means "full" */
+    int bar_x, bar_y, bar_w, bar_h;
+    int bar_fill;          /* pixels currently filled, never shrinks */
+    int percent;           /* last percentage actually drawn, -1 = none yet */
+    int lines;             /* lines printed since the single clear */
+};
+
+static void console_layout(struct console *k)
+{
+    struct canvas *c = &k->c;
+    int scale = c->height / 240;
+    int text_bottom;
+
+    if (scale < 1) scale = 1;
+    if (scale > 4) scale = 4;
+    k->scale = scale;
+    k->char_w = NAC_CELL_W * scale;
+    k->line_h = (NAC_CELL_H + 2) * scale;
+
+    k->mx = c->width / 24;
+    if (k->mx < 4) k->mx = 4;
+    k->top = c->height / 32;
+    if (k->top < 2) k->top = 2;
+
+    k->bar_h = c->height / 96;
+    if (k->bar_h < 3) k->bar_h = 3;
+    k->bar_x = k->mx;
+    k->bar_w = c->width - 2 * k->mx;
+    k->bar_y = c->height - c->height / 24;
+    if (k->bar_y + k->bar_h > c->height) k->bar_y = c->height - k->bar_h;
+
+    text_bottom = k->bar_y - k->top;
+    if (text_bottom < k->line_h) text_bottom = k->line_h;
+    k->rows = text_bottom / k->line_h;
+    if (k->rows < 1) k->rows = 1;
+
+    k->max_chars = (c->width - 2 * k->mx) / k->char_w;
+    if (k->max_chars < NAC_BADGE_CHARS + 8) k->max_chars = NAC_BADGE_CHARS + 8;
+}
+
+/* The ONE full-screen write of the whole run: black console page, slim
+ * progress trough and the opening banner line. Everything after this is
+ * append-only. */
+static void console_clear(struct console *k)
+{
+    struct canvas *c = &k->c;
+
+    fill_rect(c, 0, 0, c->width, c->height, pack_rgb(c, 0x00, 0x00, 0x00));
+    /* Trough + hairline border: drawn once, only the fill is ever updated. */
+    fill_rect(c, k->bar_x, k->bar_y, k->bar_w, k->bar_h,
+              pack_rgb(c, 0x14, 0x18, 0x1c));
+    fill_rect(c, k->bar_x, k->bar_y - 1, k->bar_w, 1,
+              pack_rgb(c, 0x2c, 0x33, 0x3a));
+    fill_rect(c, k->bar_x, k->bar_y + k->bar_h, k->bar_w, 1,
+              pack_rgb(c, 0x2c, 0x33, 0x3a));
+    k->bar_fill = 0;
+    k->percent = -1;
+    k->next_row = 0;
+    k->lines = 0;
+}
+
+/* Draws one line into row `row` (already cleared). Only this row is written. */
+static void console_draw_row(struct console *k, int row, int kind,
+                             const char *text)
+{
+    struct canvas *c = &k->c;
+    int y = k->top + row * k->line_h;
+    int x = k->mx;
+    int budget = k->max_chars;
+    uint32_t msg_col;
+
+    if (kind == NAC_KIND_OK || kind == NAC_KIND_FAIL) {
+        uint32_t badge = (kind == NAC_KIND_OK)
+                             ? pack_rgb(c, 0x3f, 0xc4, 0x5c)   /* green */
+                             : pack_rgb(c, 0xdf, 0x4a, 0x4a);   /* red   */
+        draw_text(c, x, y, k->scale,
+                  kind == NAC_KIND_OK ? "[  OK  ]" : "[FAILED]", budget, badge);
+        x += NAC_BADGE_CHARS * k->char_w;
+        budget -= NAC_BADGE_CHARS;
+        msg_col = pack_rgb(c, 0xd6, 0xdc, 0xe3);
+    } else if (kind == NAC_KIND_START) {
+        x += NAC_BADGE_CHARS * k->char_w;
+        budget -= NAC_BADGE_CHARS;
+        msg_col = pack_rgb(c, 0xd6, 0xdc, 0xe3);
+    } else {
+        msg_col = pack_rgb(c, 0xa8, 0xb0, 0xb9);   /* kernel console grey */
+    }
+    if (budget < 1) return;
+    draw_text(c, x, y, k->scale, text, budget, msg_col);
+}
+
+/* The append path: exactly one line of framebuffer traffic. When the text area
+ * is full the whole block moves up by one line height (memmove, one pass over
+ * the text area only -- never a repaint of its contents) and the single new
+ * bottom row is cleared and drawn. The progress bar is untouched. */
+static void console_put(struct console *k, int kind, const char *text)
+{
+    struct canvas *c = &k->c;
+    int y;
+
+    if (k->next_row >= k->rows) {
+        size_t pitch = (size_t)c->stride * 4u;
+        unsigned char *area =
+            (unsigned char *)(c->px + (size_t)k->top * (size_t)c->stride);
+        size_t scroll = pitch * (size_t)k->line_h * (size_t)(k->rows - 1);
+        if (scroll > 0) memmove(area, area + pitch * (size_t)k->line_h, scroll);
+        k->next_row = k->rows - 1;
+    }
+    y = k->top + k->next_row * k->line_h;
+    /* Clear just this row so scrolled-in stale pixels cannot survive. */
+    fill_rect(c, k->mx, y, k->max_chars * k->char_w, k->line_h,
+              pack_rgb(c, 0x00, 0x00, 0x00));
+    console_draw_row(k, k->next_row, kind, text);
+    ++k->next_row;
+    ++k->lines;
+}
+
+/* Progress bar: written only when the percentage changes, and then only the
+ * segment that grew. Returns 1 when it wrote something. */
+static int console_bar(struct console *k, int percent)
+{
+    struct canvas *c = &k->c;
+    int want;
+    if (percent < 0) percent = 0;
+    if (percent > 100) percent = 100;
+    if (percent <= k->percent) return 0;         /* monotonic, no repaint */
+    k->percent = percent;
+    want = k->bar_w * percent / 100;
+    if (want <= k->bar_fill) return 0;           /* nothing new to draw */
+    fill_rect(c, k->bar_x + k->bar_fill, k->bar_y, want - k->bar_fill,
+              k->bar_h, pack_rgb(c, 0xcf, 0xd8, 0xe2));
+    k->bar_fill = want;
+    return 1;
 }
 
 /* ------------------------------------------------------------------- driver */
@@ -448,60 +778,6 @@ static int parse_args(int argc, char **argv, struct opts *o)
     return 0;
 }
 
-/* Draw one frame: near-black page, title, progress bar + percentage, and the
- * last milestones the real boot published. Deliberately unlike any stock HMI
- * frame, so even an accidentally-enabled lane cannot read as a lit UI page. */
-static void draw_frame(struct canvas *c, int percent, int frame)
-{
-    char line[32];
-    int bar_x = c->width / 12;
-    int bar_w = c->width - 2 * bar_x;
-    int bar_y = c->height * 48 / 100;
-    int bar_h = c->height / 26;
-    int filled = bar_w * percent / 100;
-    int i, shown;
-
-    fill_rect(c, 0, 0, c->width, c->height, pack_rgb(c, 0x0b, 0x0d, 0x10));
-
-    draw_text(c, c->width / 12, c->height * 20 / 100, c->height / 160,
-              "PEUGEOT NAC WAVE 4 - NATIVE BOOT", pack_rgb(c, 0xe6, 0xec, 0xf4));
-    draw_text(c, c->width / 12, c->height * 20 / 100 + c->height * 8 / 100,
-              c->height / 320, "STOCK SYSTEMD SYSTEM - PRE-WAYLAND BOOT",
-              pack_rgb(c, 0x72, 0x80, 0x8f));
-
-    /* Progress bar: trough, fill, then a 2px border so it stays crisp. */
-    fill_rect(c, bar_x, bar_y, bar_w, bar_h, pack_rgb(c, 0x1b, 0x20, 0x28));
-    if (filled > 0) fill_rect(c, bar_x, bar_y, filled, bar_h,
-                              pack_rgb(c, 0xd8, 0xe2, 0xf0));
-    fill_rect(c, bar_x, bar_y - 2, bar_w, 2, pack_rgb(c, 0x33, 0x3c, 0x48));
-    fill_rect(c, bar_x, bar_y + bar_h, bar_w, 2, pack_rgb(c, 0x33, 0x3c, 0x48));
-    fill_rect(c, bar_x - 2, bar_y, 2, bar_h, pack_rgb(c, 0x33, 0x3c, 0x48));
-    fill_rect(c, bar_x + bar_w, bar_y, 2, bar_h, pack_rgb(c, 0x33, 0x3c, 0x48));
-
-    snprintf(line, sizeof(line), "%d%%", percent);
-    draw_text(c, bar_x, bar_y + bar_h + c->height / 40, c->height / 200, line,
-              pack_rgb(c, 0xe6, 0xec, 0xf4));
-    snprintf(line, sizeof(line), "FRAME %d", frame);
-    draw_text(c, bar_x + bar_w - text_width(c->height / 400, line),
-              bar_y + bar_h + c->height / 40, c->height / 400, line,
-              pack_rgb(c, 0x72, 0x80, 0x8f));
-
-    if (!nac_ms_count) {
-        draw_text(c, bar_x, bar_y + bar_h + c->height / 16, c->height / 320,
-                  "WAITING FOR FIRST BOOT MILESTONE", pack_rgb(c, 0x72, 0x80, 0x8f));
-        return;
-    }
-    shown = nac_ms_count < NAC_MAX_SHOWN ? nac_ms_count : NAC_MAX_SHOWN;
-    for (i = 0; i < shown; ++i) {
-        const struct milestone *m = &nac_ms[nac_ms_count - shown + i];
-        int y = bar_y + bar_h + c->height / 16 + i * (c->height / 24);
-        int latest = (i == shown - 1);
-        draw_text(c, bar_x, y, c->height / 400, m->text,
-                  pack_rgb(c, latest ? 0xc8 : 0x72, latest ? 0xd4 : 0x80,
-                           latest ? 0xe2 : 0x8f));
-    }
-}
-
 /* Clamp a driver-reported geometry to something we can safely write, so a bad
  * or half-valid ioctl can never turn into an out-of-bounds framebuffer write.
  *
@@ -527,16 +803,32 @@ static void clamp_geometry(int *pw, int *ph, int *pstride, uint32_t smem_len)
     *pstride = s;
 }
 
+/* Resolves the handoff sentinels: an explicit --sentinel wins, otherwise the
+ * two well-known Wayland socket directories are used. `winston` is checked
+ * separately when /proc is readable. */
+static int sentinel_hit(const struct opts *o)
+{
+    int i;
+    for (i = 0; i < o->nsentinels; ++i)
+        if (file_exists(o->sentinels[i])) return 1;
+    if (!o->nsentinels &&
+        (file_exists("/tmp/wayland-0") || file_exists("/run/wayland-0")))
+        return 1;
+    if (o->use_proc && winston_running()) return 1;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     struct opts o;
     struct nac_fb_var_screeninfo var;
     struct nac_fb_fix_screeninfo fix;
+    struct console con;
     struct canvas canvas;
     struct sigaction sa;
     int rc, fd, have_var = 0, frame = 0, percent = 0, reason_skip = 0;
     int fb_wait_ms = 0, fb_errno = 0;
-    int kmsg_fd = -1, kmsg_seq = 0;
+    int kmsg_fd = -1, total_lines = 0;
     int width, height, stride, bpp = 32;
     size_t bytes;
     long long started;
@@ -549,17 +841,7 @@ int main(int argc, char **argv)
     /* Never draw if the compositor already owns the screen: not even a single
      * background fill, so a witness that samples this framebuffer sees exactly
      * what winston put there. */
-    {
-        int i;
-        for (i = 0; i < o.nsentinels; ++i)
-            if (file_exists(o.sentinels[i])) reason_skip = 1;
-        if (!o.nsentinels) {
-            if (file_exists("/tmp/wayland-0") || file_exists("/run/wayland-0"))
-                reason_skip = 1;
-        }
-        if (o.use_proc && winston_running()) reason_skip = 1;
-    }
-    if (reason_skip) {
+    if (sentinel_hit(&o)) {
         printf("NAC_BOOT_SPLASH state=skipped reason=wayland-already-up\n");
         fflush(stdout);
         return 0;
@@ -580,20 +862,13 @@ int main(int argc, char **argv)
         long long wait_started = now_ms();
         fd = -1;
         for (;;) {
-            int i, hit = 0;
             fd = open(o.fb, O_RDWR);
             if (fd >= 0) break;
             fb_errno = errno;
             fb_wait_ms = (int)(now_ms() - wait_started);
             if (nac_stop) break;
             if (fb_wait_ms >= o.fb_wait_s * 1000) break;
-            for (i = 0; i < o.nsentinels; ++i)
-                if (file_exists(o.sentinels[i])) hit = 1;
-            if (!o.nsentinels &&
-                (file_exists("/tmp/wayland-0") || file_exists("/run/wayland-0")))
-                hit = 1;
-            if (!hit && o.use_proc && winston_running()) hit = 1;
-            if (hit) { reason_skip = 1; break; }
+            if (sentinel_hit(&o)) { reason_skip = 1; break; }
             sleep_ms(100);
         }
         if (reason_skip) {
@@ -668,56 +943,70 @@ int main(int argc, char **argv)
            o.fb, width, height, bpp, stride * 4);
     fflush(stdout);
 
-    if (o.kmsg[0]) {
-        kmsg_fd = open(o.kmsg, O_RDONLY | O_NONBLOCK);
-    }
+    if (o.kmsg[0]) kmsg_fd = open(o.kmsg, O_RDONLY | O_NONBLOCK);
+
+    memset(&con, 0, sizeof(con));
+    con.c = canvas;
+    console_layout(&con);
+    console_clear(&con);
+    printf("NAC_BOOT_SPLASH CONSOLE rows=%d scale=%d line_height=%d cols=%d\n",
+           con.rows, con.scale, con.line_h, con.max_chars);
+    /* Banner: a statement about this helper, not a claim about the boot. */
+    console_put(&con, NAC_KIND_RAW,
+                "nac-boot-splash: verbose console up before Wayland");
+    printf("NAC_BOOT_SPLASH LINE row=0 kind=raw "
+           "text=nac-boot-splash: verbose console up before Wayland\n");
+    ++total_lines;
+    fflush(stdout);
 
     started = now_ms();
 
     for (;;) {
-        int i;
+        int drew = 0;
         long long elapsed;
+        struct qline line;
+
         if (frame > 0 && o.interval_ms > 0) sleep_ms(o.interval_ms);
 
         /* Handoff first: the compositor owns the framebuffer from here on, so
-         * this frame is not drawn and nothing below ever writes again. */
-        {
-            int hit = 0;
-            for (i = 0; i < o.nsentinels; ++i)
-                if (file_exists(o.sentinels[i])) hit = 1;
-            if (!o.nsentinels &&
-                (file_exists("/tmp/wayland-0") || file_exists("/run/wayland-0")))
-                hit = 1;
-            if (!hit && o.use_proc && winston_running()) hit = 1;
-            if (hit) { reason = "wayland"; break; }
-        }
+         * nothing below this point ever writes again. */
+        if (sentinel_hit(&o)) { reason = "wayland"; break; }
         if (nac_stop) { reason = "sigterm"; break; }
         elapsed = now_ms() - started;
         if (elapsed >= (long long)o.timeout_s * 1000) { reason = "timeout"; break; }
         if (o.frames > 0 && frame >= o.frames) { reason = "frames"; break; }
 
         poll_milestone_dir(o.milestones);
-        if (kmsg_fd >= 0) kmsg_drain(kmsg_fd, &kmsg_seq);
-        milestone_sort();
+        if (kmsg_fd >= 0) kmsg_drain(kmsg_fd);
 
+        /* Append-only: one line per record, one row of pixels per line. */
+        while (queue_pop(&line)) {
+            int row = con.next_row < con.rows ? con.next_row : con.rows - 1;
+            console_put(&con, line.kind, line.text);
+            printf("NAC_BOOT_SPLASH LINE row=%d kind=%s text=%s\n", row,
+                   kind_name(line.kind), line.text);
+            ++total_lines;
+            drew = 1;
+        }
+
+        /* Bar grows only when the estimate advances; an unchanged percentage
+         * (the common case) writes nothing at all. */
         {
             long long p = 100 * elapsed / ((long long)o.estimate_s * 1000);
             if (p > 99) p = 99;
             if ((int)p > percent) percent = (int)p;
         }
-        draw_frame(&canvas, percent, frame);
-        ++frame;
-        if (frame == 1 || frame % 5 == 0 || o.frames > 0) {
-            printf("NAC_BOOT_SPLASH DRAW frame=%d percent=%d milestone=%s\n",
-                   frame - 1, percent,
-                   nac_ms_count ? nac_ms[nac_ms_count - 1].text : "none");
-            fflush(stdout);
+        if (console_bar(&con, percent)) {
+            printf("NAC_BOOT_SPLASH BAR percent=%d\n", con.percent);
+            drew = 1;
         }
+        if (drew) fflush(stdout);
+        ++frame;
     }
 
-    if (reason[0] == 'w' /* wayland */) percent = 100;
-    printf("NAC_BOOT_SPLASH EXIT reason=%s frames=%d percent=%d\n", reason, frame,
-           percent);
+    if (!strcmp(reason, "wayland")) percent = 100;
+    printf("NAC_BOOT_SPLASH EXIT reason=%s frames=%d percent=%d lines=%d\n",
+           reason, frame, percent, total_lines);
     fflush(stdout);
     if (kmsg_fd >= 0) close(kmsg_fd);
     /* The handoff is explicitly "stop writing, unmap, exit": no final clear,
