@@ -108,7 +108,9 @@ PROGRESS_HEARTBEAT_S = 10.0       # in-progress JSON refresh interval
 # window runs again after the restore, so the probe MUST be repeated: one
 # attempt at t=0 is always refused (resume-1, 2026-11-29).
 RELEASE_PROBE_SPACING_S = 0.5
+RELEASE_PROBE_RESEND_S = 2.0     # re-send an ACCEPTED probe until the release is proven
 RELEASE_PROBE_BUDGET_S = 30.0
+CONSOLE_UNPARK_RESEND_S = 10.0   # re-deliver the mailbox unpark until proven
 FRAME_NONBLACK_MIN = 10000       # carousel frame has far more nonblack pixels
 APP_NONBLACK_MIN = 8000          # six_tile_witness media threshold
 RESTORE_BUDGET_S = 5.0           # review: <=5 s to a current-generation input-ready carousel
@@ -708,6 +710,35 @@ def queue_guest_command(command: str, run_dir=None) -> Path:
     return path
 
 
+def requeue_console_unpark(info: dict, out=None) -> None:
+    """Re-deliver the console unpark command (Wave 3I).
+
+    _watch_extra (tools/qemu_rt3.py) types a mailbox command only when
+    extra.cmd CHANGES, so a command typed while the guest was frozen is never
+    re-delivered (Wave 3I runs 1-2: the unpark was queued at loadvm, the guest
+    never executed, no echo ever appeared). Re-queue `rm -f /tmp/nac/stream-park`
+    with a retry-counter comment every CONSOLE_UNPARK_RESEND_S until the release
+    is proven; the command is idempotent, so re-typing it on a live guest is
+    harmless. Callers must gate this on the Interaction's wait_input stage so a
+    re-queue can never clobber a pending HOME command in the same mailbox file.
+    """
+    out = out or sys.stdout
+    if info.get('released') or info.get('gave_up'):
+        return
+    now = time.monotonic()
+    if now - info.get('t_console_resent', info.get('t_start', now)) < CONSOLE_UNPARK_RESEND_S:
+        return
+    retries = info.get('console_retries', 0) + 1
+    info['console_retries'] = retries
+    info['t_console_resent'] = now
+    try:
+        queue_guest_command(f'rm -f {PARK_FILE} # unpark retry {retries}')
+        print(f'INSTANT unpark: console command re-queued (retry {retries})',
+              file=out, flush=True)
+    except (OSError, TypeError) as exc:
+        info['console_requeue_error'] = f'{type(exc).__name__}: {exc}'
+
+
 def park_enabled() -> bool:
     """The capture barrier only runs when the bridge latch is pinned on.
 
@@ -922,8 +953,31 @@ def release_parked(info: dict, server, out=None) -> str | None:
             info['probe_first_error'] = p.get('error')
             info['t_first_probe_s'] = round(now - info['t_start'], 3)
     if info['probe'].get('sent'):
-        # Guest-side effect cannot be read over this transport; the caller
-        # accepts the fresh frame (or the HMI stream's new generation).
+        # "sent" proves only the host-side connect+send (see
+        # ViewerServer.probe_stream_release): a guest that is frozen at
+        # delivery time swallows the byte, and the old code then NEVER re-sent
+        # it (Wave 3I runs 1-2: probe accepted at loadvm+0.055 s while the
+        # vCPU was frozen, probe_attempts stayed 1, no release ever fired).
+        # Re-send paced until the caller proves the release with a fresh frame
+        # (await_release_update sets info['released']) or the budget ends.
+        if (not info.get('released') and not info.get('gave_up')
+                and now - info['t_start'] < RELEASE_PROBE_BUDGET_S
+                and now - info.get('t_probe_resent', info.get('t_last_probe', now))
+                >= RELEASE_PROBE_RESEND_S):
+            port = info.get('probe_port') or park_probe_port(server)
+            info['probe_port'] = port
+            result = server.probe_stream_release(port, timeout=0.5,
+                                                 label='serial-ack-resend')
+            info['probe_attempts'] = info.get('probe_attempts', 1) + 1
+            info['probe_last'] = result
+            info['t_probe_resent'] = now
+            info['t_last_probe'] = now
+            if result.get('sent'):
+                info['probe'] = result
+                info['t_probe_sent'] = round(now - info['t_start'], 3)
+            print(f'INSTANT release: probe re-sent attempt '
+                  f'{info["probe_attempts"]} sent={result.get("sent")} '
+                  f't={now - info["t_start"]:.1f}s', file=out, flush=True)
         return None
     # The probe was refused. This is EXPECTED for a moment after a restore: the
     # bridge's listener lives inside the guest and is only bound once its park
@@ -1181,6 +1235,59 @@ def do_savevm(run_dir: Path, tag: str) -> dict:
         out['valid'] = False
     out['savevm_seconds'] = round(time.monotonic() - t0, 2)
     return out
+
+
+def _parse_pc(text: str) -> str | None:
+    """Extract the PC from HMP `info registers` output.
+
+    ARM prints the program counter as R15 (some versions as PC=), x86 as RIP=.
+    Accept all three spellings.
+    """
+    for pat in (r'\bPC=([0-9a-fA-F]{8})\b', r'\bR15=([0-9a-fA-F]{8})\b',
+                r'\bRIP=([0-9a-fA-F]{16})\b'):
+        m = re.search(pat, text or '')
+        if m:
+            return m.group(1)
+    return None
+
+
+def sample_guest_pc(run_dir=None) -> dict:
+    """Read-only post-loadvm liveness diagnostic (Wave 3I): HMP `info registers`
+    + `info cpus` via QMP.
+
+    Answers "is the restored guest actually executing?" independently of every
+    stream/UART theory: two samples with the same PC mean the vCPU did not
+    resume after loadvm; an advancing PC means the guest runs and any silence
+    is transport-only. Never mutates guest state.
+    """
+    d = Path(run_dir or STATE.get('run_dir') or '.')
+    try:
+        def run(qmp: QmpClient):
+            text = qmp.human_monitor('info registers') or ''
+            cpus = qmp.human_monitor('info cpus') or ''
+            return {'pc': _parse_pc(text),
+                    'registers': text.strip()[:600],
+                    'cpus': cpus.strip()[:200]}
+        return qmp_session(d, run, timeout=15.0)
+    except Exception as exc:  # noqa: BLE001 - diagnostic must never kill the run
+        return {'error': f'{type(exc).__name__}: {exc}'}
+
+
+def send_cont(run_dir=None) -> dict:
+    """QMP `cont`: resume a VM that loadvm left stopped (Wave 3I).
+
+    Standard post-loadvm recovery step and a no-op on an already-running VM;
+    sent at most once per load, only when two PC samples show a frozen vCPU.
+    Recorded verbatim in the evidence -- if the PC advances afterwards, the
+    root cause was the runstate, not the stream/UART transport.
+    """
+    d = Path(run_dir or STATE.get('run_dir') or '.')
+    try:
+        def run(qmp: QmpClient):
+            return {'cont_return': qmp.command('cont')}
+        return qmp_session(d, run, timeout=15.0)
+    except Exception as exc:  # noqa: BLE001 - diagnostic must never kill the run
+        return {'error': f'{type(exc).__name__}: {exc}'}
 
 
 def do_loadvm(run_dir: Path, tag: str) -> dict:
@@ -1710,6 +1817,14 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                 # stream): the restored bridge reconnects itself and re-sends the
                 # cached real frame, which is what proves the restore live.
                 st['unpark'] = unpark_stream()
+                # The console unpark is only ONE release transport and it depends
+                # on the restored UART (documented dead after -loadvm, B7). The
+                # input-independent transports (probe port 0x01, in-band CLI when
+                # NAC_INSTANT_RELEASE_DIAG=1) are driven every poll below while
+                # the interaction waits -- exactly like resume mode does.
+                release['console'] = st['unpark']
+                release['t_start'] = time.monotonic()
+                release['t_start_inband'] = rel()
                 inter = Interaction(server, STATE['tile'], epoch=st['restore_epoch'],
                                     base_rel=t_load)
                 # rebase the post-load clock onto the load request (review: start
@@ -1728,38 +1843,118 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                         pass
                     print(f'INSTANT smoke first fresh frame after load t={inter.rel():.2f}s '
                           f'gen={hmi.generation} seq={f.sequence}', flush=True)
+                    if release.get('parked_capture'):
+                        # a fresh post-restore frame IS the release proof
+                        await_release_update(release, server,
+                                             fresh_frame_at=inter.rel())
             if inter is not None:
                 verdict = inter.step(st)
-                if verdict is not None:
-                    if st['reload'] is None and verdict == 'ok':
-                        # Tile proof done (HOME is not attempted: fail-closed).
-                        st['interaction'] = {'click': inter.click, 'home': inter.home,
-                                             'input_ready_at': inter.input_ready_at}
-                        try:
-                            server.save_png(ev / f'{label}-app.png')
-                            server.dump_stream_frames(ev / f'{label}-streams')
-                        except OSError:
-                            pass
-                        # second load AFTER the app interaction: rollback must
-                        # return to the captured carousel, not the app state.
-                        # No interaction is re-run after the reload, so the
-                        # fresh-frame check is not contaminated by a new click.
-                        st['restore_server_epoch'] = server.drop_all_streams('instant smoke reload')
-                        for router in STATE.get('routers', ()):
-                            router.reset()
-                        st['restore_epoch'] = server.stream_generation('hmi')
-                        t_reload = time.monotonic()
-                        st['reload'] = {'t_request_s': round(t_reload - t_qemu, 3)}
-                        st['reload'].update(do_loadvm(Path(STATE['run_dir']), tag))
-                        st['reload']['t_return_s'] = round(time.monotonic() - t_qemu, 3)
-                        st['reload']['interaction'] = 'not re-run (rollback check only)'
-                        inter = None
-                        return None
-                    if st['reload'] is not None:
-                        return finish('reload-failed')
+                if verdict is None:
+                    # The interaction is still waiting (input-ready / app frame
+                    # / HOME proof). The run must NOT end on this poll -- the
+                    # 146319e1 refactor moved the final finish() into a
+                    # trailing `if inter is not None:` block that ran EVERY
+                    # poll, so the W90 w90-det-smoke run ended one poll (~50 ms)
+                    # after loadvm with t_first_frame_after_load_s=null and
+                    # reconnect markers=0 while the bridge was still reconnecting.
+                    # Keep polling and drive the input-independent release
+                    # transports every poll instead (probe port 0x01; in-band
+                    # CLI when NAC_INSTANT_RELEASE_DIAG=1).
+                    if release.get('parked_capture'):
+                        advance_diag_release(release, server, now)
+                        release_parked(release, server)
+                        # Re-deliver the console unpark too -- but ONLY while
+                        # still waiting for input-ready: once the interaction
+                        # advances past wait_input the mailbox may carry the
+                        # HOME command and a re-queue must never clobber it.
+                        if inter.stage == 'wait_input':
+                            requeue_console_unpark(release)
+                    # Wave 3I diagnostic: is the restored guest executing at
+                    # all? Read-only PC samples post-load (>=2 s, >=5 s, >=9 s).
+                    # A frozen PC means loadvm never resumed the vCPU -- every
+                    # stream/UART release theory is then moot; an advancing PC
+                    # means the guest runs and the silence is transport-only.
+                    # If two samples agree, try the standard recovery step once:
+                    # QMP `cont` (loadvm can leave the runstate stopped), then
+                    # the >=9 s sample shows whether the PC advances.
+                    if st['loadvm'] is not None:
+                        samples = st['loadvm'].setdefault('pc_samples', [])
+                        t_rel = inter.rel()
+                        dues = (2.0, 5.0, 9.0)
+                        if len(samples) < len(dues) and t_rel >= dues[len(samples)]:
+                            s = dict(sample_guest_pc(), t_s=round(t_rel, 2))
+                            if (len(samples) >= 1 and s.get('pc') is not None
+                                    and samples[-1].get('pc') == s.get('pc')
+                                    and not st['loadvm'].get('cont_sent')):
+                                st['loadvm']['cont_sent'] = send_cont()
+                                s['cont_sent_after_this_sample'] = True
+                                print(f'INSTANT smoke: PC frozen at '
+                                      f'{s.get("pc")} across samples -> QMP cont '
+                                      f'{st["loadvm"]["cont_sent"]}', flush=True)
+                            samples.append(s)
+                            print(f'INSTANT smoke pc sample t={t_rel:.1f}s '
+                                  f'pc={s.get("pc")} cpus={s.get("cpus")!r}',
+                                  flush=True)
+                    return None
+                if st['reload'] is None and verdict == 'ok':
+                    # Tile proof done (HOME is not attempted: fail-closed).
+                    st['interaction'] = {'click': inter.click, 'home': inter.home,
+                                         'input_ready_at': inter.input_ready_at}
+                    try:
+                        server.save_png(ev / f'{label}-app.png')
+                        server.dump_stream_frames(ev / f'{label}-streams')
+                    except OSError:
+                        pass
+                    # second load AFTER the app interaction: rollback must
+                    # return to the captured carousel, not the app state.
+                    # No interaction is re-run after the reload, so the
+                    # fresh-frame check is not contaminated by a new click.
+                    st['restore_server_epoch'] = server.drop_all_streams('instant smoke reload')
+                    for router in STATE.get('routers', ()):
+                        router.reset()
+                    st['restore_epoch'] = server.stream_generation('hmi')
+                    t_reload = time.monotonic()
+                    st['reload'] = {'t_request_s': round(t_reload - t_qemu, 3)}
+                    st['reload'].update(do_loadvm(Path(STATE['run_dir']), tag))
+                    st['reload']['t_return_s'] = round(time.monotonic() - t_qemu, 3)
+                    st['reload']['interaction'] = 'not re-run (rollback check only)'
+                    # The second loadvm rewinds the guest onto the PARKED
+                    # snapshot (the marker file exists again in the restored
+                    # state), so the release must be driven again: a fresh
+                    # release state plus one more console unpark attempt.
+                    rrel = {'requested': park_enabled(),
+                            'parked_capture': park_enabled(),
+                            'console': None, 'probe': None}
+                    if rrel['parked_capture']:
+                        rrel['console'] = unpark_stream()
+                        rrel['t_start'] = time.monotonic()
+                        rrel['t_start_inband'] = rel()
+                    st['reload']['unpark'] = rrel['console']
+                    st['reload']['release'] = rrel
+                    inter = None
+                    return None
+                if st['reload'] is not None:
+                    return finish('reload-failed')
+                # A real verdict with no reload pending: the final word.
+                try:
+                    server.save_png(ev / f'{label}-app.png')
+                    server.dump_stream_frames(ev / f'{label}-streams')
+                except OSError:
+                    pass
+                within = (st.get('t_input_ready_s') is not None
+                          and st.get('t_load_return_s') is not None
+                          and st['t_input_ready_s'] - st['t_load_return_s'] <= RESTORE_BUDGET_S)
+                return finish('ok' if (verdict == 'ok' and within) else 'interaction-incomplete')
             if inter is None and st.get('reload') is not None:
                 # post-reload: a fresh post-epoch connection must carry the real
                 # carousel again (rollback, not the app state left behind).
+                # The restored guest is parked again, so keep driving the
+                # release transports while waiting for the fresh frame.
+                rrel = st['reload'].get('release')
+                if rrel is not None and rrel.get('parked_capture'):
+                    advance_diag_release(rrel, server, now)
+                    release_parked(rrel, server)
+                    requeue_console_unpark(rrel)
                 if (hmi is not None and hmi.generation > st['restore_epoch']
                         and hmi.frame_generation == hmi.generation
                         and frames.get('hmi') is not None
@@ -1770,21 +1965,15 @@ def witness(server, binary, *, scale, snapshot_path, poll_child, **_ignored):
                         server.save_png(ev / f'{label}-after-reload.png')
                     except OSError:
                         pass
+                    if rrel is not None and rrel.get('parked_capture'):
+                        await_release_update(rrel, server,
+                                             fresh_frame_at=now - st['reload']['t_request_s'])
                     return finish('ok' if st['reload'].get('fresh_carousel_after_reload')
                                   else 'reload-failed')
                 if now - st['reload']['t_request_s'] > 60:
                     return finish('reload-failed')
                 return None
-            if inter is not None:
-                try:
-                    server.save_png(ev / f'{label}-app.png')
-                    server.dump_stream_frames(ev / f'{label}-streams')
-                except OSError:
-                    pass
-                within = (st.get('t_input_ready_s') is not None
-                          and st.get('t_load_return_s') is not None
-                          and st['t_input_ready_s'] - st['t_load_return_s'] <= RESTORE_BUDGET_S)
-                return finish('ok' if (verdict == 'ok' and within) else 'interaction-incomplete')
+            return None
         if now > deadline:
             return finish('timeout')
         if time.time() - t_wall_start > wall_deadline_s:

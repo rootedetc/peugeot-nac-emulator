@@ -1,0 +1,27 @@
+qemu-gate: acquired slot 8 (pid 90307)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:6255,6256,6257,6258,6259,6260,6261 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-mtgqxkit
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:6305 -> guest 10.0.2.15:6305
+QEMU pid 90344; diagnostic lane
+Console: /tmp/nac-visible-mtgqxkit/console.log
+QMP: /tmp/nac-visible-mtgqxkit/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 822 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-mtgqxkit/extra.cmd
+INSTANT smoke first carousel frame t=245.87s nonblack=13983 seq=1
+INSTANT smoke NAC_RT_COMBINED_CAROUSEL_READY t=253.66s
+INSTANT park: parked=True dt=2.61s ack=hmi-socket-dropped
+INSTANT smoke: savevm smoke at t=256.27s
+INSTANT smoke savevm valid=True
+NAC_TILE_ROUTER reset (restore barrier)
+INSTANT smoke loadvm return='' err=None dt=0.15s (load-relative)
+INSTANT unpark: sent=True
+INSTANT release: probe port=6305 sent=True
+INSTANT smoke pc sample t=2.0s pc=ffff000c cpus='* CPU #0: thread_id=90344 model=cortex-a9'
+INSTANT smoke: PC frozen at ffff000c across samples -> QMP cont {'cont_return': {}}
+INSTANT smoke pc sample t=5.1s pc=ffff000c cpus='* CPU #0: thread_id=90344 model=cortex-a9'
+INSTANT smoke pc sample t=9.0s pc=ffff000c cpus='* CPU #0: thread_id=90344 model=cortex-a9'
+save_png: no composited frame yet; nothing to save
+INSTANT DONE {"label": "w90-restore-verify-smp1c", "load_to_input_ready_s": null, "mode": "smoke", "phases": {"hmi_generations": [0, 1], "input_ready_timeout": true, "interaction": {"click": {}, "home": {}, "input_ready_at": null}, "loadvm": {"cont_sent": {"cont_return": {}}, "info_snapshots_after": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             417 MiB 2026-12-18 05:20:37  0000:04:16.209         --\r\n", "loadvm_return": "", "loadvm_seconds": 0.15, "pc_samples": [{"cpus": "* CPU #0: thread_id=90344 model=cortex-a9", "pc": "ffff000c", "registers": "CPU#0\r\nR00=a0000013 R01=00001db0 R02=8046a894 R03=f4a02000\r\nR04=3878c1c0 R05=3878c7a0 R06=a0000013 R07=8046a894\r\nR08=a878c1c0 R09=00000800 R10=00000040 R11=a873ba80\r\nR12=00000000 R13=804874cc R14=ffff0010 R15=ffff000c\r\nPSR=60000197 -ZC- A S abt32\r\ns00=6372204e s01=7020303d d00=7020303d6372204e\r\ns02=00000000 s03=00000000 d01=0000000000000000\r\ns04=6b774670 s05=726f432f d02=726f432f6b774670\r\ns06=752f3a65 s07=6c2f7273 d03=6c2f7273752f3a65\r\ns08=6f2f6269 s09=2f706976 d04=2f7069766f2f6269\r\ns10=46707041 s11=442f6b77 d05=442f6b7746707041\r\ns12=69616d6f s13=2f3a736e d06=2f3a736e69616d6f\r\ns14=2f727375 s15", "t_s": 2.03}, {"cont_sent_after_this_sample": true, "cpus": "* CPU #0: thread_id=90344 model=cortex-a9", "pc": "ffff000c", "registers": "CPU#0\r\nR00=a0000013 R01=00001db0 R02=8046a894 R03=f4a02000\r\nR04=3878c1c0 R05=3878c7a0 R06=a0000013 R07=8046a894\r\nR08=a878c1c0 R09=00000800 R10=00000040 R11=a873ba80\r\nR12=00000000 R13=804874cc R14=ffff0010 R15=ffff000c\r\nPSR=60000197 -ZC- A S abt32\r\ns00=6372204e s01=7020303d d00=7020303d6372204e\r\ns02=00000000 s03=00000000 d01=0000000000000000\r\ns04=6b774670 s05=726f432f d02=726f432f6b774670\r\ns06=752f3a65 s07=6c2f7273 d03=6c2f7273752f3a65\r\ns08=6f2f6269 s09=2f706976 d04=2f7069766f2f6269\r\ns10=46707041 s11=442f6b77 d05=442f6b7746707041\r\ns12=69616d6f s13=2f3a736e
+Guest launcher exited (1); logs in /tmp/nac-visible-mtgqxkit

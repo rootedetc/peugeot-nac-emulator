@@ -769,6 +769,62 @@ class TestParkRelease(unittest.TestCase):
         self.assertEqual(instant_boot.release_parked(info, server), 'failed')
         self.assertEqual(info['probe_attempts'], before)
 
+    def test_accepted_probe_is_resent_until_the_release_is_proven(self):
+        """Wave 3I runs 1-2: the probe was ACCEPTED at loadvm+0.055 s while the
+        vCPU was frozen, probe_attempts stayed 1, and the byte was never
+        re-sent -- "sent" proves only the host-side connect+send. The probe
+        must be re-sent paced until a fresh frame proves the release."""
+        server = _ReleaseServer(5555, probe_port=_free_tcp_port())
+        os.environ['NAC_RT_STREAM_PARK_PORT'] = str(server.probe_port)
+        listener = server.open_parked_listener()
+        info = {'probe': None, 't_start': time.monotonic()}
+        self.assertIsNone(instant_boot.release_parked(info, server))
+        self.assertTrue(info['probe']['sent'])
+        self.assertEqual(info['probe_attempts'], 1)
+        conn, _ = listener.accept()
+        conn.settimeout(3)
+        self.assertEqual(conn.recv(8), b'\x01')   # first byte delivered
+        conn.close()
+        # inside the resend window: no re-send
+        self.assertIsNone(instant_boot.release_parked(info, server))
+        self.assertEqual(info['probe_attempts'], 1)
+        # after the resend interval: the byte goes out AGAIN (the first one may
+        # have been swallowed by a frozen guest)
+        info['t_probe_resent'] = time.monotonic() - instant_boot.RELEASE_PROBE_RESEND_S - 0.01
+        self.assertIsNone(instant_boot.release_parked(info, server))
+        self.assertEqual(info['probe_attempts'], 2)
+        conn, _ = listener.accept()
+        conn.settimeout(3)
+        self.assertEqual(conn.recv(8), b'\x01')
+        conn.close()
+        # once the fresh frame proves the release, re-sending stops
+        info['released'] = True
+        info['t_probe_resent'] = time.monotonic() - instant_boot.RELEASE_PROBE_RESEND_S - 0.01
+        self.assertEqual(instant_boot.release_parked(info, server), 'released')
+        self.assertEqual(info['probe_attempts'], 2)
+        server.close_parked_listener()
+
+    def test_console_unpark_is_requeued_with_a_retry_counter(self):
+        """_watch_extra types a mailbox command only when extra.cmd CHANGES, so
+        an unpark typed while the guest was frozen is never re-delivered."""
+        info = {'t_start': time.monotonic()}
+        instant_boot.requeue_console_unpark(info)
+        # inside the resend window: nothing re-queued
+        self.assertNotIn('console_retries', info)
+        info['t_console_resent'] = time.monotonic() - instant_boot.CONSOLE_UNPARK_RESEND_S - 0.01
+        instant_boot.requeue_console_unpark(info)
+        self.assertEqual(info['console_retries'], 1)
+        self.assertIn('unpark retry 1', (self.run_dir / 'extra.cmd').read_text())
+        info['t_console_resent'] = time.monotonic() - instant_boot.CONSOLE_UNPARK_RESEND_S - 0.01
+        instant_boot.requeue_console_unpark(info)
+        self.assertEqual(info['console_retries'], 2)
+        self.assertIn('unpark retry 2', (self.run_dir / 'extra.cmd').read_text())
+        # once the release is proven, re-queueing stops
+        info['released'] = True
+        info['t_console_resent'] = time.monotonic() - instant_boot.CONSOLE_UNPARK_RESEND_S - 0.01
+        instant_boot.requeue_console_unpark(info)
+        self.assertEqual(info['console_retries'], 2)
+
     def test_hmi_tail_is_opt_in_so_park_markers_become_visible(self):
         self.assertEqual(instant_boot.PINNED_PROFILE['NAC_RT_HMI_TAIL'], '0')
         saved = dict(instant_boot.PINNED_PROFILE)
@@ -1342,6 +1398,156 @@ class TestInteractionMachine(unittest.TestCase):
         self.assertEqual(verdict, 'fail')
         self.assertIsNone(st.get('t_input_ready_s'))
         self.assertEqual(server.queued, [], 'no click may be sent on a stale epoch')
+
+
+class TestSmokePostLoadGuard(unittest.TestCase):
+    """Wave 3I regression guards for the smoke post-loadvm poll loop.
+
+    The W90 w90-det-smoke run (evidence/w90-qemu-unified-instant-boot-2026-12-18-
+    slot8/instant-smoke/) ended ONE poll (~50 ms) after loadvm with
+    reason=interaction-incomplete, t_first_frame_after_load_s=null and reconnect
+    markers=0: commit 146319e1 had moved the final finish() into a trailing
+    `if inter is not None:` block that ran EVERY poll, so a poll in which the
+    interaction was still waiting (verdict None) ended the run before the
+    restored bridge could reconnect and re-send its cached frame. The fix
+    (a) keeps the run polling while verdict is None, (b) drives the
+    input-independent release transports (probe port 0x01, in-band CLI when
+    NAC_INSTANT_RELEASE_DIAG=1) every waiting poll -- post-load AND post-reload,
+    because the second loadvm rewinds the guest onto the parked snapshot again --
+    and (c) makes the bridge's probe/timer release permanent by unlinking the
+    park marker file (the input loop re-parks whenever the file exists, so a
+    probe release without a working console UART never reached the reconnect
+    branch: resume-1 2026-11-29, probe accepted, 0 console bytes, no frame).
+    These guards pin that structure on the real sources (no QEMU).
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import ast
+        cls.ast = ast
+        cls.source = (ROOT / 'tools/instant_boot.py').read_text()
+        cls.tree = ast.parse(cls.source)
+
+    def _seg(self, node):
+        return self.ast.get_source_segment(self.source, node) or ''
+
+    def _find(self, pred, root=None):
+        for node in self.ast.walk(root if root is not None else self.tree):
+            if pred(node):
+                return node
+        return None
+
+    def _smoke_branch(self):
+        witness = self._find(lambda n: isinstance(n, self.ast.FunctionDef)
+                             and n.name == 'witness')
+        self.assertIsNotNone(witness, 'witness() not found')
+        step = self._find(lambda n: isinstance(n, self.ast.FunctionDef)
+                          and n.name == 'step', root=witness)
+        self.assertIsNotNone(step, 'witness.step not found')
+        node = self._find(
+            lambda n: isinstance(n, self.ast.If)
+            and "mode == 'smoke'" in self._seg(n.test)
+            and 'inter.step(st)' in self._seg(n), root=step)
+        self.assertIsNotNone(node, 'smoke branch with the post-load interaction not found')
+        return node
+
+    def _post_load_block(self):
+        """The `if inter is not None:` block that owns `verdict = inter.step(st)`."""
+        smoke = self._smoke_branch()
+        node = self._find(
+            lambda n: isinstance(n, self.ast.If)
+            and any(isinstance(s, self.ast.Assign)
+                    and 'inter.step(st)' in self._seg(s) for s in n.body),
+            root=smoke)
+        self.assertIsNotNone(node, 'post-load interaction block not found')
+        return node
+
+    def _finish_returns(self, node):
+        out = []
+        for sub in self.ast.walk(node):
+            if (isinstance(sub, self.ast.Return)
+                    and isinstance(sub.value, self.ast.Call)
+                    and isinstance(sub.value.func, self.ast.Name)
+                    and sub.value.func.id == 'finish'):
+                out.append(sub)
+        return out
+
+    def test_waiting_poll_returns_without_finishing(self):
+        block = self._post_load_block()
+        body = block.body
+        self.assertGreaterEqual(len(body), 2)
+        guard = body[1]
+        self.assertIsInstance(guard, self.ast.If)
+        self.assertIn('verdict is None', self._seg(guard.test),
+                      'the waiting path must be an explicit verdict-is-None guard')
+        guard_seg = self._seg(guard)
+        self.assertEqual(self._finish_returns(guard), [],
+                         'a waiting poll must never reach finish()')
+        last = guard.body[-1]
+        self.assertIsInstance(last, self.ast.Return)
+        self.assertIsInstance(last.value, self.ast.Constant)
+        self.assertIsNone(last.value.value, 'the waiting path returns None (keep polling)')
+        # every finish() in the block sits AFTER the guard in body order, so it
+        # is reachable only when the interaction produced a real verdict
+        guard_idx = body.index(guard)
+        for idx, stmt in enumerate(body):
+            for ret in self._finish_returns(stmt):
+                self.assertGreater(idx, guard_idx,
+                                   'finish() reachable while the interaction waits')
+
+    def test_waiting_poll_drives_the_input_independent_release(self):
+        block = self._post_load_block()
+        guard_seg = self._seg(block.body[1])
+        self.assertIn('advance_diag_release(release, server, now)', guard_seg)
+        self.assertIn('release_parked(release, server)', guard_seg)
+
+    def test_loadvm_initialises_the_release_state(self):
+        seg = self._seg(self._smoke_branch())
+        self.assertIn("release['console'] = st['unpark']", seg)
+        self.assertIn("release['t_start_inband'] = rel()", seg)
+        # a fresh post-restore frame is recorded as the release proof
+        self.assertIn('await_release_update(release, server', seg)
+
+    def test_post_reload_drives_the_release_again(self):
+        smoke = self._smoke_branch()
+        node = self._find(
+            lambda n: isinstance(n, self.ast.If)
+            and "st.get('reload')" in self._seg(n.test)
+            and 'post-reload' in self._seg(n), root=smoke)
+        self.assertIsNotNone(node, 'post-reload branch not found')
+        seg = self._seg(node)
+        self.assertIn('advance_diag_release(rrel, server, now)', seg)
+        self.assertIn('release_parked(rrel, server)', seg)
+        # the reload setup re-arms a fresh release state + console unpark
+        smoke_seg = self._seg(smoke)
+        self.assertIn("st['reload']['release'] = rrel", smoke_seg)
+        self.assertIn("rrel['console'] = unpark_stream()", smoke_seg)
+
+    def test_parse_pc_extracts_the_arm_register_line(self):
+        sample = ('CPU#0\nR00=80cdea20 R01=00000000 R02=0000f2f2 R03=00000000\n'
+                  'R12=00000000 R13=00000000 R14=00000000 R15=801a2b40\n'
+                  'PSR=60000010\n')
+        self.assertEqual(instant_boot._parse_pc(sample), '801a2b40')
+        x86 = 'RIP=00000000001a2b40 RFL=00000246\n'
+        self.assertEqual(instant_boot._parse_pc(x86), '00000000001a2b40')
+        pc_spelling = 'PC=001a2b40 CPSR=60000010\n'
+        self.assertEqual(instant_boot._parse_pc(pc_spelling), '001a2b40')
+        self.assertIsNone(instant_boot._parse_pc('no registers here'))
+        self.assertIsNone(instant_boot._parse_pc(''))
+
+    def test_bridge_probe_release_is_permanent(self):
+        src = (ROOT / 'emulator-rt/guest-src/nac_stream_bridge.c').read_text()
+        # park_window_step must unlink the marker on a probe/timer release:
+        # the input loop re-enters the park branch whenever the file exists,
+        # so without the unlink a probe release re-parks on the next iteration
+        # and the reconnect branch is never reached.
+        start = src.index('static int park_window_step')
+        end = src.index('return release;', start)
+        window = src[start:end]
+        self.assertIn('stream_park_release_reason != 0', window)
+        self.assertIn('unlink(stream_park_path);', window)
+        # the CLI-inband release keeps its own unlink (drift guard on both)
+        self.assertGreaterEqual(src.count('unlink(stream_park_path)'), 2)
 
 
 if __name__ == '__main__':

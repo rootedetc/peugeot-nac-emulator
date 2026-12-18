@@ -2959,6 +2959,18 @@ static int park_window_step(long t_park_ms) {
         release = 1;
         stream_park_release_reason = 0;
     }
+    if (release && stream_park_release_reason != 0) {
+        /* A probe-byte or timer release must be PERMANENT. The marker file is
+         * the park latch: the input loop re-enters the park branch whenever
+         * the file exists, so leaving it behind re-parks the bridge on the
+         * very next iteration and the reconnect branch is never reached
+         * (resume-1 2026-11-29: probe accepted on attempt 2, 0 console bytes,
+         * no frame -- the restored UART cannot remove the file). The
+         * CLI-inband release unlinks here too (stream_cli); the file-vanish
+         * release (reason 0) needs no unlink. */
+        extern int unlink(const char *);
+        unlink(stream_park_path);
+    }
     return release;
 }
 

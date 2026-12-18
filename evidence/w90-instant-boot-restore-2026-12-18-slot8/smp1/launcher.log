@@ -1,0 +1,25 @@
+qemu-gate: acquired slot 8 (pid 81571)
+NAC tile-router: centre tile clicks -> real app via nac-tile-apps.sh; sidebar click -> HOME
+NAC combined: listening on 127.0.0.1:6255,6256,6257,6258,6259,6260,6261 streams=['hmi', 'media', 'nav', 'settings', 'phone', 'apps', 'drive']; logs in /tmp/nac-visible-ti2lf2bd
+NAC instant release: QEMU user nic + hostfwd; probe host 127.0.0.1:6305 -> guest 10.0.2.15:6305
+QEMU pid 81602; diagnostic lane
+Console: /tmp/nac-visible-ti2lf2bd/console.log
+QMP: /tmp/nac-visible-ti2lf2bd/qmp.sock
+waiting for initramfs shell
+guest entry: attempt 1/3: guest confirmed the entry (NAC_ROOTFS_OK) after 822 bytes
+Guest entry launched
+Optional guest command file: /tmp/nac-visible-ti2lf2bd/extra.cmd
+INSTANT smoke first carousel frame t=239.97s nonblack=13983 seq=1
+INSTANT smoke NAC_RT_COMBINED_CAROUSEL_READY t=256.56s
+INSTANT park: parked=True dt=2.36s ack=hmi-socket-dropped
+INSTANT smoke: savevm smoke at t=258.92s
+INSTANT smoke savevm valid=True
+NAC_TILE_ROUTER reset (restore barrier)
+INSTANT smoke loadvm return='' err=None dt=0.29s (load-relative)
+INSTANT unpark: sent=True
+INSTANT release: probe port=6305 sent=True
+INSTANT smoke pc sample t=2.0s {'pc': None, 'raw_head': 'CPU#0\r\nR00=80cdea20 R01=00000000 R02=0000f2f2 R03=00000000\r\nR04=80462000 R05=80462028 R06=8045ab64 R07=80487300\r\nR08=804', 't_s': 2.0}
+INSTANT smoke pc sample t=5.0s {'pc': None, 'raw_head': 'CPU#0\r\nR00=80cdea20 R01=00000000 R02=0000f2f2 R03=00000000\r\nR04=80462000 R05=80462028 R06=8045ab64 R07=80487300\r\nR08=804', 't_s': 5.04}
+save_png: no composited frame yet; nothing to save
+INSTANT DONE {"label": "w90-restore-verify-smp1", "load_to_input_ready_s": null, "mode": "smoke", "phases": {"hmi_generations": [0, 1], "input_ready_timeout": true, "interaction": {"click": {}, "home": {}, "input_ready_at": null}, "loadvm": {"info_snapshots_after": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             418 MiB 2026-12-18 05:13:58  0000:04:18.857         --\r\n", "loadvm_return": "", "loadvm_seconds": 0.29, "pc_samples": [{"pc": null, "raw_head": "CPU#0\r\nR00=80cdea20 R01=00000000 R02=0000f2f2 R03=00000000\r\nR04=80462000 R05=80462028 R06=8045ab64 R07=80487300\r\nR08=804", "t_s": 2.0}, {"pc": null, "raw_head": "CPU#0\r\nR00=80cdea20 R01=00000000 R02=0000f2f2 R03=00000000\r\nR04=80462000 R05=80462028 R06=8045ab64 R07=80487300\r\nR08=804", "t_s": 5.04}], "query_status_after": {"running": true, "status": "running"}, "t_request_from_qemu_s": 259.388, "t_return_from_qemu_s": 259.679, "tag": "smoke"}, "park": {"ack": "hmi-socket-dropped", "command": "touch /tmp/nac/stream-park", "parked": true, "requested": true, "seconds": 2.36, "t_request": 100860.040625875}, "reconnect_markers": {"NAC_RT_STREAM_CONNECTED": 0, "NAC_RT_STREAM_LOST": 0}, "reload": null, "restore_epoch": 1, "restore_server_epoch": 1, "savevm": {"info_snapshots": "List of snapshots present on all disks:\r\nID      TAG               VM_SIZE                DATE        VM_CLOCK     ICOUNT\r\n--      smoke             418 MiB 2026-12-18 05:13:58  0000:04:18.857         --\r\n", "parsed": {"line": "--      smoke             418 MiB 2026-12-18 05:13:58  0000:04:18.857         --", "tag": "smoke", "vm_clock": "0000:04:18.857", "vm_state_bytes": 438304768}, "query_status": {"running": true, "status": "running"}, "savevm_return": "", "savevm_seconds": 0.42, "tag": "smoke", "valid": true}, "t_carousel_marker": 256.56, "t_first_frame": 239.97, "t_first_frame_after_load_s": null, "t_input_ready_s": null, "t_load_reque
+Guest launcher exited (1); logs in /tmp/nac-visible-ti2lf2bd
