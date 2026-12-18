@@ -515,7 +515,12 @@ class Plugin(unittest.TestCase):
         images = [(root / name).read_bytes() for name in h.PINS
                   if '/' in name and '/ScreenManager/' not in name]
         sites = re.findall(r'\{(0x[\da-f]+),(0x[\da-f]+)\}', h.SOURCE.read_text())
-        self.assertEqual(len(sites), h.SITES + 5)
+        # Literal tripwire: 50 sites[] entries (TOTAL_SITES = the 44 base COUNT
+        # sites in h.SITES plus the 6 LUC_* master-panel sites added by d5eecc31)
+        # and the 5 master_panel page literals beside the array = 55. Every
+        # literal is ARM-opcode validated against the pinned images below, so
+        # only the count expectation was stale, never an opcode/signature check.
+        self.assertEqual(len(sites), 55)
         for pc, word in sites:
             matches = []
             for data in images:
