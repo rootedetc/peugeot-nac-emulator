@@ -699,6 +699,12 @@ fi
 # (so --headless/--display/--scale/--zoom-to-fit all apply here).
 set --
 if [ "$home_trace_plugin" = 1 ]; then
+    # Match the HOME observer's physical RAM bound to the selected guest.
+    case "$mem" in
+        2G|2g|2048M|2048m) NAC_HOME_TRACE_MEM=2G ;;
+        *) NAC_HOME_TRACE_MEM=1G ;;
+    esac
+    export NAC_HOME_TRACE_MEM
     set -- -plugin "file=$tmp/home-trace.so,out=$NAC_HOME_PLUGIN_OUT" "$@"
 fi
 unset NAC_SNAPSHOT_CAPTURE NAC_SNAPSHOT_WORK NAC_SNAPSHOT_ROOT NAC_SNAPSHOT_VUC

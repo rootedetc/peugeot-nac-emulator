@@ -190,5 +190,46 @@ class TestW91CarouselProbe(unittest.TestCase):
         self.assertIn('NAC_STOCK_HMI_APPS:-0', launcher_sh)
 
 
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')
+
+
+@unittest.skipUnless(sys.platform == 'darwin' and HEADER.exists(), 'native QEMU headers')
+class HomeTraceRam(unittest.TestCase):
+    def test_guest_ram_bounds(self):
+        source = r'''
+#include "native_home_trace.c"
+static uint64_t translated;
+bool qemu_plugin_translate_vaddr(uint64_t addr, uint64_t *pa) {
+    (void)addr;
+    *pa = translated;
+    return true;
+}
+int main(void) {
+    uint64_t pa;
+    translated = 0x50000000;
+    if (ram(0x3790de78, &pa)) return 1;
+    ram_end = guest_ram_end("2G");
+    if (!ram(0x3790de78, &pa)) return 2;
+    translated = 0x8fffffff;
+    if (!ram(0x3790de78, &pa)) return 3;
+    translated++;
+    if (ram(0x3790de78, &pa)) return 4;
+    translated = 0x0fffffff;
+    if (ram(0x3790de78, &pa)) return 5;
+    return guest_ram_end(NULL) != 0x50000000 || guest_ram_end("unknown") != 0x50000000;
+}
+'''
+        flags = subprocess.check_output(
+            ['pkg-config', '--cflags', '--libs', 'glib-2.0'], text=True).split()
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / 'bounds'
+            subprocess.run(['cc', '-O2', '-Wl,-dead_strip', '-I' + str(HEADER.parent),
+                            '-I' + str(ROOT / 'tools'), *flags, '-x', 'c', '-', '-o', binary],
+                           input=source, text=True, check=True)
+            subprocess.run([binary], check=True)
+
+
 if __name__ == "__main__":
     unittest.main()

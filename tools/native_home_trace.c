@@ -115,11 +115,17 @@ static bool reg(Cpu *cpu, enum reg index, uint32_t *value)
 }
 
 /* i.MX6 RAM only. Do not query device memory or cross a page boundary. */
+static uint64_t ram_end = 0x50000000;
+static uint64_t guest_ram_end(const char *mem)
+{
+    return !g_strcmp0(mem, "2G") ? 0x90000000 : 0x50000000;
+}
+
 static bool ram(uint32_t addr, uint64_t *pa)
 {
     return addr >= 0x10000 && addr < 0xc0000000 &&
            qemu_plugin_translate_vaddr(addr, pa) &&
-           *pa >= 0x10000000 && *pa < 0x50000000;
+           *pa >= 0x10000000 && *pa < ram_end;
 }
 
 static bool load_page(Cpu *cpu, uint32_t addr, void *dest, unsigned n)
@@ -526,7 +532,7 @@ static void execute(unsigned cpu_id, void *data)
         memset(&call,0,sizeof call);
         call.sp=sp; call.physical=physical; call.fd=fd;
         /* A blocking read may start well before the first HOME write. */
-        call.expires=now+180000000; call.disabled=-1;
+        call.expires=deadline; call.disabled=-1;
         fprintf(logfile,"begin seq=%u fd=%u\n",++sequence,fd);
         g_atomic_int_set(&active,1);
         goto out;
@@ -699,7 +705,7 @@ static bool life_page(Cpu *cpu,uint32_t base,const char *hash)
     uint64_t pa,pb;
     /* The main executable starts below the generic data reader's floor. */
     if ((base&4095) || base<0x8000 || base>=0xc0000000 ||
-        !qemu_plugin_translate_vaddr(base,&pa) || (pa&4095) || pa<0x10000000 || pa>=0x50000000)
+        !qemu_plugin_translate_vaddr(base,&pa) || (pa&4095) || pa<0x10000000 || pa>=ram_end)
         return false;
     g_byte_array_set_size(cpu->buf,0);
     if (!qemu_plugin_read_memory_vaddr(base,cpu->buf,4096) || cpu->buf->len!=4096 ||
@@ -976,6 +982,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     if (!info->system_emulation || strcmp(info->target_name,"arm") ||
         info->version.cur!=7 || info->system.max_vcpus!=4 ||
         argc!=1 || !g_str_has_prefix(argv[0],"out=")) return -1;
+    ram_end = guest_ram_end(g_getenv("NAC_HOME_TRACE_MEM"));
     int fd=open(argv[0]+4,O_CREAT|O_EXCL|O_WRONLY,0600);
     if (fd<0 || !(logfile=fdopen(fd,"w"))) return -1;
     setvbuf(logfile,NULL,_IONBF,0);
