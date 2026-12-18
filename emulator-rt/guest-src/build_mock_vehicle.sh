@@ -23,9 +23,12 @@ CHECK=0
 EMU="$ROOT/emulator-rt"
 # tools/zig and firmware/ are gitignored in worktrees: fall back to the repo
 # this worktree came from (same rule as build_profile_mock.sh).
+ASSETS="${NAC_ASSETS:-$ROOT}"
 ZIG="$ROOT/tools/zig/zig"
+[ -x "$ZIG" ] || ZIG="$ASSETS/tools/zig/zig"
 [ -x "$ZIG" ] || ZIG=/Users/marko/Documents/peugeot/tools/zig/zig
 ROOTFS="$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+[ -d "$ROOTFS" ] || ROOTFS="$ASSETS/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
 [ -d "$ROOTFS" ] || ROOTFS=/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
 SRC="$EMU/guest-src/nac_mock_vehicle.c"
 
