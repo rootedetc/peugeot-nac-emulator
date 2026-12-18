@@ -153,20 +153,26 @@ def main():
                     "diff_vs_before": diff1,
                 })
 
-                # Tap top-left tile (550, 110) via real QMP usb-tablet
-                tap_x, tap_y = 550, 110
-                for events in build_click(tap_x, tap_y, 1920, 720):
-                    rep = qmp.send(events)
-                    if "error" in rep:
-                        raise RuntimeError(f"QMP tap failed: {rep}")
-                    time.sleep(0.1)
-                time.sleep(4.0)
+                # Tap Applications tile (1355, 360) via real QMP usb-tablet;
+                # if unchanged, also tap Settings gear (1810, 142).
                 p_tap = out / "03-after-tile-tap.png"
-                capture_png(qmp, p_tap)
-                diff2 = diff_pixels(p_carousel, p_tap)
+                tapped_xy = None
+                diff2 = 0
+                for tap_x, tap_y in ((1355, 360), (1810, 142)):
+                    for events in build_click(tap_x, tap_y, 1920, 720):
+                        rep = qmp.send(events)
+                        if "error" in rep:
+                            raise RuntimeError(f"QMP tap failed: {rep}")
+                        time.sleep(0.1)
+                    time.sleep(4.0)
+                    capture_png(qmp, p_tap)
+                    diff2 = diff_pixels(p_carousel, p_tap)
+                    tapped_xy = [tap_x, tap_y]
+                    if diff2 > 1000:
+                        break
                 result["steps"].append({
                     "name": "after_tile_tap",
-                    "tap_xy": [tap_x, tap_y],
+                    "tap_xy": tapped_xy,
                     "png": p_tap.name,
                     "t_s": round(time.monotonic() - t0, 2),
                     "diff_vs_carousel": diff2,

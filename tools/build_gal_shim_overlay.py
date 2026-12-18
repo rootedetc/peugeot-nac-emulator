@@ -399,8 +399,14 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 b'/bin/sh /run/nac-full/stock-home.sh late\n', 0o644))
         elif (os.environ.get('NAC_NATIVE_VUC_SYNC') == '1' and
               os.environ.get('NAC_VUC_HOME_TRIGGER_PATH')):
-            # Defer guest-side /dev/vuc_key writes; hardware ECSPI1 VUC delivers HOME on demand.
+            # Defer guest-side /dev/vuc_key writes and do not shadow ntw.ko's
+            # real /dev/vuc_key char device with stage.sh's FIFO; hardware
+            # ECSPI1 VUC delivers HOME on demand through ntw.ko.
             broker_dropin += b'Environment=NAC_VUC_LATE_HOME=1\n'
+            members.append((
+                'nac-full/run/systemd/system/nac-vuc-key.service.d/zz-ecspi-vuc.conf',
+                b'[Unit]\nConditionPathExists=/dev/null/disabled-by-ecspi-vuc\n',
+                0o644))
         for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
                         'NAC_STOCK_HOME_RETRY', 'NAC_STOCK_HOME_CALL'):
             opt_val = os.environ.get(opt_var, '0')
