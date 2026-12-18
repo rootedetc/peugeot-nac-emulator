@@ -366,6 +366,38 @@ if [ "$(uname -s)" = Linux ]; then
             fi ;;
     esac
 fi
+# ---- interactive early-boot splash (boot_splash=0|1) ------------------------
+# Headed lanes only: a cold boot spends ~2 min before winston's first frame, so
+# an SDL/Cocoa window would show a black screen the whole time. When enabled, a
+# tiny pre-Wayland guest helper owns /dev/fb0, draws a progress bar plus the
+# latest real boot milestone, and exits the instant /tmp/wayland-0 appears.
+#
+# HARD RULE (witness safety): every --headless / display=none lane stays
+# boot_splash=0 no matter what was asked for, so the P0 and snapshot witnesses
+# that measure lit-vs-black /dev/fb0 frames can never mistake this splash for a
+# lit HMI frame. NAC_BOOT_SPLASH=0|1 overrides the headed default only.
+case ${NAC_BOOT_SPLASH:-} in
+    ''|0|1) ;;
+    *) echo "NAC_BOOT_SPLASH must be 0 or 1 (got '${NAC_BOOT_SPLASH}')" >&2; exit 2 ;;
+esac
+boot_splash=0
+boot_splash_source=default
+if [ "$display" = none ]; then
+    # Never, under any flag: headless framebuffer measurements stay untouched.
+    boot_splash_source=headless
+    if [ "${NAC_BOOT_SPLASH:-}" = 1 ]; then
+        echo 'run-native-qemu.sh: NAC_BOOT_SPLASH=1 ignored on a headless lane (boot_splash=0)' >&2
+    fi
+else
+    boot_splash=1
+    if [ -n "${NAC_BOOT_SPLASH:-}" ]; then
+        boot_splash=${NAC_BOOT_SPLASH}
+        boot_splash_source=env
+    fi
+fi
+if [ "$print_config" = 0 ]; then
+    echo "run-native-qemu.sh: boot_splash=$boot_splash source=$boot_splash_source" >&2
+fi
 # ---- live host audio sink (resolved early so --print-config can report it) --
 # --audio-live streams the guest PCM chardev to the host sink this platform
 # actually has: macOS AudioToolbox, Linux paplay/pw-cat/aplay (auto-detected by
@@ -702,7 +734,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1183,6 +1215,50 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
                 | sed 's/^/NAC_STOCK_VCAR_HELPER /'
         fi
     fi
+    splash_cpio=""
+    if [ "$boot_splash" = 1 ]; then
+        # Interactive-lane only (boot_splash=1): pre-Wayland progress splash on
+        # /dev/fb0. A fourth RAM cpio carrying only NEW files: the static ARM
+        # helper, its unit, and the sysinit.target.wants link. Nothing shipped
+        # is replaced and no rootfs byte is written; the helper exits by itself
+        # the moment /tmp/wayland-0 appears, so winston always ends up owning
+        # the framebuffer. Built through the content-addressed host cache like
+        # every other per-boot guest build (NAC_BUILD_CACHE=0 forces a rebuild).
+        mkdir -p "$tmp/splash/nac-full/scripts" \
+                 "$tmp/splash/nac-full/run/systemd/system/sysinit.target.wants"
+        if python3 tools/host_build_cache.py --name boot-splash \
+                --out "$tmp/splash/nac-full/scripts/nac-boot-splash" \
+                --out-env NAC_BOOT_SPLASH_OUT \
+                --key-file emulator-rt/guest-src/build_nac_boot_splash.sh \
+                --key-file emulator-rt/guest-src/nac_boot_splash.c \
+                --key-file emulator-rt/guest-src/nac_menu_font.h \
+                --tool "$zig" \
+                -- sh emulator-rt/guest-src/build_nac_boot_splash.sh; then
+            chmod 0755 "$tmp/splash/nac-full/scripts/nac-boot-splash"
+            cp emulator-rt/guest/stock-overlay/boot-splash/nac-boot-splash.service \
+               "$tmp/splash/nac-full/run/systemd/system/nac-boot-splash.service"
+            ln -sf ../nac-boot-splash.service \
+               "$tmp/splash/nac-full/run/systemd/system/sysinit.target.wants/nac-boot-splash.service"
+            (cd "$tmp/splash" && printf '%s\n' \
+                 nac-full \
+                 nac-full/scripts \
+                 nac-full/scripts/nac-boot-splash \
+                 nac-full/run \
+                 nac-full/run/systemd \
+                 nac-full/run/systemd/system \
+                 nac-full/run/systemd/system/nac-boot-splash.service \
+                 nac-full/run/systemd/system/sysinit.target.wants \
+                 nac-full/run/systemd/system/sysinit.target.wants/nac-boot-splash.service \
+                 | cpio -o -H newc > "$tmp/splash.cpio")
+            gzip -c "$tmp/splash.cpio" > "$tmp/splash.cpio.gz"
+            splash_cpio="$tmp/splash.cpio.gz"
+            echo "NAC_BOOT_SPLASH overlay=$splash_cpio helper=$tmp/splash/nac-full/scripts/nac-boot-splash members=5 source=$boot_splash_source"
+        else
+            # Fail-open: the splash is operator feedback, never a boot gate.
+            boot_splash=0
+            echo 'NAC_BOOT_SPLASH state=skipped reason=build-failed' >&2
+        fi
+    fi
     native_audio_cpio=""
     usb_mp3_img=""
     if [ -n "$usb_mp3" ]; then
@@ -1272,7 +1348,8 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
-        ${audio_cpio:+"$audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} > "$tmp/overlay.img"
+        ${audio_cpio:+"$audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
+        ${splash_cpio:+"$splash_cpio"} > "$tmp/overlay.img"
     if [ -n "$native_audio_cpio" ]; then
         cat "$native_audio_cpio" >> "$tmp/overlay.img"
     fi

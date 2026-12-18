@@ -1,0 +1,44 @@
+# nac-boot-splash.service --- interactive-lane early-boot progress splash.
+#
+# WHY: a cold boot of the stock tree takes ~2 min before winston's first frame;
+# in a headed QEMU window (display=sdl / display=cocoa) that is a black screen
+# the whole time. This unit draws a progress bar + the latest real boot
+# milestone on /dev/fb0 while nothing else owns it, then gets out of the way.
+#
+# HARD BOUNDARIES (AGENTS.md, GOALS.md G8)
+#   * Pre-Wayland boot feedback only. It never draws or replaces an HMI screen,
+#     never touches any shipped file, and exits before winston starts.
+#   * Packed by run-native-qemu.sh ONLY when boot_splash=1, which the launcher
+#     resolves to headed lanes only. --headless / display=none always keeps
+#     boot_splash=0, so P0/snapshot lit-vs-black framebuffer witnesses can
+#     never see this splash.
+#   * The helper exits by itself the moment /tmp/wayland-0 appears (or winston
+#     shows up in /proc, or SIGTERM/timeout): it stops writing, unmaps and
+#     exits 0, leaving /dev/fb0 to the stock compositor with no interference.
+#
+# Fail-open by construction: a helper that cannot open the framebuffer reports
+# NAC_BOOT_SPLASH state=no-fb and exits without blocking the boot.
+# QEMU-lane-only; RAM-only (vehicle_tested=false, installable=false).
+[Unit]
+Description=NAC interactive boot progress splash (/dev/fb0, pre-Wayland)
+DefaultDependencies=no
+After=nac-prepare.service
+Before=wayland.service nac-full-os.target
+ConditionPathExists=!/tmp/wayland-0
+ConditionPathExists=!/run/wayland-0
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'mkdir -p /run/nac-boot/milestones'
+ExecStart=/run/nac-full/nac-boot-splash --fb /dev/fb0 \
+    --sentinel /tmp/wayland-0 --sentinel /run/wayland-0 \
+    --milestones /run/nac-boot/milestones --kmsg /dev/kmsg \
+    --timeout 900 --interval-ms 200
+# No restart: the unit's whole job is the pre-Wayland window, and a re-run
+# after winston owns /dev/fb0 would fight the compositor.
+Restart=no
+TimeoutStopSec=5s
+KillMode=control-group
+
+[Install]
+WantedBy=sysinit.target

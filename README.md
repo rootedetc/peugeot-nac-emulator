@@ -63,6 +63,24 @@ The virtual-car overlay always carries a helper freshly built from this checkout
 
 Every stock boot (`--stock-os`, `--stock-ui`, `--vcar`) also attaches a disposable 8 MiB ext4 medium that the guest exposes as `/dev/persist`, so the shipped `Data-mnt-wt.mount` mounts `/Data/mnt-wt` read-write out of the box (no `VCAR_CALIBRATION_SKIPPED_no_snapshot_mount`). The image is created per run under the launcher's temp dir and served with `snapshot=on`; the shipped `rootfs-sd.img` stays `snapshot=on` and is never written. The medium uses its own USB controller and is identified by the ext4 label `persist`, so `--usb-mp3` keeps `/dev/sda`. `NAC_STOCK_VUC_PERSIST=0` opts out; a host without `mkfs.ext4` degrades to the tmpfs `/Data` with a warning.
 
+### Interactive boot splash
+
+A headed lane (`display=sdl` / `display=cocoa`) additionally packs a pre-Wayland
+boot progress splash: `emulator-rt/guest-src/nac_boot_splash.c`, built static ARM
+musl through `tools/host_build_cache.py` and started by `nac-boot-splash.service`
+(`After=nac-prepare.service`, `Before=wayland.service`). It owns `/dev/fb0` only
+while nothing else does: a dark page with the product title, a progress bar with
+a percentage, and the latest real boot milestone (milestone files plus the last
+`/dev/kmsg` record). The moment `/tmp/wayland-0` appears it stops writing,
+unmaps and exits 0, so `winston` takes the framebuffer with no interference. It
+never draws or replaces an HMI screen (G8).
+
+**`--headless` / `display=none` always keeps `boot_splash=0`, even with
+`NAC_BOOT_SPLASH=1`**, so the P0 and snapshot witnesses that measure
+lit-vs-black `/dev/fb0` frames can never mistake the splash for a lit HMI frame.
+`NAC_BOOT_SPLASH=0|1` overrides the headed default only; `NAC_NATIVE_CONFIG`
+reports `boot_splash=0|1` and `boot_splash_source=default|env|headless`.
+
 ### Snapshot lane notes
 
 `--savevm`/`--loadvm` are POSIX: the patched QEMU stages the disposable overlay
