@@ -60,6 +60,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,27 +74,51 @@
 
 #include "nac_menu_font.h"
 
-/* Frozen ARM32 Linux fb ABI (include/uapi/linux/fb.h). Declared locally so the
- * same source builds for the guest (zig, kernel 3.10 headers) and for the host
- * replay build, where <linux/fb.h> does not exist. */
+/* Frozen ARM32 Linux fb ABI (include/uapi/linux/fb.h, kernel 3.10). Declared
+ * locally so the same source builds for the guest (zig, kernel 3.10 headers)
+ * and for the host replay build, where <linux/fb.h> does not exist.
+ *
+ * The layout is NOT negotiable: FBIOGET_VSCREENINFO/FSCREENINFO are
+ * copy_to_user(&info->var/fix, sizeof(kernel struct)), so a short user struct
+ * is a kernel-side stack smash of our object and a misread field is garbage
+ * geometry. Both of those crashed the helper on the real mxsfb /dev/fb0
+ * (PID 1544, live ARMv7 3.10.53): `xpanstep/ypanstep/ywrapstep` are __u16 in
+ * the kernel, so declaring them as __u32 moved `line_length` 4 bytes forward
+ * onto `mmio_start` (a physical address) and made `stride` ~0x2188000 -- one
+ * row of writes landed megabytes past the mapping. The 32-bit ARM layouts
+ * below match decomp/viv-shim/viv_shim.c and nac_native_fb.h. */
 #define NAC_FBIOGET_VSCREENINFO 0x4600u
 #define NAC_FBIOGET_FSCREENINFO 0x4602u
 
 struct nac_fb_bitfield {
     uint32_t offset, length, msb_right;
 };
-struct nac_fb_var_screeninfo {
+struct nac_fb_var_screeninfo {          /* 160 bytes = 0xa0 */
     uint32_t xres, yres, xres_virtual, yres_virtual, xoffset, yoffset;
     uint32_t bits_per_pixel, grayscale;
     struct nac_fb_bitfield red, green, blue, transp;
-    uint32_t nonstd, activate, height, width, accel_flags, pixclock;
+    uint32_t nonstd, activate, height, width, accel_flags;
+    uint32_t pixclock, left_margin, right_margin, upper_margin, lower_margin;
+    uint32_t hsync_len, vsync_len, sync, vmode, rotate, colorspace, reserved[4];
 };
-struct nac_fb_fix_screeninfo {
+struct nac_fb_fix_screeninfo {          /* 68 bytes = 0x44 */
     char id[16];
-    uint32_t smem_start, smem_len, type, type_aux, visual;
-    uint32_t xpanstep, ypanstep, ywrapstep, line_length;
-    uint32_t mmio_start, mmio_len, accel, capabilities;
+    uint32_t smem_start;                /* physical address (32-bit ARM) */
+    uint32_t smem_len;
+    uint32_t type, type_aux, visual;
+    uint16_t xpanstep, ypanstep, ywrapstep;
+    uint32_t line_length;
+    uint32_t mmio_start, mmio_len, accel;
+    uint16_t capabilities, reserved[2];
 };
+
+/* Compile-time proof the hand-written ABI matches the kernel's; a mismatch is
+ * a build error here instead of a userspace exception on the guest. */
+typedef char nac_fb_var_size_check[(sizeof(struct nac_fb_var_screeninfo) == 160) ? 1 : -1];
+typedef char nac_fb_fix_size_check[(sizeof(struct nac_fb_fix_screeninfo) == 68) ? 1 : -1];
+typedef char nac_fb_fix_line_length_check[(offsetof(struct nac_fb_fix_screeninfo, line_length) == 44) ? 1 : -1];
+typedef char nac_fb_fix_smem_len_check[(offsetof(struct nac_fb_fix_screeninfo, smem_len) == 20) ? 1 : -1];
+typedef char nac_fb_var_bpp_check[(offsetof(struct nac_fb_var_screeninfo, bits_per_pixel) == 24) ? 1 : -1];
 
 #define NAC_MAX_SENTINELS 8
 #define NAC_MAX_MILESTONES 24
@@ -477,6 +502,31 @@ static void draw_frame(struct canvas *c, int percent, int frame)
     }
 }
 
+/* Clamp a driver-reported geometry to something we can safely write, so a bad
+ * or half-valid ioctl can never turn into an out-of-bounds framebuffer write.
+ *
+ *   * the pitch must cover one visible row and be 32-bit aligned;
+ *   * pitch*yres must fit the driver's own buffer (`smem_len`), otherwise the
+ *     window shrinks (a yres_virtual < yres mode reports more rows than it has
+ *     memory for); a packed pitch is the last resort, never a huge one. */
+static void clamp_geometry(int *pw, int *ph, int *pstride, uint32_t smem_len)
+{
+    int w = *pw, h = *ph, s = *pstride;
+    const uint64_t packed = (uint64_t)w * 4u;
+
+    if (s <= 0 || (uint64_t)s < packed || (s & 3)) s = (int)packed;
+    if (smem_len && (uint64_t)s * (uint64_t)h > (uint64_t)smem_len) {
+        s = (int)packed;
+        if ((uint64_t)s * (uint64_t)h > (uint64_t)smem_len) {
+            uint64_t rows = (uint64_t)smem_len / (uint64_t)s;
+            if (rows >= 1 && rows < (uint64_t)h) h = (int)rows;
+        }
+    }
+    *pw = w;
+    *ph = h;
+    *pstride = s;
+}
+
 int main(int argc, char **argv)
 {
     struct opts o;
@@ -575,7 +625,7 @@ int main(int argc, char **argv)
         height = (int)var.yres;
         bpp = (int)var.bits_per_pixel;
         stride = (int)fix.line_length;
-        if (stride < width * 4) stride = width * 4;
+        clamp_geometry(&width, &height, &stride, fix.smem_len);
         canvas.roff = (int)var.red.offset;
         canvas.goff = (int)var.green.offset;
         canvas.boff = (int)var.blue.offset;

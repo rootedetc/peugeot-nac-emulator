@@ -107,6 +107,60 @@ class SplashSource(unittest.TestCase):
         self.assertIn('percent', code.lower())
 
 
+class SplashFbAbi(unittest.TestCase):
+    """The hand-written /dev/fb0 ABI must equal the kernel's 3.10 ARM32 one.
+
+    FBIOGET_VSCREENINFO / FBIOGET_FSCREENINFO are
+    copy_to_user(&info->var/fix, sizeof(kernel struct)): a struct that is too
+    short overflows the caller's object, and a field at the wrong offset yields
+    garbage geometry (line_length read from mmio_start = a physical address,
+    i.e. writes megabytes past the mapping). That crashed the helper on the
+    real mxsfb /dev/fb0 on the guest; the offline fb file cannot reproduce it
+    because it has no ioctls, so pin the layout here instead.
+
+    Reference: Linux 3.10 include/uapi/linux/fb.h, 32-bit ARM (unsigned long =
+    4, xpanstep/ypanstep/ywrapstep/capabilities are __u16).
+    """
+
+    def test_struct_sizes_and_offsets_match_the_kernel(self):
+        cc = _cc()
+        if cc is None:
+            self.skipTest('no host C compiler for the ABI probe')
+        tmp = Path(tempfile.mkdtemp(prefix='nac-boot-splash-abi-'))
+        try:
+            probe = tmp / 'abi.c'
+            probe.write_text(
+                '#define main nac_boot_splash_main\n'
+                f'#include "{SRC}"\n'
+                '#undef main\n'
+                '#include <stdio.h>\n'
+                'int main(void)\n'
+                '{\n'
+                '    printf("%zu %zu %zu %zu %zu %zu %zu\\n",\n'
+                '           sizeof(struct nac_fb_var_screeninfo),\n'
+                '           sizeof(struct nac_fb_fix_screeninfo),\n'
+                '           offsetof(struct nac_fb_fix_screeninfo, smem_len),\n'
+                '           offsetof(struct nac_fb_fix_screeninfo, line_length),\n'
+                '           offsetof(struct nac_fb_fix_screeninfo, mmio_start),\n'
+                '           offsetof(struct nac_fb_fix_screeninfo, capabilities),\n'
+                '           offsetof(struct nac_fb_var_screeninfo, bits_per_pixel));\n'
+                '    return 0;\n'
+                '}\n')
+            binary = tmp / 'abi'
+            build = subprocess.run(
+                [cc, '-O1', '-I', str(SRC.parent), '-o', str(binary),
+                 str(probe)], capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr[:800])
+            out = subprocess.run([str(binary)], capture_output=True, text=True,
+                                 timeout=60)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(out.stdout.split(),
+                             ['160', '68', '20', '44', '48', '60', '24'],
+                             'fb ABI drift from Linux 3.10 ARM32 uapi')
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class SplashFramebuffer(unittest.TestCase):
     """Executes the delivered helper (host build) on a raw fb0 file."""
 
