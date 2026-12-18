@@ -24,6 +24,10 @@
  *   * RAM-only guest tooling for the QEMU lane: no shipped/firmware byte is
  *     read-modify-written, no NAND/eMMC/SWL is touched, nothing is flashed.
  *     vehicle_tested=false, installable=false.
+ *   * It starts as early as systemd allows (wanted by sysinit.target and
+ *     nac-full-os.target, no ordering after nac-prepare.service), so it polls
+ *     briefly (--fb-wait, default 15 s) for /dev/fb0 while devtmpfs and the
+ *     mxsfb probe finish; the sentinels are honoured during that wait too.
  *
  * Modes
  * -----
@@ -38,6 +42,7 @@
  *   NAC_BOOT_SPLASH BEGIN fb=.. width=.. height=.. bpp=.. line_length=..
  *   NAC_BOOT_SPLASH DRAW frame=N percent=P milestone=...
  *   NAC_BOOT_SPLASH state=skipped reason=wayland-already-up
+ *   NAC_BOOT_SPLASH state=fb-ready path=.. waited_ms=..
  *   NAC_BOOT_SPLASH state=no-fb path=.. err=..
  *   NAC_BOOT_SPLASH EXIT reason=wayland|sentinel|sigterm|timeout|frames|fb-error \
  *       frames=N percent=P
@@ -342,6 +347,7 @@ struct opts {
     int width, height, bpp;
     int interval_ms;
     int timeout_s;
+    int fb_wait_s;
     int frames;
     int estimate_s;
     int use_proc;
@@ -352,7 +358,8 @@ static void usage(void)
     fprintf(stderr,
             "usage: nac_boot_splash [--fb PATH] [--sentinel PATH]...\n"
             "       [--milestones DIR] [--kmsg PATH] [--width N] [--height N]\n"
-            "       [--bpp N] [--interval-ms N] [--timeout S] [--frames N]\n"
+            "       [--bpp N] [--interval-ms N] [--timeout S] [--fb-wait S]\n"
+            "       [--frames N]\n"
             "       [--estimate-seconds N] [--no-proc]\n");
 }
 
@@ -380,6 +387,7 @@ static int parse_args(int argc, char **argv, struct opts *o)
     o->bpp = 32;
     o->interval_ms = 200;
     o->timeout_s = 900;
+    o->fb_wait_s = 15;
     o->frames = 0;
     o->estimate_s = 120;
     o->use_proc = 1;
@@ -401,6 +409,7 @@ static int parse_args(int argc, char **argv, struct opts *o)
         else if (!strcmp(a, "--bpp")) { if (parse_int(val, &o->bpp)) return -1; }
         else if (!strcmp(a, "--interval-ms")) { if (parse_int(val, &o->interval_ms)) return -1; }
         else if (!strcmp(a, "--timeout")) { if (parse_int(val, &o->timeout_s)) return -1; }
+        else if (!strcmp(a, "--fb-wait")) { if (parse_int(val, &o->fb_wait_s)) return -1; }
         else if (!strcmp(a, "--frames")) { if (parse_int(val, &o->frames)) return -1; }
         else if (!strcmp(a, "--estimate-seconds")) { if (parse_int(val, &o->estimate_s)) return -1; }
         else { usage(); return -1; }
@@ -476,6 +485,7 @@ int main(int argc, char **argv)
     struct canvas canvas;
     struct sigaction sa;
     int rc, fd, have_var = 0, frame = 0, percent = 0, reason_skip = 0;
+    int fb_wait_ms = 0, fb_errno = 0;
     int kmsg_fd = -1, kmsg_seq = 0;
     int width, height, stride, bpp = 32;
     size_t bytes;
@@ -511,11 +521,47 @@ int main(int argc, char **argv)
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGHUP, &sa, NULL);
 
-    fd = open(o.fb, O_RDWR);
-    if (fd < 0) {
-        printf("NAC_BOOT_SPLASH state=no-fb path=%s err=%d\n", o.fb, errno);
-        fflush(stdout);
-        return 3;
+    /* devtmpfs and the mxsfb probe can land AFTER systemd starts this unit, so
+     * wait briefly for /dev/fb0 instead of reporting state=no-fb on the first
+     * ENOENT. The wait is bounded (--fb-wait, default 15 s) and it keeps
+     * watching the sentinels, so a compositor that comes up during the wait
+     * still wins: the helper then skips without writing a single byte. */
+    {
+        long long wait_started = now_ms();
+        fd = -1;
+        for (;;) {
+            int i, hit = 0;
+            fd = open(o.fb, O_RDWR);
+            if (fd >= 0) break;
+            fb_errno = errno;
+            fb_wait_ms = (int)(now_ms() - wait_started);
+            if (nac_stop) break;
+            if (fb_wait_ms >= o.fb_wait_s * 1000) break;
+            for (i = 0; i < o.nsentinels; ++i)
+                if (file_exists(o.sentinels[i])) hit = 1;
+            if (!o.nsentinels &&
+                (file_exists("/tmp/wayland-0") || file_exists("/run/wayland-0")))
+                hit = 1;
+            if (!hit && o.use_proc && winston_running()) hit = 1;
+            if (hit) { reason_skip = 1; break; }
+            sleep_ms(100);
+        }
+        if (reason_skip) {
+            printf("NAC_BOOT_SPLASH state=skipped reason=wayland-already-up\n");
+            fflush(stdout);
+            return 0;
+        }
+        if (fd < 0) {
+            printf("NAC_BOOT_SPLASH state=no-fb path=%s err=%d waited_ms=%d\n",
+                   o.fb, fb_errno, fb_wait_ms);
+            fflush(stdout);
+            return 3;
+        }
+        if (fb_wait_ms > 0) {
+            printf("NAC_BOOT_SPLASH state=fb-ready path=%s waited_ms=%d\n",
+                   o.fb, fb_wait_ms);
+            fflush(stdout);
+        }
     }
     memset(&var, 0, sizeof(var));
     memset(&fix, 0, sizeof(fix));

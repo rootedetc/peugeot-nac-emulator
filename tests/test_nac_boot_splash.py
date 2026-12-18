@@ -21,8 +21,14 @@ These tests pin, offline and without QEMU:
     reports `boot_splash=0`, so lit-vs-black /dev/fb0 witnesses can never see
     the splash, while `--display sdl` / `--display cocoa` default to 1;
   * the overlay is opt-in: exactly the splash cpio is appended when
-    `boot_splash=1`, and the unit orders itself After=nac-prepare.service /
-    Before=wayland.service with `Restart=no`.
+    `boot_splash=1`, and the unit starts as early as systemd allows
+    (no `After=nac-prepare.service`, Before=wayland.service, wanted by both
+    sysinit.target and nac-full-os.target) with `Restart=no`;
+  * the late-framebuffer poll: a /dev/fb0 that only appears after the helper
+    started is picked up (`state=fb-ready`), the wait is bounded, and a
+    compositor that comes up during the wait still wins with zero writes;
+  * the guest milestone writers only fire on interactive lanes (each one is
+    guarded by `/run/nac-boot/milestones` existing).
 
 vehicle_tested=false, installable=false.
 """
@@ -263,9 +269,68 @@ class SplashFramebuffer(unittest.TestCase):
         self.assertLess(time.time() - started, 30)
 
     def test_missing_framebuffer_is_a_clean_failure(self):
-        proc = self._run(self.tmp / 'does-not-exist', '--frames', 1)
+        started = time.time()
+        proc = self._run(self.tmp / 'does-not-exist', '--frames', 1,
+                         '--fb-wait', 0)
         self.assertEqual(proc.returncode, 3)
         self.assertIn('state=no-fb', proc.stdout)
+        self.assertLess(time.time() - started, 10)
+
+    def _popen(self, fb, *extra):
+        return subprocess.Popen(
+            [str(self.bin), '--fb', str(fb), '--width', str(WIDTH),
+             '--height', str(HEIGHT), '--bpp', '32', '--no-proc', *map(str, extra)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def test_late_framebuffer_is_picked_up_after_a_short_poll(self):
+        # devtmpfs / mxsfb can finish after systemd starts the unit, so the
+        # helper must not give up on the first ENOENT.
+        fb = self.tmp / 'late-fb0'
+        fb.unlink(missing_ok=True)
+        proc = self._popen(fb, '--fb-wait', 10, '--frames', 1,
+                           '--interval-ms', 0, '--estimate-seconds', 1,
+                           '--sentinel', self.tmp / 'wayland-0')
+        time.sleep(0.5)
+        fb.write_bytes(b'')
+        with fb.open('r+b') as fh:
+            fh.truncate(FB_BYTES)
+        out, err = proc.communicate(timeout=20)
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn('state=fb-ready path=', out)
+        self.assertIn('NAC_BOOT_SPLASH BEGIN', out)
+        self.assertIn('NAC_BOOT_SPLASH EXIT reason=frames', out)
+        self.assertNotEqual(set(fb.read_bytes()), {0}, 'nothing was drawn')
+
+    def test_fb_wait_is_bounded_and_never_blocks_a_boot(self):
+        started = time.time()
+        proc = self._run(self.tmp / 'never-appears', '--frames', 1,
+                         '--fb-wait', 1)
+        self.assertEqual(proc.returncode, 3)
+        self.assertIn('state=no-fb', proc.stdout)
+        self.assertIn('waited_ms=', proc.stdout)
+        self.assertLess(time.time() - started, 20)
+
+    def test_compositor_during_the_fb_wait_still_wins_without_writing(self):
+        fb = self.tmp / 'wait-handoff'
+        fb.unlink(missing_ok=True)
+        sentinel = self.tmp / 'wait-wayland-0'
+        sentinel.unlink(missing_ok=True)
+        proc = self._popen(fb, '--fb-wait', 20, '--sentinel', sentinel,
+                           '--frames', 0)
+        try:
+            time.sleep(0.4)
+            sentinel.write_text('')
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+            sentinel.unlink(missing_ok=True)
+            fb.unlink(missing_ok=True)
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn('state=skipped reason=wayland-already-up', out)
+        self.assertNotIn('DRAW', out)
+        self.assertFalse(fb.exists(), 'the framebuffer was opened during the wait')
 
     def test_bad_arguments_are_refused(self):
         for extra in (('--bpp', '16'), ('--width', '100'), ('--interval-ms', 'x')):
@@ -332,7 +397,8 @@ class LauncherWiring(unittest.TestCase):
                        'nac-full/scripts/nac-boot-splash',
                        'nac-full/run/systemd/system/nac-boot-splash.service',
                        'sysinit.target.wants/nac-boot-splash.service',
-                       'splash_cpio=""', 'members=5',
+                       'nac-full-os.target.wants/nac-boot-splash.service',
+                       'splash_cpio=""', 'members=7',
                        '${splash_cpio:+"$splash_cpio"}',
                        'NAC_BOOT_SPLASH must be 0 or 1'):
             self.assertIn(needle, text)
@@ -340,15 +406,46 @@ class LauncherWiring(unittest.TestCase):
         self.assertRegex(text, r'\$\{vcar_cpio:\+"\$vcar_cpio"\} \\\n'
                                r'\s+\$\{splash_cpio:\+"\$splash_cpio"\}')
 
-    def test_unit_orders_before_wayland_and_never_restarts(self):
+    def test_unit_starts_immediately_and_never_restarts(self):
         text = UNIT.read_text()
-        self.assertIn('After=nac-prepare.service', text)
+        # The ~50 s nac-prepare.service phase must not hold the screen black.
+        self.assertNotIn('After=nac-prepare.service', text)
+        self.assertIn('DefaultDependencies=no', text)
         self.assertIn('Before=wayland.service', text)
         self.assertIn('ConditionPathExists=!/tmp/wayland-0', text)
         self.assertIn('Restart=no', text)
+        self.assertIn('WantedBy=sysinit.target nac-full-os.target', text)
         self.assertIn('/run/nac-full/nac-boot-splash', text)
         # The helper must learn about the compositor from the guest itself.
         self.assertIn('--sentinel /tmp/wayland-0', text)
+
+
+class GuestMilestoneWriters(unittest.TestCase):
+    """Real guest milestones feed the bar; headless lanes never see the dir."""
+
+    OVERLAY = ROOT / 'emulator-rt' / 'guest' / 'stock-overlay'
+
+    def test_milestones_are_written_only_when_the_dir_exists(self):
+        expected = {
+            'prepare.sh': '10-prepare',
+            'hmi-assets.sh': '30-assets',
+            'broker.sh': '85-broker',
+            'gal-shim/gal-bind.sh': '70-wayland',
+        }
+        for rel, name in expected.items():
+            path = self.OVERLAY / rel
+            text = path.read_text()
+            self.assertIn('/run/nac-boot/milestones', text, rel)
+            self.assertIn(name, text, rel)
+            self.assertIn('[ -d /run/nac-boot/milestones ]', text, rel)
+            proc = subprocess.run(['sh', '-n', str(path)],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, rel + ': ' + proc.stderr)
+        # prepare.sh owns the early + D-Bus milestones of the same boot.
+        prepare = (self.OVERLAY / 'prepare.sh').read_text()
+        self.assertIn('nac_milestone 10-prepare', prepare)
+        self.assertIn('nac_milestone 50-dbus', prepare)
+        self.assertIn('95-hmi-apps', (self.OVERLAY / 'broker.sh').read_text())
 
 
 class BuildScript(unittest.TestCase):

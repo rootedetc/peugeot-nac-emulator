@@ -16,13 +16,19 @@
 #     shows up in /proc, or SIGTERM/timeout): it stops writing, unmaps and
 #     exits 0, leaving /dev/fb0 to the stock compositor with no interference.
 #
+# Starts as early as systemd allows: DefaultDependencies=no, NO ordering after
+# nac-prepare.service (that unit spends ~50 s on the tmpfs/tar work and would
+# keep this unit -- and therefore the screen -- black for the whole stretch).
+# The helper polls up to ~15 s for /dev/fb0 itself, because devtmpfs and the
+# mxsfb probe can finish after this unit is queued. It is wanted by BOTH
+# sysinit.target (earliest possible) and nac-full-os.target (the boot unit).
+#
 # Fail-open by construction: a helper that cannot open the framebuffer reports
 # NAC_BOOT_SPLASH state=no-fb and exits without blocking the boot.
 # QEMU-lane-only; RAM-only (vehicle_tested=false, installable=false).
 [Unit]
 Description=NAC interactive boot progress splash (/dev/fb0, pre-Wayland)
 DefaultDependencies=no
-After=nac-prepare.service
 Before=wayland.service nac-full-os.target
 ConditionPathExists=!/tmp/wayland-0
 ConditionPathExists=!/run/wayland-0
@@ -41,4 +47,4 @@ TimeoutStopSec=5s
 KillMode=control-group
 
 [Install]
-WantedBy=sysinit.target
+WantedBy=sysinit.target nac-full-os.target

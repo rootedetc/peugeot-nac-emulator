@@ -29,6 +29,14 @@ exec >/dev/console 2>&1
 
 echo "NAC_FULLOS_PREPARE_BEGIN pid=$$"
 
+# Boot-splash milestone (interactive lanes only): run-native-qemu.sh creates
+# /run/nac-boot/milestones only when it packed nac-boot-splash.service, so this
+# is a no-op on every headless lane. Best-effort, never a gate.
+nac_milestone() {
+    [ -d /run/nac-boot/milestones ] || return 0
+    : > "/run/nac-boot/milestones/$1" 2>/dev/null || true
+}
+nac_milestone 10-prepare
 mount_one() {
     # mount_one <mountpoint> [options]
     point=$1
@@ -191,6 +199,7 @@ while [ "$i" -lt 30 ]; do
 done
 if [ "$bus_ok" = 1 ]; then
     echo "NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
+    nac_milestone 50-dbus
 else
     echo "NAC_FULLOS_BUS_FAIL addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
     echo "NAC_FULLOS_DBUS_LOG_BEGIN"

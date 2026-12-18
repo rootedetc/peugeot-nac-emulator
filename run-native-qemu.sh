@@ -1219,13 +1219,15 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     if [ "$boot_splash" = 1 ]; then
         # Interactive-lane only (boot_splash=1): pre-Wayland progress splash on
         # /dev/fb0. A fourth RAM cpio carrying only NEW files: the static ARM
-        # helper, its unit, and the sysinit.target.wants link. Nothing shipped
-        # is replaced and no rootfs byte is written; the helper exits by itself
-        # the moment /tmp/wayland-0 appears, so winston always ends up owning
-        # the framebuffer. Built through the content-addressed host cache like
-        # every other per-boot guest build (NAC_BUILD_CACHE=0 forces a rebuild).
+        # helper, its unit, and two wants links (sysinit.target = earliest start,
+        # nac-full-os.target = the boot unit). Nothing shipped is replaced and no
+        # rootfs byte is written; the helper exits by itself the moment
+        # /tmp/wayland-0 appears, so winston always ends up owning the
+        # framebuffer. Built through the content-addressed host cache like every
+        # other per-boot guest build (NAC_BUILD_CACHE=0 forces a rebuild).
         mkdir -p "$tmp/splash/nac-full/scripts" \
-                 "$tmp/splash/nac-full/run/systemd/system/sysinit.target.wants"
+                 "$tmp/splash/nac-full/run/systemd/system/sysinit.target.wants" \
+                 "$tmp/splash/nac-full/run/systemd/system/nac-full-os.target.wants"
         if python3 tools/host_build_cache.py --name boot-splash \
                 --out "$tmp/splash/nac-full/scripts/nac-boot-splash" \
                 --out-env NAC_BOOT_SPLASH_OUT \
@@ -1239,6 +1241,8 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
                "$tmp/splash/nac-full/run/systemd/system/nac-boot-splash.service"
             ln -sf ../nac-boot-splash.service \
                "$tmp/splash/nac-full/run/systemd/system/sysinit.target.wants/nac-boot-splash.service"
+            ln -sf ../nac-boot-splash.service \
+               "$tmp/splash/nac-full/run/systemd/system/nac-full-os.target.wants/nac-boot-splash.service"
             (cd "$tmp/splash" && printf '%s\n' \
                  nac-full \
                  nac-full/scripts \
@@ -1249,10 +1253,12 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
                  nac-full/run/systemd/system/nac-boot-splash.service \
                  nac-full/run/systemd/system/sysinit.target.wants \
                  nac-full/run/systemd/system/sysinit.target.wants/nac-boot-splash.service \
+                 nac-full/run/systemd/system/nac-full-os.target.wants \
+                 nac-full/run/systemd/system/nac-full-os.target.wants/nac-boot-splash.service \
                  | cpio -o -H newc > "$tmp/splash.cpio")
             gzip -c "$tmp/splash.cpio" > "$tmp/splash.cpio.gz"
             splash_cpio="$tmp/splash.cpio.gz"
-            echo "NAC_BOOT_SPLASH overlay=$splash_cpio helper=$tmp/splash/nac-full/scripts/nac-boot-splash members=5 source=$boot_splash_source"
+            echo "NAC_BOOT_SPLASH overlay=$splash_cpio helper=$tmp/splash/nac-full/scripts/nac-boot-splash members=7 source=$boot_splash_source"
         else
             # Fail-open: the splash is operator feedback, never a boot gate.
             boot_splash=0
