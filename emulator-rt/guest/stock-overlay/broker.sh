@@ -340,7 +340,11 @@ done
 # unconditional SettingsApp prestart crashed with wd_trigger core dumps (68-100 MB)
 # during report collection on unrelated boots. Bound the wait and keep HOME independent.
 if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
-    if [ "${NAC_STOCK_SETTINGS_START:-0}" != 1 ] && [ "${NAC_STOCK_HMI_APPS:-0}" != 1 ]; then
+    hmi_apps_enabled=0
+    case "${NAC_STOCK_HMI_APPS:-0}" in
+        1|all) hmi_apps_enabled=1 ;;
+    esac
+    if [ "${NAC_STOCK_SETTINGS_START:-0}" != 1 ] && [ "$hmi_apps_enabled" != 1 ]; then
         echo NAC_STOCK_SETTINGS=skipped
     else
         settings_bus=com.ovip.interHMI.Communication.SettingsHMI
@@ -359,27 +363,51 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
             echo NAC_STOCK_SETTINGS=start_failed
         fi
     fi
-    if [ "${NAC_STOCK_HMI_APPS:-0}" = 1 ]; then
-        for spec in \
-            "ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService"
-        do
+    if [ "$hmi_apps_enabled" = 1 ]; then
+        hmi_app_specs="
+ovip-sys-veh-climate.service:com.ovip.interHMI.Communication.ClimateHMI
+ovip-sys-media-app.service:com.ovip.interHMI.Communication.MediaHMI
+ovip-sys-veh-drive-app.service:com.ovip.interHMI.Communication.DriveHMI
+ovip-sys-conn-phone-app.service:org.conn.phone.app
+ovip-sys-conn-internet-app.service:org.conn.internet.app
+ovip-sys-conn-carplayapplication.service:com.ovip.carplay.CarPlayQtService
+navapp.service:com.ovip.NavigationApplicationService.INavigation
+"
+        queued_specs=""
+        for spec in $hmi_app_specs; do
             unit=${spec%%:*}
             bus=${spec#*:}
             if owned "$bus"; then
-                echo "NAC_STOCK_HMI_APP unit=$unit state=already_owned"
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=already_owned"
             elif ! owned "$DEST" || ! owned "$IDEST"; then
-                echo "NAC_STOCK_HMI_APP unit=$unit state=missing_hmi"
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=missing_hmi"
             elif systemctl --no-block start "$unit"; then
-                tries=0
-                while [ "$tries" -lt 15 ] && ! owned "$bus"; do
-                    tries=$((tries + 1))
-                    sleep 1
-                done
-                echo "NAC_STOCK_HMI_APP unit=$unit state=queued owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
+                queued_specs="$queued_specs $spec"
             else
-                echo "NAC_STOCK_HMI_APP unit=$unit state=start_failed"
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
             fi
         done
+        if [ -n "$queued_specs" ]; then
+            tries=0
+            while [ "$tries" -lt 20 ]; do
+                pending=0
+                for spec in $queued_specs; do
+                    bus=${spec#*:}
+                    if ! owned "$bus"; then
+                        pending=$((pending + 1))
+                    fi
+                done
+                [ "$pending" -eq 0 ] && break
+                tries=$((tries + 1))
+                sleep 1
+            done
+            for spec in $queued_specs; do
+                unit=${spec%%:*}
+                bus=${spec#*:}
+                st=$(systemctl is-active "$unit" 2>/dev/null || true)
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
+            done
+        fi
     fi
 fi
 

@@ -28,13 +28,18 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def _iter_pixels(im: Image.Image):
+    fn = getattr(im, "get_flattened_data", None)
+    return fn() if callable(fn) else im.getdata()
+
+
 def diff_pixels(p1: Path, p2: Path) -> int:
     with Image.open(p1) as i1, Image.open(p2) as i2:
         if i1.size != i2.size:
             return -1
         d = ImageChops.difference(i1.convert("RGB"), i2.convert("RGB"))
         # count non-zero pixels
-        return sum(1 for px in d.getdata() if px != (0, 0, 0))
+        return sum(1 for px in _iter_pixels(d) if px != (0, 0, 0))
 
 
 def capture_png(qmp: Qmp, out_png: Path) -> tuple[int, int]:
@@ -52,7 +57,7 @@ def capture_png(qmp: Qmp, out_png: Path) -> tuple[int, int]:
 def center_bright_pixels(png_path: Path, threshold: int = 40) -> int:
     with Image.open(png_path) as im:
         c = im.convert("RGB").crop((460, 60, 1460, 660))
-        return sum(1 for r, g, b in c.getdata() if r > threshold or g > threshold or b > threshold)
+        return sum(1 for r, g, b in _iter_pixels(c) if r > threshold or g > threshold or b > threshold)
 
 
 def has_six_carousel_tiles(png_path: Path) -> bool:
@@ -238,11 +243,17 @@ def main():
                     ttext = trace.read_text(errors="replace") if trace.exists() else ""
                     if (
                         "NAC_WHD_CAROUSEL icons=27" in ctext
-                        and "LcAppMger_UserOn" in ctext
-                        and "carousel event=runup" in ttext
                         and "NAC_FULLOS_REPORT_DONE" in ctext
+                        and (
+                            ("LcAppMger_UserOn" in ctext and "carousel event=runup" in ttext)
+                            or "carousel event=user_on" in ttext
+                        )
                     ):
-                        ready_reason = "whd+useron+runup+report_done"
+                        ready_reason = (
+                            "whd+useron+runup+report_done"
+                            if "carousel event=runup" in ttext
+                            else "whd+useron_trace+report_done"
+                        )
                         break
                     time.sleep(0.5)
                 if not ready_reason:
@@ -264,24 +275,32 @@ def main():
                 capture_png(qmp, p_before)
                 result["steps"].append({"name": "before_home", "png": p_before.name, "t_s": round(time.monotonic() - t0, 2)})
 
+                hmi_apps = env.get("NAC_STOCK_HMI_APPS") in ("1", "all")
+
                 # Fire on-demand hardware ECSPI1 VUC HOME #1
-                trigger_vuc_home(trig, 1)
-                result["steps"].append({"name": "trigger_home_1", "t_s": round(time.monotonic() - t0, 2)})
+                home_seq = 1
+                trigger_vuc_home(trig, home_seq)
+                result["steps"].append({"name": "trigger_home_1", "seq": home_seq, "t_s": round(time.monotonic() - t0, 2)})
 
                 p_carousel = out / "02-after-home-carousel.png"
-                carousel_ok, carousel_wait_s = poll_for_carousel(qmp, p_carousel, timeout_s=25.0, interval_s=0.5)
+                carousel_ok, carousel_wait_s = poll_for_carousel(qmp, p_carousel, timeout_s=20.0, interval_s=0.5)
+                if not carousel_ok:
+                    home_seq += 1
+                    trigger_vuc_home(trig, home_seq)
+                    carousel_ok, extra_wait = poll_for_carousel(qmp, p_carousel, timeout_s=20.0, interval_s=0.5)
+                    carousel_wait_s = round(carousel_wait_s + extra_wait, 2)
                 diff1 = diff_pixels(p_before, p_carousel)
                 result["steps"].append({
                     "name": "after_home_1",
+                    "seq": home_seq,
                     "png": p_carousel.name,
                     "t_s": round(time.monotonic() - t0, 2),
                     "wait_s": carousel_wait_s,
                     "six_tiles_heuristic": carousel_ok,
                     "diff_vs_before": diff1,
-                    "trace": count_trace_events(trace, 1),
+                    "trace": count_trace_events(trace, home_seq),
                 })
 
-                hmi_apps = env.get("NAC_STOCK_HMI_APPS") == "1"
                 first_label, first_xy = (
                     ("settings_gear", [1810, 142])
                     if hmi_apps
@@ -309,28 +328,100 @@ def main():
                     **fg_info,
                 })
 
+                # Interactive in-app tap test in Settings (e.g. Profile 2 tab at 960, 675)
+                if hmi_apps:
+                    p_inapp = out / "02b-settings-interactive.png"
+                    tap_point(qmp, 960, 675)
+                    time.sleep(3.0)
+                    capture_png(qmp, p_inapp)
+                    result["steps"].append({
+                        "name": "settings_interactive_tap",
+                        "tap_label": "profile_2_tab",
+                        "tap_xy": [960, 675],
+                        "png": p_inapp.name,
+                        "t_s": round(time.monotonic() - t0, 2),
+                        "diff_vs_settings": diff_pixels(p_fg, p_inapp),
+                    })
+
                 # Fire on-demand hardware ECSPI1 VUC HOME #2 to return to the 6-tile carousel
-                trigger_vuc_home(trig, 2)
-                result["steps"].append({"name": "trigger_home_2", "t_s": round(time.monotonic() - t0, 2)})
+                home_seq += 1
+                trigger_vuc_home(trig, home_seq)
+                result["steps"].append({"name": "trigger_home_2", "seq": home_seq, "t_s": round(time.monotonic() - t0, 2)})
 
                 p_ret = out / ("03-carousel-seq2.png" if hmi_apps else "04-after-home-return-carousel.png")
-                ret_ok, ret_wait_s = poll_for_carousel(qmp, p_ret, timeout_s=25.0, interval_s=0.5)
+                ret_ok, ret_wait_s = poll_for_carousel(qmp, p_ret, timeout_s=20.0, interval_s=0.5)
+                if not ret_ok:
+                    home_seq += 1
+                    trigger_vuc_home(trig, home_seq)
+                    ret_ok, extra_wait = poll_for_carousel(qmp, p_ret, timeout_s=20.0, interval_s=0.5)
+                    ret_wait_s = round(ret_wait_s + extra_wait, 2)
                 diff3 = diff_pixels(p_fg, p_ret)
                 diff3_vs_car = diff_pixels(p_carousel, p_ret)
                 result["steps"].append({
                     "name": "after_home_return",
+                    "seq": home_seq,
                     "png": p_ret.name,
                     "t_s": round(time.monotonic() - t0, 2),
                     "wait_s": ret_wait_s,
                     "six_tiles_heuristic": ret_ok,
                     "diff_vs_foreground": diff3,
                     "diff_vs_carousel": diff3_vs_car,
-                    "trace": count_trace_events(trace, 2),
+                    "trace": count_trace_events(trace, home_seq),
                 })
 
-                # If returned to the 6-tile carousel, test tapping a second tile
-                if ret_ok:
-                    p_tile2 = out / ("04-climate-or-media-app.png" if hmi_apps else "05-after-second-tile.png")
+                # If returned to the 6-tile carousel, test tapping stock app tiles
+                if ret_ok and hmi_apps:
+                    tile_targets = (
+                        ("climate", 565, 600, "04-climate-app.png"),
+                        ("media", 565, 120, "05-media-app.png"),
+                        ("vehicle", 1355, 600, "06-vehicle-app.png"),
+                        ("phone", 1355, 120, "07-phone-app.png"),
+                        ("applications", 1355, 360, "08-applications-app.png"),
+                        ("navigation", 565, 360, "09-navigation-app.png"),
+                    )
+                    cur_carousel = p_ret
+                    for label, tx, ty, fname in tile_targets:
+                        p_app = out / fname
+                        tap_point(qmp, tx, ty)
+                        time.sleep(3.0)
+                        capture_png(qmp, p_app)
+                        dismissed = not has_six_carousel_tiles(p_app) or diff_pixels(cur_carousel, p_app) > 5000
+                        app_info = poll_for_foreground(
+                            qmp,
+                            p_app,
+                            p_before,
+                            cur_carousel,
+                            timeout_s=20.0 if dismissed else 4.0,
+                            interval_s=2.0,
+                        )
+                        result["steps"].append({
+                            "name": f"tile_{label}",
+                            "tap_label": label,
+                            "tap_xy": [tx, ty],
+                            "dismissed_carousel": dismissed,
+                            "png": p_app.name,
+                            "t_s": round(time.monotonic() - t0, 2),
+                            **app_info,
+                        })
+                        # Return to carousel via hardware VUC HOME
+                        home_seq += 1
+                        trigger_vuc_home(trig, home_seq)
+                        p_back = out / f"carousel-after-{label}.png"
+                        back_ok, back_wait_s = poll_for_carousel(qmp, p_back, timeout_s=20.0, interval_s=0.5)
+                        result["steps"].append({
+                            "name": f"home_after_{label}",
+                            "seq": home_seq,
+                            "png": p_back.name,
+                            "t_s": round(time.monotonic() - t0, 2),
+                            "wait_s": back_wait_s,
+                            "six_tiles_heuristic": back_ok,
+                            "trace": count_trace_events(trace, home_seq),
+                        })
+                        if not back_ok:
+                            break
+                        cur_carousel = p_back
+                elif ret_ok:
+                    p_tile2 = out / "05-after-second-tile.png"
                     tile2_label = None
                     tile2_xy = None
                     tile2_dismissed = False
@@ -364,22 +455,6 @@ def main():
                         "t_s": round(time.monotonic() - t0, 2),
                         **tile2_info,
                     })
-
-                    if hmi_apps:
-                        trigger_vuc_home(trig, 3)
-                        result["steps"].append({"name": "trigger_home_3", "t_s": round(time.monotonic() - t0, 2)})
-                        p_ret3 = out / "05-carousel-seq3.png"
-                        ret3_ok, ret3_wait_s = poll_for_carousel(qmp, p_ret3, timeout_s=25.0, interval_s=0.5)
-                        result["steps"].append({
-                            "name": "after_home_return_3",
-                            "png": p_ret3.name,
-                            "t_s": round(time.monotonic() - t0, 2),
-                            "wait_s": ret3_wait_s,
-                            "six_tiles_heuristic": ret3_ok,
-                            "diff_vs_second_tile": diff_pixels(p_tile2, p_ret3),
-                            "diff_vs_carousel": diff_pixels(p_carousel, p_ret3),
-                            "trace": count_trace_events(trace, 3),
-                        })
                 qmp.close()
             finally:
                 if proc.poll() is None:

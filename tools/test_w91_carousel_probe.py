@@ -149,7 +149,17 @@ class TestW91CarouselProbe(unittest.TestCase):
         launcher_sh = (repo / "run-native-qemu.sh").read_text()
         self.assertIn("'NAC_STOCK_HMI_APPS'", build_py)
         self.assertIn('NAC_STOCK_HMI_APPS:-0', broker_sh)
-        self.assertIn('ovip-sys-veh-climate.service', broker_sh)
+        for unit in (
+            "ovip-sys-hmi-settings.service",
+            "ovip-sys-veh-climate.service",
+            "ovip-sys-media-app.service",
+            "ovip-sys-veh-drive-app.service",
+            "ovip-sys-conn-phone-app.service",
+            "ovip-sys-conn-internet-app.service",
+            "ovip-sys-conn-carplayapplication.service",
+            "navapp.service",
+        ):
+            self.assertIn(unit, broker_sh)
         self.assertIn('NAC_STOCK_HMI_APPS:-0', launcher_sh)
 
 

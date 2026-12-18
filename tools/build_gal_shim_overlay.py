@@ -411,10 +411,13 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                         'NAC_STOCK_NSM_ADVANCE', 'NAC_STOCK_HOME_RETRY',
                         'NAC_STOCK_HOME_CALL'):
             opt_val = os.environ.get(opt_var, '0')
-            if opt_val not in ('0', '1'):
-                raise SystemExit(f'{opt_var} must be 0 or 1 (got {opt_val!r})')
-            if opt_val == '1':
-                broker_dropin += f'Environment={opt_var}=1\n'.encode()
+            allowed = ('0', '1', 'all') if opt_var == 'NAC_STOCK_HMI_APPS' else ('0', '1')
+            if opt_val not in allowed:
+                raise SystemExit(f'{opt_var} must be {"/".join(allowed)} (got {opt_val!r})')
+            if opt_val != '0':
+                broker_dropin += f'Environment={opt_var}={opt_val}\n'.encode()
+        if os.environ.get('NAC_STOCK_HMI_APPS', '0') in ('1', 'all'):
+            broker_dropin += b'TimeoutStartSec=180s\n'
         members.append((
             'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
             broker_dropin, 0o644))
