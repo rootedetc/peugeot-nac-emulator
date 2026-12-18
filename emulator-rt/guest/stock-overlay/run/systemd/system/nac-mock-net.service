@@ -1,8 +1,10 @@
-# nac-mock-net.service --- W4 hook: connman/network state for Internet.
+# nac-mock-net.service --- W4 hook: connection stack + nav/internet show path.
 #
-# Script: /run/nac-full/mocks/40-nav-internet.sh (same W4 hook; it may branch on
-# $1 or run both providers). Real stock consumers: connman.service,
-# ovip-sys-conn-internet-app.service.
+# Script: /run/nac-full/mocks/40-nav-internet.sh (the same W4 hook the combined
+# lane sources). It starts the shipped connection service (connmand ->
+# net.connman) and the nav support stack, and answers the master's
+# requestShow for the Internet/Navigation tiles. Real stock consumers:
+# connman.service (absent from this target), ovip-sys-conn-internet-app.service.
 [Unit]
 Description=NAC mock network hook (W4)
 DefaultDependencies=no

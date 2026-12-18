@@ -394,6 +394,12 @@ bus_check com.contiautomotive.DisplayManager
 bus_check com.ovip.afw.ApplicationExecutionControl
 bus_check com.contiautomotive.sensor
 bus_check com.contiautomotive.sensorserver
+# G6: the connection service InternetApplication waits on, and the name the
+# stock Internet unit owns. Both are only ever reported from the daemon's own
+# reply; a 0 is the discriminator between "the mock stack did not come up" and
+# "the app rejected an existing provider".
+bus_check net.connman
+bus_check com.ovip.hmi.internet.InternetDataService
 
 # Process facts (honest: a unit can be active without a live process only for
 # oneshot/RemainAfterExit units; these are the real binaries). /proc/<pid>/comm
@@ -499,6 +505,7 @@ if [ -x /usr/bin/journalctl ]; then
     mock_line nac-mock-radio.service NAC_MOCK_RADIO_SERVICE_READY
     mock_line nac-mock-nav.service NAC_MOCK_NAV_HOOK
     mock_line nac-mock-net.service NAC_MOCK_NET_HOOK
+    mock_line nac-mock-net.service NAC_MOCK_NET_CONNMAN
     echo "NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service"
     /usr/bin/journalctl -u nac-mock-vehicle.service --no-pager -n 400 2>/dev/null |
         grep -a 'NAC_MOCK_VEHICLE' | tail -n 6

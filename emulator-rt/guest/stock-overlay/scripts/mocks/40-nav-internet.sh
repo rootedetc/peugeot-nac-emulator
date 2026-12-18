@@ -34,6 +34,8 @@
 #   NAC_MOCK_NAV_NET_MAX_SLOTS=200 slots printed by a dump
 #   NAC_MOCK_NAV_DATA=...         navengine data dir
 #   NAC_MOCK_NAV_MAP=...          map base dir (GenKit map_base_path)
+#   NAC_MOCK_NET_CONNMAN=1        start the shipped connection stack (net.connman)
+#   NAC_MOCK_NAV_NET_WORKER=1     0 = define the helpers and return (offline tests)
 
 NAC_MOCK_NAV_NET=${NAC_MOCK_NAV_NET:-1}
 if [ "$NAC_MOCK_NAV_NET" != "1" ]; then
@@ -63,6 +65,14 @@ NAC_MOCK_NAV_NET_AUTOSHOW=${NAC_MOCK_NAV_NET_AUTOSHOW:-0}
 NAC_MOCK_NAV_NET_XVFB=${NAC_MOCK_NAV_NET_XVFB:-auto}
 NAC_MOCK_W4_SHIM_MARKER=${NAC_MOCK_W4_SHIM_MARKER:-/run/nac-full/with-gal-shim}
 NAC_MOCK_W4_X11_SOCKET=${NAC_MOCK_W4_X11_SOCKET:-/tmp/.X11-unix/X0}
+# Connection stack (see nac_mock_w4_net_stack). Defaults are the guest's own
+# paths; the overrides exist so the offline tests can exercise the markers.
+NAC_MOCK_NET_CONNMAN=${NAC_MOCK_NET_CONNMAN:-1}
+NAC_MOCK_NET_CONNMAN_WAIT=${NAC_MOCK_NET_CONNMAN_WAIT:-20}
+NAC_MOCK_CONNMAN_BIN=${NAC_MOCK_CONNMAN_BIN:-/usr/sbin/connmand}
+NAC_MOCK_CONNMAN_AUTH_BIN=${NAC_MOCK_CONNMAN_AUTH_BIN:-/usr/bin/ovip/Conn/ConnmanAuthAgent}
+NAC_MOCK_CONNMAN_CONF=${NAC_MOCK_CONNMAN_CONF:-/etc/connman/main.conf}
+NAC_MOCK_NAV_NET_WORKER=${NAC_MOCK_NAV_NET_WORKER:-1}
 
 # The helper lives next to this hook in the initramfs payload.
 NAC_MOCK_W4_SO=${NAC_MOCK_W4_SO:-/tmp/nac/services.d/libNacShmShow.so}
@@ -107,6 +117,70 @@ nac_mock_w4_owned() {
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null \
         | grep -q 'boolean true'
+}
+
+# Connection service for InternetApplication.
+#
+# The combined lane's services.d/40-nav-internet.sh has had this since W4 and
+# it was never ported into the stock-overlay hook that the native systemd lane
+# actually runs, so net.connman has no owner at all here: the stock unit file
+# passes -c /etc/connman/main.conf, but this target has no connman unit and no
+# connectivity provider (the W4 note records that InternetApplication does not
+# initialise its HMI objects while the connection service is absent).
+#
+# Only the shipped binaries are started, exactly as the stock early-init does:
+#   /usr/sbin/connmand                  -> net.connman
+#   /usr/bin/ovip/Conn/ConnmanAuthAgent -> auth agent
+# wifimgr is deliberately absent: it needs the CSR/unifi1 hardware, and the
+# native lane stages no typed WiFi mock.
+# The paths and bins are overridable for offline tests only; the defaults are
+# the guest's own.
+nac_mock_w4_net_stack() {
+    [ "$NAC_MOCK_NET_CONNMAN" = 1 ] || { echo "NAC_MOCK_NET_CONNMAN=skipped"; return 0; }
+    # connmand opens /var/lib/connman and /var/run/connman and the stock unit
+    # points main.conf at a /Data/mnt-wt symlink. /var and /Data are guest tmpfs
+    # in this lane, so create the chain (NAC_MOCK_CONNMAN_ROOT is a test-only
+    # prefix; it is empty in the guest).
+    root=${NAC_MOCK_CONNMAN_ROOT:-}
+    mkdir -p "$root/var/lib/connman" "$root/var/run/connman" \
+             "$root/Data/mnt-wt/connman/defaultData" 2>/dev/null
+    if [ ! -f "$root/Data/mnt-wt/connman/defaultData/main.conf" ]; then
+        printf '[General]\n' >"$root/Data/mnt-wt/connman/defaultData/main.conf" 2>/dev/null
+    fi
+    if [ ! -f "$NAC_MOCK_CONNMAN_CONF" ]; then
+        mkdir -p "$(dirname "$NAC_MOCK_CONNMAN_CONF")" 2>/dev/null
+        printf '[General]\n' >"$NAC_MOCK_CONNMAN_CONF" 2>/dev/null
+    fi
+    if [ -x "$NAC_MOCK_CONNMAN_BIN" ] && ! pidof connmand >/dev/null 2>&1; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp \
+            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+            DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+            "$NAC_MOCK_CONNMAN_BIN" -n -r \
+              --nodevice=usb_eth0,eth0,eth1,eth_trace,unifi1,conti_pan,usb_atb2_cn \
+              -c "$NAC_MOCK_CONNMAN_CONF" \
+            >>"$NAC_MOCK_W4_DIR/connmand.log" 2>&1 & )
+        echo "NAC_MOCK_NET_CONNMAN launch=connmand"
+    fi
+    n=0
+    while [ "$n" -lt "$NAC_MOCK_NET_CONNMAN_WAIT" ]; do
+        if nac_mock_w4_owned net.connman; then
+            echo "NAC_MOCK_NET_CONNMAN=ready wait=${n}s"
+            break
+        fi
+        n=$((n+1))
+        sleep 1
+    done
+    nac_mock_w4_owned net.connman || echo "NAC_MOCK_NET_CONNMAN=fail"
+    if [ -x "$NAC_MOCK_CONNMAN_AUTH_BIN" ] && ! pidof ConnmanAuthAgent >/dev/null 2>&1; then
+        ( /bin/busybox env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            XDG_RUNTIME_DIR=/tmp \
+            DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
+            DBUS_SESSION_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" \
+            "$NAC_MOCK_CONNMAN_AUTH_BIN" \
+            >>"$NAC_MOCK_W4_DIR/connman-auth.log" 2>&1 & )
+        echo "NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent"
+    fi
 }
 
 # Show one tile by asking the master for the registered screen id.
@@ -290,6 +364,13 @@ nac_mock_w4_worker() {
     echo "NAC_MOCK_NAV_HOOK=1"
     echo "NAC_MOCK_NET_HELPER=$NAC_MOCK_W4_SO"
 
+    # The connection stack needs only the system bus, so it goes first: the
+    # stock HMI apps are started by nac-broker.service with no ordering against
+    # this unit, and InternetApplication must not miss net.connman.
+    echo "NAC_MOCK_NET_STACK=begin"
+    nac_mock_w4_net_stack
+    echo "NAC_MOCK_NET_STACK=end"
+
     # Start the on-demand triggers first: a carousel click can arrive while the
     # HMI/first-swap wait below is still running.
     nac_mock_w4_trigger_loop &
@@ -357,6 +438,12 @@ nac_mock_w4_worker() {
     # Keep the worker (and its watch/trigger children) alive.
     wait
 }
+
+if [ "$NAC_MOCK_NAV_NET_WORKER" != 1 ]; then
+    # Offline tests source this file and call the helpers directly.
+    echo "NAC_MOCK_NET_WORKER=disabled"
+    return 0
+fi
 
 ( nac_mock_w4_worker ) 2>&1 | /bin/busybox tee "$NAC_MOCK_W4_LOG" &
 echo "NAC_MOCK_NET_WORKER_PID=$!"
