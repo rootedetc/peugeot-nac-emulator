@@ -61,8 +61,8 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertIn(b'\x7fELF fresh-mock', raw)
         # and the launcher really stages it there (no cached copy is used)
         launcher = (REPO / 'run-native-qemu.sh').read_text()
-        self.assertIn('NAC_MOCK_VEHICLE_OUT="$tmp/libNacMockVehicle.so"',
-                      launcher)
+        self.assertIn('--out "$tmp/libNacMockVehicle.so"', launcher)
+        self.assertIn('--out-env NAC_MOCK_VEHICLE_OUT', launcher)
         self.assertIn('build_mock_vehicle.sh', launcher)
         self.assertIn('mock_vehicle=$tmp/libNacMockVehicle.so', launcher)
         builder = (REPO / 'emulator-rt/guest-src/build_mock_vehicle.sh').read_text()
