@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Slot 1 unified 7-overlay on-demand ECSPI1 VUC HOME + carousel + tile tap probe."""
+"""Slot 1 unified 7-overlay on-demand ECSPI1 VUC HOME + carousel + tile tap probe.
+
+Offline prerequisites are resolved once, before the boot, exactly the way
+run-native-qemu.sh resolves them: the asset root is NAC_ASSETS, else this
+checkout when it carries firmware/, else $HOME/Documents/peugeot, and the QEMU
+binary is NAC_VUC_QEMU, else the dedicated VUC build destination, else the
+ordinary seven-patch install (tools/build_qemu_native.sh installs every patch,
+including tools/patches/qemu-vuc-sync.patch, at $HOME/nac-qemu-native). A
+missing asset or binary fails here with the path and the override/builder, so a
+run never spends a boot on a prerequisite the host cannot satisfy. The gate,
+the snapshot identity check and the HOME-trace pin digests are unchanged.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -24,6 +35,134 @@ from native_p0_witness import (
     verify_run_cleanup,
 )
 from native_vuc_rtp import trigger_vuc_home
+from native_vuc_whd import ARCHIVE as WHD_ARCHIVE
+
+ROOT = Path(__file__).resolve().parents[1]
+# Asset paths are relative to the asset root run-native-qemu.sh resolves.
+ROOTFS_IMAGE = Path('firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img')
+ROOTFS_MIN_BYTES = 900 * 1024 * 1024  # tools/check_assets.py REQUIRED entry
+STOCK_INITRD = Path('emulator-rt/images/rt-stock-full.cpio.gz')
+WHD_MIN_BYTES = 100 * 1024 * 1024  # tools/check_assets.py REQUIRED entry
+# run-native-qemu.sh precedence for NAC_NATIVE_VUC_SYNC=1: the dedicated VUC
+# destination it names first, then the ordinary unified seven-patch install.
+QEMU_INSTALLS = ('nac-qemu-native-vuc/qemu-system-arm',
+                 'nac-qemu-native/qemu-system-arm')
+REQUIRED_ASSETS = (
+    (ROOTFS_IMAGE, ROOTFS_MIN_BYTES, 'boot SD rootfs, mounted snapshot=on'),
+    (STOCK_INITRD, 1, 'stock initramfs the launcher appends to'),
+    (WHD_ARCHIVE, WHD_MIN_BYTES,
+     'Pixel_hd carousel/sidebar art staged by native_vuc_whd when '
+     'NAC_NATIVE_VUC_SYNC=1'),
+)
+
+
+def _home(environ) -> Path:
+    """$HOME as the launcher will see it (the child inherits this env)."""
+    value = environ.get('HOME')
+    return Path(value) if value else Path.home()
+
+
+def resolve_assets(environ=None, root=None) -> Path:
+    """Asset root for one run, resolved exactly like run-native-qemu.sh."""
+    env = os.environ if environ is None else environ
+    root = ROOT if root is None else Path(root)
+    if env.get('NAC_ASSETS'):
+        return Path(env['NAC_ASSETS'])
+    if (root / 'firmware').is_dir():
+        return root
+    return _home(env) / 'Documents/peugeot'
+
+
+def qemu_candidates(environ=None) -> list[Path]:
+    """QEMU binaries the lane may run, in run-native-qemu.sh precedence."""
+    env = os.environ if environ is None else environ
+    explicit = env.get('NAC_VUC_QEMU')
+    if explicit:
+        # A deliberate override is honoured or rejected, never second-guessed.
+        return [Path(explicit)]
+    home = _home(env)
+    return [home / relative for relative in QEMU_INSTALLS]
+
+
+def resolve_vuc_qemu(environ=None) -> Path:
+    """Resolve the VUC-capable QEMU binary or fail fast with the build hint.
+
+    The lane needs the ECSPI1 VUC peer clock, which the unified seven-patch
+    build already carries, so the ordinary install is a supported default. An
+    explicit NAC_VUC_QEMU is used when it exists and rejected when it does not;
+    it is never silently replaced by a different binary.
+    """
+    env = os.environ if environ is None else environ
+    candidates = qemu_candidates(env)
+    for candidate in candidates:
+        if candidate.is_file() and candidate.stat().st_size > 0:
+            if not os.access(candidate, os.X_OK):
+                raise SystemExit(
+                    f'QEMU binary is not executable: {candidate}\n'
+                    '  hint     : chmod +x it, or set NAC_VUC_QEMU '
+                    'to another build')
+            return candidate
+    explicit = env.get('NAC_VUC_QEMU')
+    head = (f'NAC_VUC_QEMU={explicit} is not a usable QEMU binary'
+            if explicit else
+            'No VUC-synced QEMU build found for the native stock HOME lane')
+    tried = ' | '.join(str(candidate) for candidate in candidates)
+    raise SystemExit(
+        f'{head}\n'
+        f'  tried    : {tried}\n'
+        '  hint     : build the unified seven-patch QEMU with\n'
+        '               sh tools/build_qemu_native.sh\n'
+        '             (dedicated VUC destination:\n'
+        '               QEMU_DEST=$HOME/nac-qemu-native-vuc sh '
+        'tools/build_qemu_native.sh)\n'
+        '             or set NAC_VUC_QEMU to an existing build')
+
+
+def launcher_command(root=None) -> list[str]:
+    """The gated stock lane command, independent of the caller's cwd."""
+    root = ROOT if root is None else Path(root)
+    launcher = root / 'run-native-qemu.sh'
+    if not launcher.is_file():
+        raise SystemExit(
+            f'Missing native stock HOME prerequisite: {launcher}\n'
+            '  hint     : run the probe from a checkout of this repo '
+            '(git pull --rebase)')
+    return ['sh', str(launcher), '--stock-os']
+
+
+def _asset_error(path: Path, assets: Path, minimum: int, note: str) -> SystemExit:
+    target = assets / path
+    if target.is_file():
+        state = f'{target.stat().st_size} B, expected at least {minimum} B'
+    elif target.exists():
+        state = f'{target} is not a regular file'
+    else:
+        state = f'{target} is missing'
+    return SystemExit(
+        f'Missing native stock HOME prerequisite: {path.name} ({note})\n'
+        f'  looked   : {target}\n'
+        f'  state    : {state}\n'
+        '  hint     : restore it under the W4 asset tree (see ASSETS.md) and set\n'
+        '             NAC_ASSETS=<checkout> when the populated tree lives '
+        'elsewhere;\n'
+        '             python3 tools/check_assets.py lists every missing asset')
+
+
+def preflight(environ=None, root=None) -> dict:
+    """Resolve and verify everything this lane opens, before any boot.
+
+    Returns {'assets', 'qemu', 'launcher'}. Strict provenance is untouched:
+    the HOME trace plugin still fails closed on a QEMU/header digest mismatch in
+    tools/native_home_trace.py, and the gate is still taken before this check.
+    """
+    env = os.environ if environ is None else environ
+    launcher = launcher_command(root)
+    assets = resolve_assets(env, root)
+    for path, minimum, note in REQUIRED_ASSETS:
+        target = assets / path
+        if not target.is_file() or target.stat().st_size < minimum:
+            raise _asset_error(path, assets, minimum, note)
+    return {'assets': assets, 'qemu': resolve_vuc_qemu(env), 'launcher': launcher}
 
 
 def sha256(path: Path) -> str:
@@ -249,13 +388,20 @@ UNIFIED_7OVERLAY_ENV = {
 }
 
 
-def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path) -> dict[str, str]:
+def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path,
+                    *, assets: Path | None = None,
+                    qemu: Path | None = None) -> dict[str, str]:
+    """Env for the gated launcher (pure): explicit values win, else resolve."""
     env = build_spawn_env(base_env, sock)
     for k, v in UNIFIED_7OVERLAY_ENV.items():
         env.setdefault(k, v)
-    qemu_bin = env.get("NAC_VUC_QEMU") or "/tmp/w91-qemu-vuc-key/bin/qemu-system-arm"
-    env["NAC_VUC_QEMU"] = qemu_bin
-    env["NAC_QEMU"] = qemu_bin
+    assets = Path(assets) if assets is not None else resolve_assets(env)
+    qemu_bin = Path(qemu) if qemu is not None else resolve_vuc_qemu(env)
+    # Export the one asset root the preflight verified, so the launcher opens the
+    # same tree instead of re-deriving it from its own cwd.
+    env.setdefault("NAC_ASSETS", str(assets))
+    env["NAC_VUC_QEMU"] = str(qemu_bin)
+    env["NAC_QEMU"] = str(qemu_bin)
     env["NAC_HOME_PLUGIN_OUT"] = str(trace)
     env["NAC_VUC_HOME_TRIGGER_PATH"] = str(trig)
     env["NAC_VUC_PERSIST_DIR"] = str(persist)
@@ -272,10 +418,17 @@ def gate_slot(env=None) -> str:
 
 
 def main():
+    if len(sys.argv) != 2:
+        raise SystemExit('usage: tools/w91_carousel_probe.py OUTDIR '
+                         '(run it inside the QEMU gate)')
     slot = gate_slot()
+    # Fail fast on a prerequisite the host cannot satisfy (asset root, VUC QEMU,
+    # launcher) before creating evidence directories or starting a boot.
+    plan = preflight()
     out = Path(sys.argv[1]).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    root = Path(os.environ["NAC_ASSETS"]) / "firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img"
+    assets = plan["assets"]
+    root = assets / ROOTFS_IMAGE
     trace = out / "home-trace.local"
     console = out / "console.log"
     result = {
@@ -293,11 +446,12 @@ def main():
         persist = tmp_p / "vuc-persist"
         persist.mkdir()
 
-        env = build_probe_env(os.environ, sock, trace, trig, persist)
+        env = build_probe_env(os.environ, sock, trace, trig, persist,
+                              assets=assets, qemu=plan["qemu"])
 
         with console.open("wb") as log:
             proc = subprocess.Popen(
-                ["sh", "run-native-qemu.sh", "--stock-os"],
+                plan["launcher"],
                 env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=log,

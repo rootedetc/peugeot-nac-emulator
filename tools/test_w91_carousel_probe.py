@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image, ImageDraw
 
@@ -43,6 +44,22 @@ def _make_foreground(path: Path, accent=(60, 140, 200)) -> Path:
     # Paint a rich foreground panel in the center without matching carousel 6-tile white boxes
     draw.rectangle((500, 160, 1420, 560), fill=accent)
     im.save(path)
+    return path
+
+
+def _executable(path: Path) -> Path:
+    """A stand-in QEMU binary at path (never executed by these tests)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"#!/bin/sh\n")
+    path.chmod(0o755)
+    return path
+
+
+def _sparse(path: Path, size: int) -> Path:
+    """A fixture asset with the reviewed size but no allocated blocks."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as handle:
+        handle.truncate(size)
     return path
 
 
@@ -202,14 +219,62 @@ class TestW91CarouselProbe(unittest.TestCase):
     def test_build_probe_env_sets_unified_flags_and_qemu(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
-            env = probe.build_probe_env({}, d / "mon", d / "trace", d / "trig", d / "persist")
-            self.assertEqual(env["NAC_VUC_QEMU"], "/tmp/w91-qemu-vuc-key/bin/qemu-system-arm")
-            self.assertEqual(env["NAC_QEMU"], "/tmp/w91-qemu-vuc-key/bin/qemu-system-arm")
+            home = d / "home"
+            qemu = _executable(home / probe.QEMU_INSTALLS[1])
+            assets = d / "assets"
+            env = probe.build_probe_env(
+                {"HOME": str(home)}, d / "mon", d / "trace", d / "trig", d / "persist",
+                assets=assets, qemu=qemu)
+            self.assertEqual(env["NAC_VUC_QEMU"], str(qemu))
+            self.assertEqual(env["NAC_QEMU"], str(qemu))
+            self.assertEqual(env["NAC_ASSETS"], str(assets))
             for k, v in probe.UNIFIED_7OVERLAY_ENV.items():
                 self.assertEqual(env[k], v)
             self.assertEqual(env["NAC_VUC_HOME_TRIGGER_PATH"], str(d / "trig"))
             self.assertEqual(env["NAC_VUC_PERSIST_DIR"], str(d / "persist"))
             self.assertNotIn("NAC_STOCK_HMI_APPS", env)
+
+    def test_build_probe_env_defaults_to_the_installed_unified_qemu(self):
+        # The unified seven-patch build carries qemu-vuc-sync.patch, so the
+        # ordinary install resolves when the dedicated VUC destination is absent.
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = d / "home"
+            qemu = _executable(home / probe.QEMU_INSTALLS[1])
+            env = probe.build_probe_env({"HOME": str(home)}, d / "mon",
+                                        d / "trace", d / "trig", d / "persist")
+            self.assertEqual(env["NAC_VUC_QEMU"], str(qemu))
+            self.assertEqual(env["NAC_QEMU"], str(qemu))
+
+    def test_build_probe_env_keeps_an_explicit_qemu_override(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = d / "home"
+            _executable(home / probe.QEMU_INSTALLS[1])
+            explicit = _executable(d / "custom/qemu-system-arm")
+            env = probe.build_probe_env(
+                {"HOME": str(home), "NAC_VUC_QEMU": str(explicit),
+                 "NAC_ASSETS": str(d / "tree")},
+                d / "mon", d / "trace", d / "trig", d / "persist")
+            self.assertEqual(env["NAC_VUC_QEMU"], str(explicit))
+            self.assertEqual(env["NAC_ASSETS"], str(d / "tree"))
+
+    def test_build_probe_env_rejects_a_stale_qemu_override(self):
+        # The old /tmp default was silently used even when it was a stale build;
+        # an explicit path is honoured or rejected, never replaced.
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = d / "home"
+            _executable(home / probe.QEMU_INSTALLS[1])
+            stale = d / "w91-qemu-vuc-key/bin/qemu-system-arm"
+            with self.assertRaises(SystemExit) as caught:
+                probe.build_probe_env(
+                    {"HOME": str(home), "NAC_VUC_QEMU": str(stale)},
+                    d / "mon", d / "trace", d / "trig", d / "persist")
+            message = str(caught.exception)
+            self.assertIn(str(stale), message)
+            self.assertIn("NAC_VUC_QEMU", message)
+            self.assertNotIn(str(home / probe.QEMU_INSTALLS[1]), message)
 
     def test_prestart_stops_on_unfinished_unit(self):
         repo = Path(__file__).resolve().parents[1]
@@ -257,6 +322,187 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertIn(unit, broker_sh)
         self.assertIn('NAC_STOCK_HMI_APPS:-0', launcher_sh)
 
+
+
+class TestOfflinePrerequisites(unittest.TestCase):
+    """Prerequisites resolve like run-native-qemu.sh and fail before any boot.
+
+    The preflight on the owner host found the ordinary seven-patch QEMU install
+    and the pinned header present and matching, the probe's stale
+    /tmp/w91-qemu-vuc-key default stale, and ui-pixel-hd.tar.gz missing. The
+    probe now resolves the launcher's defaults and names the prerequisite, the
+    override and the checker instead of failing mid-boot.
+    """
+
+    def repo(self, d: Path) -> Path:
+        root = d / 'repo'
+        root.mkdir()
+        (root / 'run-native-qemu.sh').write_text('#!/bin/sh\n')
+        return root
+
+    def home_with(self, d: Path, *installs: str) -> Path:
+        home = d / 'home'
+        for relative in installs:
+            _executable(home / relative)
+        return home
+
+    def assets(self, d: Path, *, rootfs: bool = True, initrd: bool = True,
+               whd: bool = True, whd_size: int | None = None) -> Path:
+        assets = d / 'assets'
+        if rootfs:
+            _sparse(assets / probe.ROOTFS_IMAGE, probe.ROOTFS_MIN_BYTES)
+        if initrd:
+            _sparse(assets / probe.STOCK_INITRD, 1)
+        if whd:
+            _sparse(assets / probe.WHD_ARCHIVE,
+                    probe.WHD_MIN_BYTES if whd_size is None else whd_size)
+        return assets
+
+    def test_resolve_assets_mirrors_the_launcher(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = d / 'home'
+            worktree = d / 'worktree'
+            self.assertEqual(probe.resolve_assets({'HOME': str(home)}, worktree),
+                             home / 'Documents/peugeot')
+            (worktree / 'firmware').mkdir(parents=True)
+            self.assertEqual(probe.resolve_assets({'HOME': str(home)}, worktree),
+                             worktree)
+            tree = d / 'tree'
+            tree.mkdir()
+            self.assertEqual(
+                probe.resolve_assets({'HOME': str(home), 'NAC_ASSETS': str(tree)},
+                                     worktree), tree)
+
+    def test_vuc_qemu_prefers_the_dedicated_build_then_the_unified_install(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            self.assertEqual(probe.resolve_vuc_qemu({'HOME': str(home)}),
+                             home / probe.QEMU_INSTALLS[1])
+            _executable(home / probe.QEMU_INSTALLS[0])
+            self.assertEqual(probe.resolve_vuc_qemu({'HOME': str(home)}),
+                             home / probe.QEMU_INSTALLS[0])
+
+    def test_qemu_override_wins_and_is_never_replaced(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            explicit = _executable(d / 'custom/qemu-system-arm')
+            self.assertEqual(
+                probe.resolve_vuc_qemu({'HOME': str(home),
+                                        'NAC_VUC_QEMU': str(explicit)}), explicit)
+            stale = d / 'w91-qemu-vuc-key/bin/qemu-system-arm'
+            with self.assertRaises(SystemExit) as caught:
+                probe.resolve_vuc_qemu({'HOME': str(home),
+                                        'NAC_VUC_QEMU': str(stale)})
+            message = str(caught.exception)
+            self.assertIn(str(stale), message)
+            self.assertNotIn(str(home / probe.QEMU_INSTALLS[1]), message)
+
+    def test_missing_qemu_names_both_installs_and_the_builder(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = d / 'home'
+            home.mkdir()
+            with self.assertRaises(SystemExit) as caught:
+                probe.resolve_vuc_qemu({'HOME': str(home)})
+            message = str(caught.exception)
+            for install in probe.QEMU_INSTALLS:
+                self.assertIn(str(home / install), message)
+            self.assertIn('tools/build_qemu_native.sh', message)
+            self.assertIn('NAC_VUC_QEMU', message)
+
+    def test_non_executable_qemu_is_named(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            (home / probe.QEMU_INSTALLS[1]).chmod(0o644)
+            with self.assertRaises(SystemExit) as caught:
+                probe.resolve_vuc_qemu({'HOME': str(home)})
+            self.assertIn('not executable', str(caught.exception))
+
+    def test_preflight_returns_the_resolved_plan(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = self.repo(d)
+            assets = self.assets(d)
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            plan = probe.preflight({'HOME': str(home), 'NAC_ASSETS': str(assets)},
+                                   root)
+            self.assertEqual(plan['assets'], assets)
+            self.assertEqual(plan['qemu'], home / probe.QEMU_INSTALLS[1])
+            self.assertEqual(plan['launcher'],
+                             ['sh', str(root / 'run-native-qemu.sh'), '--stock-os'])
+
+    def test_missing_whd_archive_fails_fast_with_the_hint(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = self.repo(d)
+            assets = self.assets(d, whd=False)
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            with self.assertRaises(SystemExit) as caught:
+                probe.preflight({'HOME': str(home), 'NAC_ASSETS': str(assets)}, root)
+            message = str(caught.exception)
+            self.assertIn('ui-pixel-hd.tar.gz', message)
+            self.assertIn(str(assets / probe.WHD_ARCHIVE), message)
+            self.assertIn('NAC_ASSETS', message)
+            self.assertIn('ASSETS.md', message)
+            self.assertIn('tools/check_assets.py', message)
+
+    def test_truncated_asset_reports_the_size(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = self.repo(d)
+            assets = self.assets(d, whd_size=probe.WHD_MIN_BYTES - 1)
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            with self.assertRaises(SystemExit) as caught:
+                probe.preflight({'HOME': str(home), 'NAC_ASSETS': str(assets)}, root)
+            self.assertIn('expected at least', str(caught.exception))
+
+    def test_missing_rootfs_and_initramfs_are_named(self):
+        for name, kwargs in (('rootfs-sd.img', {'rootfs': False}),
+                             ('rt-stock-full.cpio.gz', {'initrd': False})):
+            with self.subTest(asset=name), tempfile.TemporaryDirectory() as td:
+                d = Path(td)
+                root = self.repo(d)
+                assets = self.assets(d, **kwargs)
+                home = self.home_with(d, probe.QEMU_INSTALLS[1])
+                with self.assertRaises(SystemExit) as caught:
+                    probe.preflight({'HOME': str(home),
+                                     'NAC_ASSETS': str(assets)}, root)
+                self.assertIn(name, str(caught.exception))
+
+    def test_missing_launcher_is_named(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            with self.assertRaises(SystemExit) as caught:
+                probe.launcher_command(d / 'empty')
+            self.assertIn('run-native-qemu.sh', str(caught.exception))
+
+    def test_asset_minimums_stay_in_sync_with_check_assets(self):
+        import check_assets
+        required = {str(path.relative_to(check_assets.ROOT)): minimum
+                    for path, minimum, _note in check_assets.REQUIRED}
+        self.assertEqual(required[str(probe.ROOTFS_IMAGE)], probe.ROOTFS_MIN_BYTES)
+        self.assertEqual(required[str(probe.WHD_ARCHIVE)], probe.WHD_MIN_BYTES)
+
+    def test_main_needs_an_output_directory(self):
+        with mock.patch.object(sys, 'argv', ['w91_carousel_probe.py']):
+            with self.assertRaises(SystemExit) as caught:
+                probe.main()
+        self.assertIn('usage:', str(caught.exception))
+
+    def test_main_preflights_before_creating_the_output_dir(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / 'out'
+            with mock.patch.object(sys, 'argv', ['w91', str(out)]), \
+                    mock.patch.object(probe, 'gate_slot', return_value='1'), \
+                    mock.patch.object(probe, 'preflight',
+                                      side_effect=SystemExit('Missing ui-pixel-hd')):
+                with self.assertRaises(SystemExit):
+                    probe.main()
+            self.assertFalse(out.exists())
 
 
 ROOT = Path(__file__).resolve().parents[1]
