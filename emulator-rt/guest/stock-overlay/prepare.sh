@@ -60,13 +60,34 @@ mount_one /dev/shm mode=1777
 # The diagnostic payload (only packed with --with-display) carries the stock
 # HMI data tarballs. Extract the same trees hmi-start.sh extracts so the real
 # HMI QML can find /var and /media/datastore when the display lane is on.
+#
+# readwrite-data.tar.gz is decompressed ONCE, here, for both consumers: the
+# ./var data tree this unit needs and the ./opt welcome/ambiance art
+# nac-hmi-assets.service needs (it is After=nac-prepare.service and reuses the
+# extraction through /run/nac-full/rw-data-tar.scope below). Under ARM TCG a
+# second gzip+tar pass over the same archive costs minutes of guest time, so
+# the duplicate extraction is gone; the extracted bytes, permissions and
+# destination roots are unchanged.
 if [ -d /tmp/nac/assets ]; then
-    tar -xzf /tmp/nac/assets/readwrite-data.tar.gz -C / ./var >/dev/null 2>&1
-    echo "NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=$?"
+    rw_data_scope="./var"
+    # ./opt only exists as a writable tmpfs when the software compositor path
+    # is on (mount_one /opt above); elsewhere it is on the read-only root, so
+    # extracting it there would fail exactly as before, just noisily.
+    [ -w /opt ] && rw_data_scope="$rw_data_scope ./opt"
+    # shellcheck disable=SC2086
+    tar -xzf /tmp/nac/assets/readwrite-data.tar.gz -C / $rw_data_scope >/dev/null 2>&1
+    rw_data_rc=$?
+    echo "NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=$rw_data_rc scope=$(echo $rw_data_scope | tr ' ' ',') state=$( [ "$rw_data_rc" = 0 ] && echo extracted || echo partial)"
+    # Stamp for nac-hmi-assets.service: which members are already on disk.
+    mkdir -p /run/nac-full 2>/dev/null
+    if [ "$rw_data_rc" = 0 ]; then
+        echo "$rw_data_scope" >/run/nac-full/rw-data-tar.scope 2>/dev/null
+    fi
     tar -xzf /tmp/nac/assets/ui-app-data-resource.tar.gz -C / ./media >/dev/null 2>&1
     echo "NAC_FULLOS_PREPARE_TAR file=ui-app-data-resource rc=$?"
 else
     echo "NAC_FULLOS_PREPARE_TAR state=absent reason=no-display-payload"
+    rm -f /run/nac-full/rw-data-tar.scope 2>/dev/null
 fi
 
 # Persistence write-through tree. Exact paths from notes/BOOT-LANE.md §1

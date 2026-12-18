@@ -497,6 +497,13 @@ if [ "$gal_diag" = 1 ]; then
     if [ "$mode" != stock ]; then echo "NAC_STOCK_GAL_DIAG=1 requires --stock-os" >&2; exit 2; fi
     if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_GAL_DIAG=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
 fi
+# Console chatter on interactive boots. Strict 0|1, default 0 = today's
+# behaviour (systemd.log_level=info, systemd.show_status=1). NAC_BOOT_QUIET=1
+# only silences systemd's OWN info/status lines: the guest's NAC_FULLOS_*
+# markers are written by unit scripts straight to /dev/console, so headless and
+# witness lanes keep parsing exactly the same markers.
+boot_quiet=${NAC_BOOT_QUIET:-0}
+case $boot_quiet in 0|1) ;; *) echo "NAC_BOOT_QUIET must be 0 or 1 (got $boot_quiet)" >&2; exit 2 ;; esac
 # Opt-in stock broker/NSM lifecycle toggles (strict 0|1, default 0, --stock-os + GAL shim):
 settings_start=${NAC_STOCK_SETTINGS_START:-0}
 case $settings_start in 0|1) ;; *) echo "NAC_STOCK_SETTINGS_START must be 0 or 1 (got $settings_start)" >&2; exit 2 ;; esac
@@ -846,7 +853,14 @@ fi
 dtc -qqq -I dts -O dtb -o "$tmp/board.dtb" "$tmp/board.dts"
 if [ "$mode" = stock ]; then
     boot_initrd=$base
-    append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=info systemd.log_target=console systemd.show_status=1"
+    boot_log_level=info
+    boot_show_status=1
+    if [ "$boot_quiet" = 1 ]; then
+        boot_log_level=warning
+        boot_show_status=0
+    fi
+    echo "NAC_NATIVE_BOOT_CONSOLE quiet=$boot_quiet log_level=$boot_log_level show_status=$boot_show_status" >&2
+    append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=$boot_log_level systemd.log_target=console systemd.show_status=$boot_show_status"
     # The stock HMI unit tree preloads /tmp/nac/libNacStreamBridge.so; the same
     # fb0 build as the framebuffer build replaces the packed overlay's copy (stage.sh
     # copies /nac-full/helpers into /tmp/nac), so the real HMI presents frames

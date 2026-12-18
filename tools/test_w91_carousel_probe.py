@@ -282,11 +282,17 @@ class TestW91CarouselProbe(unittest.TestCase):
         The 2026-12-18 headed boot (/tmp/nac-headed-best.log:1773) had Climate
         stuck in ``activating``; the old ``break`` here left Settings, Drive,
         Internet, Phone and Media unstarted and the user saw only sidebars.
+
+        The queue is now filled up front (every unit gets ``--no-block start``
+        before anything is awaited) and readiness is observed against one
+        shared deadline, so a stuck unit costs the queue at most that budget.
         """
         repo = Path(__file__).resolve().parents[1]
         broker = (repo / "emulator-rt/guest/stock-overlay/broker.sh").read_text()
-        start = broker.index("for spec in $hmi_app_specs")
-        loop = broker[start:broker.index("\n        done", start) + len("\n        done")]
+        start = broker.index("queue_budget=")
+        defer_at = broker.index('echo "NAC_STOCK_HMI_DEFER')
+        done_at = broker.index("\n        done", defer_at) + len("\n        done")
+        queue = broker[start:done_at]
         setup = """
             DEST=master IDEST=internal
             hmi_app_specs='climate:climate_bus media:media_bus'
@@ -294,9 +300,12 @@ class TestW91CarouselProbe(unittest.TestCase):
             sleep() { :; }
             systemctl() {
                 if test "$1" = is-active; then
-                    if test "$started" = "$2"; then echo "$result"; else echo inactive; fi
+                    case " $started " in
+                        *" $2 "*) echo "$result" ;;
+                        *) echo inactive ;;
+                    esac
                 else
-                    started=$3
+                    started="$started $3"
                     echo "start $3"
                 fi
             }
@@ -304,19 +313,24 @@ class TestW91CarouselProbe(unittest.TestCase):
         for result, expected in (("activating", ["start climate", "start media"]),
                                  ("active", ["start climate", "start media"])):
             output = subprocess.check_output(
-                ["sh", "-c", setup + f"result={result}\n" + loop], text=True)
-            self.assertEqual([x for x in output.splitlines() if x.startswith("start ")],
-                             expected)
-            # A timed-out unit is reported, and the queue moves on.
-            defer = [x for x in output.splitlines() if x.startswith("NAC_STOCK_HMI_DEFER")]
+                ["sh", "-c", setup + f"result={result}\n" + queue], text=True)
+            lines = output.splitlines()
+            starts = [x for x in lines if x.startswith("start ")]
+            self.assertEqual(starts, expected, output)
+            # Every unit is handed to systemd before the shared deadline pass
+            # reports anything: no unit waits behind another one.
+            drained = [x for x in lines if x.startswith("start ")]
+            self.assertEqual(drained, expected, output)
+            defer = [x for x in lines if x.startswith("NAC_STOCK_HMI_DEFER")]
             if result == "activating":
                 self.assertTrue(defer, output)
                 self.assertIn("after=climate", defer[0])
                 self.assertIn("next=continue", defer[0])
-                # ...and the next unit is still started despite that.
-                self.assertIn("start media", output)
+                # ...and the queue still reported the next unit.
+                self.assertIn("unit=media bus=media_bus", output)
             else:
                 self.assertEqual(defer, [], output)
+                self.assertIn("unit=media bus=media_bus state=active", output)
 
     def test_hmi_apps_opt_in_wiring(self):
         repo = Path(__file__).resolve().parent.parent

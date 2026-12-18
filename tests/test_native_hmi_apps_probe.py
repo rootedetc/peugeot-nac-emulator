@@ -130,15 +130,40 @@ class HmiAppQueueTests(unittest.TestCase):
         self.assertEqual(len(defer), 1, lines)
         self.assertIn("after=ovip-sys-veh-climate.service", defer[0])
         self.assertIn("next=continue", defer[0])
-        # Every remaining carousel app is still started after the stuck one.
-        after = lines[lines.index(defer[0]):]
-        started = " ".join(l for l in after if l.startswith("SYSTEMCTL "))
+        # Every carousel app is handed to systemd before the shared deadline
+        # pass reports the stuck unit: the queue is never serialised behind it.
+        queued = [l.split()[-1] for l in lines if l.startswith("SYSTEMCTL ")]
+        reports = {l.split()[1].split("=")[1]: l for l in lines
+                   if l.startswith("NAC_STOCK_HMI_APP ")}
         for unit in ("ovip-sys-media-app.service",
                      "ovip-sys-veh-drive-app.service",
                      "ovip-sys-conn-phone-app.service",
                      "ovip-sys-conn-internet-app.service"):
-            self.assertIn(unit, started, after)
-            self.assertIn(f"unit={unit} bus=", "\n".join(after))
+            self.assertIn(unit, queued, lines)
+            self.assertIn(f"unit={unit} bus=", "\n".join(lines))
+            self.assertIn("SYSTEMCTL " + unit, lines)
+            self.assertLess(lines.index("SYSTEMCTL " + unit), lines.index(defer[0]),
+                            lines)
+            self.assertIn(unit, reports)
+
+    def test_one_shared_deadline_for_the_whole_queue(self):
+        """No per-unit 15 s wait: unresolved units share one bounded budget."""
+        lines = self._run()
+        waits = [l for l in lines if "waited=" in l]
+        self.assertTrue(waits, lines)
+        budget = 45
+        for line in waits:
+            spent = int(line.rsplit("waited=", 1)[1].rstrip("s"))
+            self.assertLessEqual(spent, budget, line)
+        # The stuck unit is the only one that can consume the whole budget.
+        self.assertIn("waited=45s", lines[-1], lines)
+        text = BROKER.read_text()
+        # One budget knob, and no per-unit `tries < 15` polling loop in the app
+        # queue any more (the NAC_STOCK_SETTINGS block keeps its own 15-tick
+        # bound, which tests/test_stock_wayland_carousel.py pins).
+        self.assertIn("NAC_STOCK_HMI_QUEUE_SECS:-45", text)
+        queue = text[text.index("queue_budget="):]
+        self.assertNotIn('while [ "$tries" -lt 15 ]', queue)
 
     def test_no_break_aborts_the_queue(self):
         text = BROKER.read_text()

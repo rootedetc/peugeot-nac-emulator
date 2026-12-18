@@ -368,9 +368,7 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
         # carousel.  navapp.service is excluded from NAC_STOCK_HMI_APPS=1
         # because it Requires=genkit.service / NavKitApp which crash-loops
         # without TomTom map data and triggers wd_trigger core dumps that
-        # starve HMIInternalApplication under TCG.  Stagger each unit until
-        # systemd reports active (or a bounded wait expires) so Mesa softpipe
-        # + Qt5 startup does not thrash CPU/RAM all at once.
+        # starve HMIInternalApplication under TCG.
         # Prefer observed system-bus names over activation filenames.
         # InternetDataService indicates process presence only, not UI focus.
         # Drive failed before registration, so use its declared Name=.
@@ -379,8 +377,6 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
         # /tmp/nac-headed-best.log:1773): it is the small, fast, primary
         # interactive app, and the user needs *one* real screen while the
         # heavy apps (Climate, Media writ large) are still starting under TCG.
-        # Climate used to be first and stayed in `activating` for its whole
-        # budget, which used to abort the queue (see the DEFER below).
         hmi_app_specs="
 ovip-sys-hmi-settings.service:com.ovip.interHMI.Communication.SettingsHMI
 ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
@@ -395,6 +391,17 @@ ovip-sys-conn-carplayapplication.service:com.ovip.carplay.CarPlayQtService
 navapp.service:com.ovip.NavigationApplicationService.INavigation
 "
         fi
+        # One shared readiness deadline for the WHOLE queue (seconds).  The old
+        # loop slept up to 15 s per unit *sequentially* (90 s of pure waiting
+        # for the six core apps under TCG) even though every unit was already
+        # queued with --no-block, i.e. systemd had started them in parallel and
+        # this unit was only blocking its own readiness report.  Queue first,
+        # then observe against this single budget.
+        queue_budget=${NAC_STOCK_HMI_QUEUE_SECS:-45}
+        pending=""
+        # Pass 1 -- queue every app unit at once.  `--no-block` only enqueues a
+        # systemd job, so the stock units (Mesa softpipe + Qt5) come up in
+        # parallel instead of one 15 s wait after another.
         for spec in $hmi_app_specs; do
             unit=${spec%%:*}
             bus=${spec#*:}
@@ -411,29 +418,39 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
                 continue
             fi
-            tries=0
-            while [ "$tries" -lt 15 ]; do
+            echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown}"
+            pending="$pending $spec"
+        done
+        # Pass 2 -- one bounded shared deadline: poll only what is still
+        # unresolved, and never sleep per unit.  Nothing here can cancel a
+        # queued unit: the jobs are already in systemd's queue.
+        spent=0
+        while [ "$spent" -lt "$queue_budget" ] && [ -n "${pending# }" ]; do
+            spent=$((spent + 1))
+            still=""
+            for spec in $pending; do
+                unit=${spec%%:*}
+                bus=${spec#*:}
                 st=$(systemctl is-active "$unit" 2>/dev/null || true)
                 if [ "$st" = "active" ] || owned "$bus"; then
-                    break
+                    echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=active active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waited=${spent}s"
+                else
+                    still="$still $spec"
                 fi
-                tries=$((tries + 1))
-                sleep 1
             done
+            pending=$still
+            [ -n "${pending# }" ] && sleep 1
+        done
+        # Pass 3 -- report whatever the shared deadline left open.  A unit still
+        # activating is NOT a reason to hold up the queue (2026-12-18 headed
+        # run: Climate sat in `activating` for its whole budget and the old
+        # `break` kept Settings/Drive/Internet/Phone/Media from ever starting).
+        for spec in $pending; do
+            unit=${spec%%:*}
+            bus=${spec#*:}
             st=$(systemctl is-active "$unit" 2>/dev/null || true)
-            echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
-            if [ "$st" != active ] && ! owned "$bus"; then
-                # A timed-out start is still consuming resources under TCG, but
-                # leaving the rest of the queue unstarted is worse: in the
-                # 2026-12-18 headed run Climate sat in `activating` for its
-                # whole budget and this `break` (the old behaviour) kept
-                # Settings/Drive/Internet/Phone/Media from ever being started,
-                # so the user saw only sidebars and "The module is loading".
-                # Report the stuck unit and start the remaining apps anyway.
-                echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown} next=continue"
-                continue
-            fi
-            sleep 1
+            echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=deferred active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waited=${spent}s"
+            echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown} next=continue waited=${spent}s"
         done
     fi
 fi

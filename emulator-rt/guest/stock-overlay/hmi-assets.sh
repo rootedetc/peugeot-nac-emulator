@@ -15,8 +15,22 @@ echo "NAC_FULLOS_HMI_ASSETS_BEGIN"
 [ -d /tmp/nac/assets ] || { echo "NAC_FULLOS_HMI_ASSETS missing=/tmp/nac/assets"; exit 0; }
 
 # The welcome/ambiance images live under ./opt in the rw-data tarball.
-/bin/tar -xzf /tmp/nac/assets/readwrite-data.tar.gz -C / ./opt 2>/dev/null
-echo "NAC_FULLOS_HMI_ASSETS_OPT rc=$?"
+# nac-prepare.service (After=: this unit runs after it) already decompressed
+# readwrite-data.tar.gz once and left /run/nac-full/rw-data-tar.scope with the
+# members it unpacked. Reuse that instead of paying a second gzip+tar pass over
+# the same archive under ARM TCG; fall back to a local extraction only when the
+# stamp is missing or does not cover ./opt.
+rw_data_scope=$(cat /run/nac-full/rw-data-tar.scope 2>/dev/null)
+case " $rw_data_scope " in
+    *" ./opt "*)
+        # Same destination root, same members, same permissions as the local tar.
+        echo "NAC_FULLOS_HMI_ASSETS_OPT rc=0 state=reused source=nac-prepare.service"
+        ;;
+    *)
+        /bin/tar -xzf /tmp/nac/assets/readwrite-data.tar.gz -C / ./opt 2>/dev/null
+        echo "NAC_FULLOS_HMI_ASSETS_OPT rc=$? state=extracted"
+        ;;
+esac
 
 welcome_target=/media/datastore/ui/HMIResources/Universes/GM/assets/images/animation/Opel/Welcome_Screen.png
 if [ ! -e "$welcome_target" ] && [ -f /tmp/nac/assets/factory-welcome.png ]; then
