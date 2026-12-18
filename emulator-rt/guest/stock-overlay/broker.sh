@@ -364,50 +364,51 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
         fi
     fi
     if [ "$hmi_apps_enabled" = 1 ]; then
+        # Core stock HMI apps that have Wayland/QML UIs on the 6-tile WHD
+        # carousel.  navapp.service is excluded from NAC_STOCK_HMI_APPS=1
+        # because it Requires=genkit.service / NavKitApp which crash-loops
+        # without TomTom map data and triggers wd_trigger core dumps that
+        # starve HMIInternalApplication under TCG.  Stagger each unit until
+        # systemd reports active (or a bounded wait expires) so Mesa softpipe
+        # + Qt5 startup does not thrash CPU/RAM all at once.
         hmi_app_specs="
 ovip-sys-veh-climate.service:com.ovip.interHMI.Communication.ClimateHMI
 ovip-sys-media-app.service:com.ovip.interHMI.Communication.MediaHMI
 ovip-sys-veh-drive-app.service:com.ovip.interHMI.Communication.DriveHMI
 ovip-sys-conn-phone-app.service:org.conn.phone.app
 ovip-sys-conn-internet-app.service:org.conn.internet.app
+"
+        if [ "${NAC_STOCK_HMI_APPS:-0}" = "all" ]; then
+            hmi_app_specs="$hmi_app_specs
 ovip-sys-conn-carplayapplication.service:com.ovip.carplay.CarPlayQtService
 navapp.service:com.ovip.NavigationApplicationService.INavigation
 "
-        queued_specs=""
+        fi
         for spec in $hmi_app_specs; do
             unit=${spec%%:*}
             bus=${spec#*:}
-            if owned "$bus"; then
-                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=already_owned"
+            st=$(systemctl is-active "$unit" 2>/dev/null || true)
+            if [ "$st" = "active" ] || owned "$bus"; then
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=already_active active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0)"
             elif ! owned "$DEST" || ! owned "$IDEST"; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=missing_hmi"
             elif systemctl --no-block start "$unit"; then
-                queued_specs="$queued_specs $spec"
+                tries=0
+                while [ "$tries" -lt 15 ]; do
+                    st=$(systemctl is-active "$unit" 2>/dev/null || true)
+                    if [ "$st" = "active" ] || owned "$bus"; then
+                        break
+                    fi
+                    tries=$((tries + 1))
+                    sleep 1
+                done
+                st=$(systemctl is-active "$unit" 2>/dev/null || true)
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
+                sleep 1
             else
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
             fi
         done
-        if [ -n "$queued_specs" ]; then
-            tries=0
-            while [ "$tries" -lt 20 ]; do
-                pending=0
-                for spec in $queued_specs; do
-                    bus=${spec#*:}
-                    if ! owned "$bus"; then
-                        pending=$((pending + 1))
-                    fi
-                done
-                [ "$pending" -eq 0 ] && break
-                tries=$((tries + 1))
-                sleep 1
-            done
-            for spec in $queued_specs; do
-                unit=${spec%%:*}
-                bus=${spec#*:}
-                st=$(systemctl is-active "$unit" 2>/dev/null || true)
-                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
-            done
-        fi
     fi
 fi
 
