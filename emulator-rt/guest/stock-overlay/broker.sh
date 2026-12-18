@@ -379,13 +379,19 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
         # /tmp/nac-headed-best.log:1773): it is the small, fast, primary
         # interactive app, and the user needs *one* real screen while the
         # heavy apps (Climate, Media writ large) are still starting under TCG.
+        #
+        # Climate is LAST on purpose (2026-12-18 headed live run,
+        # /tmp/nac-headed-live.log): without CAN climate frames it never leaves
+        # `activating`, so queuing it ahead of the others only burns a stall
+        # under TCG without ever producing a screen. Media/Drive/Phone/Internet
+        # do render, so they are queued right after Settings.
         hmi_app_specs="
 ovip-sys-hmi-settings.service:com.ovip.interHMI.Communication.SettingsHMI
-ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
 ovip-sys-media-app.service:com.ovip.interHMI.Communication.MediaHMI
 ovip-sys-veh-drive-app.service:com.ovip.hmi.DriveService
 ovip-sys-conn-phone-app.service:com.ovip.hmi.PhoneService
 ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
+ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
 "
         if [ "${NAC_STOCK_HMI_APPS:-0}" = "all" ]; then
             hmi_app_specs="$hmi_app_specs
@@ -400,10 +406,27 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # this unit was only blocking its own readiness report.  Queue first,
         # then observe against this single budget.
         queue_budget=${NAC_STOCK_HMI_QUEUE_SECS:-45}
+        # Stagger knob, seconds between two app `--no-block` starts
+        # (NAC_STOCK_HMI_STAGGER_SECS, default 12, 0 disables the pacing).
+        # 2026-12-18 headed live run (/tmp/nac-headed-live.log): the six Qt5 /
+        # Mesa-softpipe units were handed to systemd back-to-back, saturated the
+        # four TCG vCPUs, and uifwkappprocess + media-app both died
+        # `status=6/ABRT` right after the sidebars had rendered -- the abort
+        # emitted sgnRemoveStatusLineGroups and blanked the screen (slots=0).
+        # Settings is already queued above, so the user still gets a real screen
+        # immediately; each further app now waits its turn, so at most one or
+        # two Qt5 apps compile QML/shaders and map Mesa softpipe at a time.
+        stagger=${NAC_STOCK_HMI_STAGGER_SECS:-12}
+        case "$stagger" in
+            ''|*[!0-9]*) stagger=12 ;;
+        esac
+        [ "$stagger" -gt 60 ] && stagger=60
+        queued_n=0
         pending=""
-        # Pass 1 -- queue every app unit at once.  `--no-block` only enqueues a
-        # systemd job, so the stock units (Mesa softpipe + Qt5) come up in
-        # parallel instead of one 15 s wait after another.
+        # Pass 1 -- queue the app units.  `--no-block` only enqueues a systemd
+        # job, and the starts are paced by $stagger instead of one 15 s wait
+        # after another: systemd still owns the whole queue, nothing here
+        # blocks a unit behind another unit's readiness.
         for spec in $hmi_app_specs; do
             unit=${spec%%:*}
             bus=${spec#*:}
@@ -416,10 +439,15 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=missing_hmi"
                 continue
             fi
+            if [ "$queued_n" -gt 0 ] && [ "$stagger" -gt 0 ]; then
+                echo "NAC_STOCK_HMI_STAGGER unit=$unit sleep=${stagger}s after=$queued_n"
+                sleep "$stagger"
+            fi
             if ! systemctl --no-block start "$unit"; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
                 continue
             fi
+            queued_n=$((queued_n + 1))
             echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown}"
             pending="$pending $spec"
         done

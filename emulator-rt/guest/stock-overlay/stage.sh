@@ -134,6 +134,10 @@ else
             /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d \
+            /run/nac-etc-systemd/ovip-sys-media-app.service.d \
+            /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d \
+            /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d \
+            /run/nac-etc-systemd/ovip-sys-conn-internet-app.service.d \
             /run/nac-etc-systemd/nac-broker.service.d 2>/dev/null
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
@@ -160,6 +164,13 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=1800s
 TimeoutStartSec=3600s
 TimeoutStopSec=600s
+# 2026-12-18 headed live run: under the six-app TCG stampede
+# HMIInternalApplication aborted (`status=6/ABRT`) and systemd left the unit
+# failed; the aborted HMI had already emitted sgnRemoveStatusLineGroups, so the
+# screen stayed black (slots=0) for the rest of the boot. Restart=on-failure
+# brings the sidebars back as soon as the load spike is over.
+Restart=on-failure
+RestartSec=3
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d/zz-nac-stock-wayland.conf
 [Unit]
@@ -186,6 +197,33 @@ Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=1800s
 TimeoutStartSec=600s
+EOF
+        # Carousel apps get a TCG-sized watchdog/start/stop budget too: their
+        # stock start timeout aborts them (`status=6/ABRT`) while Mesa softpipe
+        # is still compiling shaders on the four TCG vCPUs.
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-media-app.service.d/zz-nac-stock-wayland.conf
+[Service]
+WatchdogSec=1800s
+TimeoutStartSec=3600s
+TimeoutStopSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d/zz-nac-stock-wayland.conf
+[Service]
+WatchdogSec=1800s
+TimeoutStartSec=3600s
+TimeoutStopSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d/zz-nac-stock-wayland.conf
+[Service]
+WatchdogSec=1800s
+TimeoutStartSec=3600s
+TimeoutStopSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-internet-app.service.d/zz-nac-stock-wayland.conf
+[Service]
+WatchdogSec=1800s
+TimeoutStartSec=3600s
+TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-broker.service.d/zz-nac-stock-carousel.conf
 [Service]
@@ -221,7 +259,7 @@ Type=simple
 ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
-        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=6"
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=10"
     fi
 
     echo "NAC_FULLOS_STAGE_ETC overlay=1 dirs=$($BB ls -d /run/nac-etc-systemd/*.d 2>/dev/null | $BB wc -l | $BB tr -d ' ')"

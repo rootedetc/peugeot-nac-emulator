@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Offline regression tests for the post-sidebar black screen fix (2026-12-18).
+
+`/tmp/nac-headed-live.log` (headed stock-Wayland run) shows the sidebars DID
+render (`NAC_STOCK_WAYLAND_LUC_ENABLE=1`, `Settings owner=1`) and then
+`broker.sh` handed all six Qt5 / Mesa-softpipe units to systemd back-to-back
+with `--no-block`. The four TCG vCPUs saturated, `ovip-sys-hmi-uifwkappprocess`
+and `ovip-sys-media-app` both died `status=6/ABRT`, the aborted HMI emitted
+`sgnRemoveStatusLineGroups`, and the screen stayed black (`slots=0`).
+
+Two independent guards are pinned here, offline only (no QEMU, no firmware
+bytes touched, vehicle_tested=false, installable=false):
+
+1. the app queue is *staggered* (`NAC_STOCK_HMI_STAGGER_SECS`, default 12 s)
+   after Settings, with Climate queued LAST because it never leaves
+   `activating` without CAN climate frames;
+2. the `ovip-sys-hmi-uifwkappprocess.service` stock-Wayland drop-in carries
+   `Restart=on-failure` + `RestartSec=3` so an abort under load restores the
+   sidebars instead of leaving a permanent black screen, and the four carousel
+   apps get TCG-sized watchdog/start/stop budgets.
+"""
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OVERLAY = ROOT / "emulator-rt/guest/stock-overlay"
+BROKER = OVERLAY / "broker.sh"
+STAGE = OVERLAY / "stage.sh"
+
+DEFAULT_ORDER = [
+    "ovip-sys-hmi-settings.service",
+    "ovip-sys-media-app.service",
+    "ovip-sys-veh-drive-app.service",
+    "ovip-sys-conn-phone-app.service",
+    "ovip-sys-conn-internet-app.service",
+    "ovip-sys-veh-climate.service",
+]
+
+
+class StaggeredHmiQueueTests(unittest.TestCase):
+    """The `--no-block` launches are paced instead of fired all at once."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.act = Path(self.tmp.name) / "active"
+        self.act.mkdir()
+        self.log = Path(self.tmp.name) / "log"
+        self.log.unlink(missing_ok=True)
+        text = BROKER.read_text()
+        start = text.index("queue_budget=")
+        defer = text.index('echo "NAC_STOCK_HMI_DEFER')
+        self.queue = text[start:text.index("\n        done", defer) + len("\n        done")]
+        specs = text[text.index('hmi_app_specs="'):
+                     text.index('if [ "${NAC_STOCK_HMI_APPS:-0}" = "all" ]')]
+        self.specs = specs
+
+    def _run(self, **env):
+        self.log.unlink(missing_ok=True)
+        # The broker's own spec list, so Climate's position is what ships.
+        harness = textwrap.dedent(f"""
+            ACT='{self.act}'
+            LOG='{self.log}'
+            DEST=master
+            IDEST=legacy
+            hmi_apps_enabled=1
+        """) + self.specs + textwrap.dedent("""
+            systemctl() {
+                if [ "$1" = is-active ]; then
+                    echo activating
+                    return 0
+                fi
+                last=
+                for last in "$@"; do :; done
+                echo "START $last" >>"$LOG"
+                : >"$ACT/$last"
+                return 0
+            }
+            owned() {
+                case "$1" in master|legacy) return 0 ;; esac
+                return 1
+            }
+            sleep() {
+                # Record both the stagger sleeps and the 1 s readiness ticks.
+                echo "SLEEP $1" >>"$LOG"
+            }
+        """) + self.queue
+        full = dict(os.environ)
+        full.update(env)
+        proc = subprocess.run(["/bin/sh", "-c", harness], capture_output=True,
+                              text=True, env=full, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        events = [line.split() for line in self.log.read_text().splitlines()]
+        return proc.stdout.splitlines(), events
+
+    def test_climate_is_queued_last(self):
+        """Climate never leaves `activating` without CAN frames: queue it last."""
+        order = [line.split(":", 1)[0] for line in
+                 self.specs.split("hmi_app_specs=\"", 1)[1].strip().splitlines()
+                 if ":" in line]
+        self.assertEqual(order, DEFAULT_ORDER, self.specs)
+        # Settings stays first: the user needs one real screen immediately.
+        self.assertEqual(order[0], "ovip-sys-hmi-settings.service")
+
+    def test_starts_are_staggered_by_default_12s(self):
+        out, events = self._run()
+        starts = [e[1] for e in events if e[0] == "START"]
+        self.assertEqual(starts, DEFAULT_ORDER, out)
+        # Sleeps observed before each start: none before Settings, exactly one
+        # 12 s stagger before every following app (the 1 s readiness ticks of
+        # the deadline pass come after all starts).
+        gaps, pending = [], []
+        for event in events:
+            if event[0] == "SLEEP":
+                pending.append(event[1])
+            else:  # START
+                gaps.append(pending)
+                pending = []
+        self.assertEqual(len(gaps), len(starts), events)
+        self.assertEqual(gaps[0], [], events)
+        for gap in gaps[1:]:
+            self.assertEqual(gap, ["12"], events)
+        markers = [line for line in out if line.startswith("NAC_STOCK_HMI_STAGGER ")]
+        self.assertEqual(len(markers), len(starts) - 1, out)
+        self.assertIn("NAC_STOCK_HMI_STAGGER_SECS:-12", BROKER.read_text())
+
+    def test_stagger_knob_is_env_tunable_and_clamped(self):
+        def stagger_sleeps(**env):
+            _, events = self._run(**env)
+            sleeps = [e[1] for e in events if e[0] == "SLEEP"]
+            return [s for s in sleeps if s != "1"]
+
+        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="20"),
+                         ["20"] * 5)
+        # 0 disables the pacing (old parallel behaviour, opt-in only).
+        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="0"), [])
+        # Junk falls back to the 12 s default, never to "no pacing".
+        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="later"),
+                         ["12"] * 5)
+        # A runaway value is clamped so a typo cannot stall the boot.
+        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="999"),
+                         ["60"] * 5)
+
+    def test_shared_readiness_deadline_is_untouched(self):
+        """Pacing delays starts only; it never re-serialises readiness waits."""
+        out, events = self._run()
+        self.assertIn("NAC_STOCK_HMI_QUEUE_SECS:-45", self.queue)
+        # Every unit is still queued and reported; no `break` aborts the queue.
+        queued = [line for line in out
+                  if line.startswith("NAC_STOCK_HMI_APP ") and "state=queued" in line]
+        self.assertEqual(len(queued), 6, out)
+        self.assertEqual(len([line for line in out
+                              if line.startswith("NAC_STOCK_HMI_DEFER ")]), 6, out)
+        self.assertNotIn("break", "\n".join(
+            line for line in self.queue.splitlines()
+            if not line.lstrip().startswith("#")))
+
+
+class PostAbortRecoveryDropinTests(unittest.TestCase):
+    """stage.sh drop-ins that survive an abort / slow Mesa softpipe start."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.stage = STAGE.read_text()
+
+    def _body(self, unit):
+        pattern = (r"\$BB cat <<'EOF' > /run/nac-etc-systemd/"
+                   + re.escape(unit) + r"\.service\.d/zz-nac-stock-wayland\.conf\n(.*?)\nEOF")
+        m = re.search(pattern, self.stage, re.S)
+        self.assertIsNotNone(m, f"missing stock-wayland drop-in for {unit}")
+        return m.group(1)
+
+    def test_uifwkappprocess_restarts_after_abort(self):
+        body = self._body("ovip-sys-hmi-uifwkappprocess")
+        self.assertIn("Restart=on-failure", body)
+        self.assertIn("RestartSec=3", body)
+        # The TCG watchdog/start/stop budget is preserved, ExecStart untouched.
+        self.assertIn("WatchdogSec=1800s", body)
+        self.assertIn("TimeoutStartSec=3600s", body)
+        self.assertIn("TimeoutStopSec=600s", body)
+        self.assertNotIn("ExecStart=", body)
+
+    def test_carousel_apps_get_tcg_budgets(self):
+        for unit in ("ovip-sys-media-app", "ovip-sys-veh-drive-app",
+                     "ovip-sys-conn-phone-app", "ovip-sys-conn-internet-app"):
+            body = self._body(unit)
+            for line in ("WatchdogSec=1800s", "TimeoutStartSec=3600s",
+                         "TimeoutStopSec=600s"):
+                self.assertIn(line, body, unit)
+            self.assertNotIn("ExecStart=", body, unit)
+        # Their .d directories are created with the initramfs busybox.
+        for unit in ("ovip-sys-media-app", "ovip-sys-veh-drive-app",
+                     "ovip-sys-conn-phone-app", "ovip-sys-conn-internet-app"):
+            self.assertIn(f"/run/nac-etc-systemd/{unit}.service.d \\\n",
+                          self.stage)
+
+    def test_initramfs_busybox_rules_still_hold(self):
+        subprocess.run(["sh", "-n", str(STAGE)], check=True)
+        subprocess.run(["sh", "-n", str(BROKER)], check=True)
+        executable = "\n".join(line for line in self.stage.splitlines()
+                               if not line.lstrip().startswith("#"))
+        self.assertNotIn("$((", executable)
+
+
+if __name__ == "__main__":
+    unittest.main()
