@@ -1,0 +1,29 @@
+{
+  "app_log_max_bytes": 4194304,
+  "app_logs": {
+    "cap_bytes": 4194304,
+    "files": {},
+    "groups": {},
+    "status": "no-data"
+  },
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 0,
+      "status": "no-data"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 0,
+      "status": "no-data"
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 0,
+      "status": "no-data"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "present": false
+  },
+  "vehicle_tested": false
+}
