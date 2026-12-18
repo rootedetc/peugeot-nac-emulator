@@ -464,9 +464,10 @@ vuc_hook=${NAC_STOCK_VUC_HOOK:-tools/native_vuc_persist_hook.sh}
 # tools/native_bt_hci.py as the chip (BCSP framing + the boot-time HCI command
 # set). Strict 0|1 and inert by default, so every earlier lane's argv stays
 # byte-identical; 1 adds exactly one -chardev and one -serial.
-#   guest tty: ttymxc1 when no other -serial is present (the audio lane takes
-#   uart2), ttymxc2 when --audio-live/NAC_AUDIO_SOCK adds one. The launcher
-#   prints NAC_BT_HCI on stderr so a boot witness knows which node to look at.
+#   guest tty: /dev/ttymxc1 (the second -serial; `-serial stdio` owns ttymxc0).
+#   The audio lane's `-serial` is appended after this one, so it takes ttymxc2
+#   and never displaces the BT UART. The launcher prints NAC_BT_HCI on stderr so
+#   a boot witness knows which node to look at.
 bt_hci=${NAC_NATIVE_BT_HCI:-0}
 case $bt_hci in 0|1) ;; *) echo "NAC_NATIVE_BT_HCI must be 0 or 1 (got $bt_hci)" >&2; exit 2 ;; esac
 if [ "$bt_hci" = 1 ] && [ "$mode" != stock ]; then
@@ -1097,6 +1098,15 @@ fi
 # default command line is exactly the one every earlier lane used. QEMU owns the
 # socket (server=on,wait=off) and the responder connects as the guest boots.
 # The variable is deliberately expanded unquoted: it carries two argv words.
+# Guest UART pinned from argv order: `-serial stdio` is the first -serial
+# (ttymxc0 console, the imx UARTs come up in order), so nacbt is the second
+# -serial = /dev/ttymxc1, always -- the audio lane's own `-serial unix:...` is
+# prepended into "$@", i.e. it lands *after* this one and takes ttymxc2. On the
+# board ttymxc1 is also the Hydra/UART line-discipline port that
+# /usr/sbin/csr_chip_power runs `load_hydra_extra.sh 2000000 /dev/ttymxc1`
+# against (8E1, ldattach disc 19); btsvc_main's own candidates are
+# /dev/ttymxc1 and /dev/ttymxc3, its compiled-in -C default is the Casira bench
+# port /dev/ttyS0. See notes/re/bt-hci-boundary-2026-12-18.md.
 bt_qemu_args=
 if [ "$bt_hci" = 1 ]; then
     bt_sock=${NAC_BT_HCI_SOCK:-$tmp/nac-bt-hci.sock}
@@ -1109,7 +1119,7 @@ if [ "$bt_hci" = 1 ]; then
     python3 tools/native_bt_hci.py $bt_args >/dev/null &
     bt_hci_pid=$!
     bt_qemu_args="-chardev socket,id=nacbt,path=$bt_sock,server=on,wait=off -serial chardev:nacbt"
-    echo "NAC_BT_HCI controller=csr-bluecore framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1-or-2" >&2
+    echo "NAC_BT_HCI controller=csr-bluecore framing=$([ "${NAC_BT_HCI_H4:-0}" = 1 ] && echo h4 || echo bcsp) socket=$bt_sock guest_tty=ttymxc1" >&2
 fi
 # Offline argv witness (tests, no boot): one element per line plus the QEMU
 # binary. NAC_NATIVE_PRINT_ARGV=1 is inert everywhere else, so every existing

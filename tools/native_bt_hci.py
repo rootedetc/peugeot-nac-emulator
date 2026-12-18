@@ -21,8 +21,16 @@ What is implemented (verified by tests/test_native_bt_hci.py):
   fall back instead of hanging.
 * Raw-H4 fallback (packet indicator byte 0x01/0x02) for a host that attaches
   the line without BCSP.
+* BCCMD (BCSP protocol id 2) and HQ (protocol id 3) — the vendor channels the
+  stock Continental BTSVC stack uses before it ever sends HCI Reset: BCCMD
+  GETREQ/SETREQ are answered with well-formed GETRESP/SETRESP messages
+  (build id, chip id, PS-key read/write ACK) and unknown varids are refused
+  with BCCMD status 0x0001 (which btsvc_main itself logs as "Unknown varid"),
+  never with HCI_EV_HARDWARE_ERROR. HQ payloads are recorded and left
+  unanswered on purpose — see the note in `VirtualCsrController.handle_hq`.
 
-What is deliberately NOT claimed: pairing, ACL/SCO data paths, BCCMD, NVM.
+What is deliberately NOT claimed: pairing, ACL/SCO data paths, NVM/EFS
+persistence, .hcf firmware patch download, chip-version-based patch selection.
 `vehicle_tested=false`, `installable=false`; nothing here writes firmware.
 
 Usage:
@@ -49,8 +57,17 @@ BCSP_ESCAPE = 0xDB
 BCSP_ESCAPE_XOR = 0x40
 BCSP_CH_LINK = 0
 BCSP_CH_HCI = 1
-BCSP_CH_ACL = 2
-BCSP_CH_SCO = 3
+# The 4-bit BCSP protocol-id field is configured per host-transport channel by
+# the CSR_PSKEY_HOSTIO_PROTOCOL_INFO<n> PS keys. BlueZ's tools/csr.c names them:
+# INFO0 = "BCSP ACK", INFO1 = "BCSP-LE", INFO2 = "BCCMD", INFO3 = "HQ".
+# The HCI transport view of the same field number is ACL (2) / SCO (3), so on
+# this stack protocol id 2 is BCCMD and 3 is HQ, not ACL/SCO data. Both readings
+# are pinned here because the field is reused configuration, and the guest
+# (Continental ABCSP inside btsvc_main, not BlueZ) uses the host-transport view.
+BCSP_CH_ACL = 2             # HCI-transport view of protocol id 2 (unused here)
+BCSP_CH_BCCMD = 2           # host-transport view: PROTOCOL_INFO2 = BCCMD
+BCSP_CH_SCO = 3             # HCI-transport view of protocol id 3 (unused here)
+BCSP_CH_HQ = 3              # host-transport view: PROTOCOL_INFO3 = HQ
 
 
 def crc16_ccitt(data: bytes, crc: int = 0xFFFF) -> int:
@@ -192,6 +209,13 @@ class VirtualCsrController:
         self.reset_count = 0
         self.seen_opcodes: list[int] = []
         self.hardware_errors = 0
+        # BCCMD (protocol id 2) / HQ (protocol id 3) bookkeeping.
+        self.bccmd_sequences: list[tuple[int, int]] = []   # (type, varid)
+        self.bccmd_answered = 0
+        self.bccmd_unknown_varids: list[int] = []
+        self.bccmd_malformed = 0
+        self.ps_writes: list[bytes] = []                   # acknowledged, never stored
+        self.hq_requests: list[bytes] = []
 
     # -- helpers -----------------------------------------------------------
     @staticmethod
@@ -248,6 +272,170 @@ class VirtualCsrController:
             # does not implement the vendor OCF.
             return [self._status(opcode)]
         return [self._status(opcode)]
+
+    # -- BCCMD (BCSP protocol id 2) ---------------------------------------
+    def handle_bccmd(self, message: bytes) -> list[bytes]:
+        """Answer one BCCMD message with zero or one response message.
+
+        BTSVC bootstraps through BCCMD before HCI Reset: it reads the chip build
+        id and PS keys, writes PS keys, and can issue a BCCMD chip reset. A
+        GETREQ gets a GETRESP and a SETREQ a SETRESP; a varid we do not
+        implement is answered with status 0x0001 (`Unknown varid` in the
+        stack's own log) so the stack's request/confirm path completes and the
+        stack decides what to do — no timeout, no HCI hardware-error event.
+        """
+        parsed = bccmd_parse(message)
+        if parsed is None:
+            self.bccmd_malformed += 1
+            return []
+        mtype, seqno, varid, _status, data = parsed
+        self.bccmd_sequences.append((mtype, varid))
+        if mtype in BCCMD_RESPONSE_TYPES:
+            return []                      # a response addressed to us: nothing to do
+        if mtype not in BCCMD_REQUEST_TYPES:
+            self.bccmd_malformed += 1
+            return []
+        reply = BCCMD_GETRESP if mtype == BCCMD_GETREQ else BCCMD_SETRESP
+        answer = (self._bccmd_get(varid, data) if mtype == BCCMD_GETREQ
+                  else self._bccmd_set(varid, data))
+        if answer is None:
+            self.bccmd_unknown_varids.append(varid)
+            return [bccmd_message(reply, seqno, varid, b'',
+                                  BCCMD_STATUS_UNKNOWN_VARID)]
+        self.bccmd_answered += 1
+        return [bccmd_message(reply, seqno, varid, answer, BCCMD_STATUS_OK)]
+
+    def _bccmd_get(self, varid: int, data: bytes):
+        """Payload for a GETRESP, or None when the varid is not implemented."""
+        if varid == VARID_BUILDID:
+            return struct.pack('<H', BCCMD_BUILD_ID)
+        if varid == VARID_CHIPVER:
+            return struct.pack('<H', BCCMD_CHIP_VERSION)
+        if varid == VARID_CHIPREV:
+            return struct.pack('<H', BCCMD_CHIP_REVISION)
+        if varid == VARID_BC01_STATUS:
+            return struct.pack('<H', 0)
+        if varid == VARID_PS:
+            return self._ps_read(data)
+        return None
+
+    def _bccmd_set(self, varid: int, data: bytes):
+        """Payload for a SETRESP (usually empty), or None when unimplemented."""
+        if varid == VARID_PS:
+            # Acknowledged but deliberately not stored: this boundary must never
+            # write NVM/EFS or firmware, so a shorted-persistence chip is the
+            # honest emulation. The stack sees a normal write confirm.
+            self.ps_writes.append(bytes(data))
+            return b''
+        if varid in (VARID_COLD_RESET, VARID_WARM_RESET):
+            self.reset_count += 1
+            return b''
+        return None
+
+    def _ps_read(self, data: bytes):
+        """Answer a PS-key read with the requested number of zero words.
+
+        PS-key request block: key(2) | words(1, in 16-bit words) | stores(1).
+        Zeros mean "this key holds no value", which the stack treats as a
+        default rather than as a communication fault.
+        """
+        if len(data) < 4:
+            return None
+        words = data[2]
+        if words > 0x40:                   # keep the answer small and honest
+            return None
+        return bytes(data[:4]) + bytes(2 * words)
+
+    # -- HQ (BCSP protocol id 3) ------------------------------------------
+    def handle_hq(self, payload: bytes) -> list[bytes]:
+        """Record one Host-Query message and answer nothing.
+
+        HQ is the stack's opaque config-data channel (btsvc_main: "Config data
+        block exceeds maximum HQ size"). It is not part of HCI bring-up, and
+        this boundary has no evidence for a correct HQ answer, so fabricating
+        one would be a guessed chip behaviour. Recording it and staying silent
+        preserves the stack's own timeout/retry path instead of inventing a
+        fault (nothing here can raise HCI_EV_HARDWARE_ERROR).
+        """
+        self.hq_requests.append(bytes(payload))
+        return []
+
+
+# ---------------------------------------------------------------------------
+# BCCMD (BCSP protocol id 2) — CSR's BlueCore command protocol
+# ---------------------------------------------------------------------------
+# Wire layout (CSR BCCMD; same framing used by BlueZ tools/csr.c and NetBSD's
+# btattach init_csr):
+#
+#     type(1) | length(2 LE) | seqno(1) | varid(2 LE) | [status(2 LE)] | data
+#
+# `length` counts the bytes after the length field, i.e. seqno + varid + data
+# (3 + len(data)), and responses additionally carry the 2-byte status field, so
+# their length is 5 + len(data). Requests never carry a status field.
+BCCMD_GETREQ = 0x00
+BCCMD_GETRESP = 0x01
+BCCMD_SETREQ = 0x02
+BCCMD_SETRESP = 0x03
+BCCMD_REQUEST_TYPES = (BCCMD_GETREQ, BCCMD_SETREQ)
+BCCMD_RESPONSE_TYPES = (BCCMD_GETRESP, BCCMD_SETRESP)
+
+BCCMD_STATUS_OK = 0x0000
+# Not in BlueZ's csr.h as a symbolic name, but it is the value btsvc_main's own
+# "Unknown varid" branch reports for a varid the chip does not implement.
+BCCMD_STATUS_UNKNOWN_VARID = 0x0001
+
+# Varids from BlueZ tools/csr.h. Only the ones a bring-up needs are answered;
+# anything else is refused rather than invented.
+VARID_BC01_STATUS = 0x2801      # uint16
+VARID_BUILDID = 0x2819          # uint16 "Chip build id"
+VARID_CHIPVER = 0x281A          # uint16
+VARID_CHIPREV = 0x281B          # uint16
+VARID_COLD_RESET = 0x4001       # valueless SETREQ
+VARID_WARM_RESET = 0x4002       # valueless SETREQ
+VARID_PS = 0x7003               # PS-key door: key(2) | words(1) | stores(1) | data
+
+# Emulated identity. Placeholders, documented and NOT measured on hardware —
+# the stock stack only needs *an* answer here (it logs "Chip build id: %d
+# (0x%04x)"). The .hcf patch selection is a separate, still-unmet requirement.
+BCCMD_BUILD_ID = 0x0001
+BCCMD_CHIP_VERSION = 0x0C00     # BlueCore-8-class value in BlueZ's chip table
+BCCMD_CHIP_REVISION = 0x0000
+
+
+def bccmd_parse(payload: bytes):
+    """Split one BCCMD message.
+
+    Returns (type, seqno, varid, status, data); status is None for requests.
+    Returns None for a payload that is not a well-formed BCCMD message.
+    """
+    if len(payload) < 6:
+        return None
+    mtype = payload[0]
+    length = payload[1] | (payload[2] << 8)
+    if length < 3 or len(payload) < 3 + length:
+        return None
+    seqno = payload[3]
+    varid = payload[4] | (payload[5] << 8)
+    body = payload[6:3 + length]
+    status = None
+    if mtype in BCCMD_RESPONSE_TYPES:
+        if len(body) < 2:
+            return None
+        status = body[0] | (body[1] << 8)
+        body = body[2:]
+    return mtype, seqno, varid, status, bytes(body)
+
+
+def bccmd_message(mtype: int, seqno: int, varid: int, data: bytes = b'',
+                  status: int | None = None) -> bytes:
+    """Build one BCCMD message (no BCSP framing)."""
+    body = struct.pack('<BH', seqno & 0xFF, varid & 0xFFFF)
+    if status is not None:
+        body += struct.pack('<H', status & 0xFFFF)
+    body += data
+    if len(body) > 0xFFFF:
+        raise ValueError('BCCMD message too long')
+    return bytes((mtype & 0xFF,)) + struct.pack('<H', len(body)) + body
 
 
 # ---------------------------------------------------------------------------
@@ -348,6 +536,14 @@ class BtSerialPeer:
             # leading 0x01 must never be stripped here.)
             return [bcsp_frame(BCSP_CH_HCI, evt, 3)
                     for evt in self.ctrl.handle_hci(payload)]
+        if channel == BCSP_CH_BCCMD:
+            # Vendor channel used before HCI Reset: never parsed as ACL data and
+            # never answered with an HCI event.
+            return [bcsp_frame(BCSP_CH_BCCMD, resp)
+                    for resp in self.ctrl.handle_bccmd(payload)]
+        if channel == BCSP_CH_HQ:
+            self.ctrl.handle_hq(payload)
+            return []
         self._trace('bcsp-unhandled channel=%d %s' % (channel, payload.hex()))
         return []
 
@@ -382,11 +578,31 @@ Physical boundary: one SoC UART (guest /dev/ttymxc<N>) wired to a QEMU
    BT_FAULT_CONTROLLER_FAILURE in the stock BCHS fault handler.
 5. Raw H4 fallback (indicator 0x01 command / 0x02 ACL) is accepted for a host
    that attaches the line without BCSP.
+6. Protocol ids 2 and 3 are the *host-transport* channels, not HCI ACL/SCO:
+   the CSR_PSKEY_HOSTIO_PROTOCOL_INFO<n> PS keys name INFO2 = "BCCMD" and
+   INFO3 = "HQ" (BlueZ tools/csr.c), and Continental's ABCSP in btsvc_main
+   bootstraps on them before HCI Reset. This responder therefore parses
+   protocol id 2 as BCCMD and 3 as HQ, and never as ACL/SCO data.
+7. BCCMD message (inside the BCSP frame, no extra channel byte):
+      type(1) | length(2 LE) | seqno(1) | varid(2 LE) | [status(2 LE)] | data
+   length = 3 + len(data) for requests, 5 + len(data) for responses.
+   type: 0x00 GETREQ, 0x01 GETRESP, 0x02 SETREQ, 0x03 SETRESP.
+   Answered GETREQ varids (BlueZ tools/csr.h numbering): 0x2819 BUILDID,
+   0x281A CHIPVER, 0x281B CHIPREV, 0x2801 BC01_STATUS, 0x7003 PS (answered
+   with the requested number of zero words = "no stored value").
+   Answered SETREQ varids: 0x7003 PS (ACK only, never stored) and 0x4001/
+   0x4002 cold/warm reset. Any other varid gets status 0x0001, which is what
+   btsvc_main itself logs as "Unknown varid" — a clean application-layer
+   answer, never a link-layer fault.
+8. HQ (protocol id 3) payloads are recorded and left unanswered on purpose:
+   the boundary has no evidence for a correct HQ answer, so guessing one would
+   be fabricated chip behaviour; the stack's own timeout path stays intact.
 
-Not implemented (honest scope): BCCMD/HQ vendor commands, NVM/EFS patching,
-pairing, ACL/SCO data paths, sleep/wake handshakes. A stack that requires a
-BCCMD answer will still fail, but it now fails at the application layer with a
-real controller present instead of a missing UART peer.
+Not implemented (honest scope): .hcf firmware/NVM patch download and
+chip-version-based patch selection, pairing, ACL/SCO data paths, sleep/wake
+handshakes. A stack that requires a patch download will still fail, but it
+fails at the application layer with a real controller present instead of a
+missing UART peer. Nothing here writes firmware, NVM or EFS.
 """
 
 

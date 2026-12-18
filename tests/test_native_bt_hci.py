@@ -197,6 +197,138 @@ class PeerTest(unittest.TestCase):
         self.assertIn('self-test OK', res.stdout)
 
 
+class BccmdTest(unittest.TestCase):
+    """BCSP protocol id 2 = BCCMD: the vendor channel BTSVC uses before
+    HCI Reset. Pinned from the CSR_PSKEY_HOSTIO_PROTOCOL_INFO2 name
+    (BlueZ tools/csr.c) and from btsvc_main's own CSR_BCCMD_* primitives."""
+
+    def setUp(self):
+        self.ctrl = nb.VirtualCsrController()
+        self.peer = nb.BtSerialPeer('/nonexistent', self.ctrl)
+
+    def _ask(self, mtype, varid, data=b'', seqno=1):
+        req = nb.bccmd_message(mtype, seqno, varid, data)
+        out = self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_BCCMD, req))
+        self.assertEqual(len(out), 1)
+        frames = nb.BcspParser().feed(out[0])
+        self.assertEqual(len(frames), 1)
+        channel, _ptype, payload = frames[0]
+        self.assertEqual(channel, nb.BCSP_CH_BCCMD)
+        return nb.bccmd_parse(payload)
+
+    def test_channel_constants_are_the_host_transport_view(self):
+        # Same field number, host-transport meaning: 2 = BCCMD, 3 = HQ.
+        self.assertEqual(nb.BCSP_CH_BCCMD, 2)
+        self.assertEqual(nb.BCSP_CH_HQ, 3)
+        self.assertNotEqual(nb.BCSP_CH_BCCMD, nb.BCSP_CH_HCI)
+
+    def test_message_layout_is_type_length_seqno_varid(self):
+        msg = nb.bccmd_message(nb.BCCMD_GETREQ, 0x5A, 0x2819)
+        self.assertEqual(msg[0], nb.BCCMD_GETREQ)
+        self.assertEqual(msg[1] | (msg[2] << 8), 3)      # seqno + varid
+        self.assertEqual(msg[3], 0x5A)
+        self.assertEqual(msg[4] | (msg[5] << 8), 0x2819)
+        self.assertEqual(len(msg), 6)
+        resp = nb.bccmd_message(nb.BCCMD_GETRESP, 0x5A, 0x2819, b'\x01\x00',
+                                nb.BCCMD_STATUS_OK)
+        self.assertEqual(resp[1] | (resp[2] << 8), 5 + 2)  # + status + data
+        self.assertEqual(nb.bccmd_parse(resp), (1, 0x5A, 0x2819, 0, b'\x01\x00'))
+
+    def test_parse_rejects_truncated_and_short_bodies(self):
+        self.assertIsNone(nb.bccmd_parse(b'\x00\x03\x00'))
+        self.assertIsNone(nb.bccmd_parse(b'\x00\x02\x00\x01\x19\x28'))  # len<3
+        self.assertIsNone(nb.bccmd_parse(b'\x00\x09\x00\x01\x19\x28'))  # short
+
+    def test_build_id_getreq_is_answered(self):
+        parsed = self._ask(nb.BCCMD_GETREQ, nb.VARID_BUILDID)
+        self.assertIsNotNone(parsed)
+        mtype, seqno, varid, status, data = parsed
+        self.assertEqual((mtype, seqno, varid), (nb.BCCMD_GETRESP, 1, nb.VARID_BUILDID))
+        self.assertEqual(status, nb.BCCMD_STATUS_OK)
+        self.assertEqual(struct.unpack('<H', data)[0], nb.BCCMD_BUILD_ID)
+
+    def test_chip_id_getreqs_are_answered(self):
+        for varid, value in ((nb.VARID_CHIPVER, nb.BCCMD_CHIP_VERSION),
+                             (nb.VARID_CHIPREV, nb.BCCMD_CHIP_REVISION),
+                             (nb.VARID_BC01_STATUS, 0)):
+            _mtype, _seq, _v, status, data = self._ask(nb.BCCMD_GETREQ, varid)
+            self.assertEqual(status, nb.BCCMD_STATUS_OK)
+            self.assertEqual(struct.unpack('<H', data)[0], value)
+
+    def test_ps_read_returns_the_requested_number_of_word_slots(self):
+        # key=0x0001, words=0x0002, stores=0x0000 -> 4 bytes of zero data
+        _m, _s, _v, status, data = self._ask(
+            nb.BCCMD_GETREQ, nb.VARID_PS, b'\x01\x00\x02\x00')
+        self.assertEqual(status, nb.BCCMD_STATUS_OK)
+        self.assertEqual(len(data), 4 + 4)
+        self.assertEqual(data[:4], b'\x01\x00\x02\x00')
+        self.assertEqual(data[4:], bytes(4))
+
+    def test_ps_write_is_acked_but_never_stored(self):
+        _m, _s, _v, status, data = self._ask(
+            nb.BCCMD_SETREQ, nb.VARID_PS, b'\x01\x00\x01\x00\x34\x12')
+        self.assertEqual(status, nb.BCCMD_STATUS_OK)
+        self.assertEqual(data, b'')            # status-only ACK
+        # Recorded for the witness, but there is no store to read back from.
+        self.assertEqual(len(self.ctrl.ps_writes), 1)
+        self.assertFalse(hasattr(self.ctrl, 'nvm'))
+
+    def test_unknown_varid_gets_the_unknown_varid_status(self):
+        # 0x1234 is not in the implemented table: btsvc_main's own "Unknown
+        # varid" branch, not a link-layer fault and not silence.
+        _m, _s, _v, status, data = self._ask(nb.BCCMD_GETREQ, 0x1234)
+        self.assertEqual(status, nb.BCCMD_STATUS_UNKNOWN_VARID)
+        self.assertEqual(data, b'')
+        self.assertEqual(self.ctrl.bccmd_unknown_varids, [0x1234])
+
+    def test_hci_reset_opcode_is_never_routed_to_bccmd(self):
+        # The same protocol id must not carry both protocols: an HCI Reset on
+        # id 1 stays HCI and leaves the BCCMD state untouched.
+        self.ctrl.bccmd_sequences.clear()
+        out = self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_HCI, b'\x03\x0c\x00'))
+        self.assertEqual(len(out), 1)
+        channel, _ptype, evt = nb.BcspParser().feed(out[0])[0]
+        self.assertEqual(channel, nb.BCSP_CH_HCI)
+        self.assertEqual(evt[0], nb.EVT_CMD_COMPLETE)
+        self.assertEqual(self.ctrl.bccmd_sequences, [])
+        self.assertEqual(self.ctrl.reset_count, 1)
+
+    def test_no_bccmd_input_can_raise_a_hardware_error(self):
+        garbage = [b'', b'\x00', b'\x02\x03\x00\x01\x00\x00\x00\x00',
+                   b'\x00\xff\xff' + bytes(8), bytes(range(32))]
+        for payload in garbage:
+            out = self.peer.feed(nb.bcsp_frame(nb.BCSP_CH_BCCMD, payload))
+            for frame in out:
+                _ch, _pt, resp = nb.BcspParser().feed(frame)[0]
+                self.assertNotEqual(resp[0], nb.EVT_HARDWARE_ERROR)
+        self.assertGreaterEqual(self.ctrl.bccmd_malformed, 2)
+
+
+class HqTest(unittest.TestCase):
+    """BCSP protocol id 3 = HQ: recorded, never answered, never fatal."""
+
+    def test_hq_is_recorded_and_left_unanswered(self):
+        ctrl = nb.VirtualCsrController()
+        peer = nb.BtSerialPeer('/nonexistent', ctrl)
+        payload = b'\x00\x01\x00\x02\xaa\xbb'
+        self.assertEqual(peer.feed(nb.bcsp_frame(nb.BCSP_CH_HQ, payload)), [])
+        self.assertEqual(ctrl.hq_requests, [payload])
+
+    def test_hq_does_not_consume_hci_or_bccmd_state(self):
+        ctrl = nb.VirtualCsrController()
+        peer = nb.BtSerialPeer('/nonexistent', ctrl)
+        peer.feed(nb.bcsp_frame(nb.BCSP_CH_HQ, bytes(range(16))))
+        self.assertEqual(ctrl.seen_opcodes, [])
+        self.assertEqual(ctrl.bccmd_sequences, [])
+
+    def test_hq_after_hci_reset_still_answers_hci(self):
+        ctrl = nb.VirtualCsrController()
+        peer = nb.BtSerialPeer('/nonexistent', ctrl)
+        frames = peer.feed(nb.bcsp_frame(nb.BCSP_CH_HCI, b'\x03\x0c\x00'))
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(peer.feed(nb.bcsp_frame(nb.BCSP_CH_HQ, b'\xff\xff')), [])
+
+
 class LauncherWiringTest(unittest.TestCase):
     def _config(self, *args, env=None):
         base = dict(os.environ)
