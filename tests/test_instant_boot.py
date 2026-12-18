@@ -869,6 +869,35 @@ class _NullProc:
         return None
 
 
+class TestSpyMonitorOwnership(unittest.TestCase):
+    """W88 regression: the Popen spy must not re-base the liveness monitor
+    onto short-lived probes (w88-smoke-1 false 'qemu-died': the witness
+    heartbeat's `qemu-system-arm --version` exited rc=0 in 0.1 s and the
+    monitor attached to it tore down a healthy boot while QMP answered
+    "running")."""
+
+    def test_launcher_child_owns_the_monitor(self):
+        self.assertTrue(instant_boot._spy_owns_monitor(
+            ['/usr/bin/python3', '-u', 'tools/qemu_rt3.py', '--run-dir', '/tmp/x']))
+
+    def test_real_qemu_boot_owns_the_monitor(self):
+        self.assertTrue(instant_boot._spy_owns_monitor(
+            ['/tmp/w88-i2c/bin/qemu-system-arm', '-M', 'sabrelite']))
+
+    def test_version_probe_does_not_own_the_monitor(self):
+        # bench_boot.host_snapshot(), spawned by every write_progress heartbeat
+        self.assertFalse(instant_boot._spy_owns_monitor(
+            ['/tmp/w88-i2c/bin/qemu-system-arm', '--version']))
+        self.assertFalse(instant_boot._spy_owns_monitor(
+            ['qemu-system-arm', '--version']))
+
+    def test_other_probes_do_not_own_the_monitor(self):
+        self.assertFalse(instant_boot._spy_owns_monitor(['pgrep', '-x', 'qemu-system-arm']))
+        self.assertFalse(instant_boot._spy_owns_monitor(
+            ['/usr/bin/python3', 'tools/prepare_rt.py']))
+        self.assertFalse(instant_boot._spy_owns_monitor([]))
+
+
 class TestFleetSlots(unittest.TestCase):
     """Three concurrent QEMUs: every port this lane uses comes from its slot."""
 

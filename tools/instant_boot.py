@@ -251,6 +251,23 @@ def _safe_liveness_summary() -> dict | None:
         return {'error': f'{type(exc).__name__}: {exc}'}
 
 
+def _spy_owns_monitor(argv) -> bool:
+    """True when a spied Popen may own the liveness monitor (W88 fix).
+
+    Only the lane launcher (the qemu_rt3.py child) and a real QEMU boot may
+    re-base STATE['liveness'] / STATE['t_qemu']. Probes -- `qemu-system-arm
+    --version` from bench_boot.host_snapshot() (spawned by every
+    write_progress heartbeat), pgrep, prepare_rt -- exit in ~0.1 s and used to
+    make the monitor declare a false 'qemu-died' (w88-smoke-1, 2026-12-18:
+    QMP still answered "running" while the probe's monitor reported EXITED).
+    """
+    argv = [str(a) for a in argv]
+    joined = ' '.join(argv)
+    if any('qemu_rt3.py' in a for a in argv):
+        return True
+    return bool(argv) and 'qemu-system' in argv[0] and '--version' not in joined
+
+
 def write_progress(stage: str, extra: dict | None = None) -> None:
     """Persist WHERE the run is, so a killed run still leaves its stage.
 
@@ -274,6 +291,13 @@ def write_progress(stage: str, extra: dict | None = None) -> None:
     STATE['_progress_at'] = now
     STATE['_progress_stage'] = stage
     con = console()
+    # Cached per run: host_snapshot() spawns `qemu --version` and the old
+    # per-heartbeat call both wasted a process spawn every heartbeat and
+    # (through the Popen spy) re-bound the liveness monitor to that
+    # short-lived probe -- the w88-smoke-1 false 'qemu-died'.
+    host = STATE.get('_host_snapshot')
+    if host is None:
+        host = STATE['_host_snapshot'] = bench_boot.host_snapshot()
     data = {
         'mode': STATE.get('mode'), 'label': STATE.get('label'),
         'tag': STATE.get('tag'), 'overlay': str(STATE.get('overlay') or ''),
@@ -289,7 +313,7 @@ def write_progress(stage: str, extra: dict | None = None) -> None:
         'console_bytes': len(con),
         'console_tail': con[-2000:],
         'env': bench_boot.env_snapshot(os.environ),
-        'host': bench_boot.host_snapshot(),
+        'host': host,
         'vehicle_tested': False, 'installable': False,
         'note': 'in-progress: this run had not finished when the JSON was last '
                 'written; a later write replaces it',
@@ -1921,6 +1945,7 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
     STATE.pop('sigint', None)
     STATE.pop('liveness', None)
     STATE.pop('uncaught', None)
+    STATE.pop('_host_snapshot', None)
     if args.mode == 'create':
         ensure_overlay(overlay, create=True)
     if args.mode == 'resume':
@@ -1981,6 +2006,17 @@ def run_once(ap, args, overlay: Path, tag: str, ev: Path, label: str) -> int:
             STATE['run_dir'] = cmd[cmd.index('--run-dir') + 1]
         except (ValueError, TypeError):
             pass
+        # W88 fix (2026-12-18, w88-smoke-1 false 'qemu-died'): the spy used to
+        # re-base the liveness monitor onto EVERY in-process Popen. The witness
+        # heartbeat (write_progress -> bench_boot.host_snapshot) spawns
+        # `qemu-system-arm --version`, a ~0.1 s probe that exits rc=0; the
+        # monitor attached to it declared EXITED while QMP still answered
+        # "running", so a healthy boot was torn down as 'qemu-died' and
+        # STATE['t_qemu'] was reset by the probe, corrupting every relative
+        # timestamp. Only spawns that own the monitor may touch
+        # STATE['liveness'] / STATE['t_qemu'] (see _spy_owns_monitor).
+        if not _spy_owns_monitor(cmd if isinstance(cmd, (list, tuple)) else [cmd]):
+            return real_popen(cmd, *a, **k)
         # Re-base one monitor per launch onto the process we are about to
         # start (the run_dir exists only now, and smoke/loadvm boots spawn
         # QEMU through this same path).
