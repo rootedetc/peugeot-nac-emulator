@@ -140,6 +140,17 @@ class TestW91CarouselProbe(unittest.TestCase):
                 self.assertEqual(env[k], v)
             self.assertEqual(env["NAC_VUC_HOME_TRIGGER_PATH"], str(d / "trig"))
             self.assertEqual(env["NAC_VUC_PERSIST_DIR"], str(d / "persist"))
+            self.assertNotIn("NAC_STOCK_HMI_APPS", env)
+
+    def test_hmi_apps_opt_in_wiring(self):
+        repo = Path(__file__).resolve().parent.parent
+        build_py = (repo / "tools/build_gal_shim_overlay.py").read_text()
+        broker_sh = (repo / "emulator-rt/guest/stock-overlay/broker.sh").read_text()
+        launcher_sh = (repo / "run-native-qemu.sh").read_text()
+        self.assertIn("'NAC_STOCK_HMI_APPS'", build_py)
+        self.assertIn('NAC_STOCK_HMI_APPS:-0', broker_sh)
+        self.assertIn('ovip-sys-veh-climate.service', broker_sh)
+        self.assertIn('NAC_STOCK_HMI_APPS:-0', launcher_sh)
 
 
 if __name__ == "__main__":

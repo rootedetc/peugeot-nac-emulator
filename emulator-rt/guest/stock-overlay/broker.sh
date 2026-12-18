@@ -340,7 +340,7 @@ done
 # unconditional SettingsApp prestart crashed with wd_trigger core dumps (68-100 MB)
 # during report collection on unrelated boots. Bound the wait and keep HOME independent.
 if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
-    if [ "${NAC_STOCK_SETTINGS_START:-0}" != 1 ]; then
+    if [ "${NAC_STOCK_SETTINGS_START:-0}" != 1 ] && [ "${NAC_STOCK_HMI_APPS:-0}" != 1 ]; then
         echo NAC_STOCK_SETTINGS=skipped
     else
         settings_bus=com.ovip.interHMI.Communication.SettingsHMI
@@ -358,6 +358,28 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
         else
             echo NAC_STOCK_SETTINGS=start_failed
         fi
+    fi
+    if [ "${NAC_STOCK_HMI_APPS:-0}" = 1 ]; then
+        for spec in \
+            "ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService"
+        do
+            unit=${spec%%:*}
+            bus=${spec#*:}
+            if owned "$bus"; then
+                echo "NAC_STOCK_HMI_APP unit=$unit state=already_owned"
+            elif ! owned "$DEST" || ! owned "$IDEST"; then
+                echo "NAC_STOCK_HMI_APP unit=$unit state=missing_hmi"
+            elif systemctl --no-block start "$unit"; then
+                tries=0
+                while [ "$tries" -lt 15 ] && ! owned "$bus"; do
+                    tries=$((tries + 1))
+                    sleep 1
+                done
+                echo "NAC_STOCK_HMI_APP unit=$unit state=queued owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
+            else
+                echo "NAC_STOCK_HMI_APP unit=$unit state=start_failed"
+            fi
+        done
     fi
 fi
 

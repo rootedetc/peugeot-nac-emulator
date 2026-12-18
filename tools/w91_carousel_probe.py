@@ -231,7 +231,7 @@ def main():
             )
             try:
                 t0 = time.monotonic()
-                deadline = t0 + 260
+                deadline = t0 + 320
                 ready_reason = None
                 while proc.poll() is None and time.monotonic() < deadline:
                     ctext = console.read_text(errors="replace") if console.exists() else ""
@@ -281,12 +281,17 @@ def main():
                     "trace": count_trace_events(trace, 1),
                 })
 
-                # Tap top-left Notification/Profile icon (110, 142) — owned by
-                # HMIInternalApplication — via real QMP usb-tablet and poll up to 45s
+                hmi_apps = env.get("NAC_STOCK_HMI_APPS") == "1"
+                first_label, first_xy = (
+                    ("settings_gear", [1810, 142])
+                    if hmi_apps
+                    else ("notification_panel", [110, 142])
+                )
+
+                # Tap first target via real QMP usb-tablet and poll up to 45s
                 # until a foreground stock UI settles.
-                p_fg = out / "03-after-tile-foreground.png"
-                tap_xy = [110, 142]
-                tap_point(qmp, tap_xy[0], tap_xy[1])
+                p_fg = out / ("02-settings-app.png" if hmi_apps else "03-after-tile-foreground.png")
+                tap_point(qmp, first_xy[0], first_xy[1])
                 fg_info = poll_for_foreground(
                     qmp,
                     p_fg,
@@ -297,8 +302,8 @@ def main():
                 )
                 result["steps"].append({
                     "name": "after_tile_foreground",
-                    "tap_label": "notification_panel",
-                    "tap_xy": tap_xy,
+                    "tap_label": first_label,
+                    "tap_xy": first_xy,
                     "png": p_fg.name,
                     "t_s": round(time.monotonic() - t0, 2),
                     **fg_info,
@@ -308,7 +313,7 @@ def main():
                 trigger_vuc_home(trig, 2)
                 result["steps"].append({"name": "trigger_home_2", "t_s": round(time.monotonic() - t0, 2)})
 
-                p_ret = out / "04-after-home-return-carousel.png"
+                p_ret = out / ("03-carousel-seq2.png" if hmi_apps else "04-after-home-return-carousel.png")
                 ret_ok, ret_wait_s = poll_for_carousel(qmp, p_ret, timeout_s=25.0, interval_s=0.5)
                 diff3 = diff_pixels(p_fg, p_ret)
                 diff3_vs_car = diff_pixels(p_carousel, p_ret)
@@ -325,13 +330,13 @@ def main():
 
                 # If returned to the 6-tile carousel, test tapping a second tile
                 if ret_ok:
-                    p_tile2 = out / "05-after-second-tile.png"
+                    p_tile2 = out / ("04-climate-or-media-app.png" if hmi_apps else "05-after-second-tile.png")
                     tile2_label = None
                     tile2_xy = None
                     tile2_dismissed = False
                     for label, tx, ty in (
                         ("climate", 565, 600),
-                        ("vehicle", 1355, 600),
+                        ("music", 565, 120),
                         ("applications", 1355, 360),
                     ):
                         tap_point(qmp, tx, ty)
@@ -359,6 +364,22 @@ def main():
                         "t_s": round(time.monotonic() - t0, 2),
                         **tile2_info,
                     })
+
+                    if hmi_apps:
+                        trigger_vuc_home(trig, 3)
+                        result["steps"].append({"name": "trigger_home_3", "t_s": round(time.monotonic() - t0, 2)})
+                        p_ret3 = out / "05-carousel-seq3.png"
+                        ret3_ok, ret3_wait_s = poll_for_carousel(qmp, p_ret3, timeout_s=25.0, interval_s=0.5)
+                        result["steps"].append({
+                            "name": "after_home_return_3",
+                            "png": p_ret3.name,
+                            "t_s": round(time.monotonic() - t0, 2),
+                            "wait_s": ret3_wait_s,
+                            "six_tiles_heuristic": ret3_ok,
+                            "diff_vs_second_tile": diff_pixels(p_tile2, p_ret3),
+                            "diff_vs_carousel": diff_pixels(p_carousel, p_ret3),
+                            "trace": count_trace_events(trace, 3),
+                        })
                 qmp.close()
             finally:
                 if proc.poll() is None:
