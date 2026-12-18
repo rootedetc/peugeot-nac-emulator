@@ -1,6 +1,10 @@
+import tempfile
 import unittest
+from pathlib import Path
 
-from native_vuc_rtp import decode, frame, user_on_request
+from native_vuc_rtp import (VUC_HOME_KEY_PAYLOAD, VUC_KEY_CHANNEL, decode,
+                            frame, home_key_frame, trigger_vuc_home,
+                            user_on_request)
 
 
 class Peer(unittest.TestCase):
@@ -34,3 +38,22 @@ class Peer(unittest.TestCase):
         self.assertEqual(frame(1, bytes.fromhex("810302")), bytes.fromhex("aaaa010381030282"))
         for seq in range(32):
             self.assertEqual(decode(frame(32 | seq)), (32 | seq, b""))
+
+    def test_home_key_frame_and_trigger(self):
+        for seq in range(32):
+            pkt = home_key_frame(seq)
+            self.assertEqual(pkt[:4], bytes([0xAA, 0xAA, seq, 0x05]))
+            self.assertEqual(pkt[4:9], VUC_HOME_KEY_PAYLOAD)
+            self.assertEqual(pkt[4], VUC_KEY_CHANNEL)
+            self.assertEqual(pkt[9], seq ^ 0x21)
+            self.assertEqual(decode(pkt), (seq, VUC_HOME_KEY_PAYLOAD))
+        with self.assertRaises(ValueError):
+            home_key_frame(32)
+        with tempfile.TemporaryDirectory() as tmp:
+            trig = Path(tmp) / "vuc-home.trigger"
+            trigger_vuc_home(trig, 1)
+            self.assertEqual(trig.read_text(), "1\n")
+            trigger_vuc_home(trig, 2)
+            self.assertEqual(trig.read_text(), "2\n")
+            with self.assertRaises(ValueError):
+                trigger_vuc_home(trig, 0)

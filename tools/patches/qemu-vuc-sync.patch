@@ -2,23 +2,25 @@ diff --git a/hw/arm/fsl-imx6.c b/hw/arm/fsl-imx6.c
 index eec9673..d278f4a 100644
 --- a/hw/arm/fsl-imx6.c
 +++ b/hw/arm/fsl-imx6.c
-@@ -372,6 +374,9 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+@@ -372,6 +374,11 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
          };
 
          /* Initialize the SPI */
 +        if (i == 0 && g_strcmp0(g_getenv("NAC_NATIVE_VUC_SYNC"), "1") == 0) {
 +            s->spi[i].vuc_sync = true;
++            s->spi[i].vuc_home_trigger_path =
++                g_getenv("NAC_VUC_HOME_TRIGGER_PATH");
 +        }
          if (!sysbus_realize(SYS_BUS_DEVICE(&s->spi[i]), errp)) {
              return;
          }
 diff --git a/hw/ssi/imx_spi.c b/hw/ssi/imx_spi.c
-index 8e014b7..fa3fec5 100644
+index 8e014b7..bf5609c 100644
 --- a/hw/ssi/imx_spi.c
 +++ b/hw/ssi/imx_spi.c
 @@ -9,6 +9,8 @@
   */
-
+ 
  #include "qemu/osdep.h"
 +#include "qemu/timer.h"
 +#include "qemu/bswap.h"
@@ -28,7 +30,7 @@ index 8e014b7..fa3fec5 100644
 @@ -114,6 +116,13 @@ static void imx_spi_update_irq(IMXSPIState *s)
          s->regs[ECSPI_STATREG] &= ~ECSPI_STATREG_TF;
      }
-
+ 
 +    if (s->vuc_sync) {
 +        if (fifo32_is_empty(&s->tx_fifo)) {
 +            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TDR;
@@ -37,12 +39,12 @@ index 8e014b7..fa3fec5 100644
 +        }
 +    }
      level = s->regs[ECSPI_STATREG] & s->regs[ECSPI_INTREG] ? 1 : 0;
-
+ 
      qemu_set_irq(s->irq, level);
-@@ -232,6 +241,73 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
+@@ -232,6 +241,122 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
              fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
  }
-
+ 
 +/* External master for the Continental ECSPI1 slave. Clock one FIFO
 + * transaction after the guest has filled TX. */
 +static void vuc_clock(void *opaque)
@@ -110,11 +112,60 @@ index 8e014b7..fa3fec5 100644
 +    imx_spi_update_irq(s);
 +}
 +
++/* Opt-in on-demand ECSPI1 VUC HOME key trigger. Polls NAC_VUC_HOME_TRIGGER_PATH
++ * for a monotonically increasing integer count and clocks one authentic
++ * Continental RTP channel-5 (/dev/vuc_key) HOME press frame per increment. */
++static void vuc_home_poll(void *opaque)
++{
++    IMXSPIState *s = opaque;
++    FILE *fp;
++    char buf[32] = { 0 };
++    unsigned long target = 0;
++
++    timer_mod(s->vuc_home_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
++    if (!imx_spi_is_enabled(s) || imx_spi_channel_is_master(s) ||
++        !s->vuc_home_trigger_path || !s->vuc_home_trigger_path[0]) {
++        return;
++    }
++    fp = fopen(s->vuc_home_trigger_path, "r");
++    if (!fp) {
++        return;
++    }
++    if (fgets(buf, sizeof(buf), fp)) {
++        char *end = NULL;
++        unsigned long val = strtoul(buf, &end, 10);
++        target = (end && end != buf) ? val : 1;
++    }
++    fclose(fp);
++    if (target <= s->vuc_home_seen) {
++        return;
++    }
++    s->vuc_home_seen++;
++    uint8_t seq = s->vuc_rx_seq & 0x1f;
++    uint8_t rx[28] = {
++        0xaa, 0xaa, seq, 0x05,
++        0x05, 0x01, 0x24, 0x05, 0x01,
++        (uint8_t)(seq ^ 0x21),
++    };
++    s->vuc_rx_seq = (s->vuc_rx_seq + 1) & 0x1f;
++    for (unsigned i = 0; i < sizeof(rx); i += 4) {
++        if (fifo32_is_full(&s->rx_fifo)) {
++            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_RO;
++            break;
++        }
++        fifo32_push(&s->rx_fifo, ldl_be_p(rx + i));
++    }
++    s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
++    imx_spi_update_irq(s);
++    qemu_log("NAC_VUC_HOME_TRIGGER seq=%u rtp_seq=%u ch=5 frame=0501240501\n",
++             s->vuc_home_seen, seq);
++}
++
  static void imx_spi_common_reset(IMXSPIState *s)
  {
      int i;
-@@ -293,6 +369,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
-
+@@ -293,6 +418,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
+ 
      if (imx_spi_is_enabled(s)) {
          switch (index) {
 +        case ECSPI_TESTREG:
@@ -126,35 +177,47 @@ index 8e014b7..fa3fec5 100644
          case ECSPI_RXDATA:
              if (fifo32_is_empty(&s->rx_fifo)) {
                  /* value is undefined */
-@@ -365,6 +447,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
+@@ -365,6 +496,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
          }
-
+ 
          fifo32_push(&s->tx_fifo, (uint32_t)value);
 +        if (s->vuc_sync && !imx_spi_channel_is_master(s)) {
 +            timer_mod(s->vuc_clock, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 1);
 +        }
-
+ 
          if (imx_spi_channel_is_master(s) &&
              (s->regs[ECSPI_CONREG] & ECSPI_CONREG_SMC)) {
-@@ -460,6 +545,9 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
+@@ -460,6 +594,16 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
      IMXSPIState *s = IMX_SPI(dev);
      int i;
-
+ 
 +    if (s->vuc_sync) {
++        s->vuc_rx_seq = 1;
 +        s->vuc_clock = timer_new_ms(QEMU_CLOCK_VIRTUAL, vuc_clock, s);
++        if (s->vuc_home_trigger_path && s->vuc_home_trigger_path[0]) {
++            s->vuc_home_poll = timer_new_ms(QEMU_CLOCK_REALTIME,
++                                            vuc_home_poll, s);
++            timer_mod(s->vuc_home_poll,
++                      qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
++        }
 +    }
      s->bus = ssi_create_bus(dev, "spi");
-
+ 
      memory_region_init_io(&s->iomem, OBJECT(dev), &imx_spi_ops, s,
 diff --git a/include/hw/ssi/imx_spi.h b/include/hw/ssi/imx_spi.h
-index 9a95127..20f7e45 100644
+index 9a95127..bfaec30 100644
 --- a/include/hw/ssi/imx_spi.h
 +++ b/include/hw/ssi/imx_spi.h
-@@ -101,5 +101,7 @@ struct IMXSPIState {
+@@ -101,6 +101,12 @@ struct IMXSPIState {
      Fifo32 rx_fifo;
      Fifo32 tx_fifo;
-
+ 
 +    bool vuc_sync;
 +    QEMUTimer *vuc_clock;
++    const char *vuc_home_trigger_path;
++    QEMUTimer *vuc_home_poll;
++    uint32_t vuc_home_seen;
++    uint8_t vuc_rx_seq;
      int16_t burst_length;
  };
+ 
