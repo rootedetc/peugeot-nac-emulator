@@ -72,11 +72,29 @@ fi
 # the receiver will read to the staged config; missing evidence stays false.
 airplay_bound=0
 if cmp -s /run/nac-airplay.conf /etc/airplay.conf &&
-    grep -qx 'CarPlay/WifiTransportName=eth0' /etc/airplay.conf; then
+    grep -q '^CarPlay/WifiTransportName=eth0$' /etc/airplay.conf; then
     airplay_bound=1
     say "AIRPLAY_CONF bind=1 iface=eth0 target=staged"
 else
+    sha256sum /run/nac-airplay.conf /etc/airplay.conf 2>&1
     say "AIRPLAY_CONF bind=0 note=ram-config-unverified"
+fi
+
+# Include startup announcements in the observation window.
+CAPTURE_SECS=${CWH_CAPTURE_SECS:-15}
+capture_started=0
+if [ -x /tmp/nac/cwh_capture ]; then
+    # Record the exit code alongside output. No wait on the background job:
+    # a missing exit line at the existing readout means completion is unknown.
+    (
+        /tmp/nac/cwh_capture --iface eth0 --secs "$CAPTURE_SECS" --tcp-portrange 7000 7100
+        printf '\nCAPTURE_EXIT pid=%s rc=%s\n' "$$" "$?"
+    ) >"$RUNDIR/mdns.cap" 2>&1 &
+    capture_started=1
+    say "CAPTURE af_packet=1 bin=/tmp/nac/cwh_capture secs=$CAPTURE_SECS out=$RUNDIR/mdns.cap"
+else
+    say "CAPTURE af_packet=0 note=cwh_capture-not-staged"
+    say "CAPTURE_STATUS state=not-staged"
 fi
 
 # ------------------------------------------------------------ 3. mdnsd
@@ -114,37 +132,17 @@ say "UNIT_START ovip-sys-conn-carplayapplication.service rc=$?"
 say "UNIT ovip-sys-conn-carplayapplication.service state=$(systemctl is-active ovip-sys-conn-carplayapplication.service 2>/dev/null)"
 unit_diagnostics ovip-sys-conn-carplayapplication.service
 
-# ------------------------------- 6. capture + settle, then report
-# The AF_PACKET capture must run while the stack settles, so it starts here and
-# is read after the settle window below. cwh_capture is staged by stage.sh via
-# /nac-full/helpers -> /tmp/nac; the rootfs has no tcpdump.
-CAPTURE_SECS=${CWH_CAPTURE_SECS:-15}
-capture_started=0
-if [ -x /tmp/nac/cwh_capture ]; then
-    # Record the exit code alongside output. No wait on the background job:
-    # a missing exit line at the existing readout means completion is unknown.
-    (
-        /tmp/nac/cwh_capture --iface eth0 --secs "$CAPTURE_SECS" --tcp-portrange 7000 7100
-        printf '\nCAPTURE_EXIT pid=%s rc=%s\n' "$$" "$?"
-    ) >"$RUNDIR/mdns.cap" 2>&1 &
-    capture_started=1
-    say "CAPTURE af_packet=1 bin=/tmp/nac/cwh_capture secs=$CAPTURE_SECS out=$RUNDIR/mdns.cap"
-else
-    say "CAPTURE af_packet=0 note=cwh_capture-not-staged"
-    say "CAPTURE_STATUS state=not-staged"
-fi
-
 sleep 20
 
 say "PROCS $(ps 2>/dev/null | grep -E 'conn_DigitalIPodOut|mdnsd|CarPlayApplication' | grep -v grep | tr '\n' '|')"
 
 if command -v netstat >/dev/null 2>&1; then
     say "LISTEN_BEGIN"
-    netstat -lnup 2>/dev/null | grep -E ':5353|:7000|udp|tcp' | head -n 20
+    netstat -lntup 2>/dev/null | grep -E ':5353|:7000|udp|tcp' | head -n 20
     say "LISTEN_END"
 elif command -v ss >/dev/null 2>&1; then
     say "LISTEN_BEGIN"
-    ss -lnup 2>/dev/null | head -n 20
+    ss -lntup 2>/dev/null | head -n 20
     say "LISTEN_END"
 else
     say "LISTEN_UNAVAILABLE no=netstat,ss"
@@ -168,7 +166,8 @@ fi
 # the raw wire seen between the shipped stack and mdnsd.
 if [ -e /proc/net/igmp ]; then
     say "MDNS_MEMBERSHIP_BEGIN"
-    grep -E '224\.0\.0\.251' /proc/net/igmp 2>/dev/null | head -n 5 || true
+    # Linux prints the group as a native-endian word on little-endian ARM.
+    awk '/^[0-9]/ { iface=$2 } toupper($1)=="FB0000E0" { print iface, $0 }' /proc/net/igmp 2>/dev/null | head -n 5 || true
     say "MDNS_MEMBERSHIP_END"
 else
     say "MDNS_MEMBERSHIP na=1 note=/proc/net/igmp-absent"
@@ -180,8 +179,9 @@ for proto in tcp tcp6 udp udp6; do
     [ -r "/proc/net/$proto" ] || continue
     awk -v P="$proto" 'NR>1 {
         split($2, a, ":");
-        port = strtonum("0x" a[2]);
-        if (port == 5353 || (port >= 7000 && port <= 7100))
+        # Fixed-width hex avoids the GNU-only strtonum extension.
+        port = toupper(a[2]);
+        if (port == "14E9" || (port >= "1B58" && port <= "1BBC"))
             printf "%s %s state=%s\n", P, a[2], $4;
     }' "/proc/net/$proto" 2>/dev/null | head -n 10
 done

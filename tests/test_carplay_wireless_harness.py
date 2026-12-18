@@ -67,6 +67,21 @@ class TestGuestSetupRamOnly(unittest.TestCase):
     def setUpClass(cls):
         cls.text = (HARNESS / "guest-setup.sh").read_text()
 
+    def test_capture_covers_service_start_and_lists_tcp(self):
+        lines = self.run_guest()
+        capture = next(i for i, line in enumerate(lines)
+                       if line.startswith("CWH CAPTURE af_packet=1"))
+        self.assertLess(capture, lines.index("CWH UNIT_START mdnsd.service rc=0"))
+        for tool in ("netstat", "ss"):
+            self.assertIn(tool + " -lntup", self.text)
+
+    def test_linux_proc_network_formats(self):
+        lines = self.run_guest(capture_exit=None)
+        self.assertTrue(any(line.startswith("eth0 ") and "FB0000E0" in line
+                            for line in lines))
+        self.assertEqual([line for line in lines if line.startswith("tcp ")],
+                         ["tcp 14E9 state=0A", "tcp 1B58 state=0A", "tcp 1BBC state=0A"])
+
     def test_shell_syntax(self):
         for shell in ("/bin/sh", "/bin/dash", "/bin/bash"):
             if Path(shell).exists():
@@ -113,6 +128,13 @@ class TestGuestSetupRamOnly(unittest.TestCase):
             for directory in ("bin", "etc", "run/systemd/system", "sys/class/net/eth0",
                               "tmp/nac", "usr/bin"):
                 (root / directory).mkdir(parents=True, exist_ok=True)
+
+            net = root / "proc/net"
+            net.mkdir(parents=True)
+            (net / "igmp").write_text("2 eth0 : 1 V3\n    FB0000E0 1 0:0 0\n")
+            (net / "tcp").write_text("header\n" + "".join(
+                f"0: 00000000:{port:04X} 0:0 0A\n"
+                for port in (5353, 6999, 7000, 7100, 7101)))
 
             def stub(path, body):
                 file = root / path
