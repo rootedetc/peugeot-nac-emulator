@@ -1,0 +1,2397 @@
+NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay
+NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display diag=0
+NAC_GAL_SOFT2D_BUILD src=/Users/marko/orca/workspaces/peugeot/w90-native-stock-unified/emulator-rt/guest-src/nac_gal_soft2d.c out=/tmp/nac-native.FCm4QKZk/gal/libGAL.so bytes=77184 sha256=8e9f325e71b83e0c624b8ac07e3811c16e731a9d2c94efa38cfdf9c541b7d49b
+NAC_WAYLAND_EGL_BUILD src=/Users/marko/orca/workspaces/peugeot/w90-native-stock-unified/emulator-rt/guest-src/nac_wayland_egl.c out=/tmp/nac-native.FCm4QKZk/gal/libNacWaylandEgl.so bytes=9056 sha256=78cb184def19c7f939fcb8b0f6112521bc6be55fcbe08e6b9f8b859cb67f86ff
+NAC_GAL_SHIM_CPIO mode=shim out=/tmp/nac-native.FCm4QKZk/gal.cpio.gz members=94 mask_src=base mask_removed=wayland.service bytes=125151 libgal_sha256=8e9f325e71b83e0c624b8ac07e3811c16e731a9d2c94efa38cfdf9c541b7d49b wayland_egl_sha256=78cb184def19c7f939fcb8b0f6112521bc6be55fcbe08e6b9f8b859cb67f86ff refreshed=8
+29 blocks
+NAC_STOCK_INPUT seat=1 role=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=3
+9 blocks
+NAC_VUC_PERSIST_IMAGE=/tmp/w90-slot1-persist-taps2/mnt-wt.img
+NAC_VUC_PERSIST_CPIO=/tmp/w90-slot1-persist-taps2/vuc-persist.cpio.gz
+NAC_VUC_PERSIST_DEVICE=sda
+NAC_STOCK_VUC_PERSIST hook=tools/native_vuc_persist_hook.sh cpio=/tmp/w90-slot1-persist-taps2/vuc-persist.cpio.gz args=-drive file=/tmp/w90-slot1-persist-taps2/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.0
+qemu-system-arm: warning: nic imx.enet.0 has no peer
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 44000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] PERCPU: Embedded 7 pages/cpu @80cde000 s7872 r8192 d12608 u32768
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 260096
+[    0.000000] Kernel command line: console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 6, 262144 bytes)
+[    0.000000] Memory: 1024MB = 1024MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xc0800000 - 0xff000000   (1000 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xc0000000   (1024 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.002882] Calibrating delay loop... 67600.38 BogoMIPS (lpj=67600384)
+[    1.484819] pid_max: default: 32768 minimum: 301
+[    1.485572] Mount-cache hash table entries: 512
+[    1.530756] Initializing cgroup subsys devices
+[    1.530844] Initializing cgroup subsys freezer
+[    1.530925] Initializing cgroup subsys blkio
+[    1.531460] CPU: Testing write buffer coherency: ok
+[    1.538896] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.539509] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.555039] CPU1: Booted secondary processor
+[    1.769374] CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+[    1.779503] CPU2: Booted secondary processor
+[    1.818537] CPU2: thread -1, cpu 2, socket 0, mpidr 80000002
+[    1.827127] CPU3: Booted secondary processor
+[    2.008953] CPU3: thread -1, cpu 3, socket 0, mpidr 80000003
+[    2.009916] Brought up 4 CPUs
+[    2.010135] SMP: Total of 4 processors activated (86484.99 BogoMIPS).
+[    2.010182] CPU: All CPU(s) started in SVC mode.
+[    2.018830] devtmpfs: initialized
+[    2.044380] pinctrl core: initialized pinctrl subsystem
+[    2.052214] regulator-dummy: no parameters
+[    2.059932] NET: Registered protocol family 16
+[    2.089374] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    2.100887] Use WDOG1 as reset source
+[    2.171360] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    2.176034] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    2.179067] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    2.181723] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    2.185723] cpu: 725 <--> 1450 mV at 1100 mV 
+[    2.189174] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    2.192485] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    2.195692] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    2.198430] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    2.207886] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    2.225319] imx_mmdc_probe: failed to enable automatic power saving
+[    2.225757] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    2.228617] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    2.267486] hw-breakpoint: debug architecture 0x4 unsupported.
+[    2.273000] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    2.323267] bio: create slab <bio-0> at 0
+[    2.332107] polling=1 (default setting)
+[    2.332681] stmp_reset_block(c0870000): module reset timeout
+[    2.333073] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    2.337541] 3P3V: 3300 mV 
+[    2.338612] usb_otg_vbus: 5000 mV 
+[    2.339519] usb_vbus: 5000 mV 
+[    2.348285] usbcore: registered new interface driver usbfs
+[    2.349241] usbcore: registered new interface driver hub
+[    2.350755] usbcore: registered new device driver usb
+[    2.358338] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    2.358657] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    2.358861] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    2.358936] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    2.359013] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    2.359069] i2c i2c-0: bus clockfree enabled, mode 1
+[    2.359155] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    2.359439] i2c i2c-0: bus_clock_free start, mode 1
+[    2.359546] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    2.360962] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    2.360991] i2c i2c-0: bus_clock_free end
+[    2.361085] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    2.361113] i2c i2c-0: IMX I2C adapter registered
+[    2.362710] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    2.367019] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    2.367104] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    2.367125] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    2.367153] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    2.367179] i2c i2c-2: bus clockfree enabled, mode 1
+[    2.367209] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    2.367241] i2c i2c-2: bus_clock_free start, mode 1
+[    2.367279] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    2.368243] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    2.368261] i2c i2c-2: bus_clock_free end
+[    2.368293] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    2.368318] i2c i2c-2: IMX I2C adapter registered
+[    2.369474] Linux video capture interface: v2.00
+[    2.371023] pps_core: LinuxPPS API ver. 1 registered
+[    2.371059] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    2.371722] PTP clock support registered
+[    2.373142] MMC: reserving 4 slots for of aliases
+[    2.381395] Advanced Linux Sound Architecture Driver Initialized.
+[    2.392991] pureg-dummy: no parameters
+[    2.397109] Switching to clocksource mxc_timer1
+[    2.414738] NET: Registered protocol family 2
+[    2.419160] TCP established hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.419333] TCP bind hash table entries: 8192 (order: 4, 65536 bytes)
+[    2.419488] TCP: Hash tables configured (established 8192 bind 8192)
+[    2.419751] TCP: reno registered
+[    2.419844] UDP hash table entries: 512 (order: 2, 16384 bytes)
+[    2.419944] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes)
+[    2.421379] NET: Registered protocol family 1
+[    2.423583] Unpacking initramfs...
+[    4.541889] Freeing initrd memory: 50220K (88000000 - 8b10b000)
+[    4.542891] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[    4.546810] Bus freq driver module loaded
+[    4.551921] futex hash table entries: 1024 (order: 4, 65536 bytes)
+[    4.611496] VFS: Disk quotas dquot_6.5.2
+[    4.613056] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[    4.614174] msgmni has been set to 2019
+[    4.619821] io scheduler noop registered
+[    4.619859] io scheduler deadline registered
+[    4.621278] io scheduler cfq registered (default)
+[    4.621437] trc: Inited dev node
+[    4.623420] trc: device node allocated successfully!
+[    4.623528] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[    4.623558] [SpyShm]:driver init
+[    4.624030] [SpyShm]:driver probe
+[    4.624092] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[    4.626275] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[    4.647555] mxsfb 2400000.lcdif: failed to find mxc display driver 
+[    4.650475] mxsfb 2400000.lcdif: initialized
+[    4.653356] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[    4.670826] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[    4.671053] imx-sdma 20ec000.sdma: SDMA registers dump:
+[    4.671259] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[    4.671329] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[    4.671461] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[    4.671641] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[    4.671888] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[    4.672035] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[    4.672176] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[    4.672341] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[    4.672501] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[    4.672638] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[    4.672758] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[    4.672936] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[    4.673160] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[    4.673406] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[    4.673538] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[    4.673707] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[    4.673925] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[    4.674123] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[    4.674205] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[    4.674363] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[    4.674403] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[    4.674489] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[    4.674702] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[    4.676348] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[    4.686397] imx-sdma 20ec000.sdma: initialized
+[    4.690704] Serial: IMX driver
+[    4.692472] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[    4.769337] console [ttymxc0] enabled
+[    4.772197] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[    4.774604] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[    4.777191] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[    4.779351] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[    4.783623] imx sema4 driver is registered.
+[    4.785905] libphy: Fixed MDIO Bus: probed
+[    4.786344] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[    4.789108] NXPDBG hw_detect 0
+[    4.789419] Variant : HW2020 without USB HUB controller
+[    4.790317] NXPDBG en-usb4-gpios number 58 
+[    4.791311] NXPDBG: GPIO value 1 
+[    4.791534] ovipusbhubgpio registered
+[    4.792493] usb_diag: version 1.1.10
+[    4.795751] usbdiag:registered to usbmon successfully
+[    4.797147] usbcore: registered new interface driver usbdiag_conti
+[    4.797478] usbdiag:ready for ATB
+[    4.811130] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[    4.825404] ci_hdrc ci_hdrc.0: doesn't support gadget
+[    4.826315] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[    4.827510] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[    4.846387] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[    4.850271] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.851121] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.851947] usb usb1: Product: EHCI Host Controller
+[    4.852571] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.853607] usb usb1: SerialNumber: ci_hdrc.0
+[    4.859909] hub 1-0:1.0: USB hub found
+[    4.860962] hub 1-0:1.0: 1 port detected
+[    4.870609] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[    4.878127] ci_hdrc ci_hdrc.1: doesn't support gadget
+[    4.878789] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[    4.879675] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[    4.903025] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[    4.904034] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.904530] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.905177] usb usb2: Product: EHCI Host Controller
+[    4.905419] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.905782] usb usb2: SerialNumber: ci_hdrc.1
+[    4.908850] hub 2-0:1.0: USB hub found
+[    4.909112] hub 2-0:1.0: 1 port detected
+[    4.926359] ci_hdrc ci_hdrc.2: doesn't support gadget
+[    4.927113] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[    4.928494] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[    4.943729] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[    4.945422] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[    4.946229] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    4.947581] usb usb3: Product: EHCI Host Controller
+[    4.948313] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[    4.949212] usb usb3: SerialNumber: ci_hdrc.2
+[    4.954262] hub 3-0:1.0: USB hub found
+[    4.954771] hub 3-0:1.0: 1 port detected
+[    4.959109] i2c /dev entries driver
+[    4.968698] ci_hdrc ci_hdrc.0: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    4.974032] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[    4.983369] TCP: cubic registered
+[    4.983801] NET: Registered protocol family 17
+[    4.984993] Key type dns_resolver registered
+[    4.986212] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[    5.017631] registered taskstats version 1
+[    5.018089] regulator-dummy: disabling
+[    5.020160] imx mcc test is registered.
+[    5.022277] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[    5.023384] clk: Not disabling unused clocks
+[    5.023707] ALSA device list:
+[    5.023900]   No soundcards found.
+[    5.029137] Kernel initialized
+[    5.029788] Rootfs mounted
+[    5.057949] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001003 0  ACK POWER sig=se0 CSC CONNECT
+[    5.065744] Freeing unused kernel memory: 192K (80430000 - 80460000)
+NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+[    5.191657] ci_hdrc ci_hdrc.0: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    5.208989] [full-os] Starting initRamFS ...
+[    5.248785] usb 1-1: new full-speed USB device number 2 using ci_hdrc
+[    5.261905] sdhci: Secure Digital Host Controller Interface driver
+[    5.262662] sdhci: Copyright(c) Pierre Ossman
+[    5.269077] sdhci-pltfm: SDHCI platform and OF driver helper
+[    5.274765] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[    5.280560] mmc0: no vqmmc regulator found
+[    5.281184] mmc0: no vmmc regulator found
+[    5.313143] ci_hdrc ci_hdrc.0: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    5.355639] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[    5.401401] usb 1-1: not running at top speed; connect to a high speed hub
+[    5.417321] usb 1-1: New USB device found, idVendor=46f4, idProduct=0001
+[    5.418758] usb 1-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[    5.419936] usb 1-1: Product: QEMU USB HARDDRIVE
+[    5.421202] usb 1-1: Manufacturer: QEMU
+[    5.421708] usb 1-1: SerialNumber: 1-1
+[    5.491980] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    5.498760] mmc0: req failed (CMD5): -110, retrying...
+[    5.499708] mmc0: req failed (CMD5): -110, retrying...
+[    5.500692] mmc0: req failed (CMD5): -110, retrying...
+[    5.503482] mmc_wait_for_cmd returned err:-110 loop: 100
+NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+[    5.549148] usb 3-1: new full-speed USB device number 2 using ci_hdrc
+[    5.596382] mmc0: host does not support reading read-only switch. assuming write-enable.
+[    5.615852] ci_hdrc ci_hdrc.2: GetStatus port:1 status 001005 0  ACK POWER sig=se0 PE CONNECT
+[    5.682009] mmc0: new high speed SD card at address 292a
+[    5.691825] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[    5.695236] usb 3-1: not running at top speed; connect to a high speed hub
+[    5.695396] mmcblk3: mmc0:292a QEMU! 1.00 GiB 
+[    5.707936] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[    5.709583] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[    5.710495] usb 3-1: Product: QEMU USB Tablet
+[    5.711739] usb 3-1: Manufacturer: QEMU
+[    5.712237] usb 3-1: SerialNumber: 28754-1
+[    5.719304]  mmcblk3: unknown partition table
+[    5.741561] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+[    5.746213] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+[    5.791770] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_FULLOS_INITRD_ROOTFS mounted=1
+NAC_FULLOS_STAGE_BEGIN pid=562
+NAC_FULLOS_STAGE_ETC copy=1 entries=454
+NAC_FULLOS_STAGE_ETC src_root=75 src_unitd=zz-mesa-wayland.conf,zz-nac-qemu.conf,
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-core-ssw-display-config.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-core-ssw-display-manager.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-systemapp.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwksurfacemanager.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=6
+NAC_FULLOS_STAGE_ETC overlay=1 dirs=150
+NAC_FULLOS_STAGE_ETC hmi_dropin=0
+NAC_FULLOS_STAGE_MASKS applied=1
+NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+NAC_FULLOS_STAGE_SCRIPTS installed=1
+NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac
+NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1 datetimedisp=1
+NAC_FULLOS_STAGE_READY
+NAC_FULLOS_STAGE_DONE
+[   14.677559] [early Audio] Switching root (init:/sbin/init)
+sh: /usr/bin/early-init.sh: not found
+[   15.579380] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+[   15.628094] IIOV: version OIP_SSW 3.1.0
+[   15.924335] IIOV: can not determine DFT variant 0 0 0 FILE
+[1;31m/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.[0m
+preload_units: unit_pack_file = /tmp/sys-uni
+systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)No unit_pack_file available
+
+
+Welcome to [1mLinux[0m!
+
+Set hostname to <imx6x-std>.
+Initializing machine ID from random generator.
+Installed transient /etc/machine-id file.
+Inserted module 'autofs4'
+[   16.136684] NET: Registered protocol family 10
+Inserted module 'ipv6'
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+         Expecting device dev-ttymxc0.device...
+[[32m  OK  [0m] Reached target Paths.
+[[32m  OK  [0m] Reached target Timers.
+[[32m  OK  [0m] Listening on Journal Socket.
+         Mounting POSIX Message Queue File System...
+         Starting Create static device nodes in /dev...
+         Starting Apply Kernel Variables...
+         Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+[[32m  OK  [0m] Listening on udev Kernel Socket.
+[[32m  OK  [0m] Listening on udev Control Socket.
+[[32m  OK  [0m] Reached target Sockets.
+NAC_FULLOS_PREPARE_BEGIN pid=1229
+         Starting udev Coldplug all Devices...
+         Starting Sync file for HMI panel caching...
+[[32m  OK  [0m] Reached target Local File Systems.
+[[32m  OK  [0m] Mounted POSIX Message Queue File System.
+[[32m  OK  [0m] Started Sync file for HMI panel caching.
+[[32m  OK  [0m] Started Create static device nodes in /dev.
+NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+[[32m  OK  [0m] Started Apply Kernel Variables.
+NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/opt state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+[[32m  OK  [0m] Started udev Coldplug all Devices.
+[[0m[31m*     [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=0
+[K[[1;31m*[0m[31m*    [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_PREPARE_TAR file=ui-app-data-resource rc=0
+NAC_FULLOS_PREPARE_LO rc=0
+[   25.891507] libphy: fec_enet_mii_bus: probed
+[   25.897172] fec 2188000.ethernet eth0: registered PHC device 0
+[   25.917365] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+[   25.919613] IPv6: ADDRCONF(NETDEV_UP): eth0: link is not ready
+NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2
+NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket
+NAC_FULLOS_DBUS_PID pid=1598
+[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.deviceNAC_FULLOS_DBUS_SOCKET present=1 waited=1s
+NAC_FULLOS_DBUS_PIDFILE source=/tmp/system_bus-tmp.pid pid=1598
+NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=0s
+NAC_FULLOS_SOFTWARE_COMPOSITOR=0 gal=1
+NAC_FULLOS_PREPARE_DONE
+[K[[32m  OK  [0m] Started NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+[   29.074013] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+[   29.074635] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+         Starting NAC stock HMI/status-bar asset staging...
+         Starting nac-dispmgr-watch.service...
+NAC_FULLOS_HMI_ASSETS_BEGIN
+[[32m  OK  [0m] Started nac-dispmgr-watch.service.
+         Starting nac-vuc-key.service...
+         Starting GENIVI DLT logging daemon...
+NAC_DISPMGR_SAMPLE uptime=26.76
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=absent
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=absent
+[[32m  OK  [0m] Listening on D-Bus System Message Bus Socket.
+         Starting Persistence Administration Service...
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=absent
+         Starting D-Bus System Message Bus...
+         Starting udev Kernel Device Manager...
+         Starting Recreate Volatile Files and Directories...
+         Starting Journal Service...
+[   29.409199] systemd-udevd[1616]: starting version 204
+[[32m  OK  [0m] Started nac-vuc-key.service.
+[[32m  OK  [0m] Started udev Kernel Device Manager.
+         Starting NAC disposable VUC and persist device setup...
+         Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+[   29.772143] systemd-journald[1623]: Failed to resolve 'systemd-journal' group: No such process
+[[32m  OK  [0m] Started Recreate Volatile Files and Directories.
+NAC_VUC_PERSIST_BEGIN device=/dev/sda snapshot=on
+NAC_FULLOS_NET_BEGIN pid=1633
+[[32m  OK  [0m] Started Journal Service.
+         Starting Trigger Flushing of Journal to Persistent Storage...
+[[32m  OK  [0m] Reached target System Initialization.
+[NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s
+[32m  OK  [0m] Reached target Basic System.
+         Starting Display Configuration Service...
+         Starting NAC /dev/galcore stub device (QEMU-only RAM overlay)...
+         Starting PulseAudio sound server...
+NAC_GALCORE_STUB_BEGIN pid=1642
+         Starting "Display manager"...
+         Starting Serial Getty on ttymxc0...
+[[32m  OK  [0m] Started Serial Getty on ttymxc0.
+[[32m  OK  [0m] Reached target Login Prompts.
+[[32m  OK  [0m] Reached target Multi-User System.
+[[32m  OK  [0m] Reached target NAC full-OS QEMU target (stock systemd + stock units).
+NAC_GALCORE_STUB_NODE state=created major=1 minor=3 mode=0660
+crw-rw-r--    1 root     root        1,   3 Jan  1 02:30 /dev/galcore
+NAC_GALCORE_STUB_DONE
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_DISPMGR_UNIT ActiveState=activating
+NAC_DISPMGR_UNIT SubState=start
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main[   31.572472] pps: probe called
+[   31.576297] pps: Successfull GPIO request.
+[   31.577156] pps: Successfull GPIO set as input request.
+[   31.617993] pps: Successfull GPIO export request.
+[   31.618973] pps: GPIO 95 mapped to IRQ 255
+[   31.621183] pps: success, Irq 255, gpio 95 obtained
+[   31.629112] pps: PPS GPS timestamping module completely loaded.
+[   31.649662] pps: PPS GPS timestamping module loading...
+[   31.665872] LVDS: Probe function called
+[   31.704996] mxc_vpu 2040000.vpu: VPU initialized
+
+[   28.832458]~DLT~ 1619~INFO     ~FIFO /tmp/dlt cannot be opened. Retrying later...
+[   29.318858]~DLT~ 1619~WARNING  ~No application registered while trying to register ContextID  PCL!
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=0
+NAC_DISPMGR_UNIT MainPID=1650
+[   31.753924] input: Continental Local Gestures as /devices/virtual/input/input0
+NAC_MOCK_VEHICLE_STARTED pid=1769[   31.782423] input: Continental Global Gestures as /devices/virtual/input/input1
+[   31.798190] input: Continental Handwriting as /devices/virtual/input/input2
+
+[   29.415393]~DLT~ 1619~WARNING  ~No application registered while trying to register ContextID PCOM!
+NAC_DISPMGR_UNIT Result=success[   31.889885] LVDS: Installing Continental Display Driver
+[   31.898508] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[   31.900182] spi_imx: probe of 2008000.ecspi failed with error -22
+[   31.901651] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[   31.902658] mxc_asrc 2034000.asrc: mxc_asrc registered
+[   31.950328] ntw: rtp version: 1.1.16[   31.951965] Latency ringbuffer activated
+[   31.989731] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   31.991377] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   31.992973] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   31.995019] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   31.996739] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   31.998249] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   32.000089] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   32.002465] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   32.004416] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   32.006779] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   32.009085] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   32.011608] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   32.013656] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   32.016054] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   32.017821] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   32.019729] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   32.021877] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   32.023765] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   32.024600] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   32.026686] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   32.028462] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   32.030202] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   32.031204] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   32.032832] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   32.034298] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   32.048156] circ: Max entry size = 256
+[   32.048780] circ: Total memory = 65536
+[   32.049452] circ: Using static memory
+[   32.172186] spi_imx 200c000.ecspi: error in TX dma configuration.
+[   32.174186] spi_imx 200c000.ecspi: dma setup error,use pio instead
+
+NAC_DATETIMEDISP_BEGIN app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 temp=1 rct=/tmp/nac/assets/rct-master-datetimedisp.itz
+NAC_DATETIMEDISP_TEMP_KEY key=ERG_OVIP_AD4_BTEL_T_EXT_000 value=01
+NAC_MOCK_STATUSLINE_HOOK started pid=1769
+NAC_GAL_BIND_BEGIN pid=1720[   32.579922] spi_imx 200c000.ecspi: probed
+[   32.581432] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[   32.582671] spi_imx 2010000.ecspi: imx6 optimized driver used
+[   32.583589] spi_imx 2010000.ecspi: imx6 optimized irq
+[   32.596042] spi_imx 2010000.ecspi: dma setup, master is dma capable
+
+[   32.666516] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+[   32.667920] imx_thermal tempmon.11: invalid sensor calibration data
+[   32.668796] imx_thermal tempmon.11: failed to get sensor data
+[   32.669560] imx_thermal: probe of tempmon.11 failed with error -22
+NAC_CARPLAY_DIPO_BEGIN app=ovip-sys-conn-carplay key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 value=01 rct=/tmp/nac/assets/rct-factory-carplay-dipo.itz
+[   32.773414] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+[   32.778510] caam 2100000.caam: job rings = 2, qi = 0
+NAC_MOCK_NET_WORKER_PID=1724
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+[   32.817749] lvds_toucscreen open called
+NAC_MOCK_NET_WORKER_PID=1916
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MOCK_NET_HOOK=1[   32.959391] ntw: pers_vuc_init
+[   33.023084] spi_slave: delay_tx_us = 150
+[   33.096782] spi_slave: starting rtp_parser
+[   33.138513] spi_imx 2010000.ecspi: probed
+[   33.140057] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[   33.158013] of_dma_request_slave_channel: dma-names property missing or empty
+[   33.159465] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[   33.160518] spi_imx 2018000.ecspi: dma setup error,use pio instead
+[   33.211693] ntw: amp_vuc_init
+VUC ECSPI1 tx=28 hdr=aaaa6000 data=60000000 rx=5
+[   33.300961] ntw: done init
+[   33.301437] Set CRC to 1VUC ECSPI1 tx=28 hdr=aaaa6000 data=01000000 rx=0
+
+[   33.302656] RTP sync completed
+[   33.310535] lvds_toucscreen open called
+VUC ECSPI1 tx=32 hdr=aaaa0006 data=81000000 rx=13
+VUC ECSPI1 tx=28 hdr=aaaa2000 data=20000000 rx=0
+VUC ECSPI1 tx=28 hdr=aaaa0103 data=81030282 rx=5
+[   33.463922] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+[   33.477435] spi_imx 2018000.ecspi: probed
+[   33.651274] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+[   33.841408] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+[   33.871730] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[   33.882330] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+[   33.956444] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+[   33.959357] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[   34.280669] mousedev: PS/2 mouse device common for all mice
+[   34.405542] ovip-sys-process-udev.sh: add 'EXCLUDED': rx-0 
+[   34.426243] ovip-sys-process-udev.sh: -> Ethernet adapter: : SubSystem: queues
+[   34.427836] ovip-sys-process-udev.sh: -> Device ignored
+[   34.539125] caam_jr 2101000.jr0: failed to flush job ring 0
+[   34.540436] caam_jr: probe of 2101000.jr0 failed with error -5
+[   34.541846] caam_jr 2102000.jr1: failed to flush job ring 1
+[   34.542822] caam_jr: probe of 2102000.jr1 failed with error -5
+[   34.638576] SCSI subsystem initialized
+[   34.682216] usb-storage 1-1:1.0: USB Mass Storage device detected
+[   34.684662] hidraw: raw HID events driver (C) Jiri Kosina
+
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_NET_ENV_DISPLAY mode=stock-wayland xvfb=skipped reason=with-gal-shim
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3[   34.703706] scsi0 : usb-storage 1-1:1.0
+
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_GAL_BIND state=scoped shim=/tmp/nac/libGAL.so dir=/tmp/nac/gal-shim
+NAC_DISPMGR_CONFIG ActiveState=activating
+NAC_DISPMGR_CONFIG SubState=start
+NAC_DISPMGR_CONFIG MainPID=1641
+NAC_DISPMGR_CONFIG Result=success
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_WATCH=apps,nav
+NAC_MOCK_NET_ENV_DISPLAY mode=stock-wayland xvfb=skipped reason=with-gal-shim[   34.742821] usbcore: registered new interface driver usb-storage
+
+[   34.753220] usbcore: registered new interface driver usbhid
+[   34.754059] usbhid: USB HID core driver
+NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s
+[   34.992954] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input3
+[   35.029458] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s
+NAC_STOCK_AUDIO_NULL_READY socket=/var/run/pulse/native sink=null driver=module-null-sink.c
+
+imx6x-std login: NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=(none)
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0[   35.758196] scsi 0:0:0:0: Direct-Access     QEMU     QEMU HARDDISK    2.5+ PQ: 0 ANSI: 5
+
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=0[   35.860045] sd 0:0:0:0: [sda] 16384 512-byte logical blocks: (8.38 MB/8.00 MiB)
+
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+[   35.893979] sd 0:0:0:0: [sda] Write Protect is off
+[   35.946938] sd 0:0:0:0: [sda] Write cache: enabled, read cache: enabled, supports DPO and FUA
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:raw(id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C[   36.038558]  sda: unknown partition table
+
+NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=185 tenths=525 source=NAC_MOCK_EXT_TEMP_RAW
+[   33.735427]~DLT~ 2215~NOTICE   ~Starting DLT Daemon; DLT Package Version: 2.11.0 ALPHA, Package Revision: , build on Aug 18 2022 08:49:43
+[   36.175072] sd 0:0:0:0: [sda] Attached SCSI disk
++SYSTEMD +SYSTEMD_WATCHDOG -TEST -SHM
+
+[   33.825706]~DLT~ 2215~INFO     ~System booted with systemd
+[   33.828539]~DLT~ 2215~WARNING  ~FIFO user /tmp/dlt error: 'No such file or directory'.  Re-create it.
+[   33.832666]~DLT~ 2215~INFO     ~Changed FIFO size of '/tmp/dlt' to 262144 bytes
+NAC_VUC_PERSIST_DEVICE path=/dev/persist target=/dev/sda fs=ext4
+NAC_VUC_PERSIST_READY
+[   33.867349]~DLT~ 2215~INFO     ~dlt_daemon_socket_open: Socket created - socket_family:2, socket_type:1, protocol:6
+[   33.956363]~DLT~ 2215~INFO     ~dlt_daemon_socket_open: Listening on the default DLT port.
+[   33.957861]~DLT~ 2215~INFO     ~dlt_daemon_socket_open: Socket send queue size: 16384
+[   33.960223]~DLT~ 2215~INFO     ~<Systemd watchdog> initialized with 900s timer
+NAC_DATETIMEDISP_RCT_STAGE app=ovip-sys-hmi-uifwkmasterprocess rct=/tmp/nac/assets/rct-master-datetimedisp.itz copies=15
+[   34.013935]~DLT~ 2215~WARNING  ~DLT runtime-application load, cannot open file /tmp/dlt-runtime-application.cfg: No such file or directory
+[   34.019115]~DLT~ 2215~INFO     ~Runtime Option: LoggingMode=3
+[   34.022744]~DLT~ 2215~INFO     ~Ringbuffer configuration: 500000/10000000/500000
+[   34.047289]~DLT~ 2215~NOTICE   ~Failed to open ECU Software version file.
+[   34.052887]~DLT~ 2215~INFO     ~<Timing packet> initialized with 1s timer
+[   34.054375]~DLT~ 2215~INFO     ~Switched to buffer state for socket connections.
+[   36.836809] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   36.844859] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   36.846152] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   36.847469] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   36.848819] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   36.850382] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   36.851325] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   36.861178] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   36.865023] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   36.866253] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   36.867756] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   36.869080] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   36.872234] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   36.895089] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   36.898649] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   36.899715] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   36.900360] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   36.901288] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   36.902193] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   36.903287] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s[   36.907747] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   36.928287] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   36.930153] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   36.931448] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   36.932613] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+
+[   36.967874] imx-uart 21f4000.serial: error in RX dma configuration.
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=0 prev=-1
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+VUC ECSPI1 tx=32 hdr=aaaa0206 data=10000000 rx=5
+[   37.270026] EXT4-fs (sda): mounted filesystem with ordered data mode. Opts: (null)
+NAC_VUC_PERSIST_MOUNT path=/Data/mnt-wt state=mounted
+NAC_VUC_PERSIST_MARKER path=/run/data_mnt_wt_mounted state=present
+NAC_VUC_PERSIST_NTW loaded=1 module=ntw.ko
+NAC_VUC_PERSIST_VUC key=/dev/vuc_key can=/dev/vuc_can state=ready
+NAC_FULLOS_HMI_ASSETS_OPT rc=0
+NAC_FULLOS_HMI_ASSETS_WELCOME staged=1
+[   37.710337] ovip-sys-process-udev.sh: add 'USB':  QEMU_QEMU_HARDDISK_1-1-0:0
+[   37.712253] ovip-sys-process-udev.sh: - Serial: 1-1
+[   37.713169] ovip-sys-process-udev.sh: - Partition type: ext4
+[   37.714777] ovip-sys-process-udev.sh: -> Trigger luc@event-media.service
+NAC_CARPLAY_DIPO_RCT_STAGE app=ovip-sys-conn-carplay rct=/tmp/nac/assets/rct-factory-carplay-dipo.itz copies=14
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_DISPMGR_SAMPLE uptime=35.64
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=present
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  58 Jan  1 02:30 /dev/lvds_ts
+NAC_DATETIMEDISP_PAS wait=0s pid=1614 owned=1
+NAC_DATETIMEDISP_SEED_BEGIN file=/tmp/nac-datetimedisp-seed.txt
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=473,475,480,478,477,479,472
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=7 ids=473,475,480,478,477,479,472
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=480
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=735,737,738,739,740,734,736
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+NAC_DISPMGR_OPEN pid=1650 fd=13 path=/dev/ttymxc4
+NAC_CARPLAY_DIPO_PAS wait=0s pid=1614 owned=1
+NAC_CARPLAY_DIPO_SEED_BEGIN file=/tmp/nac-carplay-dipo-seed.txt
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=DateTimeStatusUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_DISPMGR_OPEN pid=1650 fd=4 path=/dev/lvds_ts
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DateTimeStatusUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_DISPMGR_WAIT tid=1650 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1905 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1906 wchan=futex_wait_queue_me syscall=0
+NAC_DISPMGR_WAIT tid=2010 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2163 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=2194 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=2277 wchan=DRV_ioctl syscall=0
+NAC_GAL_BIND mesa_client=/tmp/nac-mesa-client wayland_egl=staged
+NAC_GAL_BIND_DONE
+NAC_DISPMGR_WAIT tid=2282 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2442 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=2443 wchan=lvds_wait_for_lflt_change syscall=0
+NAC_INPUT_SEAT_BEGIN pid=2553
+NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=37188649
+NAC_DISPMGR_UNIT MainPID=1650
+NAC_DISPMGR_UNIT Result=success
+NAC_INPUT_SEAT rules=installed path=/run/udev/rules.d/61-nac-input-tablet.rules
+NAC_INPUT_SEAT udevadm=present path=/usr/bin/udevadm
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1641
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+NAC_FULLOS_HMI_ASSETS_AMBIANCE staged=18
+NAC_INPUT_SEAT node=/dev/input/nac-tablet0 source=sysfs devnode=/dev/input/event3
+VUC ECSPI1 tx=32 hdr=aaaa0304 data=10030101 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0404 data=10031601 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0504 data=10031701 rx=5
+NAC_INPUT_SEAT seat=1 device=/dev/input/nac-tablet0 state=bound
+NAC_FULLOS_HMI_ASSETS_WH_ART staged=12
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_INPUT_SEAT config=/run/nac-input/compositor.conf plugin=ok
+NAC_INPUT_SEAT_SOURCE /etc/wayland/compositor.conf
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_INPUT_SEAT_LINE 30:input[1] = /dev/input/nac-tablet0
+NAC_INPUT_SEAT_LINE 31:input[2] = /dev/input/handwriting0
+NAC_INPUT_SEAT_DONE
+NAC_PCL_SEED_INIT app=ovip-sys-hmi-uifwkmasterprocess rc=0
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 len=1 rc=-1001 fail
+NAC_PCL_SEED_READ_SIZE_FAIL key=ERG_DSN_BTEL_DATE_TIME_DISP_000 rc=-1001
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-uifwkmasterprocess key=ERG_OVIP_AD4_BTEL_T_EXT_000 len=1 rc=-1001 fail
+NAC_PCL_SEED_READ_SIZE_FAIL key=ERG_OVIP_AD4_BTEL_T_EXT_000 rc=-1001
+NAC_PCL_SEED_DONE app=ovip-sys-hmi-uifwkmasterprocess ok=0 fail=2
+[   36.099842]~DLT~ 2395~WARNING  ~No application registered while trying to register ContextID  PCL!
+[   36.102252]~DLT~ 2395~WARNING  ~No application registered while trying to register ContextID PCOM!
+[   36.805100]~DLT~ 2395~WARNING  ~No application registered while trying to register ContextID lldb!
+NAC_DATETIMEDISP_SEED_RC rc=0
+NAC_DATETIMEDISP_DONE ok=0 app=ovip-sys-hmi-uifwkmasterprocess reason=seed_readback
+NAC_WHD_CAROUSEL icons=27
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_FULLOS_HMI_ASSETS_DONE
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=0
+NAC_PCL_SEED_INIT app=ovip-sys-conn-carplay rc=0
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-carplay key=ERG_OVIP_LOADING_SETUP_VARIANTS len=10 rc=10 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_LOADING_SETUP_VARIANTS len=10 hex=00001000000000000000
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-carplay key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 len=1 hex=01
+NAC_PCL_SEED_DONE app=ovip-sys-conn-carplay ok=2 fail=0
+[   36.711348]~DLT~ 2434~WARNING  ~No application registered while trying to register ContextID  PCL!
+[   36.715368]~DLT~ 2434~WARNING  ~No application registered while trying to register ContextID PCOM!
+[   37.147247]~DLT~ 2434~WARNING  ~No application registered while trying to register ContextID lldb!
+NAC_CARPLAY_DIPO_SEED_RC rc=0
+NAC_CARPLAY_DIPO_DONE ok=1 app=ovip-sys-conn-carplay key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 value=01
+NAC_DISPMGR_SAMPLE uptime=43.28
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=present
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  58 Jan  1  1970 /dev/lvds_ts
+NAC_DISPMGR_OPEN pid=1650 fd=13 path=/dev/ttymxc4
+NAC_DISPMGR_OPEN pid=1650 fd=4 path=/dev/lvds_ts
+NAC_DISPMGR_WAIT tid=1650 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1905 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1906 wchan=futex_wait_queue_me syscall=0
+NAC_DISPMGR_WAIT tid=2010 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2163 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=2194 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=2277 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=2282 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2442 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=2443 wchan=lvds_wait_for_lflt_change syscall=0
+NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=43285994
+NAC_DISPMGR_UNIT MainPID=1650
+NAC_DISPMGR_UNIT Result=success
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1641
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+NAC_MOCK_VEHICLE_SET call=1 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_DISPMGR_SAMPLE uptime=53.31
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=present
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  58 Jan  1  1970 /dev/lvds_ts
+NAC_DISPMGR_OPEN pid=1650 fd=13 path=/dev/ttymxc4
+NAC_DISPMGR_OPEN pid=1650 fd=4 path=/dev/lvds_ts
+NAC_DISPMGR_WAIT tid=1650 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1905 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1906 wchan=futex_wait_queue_me syscall=0
+NAC_DISPMGR_WAIT tid=2010 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2163 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=2194 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=2277 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=2282 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2442 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=2443 wchan=lvds_wait_for_lflt_change syscall=0
+NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=52383586
+NAC_DISPMGR_UNIT MainPID=1650
+NAC_DISPMGR_UNIT Result=success
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1641
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+[   64.753469] tun: Universal TUN/TAP device driver, 1.6
+[   64.754269] tun: (C) 1999-2004 Max Krasnyansky <maxk@qualcomm.com>
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+NAC_DISPMGR_SAMPLE uptime=63.96
+NAC_DISPMGR_DEVICE path=/dev/lvds_ts type=char
+NAC_DISPMGR_DEVICE path=/dev/ttymxc4 type=char
+NAC_DISPMGR_DEVICE path=/dev/vuc_pers type=char
+NAC_DISPMGR_DEVICE path=/dev/fb0 type=char
+NAC_DISPMGR_LVDS module=present
+NAC_DISPMGR_LVDS crw-rw----    1 0        0          10,  58 Jan  1  1970 /dev/lvds_ts
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+NAC_DISPMGR_OPEN pid=1650 fd=13 path=/dev/ttymxc4
+NAC_DISPMGR_OPEN pid=1650 fd=4 path=/dev/lvds_ts
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_DISPMGR_WAIT tid=1650 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=1905 wchan=pipe_wait syscall=0
+NAC_DISPMGR_WAIT tid=1906 wchan=futex_wait_queue_me syscall=0
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+NAC_DISPMGR_WAIT tid=2010 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2163 wchan=poll_schedule_timeout syscall=0
+bluetooth.service holdoff time over, scheduling restart.
+NAC_DISPMGR_WAIT tid=2194 wchan=poll_schedule_timeout syscall=0
+NAC_DISPMGR_WAIT tid=2277 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=2282 wchan=hrtimer_nanosleep syscall=0
+NAC_DISPMGR_WAIT tid=2442 wchan=DRV_ioctl syscall=0
+NAC_DISPMGR_WAIT tid=2443 wchan=lvds_wait_for_lflt_change syscall=0
+NAC_DISPMGR_UNIT ActiveState=active
+NAC_DISPMGR_UNIT SubState=running
+NAC_DISPMGR_UNIT Type=notify
+NAC_DISPMGR_UNIT NotifyAccess=main
+NAC_DISPMGR_UNIT WatchdogTimestampMonotonic=64515722
+NAC_DISPMGR_UNIT MainPID=1650
+NAC_DISPMGR_UNIT Result=success
+NAC_DISPMGR_CONFIG ActiveState=active
+NAC_DISPMGR_CONFIG SubState=running
+NAC_DISPMGR_CONFIG MainPID=1641
+NAC_DISPMGR_CONFIG Result=success
+NAC_DISPMGR_BUS name=DisplayConfigurationService owner=0
+NAC_DISPMGR_BUS name=DisplayManager owner=1
+NAC_DISPMGR_BUS name=sensor owner=1
+NAC_DISPMGR_BUS name=sensorserver owner=1
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+bluetooth.service start request repeated too quickly, refusing to start.
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+NAC_DISPMGR_DONE
+bluetooth.service start request repeated too quickly, refusing to start.
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=1 after_owner_s=30
+NAC_MOCK_VEHICLE_SET call=2 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changedNAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+bluetooth.service holdoff time over, scheduling restart.
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+bluetooth.service start request repeated too quickly, refusing to start.
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=2 after_owner_s=60
+NAC_FULLOS_BROKER_BEGIN pid=3692
+VUC ECSPI1 tx=28 hdr=aaaa0603 data=810f018a rx=5
+NAC_MOCK_NET_KEY_FOUND wait=68s source=screen_key
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+NAC_MOCK_NET_KEY_FOUND wait=67s source=screen_key
+NAC_MOCK_NET_KEYFILE=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+NAC_MOCK_NAV_STAGE dir=/media/datastore_rw/nav/navengine/etc
+NAC_MOCK_NAV_MAP=missing path=/media/nav/map/PSA.NKS (stock nav map, not in the update)
+NAC_MOCK_VEHICLE_SET call=3 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+VUC ECSPI1 tx=28 hdr=aaaa0703 data=21050020 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0806 data=21010300 rx=5
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_PEER_CONNECT
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=4 ids=407,473,439,444
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=4 total=4 ids=407,473,439,444
+VUC ECSPI1 tx=28 hdr=aaaa0903 data=2105002e rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0a06 data=21010300 rx=5
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+Time has been changed
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+VUC ECSPI1 tx=28 hdr=aaaa0b03 data=2105002c rx=5
+VUC ECSPI1 tx=24 hdr=aaaa0c06 data=21010300 rx=5
+VUC ECSPI1 tx=8 hdr=00000000 data=00000000 rx=0
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_PEER_CONNECT
+VUC ECSPI1 tx=28 hdr=aaaa0d03 data=2105002a rx=5
+VUC ECSPI1 tx=32 hdr=aaaa0e06 data=21010300 rx=5
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_PEER_CONNECT
+VUC ECSPI1 tx=28 hdr=aaaa0f03 data=21050028 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa1006 data=21010300 rx=5
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_PEER_CONNECT
+ovip-core-audio-system-adapter.service start request repeated too quickly, refusing to start.
+Unit ovip-core-audio-system-adapter.service entered failed state.
+Triggering OnFailure= dependencies of ovip-core-audio-system-adapter.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=1 attempt=4 traffic=0
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=3 after_owner_s=90
+NAC_FULLOS_BROKER_MASTER owner=1 wait=27s
+NAC_FULLOS_HMIAFKW_PIDS master=2699 hmi=3703
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=755c0000-7566b000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=7566b000-75672000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=master pid=2699 base=75672000-75675000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=master pid=2699 entries=12
+NAC_FULLOS_HMIAFKW_DB tag=master pid=2699 fd=16 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_DB tag=master pid=2699 open=1
+NAC_FULLOS_HMIAFKW_BEFORE
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_BROKER_HMI hmi=3703 internal_service=1 wait=0s
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=71206000-7121a000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=7121a000-71222000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=71222000-71223000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=75529000-755d4000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=755d4000-755db000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=755db000-755de000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=3703 entries=18
+NAC_FULLOS_HMIAFKW_DB tag=hmi pid=3703 fd=10 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_DB tag=hmi pid=3703 open=1
+NAC_FULLOS_HMIAFKW_AFTER step=hmi-ready
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_FULLOS_SETTINGS_SHM_EARLY
+NAC_SETTINGS_SHM state=write shmid=0 avail=2 temp=185 old_avail=0 old_temp=0
+NAC_FULLOS_STATUSLINE_PROBE begin dest=com.ovip.uifwk.internalApplicationService internal_service=1
+NAC_FULLOS_STATUSLINE_XML path=/
+interface name="org.freedesktop.DBus.Introspectable"
+method name="Introspect"
+interface name="org.freedesktop.DBus.Peer"
+method name="Ping"
+method name="GetMachineId"
+NAC_FULLOS_STATUSLINE_XML path=/com/ovip/uifwk/internalApplicationService
+NAC_FULLOS_STATUSLINE_XML path=/IStatusLine
+NAC_FULLOS_STATUSLINE_XML path=/StatusLine
+NAC_FULLOS_STATUSLINE_ADD path=/ group=0 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/' 
+NAC_FULLOS_STATUSLINE_ADD path=/ group=1 reply=Error org.freedesktop.DBus.Error.UnknownInterface: No such interface 'continental.services.IStatusLine' at object path '/' 
+NAC_MOCK_VEHICLE_SET call=4 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_STATUSLINE_ADD path=/com/ovip/uifwk/internalApplicationService group=0 reply=Error org.freedesktop.DBus.Error.NoReply: Did not receive a reply. Possible causes include: the remote application did not send a reply, the message bus security policy blocked the reply, the reply timeout expired, or the network connection was broken. 
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_STATUSLINE_ADD path=/com/ovip/uifwk/internalApplicationService group=1 reply=Error org.freedesktop.DBus.Error.NoReply: Did not receive a reply. Possible causes include: the remote application did not send a reply, the message bus security policy blocked the reply, the reply timeout expired, or the network connection was broken. 
+NAC_SHM_PROBE_BEGIN
+       key      shmid perms       size  cpid  lpid nattch   uid   gid  cuid  cgid      atime      dtime      ctime        rss       swap
+1359823935          0   600       1428  2707  4430      6     0     0     0     0 1795513325 1795513325 1795513264       4096          0
+1359823942      32769   600       4104  2707  3817      3     0     0     0     0 1795513320 1795513320 1795513265       8192          0
+1359823947      65538   600      21000  2707  3817      7     0     0     0     0 1795513320 1795513320 1795513265      24576          0
+1359822308      98307   600      15632  2707  3817     10     0     0     0     0 1795513320 1795513320 1795513265      16384          0
+1359827910     131076   600     838560  3703  3703      1     0     0     0     0 1795513323          0 1795513323     839680          0
+1359829725     163845   600     163840  3703  3703      1     0     0     0     0 1795513320          0 1795513320     163840          0
+1359829729     196614   600      10220  3703  3703      1     0     0     0     0 1795513320          0 1795513320      12288          0
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_sharedmemory_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_sharedmemory_sharednotificationinternalappsyshmiovip44d0ed2f421ea7b696aea22c73b3a9b796759dc0
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_sharedmemory_sharednotificationpanelinternalappsyshmiovip45f92b17bf3a23e214522a09545f61f8417f8522
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_sharedmemory_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_sharedmemory_shmsurfaceszonesuifwkovipe7c033b28bd8d0fceeea92ce2ac2c04c1646152a
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_sharedmemory_shmwatchdogzonesuifwkovipf9c6905d74b6db106e12d12beb8af18ea5b769fd
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_comcontinentalshmimageprovidercacheguard1687a851c068f19f8c0c8022c87c3c029523138d
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_lockauthzonesuifwkovip64cb14f8c2727ea6c3dd3ec820b2b2d9b4cb3a36
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_lockitemszonesuifwkovipf9391cfe0f4424b14c51f7f34ed882b0b7acf728
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_locksurfaceszonesuifwkovipe08a7087bf3dbc1a5c16b688b978a2ecd3bcc5c6
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_lockwatchdogzonesuifwkovipe4ba459cdc7072cd0ac0cdce481abf20787e4002
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_semaphorehmicommonsyshmiovip0601ed168fe5638022f16d7d0c7d47eb584668b0
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_semaphorenotificationinternalappsyshmiovipd417b5dc008cd8ed5dbecec36f7c4ebb4f92ba65
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_semaphorenotificationpanelinternalappsyshmiovipaedc376969a65b36cfd2ef7b65cae251259183ee
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_sharednotificationinternalappsyshmiovip44d0ed2f421ea7b696aea22c73b3a9b796759dc0
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_sharednotificationpanelinternalappsyshmiovip45f92b17bf3a23e214522a09545f61f8417f8522
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_shmsurfaceszonesuifwkovipe7c033b28bd8d0fceeea92ce2ac2c04c1646152a
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_shmwatchdogzonesuifwkovipf9c6905d74b6db106e12d12beb8af18ea5b769fd
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_triggersurfaceszonesuifwkovip7d8a57f6ce41f09a52a786969b3695d4fe1bc43f
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_xatriggeritemszonesuifwkovipa3f0e7ddf93e9a2c2b6a7f3d498bdf4864f85fc8
+-rw-r-----    1 root     root             0 Nov 24 12:12 qipc_systemsem_xcftriggeritemszonesuifwkovip1c6e2695d4a3464932443b2afc813e5918d19052
+-rw-r-----    1 root     root             0 Nov 24 12:11 qipc_systemsem_xdtriggeritemszonesuifwkovipeda1765d7a1666149b136628f8a53d9502b713af
+drwxrwxrwt    2 root     root           620 Nov 24 12:11 .
+drwxr-xr-x   12 root     root          1780 Nov 24 12:11 ..
+-rw-rw-rw-    1 root     root          2580 Jan  1  1970 iioFlashTable
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0601_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0602_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0603_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0604_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0606_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_060a_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_060b_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_060d_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0611_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0618_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_061b_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_061c_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0630_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0631_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0632_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0633_0000
+-rw-rw-rw-    1 root     root             0 Nov 24 12:11 iio_0635_0000
+NAC_SHM_PROBE_END
+NAC_STATUSLINE_SHM state=absent size=3213 keyfile=absent
+NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=read
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_STATUSLINE_MAP tag=master pid=2699 37570000-375cd000 r-xp 00000000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=master pid=2699 375cd000-375d4000 ---p 0005d000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=master pid=2699 375d4000-375d6000 rw-p 0005c000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=hmi pid=3703 37570000-375cd000 r-xp 00000000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=hmi pid=3703 375cd000-375d4000 ---p 0005d000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_STATUSLINE_MAP tag=hmi pid=3703 375d4000-375d6000 rw-p 0005c000 b3:00 2615       /usr/lib/ovip/AppFwk/Domains/libHmiCommon.so.1.0.0
+NAC_FULLOS_BROKER_CALL method=allocateBroker args=V:s:HMIInternalApplication reply=REPLY ok type=2
+NAC_FULLOS_BROKER_CALL method=sltStartSession args=V:s:HMIInternalApplication s:HmiSessionState s:HmiSessionState b:1 reply=REPLY ok type=2
+NAC_FULLOS_BROKER_CALL method=sltInitializationDone args=V:s:HMIInternalApplication reply=REPLY ok type=2
+NAC_FULLOS_BROKER_CALL method=setHMIInternalAppId args=V:s:HMIInternalApplication reply=REPLY ok type=2
+NAC_STOCK_WAYLAND_LUC_ENABLE=1
+NAC_FULLOS_BROKER_CALL method=sltAlive args=V:s:HMIInternalApplication s:HmiSessionState reply=REPLY ok type=2
+NAC_FULLOS_BROKER_CALL method=sltMainScreenActive args=V:s:HMIInternalApplication s:HmiSessionState reply=REPLY ok type=2
+NAC_SNIFF state=armed secs=20 match=path='/Public/Broker'
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:0 s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml reply=REPLY ok type=2
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_FULLOS_BROKER_CALL method=sltAddStatusLineGroup args=V:s:HMIInternalApplication i:1 s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml reply=REPLY ok type=2
+VUC ECSPI1 tx=28 hdr=aaaa1103 data=21050036 rx=5
+VUC ECSPI1 tx=32 hdr=aaaa1206 data=21010300 rx=5
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=041ef52d1b907667c22f1b350000001e
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_FULLOS_HMIAFKW_AFTER step=groups
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_SETTINGS_SHM state=write shmid=0 avail=2 temp=185 old_avail=2 old_temp=185
+NAC_STATUSLINE_SHM state=absent size=3213 keyfile=absent
+NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=read
+NAC_STATUSLINE_SHM state=absent size=3213 keyfile=absent
+NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=write
+NAC_STATUSLINE_SHM state=absent size=3213 keyfile=absent
+NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=read
+NAC_STOCK_SETTINGS=skipped
+NAC_FULLOS_HMIAFKW_FINAL
+NAC_FULLOS_HMIAFKW_STATE internal=0 settings=0 com=0
+NAC_STATUSLINE_SHM state=absent size=3213 keyfile=absent
+NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=read
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=36b20000-36b7d000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=36b7d000-36b84000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=36b84000-36b87000 lib=libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=37570000-375cd000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=375cd000-375d4000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=375d4000-375d6000 lib=libHmiCommon.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=376d0000-37707000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=37707000-3770e000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=3770e000-37710000 lib=libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=378e0000-37944000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=37944000-3794b000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=3794b000-3794e000 lib=libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=71206000-7121a000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=7121a000-71222000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=71222000-71223000 lib=libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=75529000-755d4000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=755d4000-755db000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=hmi pid=3703 base=755db000-755de000 lib=libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAPS tag=hmi pid=3703 entries=18
+NAC_FULLOS_BROKER_DONE t=0s
+NAC_STOCK_NSM method=GetApplicationMode args= reply=method return sender=:1.4 -> dest=:1.152 reply_serial=2    int32 0    int32 4
+NAC_STOCK_NSM method=GetNodeState args= reply=method return sender=:1.4 -> dest=:1.154 reply_serial=2    int32 2    int32 1
+NAC_STOCK_NSM_ADVANCE=skipped
+NAC_STOCK_NSM method=GetSessionState args=string:HmiSessionState int32:1 reply=method return sender=:1.4 -> dest=:1.155 reply_serial=2    int32 3    int32 1
+NAC_STOCK_NSM method=GetSessionState args=string:ForegroundLUCRegisterSession int32:1 reply=method return sender=:1.4 -> dest=:1.156 reply_serial=2    int32 1    int32 1
+NAC_STOCK_HOME_RUNUP_MARKER=absent phase=before
+NAC_SNIFF state=armed secs=12 match=path='/Public/Broker'
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_HOME_HK REPLY ok type=2
+NAC_STOCK_HOME_WRITE=0f01240501
+NAC_STOCK_CAROUSEL_SHOW NAC_SHMSHOW_SHM keyfile=/tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111 shmid=131076 bytes=838560 slots=1000 stride=728
+NAC_SHMSHOW_NO_MATCH name=HMI_2115 slots=0
+NAC_SHMSHOW_END slots=0 action=show
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_BROKER_ROUND n=1 master_pid=0
+NAC_MOCK_BROKER_ALLOC
+NAC_MOCK_BROKER_STARTSESSION name=HmiSessionState base=HmiSessionState
+NAC_MOCK_BROKER_INITDONE
+NAC_MOCK_BROKER_SETID
+NAC_MOCK_BROKER_GROUP group=0
+NAC_MOCK_BROKER_GROUP group=1
+NAC_MOCK_GROUP_INTERNAL group=0
+NAC_MOCK_GROUP_INTERNAL group=1
+NAC_MOCK_BROKER_DONE n=1 master_pid=0
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker sig=vvu arg0=v( arg0=r( arg0=s:)) arg1=v( arg0=a( arg0=r( arg0=s:en-EN arg1=s:/media/datastore/ui/HMILanguages/en-EN.qm))) arg2=u:0
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnInitializeLanguage path=/Public/Broker sig=vvu arg0=v( arg0=r( arg0=s:)) arg1=v( arg0=a( arg0=r( arg0=s:en-EN arg1=s:/media/datastore/ui/HMILanguages/en-EN.qm))) arg2=u:0
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker sig=vv arg0=v( arg0=r( arg0=s:)) arg1=v( arg0=r( arg0=t))
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnSetSettingsValues path=/Public/Broker sig=vv arg0=v( arg0=r( arg0=s:)) arg1=v( arg0=r( arg0=t))
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker sig=vv arg0=v( arg0=r( arg0=s:)) arg1=v( arg0=r( arg0=i:0))
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnLanguageChanged path=/Public/Broker sig=vv arg0=v( arg0=r( arg0=s:)) arg1=v( arg0=r( arg0=i:0))
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:HMIInternalApplication)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:)) arg1=i:0 arg2=s:qrc:/InternalGroups/SETTINGS_0001_Group_TimeLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+NAC_SNIFF_SIGNAL iface=org.ovip.uifwk.clientbroker member=sgnShowStatusLineGroup path=/Public/Broker sig=vis arg0=v( arg0=r( arg0=s:)) arg1=i:1 arg2=s:qrc:/InternalGroups/SETTINGS_0002_Group_OutsideTemperatureLogic_WHD.qml
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_SNIFF state=done
+NAC_STOCK_HOME_RUNUP_MARKER=absent phase=after
+NAC_FULLOS_REPORT_BEGIN pid=4996 uptime=159.07
+NAC_FULLOS_HOSTNAME name=imx6x-std
+NAC_FULLOS_SYSTEM state=unknown waited=0s
+NAC_FULLOS_REPORT_WAIT master_nsm_attempts=0 waited=0s
+NAC_FULLOS_MULTIUSER active=active
+NAC_FULLOS_NET iface=eth0 present=1
+NAC_FULLOS_FAILED unit=bluetooth.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED_COUNT n=1
+CPS3_BEGIN
+CPS3_PID main=2707 owner=2707 mapped=1 iface=1
+CPS3_BUS first=:1.26 last=:1.26
+CPS3_DONE
+CPS3_JOURNAL_LINES n=20
+CPS3_JOURNAL QFactoryLoader::QFactoryLoader() checking directory path "/usr/lib/qt5/plugins/sqldrivers" ...
+CPS3_JOURNAL QFactoryLoader::QFactoryLoader() looking at "/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so"
+CPS3_JOURNAL Found metadata in lib /usr/lib/qt5/plugins/sqldrivers/libqsqlite.so, metadata=
+CPS3_JOURNAL {
+CPS3_JOURNAL "IID": "org.qt-project.Qt.QSqlDriverFactoryInterface",
+CPS3_JOURNAL "MetaData": {
+CPS3_JOURNAL "Keys": [
+CPS3_JOURNAL "QSQLITE"
+CPS3_JOURNAL ]
+CPS3_JOURNAL },
+CARPLAY_CFG main=2707 mapped=1
+CPS3_AEC_MGT       <arg name="applicationId" type="t" direction="out"/>
+CPS3_AEC_MGT       <arg name="errorCode" type="(i)" direction="out"/>
+CPS3_AEC_MGT       <arg name="applicationId" type="t" direction="out"/>
+CPS3_AEC_MGT       <arg name="errorCode" type="(i)" direction="out"/>
+CPS3_AEC_MGT       <arg name="permission" type="b" direction="out"/>
+CPS3_AEC_MGT     <method name="onLaunchApplication">
+CPS3_AEC_MGT       <arg name="applicationId" type="t" direction="in"/>
+CPS3_AEC_MGT       <arg name="contextData" type="ay" direction="in"/>
+CPS3_AEC_MGT     <method name="onRequestApplicationList">
+CPS3_AEC_MGT       <arg name="installedApplicationsList" type="b" direction="in"/>
+CPS3_AEC_MGT       <arg name="applicationList" type="at" direction="out"/>
+CPS3_AEC_MGT     <method name="onRequestApplicationDetails">
+CPS3_AEC_MGT       <arg name="applications" type="at" direction="in"/>
+CPS3_AEC_MGT       <arg name="fields" type="ai" direction="in"/>
+CPS3_AEC_MGT       <arg name="applicationDetails" type="ay" direction="out"/>
+CPS3_AEC_MGT     <method name="Get">
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="property_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="value" type="v" direction="out"/>
+CPS3_AEC_MGT     <method name="Set">
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="property_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="value" type="v" direction="in"/>
+CPS3_AEC_MGT     <method name="GetAll">
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="values" type="a{sv}" direction="out"/>
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="out"/>
+CPS3_AEC_MGT       <arg name="changed_properties" type="a{sv}" direction="out"/>
+CPS3_AEC_MGT       <arg name="invalidated_properties" type="as" direction="out"/>
+CPS3_AEC_MGT     <method name="Introspect">
+CPS3_AEC_MGT       <arg name="xml_data" type="s" direction="out"/>
+CPS3_AEC_MGT     <method name="Ping"/>
+CPS3_AEC_MGT     <method name="GetMachineId">
+CPS3_AEC_MGT       <arg name="machine_uuid" type="s" direction="out"/>
+CPS3_PROC state=S wchan=poll_schedule_timeout bus_fd=0
+CPS3_AEC_APPS Error org.freedesktop.DBus.Error.UnknownMethod: No such method 'getRegisteredApplications' in interface 'com.ovip.afw.ControlService.ControlServiceInterface' at object path '/com/ovip/afw/ApplicationExecutionControl/ControlService' (signature '')
+CPS3_AEC_IFACE       <arg name="applicationId" type="t" direction="out"/>
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=4 after_owner_s=120
+CPS3_AEC_IFACE     <method name="onRegisterApplication">
+CPS3_AEC_IFACE       <arg name="applicationMetadata" type="(ssss)" direction="in"/>
+CPS3_AEC_IFACE       <arg name="applicationId" type="t" direction="out"/>
+CPS3_AEC_IFACE       <arg name="applicationContext" type="((i)(i)ay)" direction="out"/>
+CPS3_AEC_IFACE     <method name="onUnregisterApplication">
+CPS3_AEC_IFACE       <arg name="applicationId" type="t" direction="in"/>
+CPS3_AEC_IFACE     <method name="onGetUpdates">
+CPS3_AEC_IFACE       <arg name="applicationId" type="t" direction="in"/>
+CPS3_AEC_IFACE       <arg name="applicationContext" type="((i)(i)ay)" direction="out"/>
+CPS3_AEC_IFACE     <method name="Get">
+CPS3_AEC_IFACE       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_IFACE       <arg name="property_name" type="s" direction="in"/>
+CPS3_AEC_IFACE       <arg name="value" type="v" direction="out"/>
+CPS3_AEC_IFACE     <method name="Set">
+CPS3_AEC_IFACE       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_IFACE       <arg name="property_name" type="s" direction="in"/>
+CPS3_AEC_IFACE       <arg name="value" type="v" direction="in"/>
+CPS3_AEC_IFACE     <method name="GetAll">
+CPS3_AEC_IFACE       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_IFACE       <arg name="values" type="a{sv}" direction="out"/>
+CPS3_AEC_IFACE       <arg name="interface_name" type="s" direction="out"/>
+CPS3_AEC_IFACE       <arg name="changed_properties" type="a{sv}" direction="out"/>
+CPS3_AEC_IFACE       <arg name="invalidated_properties" type="as" direction="out"/>
+CPS3_AEC_IFACE     <method name="Introspect">
+CPS3_AEC_IFACE       <arg name="xml_data" type="s" direction="out"/>
+CPS3_AEC_IFACE     <method name="Ping"/>
+CPS3_AEC_IFACE     <method name="GetMachineId">
+CPS3_AEC_IFACE       <arg name="machine_uuid" type="s" direction="out"/>
+CPS3_AEC_MGT       <arg name="applicationId" type="t" direction="out"/>
+CPS3_AEC_MGT       <arg name="errorCode" type="(i)" direction="out"/>
+CPS3_AEC_MGT       <arg name="applicationId" type="t" direction="out"/>
+CPS3_AEC_MGT       <arg name="errorCode" type="(i)" direction="out"/>
+CPS3_AEC_MGT       <arg name="permission" type="b" direction="out"/>
+CPS3_AEC_MGT     <method name="onLaunchApplication">
+CPS3_AEC_MGT       <arg name="applicationId" type="t" direction="in"/>
+CPS3_AEC_MGT       <arg name="contextData" type="ay" direction="in"/>
+CPS3_AEC_MGT     <method name="onRequestApplicationList">
+CPS3_AEC_MGT       <arg name="installedApplicationsList" type="b" direction="in"/>
+CPS3_AEC_MGT       <arg name="applicationList" type="at" direction="out"/>
+CPS3_AEC_MGT     <method name="onRequestApplicationDetails">
+CPS3_AEC_MGT       <arg name="applications" type="at" direction="in"/>
+CPS3_AEC_MGT       <arg name="fields" type="ai" direction="in"/>
+CPS3_AEC_MGT       <arg name="applicationDetails" type="ay" direction="out"/>
+CPS3_AEC_MGT     <method name="Get">
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="property_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="value" type="v" direction="out"/>
+CPS3_AEC_MGT     <method name="Set">
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="property_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="value" type="v" direction="in"/>
+CPS3_AEC_MGT     <method name="GetAll">
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="in"/>
+CPS3_AEC_MGT       <arg name="values" type="a{sv}" direction="out"/>
+CPS3_AEC_MGT       <arg name="interface_name" type="s" direction="out"/>
+CPS3_AEC_MGT       <arg name="changed_properties" type="a{sv}" direction="out"/>
+CPS3_AEC_MGT       <arg name="invalidated_properties" type="as" direction="out"/>
+CPS3_AEC_MGT     <method name="Introspect">
+CPS3_AEC_MGT       <arg name="xml_data" type="s" direction="out"/>
+CPS3_AEC_MGT     <method name="Ping"/>
+CPS3_AEC_MGT     <method name="GetMachineId">
+CPS3_AEC_MGT       <arg name="machine_uuid" type="s" direction="out"/>
+CPS3_FD fd=0 target=/dev/null
+CPS3_FD fd=1 target=socket:[17456]
+CPS3_FD fd=10 target=anon_inode:[eventfd]
+CPS3_FD fd=11 target=/tmp/ovip.uifwk.zones.monitor
+CPS3_FD fd=12 target=anon_inode:inotify
+CPS3_FD fd=13 target=anon_inode:[eventfd]
+CPS3_FD fd=14 target=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+CPS3_FD fd=15 target=socket:[13011]
+CPS3_FD fd=16 target=socket:[13012]
+CPS3_FD fd=17 target=anon_inode:[eventfd]
+CPS3_FD fd=18 target=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+CPS3_FD fd=19 target=anon_inode:[eventfd]
+CPS3_FD fd=2 target=socket:[17456]
+CPS3_FD fd=20 target=socket:[16533]
+CPS3_FD fd=21 target=anon_inode:[eventfd]
+CPS3_FD fd=22 target=anon_inode:[eventfd]
+CPS3_FD fd=23 target=/Data/mnt-wt/ovip-sys-conn-carplay/shared_public/resource-table-cfg.itz
+CPS3_FD fd=24 target=anon_inode:inotify
+CPS3_FD fd=25 target=anon_inode:inotify
+CPS3_FD fd=26 target=anon_inode:[eventfd]
+CPS3_FD fd=27 target=anon_inode:[eventfd]
+CPS3_FD fd=28 target=socket:[17122]
+CPS3_FD fd=29 target=anon_inode:[eventfd]
+CPS3_FD fd=3 target=/tmp/dlt2707
+CPS3_FD fd=30 target=socket:[18994]
+CPS3_FD fd=31 target=socket:[19672]
+CPS3_FD fd=32 target=socket:[21491]
+CPS3_FD fd=33 target=anon_inode:inotify
+CPS3_FD fd=4 target=/tmp/dlt
+CPS3_FD fd=41 target=/Data/mnt-wt/ovip-sys-conn-carplay/shared_public/wt.itz
+CPS3_FD fd=5 target=anon_inode:[eventfd]
+CPS3_FD fd=6 target=anon_inode:[eventfd]
+CPS3_FD fd=7 target=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+CPS3_FD fd=8 target=anon_inode:[eventfd]
+CPS3_FD fd=9 target=socket:[15832]
+CPS3_MAP module=libATPPluginController.so mapped=0
+CPS3_MAP module=libCarPlayAL.so mapped=1
+CPS3_MAP module=libCarPlayAppFwkService.so mapped=1
+CPS3_MAP module=libCarPlayHMILib.so mapped=1
+CPS3_MAP module=libCarPlayQtService.so mapped=0
+CPS3_MAP module=libCarPlayDBusSvcAdaptorPlugin.so mapped=1
+CPS3_MAP module=libSystemConfigurationService.so mapped=1
+CPS3_MAP module=libQt5Core.so mapped=1
+CPS3_MAP module=libQt5Qml.so mapped=1
+CPS3_MAP module=libQt5Quick.so mapped=1
+CPS3_MAP module=libwayland-client.so mapped=1
+CPS3_MAP module=libEGL.so mapped=1
+CPS3_CMDLINE /usr/share/ovip/CarPlayApplication/CarPlayApplication -platform offscreen 
+CPS3_THREADS n=11
+CPS3_THREAD tid=2707 state=S wchan=poll_schedule_timeout
+CPS3_THREAD tid=2722 state=S wchan=pipe_wait
+CPS3_THREAD tid=2723 state=S wchan=futex_wait_queue_me
+CPS3_THREAD tid=2727 state=S wchan=poll_schedule_timeout
+CPS3_THREAD tid=2732 state=S wchan=poll_schedule_timeout
+CPS3_THREAD tid=2741 state=S wchan=poll_schedule_timeout
+CPS3_THREAD tid=2787 state=S wchan=poll_schedule_timeout
+CPS3_THREAD tid=2794 state=S wchan=poll_schedule_timeout
+CPS3_QMLFD n=0
+CPS3_ENV DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+CPS3_ENV QT_QPA_PLATFORM=offscreen
+CPS3_ENV QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
+CPS3_ENV QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework:/usr/lib/ovip/AppFwk/Domains/HLS
+CPS3_QMLDIR present=1 path=/media/datastore/ui/HMIApplications/CarPlay/qml entries=1
+CPS3_DLT_DIR path=/tmp/dltoffline files=1
+CPS3_DLT_FILE name=dlt_offlinetrace_19700101_023034.dlt bytes=2480464
+CPS3_DLT ovip-sys-conn-carplay
+CPS3_DLT ovip-sys-conn-carplay
+CPS3_DLT /usr/share/ovip/AppFwk/InstalledApplications/CarPlayApplication.xml
+CPS3_DLT ApplicationID 'CarP' registered for PID 2707, Description=This is CarPlay Application
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[k¥
+CPS3_DLT ContextID 'CarP' registered for ApplicationID 'CarP', Description=This is CarPlay Context
+CPS3_DLT This is CarPlay Context
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[kº1
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[kiæ
+CPS3_DLT CPAL :: getInstance
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[kéû
+CPS3_DLT main applogic started
+CPS3_DLT CPAL :: getInstance
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[k¯í	
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[k†î	
+CPS3_DLT  HMIMasterClientLib::ctor clientName: CarPlayHMILib ID = CarPlayHMILib-2707-0
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[kl1
+CPS3_DLT  [HMIMasterClientLib[ CarPlayHMILib ]::connectToService()
+CPS3_DLT  [HMIMasterClientLib[ CarPlayHMILib ]::connectToService() Allocation finished
+CPS3_DLT This is CarPlay ApplicationremoDLT¯[k?A
+CPS3_DLT This is CarPlay ApplicationremoDLT°[k
+CPS3_DLT This is CarPlay ApplicationremoDLT°[kw
+CPS3_DLT This is CarPlay ApplicationremoDLT°[kÙn
+CPS3_DLT This is CarPlay ApplicationremoDLT°[k6Ã
+CPS3_DLT This is CarPlay ApplicationremoDLT°[k*
+CPS3_DLT This is CarPlay ApplicationremoDLT°[k
+CPS3_DLT This is CarPlay ApplicationremoDLT±[k®.
+CPS3_DLT This is CarPlay ApplicationremoDLT±[kê
+CPS3_DLT This is CarPlay ApplicationremoDLT±[k‚
+CPS3_DLT  tid: 0x76b3e000: [ScreenManager::ScreenManager] Import Path list contains: /usr/share/ovip/CarPlayApplication
+CPS3_DLT This is CarPlay ApplicationremoDLT±[kñH
+CPS3_DLT This is CarPlay ApplicationremoDLT±[kóŽ
+CPS3_DLT  tid: 0x76b3e000: static CarPlayHMICore* CarPlayHMICore::CreateHMICoreInstance(connsvc::carplay::al::ICarPlayAppLogic*, HmiAfwkBase*) HMI created
+CPS3_DLT CPAL_Main :: start
+CPS3_DLT This is CarPlay ApplicationremoDLT±[kÌ
+CPS3_DLT This is CarPlay ApplicationremoDLT±[k5Ô
+CPS3_DLT main Gui Application is starting: 0
+CPS3_DLT This is CarPlay ApplicationremoDLT±[kjÓ
+CPS3_DLT This is CarPlay ApplicationremoDLT±[k
+CPS3_DLT CarPlayApplication
+CPS3_DLT CPAL_Main :: onRegistrationDone Application id: 5
+CPS3_DLT  [HMIMasterClientLib[ CarPlayHMILib ]::sltApplicationIdAvailable( 5 )]
+CPS3_DLT CPALVideoThread CCarPlayVideoThread  CCarPlayVideoThread start thread signal connect  true Lock acquired
+CPS3_DLT CPAL_VideoMngr :: defineInternalDecisionsAndActions defineInternalDecisionsAndActions
+CPS3_DLT CPALVideoThread videoThreadStarted Thread started thread id:  0x713e8440 Lock released
+CPS3_DLT This is CarPlay ApplicationremoDLT±[kû—
+CPS3_DLT ovip-sys-conn-carplay
+CPS3_DLT CPAL_VideoMngr :: initResourceSynch  IN
+CPS3_DLT This is CarPlay ApplicationremoDLT±[k-@
+CPS3_DLT CarPlayService
+CPS3_DLT CPAL_ServUtils :: checkInterfaceInList found interface name "com.ovip.afw.CarPlayService.ResourceSynchronization"
+CPS3_DLT CPAL_ServUtils :: registerDescriptors isRegisterOk =  true
+CPS3_DLT Found metadata in lib /usr/lib/ovip/AppFwk/Domains/libCarPlayAppFwkService.so, metadata=
+CPS3_DLT     "IID": "CarPlayService",
+CPS3_DLT     "className": "CCarPlayServicePlugin",
+CPS3_DLT ovip-sys-conn-carplay
+CPS3_DLT ovip-sys-conn-carplay
+CPS3_DLT This is CarPlay ApplicationremoDLT±[k¶¶
+CPS3_DLT /Data/mnt-wt/ovip-sys-conn-carplay/resource-table-cfg.itz
+CPS3_DLT /Data/mnt-wt/ovip-sys-conn-carplay/resource-table-cfg.itz
+CPS3_BUSCONN pid=2707 connected=1 unique=:1.26
+NAC_SNIFF state=done
+NAC_FULLOS_UNIT unit=multi-user.target active=active sub=active
+NAC_FULLOS_UNIT unit=nac-prepare.service active=active sub=exited
+NAC_FULLOS_UNIT unit=nac-xvfb.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=dbus.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-state-manager.service active=active sub=running
+NAC_FULLOS_UNIT unit=node-startup-controller.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-start-luc.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-application-framework.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-config.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-display-manager.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwksurfacemanager.service active=active sub=running
+NAC_FULLOS_UNIT unit=wayland.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkmasterprocess.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-uifwkappprocess.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-hmi-systemapp.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-core-ssw-carinfo.service active=active sub=running
+NAC_FULLOS_UNIT unit=date-and-time.service active=active sub=running
+NAC_FULLOS_UNIT unit=dlt.service active=active sub=running
+NAC_FULLOS_UNIT unit=nac-hmi-assets.service active=active sub=exited
+NAC_FULLOS_UNIT unit=nac-broker.service active=active sub=exited
+NAC_FULLOS_UNIT unit=ovip-sys-conn-carplayapplication.service active=active sub=running
+NAC_FULLOS_ORDER_CONTRACT path=/run/nac-full/startup-order.list present=1 lane=offscreen
+NAC_FULLOS_ORDER earlier=nac-prepare.service later=dbus.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-mock-vehicle.service later=ovip-core-ssw-carinfo.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-mock-vehicle.service later=date-and-time.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-mock-vehicle.service later=ovip-sys-hmi-uifwkmasterprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-prepare.service later=node-state-manager.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-prepare.service later=node-startup-controller.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=dbus.service later=node-state-manager.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=dbus.service later=node-startup-controller.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=dbus.service later=ovip-core-ssw-carinfo.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=dbus.service later=date-and-time.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-prepare.service later=ovip-core-ssw-application-framework.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=dbus.service later=ovip-core-ssw-application-framework.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-state-manager.service later=ovip-core-ssw-application-framework.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-startup-controller.service later=ovip-core-ssw-application-framework.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-state-manager.service later=ovip-sys-hmi-start-luc.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-startup-controller.service later=ovip-sys-hmi-start-luc.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-prepare.service later=ovip-sys-hmi-uifwkmasterprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=dbus.service later=ovip-sys-hmi-uifwkmasterprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-state-manager.service later=ovip-sys-hmi-uifwkmasterprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-startup-controller.service later=ovip-sys-hmi-uifwkmasterprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=ovip-core-ssw-application-framework.service later=ovip-sys-hmi-uifwkmasterprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=ovip-sys-hmi-uifwkmasterprocess.service later=ovip-sys-hmi-uifwkappprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=ovip-sys-hmi-uifwkmasterprocess.service later=ovip-sys-hmi-systemapp.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=ovip-core-ssw-carinfo.service later=ovip-sys-hmi-uifwkappprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-hmi-assets.service later=ovip-sys-hmi-uifwkappprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-net.service later=ovip-sys-hmi-uifwkappprocess.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-xvfb.service later=ovip-sys-hmi-uifwkappprocess.service present=na lane=display
+NAC_FULLOS_ORDER earlier=nac-xvfb.service later=ovip-core-ssw-display-manager.service present=na lane=display
+NAC_FULLOS_ORDER earlier=nac-xvfb.service later=ovip-sys-hmi-uifwksurfacemanager.service present=na lane=display
+NAC_FULLOS_ORDER earlier=node-state-manager.service later=ovip-core-ssw-carinfo.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-startup-controller.service later=ovip-core-ssw-carinfo.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-state-manager.service later=date-and-time.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=node-startup-controller.service later=date-and-time.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=ovip-sys-hmi-uifwkmasterprocess.service later=nac-broker.service present=1 lane=both
+NAC_FULLOS_ORDER earlier=nac-broker.service later=nac-report.service present=1 lane=both
+NAC_FULLOS_ORDER_COUNT edges=32 missing=0 lane=offscreen
+NAC_FULLOS_HMI_UNIT prop=ExecStart value={ path=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication ; argv[]=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform wayland ; ignore_errors=no ; start_time=[Tue 2026-11-24 12:12:01 GMT-2:30] ; stop_time=[n/a] ; pid=3703 ; code=(null) ; status=0/0 }
+NAC_FULLOS_HMI_UNIT prop=Environment value=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework HOME=/home/root XDG_RUNTIME_DIR=/tmp OVIP_UIFWK_WELCOME_ANIMATION=0 EGL_PLATFORM=wayland LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri LD_LIBRARY_PATH=/tmp/nac-mesa-client LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so QSG_RENDER_LOOP=basic QML2_IMPORT_PATH=/usr/lib/qt5/q
+NAC_FULLOS_HMI_UNIT prop=User value=stdOVIPuser
+NAC_FULLOS_HMI_UNIT prop=StandardError value=inherit
+NAC_FULLOS_HMI_UNIT prop=StandardOutput value=journal
+NAC_FULLOS_HMI_UNIT prop=NotifyAccess value=main
+NAC_FULLOS_HMI_UNIT etc_mount=tmpfs tmpfs
+NAC_FULLOS_HMI_UNIT dropin_dir=00-ovip-sys-hmi-uifwkappprocess-cgroup.conf,restrict.conf,zz-mesa-wayland.conf,zz-nac-stock-wayland.conf,
+NAC_FULLOS_HMI_UNIT dropin_present=0
+NAC_FULLOS_HMI_UNIT dropin_paths=/etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/00-ovip-sys-hmi-uifwkappprocess-cgroup.conf /etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/restrict.conf /etc/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-mesa-wayland.conf /etc/systemd/system/ovip-sys-hmi-uifwkapppro
+NAC_FULLOS_HMI_UNIT run_dir=
+NAC_FULLOS_HMI_UNIT staged_dir=drwxr-xr-x    2 root     root           120 Jan  1  1970 .|drwxr-xr-x  173 root     root          9720 Jan  1  1970 ..|lrwxrwxrwx    1 root     root            38 Jan  1  1970 00-ovip-sys-hmi-uifwkappprocess-cgroup.conf -> /lib/systemd/system/cgroups/luc.cgroup|-r--r--r--    1 root     root           336 Aug 21  2023 restrict.conf|-rw-r--r--    1 root     root           299 Jan  1  1970 zz-mesa-wa
+NAC_FULLOS_HMI_UNIT cmdline=/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication -platform wayland 
+NAC_FULLOS_HMI_UNIT environ_preload=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so
+NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=1
+NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=1
+NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1
+NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=1
+NAC_FULLOS_NAME name=com.ovip.carplay.CarPlayQtService owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayConfigurationService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=1
+NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensor owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensorserver owner=1
+NAC_FULLOS_PROC pattern=NodeStateManager pid=1670 comm=NodeStateManage
+NAC_FULLOS_PROC pattern=node-startup-controller pid=1668 comm=node-startup-co
+NAC_FULLOS_PROC pattern=ApplicationFwkCore pid=2214 comm=ApplicationFwkC
+NAC_FULLOS_PROC pattern=UIFwkMasterProcess pid=2699 comm=UIFwkMasterProc
+NAC_FULLOS_PROC pattern=HMIInternalApplication pid=3703 comm=HMIInternalAppl
+NAC_FULLOS_PROC pattern=HMISystemApplication pid=3691 comm=HMISystemApplic
+NAC_FULLOS_PROC pattern=CarInfo pid=2209 comm=CarInfoThread
+NAC_FULLOS_PROC pattern=date-and-time pid=2211 comm=date-and-time
+NAC_FULLOS_PROC pattern=DispMgrDaemon pid=1650 comm=DispMgrDaemon
+NAC_FULLOS_PROC pattern=DisplayConfigurationService pid=1641 comm=DisplayConfigur
+NAC_FULLOS_PROC pattern=SurfaceManager pid=3690 comm=SurfaceManager
+NAC_FULLOS_PROC pattern=wayland-viv-compositor pid=2655 comm=wayland-viv-com
+NAC_FULLOS_PROC pattern=winston pid=0 comm=-
+NAC_FULLOS_PROC pattern=dbus-daemon pid=1598 comm=dbus-daemon
+NAC_FULLOS_DISPLAY_MODE mode=stock-wayland
+NAC_FULLOS_FB_BRIDGE mode=stock-wayland bridge_pids=none native_fb_journal=0
+NAC_FULLOS_MOCK unit=nac-mock-vehicle.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-radio.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-nav.service active=active
+NAC_FULLOS_MOCK unit=nac-mock-net.service active=active
+NAC_MOCK_VEHICLE_SET call=5 n=6 total=6
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_REPORT_STEP step=mock_journal_wait mode=shim attempts=2 interval=2s budget=4s
+NAC_FULLOS_MOCK_READY unit=nac-mock-vehicle.service marker=NAC_MOCK_VEHICLE_READY line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-radio.service marker=NAC_MOCK_RADIO_SERVICE_READY line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-nav.service marker=NAC_MOCK_NAV_HOOK line=-
+NAC_FULLOS_MOCK_READY unit=nac-mock-net.service marker=NAC_MOCK_NET_HOOK line=-
+NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service
+NAC_FULLOS_MOCK_JOURNAL_END
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-vehicle.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-radio.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-nav.service active=active
+NAC_FULLOS_MOCK_FINAL unit=nac-mock-net.service active=active
+NAC_FULLOS_PROCSTATE pattern=DispMgrDaemon pid=1650 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x270ca0 0x1 0xbb8 0x270c80 0x1 0x26f9b8 0x7e8322d8 0x350314d4 stack=?
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_PROCSTATE pattern=SurfaceManager pid=3690 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1ff0c0 0x2 0xffffffff 0x1fd9d0 0x2 0x1fdb80 0x7eea0928 0x350314d4 stack=?
+NAC_FULLOS_PROCSTATE pattern=UIFwkMasterProcess pid=2699 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x20c3fc8 0x5 0x120a8 0x2044440 0x5 0x73b01f20 0x7ee746c8 0x350314d4 stack=?
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_FULLOS_PROCSTATE pattern=HMIInternalApplication pid=3703 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x381608 0x4 0x3e4 0x1fb790 0x4 0x73a01f20 0x7ea237d8 0x350314d4 stack=?
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_PROCSTATE pattern=CarInfo pid=2209 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0xf67a80 0x1 0x616 0xf63b08 0x1 0xf60130 0x7ed941d8 0x350314d4 stack=?
+NAC_FULLOS_PROCSTATE pattern=date-and-time pid=2211 state=S (sleeping) wchan=poll_schedule_timeout syscall=0 0x1999e60 0x1 0xffffffff 0x1999e40 0x1 0x1996150 0x7ee51338 0x350314d4 stack=?
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_REPORT_STEP step=stream_journal_wait mode=shim attempts=2 interval=2s budget=4s
+NAC_FULLOS_HMI_STREAM connected=0 line=-
+NAC_FULLOS_SHM_BEGIN
+-rw-r-----    1 root     root             0 Nov 24 12:11 /tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c
+-rw-r-----    1 root     root             0 Nov 24 12:12 /tmp/qipc_sharedmemory_sharednotificationinternalappsyshmiovip44d0ed2f421ea7b696aea22c73b3a9b796759dc0
+-rw-r-----    1 root     root             0 Nov 24 12:12 /tmp/qipc_sharedmemory_sharednotificationpanelinternalappsyshmiovip45f92b17bf3a23e214522a09545f61f8417f8522
+-rw-r-----    1 root     root             0 Nov 24 12:11 /tmp/qipc_sharedmemory_shmitemszonesuifwkovip8d8a1075b18a8fb08d289f79cb037bd172fa3c65
+-rw-r-----    1 root     root             0 Nov 24 12:12 /tmp/qipc_sharedmemory_shmscreensuifwkovipb4424ae3307651d0fc9d5072130063d22ed0d111
+-rw-r-----    1 root     root             0 Nov 24 12:11 /tmp/qipc_sharedmemory_shmsurfaceszonesuifwkovipe7c033b28bd8d0fceeea92ce2ac2c04c1646152a
+-rw-r-----    1 root     root             0 Nov 24 12:11 /tmp/qipc_sharedmemory_shmwatchdogzonesuifwkovipf9c6905d74b6db106e12d12beb8af18ea5b769fd
+       key      shmid perms       size  cpid  lpid nattch   uid   gid  cuid  cgid      atime      dtime      ctime        rss       swap
+1359823935          0   600       1428  2707  3703     17     0     0     0     0 1795513381 1795513320 1795513264       4096          0
+1359823942      32769   600       4104  2707  4792      3     0     0     0     0 1795513320 1795513320 1795513265       8192          0
+1359823947      65538   600      21000  2707  3817      7     0     0     0     0 1795513320 1795513320 1795513265      24576          0
+1359822308      98307   600      15632  2707  3817     10     0     0     0     0 1795513320 1795513320 1795513265      16384          0
+1359827910     131076   600     838560  3703  4955      1     0     0     0     0 1795513380 1795513380 1795513323     839680          0
+1359829725     163845   600     163840  3703  3703      1     0     0     0     0 1795513320          0 1795513320     163840          0
+1359829729     196614   600      10220  3703  3703      1     0     0     0     0 1795513320          0 1795513320      12288          0
+NAC_FULLOS_SHM_END
+NAC_FULLOS_HMIAFKW_BEGIN
+NAC_FULLOS_HMIAFKW_DB_QSF present=1 path=/usr/etc/xdg/Nokia/QtServiceFramework_5.5_system.db
+NAC_FULLOS_HMIAFKW_PROC tag=UIFwkMasterProcess pid=2699
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=755c0000-7566b000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=7566b000-75672000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=UIFwkMasterProcess pid=2699 base=75672000-75675000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_PROC tag=HMIInternalApplication pid=3703
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=36b20000-36b7d000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=36b7d000-36b84000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=36b84000-36b87000 lib=/usr/lib/libQt5ServiceFramework.so.5.3.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=376d0000-37707000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=37707000-3770e000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=3770e000-37710000 lib=/usr/lib/ovip/AppFwk/Domains/libHmiAfwkService.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=378e0000-37944000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=37944000-3794b000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=3794b000-3794e000 lib=/usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=71206000-7121a000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=7121a000-71222000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=71222000-71223000 lib=/usr/lib/ovip/AppFwk/Domains/libAfwDateTimeService.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=75529000-755d4000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=755d4000-755db000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MAP tag=HMIInternalApplication pid=3703 base=755db000-755de000 lib=/usr/lib/qt5/plugins/sqldrivers/libqsqlite.so
+NAC_FULLOS_HMIAFKW_MISSING internalapp=0 settings=0 datetime=0
+NAC_FULLOS_HMIAFKW_END
+NAC_FULLOS_CRASH_REPORT_BEGIN
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_FULLOS_CRASH_REPORT_WAIT attempts=2 budget=2s
+NAC_FULLOS_CRASH_REPORT state=absent
+NAC_FULLOS_CRASH_REPORT_END
+NAC_FULLOS_DLT_BEGIN
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+-rw-r--r--    1 root     root       2571844 Nov 24 12:13 dlt_offlinetrace_19700101_023034.dlt
+NAC_FULLOS_DLT_FILE /tmp/dltoffline/dlt_offlinetrace_19700101_023034.dlt
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+20230 2026/11/24 12:13:00.016189    1547772 007 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+20232 2026/11/24 12:13:00.016215    1547777 073 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20233 2026/11/24 12:13:00.016265    1547779 013 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20358 2026/11/24 12:13:02.087350    1568483 082 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+20382 2026/11/24 12:13:00.004093    1568537 098 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20383 2026/11/24 12:13:00.004168    1568540 014 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20388 2026/11/24 12:13:00.007754    1568595 223 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+20407 2026/11/24 12:13:00.009257    1568685 099 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20408 2026/11/24 12:13:00.009346    1568688 015 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20414 2026/11/24 12:13:00.009642    1568707 226 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+20415 2026/11/24 12:13:00.009753    1568709 035 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+20417 2026/11/24 12:13:00.012676    1568729 100 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20418 2026/11/24 12:13:00.012693    1568732 016 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20427 2026/11/24 12:13:00.181021    1570410 101 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20428 2026/11/24 12:13:00.181076    1570412 017 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20459 2026/11/24 12:13:02.123818    1589846 114 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+20488 2026/11/24 12:13:00.003898    1589934 254 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+20504 2026/11/24 12:13:00.003837    1589984 102 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20505 2026/11/24 12:13:00.003907    1589987 018 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20512 2026/11/24 12:13:00.004169    1589999 103 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20513 2026/11/24 12:13:00.004181    1590000 019 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20519 2026/11/24 12:13:00.005504    1590017 234 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+20520 2026/11/24 12:13:00.005515    1590018 049 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+20522 2026/11/24 12:13:00.010103    1590051 104 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20523 2026/11/24 12:13:00.010124    1590052 020 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20541 2026/11/24 12:13:01.066793    1600623 018 ECU1 CARI CARI log info V 10 [CarInfo - completeDateTimeSettings values after validation of time and display:  2026 11 24 12 13 9 255 0 255]
+20547 2026/11/24 12:13:01.071321    1600664 105 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20548 2026/11/24 12:13:01.071386    1600665 021 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20562 2026/11/24 12:13:03.009301    1620045 106 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20563 2026/11/24 12:13:03.009458    1620048 022 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20586 2026/11/24 12:13:08.009262    1670047 107 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20587 2026/11/24 12:13:08.009387    1670049 023 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20628 2026/11/24 12:13:09.230016    1682258 161 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+20648 2026/11/24 12:13:00.004285    1682313 037 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+20662 2026/11/24 12:13:00.002881    1682350 108 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20663 2026/11/24 12:13:00.002892    1682352 024 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20669 2026/11/24 12:13:00.004429    1682372 109 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20670 2026/11/24 12:13:00.000574    1682376 025 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20685 2026/11/24 12:13:00.003909    1682418 246 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+20686 2026/11/24 12:13:00.003980    1682422 070 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+20688 2026/11/24 12:13:00.007012    1682435 110 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20689 2026/11/24 12:13:00.007054    1682440 026 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20696 2026/11/24 12:13:00.009536    1682478 111 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20697 2026/11/24 12:13:00.010117    1682483 027 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20731 2026/11/24 12:13:00.004164    1702814 074 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+20758 2026/11/24 12:13:00.003369    1702889 193 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+20770 2026/11/24 12:13:00.005951    1702916 112 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20772 2026/11/24 12:13:00.006318    1702920 028 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20783 2026/11/24 12:13:00.009952    1702935 113 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20784 2026/11/24 12:13:00.009973    1702938 029 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20791 2026/11/24 12:13:00.012948    1702972 254 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+20792 2026/11/24 12:13:00.013003    1702976 085 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+20794 2026/11/24 12:13:00.013069    1702986 114 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20795 2026/11/24 12:13:00.013249    1702988 030 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20809 2026/11/24 12:13:01.718793    1720033 115 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20810 2026/11/24 12:13:01.718863    1720035 031 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20850 2026/11/24 12:13:00.006464    1725001 225 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+20854 2026/11/24 12:13:00.008917    1725024 105 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+20886 2026/11/24 12:13:00.021243    1725137 116 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20887 2026/11/24 12:13:00.021448    1725141 032 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20890 2026/11/24 12:13:00.021775    1725171 117 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20891 2026/11/24 12:13:00.021837    1725177 033 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20897 2026/11/24 12:13:00.022039    1725241 006 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+20898 2026/11/24 12:13:00.022050    1725258 099 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+20900 2026/11/24 12:13:00.022526    1725287 118 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20901 2026/11/24 12:13:00.024271    1725293 034 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20930 2026/11/24 12:13:02.169563    1746729 001 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+20963 2026/11/24 12:13:00.005340    1746827 136 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+20966 2026/11/24 12:13:00.009703    1746859 119 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20967 2026/11/24 12:13:00.009802    1746864 035 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20982 2026/11/24 12:13:00.011586    1746929 120 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20983 2026/11/24 12:13:00.011665    1746931 036 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+20993 2026/11/24 12:13:00.012018    1746949 012 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+20994 2026/11/24 12:13:00.012258    1746949 110 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+20997 2026/11/24 12:13:00.027303    1747132 121 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+20998 2026/11/24 12:13:00.027340    1747133 037 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21030 2026/11/24 12:13:00.003956    1766802 122 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21031 2026/11/24 12:13:00.004004    1766803 038 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21046 2026/11/24 12:13:00.001221    1766827 167 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+21059 2026/11/24 12:13:00.001622    1766840 033 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+21084 2026/11/24 12:13:00.009383    1766933 123 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21085 2026/11/24 12:13:00.009433    1766935 039 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21091 2026/11/24 12:13:00.011137    1766946 018 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+21092 2026/11/24 12:13:00.011182    1766947 121 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+21094 2026/11/24 12:13:00.014076    1766967 124 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21095 2026/11/24 12:13:00.014087    1766969 040 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21102 2026/11/24 12:13:00.405527    1770870 125 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21103 2026/11/24 12:13:00.405678    1770873 041 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21144 2026/11/24 12:13:00.003989    1787469 126 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21145 2026/11/24 12:13:00.004016    1787470 042 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21153 2026/11/24 12:13:00.004526    1787484 065 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+21162 2026/11/24 12:13:00.004967    1787489 198 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+21188 2026/11/24 12:13:00.006798    1787596 127 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21189 2026/11/24 12:13:00.006834    1787599 043 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21195 2026/11/24 12:13:00.006958    1787617 026 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+21196 2026/11/24 12:13:00.006986    1787617 135 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+21198 2026/11/24 12:13:00.010521    1787636 128 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21199 2026/11/24 12:13:00.010584    1787637 044 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21243 2026/11/24 12:13:00.003049    1807686 129 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21244 2026/11/24 12:13:00.003081    1807687 045 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21246 2026/11/24 12:13:00.003141    1807688 229 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+21264 2026/11/24 12:13:00.003027    1807730 130 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21265 2026/11/24 12:13:00.003080    1807732 046 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21277 2026/11/24 12:13:00.008375    1807785 098 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+21288 2026/11/24 12:13:00.011926    1807817 032 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+21289 2026/11/24 12:13:00.011963    1807819 146 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+21296 2026/11/24 12:13:00.013816    1807839 131 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21297 2026/11/24 12:13:00.015087    1807843 047 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21308 2026/11/24 12:13:01.279325    1820483 132 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21309 2026/11/24 12:13:01.279397    1820485 048 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21346 2026/11/24 12:13:02.210990    1829810 130 ECU1 DMDM 519- log info V 2 [DSPMGR: clear Display Defects  1]
+21356 2026/11/24 12:13:00.007831    1829854 004 ECU1 CARI CARI log info V 2 [CarInfo: emit signal DisplayTypeUpdate with format: 0]
+21381 2026/11/24 12:13:00.016213    1830099 133 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21382 2026/11/24 12:13:00.016367    1830103 049 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21385 2026/11/24 12:13:00.019504    1830141 134 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21386 2026/11/24 12:13:00.019572    1830146 050 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+21394 2026/11/24 12:13:00.029966    1830174 040 ECU1 UIAP DATS log info V 2 [DateTimeService: onDisplayTypeUpdated with value: 0]
+21395 2026/11/24 12:13:00.030078    1830175 160 ECU1 UIAP FWKT log info V 1 [ void CTimeHandler::sltDisplayTypeUpdated(afw::datetime::EDisplayType)]
+21400 2026/11/24 12:13:00.030709    1830200 135 ECU1 UIAP IApS log info V 1 [ virtual bool uifwk::InternalAppImpl::isDateTimeDisp() const]
+21402 2026/11/24 12:13:00.030837    1830204 051 ECU1 UIAP SShm log info V 1 [ SettingsSharedMemory::getDateTimeDisp : FALSE]
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_FULLOS_DLT_END
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_FULLOS_READY verdict=no-systemd failed_units=1
+NAC_FULLOS_REPORT_SPAN begin=159.07 end=185.22 mode=shim journal_budget=4s crash_budget=2s
+NAC_FULLOS_REPORT_DONE
+NAC_STOCK_FB t=185.26 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=186.44 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=187.51 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=188.63 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=189.68 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=5 after_owner_s=150
+NAC_STOCK_FB t=190.70 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=191.75 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=192.78 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=193.81 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=194.93 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=196.00 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=197.14 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_STOCK_FB t=198.27 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=199.32 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=200.36 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=201.40 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=202.44 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=203.50 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=204.53 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=205.56 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=206.60 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=207.69 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=208.81 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=209.87 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=210.93 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=212.04 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=213.13 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=214.18 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=215.28 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=216.35 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=217.40 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=218.50 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=219.54 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_STATUSLINE_CLOCK_REKICK n=6 after_owner_s=180
+NAC_STOCK_FB t=220.66 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=221.75 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=222.88 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=223.94 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=225.00 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=226.10 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=227.20 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=228.35 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=229.48 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=230.57 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=231.71 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=232.76 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=233.80 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=234.86 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=235.95 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=237.00 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=238.04 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=239.18 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=240.23 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=241.27 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=242.36 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=243.40 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=244.61 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=245.65 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=246.74 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_STOCK_FB t=247.82 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+NAC_STOCK_FB t=248.88 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changedNAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+qemu-system-arm: terminating on signal 15 from pid 66753 (<unknown process>)

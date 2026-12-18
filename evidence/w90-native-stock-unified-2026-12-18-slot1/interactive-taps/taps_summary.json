@@ -1,0 +1,232 @@
+{
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "sha_match": true,
+  "report_done_at_s": 190.2,
+  "taps": [
+    {
+      "tag": "01-menu-tl",
+      "desc": "Top-left Menu / Carousel button",
+      "x": 109,
+      "y": 142,
+      "abs": [
+        1869,
+        6485
+      ],
+      "delta_px": 0,
+      "new_console_lines": 33,
+      "sample_lines": [
+        "Time has been changed",
+        "Time has been changed",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_STOCK_FB t=210.93 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "NAC_STOCK_FB t=212.04 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown"
+      ]
+    },
+    {
+      "tag": "02-settings-tr",
+      "desc": "Top-right Settings gear",
+      "x": 1810,
+      "y": 140,
+      "abs": [
+        30898,
+        6394
+      ],
+      "delta_px": 0,
+      "new_console_lines": 14,
+      "sample_lines": [
+        "NAC_STOCK_FB t=218.50 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "Time has been changed",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_STOCK_FB t=219.54 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "NAC_MOCK_STATUSLINE_CLOCK_REKICK n=6 after_owner_s=180",
+        "NAC_STOCK_FB t=220.66 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown"
+      ]
+    },
+    {
+      "tag": "03-menu-return",
+      "desc": "Top-left Menu return",
+      "x": 109,
+      "y": 142,
+      "abs": [
+        1869,
+        6485
+      ],
+      "delta_px": 0,
+      "new_console_lines": 21,
+      "sample_lines": [
+        "NAC_STOCK_FB t=226.10 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "NAC_STOCK_FB t=227.20 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_STOCK_FB t=228.35 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y"
+      ]
+    },
+    {
+      "tag": "04-tile-music",
+      "desc": "Carousel tile 1: Music/Media",
+      "x": 568,
+      "y": 120,
+      "abs": [
+        9702,
+        5484
+      ],
+      "delta_px": 17040,
+      "new_console_lines": 31,
+      "sample_lines": [
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_STOCK_FB t=232.76 pan=0,0 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "NAC_STOCK_FB t=233.80 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "Time has been changed",
+        "Time has been changed"
+      ]
+    },
+    {
+      "tag": "05-tile-nav",
+      "desc": "Carousel tile 2: Navigation",
+      "x": 568,
+      "y": 360,
+      "abs": [
+        9702,
+        16406
+      ],
+      "delta_px": 0,
+      "new_console_lines": 25,
+      "sample_lines": [
+        "NAC_STOCK_FB t=240.23 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "Time has been changed",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_STOCK_FB t=241.27 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "NAC_STOCK_FB t=242.36 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "Time has been changed"
+      ]
+    },
+    {
+      "tag": "06-tile-climate",
+      "desc": "Carousel tile 3: Climate/Settings",
+      "x": 568,
+      "y": 600,
+      "abs": [
+        9702,
+        27329
+      ],
+      "delta_px": 0,
+      "new_console_lines": 26,
+      "sample_lines": [
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_STOCK_FB t=247.82 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "NAC_STOCK_FB t=248.88 pan=0,720 blank=unknown virtual=1920,1440 consoleblank=unknown",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y"
+      ]
+    },
+    {
+      "tag": "07-tile-phone",
+      "desc": "Carousel tile 4: Phone",
+      "x": 1352,
+      "y": 120,
+      "abs": [
+        23082,
+        5484
+      ],
+      "delta_px": 0,
+      "new_console_lines": 18,
+      "sample_lines": [
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed"
+      ]
+    },
+    {
+      "tag": "08-tile-apps",
+      "desc": "Carousel tile 5: Applications",
+      "x": 1352,
+      "y": 360,
+      "abs": [
+        23082,
+        16406
+      ],
+      "delta_px": 0,
+      "new_console_lines": 18,
+      "sample_lines": [
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "Time has been changed",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y"
+      ]
+    },
+    {
+      "tag": "09-tile-vehicle",
+      "desc": "Carousel tile 6: Vehicle/Drive",
+      "x": 1352,
+      "y": 600,
+      "abs": [
+        23082,
+        27329
+      ],
+      "delta_px": 0,
+      "new_console_lines": 26,
+      "sample_lines": [
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed",
+        "NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y",
+        "NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=",
+        "Time has been changed"
+      ]
+    }
+  ],
+  "baseline_size": [
+    1920,
+    720
+  ],
+  "wall_s": 282.4
+}

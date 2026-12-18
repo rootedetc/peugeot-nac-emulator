@@ -311,7 +311,7 @@ if [ -z "${NAC_ASSETS:-}" ] && [ ! -d firmware ]; then
 fi
 img=$assets/firmware/w4-44.07.33.32/emulator/images
 if [ "$mode" = stock ]; then
-    base=$assets/emulator-rt/images/rt-stock-full.cpio.gz
+    base=${NAC_STOCK_INITRD:-$assets/emulator-rt/images/rt-stock-full.cpio.gz}
 else
     base=$assets/emulator-rt/images/rt.cpio.gz
 fi
