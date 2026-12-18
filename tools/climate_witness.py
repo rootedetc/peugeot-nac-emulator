@@ -572,6 +572,12 @@ def control_step(server, out, control, *, poll=None, settle=6.0,
         f'frame_changed={d["frame_changed"]} fresh_frame={int(fresh)}',
     ]
     Path(out).mkdir(parents=True, exist_ok=True)
+    # Persist the actual samples after polling, never stall the socket between
+    # taking the baseline and queuing the burst.
+    import rt_viewer
+    for side, sample in (('before', before), ('after', after)):
+        if isinstance(sample, rt_viewer.Frame):
+            rt_viewer.save_png(sample, Path(out) / f'control-{tag}-{side}.png')
     (Path(out) / f'climate-control-{tag}.txt').write_text(
         '\n'.join(lines) + '\n')
     for line in lines:
@@ -734,6 +740,7 @@ def finish_state_delta(before_text, after_text, out, tag):
     """
     obs = climate_state_delta.observe_delta(before_text, after_text)
     lines = climate_state_delta.format_lines(obs, tag)
+    lines.extend(climate_state_delta.value_lines(before_text, after_text, tag))
     path = Path(out) / f'climate-control-{tag}.txt'
     with path.open('a') as fh:
         fh.write('\n'.join(lines) + '\n')
@@ -780,7 +787,7 @@ def main():
                     help='OPT-IN DIAGNOSTIC: after the accepted climate frame, '
                          'click ONE named visible control through the real NACI '
                          'path. X,Y are the climate stream frame coordinates '
-                         '(use climate-frame-*.png, without a compositor offset) '
+                         '(verify raw glyph and QML placement against NAC_HIT_PATH) '
                          'and must be inside the frame (out-of-frame points are '
                          'refused, never clamped). NAME is the item\'s objectName '
                          '(`obj:` in the run\'s dumpQmlTree rows) or its QML '
@@ -1102,6 +1109,7 @@ def main():
                         state['control'] = control_step(
                             server, out, control, poll=server.poll,
                             settle=a.settle, tag='02-climate')
+                        state['post_click_console'] = console()
                         # The pre-click frame object is stale by design; the
                         # final capture must be the frame the click produced.
                         frame = ((getattr(server, 'stream_frames', {}) or {})
@@ -1116,7 +1124,7 @@ def main():
                             state['control'], attested_hit(manifest, control),
                             out, '02-climate')
                         finish_state_delta(
-                            state.get('pre_click_console') or '', console(),
+                            state.get('pre_click_console') or '', state['post_click_console'],
                             out, '02-climate')
                         print(
                             'CLIMATE CONTROL_%s name=%s claim=%s delivery=%s '

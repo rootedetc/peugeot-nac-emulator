@@ -120,9 +120,12 @@ def kernel_args():
     extra.cmd deliveries get dropped). Userspace NAC_* markers are direct
     /dev/console writes and are unaffected by the kernel loglevel.
     """
+    args = KERNEL_ARGS
+    if os.environ.get('NAC_ARM_USER_DEBUG') == '1':
+        args += ' user_debug=31'
     if os.environ.get('NAC_RT_QUIET_KERNEL') == '1':
-        return KERNEL_ARGS.replace(' ignore_loglevel', '')
-    return KERNEL_ARGS
+        return args.replace(' ignore_loglevel', '')
+    return args
 ROOTFS_SD = IMG / 'rootfs-sd.img'
 USBTABLET = ['-device', 'usb-tablet,bus=usb-bus.3']
 

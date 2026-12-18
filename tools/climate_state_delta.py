@@ -119,6 +119,47 @@ def observe_delta(before_text, after_text):
     return out
 
 
+VALUE_RE = re.compile(
+    r'^NAC_MOCK_VALUE_CHANGE pid=(\d+) call=(\d+) id=(\d+) '
+    r'old=(-?\d+) new=(-?\d+)\r?$', re.M)
+OWNER_RE = re.compile(
+    r'^NAC_TILE_CLIMATE_OWNER_PID name=com\.ovip\.hmi\.ClimateService'
+    r'[ \t]+uint32[ \t]+(\d+)\r?$', re.M)
+
+
+def climate_value_changes(before, after):
+    """Report scalar changes from the known peer only, never infer causality."""
+    owners = set(OWNER_RE.findall(before))
+    if (not before or not after.startswith(before) or not before.endswith('\n')
+            or len(owners) != 1 or owners != set(OWNER_RE.findall(after))):
+        return []
+    pid = int(owners.pop())
+    baseline = snapshot(before)['call']
+    if (not pid or not baseline or
+            observe_delta(before, after)['status'] in ('table_reset', 'console_rotated')):
+        return []
+    tail = after[len(before):]
+    calls = [call for call, _, _ in set_markers(tail)]
+    if any(b <= a for a, b in zip([baseline] + calls, calls)):
+        return []
+    result = []
+    last = baseline
+    for match in VALUE_RE.finditer(tail):
+        peer, call, signal, old, new = map(int, match.groups())
+        if call <= baseline or call < last:
+            return []
+        last = call
+        if peer == pid and old != new:
+            result.append((peer, call, signal, old, new))
+    return result
+
+
+def value_lines(before, after, tag):
+    return [f'CLIMATE CONTROL_VALUE_CHANGE tag={tag} pid={pid} call={call} '
+            f'id={signal} old={old} new={new} claim=none'
+            for pid, call, signal, old, new in climate_value_changes(before, after)]
+
+
 def format_lines(obs, tag='control'):
     """The evidence-file/console lines for one observation record."""
     def v(key):
@@ -149,7 +190,7 @@ def main(argv=None):
     before = Path(a.before).read_text(errors='replace')
     after = Path(a.after).read_text(errors='replace')
     obs = observe_delta(before, after)
-    for line in format_lines(obs, a.tag):
+    for line in format_lines(obs, a.tag) + value_lines(before, after, a.tag):
         print(line)
     # Void comparisons (helper restart / rotated console) exit non-zero; every
     # other status is a recorded observation, not a pass/fail verdict.

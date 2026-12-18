@@ -123,6 +123,7 @@ static void hmi_statusbar_rw_pos(void *item, void *window, const char *cls);
 #include "nac_rt_resolution.h"
 #include "nac_menu_font.h"
 #include "nac_hit_probe.h"
+#include "nac_climate_window.h"
 #include "nac_statusbar_crop.h"
 #define NONE 0x3038
 #define AF_INET 2
@@ -2459,6 +2460,8 @@ static void hit_probe_log(void *win, double wx, double wy) {
             if (!pos_x || !pos_y) break;   /* cannot convert into the child frame */
             dx = pos_x(item); dy = pos_y(item);
             cx -= dx; cy -= dy;
+            fprintf(stderr, "NAC_HIT_PATH depth=%d dx=%g dy=%g local=%g,%g\n",
+                    depth, dx, dy, cx, cy);
             /* NaN or an absurd offset means the coordinate model broke; stop
              * with the deepest child found so far instead of guessing on. */
             if (!(cx > -1048576.0 && cx < 1048576.0 &&
@@ -2510,7 +2513,7 @@ static int settings_tour_enabled(void) {
         nac_hit_probe_enabled(getenv("NAC_RT_SCREEN_TOUR"));
 }
 
-static int settings_gui_thread(void) {
+static int qt_gui_thread(void) {
     void **app = dlsym((void *)0, "_ZN16QCoreApplication4selfE");
     void *(*current)(void) = dlsym((void *)0, "_ZN7QThread13currentThreadEv");
     void *(*owner)(void *) = dlsym((void *)0, "_ZNK7QObject6threadEv");
@@ -2552,7 +2555,17 @@ static void deliver_input_events(int gui_thread) {
     void (*handle_mouse)(void *, const void *, const void *, int, int, int) =
         dlsym((void *)0 /* RTLD_DEFAULT */, HANDLE_MOUSE);
     int settings = settings_tour_enabled();
-    if (settings && (input_head == input_tail || !gui_thread || !settings_gui_thread())) return;
+    const char *unit = getenv("NAC_RT_APP_UNIT");
+    int climate = unit && !strcmp(unit, "climate");
+    if (climate) {
+        /* sendPostedEvents also runs on worker event loops. Even a queue
+         * initially empty can receive a packet before the dequeue below. */
+        if (input_head == input_tail || !gui_thread || !qt_gui_thread()) return;
+        if (hit_probe_enabled())
+            fprintf(stderr, "NAC_CLIMATE_INPUT_GUI verified=1 mirror=%p age_ms=%u\n",
+                    hmi_inject_window, (unsigned)(nac_now_ms() - hmi_inject_render_ms));
+    }
+    if (settings && (input_head == input_tail || !gui_thread || !qt_gui_thread())) return;
     if (!handle_mouse && !settings) return;
     if (hmi_timer_probe_pending && hmi_witness_button) {
         hmi_timer_probe_pending = 0;
@@ -2579,8 +2592,22 @@ static void deliver_input_events(int gui_thread) {
          * a stale pointer can only produce a false negative. This is the guard
          * that fixed the original getAndRef SIGSEGV. */
         const char *via = "focus";
-        void *win = live_input_window(gui_thread, &via);
+        void *win;
+        if (climate) {
+            /* The raw Climate stream can show the secondary QQuickWindow
+             * while focus remains on the primary. Do not send a burst to a
+             * different screen, or trust an age bound for pointer liveness. */
+            win = hmi_inject_window;
+            via = "rendered";
+            if (!climate_window_live(win, window_in_top_level_list, visible, exposed))
+                win = 0;
+        } else {
+            win = live_input_window(gui_thread, &via);
+        }
         if (!win) {
+            if (hit_probe_enabled())
+                fprintf(stderr, "NAC_INPUT_MISS gui=%d mirror=%p age_ms=%u\n",
+                        gui_thread, hmi_inject_window, (unsigned)(nac_now_ms() - hmi_inject_render_ms));
             fprintf(stderr, "NAC_RT_INJECT_NO_WINDOW type=%u\n", e.type);
             continue;
         }
@@ -2603,6 +2630,11 @@ static void deliver_input_events(int gui_thread) {
         }
         double local[2] = {(double)e.x, (double)e.y};
         handle_mouse(win, local, local, buttons_state, 0 /*NoModifier*/, 0 /*MouseEventNotSynthesized*/);
+        /* A release can synchronously close the screen. Do not query
+         * its QML tree through a window invalidated by that same event. */
+        if (climate && e.type == 2 && hit_probe_enabled() &&
+            !climate_window_live(win, window_in_top_level_list, visible, exposed))
+            continue;
         /* Opt-in passive hit observer (NAC_RT_HIT_PROBE=1, see hit_probe_log):
          * one read-only line per delivered release. On the GUI thread log
          * directly; on the socket thread latch only (see hit_probe_deferred). */

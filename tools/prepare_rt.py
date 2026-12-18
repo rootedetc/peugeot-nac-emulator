@@ -505,7 +505,8 @@ def build_bridge():
     # NEVER replace the tracked full-build artifact: doing exactly that (02f5fe3)
     # left the committed binary different from a clean rebuild of the same
     # sources and silently removed the crash reporter from every later payload.
-    # Minimal builds land in build/ only; the packed payload keeps the full .so.
+    # Minimal builds land in build/ only. Pack a fresh full bridge from there
+    # too: the tracked copy can predate the ARM QString return ABI fix.
     #
     # NAC_BRIDGE_DIAG_MENU is the opt-in research build: it compiles the
     # bridge-painted payload menu / WHD shell back in and writes a SEPARATE
@@ -569,6 +570,12 @@ def build_bridge():
         print("NAC_BRIDGE_DIAG_MENU=1 artifact=" + str(diag_build) +
               " guest=" + str(diag_guest) +
               " note=diag-only-never-the-default-libNacStreamBridge.so")
+
+    if minimal:
+        return compile_link(EMU / "build/bridge.payload.o",
+                            EMU / "build/libNacStreamBridge.payload.so",
+                            [], "full diagnostic payload")
+    return default_out
 
 
 def build_afw_init():
@@ -1125,7 +1132,7 @@ BUSYBOX = (FW / "unpacked/rootfs-nand/ubifs-root/bin/busybox").read_bytes()
 APPLETS = ["sh", "mount", "umount", "cp", "chroot", "modprobe", "insmod", "ls", "cat",
            "test", "mkdir", "echo", "sleep", "grep", "sed", "awk", "dmesg", "ps", "kill", "head", "tail"]
 
-def pack_initrd():
+def pack_initrd(bridge=None):
     import gzip
     IMG.mkdir(parents=True, exist_ok=True)
     original = (FW / "emulator/images/earlyaudio-dynamic-emmc.cpio").read_bytes()
@@ -1155,7 +1162,8 @@ def pack_initrd():
         if path.is_dir():
             overlay.extend(record(name, mode=stat.S_IFDIR | 0o755, inode=inode))
         else:
-            data = path.read_bytes()
+            source = bridge if relative == 'libNacStreamBridge.so' and bridge else path
+            data = source.read_bytes()
             if path.suffix in ('.sh', '.conf', '.xml'):
                 data = data.replace(b'\r\n', b'\n')
             overlay.extend(record(name, data, inode=inode))
@@ -1607,7 +1615,7 @@ def sync_stock_helpers():
 def run_all():
     extract_debs()
     copy_payload()
-    build_bridge()
+    payload_bridge = build_bridge()
     build_dbus_call()
     build_guest_libs()
     build_home_trace()
@@ -1663,7 +1671,7 @@ def run_all():
     build_qt_helper('font_prewarm.c', 'font-prewarm')
     build_min_test()
     sync_stock_helpers()
-    pack_initrd()
+    pack_initrd(payload_bridge)
     pack_stock_initrd()
     print("RT payload ready (diagnostic rt.cpio.gz + stock-lane rt-stock.cpio.gz)")
 

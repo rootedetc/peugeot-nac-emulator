@@ -107,8 +107,14 @@ static void read_stat_field(int want, char *out, ulong cap) {
     close(fd);
     if (got <= 0) return;
     line[got] = 0;
-    for (k = 0; k < (int)got; ++k) {
-        if (line[k] == ' ' && ++f == want - 1) break;
+    k = -1;
+    if (want > 1) {
+        /* Field 2 is parenthesized comm, which may contain spaces or ')'. */
+        for (k = (int)got - 1; k >= 0 && line[k] != ')'; --k) {}
+        if (k < 0 || want < 3) return;
+        f = 1;
+        for (++k; k < (int)got; ++k)
+            if (line[k] == ' ' && ++f == want - 1) break;
     }
     if (f != want - 1) return;
     for (k = k + 1; k < (int)got && j < (int)cap - 1 && line[k] != ' ' &&
@@ -125,13 +131,24 @@ static void crash_handler(int sig, void *si, void *uc) {
     ulong lr = u[22];   /* uc_mcontext.arm_lr  (offset 88) */
     ulong sp = u[21];   /* uc_mcontext.arm_sp  (offset 84) */
     ulong fa = u[25];   /* uc_mcontext.fault_address (offset 100) */
-    ulong fp = u[10];   /* uc_mcontext.arm_fp  (offset 40) */
+    ulong fp = u[19];   /* uc_mcontext.arm_fp  (offset 76) */
     struct Dl_info info;
     char buf[768];
     char comm[32], pid[16], ppid[16];
     const char *tag;
     long tid;
     int n, i;
+    /* Preserve registers even if libc or the dynamic loader is the fault site.
+     * ARM Linux ucontext has five header words, then trap/error/mask, r0..r15. */
+    char raw[] = "NAC_CRASH_RAW pc=00000000 lr=00000000 sp=00000000 fp=00000000 fault=00000000\n";
+    ulong values[] = {pc, lr, sp, fp, fa};
+    int k = 0;
+    for (i = 0; i < 5; ++i) {
+        while (raw[k++] != '=') {}
+        for (int shift = 28; shift >= 0; shift -= 4)
+            raw[k++] = "0123456789abcdef"[(values[i] >> shift) & 15];
+    }
+    write(2, raw, sizeof(raw) - 1);
     (void)si;
     read_field("/proc/self/comm", comm, sizeof(comm));
     read_stat_field(1, pid, sizeof(pid));
@@ -260,4 +277,38 @@ unsigned eglCreateWindowSurface(void *dpy, void *cfg, void *win, const int *attr
     surface = real ? real(dpy, cfg, win, attribs) : 0;
     install_handlers();
     return surface;
+}
+
+/* Diagnostic preload only. Observe the installed disposition at the real
+ * swap boundary, before any input. Preserve maps outside signal context. */
+static void nac_climate_crash_snapshot(void) {
+    static int saved;
+    struct sigaction_abi current;
+    if (!real_sigaction || real_sigaction(11, 0, &current)) return;
+    fprintf(stderr, "NAC_CLIMATE_SIGSEGV handler=%p ours=%d flags=%x tid=%ld\n",
+            current.handler, current.handler == crash_handler, current.flags, syscall(224));
+    /* The Climate library replaces the constructor's SIGSEGV disposition.
+     * Only the diagnostic preload invokes this hook on the Climate lane. */
+    if (current.handler != crash_handler) install_handlers();
+    if (saved++) return;
+    int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    char data[4096];
+    long n;
+    while ((n = read(fd, data, sizeof(data))) > 0) write(2, data, (ulong)n);
+    close(fd);
+}
+
+/* Keep the opt-in fault observer independent of the bridge build. */
+extern int strcmp(const char *, const char *);
+unsigned eglSwapBuffers(void *display, void *surface) {
+    static unsigned (*next_swap)(void *, void *);
+    static int samples;
+    if (!next_swap) next_swap = dlsym(NEXT, "eglSwapBuffers");
+    if (samples < 3) {
+        const char *unit = getenv("NAC_RT_APP_UNIT");
+        if (unit && !strcmp(unit, "climate")) nac_climate_crash_snapshot();
+        ++samples;
+    }
+    return next_swap ? next_swap(display, surface) : 0;
 }
