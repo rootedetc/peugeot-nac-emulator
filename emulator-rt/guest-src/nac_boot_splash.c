@@ -24,6 +24,15 @@
  *     framebuffer writes (`drew` stays 0 in the main loop) -- it just polls,
  *     sleeps and re-checks the handoff sentinels.
  *
+ * WHERE THE PERCENTAGE COMES FROM
+ * -------------------------------
+ * The bar shows max(clock estimate, milestone prefix), capped at 95% until the
+ * Wayland handoff: the clock keeps it moving on a phase that writes no
+ * milestone, the milestone's own numeric prefix (10-prepare, 30-assets,
+ * 50-dbus, 70-wayland, 85-broker, 95-hmi-apps) keeps it honest, and 100% is
+ * only ever reported on the Wayland exit. It is a readout of progress the boot
+ * reported, never a claim about a phase that has not run (vehicle_tested=false).
+ *
  * HARD BOUNDARIES (see AGENTS.md, GOALS.md G8)
  * -------------------------------------------
  *   * It is a PRE-Wayland boot indicator, never an HMI screen. It never draws
@@ -148,6 +157,9 @@ typedef char nac_fb_var_bpp_check[(offsetof(struct nac_fb_var_screeninfo, bits_p
 #define NAC_CELL_W 6
 #define NAC_CELL_H 8
 #define NAC_BADGE_CHARS 9            /* width of "[  OK  ] " in characters */
+/* The bar never reads 100% before the handoff: 100 is the compositor's state,
+ * not an estimate. It only reaches it from the Wayland exit path. */
+#define NAC_BAR_MAX_PCT 95
 
 /* Line kinds, i.e. the systemd-style prefix the operator recognises. */
 #define NAC_KIND_OK 0                /* green "[  OK  ]" + message */
@@ -416,6 +428,18 @@ struct ms_file {
 static char nac_ms_seen[NAC_MAX_MS_SEEN][NAC_MAX_TEXT];
 static int nac_ms_seen_count;
 
+/* Highest numeric milestone prefix seen so far, or -1 before the first one.
+ * The guest scripts name their milestones after their own progress estimate
+ * (10-prepare, 30-assets, 50-dbus, 70-wayland, 85-broker, 95-hmi-apps), so the
+ * prefix IS a real progress report from the boot -- not a guess about it. */
+static int nac_ms_percent = -1;
+
+static void ms_note_percent(int order)
+{
+    if (order > 100) order = 100;          /* never a number the bar can't hold */
+    if (order > nac_ms_percent) nac_ms_percent = order;
+}
+
 static int ms_already_seen(const char *name)
 {
     int i;
@@ -465,6 +489,7 @@ static void poll_milestone_dir(const char *dir)
         if (count >= NAC_MAX_MS_FILES) break;
         files[count].order = order;
         copy_str(files[count].name, NAC_MAX_TEXT, e->d_name);
+        ms_note_percent(order);
         ++count;
     }
     closedir(d);
@@ -989,12 +1014,19 @@ int main(int argc, char **argv)
             drew = 1;
         }
 
-        /* Bar grows only when the estimate advances; an unchanged percentage
-         * (the common case) writes nothing at all. */
+        /* Bar grows only when the reported percentage advances; an unchanged
+         * percentage (the common case) writes nothing at all. The value is
+         * max(clock estimate, milestone prefix) so the bar keeps moving on a
+         * slow phase but can never claim more progress than the boot itself
+         * has written down, and it stops at 95% until Wayland hands off. */
         {
             long long p = 100 * elapsed / ((long long)o.estimate_s * 1000);
-            if (p > 99) p = 99;
-            if ((int)p > percent) percent = (int)p;
+            int target;
+            if (p > NAC_BAR_MAX_PCT) p = NAC_BAR_MAX_PCT;
+            target = (int)p;
+            if (nac_ms_percent > target) target = nac_ms_percent;
+            if (target > NAC_BAR_MAX_PCT) target = NAC_BAR_MAX_PCT;
+            if (target > percent) percent = target;
         }
         if (console_bar(&con, percent)) {
             printf("NAC_BOOT_SPLASH BAR percent=%d\n", con.percent);

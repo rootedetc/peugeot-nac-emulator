@@ -12,10 +12,15 @@ import native_virtual_car_probe as vcar  # noqa: E402
 class TestNativeVirtualCar(unittest.TestCase):
     def test_watchdog_opt_in(self):
         from unittest.mock import patch
+        import native_hmi_apps_probe
         with patch.dict("os.environ", NAC_TCG_WATCHDOG="0"):
             self.assertNotIn(b"zz-tcg.conf", vcar.overlay())
         with patch.dict("os.environ", NAC_TCG_WATCHDOG="1"):
-            self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"), 10)
+            # One drop-in per guarded unit; the count follows the probe's own
+            # UNITS table so adding a unit can never leave this stale.
+            self.assertEqual(len(native_hmi_apps_probe.UNITS), 11)
+            self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"),
+                             len(native_hmi_apps_probe.UNITS))
 
     def test_opt_in_only_dropins(self):
         target_d = vcar.OVERLAY / "run" / "systemd" / "system" / "nac-full-os.target.d"

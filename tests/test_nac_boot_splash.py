@@ -399,11 +399,15 @@ class SplashConsole(unittest.TestCase):
         self.assertEqual(fb.read_bytes(), frozen,
                          'an idle tick repainted the framebuffer')
         self.assertEqual(again, frozen)
-        # The markers agree: one banner line, one milestone line, no bar.
+        # The markers agree: one banner line, one milestone line, and exactly
+        # one bar write -- the 10-dbus milestone's own prefix. No idle tick
+        # produced another one (a milestone stream is a one-shot report).
         self.assertEqual(len(self._lines(_Proc(out))), 2, out)
-        self.assertFalse(BAR_RE.search(out), out)
-        self.assertIn('percent=0', out)
+        self.assertEqual([int(m.group(1)) for m in
+                          (BAR_RE.search(ln) for ln in out.splitlines()) if m],
+                         [10], out)
         self.assertIn('EXIT reason=frames', out)
+        self.assertIn('percent=10', out)
 
     def test_new_lines_append_one_row_each_and_never_repaint(self):
         fb = self._fb('append')
@@ -494,6 +498,74 @@ class SplashConsole(unittest.TestCase):
                              if pixel(buf, x, mid) == BAR_FILL), 0)
         self.assertGreater(sum(1 for x in range(MARGIN_X, WIDTH - MARGIN_X)
                                if pixel(buf, x, mid) == TROUGH), 100)
+
+    def _bars(self, proc):
+        return [int(m.group(1)) for m in
+                (BAR_RE.search(ln) for ln in proc.stdout.splitlines()) if m]
+
+    def test_bar_follows_the_milestone_prefix_not_only_the_clock(self):
+        """Real guest milestones report their own progress: 10/30/50/70/95.
+
+        The bar is max(clock estimate, milestone prefix), so a slow phase
+        still moves it while it can never run ahead of what the boot has
+        actually written down. A clock estimate far beyond the run keeps the
+        time term at 0, so every percentage here is the milestone prefix.
+        """
+        fb = self._fb('ms-bar')
+        ms = self.tmp / 'ms-bar-dir'
+        shutil.rmtree(ms, ignore_errors=True)
+        ms.mkdir()
+        (ms / '10-prepare').write_text('')
+        proc = self._popen(fb, '--interval-ms', 50, '--estimate-seconds',
+                           100000, '--milestones', ms)
+        try:
+            time.sleep(0.3)
+            for name in ('30-assets', '50-dbus', '70-wayland', '95-hmi-apps'):
+                (ms / name).write_text('')
+                time.sleep(0.25)
+            proc.send_signal(signal.SIGTERM)
+            out, err = proc.communicate(timeout=20)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertEqual(self._bars(_Proc(out)), [10, 30, 50, 70, 95], out)
+        self.assertIn('percent=95', out)
+        # The fill really covers the last reported fraction of the trough.
+        buf = fb.read_bytes()
+        mid = BAR_Y + BAR_H // 2
+        trough = WIDTH - 2 * MARGIN_X
+        filled = sum(1 for x in range(MARGIN_X, WIDTH - MARGIN_X)
+                     if pixel(buf, x, mid) == BAR_FILL)
+        self.assertLessEqual(abs(filled - trough * 95 // 100), 2,
+                             f'bar fill {filled} != 95% of {trough}')
+
+    def test_bar_never_runs_ahead_of_the_clock(self):
+        """max(), not replacement: a low milestone cannot shrink the bar."""
+        fb = self._fb('ms-clock')
+        ms = self._ms('ms-clock-dir', ['prepare'])      # 10-prepare
+        proc = self._run(fb, '--frames', 6, '--interval-ms', 100,
+                         '--estimate-seconds', 1, '--milestones', ms)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        bars = self._bars(proc)
+        self.assertEqual(bars[0], 10, proc.stdout)     # the milestone
+        self.assertGreater(bars[-1], 10, proc.stdout)  # then the clock
+        self.assertEqual(bars, sorted(set(bars)), proc.stdout)
+
+    def test_bar_stops_at_95_until_the_wayland_handoff(self):
+        fb = self._fb('ms-cap')
+        ms = self.tmp / 'ms-cap-dir'
+        shutil.rmtree(ms, ignore_errors=True)
+        ms.mkdir()
+        (ms / '95-hmi-apps').write_text('')
+        proc = self._run(fb, '--frames', 4, '--interval-ms', 50,
+                         '--estimate-seconds', 1, '--milestones', ms)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        bars = self._bars(proc)
+        self.assertTrue(bars, proc.stdout)
+        self.assertEqual(max(bars), 95, proc.stdout)
+        self.assertNotIn('percent=100', proc.stdout)
 
     # -- handoff and shutdown --------------------------------------------
     def test_wayland_sentinel_already_up_writes_nothing(self):

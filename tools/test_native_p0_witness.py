@@ -1490,8 +1490,9 @@ class LauncherWiring(unittest.TestCase):
                  / source).is_file(), source)
         # One cat builds the overlay: the packed base first, then each opt-in
         # RAM cpio in a fixed order (later initramfs members win). The input
-        # cpio is NOT last any more: the AEC watcher and the audio null sink
-        # both append after it, and the VUC hook is concatenated after this
+        # cpio is NOT last any more: the AEC watcher, the audio null sink and
+        # the boot-splash console (armed by default on headed stock-UI boots)
+        # all append after it, and the VUC hook is concatenated after this
         # whole file. Assert the exact current order so a silent reorder or a
         # dropped member fails here instead of at runtime.
         flat = ' '.join(re.sub(r'\\\n', ' ', text).split())
@@ -1499,11 +1500,12 @@ class LauncherWiring(unittest.TestCase):
             'cat "$base" ${native_cpio:+"$native_cpio"} '
             '${gal_cpio:+"$gal_cpio"} ${input_cpio:+"$input_cpio"} '
             '${aec_cpio:+"$aec_cpio"} ${audio_cpio:+"$audio_cpio"} '
-            '${vcar_cpio:+"$vcar_cpio"} '
+            '${vcar_cpio:+"$vcar_cpio"} ${splash_cpio:+"$splash_cpio"} '
             '> "$tmp/overlay.img"', flat)
         # The AEC watcher and the audio null sink must never precede input:
         # their members are only additive, and input's udev rules must stay a
-        # later layer than the gal shim that changes what udev binds.
+        # later layer than the gal shim that changes what udev binds. The
+        # splash cpio closes the list so it can only ever add files.
         order = [flat.index(token) for token in (
             'cat "$base"',
             '${native_cpio:+"$native_cpio"}',
@@ -1511,6 +1513,8 @@ class LauncherWiring(unittest.TestCase):
             '${input_cpio:+"$input_cpio"}',
             '${aec_cpio:+"$aec_cpio"}',
             '${audio_cpio:+"$audio_cpio"}',
+            '${vcar_cpio:+"$vcar_cpio"}',
+            '${splash_cpio:+"$splash_cpio"}',
             '> "$tmp/overlay.img"')]
         self.assertEqual(sorted(order), order)
         # The VUC hook cpio is concatenated after the finished overlay file.
