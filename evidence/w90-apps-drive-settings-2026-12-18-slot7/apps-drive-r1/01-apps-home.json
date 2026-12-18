@@ -1,0 +1,58 @@
+{
+  "baseline": 1,
+  "crash_lines_console": 0,
+  "crash_lines_since_dispatch": 0,
+  "dispatch": {
+    "blocks": 1,
+    "command": "36",
+    "empty_fields": [
+      "vuc",
+      "missing"
+    ],
+    "inject_count": 1,
+    "injector_missing": false,
+    "missing": false,
+    "missing_raw": "",
+    "reply": "ok",
+    "sent": "1",
+    "spec": {
+      "args": "client=HMIInternalApplication command=36",
+      "dest": "org.ovip.uifwk",
+      "method": "sltForceInputNotification",
+      "path": "/Public/Broker"
+    },
+    "vuc_frame": null,
+    "vuc_write_rc": null,
+    "window_force_inputs": [
+      36
+    ],
+    "window_home_inputs": 1,
+    "window_other_inputs": [],
+    "witness_dispatches": 1
+  },
+  "fail_closed": [
+    "no new counted carousel requestShow after HOME (base=1 after=1)"
+  ],
+  "frame": {
+    "carousel_nonblack": 130864,
+    "fresh": true,
+    "nonblack": 466755,
+    "png": "evidence/w90-apps-drive-settings-2026-12-18-slot7/apps-drive-r1/01-apps-home.png",
+    "threshold": 100000
+  },
+  "home": false,
+  "home_proof": "fail-closed",
+  "home_via": "clientbroker sltForceInputNotification",
+  "open": true,
+  "show_count": 1,
+  "show_delta": 0,
+  "tile": "apps",
+  "token": "ef64bf4f",
+  "verify": {
+    "blocks": 1,
+    "hmi_log_crash": 0,
+    "hmi_log_sigs": 0,
+    "master_injects_whole_log": 1,
+    "probe_markers": 0
+  }
+}

@@ -404,7 +404,7 @@ phone_lane_export() {
 # filter dropped the ctor's "Failed to initialize Obc logic parameters"
 # line, making "0 CObcLogic lines" ambiguous between "never subscribed" and
 # "presence check failed".
-APPS_DRIVE_DLT_FILTER_DEFAULT='InternetDBusServer|InternetHMIMain|registered over systemBus|DBus service config|CWifiManagerService|sltGetStatusReplyReceived|wifi proxy|Can.t get wifi|CObcLogic|CObcBusinessApp|ObcBusinessApp|initObcParam|FctUnit|sgnObcNotification|CDriveDiagnosisServer|Invalid parameter|Failed to initialize|DRIVE_3515|Hybrid0110|PanelID|STATE_OBC|Received Notification|Segmentation fault'
+APPS_DRIVE_DLT_FILTER_DEFAULT='InternetDBusServer|InternetHMIMain|registered over systemBus|DBus service config|CWifiManagerService|CWifiManagerModel|CWifi::|CWifiClient|CWifiSEMClient|applyWifiRestoreStrategy|Ignition key|sltGetStatusReplyReceived|wifi proxy|Can.t get wifi|CObcLogic|CObcBusinessApp|ObcBusinessApp|initObcParam|FctUnit|sgnObcNotification|CDriveDiagnosisServer|Invalid parameter|Failed to initialize|DRIVE_3515|Hybrid0110|PanelID|STATE_OBC|Received Notification|Segmentation fault'
 
 apps_drive_dlt_export() {
     _pat=${SIX_APPS_DRIVE_DLT_PATTERN:-$APPS_DRIVE_DLT_FILTER_DEFAULT}
