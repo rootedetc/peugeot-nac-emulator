@@ -14,6 +14,21 @@ UNITS = tuple(name + ".service" for name in (
     "ovip-core-ssw-display-manager",
 ))
 
+# The display manager is the one unit that must fail *fast*. Its DispMgrDaemon
+# hardcodes an 8000 ms getSockAddress() timer and never calls
+# sd_notify("READY=1") when it misses that timer, so systemd would otherwise
+# hold the wedged unit in `activating` for the whole TimeoutStartSec budget
+# (3600 s) and block every HMI unit ordered after it. 90 s is already 10x the
+# stock in-process budget: past it the unit must die and be retried, not hang.
+DISPLAY_MANAGER = "ovip-core-ssw-display-manager.service"
+DEFAULT_DROPIN = b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n"
+DISPLAY_MANAGER_DROPIN = (b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=90s\n"
+                          b"Restart=on-failure\nRestartSec=3\n")
+
+
+def dropin_for(unit):
+    return DISPLAY_MANAGER_DROPIN if unit == DISPLAY_MANAGER else DEFAULT_DROPIN
+
 
 def pack(builder, env):
     base = "nac-full/run/systemd/system/"
@@ -22,8 +37,7 @@ def pack(builder, env):
             raise ValueError(f"{flag} must be 0 or 1")
     if env.get("NAC_TCG_WATCHDOG") == "1":
         for unit in UNITS:
-            builder.add_file(base + unit + ".d/zz-tcg.conf",
-                             b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n")
+            builder.add_file(base + unit + ".d/zz-tcg.conf", dropin_for(unit))
     if env.get("NAC_HMI_DIAG") == "1":
         builder.add_file(base + "nac-full-os.target.d/hmi-diag.conf",
                          b"[Unit]\nWants=nac-hmi-diag.service\n")

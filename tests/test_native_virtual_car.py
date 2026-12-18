@@ -73,6 +73,29 @@ class TestNativeVirtualCar(unittest.TestCase):
         builder = (REPO / 'emulator-rt/guest-src/build_mock_vehicle.sh').read_text()
         self.assertIn('NAC_MOCK_VEHICLE_OUT', builder)
 
+    def test_display_manager_dropin_fails_fast(self):
+        """Only the display manager gets the bounded start budget.
+
+        DispMgrDaemon skips sd_notify("READY=1") when its 8000 ms
+        getSockAddress() timer expires, so the shared 3600 s start timeout held
+        the wedged unit in `activating` for an hour and blocked the HMI units
+        ordered after it. The overlay must carry the short budget for exactly
+        that unit and the long one for the other ten.
+        """
+        import native_hmi_apps_probe as probe
+        from unittest.mock import patch
+        with patch.dict("os.environ", NAC_TCG_WATCHDOG="1"):
+            raw = vcar.overlay()
+        member = b"nac-full/run/systemd/system/"
+        dm = (member + b"ovip-core-ssw-display-manager.service.d/zz-tcg.conf\x00")
+        self.assertEqual(raw.count(dm), 1)
+        tail = raw[raw.index(dm):]
+        self.assertIn(b"TimeoutStartSec=90s\n", tail[:512])
+        self.assertIn(b"Restart=on-failure\nRestartSec=3\n", tail[:512])
+        self.assertEqual(raw.count(b"Restart=on-failure"), 1)
+        self.assertEqual(raw.count(b"TimeoutStartSec=3600s\n"),
+                         len(probe.UNITS) - 1)
+
     def test_overlay_cpio_contains_dropins_and_fixtures(self):
         raw = vcar.overlay()
         self.assertIn(b"nac-full/run/systemd/system/nac-full-os.target.d/vcar.conf", raw)

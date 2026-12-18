@@ -1691,11 +1691,32 @@ static void notify_all(void)
         if (g_conns[i].used) notify_conn(g_conns[i].conn, &g_conns[i]);
 }
 
+/* Queue one of the CarInfo DateTime calls without waiting for a reply.
+ *
+ * kick_carinfo_clock() runs on the single-threaded com.contiautomotive.sensor
+ * loop, and every dbus_connection_send_with_reply_and_block() there freezes
+ * that whole server for the length of the timeout. Three of them at 8000 ms
+ * meant an up-to-24 s stall: a DispMgrDaemon getSockAddress() that lands in
+ * that window blows its stock 8000 ms budget, skips sd_notify("READY=1") and
+ * leaves ovip-core-ssw-display-manager.service wedged in `activating`, which
+ * blocks the entire HMI stack. None of these three calls has a reader for its
+ * reply (the verbose markers are diagnostics), so fire and forget: the
+ * message still reaches CarInfo, the sensor loop never blocks. */
+static int kick_send_async(pointer msg)
+{
+    uint32_t serial = 0;
+    int queued;
+    dbus_message_set_no_reply(msg, 1);
+    queued = dbus_connection_send(g_sys_conn, msg, &serial);
+    dbus_connection_flush(g_sys_conn);
+    return queued ? 1 : 0;
+}
+
 /* Call real CarInfo SetTime (variant struct (qyyyyy)). */
 static void kick_carinfo_clock(void)
 {
-    pointer msg, ret;
-    nac_slot it, err;
+    pointer msg;
+    nac_slot it;
     struct tm tm;
     long base = mock_epoch();
     struct peer_conn *pc = conn_for(g_sys_conn);
@@ -1722,73 +1743,49 @@ static void kick_carinfo_clock(void)
             if (dbus_error_is_set(&nerr)) dbus_error_free(&nerr);
         }
         {
-            /* A synchronous reply is the only way to see a rejection; 8 s
-             * tolerates a TCG-starved event loop. */
-            nac_slot serr;
-            pointer sret;
-            dbus_error_init(&serr);
-            sret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 8000, &serr);
+            /* Non-blocking by contract: see kick_send_async(). ok=%d below is
+             * "queued to libdbus", not "accepted by CarInfo" - an async send
+             * has no reply to judge. */
+            int queued = kick_send_async(msg);
             if (verbose) {
-                struct nac_error_head *eh = (struct nac_error_head *)&serr;
-                /* The error text is the server's own message ("Invalid args" is
-                 * the GDBus reply for a signature mismatch) - it names the wrong
-                 * argument far more precisely than the error name alone. */
                 fprintf(stderr,
                         "NAC_MOCK_STATUSLINE_CLOCK_SET y=%04d-%02d-%02d %02d:%02d:%02d ok=%d%s%s\n",
                         tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
-                        tm.tm_hour, tm.tm_min, tm.tm_sec, sret ? 1 : 0,
-                        sret ? "" : " error=",
-                        sret ? "" : (eh->name ? eh->name : "(none)"));
-                if (!sret && eh->message)
-                    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_MSG %s\n", eh->message);
+                        tm.tm_hour, tm.tm_min, tm.tm_sec, queued,
+                        queued ? "" : " error=",
+                        queued ? "" : "(not-queued)");
+                if (!queued)
+                    fprintf(stderr,
+                            "NAC_MOCK_STATUSLINE_CLOCK_SET_MSG libdbus refused the async send\n");
                 /* A successful SetTime says nothing about which signal CarInfo
-                 * emitted; the reply signature only confirms the call was
-                 * accepted (empty body). Label it so a run cannot mistake
-                 * "accepted" for "consumer was notified". */
-                if (sret)
-                    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_REPLY sig=%s\n",
-                            dbus_message_get_signature(sret) ? dbus_message_get_signature(sret) : "");
+                 * emitted; the marker stays so a run can still see the call was
+                 * queued, now with an explicit no-reply label. */
+                if (queued)
+                    fprintf(stderr, "NAC_MOCK_STATUSLINE_CLOCK_SET_REPLY sig=async\n");
             }
-            if (sret) dbus_message_unref(sret);
-            if (dbus_error_is_set(&serr)) dbus_error_free(&serr);
         }
     }
     dbus_message_unref(msg);
 
-    /* Ask the real service what status it now reports. */
-    dbus_error_init(&err);
+    /* Ask the real service what status it now reports. Still a real call to the
+     * shipped service (it is what makes the live DateTime client's status byte
+     * available), but fire-and-forget: the reply is parsed by nobody and
+     * waiting for it is exactly the stall described at kick_send_async(). */
     msg = dbus_message_new_method_call(CARINFO_DEST, CARINFO_DATETIME_PATH,
                                        CARINFO_DATETIME_IFACE, "GetDateTimeStatus");
     if (!msg) return;
-    ret = dbus_connection_send_with_reply_and_block(g_sys_conn, msg, 8000, &err);
-    dbus_message_unref(msg);
     {
+        int queued = kick_send_async(msg);
         static int verbose = -1;
         if (verbose < 0) {
             const char *v = getenv("NAC_RT_MOCK_VERBOSE");
             verbose = (v && v[0] == '1' && !v[1]);
         }
-        if (verbose) {
-            if (ret) {
-                nac_slot rit;
-                if (dbus_message_iter_init(ret, &rit) &&
-                    dbus_message_iter_get_arg_type(&rit) == DBUS_TYPE_BYTE) {
-                    uint8_t st = 0;
-                    dbus_message_iter_get_basic(&rit, &st);
-                    fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=%u\n", st);
-                } else {
-                    fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=unparsed sig=%s\n",
-                            dbus_message_get_signature(ret) ? dbus_message_get_signature(ret) : "?");
-                }
-            } else {
-                struct nac_error_head *eh = (struct nac_error_head *)&err;
-                fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS error=%s\n",
-                        eh->name ? eh->name : "(none)");
-            }
-        }
-        if (ret) dbus_message_unref(ret);
+        if (verbose)
+            fprintf(stderr, "NAC_MOCK_STATUSLINE_DATETIME_STATUS value=async sent=%d\n",
+                    queued);
     }
-    if (dbus_error_is_set(&err)) dbus_error_free(&err);
+    dbus_message_unref(msg);
 
     /* The DateTime widget only paints when the QSF client mirror received a
      * DateTimeStatusUpdated pulse (plugin TimeGroup::getTime reads the client
@@ -1798,26 +1795,21 @@ static void kick_carinfo_clock(void)
      * reason to run; this stays a real call to the shipped service. */
     {
         static int verbose2 = -1;
-        pointer m2, r2;
-        nac_slot e2;
+        pointer m2;
         if (verbose2 < 0) {
             const char *v = getenv("NAC_RT_MOCK_VERBOSE");
             verbose2 = (v && v[0] == '1' && !v[1]);
         }
-        dbus_error_init(&e2);
         m2 = dbus_message_new_method_call(CARINFO_DEST, CARINFO_DATETIME_PATH,
                                           CARINFO_DATETIME_IFACE, "CompleteDateTimeSettings");
         if (m2) {
-            r2 = dbus_connection_send_with_reply_and_block(g_sys_conn, m2, 8000, &e2);
+            int queued = kick_send_async(m2);
             if (verbose2)
                 fprintf(stderr, "NAC_MOCK_STATUSLINE_COMPLETE ok=%d%s%s\n",
-                        r2 ? 1 : 0, r2 ? "" : " error=",
-                        r2 ? "" : (((struct nac_error_head *)&e2)->name
-                                   ? ((struct nac_error_head *)&e2)->name : "(none)"));
-            if (r2) dbus_message_unref(r2);
+                        queued, queued ? "" : " error=",
+                        queued ? "" : "(not-queued)");
             dbus_message_unref(m2);
         }
-        if (dbus_error_is_set(&e2)) dbus_error_free(&e2);
     }
 }
 

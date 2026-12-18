@@ -39,7 +39,37 @@ class HmiProbeTests(unittest.TestCase):
         for call in calls:
             path, data = call.args
             self.assertTrue(path.endswith(".service.d/zz-tcg.conf"))
-            self.assertEqual(data, b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n")
+            self.assertIn(b"WatchdogSec=1800s\n", data)
+        # Exactly one unit gets its own (fail-fast) budget; the other ten keep
+        # the long TCG start budget.
+        self.assertEqual(len(probe.UNITS), 11)
+        defaults = [c for c in calls if c.args[1] == probe.DEFAULT_DROPIN]
+        self.assertEqual(len(defaults), 10)
+        self.assertEqual(probe.DEFAULT_DROPIN,
+                         b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n")
+
+    def test_display_manager_fails_fast(self):
+        """A wedged DispMgrDaemon must not hold `activating` for an hour.
+
+        DispMgrDaemon hardcodes an 8000 ms getSockAddress() timer and skips
+        sd_notify("READY=1") when it misses it. Under the shared
+        TimeoutStartSec=3600s drop-in systemd kept the wedged unit in
+        `activating` for the full start budget, and every HMI unit ordered after
+        it waited there too. 90 s (10x the stock in-process timer) plus
+        Restart=on-failure turns that hang into a bounded retry.
+        """
+        builder = Mock()
+        probe.pack(builder, {"NAC_TCG_WATCHDOG": "1"})
+        conf = {c.args[0]: c.args[1] for c in builder.add_file.call_args_list}
+        dm = conf.pop("nac-full/run/systemd/system/"
+                      "ovip-core-ssw-display-manager.service.d/zz-tcg.conf")
+        self.assertIn(b"WatchdogSec=1800s\n", dm)
+        self.assertIn(b"TimeoutStartSec=90s\n", dm)
+        self.assertIn(b"Restart=on-failure\n", dm)
+        self.assertIn(b"RestartSec=3\n", dm)
+        self.assertNotIn(b"TimeoutStartSec=3600s", dm)
+        for path, data in conf.items():
+            self.assertEqual(data, probe.DEFAULT_DROPIN, path)
 
     def test_diagnostics_independent(self):
         builder = Mock()
@@ -57,6 +87,52 @@ class HmiProbeTests(unittest.TestCase):
                            ("conn-phone-app", "PhoneService"),
                            ("conn-internet-app", "internet.InternetDataService")):
             self.assertIn(f"ovip-sys-{unit}.service:com.ovip.hmi.{name}\n", broker)
+
+
+class MockVehicleClockTests(unittest.TestCase):
+    """kick_carinfo_clock() must never block the single-threaded sensor.
+
+    Probe evidence (Gemini 4 Neon, isolated checkout of dev 6f99decc): three
+    sequential 8000 ms dbus_connection_send_with_reply_and_block() calls froze
+    the com.contiautomotive.sensor server for 8-24 s. A DispMgrDaemon
+    getSockAddress() inside that window exceeded its hardcoded 8000 ms timer,
+    skipped sd_notify("READY=1") and wedged
+    ovip-core-ssw-display-manager.service in `activating`, blocking the whole
+    HMI stack. The pair of guards below is the offline half of that fix: the C
+    sends are fire-and-forget, and the display manager fails fast (see
+    HmiProbeTests.test_display_manager_fails_fast).
+    """
+
+    SRC = ROOT / "emulator-rt/guest-src/nac_mock_vehicle.c"
+
+    def _clock_body(self):
+        src = self.SRC.read_text()
+        start = src.index("static int kick_send_async")
+        return src[start:src.index("static int g_carinfo_owner_last")]
+
+    def test_no_blocking_send_in_kick_carinfo_clock(self):
+        body = self._clock_body()
+        self.assertIn("static void kick_carinfo_clock(void)", body)
+        self.assertNotIn("dbus_connection_send_with_reply_and_block(", body)
+        # The one helper every DateTime call now goes through.
+        self.assertIn("dbus_message_set_no_reply(msg, 1)", body)
+        self.assertIn("dbus_connection_send(g_sys_conn, msg, &serial)", body)
+        self.assertIn("dbus_connection_flush(g_sys_conn)", body)
+        self.assertEqual(body.count("= kick_send_async("), 3,  # one per call
+                         body)
+        for member in ("SetTime", "GetDateTimeStatus",
+                       "CompleteDateTimeSettings"):
+            self.assertIn(f'"{member}"', body)
+
+    def test_statusline_markers_survive(self):
+        body = self._clock_body()
+        for marker in ("NAC_MOCK_STATUSLINE_CARINFO_NAME",
+                       "NAC_MOCK_STATUSLINE_CLOCK_SET ",
+                       "NAC_MOCK_STATUSLINE_CLOCK_SET_MSG",
+                       "NAC_MOCK_STATUSLINE_CLOCK_SET_REPLY",
+                       "NAC_MOCK_STATUSLINE_DATETIME_STATUS",
+                       "NAC_MOCK_STATUSLINE_COMPLETE"):
+            self.assertIn(marker, body)
 
 
 class HmiAppQueueTests(unittest.TestCase):
