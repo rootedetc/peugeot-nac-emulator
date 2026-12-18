@@ -43,20 +43,33 @@ _Static_assert(sizeof(struct nac_fb_fix_screeninfo) == 68, "ARM32 fixed record")
                 f'stage.sh must call {applet} as $BB {applet}')
         script = ('say() { echo "$@"; }\n' + stage + prepare + capture).replace(
             '$BB ', '').replace('/bin/busybox ', '').replace('/proc/cmdline', 'cmdline').replace(
-            '/proc/sys/kernel/core_pattern', 'pattern').replace('/run/nac-etc-systemd/', './')
-        for flag in ('', 'nac.interactive=0', 'nac.interactive=1'):
+            '/proc/sys/kernel/core_pattern', 'pattern').replace(
+            '/run/nac-etc-systemd/', './').replace('/run/sysctl.d', './sysctl.d')
+        # nac-headed-v5: Restart=no did not stop the storming because stock
+        # D-Bus activation and Wants= re-trigger those units, and
+        # systemd-sysctl re-applied the stock core_pattern after prepare.sh.
+        # Both need a unit mask / a sysctl.d file, headless keeps stock.
+        cases = (
+            ('', False, False),
+            ('nac.interactive=0', False, False),
+            ('nac.interactive=1', True, False),
+            ('nac.interactive=1 nac.bt_hci=1', True, True),
+        )
+        for flag, enabled, bt_hci in cases:
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / 'cmdline').write_text('console=tty ' + flag + '\n')
                 out = subprocess.check_output(['sh', '-c', script], cwd=root, text=True)
-                enabled = flag.endswith('1')
                 self.assertEqual('note=interactive-boot' in out, enabled)
+                # prepare.sh's direct write, and the sysctl.d file that survives
+                # the later systemd-sysctl ("Apply Kernel Variables") run.
                 self.assertEqual((root / 'pattern').exists(), enabled)
-                for unit in ('connman', 'bluetooth'):
-                    conf = root / f'{unit}.service.d/zz-nac-interactive.conf'
-                    self.assertEqual(conf.exists(), enabled)
-                    if enabled:
-                        self.assertEqual(conf.read_text(), '[Service]\nRestart=no\n')
+                if enabled:
+                    self.assertEqual((root / 'pattern').read_text(), '/dev/null\n')
+                conf = root / 'sysctl.d/99-nac-interactive.conf'
+                self.assertEqual(conf.exists(), enabled)
+                if enabled:
+                    self.assertEqual(conf.read_text(), 'kernel.core_pattern = /dev/null\n')
                 # wd_trigger@<pid>.service compresses a 68-100 MB core for every
                 # aborting process; interactive masks the template, headless
                 # keeps the stock crash-report path untouched.
@@ -64,3 +77,34 @@ _Static_assert(sizeof(struct nac_fb_fix_screeninfo) == 68, "ARM32 fixed record")
                 self.assertEqual(mask.is_symlink(), enabled)
                 if enabled:
                     self.assertEqual(os.readlink(mask), '/dev/null')
+                # connman.service is masked in the interactive lane because
+                # services.d/40-nav-internet.sh spawns connmand itself (asserted
+                # below), so masking only removes the 8x restart storm.
+                for unit, want in (('connman.service', enabled),
+                                   ('bluetooth.service', enabled and not bt_hci)):
+                    mask = root / unit
+                    self.assertEqual(mask.is_symlink(), want, unit)
+                    if want:
+                        self.assertEqual(os.readlink(mask), '/dev/null', unit)
+                if bt_hci:
+                    self.assertIn('bt=stock', out)
+                elif enabled:
+                    self.assertIn('bt=masked', out)
+
+    def test_connmand_owner_survives_the_mask(self):
+        """A masked connman.service must not remove the connection stack."""
+        hook = (ROOT / 'emulator-rt/guest/services.d/40-nav-internet.sh').read_text()
+        self.assertIn('NAC_MOCK_NET_CONNMAN=${NAC_MOCK_NET_CONNMAN:-1}', hook)
+        self.assertIn('/usr/sbin/connmand -n -r', hook)
+        unit = (OVERLAY / 'run/systemd/system/nac-mock-net.service').read_text()
+        self.assertIn('. /run/nac-full/mocks/40-nav-internet.sh', unit)
+        stage = (OVERLAY / 'stage.sh').read_text()
+        self.assertIn('ln -sfn /dev/null /run/nac-etc-systemd/connman.service', stage)
+
+    def test_bt_hci_cmdline_flag(self):
+        """run-native-qemu.sh must signal the HCI responder on the cmdline."""
+        run = (ROOT / 'run-native-qemu.sh').read_text()
+        self.assertIn('append="$append nac.bt_hci=1"', run)
+        self.assertIn('if [ "$bt_hci" = 1 ]; then', run)
+        stage = (OVERLAY / 'stage.sh').read_text()
+        self.assertIn("if $BB grep -qw 'nac[.]bt_hci=1' /proc/cmdline; then", stage)

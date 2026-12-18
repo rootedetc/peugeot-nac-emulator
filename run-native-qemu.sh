@@ -920,6 +920,13 @@ if [ "$mode" = stock ]; then
     if [ "$stock_ui" = 1 ] && [ "$display" != none ]; then
         append="$append nac.interactive=1"
     fi
+    # Tell the guest initramfs that this boot has a real HCI responder on the
+    # second serial port. stage.sh keeps the stock bluetooth.service (Continental
+    # CSR Synergy over ttymxc1) only for `nac.bt_hci=1`, and masks it otherwise
+    # under nac.interactive=1 so the unmatchable unit cannot crash-loop.
+    if [ "$bt_hci" = 1 ]; then
+        append="$append nac.bt_hci=1"
+    fi
     # The stock HMI unit tree preloads /tmp/nac/libNacStreamBridge.so; the same
     # fb0 build as the framebuffer build replaces the packed overlay's copy (stage.sh
     # copies /nac-full/helpers into /tmp/nac), so the real HMI presents frames

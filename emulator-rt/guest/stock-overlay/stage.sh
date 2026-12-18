@@ -256,19 +256,46 @@ EOF
     # twice and the redirection still created an EMPTY drop-in, which is why
     # Restart=no never applied and connman/bluetooth kept restart-storming.
     # Every applet must be called as an applet of the full rootfs busybox.
+    #
+    # Restart=no is NOT enough for units that stock D-Bus activation and
+    # `Wants=` re-trigger: nac-headed-v5 still logged 8x connman.service and 7x
+    # bluetooth.service starts. Only a mask (a unit file that cannot start) ends
+    # the loop.
     if $BB grep -qw 'nac[.]interactive=1' /proc/cmdline; then
-        for unit in connman.service bluetooth.service; do
-            d=/run/nac-etc-systemd/$unit.d
-            $BB mkdir -p "$d" && $BB printf '[Service]\nRestart=no\n' > "$d/zz-nac-interactive.conf"
-        done
         # The stock crash reporter starts wd_trigger@<pid>.service for every
         # aborting process (sem_cfg's `timeout -s SIGABRT`, the harness helper)
-        # and each one compresses a 68-100 MB core. prepare.sh sets
-        # core_pattern=/dev/null, but a stock sysctl may be re-applied later in
-        # boot, so mask the template too: a unit mask cannot be overwritten at
-        # runtime, and masking a template covers every @<pid> instance.
+        # and each one compresses a 68-100 MB core. Masking a template covers
+        # every @<pid> instance and cannot be overwritten at runtime.
         $BB ln -sfn /dev/null /run/nac-etc-systemd/wd_trigger@.service
-        echo 'NAC_FULLOS_STAGE_INTERACTIVE restart=no masked=wd_trigger@.service'
+        # connman.service: the connection stack in this lane is owned by
+        # services.d/40-nav-internet.sh, which spawns /usr/sbin/connmand -n -r
+        # itself (NAC_MOCK_NET_CONNMAN=1, started by nac-mock-net.service), so
+        # masking the stock unit keeps net.connman and kills only the 8x storm.
+        $BB rm -f /run/nac-etc-systemd/connman.service
+        $BB ln -sfn /dev/null /run/nac-etc-systemd/connman.service
+        # bluetooth.service runs Continental's CSR Synergy stack on a UART that
+        # only exists when the run script hands the guest a HCI responder. That
+        # lane is signalled as nac.bt_hci=1 on the kernel cmdline (added by
+        # run-native-qemu.sh next to nac.interactive=1), so keep the stock unit
+        # exactly when the chip is emulated.
+        if $BB grep -qw 'nac[.]bt_hci=1' /proc/cmdline; then
+            echo 'NAC_FULLOS_STAGE_INTERACTIVE bt=stock reason=bt_hci-on-cmdline'
+        else
+            $BB rm -f /run/nac-etc-systemd/bluetooth.service
+            $BB ln -sfn /dev/null /run/nac-etc-systemd/bluetooth.service
+            echo 'NAC_FULLOS_STAGE_INTERACTIVE bt=masked reason=no-bt_hci'
+        fi
+        # Kernel variable policy. prepare.sh writes core_pattern=/dev/null from
+        # nac-prepare.service, but systemd-sysctl ("Apply Kernel Variables",
+        # systemd 204) starts AFTER it in the same transaction and re-applied
+        # the stock crash compressor: sem_cfg's 34.8 MB core then took ~86 s to
+        # package. systemd-sysctl reads *.conf from /etc, /run and /usr/lib
+        # /sysctl.d ordered by file name, and the initramfs /run is moved to the
+        # new root before switch_root, so a 99- file here wins without writing
+        # the read-only stock rootfs.
+        $BB mkdir -p /run/sysctl.d
+        $BB printf 'kernel.core_pattern = /dev/null\n' > /run/sysctl.d/99-nac-interactive.conf
+        echo "NAC_FULLOS_STAGE_INTERACTIVE masked=wd_trigger@.service,connman.service sysctl_core=$($BB cat /run/sysctl.d/99-nac-interactive.conf 2>/dev/null)"
     fi
 
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then

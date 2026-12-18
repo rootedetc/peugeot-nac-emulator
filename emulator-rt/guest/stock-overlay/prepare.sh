@@ -33,8 +33,11 @@ echo "NAC_FULLOS_PREPARE_BEGIN pid=$$"
 # compression. The kernel rejects non-regular core destinations, so a plain
 # path (not a `|helper`) is the only value that keeps the reporter out of the
 # loop. The boot evidence has to say which policy won, hence the markers:
-# stage.sh also masks wd_trigger@.service because a stock sysctl may re-apply
-# its own core_pattern after this unit has run.
+# stage.sh also masks wd_trigger@.service and stages
+# /run/sysctl.d/99-nac-interactive.conf, because systemd-sysctl ("Apply Kernel
+# Variables") starts after this unit in the same transaction and re-applied the
+# stock crash compressor over this write (nac-headed-v5: 34.8 MB sem_cfg core,
+# ~86 s of packaging).
 if /bin/busybox grep -qw 'nac[.]interactive=1' /proc/cmdline; then
     if echo /dev/null > /proc/sys/kernel/core_pattern 2>/dev/null; then
         echo "NAC_CORE_POLICY core=null pattern=$(cat /proc/sys/kernel/core_pattern 2>/dev/null)"
