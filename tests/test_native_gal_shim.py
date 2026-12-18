@@ -1613,6 +1613,82 @@ class MesaWaylandHardening(unittest.TestCase):
         self.assertIn(
             '!dlsym(RTLD_DEFAULT, "eglGetPlatformDisplayEXT")', source_text)
 
+    def test_backend_resolution_never_waits_and_survives_fork(self):
+        """A stale in-progress state and a forked child must not spin.
+
+        The Dec 18 stock-UI lane sat on the Settings LOADING dialog and then
+        blanked to background-only. The shim is LD_PRELOADed into the stock
+        HMI clients, which fork; the old resolver published a process-global
+        "resolving" (2) with a CAS and spun `while (state == 2)` in every
+        other caller. A fork taken in that window leaves the child with
+        state == 2 and no decider, i.e. an unkillable spin inside
+        wl_egl_window_create(): the client never returns to its event loop,
+        never commits another buffer, and the compositor paints background
+        only. Every entry point must therefore make progress with no wait,
+        including with a stale 2 and in a forked child.
+        """
+        source = ROOT / 'emulator-rt/guest-src/nac_wayland_egl.c'
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            test_c = tmp / 'wlegl_progress_test.c'
+            test_c.write_text(
+                '#include <assert.h>\n'
+                '#include <stdint.h>\n'
+                '#include <string.h>\n'
+                '#include <unistd.h>\n'
+                '#include <sys/wait.h>\n'
+                'static int mock_mesa_egl;\n'
+                'void *nac_test_dlsym(void *, const char *);\n'
+                '#define dlsym nac_test_dlsym\n'
+                f'#include "{source}"\n'
+                '#undef dlsym\n'
+                'void *nac_test_dlsym(void *handle, const char *name) {\n'
+                '  (void)handle;\n'
+                '  if (mock_mesa_egl &&\n'
+                '      strcmp(name, "eglGetPlatformDisplayEXT") == 0)\n'
+                '    return (void *)(uintptr_t)1;\n'
+                '  return 0;\n'
+                '}\n'
+                'int main(void) {\n'
+                '  struct wl_egl_window *w;\n'
+                '  int status = 0;\n'
+                '  pid_t pid;\n'
+                '  mock_mesa_egl = 1;\n'
+                '  /* Stale "resolving" left by an interrupted/older decider. */\n'
+                '  nac_wlegl_backend_state = 2;\n'
+                '  w = wl_egl_window_create(0, 0, 0);\n'
+                '  assert(w != 0);\n'
+                '  wl_egl_window_destroy(w);\n'
+                '  /* And a child forked with that same stale state. */\n'
+                '  nac_wlegl_backend_state = 2;\n'
+                '  pid = fork();\n'
+                '  assert(pid >= 0);\n'
+                '  if (pid == 0) {\n'
+                '    w = wl_egl_window_create(0, 0, 0);\n'
+                '    if (!w) _exit(11);\n'
+                '    wl_egl_window_destroy(w);\n'
+                '    _exit(0);\n'
+                '  }\n'
+                '  assert(waitpid(pid, &status, 0) == pid);\n'
+                '  assert(WIFEXITED(status));\n'
+                '  assert(WEXITSTATUS(status) == 0);\n'
+                '  return 0;\n'
+                '}\n')
+            exe = tmp / 'wlegl_progress_test'
+            build = subprocess.run(
+                ['cc', '-O2', '-o', str(exe), str(test_c)],
+                capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True,
+                                 timeout=20)
+            self.assertEqual(run.returncode, 0, run.stderr)
+        text = source.read_text()
+        # The wait-for-another-thread form must not come back.
+        self.assertNotIn('while (state == 2) {', text)
+        self.assertNotIn('compare_and_swap(&nac_wlegl_backend_state, 0, 2)',
+                         text)
+        self.assertIn('nac_wlegl_resolve_backend', text)
+
     def test_mesa_elf_transitive_needed_closure(self):
         mesa = self._mesa_deb_files()
         stock = self._stock_lib_names()

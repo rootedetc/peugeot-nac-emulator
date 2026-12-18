@@ -18,6 +18,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* No <unistd.h>: the shim declares its own libc prototypes (write returns
+ * int), which conflicts with the host header. <sys/wait.h> gives waitpid()
+ * and the W* macros without pulling unistd in; declare the rest here. */
+#include <sys/wait.h>
+extern pid_t fork(void);
+extern int pipe(int *);
+extern long read(int, void *, unsigned long);
+extern int close(int);
+extern void _exit(int);
+
 #include "../emulator-rt/guest-src/nac_gal_soft2d.c"
 
 static int failures;
@@ -1688,6 +1698,60 @@ static void test_filter_damage_clip_matrix(void) {
     free(srcmem);
 }
 
+/* ------------------------------------------------------------------ */
+/* 37. Engine lock: a lock inherited across fork() is reclaimed, and a   */
+/*     live contention does not starve the holder.                     */
+/*                                                                     */
+/*     winston's output plugin forks (crash reporter, wd_trigger,      */
+/*     helper children) while a blit can be in flight on another       */
+/*     thread. The child inherits g_lock == 1 with only the forking    */
+/*     thread alive, so a plain spin never ends: the child's next blit */
+/*     burns a CPU forever, the HMI stops committing buffers (Settings */
+/*     stays on LOADING, D-Bus NoReply) and the stock compositor ends  */
+/*     up painting its background only.                                */
+/* ------------------------------------------------------------------ */
+static void test_engine_lock_fork_safety(void) {
+    int fds[2];
+    pid_t pid;
+    int status = 0;
+    char byte = 0;
+
+    CHECK(pipe(fds) == 0);
+    /* Simulate a parent thread holding the lock: pid is not ours. */
+    g_lock = 1;
+    g_lock_pid = (int)getpid() + 4242;
+    pid = fork();
+    CHECK(pid >= 0);
+    if (pid == 0) {
+        /* The child has the forking thread only; eng_lock must not spin. */
+        close(fds[0]);
+        eng_lock();
+        eng_unlock();
+        (void)!write(fds[1], "1", 1);
+        _exit(0);
+    }
+    close(fds[1]);
+    CHECK(read(fds[0], &byte, 1) == 1);
+    CHECK(byte == '1');
+    close(fds[0]);
+    CHECK(waitpid(pid, &status, 0) == pid);
+    CHECK(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == 0);
+    /* The parent's lock is untouched by the child (private memory). */
+    CHECK(g_lock == 1);
+
+    /* Normal path after the fork: this process owns and reuses the lock. */
+    g_lock = 0;
+    g_lock_pid = 0;
+    eng_lock();
+    CHECK(g_lock == 1);
+    eng_unlock();
+    CHECK(g_lock == 0);
+    eng_lock();
+    eng_unlock();
+    CHECK(g_lock_pid == (int)getpid());
+}
+
 int main(int argc, char **argv) {
     /* argv[1] == "filter" runs only test_filter_damage(), so the new
      * damage cases can be exercised isolated under ASan/UBSan (the
@@ -1734,6 +1798,7 @@ int main(int argc, char **argv) {
     test_store_write_bounds_are_clamped();
     test_page_resolution_and_pending_target();
     test_filter_damage_clip_matrix();
+    test_engine_lock_fork_safety();
 
     printf("nac_gal_soft2d: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

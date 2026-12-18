@@ -30,9 +30,11 @@ Three layers, all offline (no QEMU, no firmware writes, no device access):
      documented test helper nac_gal_soft2d_test_reset — nothing else, so the
      plugin's 32 R_ARM_JUMP_SLOTs resolve here and no shipped byte changed;
    - undefined imports ⊆ {calloc, free, memcpy, memset, strcmp, getenv,
-     write} — structural guarantee: the library CANNOT open/ioctl/mmap any
-     device (no open/ioctl/mmap/close/access/dlopen imports), i.e. it never
-     touches /dev/galcore beyond what the plugin itself does;
+     write, getpid, sched_yield} — structural guarantee: the library CANNOT
+     open/ioctl/mmap any device (no open/ioctl/mmap/close/access/dlopen
+     imports), i.e. it never touches /dev/galcore beyond what the plugin
+     itself does; getpid/sched_yield exist only for the fork-safe engine
+     lock (a PID is not a device);
    - no BIND_NOW (DT_FLAGS DF_BIND_NOW / DT_FLAGS_1 DF_1_NOW clear) — lld's
      BIND_NOW segfaults eglibc 2.18's ld.so;
    - no DT_TEXTREL;
@@ -84,7 +86,8 @@ GCO32 = [
     "gcoSURF_SetColorType", "gcoSURF_SetWindow", "gcoSURF_Unlock",
 ]
 TEST_HELPER = "nac_gal_soft2d_test_reset"
-ALLOWED_UNDEF = {"calloc", "free", "memcpy", "memset", "strcmp", "getenv", "write"}
+ALLOWED_UNDEF = {"calloc", "free", "memcpy", "memset", "strcmp", "getenv",
+                 "write", "getpid", "sched_yield"}
 FORBIDDEN_UNDEF = {
     "open", "open64", "ioctl", "mmap", "mmap64", "munmap", "close", "access",
     "dlopen", "dlsym", "fopen", "fopen64", "openat",

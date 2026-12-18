@@ -41,7 +41,28 @@ struct wl_egl_window {
     void (*destroy_window_callback)(void *);
 };
 
+/* Backend resolution state: 0 = unresolved, 1 = Mesa (safe), -1 = the stock
+ * Vivante libEGL is loaded (this shim must not build Mesa-layout windows).
+ *
+ * W93 lifecycle fix (2026-12-18): there is NO "resolution in progress" state
+ * and NO wait for one. The previous form published 2 (resolving) with a CAS,
+ * let one thread decide, and spun `while (state == 2)` in every other caller.
+ * That spin is a permanent wedge in a forked child: this library is
+ * LD_PRELOADed into the stock HMI clients, those clients fork (crash
+ * reporters, wd_trigger, helper children), and a child only ever contains the
+ * forking thread. A fork taken while the parent was between the CAS and the
+ * final store leaves the child with state == 2 and no decider, so the child's
+ * main thread spins forever inside wl_egl_window_create()/resize() -- it never
+ * returns to the Qt event loop, the client never commits another buffer (the
+ * Settings module stays on LOADING, its D-Bus object answers NoReply) and the
+ * compositor is left painting only its background.
+ *
+ * The answer is a pure function of the loaded images, so every thread and
+ * every forked child can simply compute it: wait-free, fork-safe, and no
+ * cross-thread hand-off at all. A stale/foreign "resolving" value (2) left by
+ * an older library instance is treated exactly like 0. */
 static volatile int nac_wlegl_backend_state;
+static volatile int nac_wlegl_backend_warned;
 
 static void nac_wlegl_write(const char *text) {
     size_t n = 0;
@@ -52,25 +73,30 @@ static void nac_wlegl_write(const char *text) {
     (void)write(2, text, n);
 }
 
+/* Idempotent, reentrant: dlsym() is thread-safe and the answer only depends on
+ * which EGL/GAL images are loaded, so no caller ever has to wait for another. */
+static int nac_wlegl_resolve_backend(void) {
+    return dlsym &&
+           dlsym(RTLD_DEFAULT, "fbGetDisplay") &&
+           !dlsym(RTLD_DEFAULT, "eglGetPlatformDisplayEXT")
+        ? -1 : 1;
+}
+
 static int nac_wlegl_backend_is_safe(void) {
     int state = nac_wlegl_backend_state;
-    if (state == 0) {
-        if (__sync_bool_compare_and_swap(&nac_wlegl_backend_state, 0, 2)) {
-            state = dlsym &&
-                    dlsym(RTLD_DEFAULT, "fbGetDisplay") &&
-                    !dlsym(RTLD_DEFAULT, "eglGetPlatformDisplayEXT")
-                ? -1 : 1;
-            nac_wlegl_backend_state = state;
-            if (state < 0) {
-                nac_wlegl_write(
-                    "NAC_WLEGL_BACKEND mismatched reason=vivante-libegl-loaded\n");
-            }
-        } else {
-            state = nac_wlegl_backend_state;
-        }
+    if (state == 1) {
+        return 1;
     }
-    while (state == 2) {
-        state = nac_wlegl_backend_state;
+    if (state < 0) {
+        return 0;
+    }
+    /* 0, or a stale in-progress 2 inherited across fork: resolve here. */
+    state = nac_wlegl_resolve_backend();
+    nac_wlegl_backend_state = state;
+    if (state < 0 &&
+        __sync_bool_compare_and_swap(&nac_wlegl_backend_warned, 0, 1)) {
+        nac_wlegl_write(
+            "NAC_WLEGL_BACKEND mismatched reason=vivante-libegl-loaded\n");
     }
     return state > 0;
 }

@@ -132,6 +132,11 @@ extern void  *memset(void *s, int c, gctSIZE_T n);
 extern int    strcmp(const char *a, const char *b);
 extern char  *getenv(const char *name);
 extern int    write(int fd, const void *buf, unsigned long n);
+/* Fork-safe engine lock (see eng_lock): the owner's PID distinguishes a
+ * contended lock from one inherited across fork(). Both are plain libc calls
+ * that touch no device; the shim still cannot open/ioctl/mmap anything. */
+extern int    getpid(void);
+extern int    sched_yield(void);
 
 /* forward: format-descriptor lookup (defined in the table section below) */
 static const unsigned char *fmt_desc_lookup(gctUINT32 Format);
@@ -399,10 +404,65 @@ struct shim_2d {
 };
 
 static struct shim_2d g_2d;        /* the singleton engine */
-static volatile int g_lock;
+static volatile int g_lock;        /* 1 = held */
+static volatile int g_lock_pid;    /* PID of the process that took it last */
 
-static void eng_lock(void)   { while (__sync_lock_test_and_set(&g_lock, 1)) { } }
-static void eng_unlock(void) { __sync_lock_release(&g_lock); }
+/* Bounded spin before yielding; large enough that the ordinary short
+ * contention (one blit in flight) never reaches a syscall. */
+#define NAC_ENG_LOCK_SPINS 8192
+
+/* Engine lock. Two properties this must keep, both observed at the
+ * virtualization boundary on the stock UI lane:
+ *
+ *   1. Fork safety. winston/libwlxs-viv-output forks (crash reporter,
+ *      wd_trigger, helper children) while a blit may be in flight from
+ *      another thread. The child inherits g_lock == 1 and only the forking
+ *      thread -- the holder does not exist there, so a plain spin never ends:
+ *      every later blit in that child burns a CPU forever, the HMI stops
+ *      committing buffers (Settings stuck on LOADING) and the compositor ends
+ *      up painting its background only. Because the child's memory is private
+ *      after fork(), it can safely reclaim the inherited lock: an owner PID
+ *      that is not this process can only mean an inherited lock.
+ *   2. No unbounded busy-wait between live threads. Contention is real (the
+ *      compositor's own blits vs a client's), so a long hold must yield the
+ *      CPU instead of starving the holder on the 1-2 cores TCG gives us.
+ *      Ownership is never stolen from a live holder (that would tear a frame),
+ *      only a dead one's. */
+static void eng_lock(void) {
+    int pid = getpid();
+    int owner = g_lock_pid;
+    int spins = 0;
+    if (owner != pid) {
+        if (owner == 0) {
+            /* First use in this process: exactly one thread claims the slot. */
+            (void)__sync_val_compare_and_swap(&g_lock_pid, 0, pid);
+        } else {
+            /* Inherited across fork(): the holder thread does not exist here
+             * and our memory is private, so reclaim the lock. */
+            g_lock_pid = pid;
+            g_lock = 0;
+        }
+    }
+    for (;;) {
+        if (!__sync_lock_test_and_set(&g_lock, 1)) {
+            return;
+        }
+        if (g_lock_pid != pid) {
+            /* Only reachable through the inherited-across-fork path. */
+            g_lock_pid = pid;
+            g_lock = 0;
+            continue;
+        }
+        if (++spins >= NAC_ENG_LOCK_SPINS) {
+            spins = 0;
+            (void)sched_yield();
+        }
+    }
+}
+
+static void eng_unlock(void) {
+    __sync_lock_release(&g_lock);
+}
 
 /* ---- address → surface resolution (see header comment, runtime-verify) --- */
 /* Two passes: an exact physical match first (the plugin's cached address
