@@ -11,11 +11,35 @@ export QEMU_SRC=/tmp/nac-native-11.1.4
 sh tools/build_qemu_native.sh
 python3 tools/stock_full_boot.py --with-display
 sh tools/check_host.sh
-NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui
 ```
 
-Choose a free slot on the owner Mac. Always use the gate. The default binary is `$HOME/nac-qemu-native/qemu-system-arm`. The packer rebuilds `emulator-rt/images/rt-stock-full.cpio.gz` from the firmware initramfs and stock overlay. Rebuild after changing guest assets. Add `--headless` for serial output or `--scale 2` for a larger window. Use `./run-native-qemu.sh --stock-ui --print-config` to inspect settings without launching QEMU.
+### Quick-start commands (macOS)
 
-Host checks verify the pinned SD image, native prerequisites, syntax, synthetic witness and unit suites. The patch application test needs a local tagged QEMU source checkout. Offline tests alone cannot establish boot, touch, HOME or vehicle behavior.
+Always launch through `tools/qemu_gate.sh` and choose a free slot (`NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<1..10>`):
+
+```sh
+# Cold boot interactive Cocoa GUI with virtual car telemetry
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
+  ./run-native-qemu.sh --stock-ui --vcar
+
+# Save a ready VM snapshot, then resume in ~3 s (private directory, never committed)
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
+  ./run-native-qemu.sh --stock-ui --savevm /tmp/nac-snap
+# Once ready, in another terminal: python3 tools/native_snapshot.py save /tmp/nac-snap/qmp
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
+  ./run-native-qemu.sh --stock-ui --loadvm /tmp/nac-snap
+
+# Attach a local MP3 file (or directory) as a virtual USB stick + live macOS CoreAudio playback
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
+  ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
+```
+
+The default binary is `$HOME/nac-qemu-native/qemu-system-arm`. The packer rebuilds `emulator-rt/images/rt-stock-full.cpio.gz` from the firmware initramfs and stock overlay. Rebuild after changing guest assets. Add `--headless` for serial output, `--scale 2` to fit the window, or `--mem 2G` to adjust guest RAM. Use `./run-native-qemu.sh --stock-ui --print-config` to inspect settings without launching QEMU.
+
+### Current limitations
+
+- Emulated software graphics (CPU-bound Mesa/GAL shim) and RAM-only overlays; no real vehicle CAN/VUC hardware or persistent NAND/eMMC writes.
+- Audio streams from guest PulseAudio over a secondary QEMU serial socket to macOS `AudioToolbox` CoreAudio (`tools/macos_coreaudio_stream.py`, zero third-party dependencies).
+- Host checks verify the pinned SD image, native prerequisites, syntax, synthetic witness and unit suites. Offline tests alone cannot establish boot, touch, HOME or vehicle behavior.
 
 `vehicle_tested=false` · `installable=false` · `installability_verified=false`

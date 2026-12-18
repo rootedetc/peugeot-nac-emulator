@@ -19,6 +19,10 @@
 #                 Once ready, run python3 tools/native_snapshot.py save DIR/qmp
 #   --loadvm DIR  Resume nac-ready with identical hardware and overlay options.
 #                 Requires the patched binary and qemu-img. Keep DIR private.
+#   ./run-native-qemu.sh --stock-ui --vcar           Stock OS UI + virtual car
+#   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
+#                                                    USB MP3 + live macOS audio
+#   ./run-native-qemu.sh --stock-ui --mem 2G         custom guest RAM size
 #   ./run-native-qemu.sh --help                      this text
 #
 # --stock-ui (alias --interactive) = --stock-os plus the proven Stock-UI lanes,
@@ -54,6 +58,7 @@
 # populated main checkout when launching from an isolated worktree.
 # NAC_RT_SMP selects 1–4 vCPUs (default 4).
 set -eu
+orig_pwd=$PWD
 cd "$(dirname "$0")"
 mode=default
 prepare_only=0
@@ -63,12 +68,16 @@ scale=1
 zoom_to_fit=
 snapshot_mode=
 print_config=0
+usb_mp3=
+audio_live=0
+vcar_flag=0
+mem_flag=
 while [ "$#" -gt 0 ]; do
     case $1 in
         --savevm|--loadvm)
             [ "$#" -ge 2 ] && [ -n "$2" ] && [ -z "$snapshot_mode" ] || exit 2
             snapshot_mode=$1
-            case "$2" in /*) snapshot_dir=$2 ;; *) snapshot_dir=$PWD/$2 ;; esac
+            case "$2" in /*) snapshot_dir=$2 ;; *) snapshot_dir=$orig_pwd/$2 ;; esac
             shift 2 ;;
         --stock-os) mode=stock; shift ;;
         --stock-ui|--interactive) stock_ui=1; shift ;;
@@ -84,12 +93,36 @@ while [ "$#" -gt 0 ]; do
         --scale=*) scale=${1#--scale=}; shift ;;
         --zoom-to-fit) zoom_to_fit=on; shift ;;
         --no-zoom-to-fit) zoom_to_fit=off; shift ;;
+        --usb-mp3)
+            [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --usb-mp3 needs a file or directory" >&2; exit 2; }
+            case "$2" in /*) usb_mp3=$2 ;; *) usb_mp3=$orig_pwd/$2 ;; esac
+            shift 2 ;;
+        --usb-mp3=*)
+            _u=${1#--usb-mp3=}
+            [ -n "$_u" ] || { echo "run-native-qemu.sh: --usb-mp3 needs a file or directory" >&2; exit 2; }
+            case "$_u" in /*) usb_mp3=$_u ;; *) usb_mp3=$orig_pwd/$_u ;; esac
+            shift ;;
+        --audio-live) audio_live=1; shift ;;
+        --vcar) vcar_flag=1; shift ;;
+        --mem)
+            [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --mem needs a size (e.g. 1G, 2G)" >&2; exit 2; }
+            mem_flag=$2; shift 2 ;;
+        --mem=*) mem_flag=${1#--mem=}; shift ;;
         --print-config) print_config=1; shift ;;
         -h|--help) sed -n '2,/^set -eu$/p' "$0" | sed '$d'; exit 0 ;;
         *) echo "run-native-qemu.sh: unknown argument: $1" >&2
            echo "run-native-qemu.sh: see $0 --help" >&2; exit 2 ;;
     esac
 done
+mem=${mem_flag:-${NAC_RT_MEM:-1G}}
+case $mem in
+    ''|*[!0-9MGmg]*) echo "run-native-qemu.sh: --mem must be a size like 1G or 2048M (got '$mem')" >&2; exit 2 ;;
+esac
+if [ "$vcar_flag" = 1 ]; then
+    mode=stock
+    NAC_STOCK_VCAR=1
+    export NAC_STOCK_VCAR
+fi
 case $scale in
     ''|*[!0-9]*) echo "run-native-qemu.sh: --scale needs a positive integer (got '$scale')" >&2; exit 2 ;;
 esac
@@ -312,7 +345,9 @@ fi
 # the asset scan or a boot.
 # Optional stock overrides require explicit consent above. All boots use systemd.
 mode=stock
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar"
+usb_mp3_flag=0
+if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live usb_mp3=$usb_mp3_flag"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     echo "NAC_NATIVE_CONFIG $lane"
@@ -349,7 +384,14 @@ for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qem
     [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }
 done
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
-trap 'rm -rf "$tmp"' EXIT
+audio_streamer_pid=
+cleanup_native() {
+    if [ -n "${audio_streamer_pid:-}" ]; then
+        kill "$audio_streamer_pid" 2>/dev/null || true
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup_native EXIT
 if [ "$home_trace_plugin" = 1 ]; then
     python3 tools/native_home_trace.py "$assets/firmware/w4-44.07.33.32" "$tmp/home-trace.so"
 fi
@@ -588,6 +630,36 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         python3 tools/native_virtual_car_probe.py --overlay-out "$vcar_cpio"
         echo "NAC_STOCK_VCAR overlay=$vcar_cpio"
     fi
+    native_audio_cpio=""
+    usb_mp3_img=""
+    if [ -n "$usb_mp3" ]; then
+        [ -e "$usb_mp3" ] || { echo "run-native-qemu.sh: --usb-mp3 path not found: $usb_mp3" >&2; exit 2; }
+        usb_mp3_img="$tmp/usb-mp3-fat32.img"
+        python3 tools/native_audio_mp3_probe.py --build-fat32 "$usb_mp3" --image-out "$usb_mp3_img" >/dev/null
+        echo "NAC_NATIVE_USB_MP3 source=$usb_mp3 image=$usb_mp3_img"
+    fi
+    if [ -n "$usb_mp3" ] || [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
+        na_dir="$tmp/native-audio/nac-full"
+        na_units="$na_dir/run/systemd/system"
+        na_src=emulator-rt/guest/stock-overlay/native-audio
+        mkdir -p "$na_dir/scripts" "$na_units/pulseaudio.service.d" \
+                 "$na_units/nac-full-os.target.d"
+        cp "$na_src/nac-native-audio.sh" "$na_dir/scripts/nac-native-audio.sh"
+        chmod 0755 "$na_dir/scripts/nac-native-audio.sh"
+        mp3_decoder=${NAC_MP3_DECODER:-/tmp/w93-5e/nac-mp3-decode}
+        if [ -x "$mp3_decoder" ]; then
+            cp "$mp3_decoder" "$na_dir/scripts/nac-mp3-decode"
+            chmod 0755 "$na_dir/scripts/nac-mp3-decode"
+        fi
+        cp "$na_src/pulseaudio.conf" "$na_units/pulseaudio.service.d/zz-nac-native.conf"
+        cp "$na_src/nac-full-os.conf" "$na_units/nac-full-os.target.d/zz-nac-native.conf"
+        cp "$na_src/nac-native-audio.service" "$na_units/nac-native-audio.service"
+        cp "$na_src/nac-native-jukebox.service" "$na_units/nac-native-jukebox.service"
+        (cd "$tmp/native-audio" && find nac-full -print | sort | cpio -o -H newc > "$tmp/native-audio.cpio")
+        native_audio_cpio="$tmp/native-audio.cpio.gz"
+        gzip -c "$tmp/native-audio.cpio" > "$native_audio_cpio"
+        echo "NAC_NATIVE_AUDIO_OVERLAY cpio=$native_audio_cpio audio_live=$audio_live"
+    fi
     # Lane 3 VUC/persist hook: sourced only when NAC_STOCK_VUC_PERSIST=1, after
     # every other cpio exists so it can inspect "$tmp"/"$base" if it wants to.
     vuc_cpio=""
@@ -600,6 +672,9 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
         ${audio_cpio:+"$audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} > "$tmp/overlay.img"
+    if [ -n "$native_audio_cpio" ]; then
+        cat "$native_audio_cpio" >> "$tmp/overlay.img"
+    fi
     if [ -n "$vuc_cpio" ]; then
         # Appended LAST so the hook's own files win over every earlier member;
         # with NAC_STOCK_VUC_PERSIST=0 this branch is never taken and the two
@@ -646,6 +721,28 @@ fi
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
 fi
+if [ -n "${usb_mp3_img:-}" ]; then
+    set -- "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on" \
+        -device "usb-storage,drive=nacjukebox,bus=usb-bus.0" "$@"
+fi
+audio_sock=""
+if [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
+    audio_sock=${NAC_AUDIO_SOCK:-$tmp/nac-audio.sock}
+    rm -f "$audio_sock"
+    set -- -serial "unix:$audio_sock,server=on,wait=off" "$@"
+    if [ "$audio_live" = 1 ]; then
+        audio_args="--unix $audio_sock"
+        if [ "${NAC_AUDIO_NO_DEVICE:-0}" = 1 ]; then
+            audio_args="$audio_args --no-audio-device"
+        fi
+        if [ -n "${NAC_AUDIO_WAV_TEE:-}" ]; then
+            audio_args="$audio_args --wav-tee $NAC_AUDIO_WAV_TEE"
+        fi
+        # shellcheck disable=SC2086
+        python3 tools/macos_coreaudio_stream.py $audio_args &
+        audio_streamer_pid=$!
+    fi
+fi
 # Lane 3 VUC/persist argv: empty unless NAC_STOCK_VUC_PERSIST=1 sourced a hook
 # that set it, so the default command line is exactly the one every earlier
 # lane used.
@@ -653,7 +750,7 @@ if [ -n "${vuc_qemu_args:-}" ]; then
     # shellcheck disable=SC2086
     set -- $vuc_qemu_args "$@"
 fi
-"$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m 1G \
+"$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
     -display "$display" -monitor none -serial stdio -nic none "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \

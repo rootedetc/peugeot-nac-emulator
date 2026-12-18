@@ -68,21 +68,39 @@ def count_mpeg_sync_frames(data: bytes) -> int:
     return count
 
 
+def _make_83_name(path: Path, index: int) -> bytes:
+    stem = "".join(ch for ch in path.stem.upper() if ch.isalnum() or ch in "_-")
+    if not stem:
+        stem = f"TRACK{index:02d}"
+    stem = stem[:8].ljust(8)
+    ext = (path.suffix.lstrip(".").upper() or "MP3")[:3].ljust(3)
+    return (stem + ext).encode("ascii")
+
+
 def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
-    size = size_mb * 1024 * 1024
+    if mp3.is_dir():
+        mp3_files = sorted(
+            p for p in mp3.iterdir() if p.is_file() and p.suffix.lower() == ".mp3"
+        )
+        if not mp3_files:
+            raise RuntimeError(f"no .mp3 files found in directory: {mp3}")
+    else:
+        if not mp3.is_file():
+            raise RuntimeError(f"MP3 path not found: {mp3}")
+        mp3_files = [mp3]
+
+    total_payload = sum(p.stat().st_size for p in mp3_files)
+    needed_mb = max(size_mb, (total_payload // (1024 * 1024)) + 8)
+    size = needed_mb * 1024 * 1024
     sector_size = 512
     sectors = size // sector_size
     reserved = 32
     fat_count = 2
-    fat_sectors = (sectors - reserved) // (256 * fat_count + 1)
-    fat_sectors = max(16, ((sectors - reserved) // (256 * fat_count + 1) + 255) // 256 * 256)
-    # Use 16 KiB FATs; a 32 MiB image needs 128 sectors with 1-sector clusters.
-    fat_sectors = 128
+    sectors_per_cluster = 1 if needed_mb <= 32 else 8
+    fat_sectors = max(128, ((sectors // sectors_per_cluster) * 4 + sector_size - 1) // sector_size)
     root_cluster = 2
-    data_start = reserved + fat_count * fat_sectors
-    clusters = (sectors - data_start)
-    sectors_per_cluster = 1
-    data_start_sector = data_start
+    data_start_sector = reserved + fat_count * fat_sectors
+    clusters = (sectors - data_start_sector) // sectors_per_cluster
 
     image_data = bytearray(size)
     image_data[0:3] = b"\xeb\x58\x90"
@@ -116,37 +134,53 @@ def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
     struct.pack_into("<I", fat, 4, 0xffffffff)
     struct.pack_into("<I", fat, 8, 0x0ffffff8)
 
-    mp3_bytes = mp3.read_bytes()
     cluster_bytes = sector_size * sectors_per_cluster
-    needed_clusters = (len(mp3_bytes) + cluster_bytes - 1) // cluster_bytes
-    if needed_clusters + 3 >= clusters:
-        raise RuntimeError("MP3 is too large for virtual FAT32 image")
-    first_cluster = 3
-    for i in range(needed_clusters):
-        value = 0x0fffffff if i == needed_clusters - 1 else first_cluster + i + 1
-        struct.pack_into("<I", fat, (first_cluster + i) * 4, value)
+    root_offset = (data_start_sector + (root_cluster - 2) * sectors_per_cluster) * sector_size
+    next_cluster = 3
+    names: list[str] = []
+    used_names: set[bytes] = set()
+    max_root_entries = cluster_bytes // 32
+    for idx, src_mp3 in enumerate(mp3_files[:max_root_entries], start=1):
+        mp3_bytes = src_mp3.read_bytes()
+        needed_clusters = max(1, (len(mp3_bytes) + cluster_bytes - 1) // cluster_bytes)
+        if next_cluster + needed_clusters >= clusters:
+            raise RuntimeError("MP3 set is too large for virtual FAT32 image")
+        first_cluster = next_cluster
+        for i in range(needed_clusters):
+            value = 0x0fffffff if i == needed_clusters - 1 else first_cluster + i + 1
+            struct.pack_into("<I", fat, (first_cluster + i) * 4, value)
+        next_cluster += needed_clusters
+
+        name83 = b"NACTONE MP3" if len(mp3_files) == 1 and src_mp3.name == "nac-tone-440.mp3" else _make_83_name(src_mp3, idx)
+        if name83 in used_names:
+            name83 = f"TRACK{idx:03d}MP3".encode("ascii")
+        used_names.add(name83)
+        names.append(f"{name83[:8].decode().strip()}.{name83[8:11].decode().strip()}")
+
+        entry = bytearray(32)
+        entry[0:11] = name83
+        entry[11] = 0x20
+        struct.pack_into("<H", entry, 20, (first_cluster >> 16) & 0xffff)
+        struct.pack_into("<H", entry, 26, first_cluster & 0xffff)
+        struct.pack_into("<I", entry, 28, len(mp3_bytes))
+        entry_off = root_offset + (idx - 1) * 32
+        image_data[entry_off:entry_off + 32] = entry
+
+        data_offset = (data_start_sector + (first_cluster - 2) * sectors_per_cluster) * sector_size
+        image_data[data_offset:data_offset + len(mp3_bytes)] = mp3_bytes
 
     # Copy the FAT to both FAT copies.
     second_fat = (reserved + fat_sectors) * sector_size
     image_data[second_fat:second_fat + fat_sectors * sector_size] = fat
 
-    root_offset = (data_start_sector + (root_cluster - 2) * sectors_per_cluster) * sector_size
-    entry = bytearray(32)
-    entry[0:11] = b"NACTONE MP3"
-    entry[11] = 0x20
-    struct.pack_into("<H", entry, 20, (first_cluster >> 16) & 0xffff)
-    struct.pack_into("<H", entry, 26, first_cluster & 0xffff)
-    struct.pack_into("<I", entry, 28, len(mp3_bytes))
-    image_data[root_offset:root_offset + 32] = entry
-
-    data_offset = (data_start_sector + (first_cluster - 2) * sectors_per_cluster) * sector_size
-    image_data[data_offset:data_offset + len(mp3_bytes)] = mp3_bytes
+    image.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(image_data)
     return {
         "path": str(image),
         "bytes": len(image_data),
         "sha256": hashlib.sha256(image_data).hexdigest(),
-        "file": "NACTONE.MP3",
+        "file": names[0],
+        "files": names,
         "partitions": "fat32",
     }
 
@@ -216,7 +250,17 @@ def main() -> int:
     parser.add_argument("--prepare-live", action="store_true")
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--analyze-wav")
+    parser.add_argument("--build-fat32", help="Build a disposable FAT32 USB image from an MP3 file or directory")
+    parser.add_argument("--image-out", help="Output path for --build-fat32")
     args = parser.parse_args()
+
+    if args.build_fat32:
+        if not args.image_out:
+            raise SystemExit("--build-fat32 requires --image-out")
+        info = generate_fat32_image(Path(args.image_out), Path(args.build_fat32))
+        print(__import__("json").dumps(info))
+        return 0
+
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
