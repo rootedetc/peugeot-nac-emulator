@@ -676,3 +676,17 @@ def _ready_with(st, now, sent, console_text):
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
+
+
+class PerTileDispatch(unittest.TestCase):
+    def test_interleaved_duplicate_is_refused_even_with_new_token(self):
+        st = {'hw_dispatches': {}}
+        sent = []
+        for tile in ('media', 'nav'):
+            st['hw_token'] = HW.new_token()
+            W.dispatch_home_once(st, tile, sent.append)
+        st['hw_token'] = HW.new_token()
+        with self.assertRaises(RuntimeError):
+            W.dispatch_home_once(st, 'media', sent.append)
+        self.assertEqual(st['hw_dispatches'], {'media': 1, 'nav': 1})
+        self.assertEqual(len(sent), 2)

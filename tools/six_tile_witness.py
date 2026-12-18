@@ -18,7 +18,7 @@ required before claiming a screen is correct.
 
 HOME proof lane (2026-12-07, `notes/home-witness-2026-12-08.md`): the counted
 proof is delegated to `tools/home_witness.py`, which pairs every block with a
-per-run token and reads only guest-emitted records (no console substring
+per-tile token and reads only guest-emitted records (no console substring
 sampling), dispatches the stock `0x20` command exactly once per tile, and
 requires a fresh carousel frame. `SIX_HOME_WITNESS=0` restores the older
 console-sampling rule for comparison runs; the token-based rule is the default
@@ -84,9 +84,18 @@ HOME_SHOW_MARKER = 'NAC_HMI_TRACE requestShow name=MenuPopup_GeneralMenuLogic.qm
 HOME_GUEST_MARKER = 'NAC_TILE_HOME_GUEST'
 HOME_WAIT = float(os.environ.get('SIX_HOME_WAIT', '25'))
 # ---- home_witness lane (2026-12-07, notes/home-witness-2026-12-08.md) -------
-# The counted HOME proof itself lives in tools/home_witness.py: per-run token,
+# The counted HOME proof itself lives in tools/home_witness.py: per-tile token,
 # guest-emitted records, one dispatch per tile. This witness drives it.
 # SIX_HOME_WITNESS=0 falls back to the pre-2026-12-07 console sampling.
+def dispatch_home_once(st, tile, send_cmd):
+    counts = st['hw_dispatches']
+    HW.assert_single_dispatch(counts.get(tile, 0), tile)
+    command = HW.dispatch_command(st['hw_token'], HOME_CMD_CANDIDATES[0])
+    # Reserve before I/O, since a failed write may have reached the guest.
+    counts[tile] = 1
+    send_cmd(command)
+
+
 def home_witness_off() -> bool:
     """SIX_HOME_WITNESS=0/no/false disables the token-paired HOME proof.
 
@@ -997,9 +1006,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                       'app_log': '', 'errors': []} for t in SELECTED},
         'pass': False,
     }
-    # home_witness run state: one token per boot, one staged helper set, and a
-    # monotonic dispatch counter so a second dispatch is visible to every tile.
-    st['hw_dispatch_n'] = 0
+    st['hw_dispatches'] = {}
     total = len(SELECTED)
     tour_path = os.environ.get('SIX_SCREEN_TOUR')
     tour = None
@@ -1173,7 +1180,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 hw['pass'] = False
                 hw['helper_stage_failed'] = st.get('hw_stage_failed')
             hw['token'] = st.get('hw_token')
-            hw['witness_dispatches_total'] = st.get('hw_dispatch_n', 0)
+            hw['witness_dispatches_total'] = sum(st['hw_dispatches'].values())
             summary['home_witness'] = hw
             summary['home_verdicts'] = {t: per[t] for t in SELECTED}
             # D9: the run exits 0 only when the home_witness verdict is green;
@@ -1538,6 +1545,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         'NAC_OWNER_MAP_MANIFEST',
                         '/mnt/owner-nav/owner-map-sentinel.sha256')
                     send_cmd(
+                        # Guest-local lock also covers a delayed original send.
+                        'mkdir /tmp/six-owner-map-once || exit 1; '
                         'echo SIX_OWNER_MAP_BEGIN; '
                         'modprobe sd_mod; modprobe usb-storage; modprobe ext4; '
                         'mkdir -p /mnt/owner-nav /media/datastore_rw/nav/navengine/etc; '
@@ -1552,7 +1561,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         'mount -t ext4 -o ro,noload "$d" /mnt/owner-nav '
                         '&& echo SIX_OWNER_MOUNTED || echo SIX_OWNER_MOUNT_FAIL; '
                         f'sh /tmp/nac/nac-owner-map.sh /mnt/owner-nav {manifest}; '
-                        'echo SIX_OWNER_MAP_RC=$?; echo SIX_OWNER_MAP_END')
+                        'rc=$?; echo; echo SIX_OWNER_MAP_RC=$rc; echo SIX_OWNER_MAP_END')
                     print(f'SIX nav owner-map staging issued label={label} '
                           f'manifest={manifest}', flush=True)
                     # The click must not beat the single-slot mailbox: wait
@@ -1563,7 +1572,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         con = console()
                         if owner_map_result(con)[0]:
                             break
-                        if retry_lost_cmd(con):
+                        # Allow the paced UART to finish before retrying.
+                        if 'SIX_OWNER_MAP_BEGIN' not in con and retry_lost_cmd(con, window=45):
                             print('SIX CMD RETRY reason=no_echo '
                                   'cmd=owner-map-staging', flush=True)
                         time.sleep(1.0)
@@ -1869,7 +1879,6 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 if 'hw_token' not in st:
                     st['hw_token'] = HW.new_token()
                     st['hw_retried'] = set()
-                    st['hw_dispatch_n'] = 0
                 if not hw_ready(st, now, send_cmd, tile):
                     return None
                 if 'hw_base_sent' not in st:
@@ -1899,10 +1908,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 # injector, HW.assert_single_dispatch() refuses a second call,
                 # and the injector itself counts its invocations.
                 if 'hw_disp_sent' not in st:
-                    HW.assert_single_dispatch(st.get('hw_dispatch_n', 0), tile)
-                    cand = HOME_CMD_CANDIDATES[0]
-                    send_cmd(HW.dispatch_command(st['hw_token'], cand))
-                    st['hw_dispatch_n'] = st.get('hw_dispatch_n', 0) + 1
+                    dispatch_home_once(st, tile, send_cmd)
                     st['hw_disp_sent'] = now
                     st['home_cmd_sent'] = now
                     st['home_clicked_at'] = now
@@ -2034,7 +2040,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                             'home_cmd_attempts', 'home_cmd_cands', 'home_cmd_i',
                             'home_show_baseline',
                             # a retried tile starts a fresh home_witness window;
-                            # hw_dispatch_n is deliberately NOT reset (a tile
+                            # hw_dispatches is deliberately NOT reset (a tile
                             # that was dispatched once and retried would
                             # otherwise look like a first dispatch again)
                             'hw_base_sent', 'hw_disp_sent', 'hw_ver_sent',
@@ -2093,7 +2099,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 crash_since = hw_crash_since(disp_t, final)
                 v = HW.prove_home(
                     text=final, token=st['hw_token'], tile=tile,
-                    dispatch_index=st.get('hw_dispatch_n', 0),
+                    dispatch_index=st['hw_dispatches'].get(tile, 0),
                     frame_t=frame.get('frame_t'),
                     dispatch_t=st.get('hw_disp_sent'),
                     nonblack=frame.get('nonblack') or 0,
@@ -2308,10 +2314,8 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                         'hmi_home_sent', 'home_cmd_sent', 'home_show_baseline',
                         'home_retry', 'home_cmd_cands', 'home_cmd_i',
                         'home_cmd_ok', 'home_cmd_attempts', 'home_clicked_at',
-                        # home_witness per-tile state: a new tile gets a fresh
-                        # baseline/dispatch window (its own token stays, and the
-                        # dispatch counter stays monotonic so a second dispatch
-                        # for ANY tile is still visible in every verdict)
+                        # Isolate guest records while retaining duplicate guards.
+                        'hw_token',
                         'hw_base_sent', 'hw_disp_sent', 'hw_ver_sent',
                         'hw_stage_at', 'hw_retried'):
                 st.pop(key, None)
