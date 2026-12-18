@@ -56,6 +56,7 @@ extern pointer dbus_connection_pop_message(pointer);
 extern int dbus_connection_send(pointer, pointer, u32 *);
 extern void dbus_connection_flush(pointer);
 extern void dbus_message_unref(pointer);
+extern pointer dbus_message_new_signal(const char *, const char *, const char *);
 extern pointer dbus_message_new_method_return(pointer);
 extern pointer dbus_message_new_error(pointer, const char *, const char *);
 extern int dbus_message_get_type(pointer);
@@ -146,6 +147,7 @@ static const char XML_MAPUPDATE[] =
     "<method name=\"RequestUpdatesList\"/>"
     "<method name=\"GetAvailableUpdates\"/>"
     "<method name=\"RequestRegionSelectionStatus\"/>"
+    "<signal name=\"RegionSelectionStatus\"><arg type=\"b\"/></signal>"
     "<method name=\"RequestRegionSelectionDetails\"/>"
     "<method name=\"Install\"/>"
     "</interface>"
@@ -154,6 +156,7 @@ static const char XML_MAPUPDATE[] =
     "<method name=\"RequestUpdatesList\"/>"
     "<method name=\"GetAvailableUpdates\"/>"
     "<method name=\"RequestRegionSelectionStatus\"/>"
+    "<signal name=\"RegionSelectionStatus\"><arg type=\"b\"/></signal>"
     "<method name=\"RequestRegionSelectionDetails\"/>"
     "<method name=\"Install\"/>"
     "</interface>"
@@ -201,6 +204,49 @@ static void reply_bool(pointer call, int value)
     dbus_message_iter_init_append(msg, &it);
     dbus_message_iter_append_basic(&it, DBUS_TYPE_BOOLEAN, &b);
     send_msg(msg);
+}
+
+/* The shipped watcher uses QDBusPendingReply<> and RegionSelectionStatus(bool).
+ * A read-only dataset has no interactive update selection in progress.
+ * Unknown mount state is not evidence for either signal value. */
+extern FILE *fopen(const char *, const char *);
+extern int fclose(FILE *);
+extern int fgetc(FILE *);
+extern char *fgets(char *, int, FILE *);
+extern int sscanf(const char *, const char *, ...);
+
+static int readonly_owner_map(const char *mounts, const char *root)
+{
+    FILE *fp = fopen(mounts, "r");
+    char line[1024], path[256], mode[4];
+    int ro = 0;
+    if (!fp) return 0;
+    while (fgets(line, sizeof line, fp)) {
+        if (sscanf(line, "%*s %255s %*s %3[^, ]", path, mode) == 2 &&
+            strcmp(path, "/media/nav/map") == 0)
+            ro = strcmp(mode, "ro") == 0;
+    }
+    fclose(fp);
+    if (!ro || !(fp = fopen(root, "rb"))) return 0;
+    int present = fgetc(fp) >= 0;
+    fclose(fp);
+    return present;
+}
+
+static void region_selection_status(const char *iface)
+{
+    int ready = readonly_owner_map("/proc/mounts", "/media/nav/map/ROOT.NDS");
+    fprintf(stderr, "NAC_MAPUPDATE_REGION readonly_root=%d\n", ready);
+    if (!ready) return;
+    pointer msg = dbus_message_new_signal(MAPUPDATE_PATH, iface, "RegionSelectionStatus");
+    Iter it;
+    u32 active = 0;
+    if (!msg) return;
+    dbus_message_iter_init_append(msg, &it);
+    if (dbus_message_iter_append_basic(&it, DBUS_TYPE_BOOLEAN, &active))
+        send_msg(msg);
+    else
+        dbus_message_unref(msg);
 }
 
 /* Empty a{qv}: the shipped CNavigationCoreSessionWrapper::GetAllSessions()
@@ -320,8 +366,13 @@ static void handle_call(pointer call)
             fprintf(stderr, "NAC_MAPUPDATE_VISIBILITY visible=%d\n", vis);
             return;
         }
+        if (strcmp(member, "RequestRegionSelectionStatus") == 0) {
+            reply_empty(call);
+            region_selection_status(iface);
+            return;
+        }
         /* Siblings the controller calls elsewhere (RequestUpdatesList /
-         * GetAvailableUpdates / RequestRegionSelectionStatus /
+         * GetAvailableUpdates /
          * RequestRegionSelectionDetails / Install) and anything else: empty
          * reply (never an error), logged above for the runtime lane. */
         reply_empty(call);
