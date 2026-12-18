@@ -130,6 +130,71 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertEqual(ev["carousel_show_calls"], 2)
             self.assertEqual(ev["carousel_return_paths"], 2)
 
+    def test_registration_state_reports_numeric_prefix(self):
+        with tempfile.TemporaryDirectory() as td:
+            trace = Path(td) / "home-trace.local"
+            trace.write_text(
+                "carousel event=registration homes=0 cpu=0\n"
+                "reg 1 1 request\n"
+                "reg 2 1 deferred\n"
+                "reg 3 2 request\n"
+                "reg 4 2 deferred\n"
+                "reg 5 0 available\n"
+                "reg 6 1 replay\n"
+                "reg 7 1 provider\n"
+                "reg 8 1 outbound\n"
+                "reg 9 2 replay\n"
+                "reg 10 2 provider\n"
+                "reg 11 2 outbound\n"
+                "reg 12 0 home1\n"
+            )
+            state = probe.registration_state(trace)
+            self.assertEqual(state["coverage"], "complete")
+            self.assertEqual(state["request"], [1, 2])
+            self.assertEqual(state["outbound"], [1, 2])
+            self.assertEqual(state["broker"], [])
+            self.assertEqual(state["appended"], [])
+
+            self.assertEqual(probe.registration_state(Path(td) / "missing").get("coverage"),
+                             "none")
+            trace.write_text(trace.read_text() + "reg-gap\n")
+            self.assertEqual(probe.registration_state(trace)["coverage"], "gap")
+
+    def test_wait_for_registration_returns_on_outbound(self):
+        with tempfile.TemporaryDirectory() as td:
+            trace = Path(td) / "home-trace.local"
+            trace.write_text(
+                "reg 1 1 request\nreg 2 1 deferred\n"
+                "reg 3 2 request\nreg 4 2 deferred\n"
+                "reg 5 1 outbound\nreg 6 2 outbound\n"
+            )
+            state = probe.wait_for_registration(trace, timeout_s=2.0, interval_s=0.01)
+            self.assertEqual(state["coverage"], "complete")
+            self.assertEqual(state["outbound"], [1, 2])
+            self.assertIn("waited_s", state)
+
+    def test_gate_slot_accepts_any_held_slot(self):
+        self.assertEqual(probe.gate_slot({"NAC_QEMU_GATE_HELD": "1",
+                                          "NAC_QEMU_SLOT": "2"}), "2")
+        for env in ({}, {"NAC_QEMU_GATE_HELD": "1"},
+                    {"NAC_QEMU_GATE_HELD": "1", "NAC_QEMU_SLOT": "x"},
+                    {"NAC_QEMU_GATE_HELD": "1", "NAC_QEMU_SLOT": "0"},
+                    {"NAC_QEMU_GATE_HELD": "0", "NAC_QEMU_SLOT": "1"}):
+            with self.subTest(env=env):
+                with self.assertRaises(SystemExit):
+                    probe.gate_slot(env)
+
+    def test_home_filter_acceptance(self):
+        with tempfile.TemporaryDirectory() as td:
+            trace = Path(td) / "home-trace.local"
+            trace.write_text(
+                "filter seq=1 accepted=0\n"
+                "filter seq=2 accepted=1\n"
+            )
+            self.assertFalse(probe.home_filter_acceptance(trace, 1))
+            self.assertTrue(probe.home_filter_acceptance(trace, 2))
+            self.assertIsNone(probe.home_filter_acceptance(trace, 3))
+
 
     def test_build_probe_env_sets_unified_flags_and_qemu(self):
         with tempfile.TemporaryDirectory() as td:

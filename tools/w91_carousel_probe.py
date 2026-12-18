@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Slot 1 unified 7-overlay on-demand ECSPI1 VUC HOME + carousel + tile tap probe."""
+from __future__ import annotations
+
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -166,6 +169,64 @@ def count_trace_events(trace_path: Path, seq: int) -> dict:
     }
 
 
+REG_RECORD = re.compile(r"reg ([0-9]{1,2}) ([012]) ([a-z0-9]+)")
+
+
+def registration_state(trace_path: Path) -> dict:
+    """Summarize the observer's numeric carousel registration prefix.
+
+    The stock Master filters HOME against the rows registered there. Firing
+    HOME before both rows complete their send is a stock veto, not a lost key.
+    """
+    text = trace_path.read_text(errors="replace") if trace_path.exists() else ""
+    rows: dict[int, list[str]] = {}
+    for line in text.splitlines():
+        match = REG_RECORD.fullmatch(line)
+        if match and match[2] in ("1", "2"):
+            rows.setdefault(int(match[2]), []).append(match[3])
+    kinds = sorted(rows)
+    return {
+        "coverage": ("gap" if "reg-gap" in text else
+                     "complete" if kinds == [1, 2] else
+                     "partial" if kinds else "none"),
+        "request": [k for k in kinds if rows[k][:1] == ["request"]],
+        "outbound": [k for k in kinds if "outbound" in rows[k]],
+        "broker": [k for k in kinds if "broker" in rows[k]],
+        "appended": [k for k in kinds if "appended" in rows[k]],
+    }
+
+
+def wait_for_registration(
+    trace_path: Path,
+    *,
+    timeout_s: float = 90.0,
+    interval_s: float = 1.0,
+) -> dict:
+    """Wait until both numeric rows are sent, or evidence is already unusable.
+
+    A gap means the observer cannot attribute a single carousel sequence;
+    waiting longer cannot fix that, so return at once and let the caller
+    record the prerequisite failure instead of firing a blind HOME.
+    """
+    t0 = time.monotonic()
+    while True:
+        state = registration_state(trace_path)
+        if state["coverage"] == "gap" or len(state["outbound"]) == 2:
+            state["waited_s"] = round(time.monotonic() - t0, 2)
+            return state
+        if time.monotonic() - t0 >= timeout_s:
+            state["waited_s"] = round(time.monotonic() - t0, 2)
+            return state
+        time.sleep(interval_s)
+
+
+def home_filter_acceptance(trace_path: Path, seq: int) -> bool | None:
+    """Return the stock carousel filter result for one HOME sequence, if seen."""
+    text = trace_path.read_text(errors="replace") if trace_path.exists() else ""
+    match = re.search(rf"^filter seq={seq} accepted=([01])$", text, re.M)
+    return None if not match else match[1] == "1"
+
+
 def tap_point(qmp: Qmp, x: int, y: int) -> None:
     for events in build_click(x, y, 1920, 720):
         rep = qmp.send(events)
@@ -201,9 +262,17 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
     return env
 
 
+def gate_slot(env=None) -> str:
+    """Return the held QEMU slot. Any gated slot is valid, not just slot 1."""
+    env = os.environ if env is None else env
+    slot = env.get("NAC_QEMU_SLOT", "")
+    if env.get("NAC_QEMU_GATE_HELD") != "1" or not slot.isdigit() or int(slot) < 1:
+        raise SystemExit("qemu gate slot required")
+    return slot
+
+
 def main():
-    if (os.getenv("NAC_QEMU_GATE_HELD"), os.getenv("NAC_QEMU_SLOT")) != ("1", "1"):
-        raise SystemExit("Slot 1 gate required")
+    slot = gate_slot()
     out = Path(sys.argv[1]).resolve()
     out.mkdir(parents=True, exist_ok=True)
     root = Path(os.environ["NAC_ASSETS"]) / "firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img"
@@ -211,6 +280,7 @@ def main():
     console = out / "console.log"
     result = {
         "before": sha256(root),
+        "gate_slot": slot,
         "vehicle_tested": False,
         "installable": False,
         "installability_verified": False,
@@ -264,6 +334,11 @@ def main():
                 # Give UIFwkMasterProcess a short settle so all 6 rows finish registering
                 time.sleep(5.0)
 
+                # The stock Master filters HOME against its registered input
+                # rows. Wait for both numeric rows to be sent before firing a
+                # key, and record whether the observer can attribute them.
+                result["registration_before_home"] = wait_for_registration(trace)
+
                 (pid, argv), = qemu_descendants(proc.pid)
                 result["pid"] = pid
                 result["drive"] = inspect_rootfs_drive(argv, root)
@@ -300,6 +375,7 @@ def main():
                     "t_s": round(time.monotonic() - t0, 2),
                     "wait_s": carousel_wait_s,
                     "six_tiles_heuristic": carousel_ok,
+                    "filter_accepted": home_filter_acceptance(trace, home_seq),
                     "diff_vs_before": diff1,
                     "trace": count_trace_events(trace, home_seq),
                 })
@@ -367,6 +443,7 @@ def main():
                     "t_s": round(time.monotonic() - t0, 2),
                     "wait_s": ret_wait_s,
                     "six_tiles_heuristic": ret_ok,
+                    "filter_accepted": home_filter_acceptance(trace, home_seq),
                     "diff_vs_foreground": diff3,
                     "diff_vs_carousel": diff3_vs_car,
                     "trace": count_trace_events(trace, home_seq),
