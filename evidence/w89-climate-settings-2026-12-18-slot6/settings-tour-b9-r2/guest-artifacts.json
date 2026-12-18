@@ -1,0 +1,281 @@
+{
+  "app_log_max_bytes": 4194304,
+  "app_logs": {
+    "cap_bytes": 4194304,
+    "files": {
+      "nac-combined-hmi.log": {
+        "attempts": 1,
+        "bytes": 32554,
+        "chunks": 85,
+        "dropped_records": 0,
+        "file_bytes": 32554,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-combined-hmi.log",
+        "sha256": "98289b83ea8f4dd2d408d6dd2b18600255569625820db79ba36cf526ed9337ff",
+        "source": "/tmp/nac-combined-hmi.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-dbus-watch.log": {
+        "attempts": 1,
+        "bytes": 2975,
+        "chunks": 8,
+        "dropped_records": 0,
+        "file_bytes": 2975,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-dbus-watch.log",
+        "sha256": "3e1277f5bdd0e2541b09e056a48f4495f0d7f889362a7edd65999752e09859dd",
+        "source": "/tmp/nac-dbus-watch.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-carinfo.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-carinfo.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-carinfo.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-datetime.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-datetime.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-datetime.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispcfg.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-dispcfg.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-dispcfg.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dispmgr.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-dispmgr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-dispmgr.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-dlt.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-dlt.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-dlt.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-master.log": {
+        "attempts": 1,
+        "bytes": 164,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 164,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-master.log",
+        "sha256": "6ea6c95c6e8f0bc34f9d3b9f8f1ef08e275cebedfb5742a0654b9c7b7154e025",
+        "source": "/tmp/nac-hmi-master.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsc.log": {
+        "attempts": 1,
+        "bytes": 135,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 135,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-nsc.log",
+        "sha256": "e8bb8bb24c609f4a19e7f6c99d2cf4ec4dfcc252af8126d1ef532f284f57e099",
+        "source": "/tmp/nac-hmi-nsc.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-nsm.log": {
+        "attempts": 1,
+        "bytes": 97,
+        "chunks": 1,
+        "dropped_records": 0,
+        "file_bytes": 97,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-nsm.log",
+        "sha256": "51b1ddcd430db1d78825ff26e56b46ae91b74b914dfae455f93a003a83ab2d65",
+        "source": "/tmp/nac-hmi-nsm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-persadm.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-persadm.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-persadm.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-perscache.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-perscache.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-perscache.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-profile.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-profile.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-profile.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-surface.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-surface.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-surface.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemapp.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-systemapp.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-systemapp.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "nac-hmi-systemduser.log": {
+        "attempts": 1,
+        "bytes": 0,
+        "chunks": 0,
+        "dropped_records": 0,
+        "file_bytes": 0,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/nac-hmi-systemduser.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "source": "/tmp/nac-hmi-systemduser.log",
+        "status": "exported",
+        "truncated": false
+      },
+      "settings.log": {
+        "attempts": 1,
+        "bytes": 3190,
+        "chunks": 9,
+        "dropped_records": 0,
+        "file_bytes": 3190,
+        "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/app-logs/settings.log",
+        "sha256": "385bee092927620952c2ec077ed44d472da313e4545be6e1a5c4a83ea3ddaf5c",
+        "source": "/tmp/nac-tile-apps/settings.log",
+        "status": "exported",
+        "truncated": false
+      }
+    },
+    "groups": {
+      "app": {
+        "globs": "/tmp/nac-tile-apps/settings.log",
+        "matches": 1
+      },
+      "hmi": {
+        "globs": "/tmp/nac-hmi-carinfo.log,/tmp/nac-hmi-datetime.log,/tmp/nac-hmi-dispcfg.log,/tmp/nac-hmi-dispmgr.log,/tmp/nac-hmi-dlt.log,/tmp/nac-hmi-master.log,/tmp/nac-hmi-nsc.log,/tmp/nac-hmi-nsm.log,/tmp/nac-hmi-persadm.log,/tmp/nac-hmi-perscache.log,/tmp/nac-hmi-profile.log,/tmp/nac-hmi-surface.log,/tmp/nac-hmi-systemapp.log,/tmp/nac-hmi-systemduser.log,/tmp/nac-combined-hmi.log",
+        "matches": 15
+      },
+      "nav": {
+        "globs": "/tmp/nac-nav-*.log,/tmp/nac-tile-apps/navkit.log",
+        "matches": 0,
+        "status": "absent"
+      },
+      "watch": {
+        "globs": "/tmp/nac-dbus-watch.log",
+        "matches": 1
+      }
+    }
+  },
+  "guest_logs": {
+    "nac-phone-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-phone-mock.log",
+      "status": "absent"
+    },
+    "nac-profile-mock.log": {
+      "attempts": 1,
+      "bytes": 2175,
+      "chunks": 6,
+      "dropped_records": 0,
+      "file_bytes": 2175,
+      "path": "/Users/marko/orca/workspaces/peugeot/w89-climate-settings-live/evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9-r2/guest-logs/nac-profile-mock.log",
+      "sha256": "cce173fbbde16a17aac0489afbb8c53677818e90823308fb7c165ef39b332c76",
+      "status": "exported",
+      "truncated": false
+    },
+    "nac-wifi-mock.log": {
+      "attempts": 1,
+      "path": "/tmp/nac-wifi-mock.log",
+      "status": "absent"
+    }
+  },
+  "installable": false,
+  "log_max_bytes": 1048576,
+  "profile_stub": {
+    "completed": true,
+    "counts": {
+      "det_notify_op1": 4,
+      "det_notify_op2": 4,
+      "det_ready": 1,
+      "det_register": 4,
+      "edges": 13,
+      "notify_all": 8,
+      "notify_op1": 0,
+      "notify_op2": 0,
+      "promote": 0,
+      "ready": 1,
+      "register": 0,
+      "register_all": 4,
+      "skipped": 0
+    },
+    "log": {
+      "lines": "28",
+      "path": "/tmp/nac-profile-mock.log",
+      "present": "1"
+    },
+    "present": true
+  },
+  "vehicle_tested": false
+}

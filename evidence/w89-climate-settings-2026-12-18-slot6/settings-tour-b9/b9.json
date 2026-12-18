@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "kind": "settings-b9-verdict",
+  "evidence": "evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9",
+  "unit": "ovip-sys-hmi-settings",
+  "keys": [
+    "ERG_OVIP_PROFILE_NAME_1",
+    "ERG_OVIP_PROFILE_NAME_2",
+    "ERG_OVIP_PROFILE_NAME_3"
+  ],
+  "fixture": {
+    "ERG_OVIP_PROFILE_NAME_1": "Demo",
+    "ERG_OVIP_PROFILE_NAME_2": "Profile 2",
+    "ERG_OVIP_PROFILE_NAME_3": "Profile 3"
+  },
+  "status": "NO_CLAIM",
+  "reasons": [
+    "shipped Settings identity: missing 'pclInitLibrary => Application: ovip-sys-hmi-settings'",
+    "profile-name row label empty (ink=0, text_px=0): the primary panel is up but no name is rendered (active profile Common, or the PCL name was not read)"
+  ],
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "finished": "2026-12-18T01:10:08",
+  "console": "evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9/console-final-end.log",
+  "frame": "evidence/w89-climate-settings-2026-12-18-slot6/settings-tour-b9/01-settings-open.png",
+  "pixels": {
+    "sha256": "82c90bde7ab811920edd840aa854dafab55b7a3d9341fdea3efdee711352547e",
+    "proof": "82c90bde7ab811920edd840aa854dafab55b7a3d9341fdea3efdee711352547e",
+    "proof_source": "summary.json detail.settings.frame",
+    "name_row": {
+      "region_app": [
+        730,
+        330,
+        1260,
+        440
+      ],
+      "region_whd": [
+        1050,
+        330,
+        1580,
+        440
+      ],
+      "ink": 0,
+      "text_px": 0,
+      "label": "empty"
+    },
+    "status_row": {
+      "region_app": [
+        730,
+        280,
+        1260,
+        335
+      ],
+      "region_whd": [
+        1050,
+        280,
+        1580,
+        335
+      ],
+      "ink": 1734,
+      "text_px": 1392,
+      "label": "text"
+    }
+  }
+}
