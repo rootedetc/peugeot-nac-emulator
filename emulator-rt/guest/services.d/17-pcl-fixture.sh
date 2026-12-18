@@ -93,6 +93,16 @@ for unit in $apps; do
     # shipped document, so nothing is written by default: every payload is an
     # explicit operator byte, written through the real PCL client and logged
     # as a fixture read by the seeder (NAC_PCL_SEED_READ).
+    if [ "$tag" = "internet" ] && [ "${NAC_RT_PCL_WIFI_HWCAP:-0}" = "1" ]; then
+        seed=/tmp/nac-pcl-internet-wifi-hwcap.txt
+        if [ -f "$NAC_PCL_DIR/pcl-internet.txt" ]; then
+            cp "$NAC_PCL_DIR/pcl-internet.txt" "$seed"
+        else
+            echo "# app: $unit" > "$seed"
+        fi
+        printf 'ERG_OVIP_LOADING_SETUP_VARIANTS\t00000100000000000000\n' >> "$seed"
+        echo "NAC_PCL_WIFI_HWCAP_SEED unit=$unit file=$seed key=ERG_OVIP_LOADING_SETUP_VARIANTS val=00000100000000000000"
+    fi
     if [ "$tag" = "drive" ]; then
         if [ "${NAC_RT_PCL_ICE:-0}" = "1" ]; then
             if [ -n "${NAC_RT_PCL_ICE_HY_PRESENT_BYTE:-}" ] || \

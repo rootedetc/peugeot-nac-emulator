@@ -1112,6 +1112,16 @@ fi
                 # python3, so the declared variant is produced on the host
                 # (tools/settings_b9_rct_fixture.py) and only used under the
                 # opt-in knob. Without it the file is byte-identical to today's.
+                if [ "$nac_rct_tag" = "internet" ] && \
+                        [ "${NAC_RT_PCL_WIFI_HWCAP:-0}" = "1" ]; then
+                    nac_rct=/tmp/nac/assets/rct-factory-internet-wifi-hwcap.itz
+                    if [ -f "$nac_rct" ]; then
+                        echo "NAC_PCL_WIFI_HWCAP_RCT unit=$nac_u src=$nac_rct (declared: ERG_OVIP_LOADING_SETUP_VARIANTS)"
+                    else
+                        echo "NAC_PCL_FIXTURE_RCT_DECLARE_FAIL missing=$nac_rct"
+                        nac_rct=/tmp/nac/assets/rct-factory-$nac_rct_tag.itz
+                    fi
+                fi
                 if [ "$nac_rct_tag" = "settings" ] && \
                         [ "${NAC_RT_PCL_PROFILE_NAMES:-0}" = "1" ]; then
                     nac_rct=/tmp/nac/assets/rct-factory-settings-b9.itz

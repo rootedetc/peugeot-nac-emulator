@@ -1405,6 +1405,9 @@ def main():
                  # tools/pcl_fixture_spec.py DRIVE_OBC_KEYS). Without the
                  # forward the seeder never runs and the knob is inert.
                  'PCL_OBC',
+                 # 2026-12-18 W90: opt-in WiFi HardwareCapValue=1 fixture
+                 # (rct-factory-internet-wifi-hwcap.itz + VARIANTS byte 2 bit 0).
+                 'PCL_WIFI_HWCAP',
                  # 2026-12-11 mms-closure (Wave 12): opt-in launch of the
                  # SHIPPED mms.service ExecStart (/usr/bin/mms) from
                  # services.d/18-mms-service.sh. The shipped unit is not in

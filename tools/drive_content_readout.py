@@ -402,8 +402,15 @@ def main(argv=None) -> int:
             if (ev / cand).exists():
                 console_text = (ev / cand).read_text(errors='replace')
                 break
+        dlt_log = ev / 'app-logs' / 'nac-dlt-apps-drive.log'
+        if console_text is not None and dlt_log.exists():
+            console_text = console_text + '\n' + dlt_log.read_text(errors='replace')
         if (ev / 'summary.json').exists():
             summary = json.loads((ev / 'summary.json').read_text())
+        if png is None:
+            for hp in sorted(ev.glob('*-drive-home.png')):
+                png = hp
+                break
     if args.console:
         p = Path(args.console)
         console_text = p.read_text(errors='replace') if p.exists() else None
