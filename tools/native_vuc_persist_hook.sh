@@ -63,11 +63,14 @@ case $nac_vuc_persist in
             --out-dir "$persist_dir" \
             --mask-list "$repo_root/emulator-rt/guest/stock-overlay/mask.list" \
             --ntw-ko "$ntw_ko" \
-            --device sda $gal_shim_arg || return $?
+            --label "${NAC_VUC_PERSIST_LABEL:-persist}" $gal_shim_arg || return $?
         NAC_VUC_PERSIST_CPIO=$persist_dir/vuc-persist.cpio.gz
-        # Bus 3 is reserved by run-native-qemu.sh for usb-tablet; bus 0 is
-        # free in the sabrelite machine's native stock argv.
-        NAC_VUC_PERSIST_QEMU_ARGS="-drive file=$persist_dir/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.0"
+        # Bus 3 is reserved by run-native-qemu.sh for usb-tablet and bus 0 is
+        # the --usb-mp3 medium, which the stock guest expects as /dev/sda. The
+        # persist disk therefore takes its own controller (bus 1): with both
+        # media attached the mp3 stick keeps sda, and the persist disk is
+        # aliased to /dev/persist by its ext4 label, not by its sdX letter.
+        NAC_VUC_PERSIST_QEMU_ARGS="-drive file=$persist_dir/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.1"
         ;;
     *)
         echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got $nac_vuc_persist)" >&2

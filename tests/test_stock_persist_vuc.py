@@ -120,8 +120,19 @@ class QemuDriveArgsTests(unittest.TestCase):
     def test_usb_storage_uses_bus_other_than_tablet_bus(self):
         args = spv.qemu_usb_storage_args('persist.img')
         self.assertEqual(
-            'usb-storage,drive=nacpersist,bus=usb-bus.0', args[3])
+            'usb-storage,drive=nacpersist,bus=usb-bus.1', args[3])
         self.assertNotIn('bus=usb-bus.3', args[3])
+
+    def test_usb_storage_never_shares_the_usb_mp3_bus(self):
+        # --usb-mp3 puts its FAT32 medium on usb-bus.0 and the stock guest
+        # expects it as /dev/sda; the persist disk must not compete for that
+        # controller (its own identity is the ext4 label, not the sdX letter).
+        args = spv.qemu_usb_storage_args('persist.img')
+        self.assertNotIn('bus=%s' % spv.PERSIST_MP3_USB_BUS, args[3])
+        self.assertEqual('usb-bus.0', spv.PERSIST_MP3_USB_BUS)
+        self.assertNotEqual(spv.PERSIST_MP3_USB_BUS, spv.PERSIST_USB_BUS)
+        with self.assertRaises(ValueError):
+            spv.qemu_usb_storage_args('persist.img', bus='usb-bus.3')
 
 
 class UdevRuleTests(unittest.TestCase):
@@ -196,8 +207,13 @@ class StockOverlayTests(unittest.TestCase):
             self.assertIn('wayland.service',
                           members['nac-full/mask.list'].decode().splitlines())
             rule = members['nac-full/scripts/nac-vuc-persist.rules'].decode()
-            self.assertIn('KERNEL=="sda"', rule)
+            # The emulator lane keys the alias on the medium (ext4 label), so
+            # it works whatever sdX letter the guest assigns; a kernel-name
+            # rule would alias the --usb-mp3 stick.
+            self.assertIn('ENV{ID_FS_LABEL}=="persist"', rule)
             self.assertIn('SYMLINK+="persist"', rule)
+            self.assertNotIn('KERNEL==', rule)
+            self.assertNotIn('ATTRS{type}', rule)
 
             image = Path(staged['image'])
             self.assertEqual(8 * 1024 * 1024, image.stat().st_size)
@@ -309,7 +325,7 @@ class StockOverlayTests(unittest.TestCase):
                 ['sh', '-c', command, 'sh', str(HOOK), tmp, str(ASSETS)],
                 env=env, text=True, capture_output=True, check=True)
             self.assertIn('snapshot=on', result.stdout)
-            self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.0',
+            self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.1',
                           result.stdout)
             lines = dict(line.split('=', 1) for line in result.stdout.splitlines()
                          if line.startswith(('ARGS=', 'CPIO=', 'VARGS=', 'VCPIO=')))
@@ -344,7 +360,7 @@ class StockOverlayTests(unittest.TestCase):
             self.assertIn('mnt-wt.img', tokens[1])
             self.assertIn('snapshot=on', tokens[1])
             self.assertEqual('-device', tokens[2])
-            self.assertEqual('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
+            self.assertEqual('usb-storage,drive=nacvucpersist,bus=usb-bus.1',
                              tokens[3])
 
     def test_hook_persist_dir_env_moves_image_out_of_launcher_tmp(self):
@@ -402,9 +418,10 @@ class StockOverlayTests(unittest.TestCase):
 
     def test_run_native_prepare_only_uses_real_hook_and_default_stays_inert(self):
         # End-to-end seam check (no boot): NAC_STOCK_VUC_PERSIST=1 must make
-        # run-native-qemu.sh source the real hook and pick up its cpio/args;
-        # without the flag the hook line must not appear at all, keeping the
-        # default --stock-os assembly unchanged.
+        # run-native-qemu.sh source the real hook and pick up its cpio/args.
+        # Every stock boot now gets that lane automatically (the shipped
+        # Data-mnt-wt.mount needs a /dev/persist medium), so the inert case is
+        # the explicit opt-out NAC_STOCK_VUC_PERSIST=0.
         import shutil
         import tempfile
         if not shutil.which('dtc') or not shutil.which('cpio'):
@@ -434,15 +451,30 @@ class StockOverlayTests(unittest.TestCase):
             self.assertNotIn('args=none', res.stdout)
             self.assertIn('-drive file=', res.stdout)
             self.assertIn('snapshot=on', res.stdout)
-            self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.0',
+            self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.1',
                           res.stdout)
 
+            # Automatic default: the same lane, no flag asked for.
+            auto_env = {k: v for k, v in base_env.items()
+                        if k != 'NAC_STOCK_VUC_PERSIST'}
             res = subprocess.run(
                 ['sh', 'run-native-qemu.sh', '--stock-os', '--prepare-only'],
-                cwd=str(REPO), env=base_env, capture_output=True, text=True,
+                cwd=str(REPO), env=auto_env, capture_output=True, text=True,
+                timeout=300)
+            self.assertEqual(0, res.returncode, res.stderr)
+            self.assertIn('NAC_STOCK_VUC_PERSIST hook=', res.stdout)
+            self.assertIn('-device usb-storage,drive=nacvucpersist,bus=usb-bus.1',
+                          res.stdout)
+
+            # Explicit opt-out: no hook, no extra argv, no extra initrd member.
+            out_env = dict(base_env, NAC_STOCK_VUC_PERSIST='0')
+            res = subprocess.run(
+                ['sh', 'run-native-qemu.sh', '--stock-os', '--prepare-only'],
+                cwd=str(REPO), env=out_env, capture_output=True, text=True,
                 timeout=300)
             self.assertEqual(0, res.returncode, res.stderr)
             self.assertNotIn('NAC_STOCK_VUC_PERSIST hook=', res.stdout)
+            self.assertNotIn('nacvucpersist', res.stdout)
 
     def test_hook_rejects_invalid_flag_and_non_stock_mode(self):
         for flag, mode, expected in (('2', 'stock', 'must be 0 or 1'),
@@ -487,7 +519,9 @@ class StockOverlayTests(unittest.TestCase):
                          str(udev_dst_dir / '60-nac-vuc-persist.rules'))
                 .replace('/run/udev/rules.d', str(udev_dst_dir))
                 .replace('/usr/bin/udevadm', str(fake_udevadm))
-                .replace('/dev/$DEVICE', str(t / 'missing-sda'))
+                .replace('/dev/sd? ', str(t / 'missing-sd?') + ' ')
+                .replace('/dev/mmcblk?p?', str(t / 'missing-mmcblk?p?'))
+                .replace('/dev/persist', str(t / 'missing-persist'))
             )
             res = subprocess.run(
                 ['sh', '-c', patched],

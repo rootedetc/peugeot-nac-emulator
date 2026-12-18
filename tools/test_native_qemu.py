@@ -35,8 +35,12 @@ class NativeQemu(unittest.TestCase):
                     'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'systemd.unit='):
             self.assertIn(arg, script)
         persist_hook = (ROOT / 'tools/native_vuc_persist_hook.sh').read_text()
-        self.assertIn('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
+        # usb-bus.1 is the persist disk's own controller: usb-bus.0 carries the
+        # --usb-mp3 medium (the guest's /dev/sda) and usb-bus.3 the tablet.
+        self.assertIn('usb-storage,drive=nacvucpersist,bus=usb-bus.1',
                       persist_hook)
+        self.assertNotIn('usb-storage,drive=nacvucpersist,bus=usb-bus.0',
+                         persist_hook)
         self.assertNotIn('usb-storage,drive=nacvucpersist,bus=usb-bus.3',
                          persist_hook)
         self.assertEqual(script.count('-drive '), 1)
@@ -424,9 +428,17 @@ class VucPersistHook(unittest.TestCase):
                               env=self.clean_env(**extra_env),
                               capture_output=True, text=True, timeout=300)
 
-    def test_default_is_inert(self):
-        cfg = resolve_config('--stock-ui')
-        self.assertEqual(cfg['vuc_persist'], '0')
+    def test_default_is_the_disposable_persist_medium(self):
+        # Since the 1:1 /dev/persist lane, every stock boot gets the medium so
+        # the shipped Data-mnt-wt.mount has something to mount; an explicit
+        # NAC_STOCK_VUC_PERSIST=0 still disables it and a non-stock default
+        # never arms it.
+        self.assertEqual(resolve_config('--stock-ui')['vuc_persist'], '1')
+        self.assertEqual(resolve_config('--vcar')['vuc_persist'], '1')
+        self.assertEqual(
+            resolve_config('--stock-ui', NAC_STOCK_VUC_PERSIST='0')
+            ['vuc_persist'], '0')
+        self.assertEqual(resolve_config()['vuc_persist'], '0')
         script = self.LAUNCHER.read_text()
         self.assertIn('vuc_persist=${NAC_STOCK_VUC_PERSIST:-0}', script)
         # nothing is sourced and no argv is invented on the default path

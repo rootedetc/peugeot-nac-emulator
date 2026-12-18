@@ -44,6 +44,8 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 
 The default binary is `$HOME/nac-qemu-native/qemu-system-arm`. The packer rebuilds `emulator-rt/images/rt-stock-full.cpio.gz` from the firmware initramfs and stock overlay. Rebuild after changing guest assets. Add `--headless` for serial output, `--scale 2` to fit the window, or `--mem 2G` to adjust guest RAM. Use `./run-native-qemu.sh --stock-ui --print-config` to inspect settings without launching QEMU.
 
+Every stock boot (`--stock-os`, `--stock-ui`, `--vcar`) also attaches a disposable 8 MiB ext4 medium that the guest exposes as `/dev/persist`, so the shipped `Data-mnt-wt.mount` mounts `/Data/mnt-wt` read-write out of the box (no `VCAR_CALIBRATION_SKIPPED_no_snapshot_mount`). The image is created per run under the launcher's temp dir and served with `snapshot=on`; the shipped `rootfs-sd.img` stays `snapshot=on` and is never written. The medium uses its own USB controller and is identified by the ext4 label `persist`, so `--usb-mp3` keeps `/dev/sda`. `NAC_STOCK_VUC_PERSIST=0` opts out; a host without `mkfs.ext4` degrades to the tmpfs `/Data` with a warning.
+
 ### Snapshot lane notes
 
 `--savevm`/`--loadvm` are POSIX: the patched QEMU stages the disposable overlay

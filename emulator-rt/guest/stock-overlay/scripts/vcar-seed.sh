@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
-# Restrict writes to the disposable USB medium attached by the persist hook.
-if ! awk '$2=="/Data/mnt-wt" && ($1=="/dev/sda" || $1=="/dev/persist") {ok=1}
+# Restrict writes to the disposable persist medium attached by the launcher.
+# The stock mount unit consumes /dev/persist (the udev alias of the medium),
+# but accept the underlying node too: --usb-mp3 owns /dev/sda, so the persist
+# disk can enumerate as any sdX or as the stock eMMC partition name.
+if ! awk '$2=="/Data/mnt-wt" &&
+    $1 ~ /^\/dev\/(persist|sd[a-z]+|mmcblk[0-9]+p4)$/ {ok=1}
     END {exit !ok}' /proc/mounts; then
     echo VCAR_CALIBRATION_SKIPPED_no_snapshot_mount
     exit 0

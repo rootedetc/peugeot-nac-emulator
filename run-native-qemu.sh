@@ -87,6 +87,18 @@
 # 0 sources nothing and changes no argv; 1 with the hook missing fails here,
 # before any build. NAC_STOCK_VUC_HOOK overrides the hook path (offline tests).
 #
+# Every stock boot (--stock-os / --stock-ui / --vcar) turns this lane on: the
+# shipped Data-mnt-wt.mount mounts /dev/persist at /Data/mnt-wt, and -M
+# sabrelite has no eMMC/NAND persist partition, so the lane attaches a
+# disposable 8 MiB ext4 image (snapshot=on, discarded on exit) whose medium
+# the RAM-only guest shim aliases to /dev/persist. /Data/mnt-wt then mounts
+# read-write out of the box and vcar-seed.sh stops reporting
+# VCAR_CALIBRATION_SKIPPED_no_snapshot_mount. The medium sits on its own USB
+# controller (usb-bus.1) so --usb-mp3 keeps /dev/sda and the persist disk is
+# identified by filesystem label, never by its sdX letter. A host without
+# mkfs.ext4 degrades to the tmpfs /Data with a warning instead of failing the
+# boot; NAC_STOCK_VUC_PERSIST=0 opts out.
+#
 # Requires the staged native assets from README.md. NAC_ASSETS may point to a
 # populated main checkout when launching from an isolated worktree.
 # NAC_RT_SMP selects 1–4 vCPUs (default 4).
@@ -399,6 +411,12 @@ fi
 #   vuc_qemu_args  extra QEMU argv, prepended to the command line (any drive it
 #                  adds must be a disposable snapshot=on overlay - never the
 #                  firmware image - so the snapshot-only rule still holds)
+vuc_persist_auto=0
+if [ -z "${NAC_STOCK_VUC_PERSIST:-}" ] && [ "$mode" = stock ]; then
+    NAC_STOCK_VUC_PERSIST=1
+    export NAC_STOCK_VUC_PERSIST
+    vuc_persist_auto=1
+fi
 vuc_persist=${NAC_STOCK_VUC_PERSIST:-0}
 case $vuc_persist in 0|1) ;; *) echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got $vuc_persist)" >&2; exit 2 ;; esac
 if [ "$vuc_persist" = 1 ] && [ "$mode" != stock ]; then
@@ -856,9 +874,30 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     vuc_cpio=""
     vuc_qemu_args=""
     if [ "$vuc_persist" = 1 ]; then
+        # Sourced in this shell, so its outputs reach the argv/initrd below.
+        # errexit is off for the sourcing step on purpose: a staged-medium
+        # failure must return a status this block can classify (degrade or
+        # fail closed) instead of aborting the launcher mid-assembly.
+        set +e
         # shellcheck disable=SC1090
         . "$vuc_hook"
-        echo "NAC_STOCK_VUC_PERSIST hook=$vuc_hook cpio=${vuc_cpio:-none} args=${vuc_qemu_args:-none}"
+        vuc_rc=$?
+        set -e
+        if [ "$vuc_rc" = 0 ]; then
+            echo "NAC_STOCK_VUC_PERSIST hook=$vuc_hook cpio=${vuc_cpio:-none} args=${vuc_qemu_args:-none}"
+        else
+            # Only the automatic default degrades: an explicitly selected lane
+            # (NAC_STOCK_VUC_PERSIST=1) must fail loudly instead of booting
+            # without the device it was asked for.
+            vuc_cpio=""
+            vuc_qemu_args=""
+            if [ "$vuc_persist_auto" = 1 ]; then
+                echo "NAC_STOCK_VUC_PERSIST auto=1 state=skipped rc=$vuc_rc reason=stage-failed" >&2
+                echo '  /Data/mnt-wt stays on the disposable tmpfs; stage the guest ntw.ko (NAC_ASSETS) and install e2fsprogs (mkfs.ext4), or set NAC_STOCK_VUC_PERSIST=0 to silence' >&2
+            else
+                exit 2
+            fi
+        fi
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
