@@ -1,0 +1,21 @@
+{
+  "port": 5855,
+  "connected": true,
+  "frames": 6,
+  "bytes": 24884952,
+  "first_seq": 0,
+  "last_seq": 5,
+  "first_ppm": "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-first-seq0.ppm",
+  "last_1920x720_ppm": "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-last-1920x720-seq5.ppm",
+  "nonblack_1920x720_ppm": "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq2-seq2.ppm",
+  "nonblack_1920x720_png": "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq2-seq2.png",
+  "nonblack_frames": [
+    "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq2-seq2.ppm",
+    "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq3-seq3.ppm",
+    "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq4-seq4.ppm",
+    "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq5-seq5.ppm"
+  ],
+  "last_nonblack_1920x720_ppm": "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq5-seq5.ppm",
+  "last_nonblack_1920x720_png": "evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq5-seq5.png",
+  "error": null
+}

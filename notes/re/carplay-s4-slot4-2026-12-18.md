@@ -13,7 +13,7 @@ already be running and background launch does not guarantee packet ordering.
 The helper filters IPv4 mDNS and TCP SYN traffic to ports 7000–7100.
 It cannot attest an authenticated control exchange or rule out IPv6 traffic.
 Check both TCP and UDP sockets. The fallback reads hex ports and little-endian
-IGMP group FB0000E0. These last two proc parsing fixes were tested offline
+IGMP group FB0000E0. These last two proc parsing fixes were tested offline and in the repeat
 after the boot image was packed.
 
 On 44.07.33.32 the responder is mDNSResponder. No Avahi file was found.
@@ -77,3 +77,12 @@ The later AEC launch of app 5 returned 0, CPS3 reported main=owner=2188,
 mapped=1 and iface=1, and DLT recorded HMI creation and CPAL_Main startup.
 The 15 s capture exited 0 with sent=0, rcvd=0, syn=0 and other=34.
 Its window does not cover the late AEC launch. S4 remains unverified.
+
+## Repeat with Slot 4 stream port 5855
+
+The corrected proc probes now show eth0 FB0000E0 and udp/udp6 14E9
+state 07. No TCP entry in the target range appeared at sampling time.
+The 15 s helper returned 0, sent=0 rcvd=0 syn=0 other=56. DIPO again
+returned 3 at the final unit check. CPS1 and CPS3 agreed on PID 2201,
+and CPS3 recorded mapped=1 iface=1 after app 5 launch rc=0.
+Sequence 5 shows the stock six-tile HOME screen. No S4 claim.

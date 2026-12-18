@@ -1,0 +1,21 @@
+listen 127.0.0.1:5855
+connected peer=127.0.0.1:53124
+disconnected
+connected peer=127.0.0.1:53125
+disconnected
+connected peer=127.0.0.1:53126
+disconnected
+connected peer=127.0.0.1:53127
+frame seq=0 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=1 dims=1920x720 bytes=4147200 nonzero_bytes=0
+frame seq=2 dims=1920x720 bytes=4147200 nonzero_bytes=851921
+selected seq=2 dims=1920x720 nonzero_bytes=851921 frame=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq2-seq2.ppm png=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq2-seq2.png
+frame seq=3 dims=1920x720 bytes=4147200 nonzero_bytes=1126472
+selected seq=3 dims=1920x720 nonzero_bytes=1126472 frame=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq3-seq3.ppm png=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq3-seq3.png
+frame seq=4 dims=1920x720 bytes=4147200 nonzero_bytes=1129549
+selected seq=4 dims=1920x720 nonzero_bytes=1129549 frame=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq4-seq4.ppm png=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq4-seq4.png
+frame seq=5 dims=1920x720 bytes=4147200 nonzero_bytes=1129549
+selected seq=5 dims=1920x720 nonzero_bytes=1129549 frame=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq5-seq5.ppm png=evidence/w90-carplay-s4-2026-12-18-slot4/repeat/boot/frame-1920x720-seq5-seq5.png
+disconnected
+connected peer=127.0.0.1:53134
+disconnected
