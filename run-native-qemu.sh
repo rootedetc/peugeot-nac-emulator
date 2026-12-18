@@ -15,6 +15,10 @@
 #   ./run-native-qemu.sh --stock-ui --headless       same lane, no window
 #   ./run-native-qemu.sh --stock-os --prepare-only   assemble/print, never boot
 #   ./run-native-qemu.sh --stock-os                  stock lane, plain defaults
+#   --savevm DIR  Start with a new private snapshot directory on macOS.
+#                 Once ready, run python3 tools/native_snapshot.py save DIR/qmp
+#   --loadvm DIR  Resume nac-ready with identical hardware and overlay options.
+#                 Requires the patched binary and qemu-img. Keep DIR private.
 #   ./run-native-qemu.sh --help                      this text
 #
 # --stock-ui (alias --interactive) = --stock-os plus the proven Stock-UI lanes,
@@ -57,9 +61,15 @@ stock_ui=0
 display_flag=
 scale=1
 zoom_to_fit=
+snapshot_mode=
 print_config=0
 while [ "$#" -gt 0 ]; do
     case $1 in
+        --savevm|--loadvm)
+            [ "$#" -ge 2 ] && [ -n "$2" ] && [ -z "$snapshot_mode" ] || exit 2
+            snapshot_mode=$1
+            case "$2" in /*) snapshot_dir=$2 ;; *) snapshot_dir=$PWD/$2 ;; esac
+            shift 2 ;;
         --stock-os) mode=stock; shift ;;
         --stock-ui|--interactive) stock_ui=1; shift ;;
         --prepare-only) prepare_only=1; shift ;;
@@ -298,6 +308,7 @@ fi
 mode=stock
 lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null"
 if [ "$print_config" = 1 ]; then
+    if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
 fi
@@ -599,6 +610,26 @@ fi
 set --
 if [ "$home_trace_plugin" = 1 ]; then
     set -- -plugin "file=$tmp/home-trace.so,out=$NAC_HOME_PLUGIN_OUT" "$@"
+fi
+unset NAC_SNAPSHOT_CAPTURE NAC_SNAPSHOT_WORK NAC_SNAPSHOT_ROOT NAC_SNAPSHOT_VUC
+if [ -n "$snapshot_mode" ]; then
+    [ "$(uname -s)" = Darwin ] || exit 2
+    export NAC_SNAPSHOT_ROOT="$img/rootfs-sd.img"
+    export NAC_SNAPSHOT_WORK="$snapshot_dir"
+    if [ "$vuc_persist" = 1 ]; then
+        export NAC_SNAPSHOT_VUC="$persist_dir/mnt-wt.img"
+    fi
+    if [ "$snapshot_mode" = --savevm ]; then
+        python3 tools/native_snapshot.py prepare "$snapshot_dir" --root "$NAC_SNAPSHOT_ROOT"             ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"}
+        export NAC_SNAPSHOT_CAPTURE=1
+        NAC_NATIVE_QMP=${NAC_NATIVE_QMP:-$snapshot_dir/qmp}
+    else
+        python3 tools/native_snapshot.py validate "$snapshot_dir"             ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"}
+        if [ "$vuc_persist" = 1 ]; then
+            cp "$snapshot_dir/mnt-wt.img" "$NAC_SNAPSHOT_VUC"
+        fi
+        set -- -loadvm nac-ready "$@"
+    fi
 fi
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
