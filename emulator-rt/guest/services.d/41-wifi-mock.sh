@@ -25,6 +25,12 @@
 #   NAC_WIFI_MOCK_WAIT=10      seconds to wait for the name to appear
 #   NAC_WIFI_MOCK_VERBOSE=1    per-reply dict-key log lines
 #   NAC_WIFI_MOCK_PUSH=1       push one Status(CLIENT_RDY) shortly after start
+#   NAC_WIFI_MOCK_REOWN=1       after the Internet app owns its export name,
+#                               kill + relaunch the mock once so the bus sees a
+#                               NameOwnerChanged transition (W89: the shipped
+#                               Qt 5.5 QDBusServiceWatcher only reacts to
+#                               transitions, never to an already-owned name)
+#   NAC_WIFI_MOCK_REOWN_WAIT=600  cap seconds to wait for the app name
 #   NAC_WIFI_MOCK_*_CODE=...   event-code knobs (see nac_wifi_mock.c)
 #
 # Markers (also on the console through the worker log tail, and on the guest
@@ -42,7 +48,16 @@ NAC_WIFI_MOCK=${NAC_WIFI_MOCK:-0}
 NAC_WIFI_MOCK_WAIT=${NAC_WIFI_MOCK_WAIT:-10}
 NAC_WIFI_MOCK_SO=${NAC_WIFI_MOCK_SO:-/tmp/nac/libNacWifiMock.so}
 NAC_WIFI_MOCK_LOG=${NAC_WIFI_MOCK_LOG:-/tmp/nac-wifi-mock.log}
-NAC_WIFI_MOCK_PIDFILE=/tmp/nac-wifi-mock.pid
+NAC_WIFI_MOCK_PIDFILE=${NAC_WIFI_MOCK_PIDFILE:-/tmp/nac-wifi-mock.pid}
+NAC_WIFI_MOCK_REOWN=${NAC_WIFI_MOCK_REOWN:-0}
+NAC_WIFI_MOCK_REOWN_WAIT=${NAC_WIFI_MOCK_REOWN_WAIT:-600}
+NAC_WIFI_MOCK_REOWN_POLL=${NAC_WIFI_MOCK_REOWN_POLL:-5}
+NAC_WIFI_MOCK_REOWN_SETTLE=${NAC_WIFI_MOCK_REOWN_SETTLE:-2}
+NAC_WIFI_MOCK_BUSYBOX=${NAC_WIFI_MOCK_BUSYBOX:-/bin/busybox}
+# Name the Internet app exports when its HMI core is up (W88 run A proved the
+# app registers it over the system bus); the re-own waits for this so the
+# app's CWifiManagerService watcher already exists when the transition fires.
+NAC_WIFI_MOCK_REOWN_APP_NAME=${NAC_WIFI_MOCK_REOWN_APP_NAME:-com.ovip.hmi.internet.InternetDataService}
 
 echo "NAC_WIFI_MOCK_HOOK_SOURCED=1"
 
@@ -64,6 +79,25 @@ nac_wifi_mock_owned() {
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.NameHasOwner string:com.contiautomotive.WIFI.MgrService \
         2>/dev/null | grep -q 'boolean true'
+}
+
+nac_wifi_name_owned() {
+    "$nac_dbussend" --system --print-reply --reply-timeout=1000 \
+        --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus.NameHasOwner string:"$1" \
+        2>/dev/null | grep -q 'boolean true'
+}
+
+# Launch (or relaunch) the typed mock: constructor requests the name, then
+# loops. The log file is where the mock's NAC_WIFI_MOCK_* markers land.
+nac_wifi_mock_launch() {
+    (
+        DBUS_SYSTEM_BUS_ADDRESS="${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}" \
+        NAC_WIFI_MOCK=1 \
+        LD_PRELOAD=$NAC_WIFI_MOCK_SO \
+            $NAC_WIFI_MOCK_BUSYBOX sleep 86400 >>"$NAC_WIFI_MOCK_LOG" 2>&1 &
+        echo $! >"$NAC_WIFI_MOCK_PIDFILE"
+    ) </dev/null
 }
 
 # Prefer the guest's dbus-send; fall back to the busybox applet if the image
@@ -106,15 +140,8 @@ if nac_wifi_mock_owned; then
     return 0
 fi
 
-# 3) Launch the typed mock. Its constructor requests the name and loops; the
-#    log file is where the mock's NAC_WIFI_MOCK_* markers land.
-(
-    DBUS_SYSTEM_BUS_ADDRESS="${nac_bus_addr:-${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}}" \
-    NAC_WIFI_MOCK=1 \
-    LD_PRELOAD=$NAC_WIFI_MOCK_SO \
-        /bin/busybox sleep 86400 >"$NAC_WIFI_MOCK_LOG" 2>&1 &
-    echo $! >"$NAC_WIFI_MOCK_PIDFILE"
-) </dev/null
+# 3) Launch the typed mock (factored so the re-own path can relaunch it).
+nac_wifi_mock_launch
 echo "NAC_WIFI_MOCK_HOOK=launch so=$NAC_WIFI_MOCK_SO log=$NAC_WIFI_MOCK_LOG"
 echo "NAC_WIFI_MOCK_HOOK_LOG=$NAC_WIFI_MOCK_LOG"
 
@@ -142,6 +169,46 @@ echo "NAC_WIFI_MOCK_HOOK_LOG=$NAC_WIFI_MOCK_LOG"
     trap '' HUP
     tail -n +1 -f "$NAC_WIFI_MOCK_LOG" 2>/dev/null
 ) </dev/null &
+
+# 6) Opt-in RE-OWN transition (NAC_WIFI_MOCK_REOWN=1). W89 static finding:
+#    the shipped Qt 5.5.0 QDBusServiceWatcher (libQt5DBus.so.5.5.0,
+#    QDBusConnectionPrivate::watchService) only connectSignal()s a
+#    NameOwnerChanged match - it never queries the current owner, so a name
+#    owned BEFORE the app's CWifiManagerService ctor ran never produces
+#    serviceRegistered, sltServiceRegistered never runs, and the app never
+#    issues GetStatus (W88 run A: mock owned the name from boot, 0 calls).
+#    On the car wifimgr starts after the HMI, so the transition exists there.
+#    Here we create the transition honestly: wait until the Internet app owns
+#    its export name (HMI core up, watcher installed), then kill + relaunch
+#    the mock once. Markers: NAC_WIFI_MOCK_REOWN=waiting|kill|relaunch|done|
+#    timeout|no_pid.
+if [ "$NAC_WIFI_MOCK_REOWN" = "1" ]; then
+    (
+        n=0
+        while [ "$n" -lt "$NAC_WIFI_MOCK_REOWN_WAIT" ]; do
+            if nac_wifi_name_owned "$NAC_WIFI_MOCK_REOWN_APP_NAME"; then
+                break
+            fi
+            n=$((n + NAC_WIFI_MOCK_REOWN_POLL))
+            sleep "$NAC_WIFI_MOCK_REOWN_POLL"
+        done
+        if [ "$n" -ge "$NAC_WIFI_MOCK_REOWN_WAIT" ]; then
+            echo "NAC_WIFI_MOCK_REOWN=timeout app=$NAC_WIFI_MOCK_REOWN_APP_NAME after=${n}s"
+            exit 0
+        fi
+        echo "NAC_WIFI_MOCK_REOWN=waiting app_owned_after=${n}s"
+        pid=$(cat "$NAC_WIFI_MOCK_PIDFILE" 2>/dev/null)
+        if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+            echo "NAC_WIFI_MOCK_REOWN=no_pid pidfile=$NAC_WIFI_MOCK_PIDFILE"
+            exit 0
+        fi
+        kill "$pid" 2>/dev/null && echo "NAC_WIFI_MOCK_REOWN=kill pid=$pid"
+        sleep "$NAC_WIFI_MOCK_REOWN_SETTLE"
+        nac_wifi_mock_launch
+        echo "NAC_WIFI_MOCK_REOWN=relaunch pid=$(cat "$NAC_WIFI_MOCK_PIDFILE" 2>/dev/null)"
+        echo "NAC_WIFI_MOCK_REOWN=done"
+    ) </dev/null &
+fi
 
 echo "NAC_WIFI_MOCK_HOOK_RETURN=1"
 return 0
