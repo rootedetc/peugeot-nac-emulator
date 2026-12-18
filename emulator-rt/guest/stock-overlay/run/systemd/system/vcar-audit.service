@@ -1,0 +1,11 @@
+[Unit]
+Description=Sample guest vehicle clock, storage and unit health
+DefaultDependencies=no
+After=nac-prepare.service nac-mock-vehicle.service
+
+[Service]
+Type=simple
+ExecStart=/bin/sh /run/nac-full/vcar-audit.sh
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console

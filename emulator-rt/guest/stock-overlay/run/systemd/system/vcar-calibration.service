@@ -1,0 +1,14 @@
+[Unit]
+Description=Virtual car PCL calibration on snapshot storage
+DefaultDependencies=no
+After=nac-prepare.service nac-datetimedisp.service Data-mnt-wt.service
+Before=ovip-sys-veh-climate.service ovip-sys-conn-internet-app.service ovip-sys-hmi-settings-app.service
+ConditionPathExists=/run/nac-full/vcar
+
+[Service]
+Type=oneshot
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+ExecStart=/bin/sh /run/nac-full/vcar-seed.sh
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console

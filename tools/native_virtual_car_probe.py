@@ -1,0 +1,64 @@
+"""Pack opt-in systemd vehicle fixtures into a private stock display initrd."""
+import gzip
+from pathlib import Path
+import tempfile
+
+import make_rct_fixture
+import stock_full_boot as stock
+
+OVERLAY = stock.OVERLAY
+APPS = {
+    "internet": "ovip-sys-conn-internet-app",
+    "settings-userprofile": "ovip-sys-hmi-settings-app",
+    "climate": "ovip-sys-veh-climate",
+    "drive": "ovip-sys-veh-drive-app",
+}
+
+
+def calibration(name):
+    source = OVERLAY.parent / "assets" / f"pcl-{name}.txt"
+    rows = {}
+    for line in source.read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            key, value = line.split()
+            if name == "drive" and key in (
+                "ERG_DUH_BTEL_OBC_000",
+                "ERG_DUD_BTEL_OBC_PERMANENTPAGE_000",
+            ):
+                continue
+            if name != "drive" and "BTEL_OBC" in key:
+                continue
+            rows[key] = bytes.fromhex(value)
+    if name == "internet":
+        # Synthetic minimal capability field, not a dump of vehicle coding.
+        rows["ERG_OVIP_LOADING_SETUP_HWCONFIG"] = bytes([0, 0, 1])
+    if name == "drive":
+        # Vehicle Options (Start&Stop + auto headlight dipping), not OBC-only.
+        rows.setdefault("ERG_DUI_BTEL_OBC_STT_000", bytes([1]))
+        rows["ERG_OVIP_BTEL_AUTO_HEADLIGHT_DIPPING_000"] = bytes([1])
+    return rows
+
+
+def overlay():
+    builder = stock.Builder()
+    for unit, name in (("nac-full-os.target", "target"),
+                       ("nac-mock-vehicle.service", "sensor")):
+        builder.add_file(f"nac-full/run/systemd/system/{unit}.d/vcar.conf",
+                         (OVERLAY / f"vcar-{name}.conf").read_bytes())
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, app in APPS.items():
+            rows = calibration(name)
+            table = Path(tmp) / f"{app}.itz"
+            make_rct_fixture.build(table, app, resource_data=rows)
+            base = f"nac-full/scripts/vcar/{app}"
+            builder.add_file(base + ".itz", table.read_bytes())
+            builder.add_file(base + ".txt", "".join(
+                f"{key}\t{value.hex()}\n" for key, value in rows.items()).encode())
+    return builder.finish()
+
+
+if __name__ == "__main__":
+    path = stock.build_image(True)
+    with path.open("ab") as archive:
+        archive.write(gzip.compress(overlay(), mtime=0))
+    print("NAC_STOCK_INITRD=" + str(path))
