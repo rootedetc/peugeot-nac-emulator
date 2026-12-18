@@ -1,0 +1,13 @@
+# 2026-12-18 Linux x86_64 verification checksums
+
+## pinned SD rootfs (read-only backing, snapshot=on only)
+6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d  /home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-38702a56-f9c69de5d6e969c0/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img
+
+## QEMU binary (installed default $HOME/nac-qemu-native/qemu-system-arm)
+4f2d02a5770ecb014ba06ae11bef78ce709bf341481099a917000a52dee75889  /home/mkojic/nac-qemu-native/qemu-system-arm
+# previous binary that predated the Dec-18 patches (kept only in /tmp for comparison)
+d7acc8874a7055fca82dd569a972c5cf4848705e4f6d5af720d15d47a37aa61e  /tmp/opencode/nac-linux-pnp/qemu-system-arm.prev
+
+## QEMU source tree the binary was built from
+src=/tmp/opencode/nac-qemu-v11.1.4 tag=v11.1.4 commit=d82d183997549b1c62836a19621dad1cb48fbaf5
+4f2d02a5770ecb014ba06ae11bef78ce709bf341481099a917000a52dee75889  /tmp/opencode/nac-qemu-v11.1.4/build-arm/qemu-system-arm

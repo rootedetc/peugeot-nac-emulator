@@ -1,0 +1,63 @@
+qemu-gate: acquired slot 1 (pid 172892)
+run-native-qemu.sh: --stock-ui mode=stock gal_shim=1 galcore_stub=1 lvds=1 input=1 mt_touch=1 display=none scale=1 smp=4 mem=1G vuc_persist=0 aec_watch=0 audio_null=0 vcar=0 audio_live=0 usb_mp3=0 audio_streamer=tools/linux_pcm_stream.py
+run-native-qemu.sh: gate it: sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui
+NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay
+NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display diag=0
+NAC_GAL_SOFT2D_BUILD src=/home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-e2f8f1b5-d0c1cff8899d9f52/emulator-rt/guest-src/nac_gal_soft2d.c out=/tmp/nac-native.Okw7Cctu/gal/libGAL.so bytes=77216 sha256=caae0ffc3de2f7c8e240db0604b643fdb62f2835d8e6e50789e6c26f1b1c22e5
+NAC_WAYLAND_EGL_BUILD src=/home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-e2f8f1b5-d0c1cff8899d9f52/emulator-rt/guest-src/nac_wayland_egl.c out=/tmp/nac-native.Okw7Cctu/gal/libNacWaylandEgl.so bytes=9128 sha256=8a02a1444772381e89efa8591ead61d2cf257a1ec02fda7a19261acbf26947f6
+NAC_GAL_SHIM_CPIO mode=shim out=/tmp/nac-native.Okw7Cctu/gal.cpio.gz members=27 mask_src=base mask_removed=wayland.service bytes=78027 libgal_sha256=caae0ffc3de2f7c8e240db0604b643fdb62f2835d8e6e50789e6c26f1b1c22e5 wayland_egl_sha256=8a02a1444772381e89efa8591ead61d2cf257a1ec02fda7a19261acbf26947f6 refreshed=8
+NAC_GAL_SHIM_MEMBER nac-full/scripts/with-galcore-stub
+NAC_GAL_SHIM_MEMBER nac-full/scripts/galcore-stub.sh
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-galcore-stub.service
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-full-os.target.d/zz-galcore-stub.conf
+NAC_GAL_SHIM_MEMBER nac-full/stage.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/broker.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/prepare.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/report.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/stock-home.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/mocks/20-vehicle-status.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/mocks/30-radio-audio.sh
+NAC_GAL_SHIM_MEMBER nac-full/scripts/mocks/40-nav-internet.sh
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-xvfb.service.d/zz-gal.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf
+NAC_GAL_SHIM_MEMBER nac-full/scripts/with-gal-shim
+NAC_GAL_SHIM_MEMBER nac-full/scripts/gal-bind.sh
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-gal-bind.service
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/nac-full-os.target.d/zz-gal-shim.conf
+NAC_GAL_SHIM_MEMBER nac-full/helpers/libGAL.so
+NAC_GAL_SHIM_MEMBER nac-full/helpers/libNacWaylandEgl.so
+NAC_GAL_SHIM_MEMBER nac-full/helpers/libNacSettingsPath.so
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-settings.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-systemapp.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-mesa-wayland.conf
+NAC_GAL_SHIM_MEMBER nac-full/mask.list
+NAC_GAL_SHIM_REFRESHED nac-full/stage.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/broker.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/prepare.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/report.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/stock-home.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/mocks/20-vehicle-status.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/mocks/30-radio-audio.sh
+NAC_GAL_SHIM_REFRESHED nac-full/scripts/mocks/40-nav-internet.sh
+nac-mt-touch-bridge (arm) built: /tmp/nac-native.Okw7Cctu/input/nac-full/scripts/nac-mt-touch-bridge (53168 bytes)
+180 blocks
+180 blocks
+NAC_STOCK_INPUT_MEMBER nac-full
+NAC_STOCK_INPUT_MEMBER nac-full/scripts
+NAC_STOCK_INPUT_MEMBER nac-full/scripts/nac-input-seat.sh
+NAC_STOCK_INPUT_MEMBER nac-full/scripts/nac-input-tablet.rules
+NAC_STOCK_INPUT_MEMBER nac-full/run
+NAC_STOCK_INPUT_MEMBER nac-full/run/systemd
+NAC_STOCK_INPUT_MEMBER nac-full/run/systemd/system
+NAC_STOCK_INPUT_MEMBER nac-full/run/systemd/system/wayland.service.d
+NAC_STOCK_INPUT_MEMBER nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf
+NAC_STOCK_INPUT_MEMBER nac-full/scripts/nac-mt-touch.sh
+NAC_STOCK_INPUT_MEMBER nac-full/scripts/nac-mt-touch.rules
+NAC_STOCK_INPUT_MEMBER nac-full/scripts/nac-mt-touch-bridge
+NAC_STOCK_INPUT_MEMBER nac-full/run/systemd/system/nac-mt-touch.service
+NAC_STOCK_INPUT_MEMBER nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf
+NAC_STOCK_INPUT seat=1 role=/dev/input/nac-touch0 role-fallback=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=8 mt_touch=1
+/tmp/nac-native.Okw7Cctu/board.dtb: Device Tree Blob version 17, size=58395, boot CPU=0, string block size=4019, DT structure block size=54320
+-rw-rw---- 1 mkojic mkojic 49M Dec 18 18:33 /tmp/nac-native.Okw7Cctu/boot.img

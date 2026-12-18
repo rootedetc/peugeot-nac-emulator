@@ -4,7 +4,7 @@ The native launcher runs the shipped ARM Linux kernel and systemd on a patched Q
 
 ## Build and run
 
-Use an owner Mac with the pinned firmware bundle under `firmware/w4-44.07.33.32`, the staged Mesa and UI assets under `emulator-rt/guest`, Zig under `tools/zig`, dtc, cpio and the QEMU build dependencies. The builder expects a dedicated Git checkout of QEMU at tag `v11.1.4` and applies six patches there.
+Use an owner Mac with the pinned firmware bundle under `firmware/w4-44.07.33.32`, the staged Mesa and UI assets under `emulator-rt/guest`, Zig under `tools/zig`, dtc, cpio and the QEMU build dependencies. The builder expects a dedicated Git checkout of QEMU at tag `v11.1.4` and applies six patches there. Linux x86_64 is supported for the headless lanes: `tools/build_qemu_native.sh` configures arm-softmmu without a display backend (the launcher then keeps `display=none`), and an isolated worktree can point `NAC_ASSETS` at the populated checkout that holds the firmware, images, Zig and boot initramfs.
 
 ```sh
 export QEMU_SRC=/tmp/nac-native-11.1.4
@@ -29,7 +29,9 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --stock-ui --loadvm /tmp/nac-snap
 
-# Attach a local MP3 file (or directory) as a virtual USB stick + live macOS CoreAudio playback
+# Attach a local MP3 file (or directory) as a virtual USB stick + live host audio
+# (macOS CoreAudio; on Linux paplay/pw-cat/aplay are auto-detected, pin one with
+# NAC_AUDIO_PLAYER=aplay)
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
 ```
@@ -39,7 +41,8 @@ The default binary is `$HOME/nac-qemu-native/qemu-system-arm`. The packer rebuil
 ### Current limitations
 
 - Emulated software graphics (CPU-bound Mesa/GAL shim) and RAM-only overlays; no real vehicle CAN/VUC hardware or persistent NAND/eMMC writes.
-- Audio streams from guest PulseAudio over a secondary QEMU serial socket to macOS `AudioToolbox` CoreAudio (`tools/macos_coreaudio_stream.py`, zero third-party dependencies).
+- Audio streams from guest PulseAudio over a secondary QEMU serial socket to the host sound server: macOS `AudioToolbox` CoreAudio (`tools/macos_coreaudio_stream.py`) or Linux `paplay`/`pw-cat`/`aplay` (`tools/linux_pcm_stream.py`), both zero third-party dependencies and sharing `tools/host_pcm.py`. `--audio-live` preflights the Linux player before the boot.
+- `--savevm`/`--loadvm` stay macOS-only: the snapshot staging is the `__APPLE__` block (`block.c` copyfile/link) of `tools/patches/qemu-arm-secure-cp15-migrate.patch`, so a Linux build fails closed with that reason.
 - Host checks verify the pinned SD image, native prerequisites, syntax, synthetic witness and unit suites. Offline tests alone cannot establish boot, touch, HOME or vehicle behavior.
 
 `vehicle_tested=false` · `installable=false` · `installability_verified=false`

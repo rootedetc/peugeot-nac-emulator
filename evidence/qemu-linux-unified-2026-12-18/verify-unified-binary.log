@@ -1,0 +1,49 @@
+# Tools/build_qemu_native.sh rebuild on Linux x86_64, 2026-12-18 (slot 1)
+# QEMU_SRC=/tmp/opencode/nac-qemu-v11.1.4 QEMU_JOBS=8 QEMU_DEST=$HOME/nac-qemu-native
+
+## host
+Linux 7.0.0-44-generic x86_64
+python3 3.12.3
+cc cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+
+## source tree
+HEAD=d82d183997549b1c62836a19621dad1cb48fbaf5
+v11.1.4=d82d183997549b1c62836a19621dad1cb48fbaf5
+
+## every patch reverse-applies => all six are in the compiled tree
+qemu-vuc-sync.patch                            APPLIED
+imx-i2c-clean-nack.patch                       APPLIED
+qemu-arm-secure-cp15-migrate.patch             APPLIED
+qemu-imx6-gpt-3mhz.patch                       APPLIED
+qemu-11.1.4-lcdif.patch                        APPLIED
+qemu-11.1.4-lcdif-vsync.patch                  APPLIED
+
+## built binary is the installed binary
+4f2d02a5770ecb014ba06ae11bef78ce709bf341481099a917000a52dee75889  /tmp/opencode/nac-qemu-v11.1.4/build-arm/qemu-system-arm
+4f2d02a5770ecb014ba06ae11bef78ce709bf341481099a917000a52dee75889  /home/mkojic/nac-qemu-native/qemu-system-arm
+
+## previous binary (2026-12-16 22:33) predates the Dec-18 VUC/CP15 patches
+d7acc8874a7055fca82dd569a972c5cf4848705e4f6d5af720d15d47a37aa61e  /tmp/opencode/nac-linux-pnp/qemu-system-arm.prev
+previous binary NAC_NATIVE_VUC_SYNC marker: absent
+installed binary NAC_NATIVE_VUC_SYNC marker: present
+
+## runtime markers in the installed binary
+QEMU emulator version 11.1.4 (v11.1.4-dirty)
+imx6ul-lcdif                 present
+NAC_NATIVE_VUC_SYNC          present
+NAC_VUC_HOME_TRIGGER_PATH    present
+vuc_sync                     present
+vuc_clock                    present
+
+## source-level proof of the two runtime-critical features
+162:static uint32_t migration_cpreg_id(uint64_t id)
+180:        uint32_t regidx = migration_cpreg_id(cpu->cpreg_indexes[i]);
+225:        uint32_t regidx = migration_cpreg_id(cpu->cpreg_indexes[i]);
+85:        VMSTATE_TIMER_PTR(vuc_clock, IMXSPIState),
+100:    CLK_HIGH_DIV,  /* 010 reference clock / 8 (3 MHz) */
+
+## build log tail
+[2147/2150] Compiling C object libstubs_arm.a.p/target_arm_tcg_stubs32.c.o
+[2148/2150] Linking static target libstubs_arm.a
+[2149/2150] Compiling C object libsystem_arm.a.p/hw_intc_arm_gicv3_cpuif.c.o
+[2150/2150] Linking target qemu-system-arm

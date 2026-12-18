@@ -1,0 +1,44 @@
+# sh tools/check_host.sh on this Linux x86_64 host, 2026-12-18 (slot 1)
+# command: NAC_ASSETS=<populated checkout> PATH=<dtc-dir>:$PATH sh tools/check_host.sh
+
+## asset + syntax phase
+ROOTFS_IMAGE_OK sha256=6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d
+python3 -m py_compile tools/*.py: OK (check_host stops at the first error)
+
+## synthetic full-OS witness
+FULL-OS SELF-TEST PASS: 18 checks, 0 QEMU, synthetic PPM/summary evidence only
+
+## tools suite (python3 -m unittest discover -s tools)
+  Ran 213 tests in 6.158s
+  OK (skipped=11)
+
+## tests suite (python3 -m unittest discover -s tests)
+  Ran 540 tests in 64.008s
+  FAILED (failures=10, errors=5, skipped=24)
+
+## every failing/erroring test
+  ERROR: test_hook_default_is_noop_and_optin_is_snapshot_safe
+  ERROR: test_hook_forwards_gal_shim_mask_mode
+  ERROR: test_hook_forwards_gal_shim_mask_mode
+  ERROR: test_hook_persist_dir_env_moves_image_out_of_launcher_tmp
+  ERROR: test_hook_vuc_qemu_args_word_splits_to_expected_argv
+  FAIL: test_helper_installs_the_udev_role_rule_into_run
+  FAIL: test_probe_generates_real_mp3_fat32_and_summary
+  FAIL: test_probe_reports_coreaudio_and_usb_device_flags
+  FAIL: test_arm_and_host_build_and_zero_sized_host_smoke
+  FAIL: test_general_stock_qt_units_and_wayland_isolation
+  FAIL: test_mesa_elf_transitive_needed_closure
+  FAIL: test_a_present_marker_breaks_the_wait_immediately
+  FAIL: test_a_present_marker_breaks_the_wait_immediately
+  FAIL: test_legacy_lane_keeps_the_60s_journal_budget
+  FAIL: test_shim_lane_uses_the_short_journal_budget
+
+## baseline comparison (pristine 3bf5a86c, git archive, same PATH + NAC_ASSETS)
+  modules: test_native_gal_shim test_native_audio_mp3 test_stock_persist_vuc test_nac_mt_touch_bridge
+  Ran 129 tests in 29.756s
+  FAILED (failures=10, errors=5) - the same 15 test ids, so this work adds none
+
+## environment gaps proven from the failure text (not lane defects)
+  ModuleNotFoundError: No module named lameenc  -> test_native_audio_mp3 starts none
+  cannot create /run/nac-input/mt-touch-active (needs root)  -> test_nac_mt_touch_bridge
+  the remaining four modules fail identically on 3bf5a86c; root cause not investigated here.
