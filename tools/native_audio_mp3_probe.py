@@ -22,36 +22,85 @@ ROOTFS = ROOT / "firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img"
 ROOTFS_SHA256 = "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d"
 
 
-def generate_tone_mp3(path: Path, seconds: float = 3.0, frequency: float = 440.0) -> dict:
-    enc = shutil.which("lameenc")
-    python = shutil.which("python3")
-    if enc:
-        pass
-    try:
-        import lameenc
-    except ImportError as exc:
-        raise RuntimeError("lameenc is required: create /tmp/w93-5e-venv or install lameenc") from exc
+SAMPLE_RATE = 44100
 
-    rate = 44100
-    frames = int(rate * seconds)
+
+def generate_tone_pcm(seconds: float = 3.0, frequency: float = 440.0) -> bytes:
+    """Raw s16le stereo PCM of a steady tone (the native-audio wire format)."""
+    frames = int(SAMPLE_RATE * seconds)
     pcm = bytearray()
     for i in range(frames):
-        sample = int(0.35 * 32767 * math.sin(2 * math.pi * frequency * i / rate))
+        sample = int(0.35 * 32767 * math.sin(2 * math.pi * frequency * i / SAMPLE_RATE))
         pcm += struct.pack("<hh", sample, sample)
-    encoder = lameenc.Encoder()
-    encoder.set_bit_rate(128)
-    encoder.set_in_sample_rate(rate)
-    encoder.set_channels(2)
-    encoder.set_quality(2)
-    mp3 = encoder.encode(bytes(pcm))
-    mp3 += encoder.flush()
-    path.write_bytes(mp3)
+    return bytes(pcm)
+
+
+def encoder_chain() -> list:
+    """Host MP3 encoders usable by this interpreter, best first.
+
+    lameenc is the historic path (macOS venv); ffmpeg+libmp3lame is the
+    portable fallback so the Linux host does not need that venv.
+    """
+    chain = []
+    try:
+        import lameenc  # noqa: F401
+        chain.append("lameenc")
+    except ImportError:
+        pass
+    if shutil.which("ffmpeg"):
+        chain.append("ffmpeg+libmp3lame")
+    return chain
+
+
+def encode_mp3(pcm: bytes, path: Path) -> dict:
+    """Encode s16le stereo PCM to MP3, reporting which host encoder was used."""
+    try:
+        import lameenc
+    except ImportError:
+        lameenc = None
+    if lameenc is not None:
+        encoder = lameenc.Encoder()
+        encoder.set_bit_rate(128)
+        encoder.set_in_sample_rate(SAMPLE_RATE)
+        encoder.set_channels(2)
+        encoder.set_quality(2)
+        data = encoder.encode(pcm) + encoder.flush()
+        path.write_bytes(data)
+        return {"encoder": "lameenc", "bytes": len(data)}
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "tone.wav"
+            with wave.open(str(wav), "wb") as dst:
+                dst.setnchannels(2)
+                dst.setsampwidth(2)
+                dst.setframerate(SAMPLE_RATE)
+                dst.writeframes(pcm)
+            subprocess.run(
+                [ffmpeg, "-v", "error", "-y", "-i", str(wav), "-codec:a",
+                 "libmp3lame", "-b:a", "128k", "-map_metadata", "-1",
+                 "-id3v2_version", "0", "-write_id3v2", "0", "-f", "mp3",
+                 str(path)], check=True)
+        data = path.read_bytes()
+        if not data:
+            raise RuntimeError("ffmpeg produced an empty MP3")
+        return {"encoder": "ffmpeg+libmp3lame", "bytes": len(data)}
+    raise RuntimeError(
+        "no MP3 encoder on the host: install lameenc (pip install lameenc) "
+        "or ffmpeg with libmp3lame")
+
+
+def generate_tone_mp3(path: Path, seconds: float = 3.0, frequency: float = 440.0) -> dict:
+    pcm = generate_tone_pcm(seconds, frequency)
+    encoded = encode_mp3(pcm, path)
+    mp3 = path.read_bytes()
     return {
         "path": str(path),
         "bytes": len(mp3),
         "sha256": hashlib.sha256(mp3).hexdigest(),
         "frequency_hz": frequency,
         "duration_s": seconds,
+        "encoder": encoded["encoder"],
         "mpeg_sync_frames": count_mpeg_sync_frames(mp3),
     }
 
@@ -77,6 +126,110 @@ def _make_83_name(path: Path, index: int) -> bytes:
     return (stem + ext).encode("ascii")
 
 
+SECTOR_SIZE = 512
+RESERVED_SECTORS = 32
+FAT_COUNT = 2
+ROOT_CLUSTER = 2
+FSINFO_SECTOR = 1
+BACKUP_BOOT_SECTOR = 6
+VOLUME_LABEL = b"NACJUKEBOX "  # exactly 11 bytes, space padded
+# FAT32 requires more than 65525 clusters; below that the volume is FAT16 and
+# Linux/dosfstools warn about (or refuse) the mismatched BPB.
+FAT32_MIN_CLUSTERS = 65526
+
+
+def fat32_geometry(size_mb: int, payload_bytes: int) -> dict:
+    """Smallest spec-valid FAT32 geometry that holds the payload.
+
+    The default 32 MiB seed cannot be FAT32 (64 480 clusters at one sector per
+    cluster), so the image grows to the 33 MiB minimum instead of emitting a
+    BPB the guest kernel only tolerates by luck.
+    """
+    mb = max(int(size_mb), 1)
+    while mb <= 4096:
+        sectors = (mb * 1024 * 1024) // SECTOR_SIZE
+        for spc in (1, 2, 4, 8, 16, 32, 64, 128):
+            fat_sectors = max(128, -(-(sectors // spc) * 4 // SECTOR_SIZE))
+            data_start = RESERVED_SECTORS + FAT_COUNT * fat_sectors
+            if data_start >= sectors:
+                continue
+            clusters = (sectors - data_start) // spc
+            if clusters < FAT32_MIN_CLUSTERS:
+                continue
+            cluster_bytes = spc * SECTOR_SIZE
+            # One cluster for the root directory, two clusters of slack.
+            if payload_bytes > (clusters - 3) * cluster_bytes:
+                continue
+            return {
+                "size_mb": mb,
+                "sectors": sectors,
+                "sectors_per_cluster": spc,
+                "cluster_bytes": cluster_bytes,
+                "fat_sectors": fat_sectors,
+                "data_start": data_start,
+                "clusters": clusters,
+                "fat32_min_clusters": FAT32_MIN_CLUSTERS,
+            }
+        mb += 1
+    raise RuntimeError("payload does not fit in a FAT32 volume up to 4096 MiB")
+
+
+def _write_boot_sector(image: bytearray, geometry: dict) -> None:
+    image[0:3] = b"\xeb\x58\x90"
+    image[3:11] = b"NACQEMU "
+    struct.pack_into("<H", image, 11, SECTOR_SIZE)
+    image[13] = geometry["sectors_per_cluster"]
+    struct.pack_into("<H", image, 14, RESERVED_SECTORS)
+    image[16] = FAT_COUNT
+    struct.pack_into("<H", image, 17, 0)   # root entries: 0 on FAT32
+    struct.pack_into("<H", image, 19, 0)   # 16-bit sectors: 0 on FAT32
+    image[21] = 0xf8                       # fixed media, matches FAT[0]
+    struct.pack_into("<H", image, 22, 0)   # 16-bit FAT size: 0 on FAT32
+    struct.pack_into("<I", image, 32, geometry["sectors"])
+    struct.pack_into("<I", image, 36, geometry["fat_sectors"])
+    struct.pack_into("<I", image, 44, ROOT_CLUSTER)
+    struct.pack_into("<H", image, 48, FSINFO_SECTOR)
+    struct.pack_into("<H", image, 50, BACKUP_BOOT_SECTOR)
+    image[64] = 0x80                       # drive number (fixed disk)
+    image[66] = 0x29                       # extended boot signature: label valid
+    struct.pack_into("<I", image, 67, 0x4e41434a)  # volume id "NACJ"
+    image[71:82] = VOLUME_LABEL
+    image[82:90] = b"FAT32   "
+    image[510:512] = b"\x55\xaa"
+
+
+def _write_fsinfo(image: bytearray, sector: int, free_clusters: int,
+                  next_free: int) -> None:
+    offset = sector * SECTOR_SIZE
+    struct.pack_into("<I", image, offset + 0, 0x41615252)     # lead signature
+    struct.pack_into("<I", image, offset + 484, 0x61417272)   # struct signature
+    struct.pack_into("<I", image, offset + 488, free_clusters)
+    struct.pack_into("<I", image, offset + 492, next_free)
+    struct.pack_into("<I", image, offset + 508, 0xAA550000)   # trail signature
+
+
+def fsck_fat(image: Path) -> dict:
+    """Read-only dosfstools validation of a built image (skipped if absent)."""
+    tool = shutil.which("fsck.fat") or shutil.which("dosfsck")
+    if not tool:
+        return {"tool": None, "checked": False, "clean": None}
+    result = subprocess.run([tool, "-n", "-v", str(image)],
+                            capture_output=True, text=True)
+    output = result.stdout + result.stderr
+    markers = ("Warning", "There are differences", "Auto-correcting",
+               "Auto-removing", "bad magic", "not valid", "bogus")
+    bad = [line.strip() for line in output.splitlines()
+           if any(marker in line for marker in markers)]
+    return {
+        "tool": tool,
+        "checked": True,
+        "rc": result.returncode,
+        "clean": result.returncode == 0 and not bad,
+        "defects": bad,
+        "output_tail": output[-1200:],
+    }
+
+
 def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
     if mp3.is_dir():
         mp3_files = sorted(
@@ -89,59 +242,36 @@ def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
             raise RuntimeError(f"MP3 path not found: {mp3}")
         mp3_files = [mp3]
 
-    total_payload = sum(p.stat().st_size for p in mp3_files)
-    needed_mb = max(size_mb, (total_payload // (1024 * 1024)) + 8)
-    size = needed_mb * 1024 * 1024
-    sector_size = 512
-    sectors = size // sector_size
-    reserved = 32
-    fat_count = 2
-    sectors_per_cluster = 1 if needed_mb <= 32 else 8
-    fat_sectors = max(128, ((sectors // sectors_per_cluster) * 4 + sector_size - 1) // sector_size)
-    root_cluster = 2
-    data_start_sector = reserved + fat_count * fat_sectors
-    clusters = (sectors - data_start_sector) // sectors_per_cluster
+    payloads = [(p, p.read_bytes()) for p in mp3_files]
+    geometry = fat32_geometry(size_mb, sum(len(data) for _p, data in payloads))
+    size = geometry["size_mb"] * 1024 * 1024
+    sectors = geometry["sectors"]
+    spc = geometry["sectors_per_cluster"]
+    fat_sectors = geometry["fat_sectors"]
+    data_start_sector = geometry["data_start"]
+    clusters = geometry["clusters"]
+    cluster_bytes = geometry["cluster_bytes"]
 
     image_data = bytearray(size)
-    image_data[0:3] = b"\xeb\x58\x90"
-    image_data[3:11] = b"NACQEMU "
-    struct.pack_into("<H", image_data, 11, sector_size)
-    image_data[13] = sectors_per_cluster
-    struct.pack_into("<H", image_data, 14, reserved)
-    image_data[16] = fat_count
-    struct.pack_into("<H", image_data, 17, 0)
-    struct.pack_into("<H", image_data, 19, 0)
-    image_data[21] = 0xf8
-    struct.pack_into("<H", image_data, 22, 0)
-    struct.pack_into("<H", image_data, 24, 0)
-    struct.pack_into("<I", image_data, 32, sectors)
-    struct.pack_into("<I", image_data, 36, fat_sectors)
-    struct.pack_into("<H", image_data, 40, 0)
-    struct.pack_into("<H", image_data, 42, 0)
-    struct.pack_into("<I", image_data, 44, root_cluster)
-    struct.pack_into("<H", image_data, 48, 1)
-    struct.pack_into("<H", image_data, 50, 6)
-    struct.pack_into("<I", image_data, 64, 0)
-    image_data[66] = 0
-    image_data[67] = 0
-    image_data[71] = 0
-    image_data[82:90] = b"FAT32   "
-    image_data[510:512] = b"\x55\xaa"
+    _write_boot_sector(image_data, geometry)
 
-    fat_offset = reserved * sector_size
-    fat = memoryview(image_data)[fat_offset:fat_offset + fat_sectors * sector_size]
+    fat = bytearray(fat_sectors * SECTOR_SIZE)
     struct.pack_into("<I", fat, 0, 0x0ffffff8)
-    struct.pack_into("<I", fat, 4, 0xffffffff)
-    struct.pack_into("<I", fat, 8, 0x0ffffff8)
+    struct.pack_into("<I", fat, 4, 0x0fffffff)
+    struct.pack_into("<I", fat, ROOT_CLUSTER * 4, 0x0fffffff)  # root dir: EOC
 
-    cluster_bytes = sector_size * sectors_per_cluster
-    root_offset = (data_start_sector + (root_cluster - 2) * sectors_per_cluster) * sector_size
-    next_cluster = 3
-    names: list[str] = []
-    used_names: set[bytes] = set()
-    max_root_entries = cluster_bytes // 32
-    for idx, src_mp3 in enumerate(mp3_files[:max_root_entries], start=1):
-        mp3_bytes = src_mp3.read_bytes()
+    root_offset = (data_start_sector + (ROOT_CLUSTER - 2) * spc) * SECTOR_SIZE
+    next_cluster = ROOT_CLUSTER + 1
+    names = []
+    used_names = set()
+    max_root_entries = spc * SECTOR_SIZE // 32
+    # dosfstools requires a volume label in the root directory when the boot
+    # sector carries one, so write both (label entry first, as mkfs.fat does).
+    label_entry = bytearray(32)
+    label_entry[0:11] = VOLUME_LABEL
+    label_entry[11] = 0x08  # ATTR_VOLUME_ID
+    image_data[root_offset:root_offset + 32] = label_entry
+    for idx, (src_mp3, mp3_bytes) in enumerate(payloads[:max_root_entries - 1], start=1):
         needed_clusters = max(1, (len(mp3_bytes) + cluster_bytes - 1) // cluster_bytes)
         if next_cluster + needed_clusters >= clusters:
             raise RuntimeError("MP3 set is too large for virtual FAT32 image")
@@ -163,26 +293,35 @@ def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
         struct.pack_into("<H", entry, 20, (first_cluster >> 16) & 0xffff)
         struct.pack_into("<H", entry, 26, first_cluster & 0xffff)
         struct.pack_into("<I", entry, 28, len(mp3_bytes))
-        entry_off = root_offset + (idx - 1) * 32
+        entry_off = root_offset + idx * 32
         image_data[entry_off:entry_off + 32] = entry
 
-        data_offset = (data_start_sector + (first_cluster - 2) * sectors_per_cluster) * sector_size
+        data_offset = (data_start_sector + (first_cluster - 2) * spc) * SECTOR_SIZE
         image_data[data_offset:data_offset + len(mp3_bytes)] = mp3_bytes
 
-    # Copy the FAT to both FAT copies.
-    second_fat = (reserved + fat_sectors) * sector_size
-    image_data[second_fat:second_fat + fat_sectors * sector_size] = fat
+    # Mirror the FAT to every FAT copy, then finish the FSINFO/backup sectors.
+    for copy in range(FAT_COUNT):
+        start = (RESERVED_SECTORS + copy * fat_sectors) * SECTOR_SIZE
+        image_data[start:start + fat_sectors * SECTOR_SIZE] = fat
+    free_clusters = clusters - (next_cluster - ROOT_CLUSTER)
+    _write_fsinfo(image_data, FSINFO_SECTOR, free_clusters, next_cluster)
+    _write_fsinfo(image_data, BACKUP_BOOT_SECTOR + 1, free_clusters, next_cluster)
+    image_data[BACKUP_BOOT_SECTOR * SECTOR_SIZE:
+               BACKUP_BOOT_SECTOR * SECTOR_SIZE + SECTOR_SIZE] = image_data[0:SECTOR_SIZE]
 
     image.parent.mkdir(parents=True, exist_ok=True)
     image.write_bytes(image_data)
-    return {
+    info = {
         "path": str(image),
         "bytes": len(image_data),
         "sha256": hashlib.sha256(image_data).hexdigest(),
         "file": names[0],
         "files": names,
         "partitions": "fat32",
+        "geometry": geometry,
     }
+    info["fsck"] = fsck_fat(image)
+    return info
 
 
 def analyze_wav(path: Path) -> dict:
@@ -259,6 +398,10 @@ def main() -> int:
             raise SystemExit("--build-fat32 requires --image-out")
         info = generate_fat32_image(Path(args.image_out), Path(args.build_fat32))
         print(__import__("json").dumps(info))
+        if info["fsck"].get("checked") and not info["fsck"].get("clean"):
+            print("NAC_USB_MP3_FSCK_DEFECTS " + " | ".join(info["fsck"]["defects"]),
+                  file=sys.stderr)
+            return 1
         return 0
 
     out = Path(args.out)
@@ -282,6 +425,7 @@ def main() -> int:
         "rootfs_sha_before": ROOTFS_SHA256 if sha_before else "mismatch",
         "rootfs_sha_match": sha_before,
         "audio_backend": args.audio,
+        "host_encoder_chain": encoder_chain(),
         "mp3": mp3_info,
         "fat32": fat_info,
         "host_pcm": str(pcm),
