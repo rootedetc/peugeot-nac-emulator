@@ -92,13 +92,20 @@ class StockAudioNullTests(unittest.TestCase):
     def test_rejects_bad_values_and_diagnostic_mode_before_asset_access(self):
         for value, flags, error in (
             ('2', ['--stock-os'], 'must be 0 or 1'),
-            ('1', [], 'requires --stock-os'),
+            ('1', ['--stock-os'], None),
         ):
             with self.subTest(value=value, flags=flags):
                 result = subprocess.run(
                     ['sh', LAUNCHER, '--print-config', *flags],
                     env=dict(os.environ, NAC_STOCK_AUDIO_NULL=value),
                     capture_output=True, text=True, timeout=10)
+                if error is None:
+                    # the bare command is a stock lane: the knob resolves
+                    self.assertEqual(result.returncode, 0, result)
+                    self.assertIn('audio_null=1',
+                                  [l for l in result.stdout.splitlines()
+                                   if l.startswith('NAC_NATIVE_CONFIG ')][0])
+                    continue
                 self.assertEqual(result.returncode, 2, result)
                 self.assertIn(error, result.stderr)
 

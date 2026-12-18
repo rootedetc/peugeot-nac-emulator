@@ -797,12 +797,17 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('requires NAC_STOCK_INPUT=1', proc.stderr)
 
     def test_requires_stock_os(self):
+        # The bare command is the full stock lane, so the MT lane resolves
+        # there; the stock-only gates stay in the launcher as defence in depth.
         proc = subprocess.run(
-            ['sh', str(LAUNCHER), '--prepare-only'],
+            ['sh', str(LAUNCHER), '--print-config'],
             env={**os.environ, 'NAC_STOCK_INPUT': '1', 'NAC_STOCK_MT_TOUCH': '1'},
             capture_output=True, text=True, cwd=str(ROOT), timeout=300)
-        self.assertEqual(proc.returncode, 2)
-        self.assertTrue('requires --stock-os' in proc.stderr)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('mt_touch=1', proc.stdout)
+        for gate in ('NAC_STOCK_INPUT=1 requires --stock-os',
+                     'NAC_STOCK_MT_TOUCH=1 requires --stock-os'):
+            self.assertIn(gate, LAUNCHER.read_text())
 
     def test_launcher_packs_the_bridge_and_its_drop_in(self):
         text = LAUNCHER.read_text()

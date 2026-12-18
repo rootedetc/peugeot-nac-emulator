@@ -10,12 +10,18 @@
 #
 #   sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui
 #
+# The bare command is that lane: `./run-native-qemu.sh` (no flags, no env) boots
+# the complete native NAC -- Stock UI lanes, virtual car, /dev/persist, VUC RTP
+# inject queue, lvds/touch input, HMI app set -- and --stock-os stays available
+# for the minimal bare-systemd lane.
+#
 # Usage:
-#   ./run-native-qemu.sh --stock-ui                  Stock OS UI, interactive
-#   ./run-native-qemu.sh --stock-ui --scale 2        same, frame fitted to screen
-#   ./run-native-qemu.sh --stock-ui --headless       same lane, no window
+#   ./run-native-qemu.sh                             full native NAC (UI lanes)
+#   ./run-native-qemu.sh --scale 2                   same, frame fitted to screen
+#   ./run-native-qemu.sh --headless                  same lane, no window
 #   ./run-native-qemu.sh --stock-os --prepare-only   assemble/print, never boot
-#   ./run-native-qemu.sh --stock-os                  stock lane, plain defaults
+#   ./run-native-qemu.sh --stock-os                  minimal lane (no UI/vcar)
+#   ./run-native-qemu.sh --stock-ui                  alias of the bare default
 #   --savevm DIR  Start with a new private snapshot directory (POSIX host;
 #                 Linux runs headless). Once ready, run
 #                 python3 tools/native_snapshot.py save DIR/qmp
@@ -33,9 +39,16 @@
 #   ./run-native-qemu.sh --stock-ui --mem 2G         custom guest RAM size
 #   NAC_NATIVE_PRINT_ARGV=1 --stock-os --headless    print the assembled QEMU
 #                                                    argv, never boot (tests)
-#   ./run-native-qemu.sh --stock-ui --net            Stock OS UI on emulated
-#                                                    Ethernet (imx.enet.0)
+#   ./run-native-qemu.sh --net                       force emulated Ethernet
+#   ./run-native-qemu.sh --no-net                    keep `-nic none` (opt-out)
 #   ./run-native-qemu.sh --help                      this text
+#
+# The default lane is interactive, so it also arms the emulated Ethernet NIC
+# (`-nic user,model=imx.enet,ipv6=on`, slirp) whenever the pinned QEMU has the
+# user-mode back end; `--no-net` / NAC_NATIVE_NET=0 opt out and a headless lane
+# keeps `-nic none` so the smoke/tests argv stays byte-identical. A QEMU built
+# without libslirp degrades to `-nic none` with one marker line on that default
+# path (an explicit --net still fails closed with the rebuild hint).
 #
 # --net (or NAC_NATIVE_NET=1) replaces the default `-nic none` with QEMU's
 # user-mode (slirp) back end bound to the SoC's only NIC model, so the modeled
@@ -62,13 +75,18 @@
 # `NAC_NATIVE_NET nic=...` and, for the offline argv witness, as
 # `NAC_NATIVE_ARGV_NIC -nic ...`.
 #
-# --stock-ui (alias --interactive) = --stock-os plus the proven Stock-UI lanes,
-# each still overridable by an explicit env value (an explicit 0 wins):
+# --stock-ui (alias --interactive) is the DEFAULT and = --stock-os plus the
+# proven Stock-UI lanes, each still overridable by an explicit env value (an
+# explicit 0 wins). --stock-os (or --no-ui) drops back to the minimal lane; the
+# last of --stock-os/--stock-ui on the command line wins:
 #   NAC_STOCK_GAL_SHIM=1  NAC_STOCK_GALCORE_STUB=1  NAC_STOCK_LVDS=1
 #   NAC_STOCK_INPUT=1     NAC_STOCK_MT_TOUCH=1
 #   NAC_STOCK_HMI_APPS=1  the stock HMI app set loads without any extra export
 #   NAC_STOCK_VCAR=1      virtual car (statusline/vcar) overlay; --no-vcar opts
-#                         out, NAC_STOCK_VCAR=0 does the same
+#                         out, NAC_STOCK_VCAR=0 does the same. The overlay packs a
+#                         libNacMockVehicle.so built from this checkout (see the
+#                         vcar block below), so the guest never runs the stale
+#                         copy baked into rt-stock-full.cpio.gz.
 # and a window: -display cocoa on Darwin, and on Linux the SDL window whenever a
 # display server is reachable (DISPLAY or WAYLAND_DISPLAY set and the pinned
 # QEMU has the sdl backend), so `--stock-ui` alone opens the native window.
@@ -159,7 +177,9 @@ orig_pwd=$PWD
 cd "$(dirname "$0")"
 mode=default
 prepare_only=0
-stock_ui=0
+# The bare command is the full native NAC: stock_ui=1 unless --stock-os says
+# otherwise (see also the --stock-os/--no-ui handling below).
+stock_ui=1
 display_flag=
 scale=1
 zoom_to_fit=
@@ -178,7 +198,7 @@ while [ "$#" -gt 0 ]; do
             snapshot_mode=$1
             case "$2" in /*) snapshot_dir=$2 ;; *) snapshot_dir=$orig_pwd/$2 ;; esac
             shift 2 ;;
-        --stock-os) mode=stock; shift ;;
+        --stock-os|--no-ui) mode=stock; stock_ui=0; shift ;;
         --stock-ui|--interactive) stock_ui=1; shift ;;
         --prepare-only) prepare_only=1; shift ;;
         --headless) display_flag=none; shift ;;
@@ -206,6 +226,7 @@ while [ "$#" -gt 0 ]; do
         --vcar) vcar_flag=1; shift ;;
         --no-vcar) NAC_STOCK_VCAR=0; export NAC_STOCK_VCAR; shift ;;
         --net) net_flag=1; shift ;;
+        --no-net) NAC_NATIVE_NET=0; export NAC_NATIVE_NET; shift ;;
         --mem)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --mem needs a size (e.g. 1G, 2G)" >&2; exit 2; }
             mem_flag=$2; shift 2 ;;
@@ -348,11 +369,29 @@ esac
 # Strict 0/1: unset/0 keeps `-nic none` (byte-identical argv for every earlier
 # lane), 1 gives the modeled imx.enet FEC a slirp peer so the guest's eth0 comes
 # up as 10.0.2.15/24 behind 10.0.2.2 and connmand gets an online uplink.
+#
+# Zero-env-var default: the interactive full lane (bare `./run-native-qemu.sh`,
+# --stock-ui) turns the NIC on by itself, so `carplay`/`ssh`/connmand have an
+# uplink out of the box. Three boundaries keep that safe:
+#   * an explicit --net/--no-net/NAC_NATIVE_NET=0|1 always wins (net_source);
+#   * a headless lane (--headless, --display none, --savevm/--loadvm on Linux)
+#     never arms it, so the smoke/test argv stays byte-identical;
+#   * the pinned QEMU is asked offline (`-netdev help`, no boot): a binary built
+#     without libslirp degrades to `-nic none` with one marker line instead of
+#     failing, while an explicitly requested --net still fails closed.
+net_source=default
+if [ -n "$net_flag" ]; then net_source=flag; fi
+if [ "$net_source" = default ] && [ -n "${NAC_NATIVE_NET:-}" ]; then net_source=env; fi
 net=${net_flag:-${NAC_NATIVE_NET:-0}}
 case $net in
     0|1) ;;
     *) echo "NAC_NATIVE_NET must be 0 or 1 (got '$net')" >&2; exit 2 ;;
 esac
+net_auto=0
+if [ "$net_source" = default ] && [ "$stock_ui" = 1 ] && [ "$display" != none ]; then
+    net=1
+    net_auto=1
+fi
 net_backend=${NAC_NATIVE_NET_BACKEND:-user}
 case $net_backend in
     user) ;;
@@ -632,26 +671,26 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
         echo "NAC_VUC_INJECT path=${NAC_VUC_INJECT_PATH:-per-run}"
     fi
     if [ "$net" = 1 ]; then
-        echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend"
+        echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend auto=$net_auto source=$net_source"
     fi
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
 fi
 if [ "$stock_ui" = 1 ]; then
     echo "run-native-qemu.sh: --stock-ui $lane" >&2
-    echo "run-native-qemu.sh: gate it: sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui" >&2
+    echo "run-native-qemu.sh: gate it: sh tools/qemu_gate.sh ./run-native-qemu.sh" >&2
 fi
 if [ "$prepare_only" = 0 ]; then
     [ "${NAC_QEMU_GATE_HELD:-}" = 1 ] || {
         echo 'Use sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2
-        echo '  one command for the interactive Stock UI: sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui' >&2
+        echo '  one command for the interactive Stock UI: sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2
         exit 2; }
 fi
 assets=${NAC_ASSETS:-$PWD}
@@ -1064,8 +1103,27 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
             --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
             --tool "$zig" \
             -- sh emulator-rt/guest-src/build_statusline_shm.sh
-        python3 tools/native_virtual_car_probe.py --overlay-out "$vcar_cpio" "$tmp/libNacStatuslineShm.so"
-        echo "NAC_STOCK_VCAR overlay=$vcar_cpio"
+        # Fresh mock vehicle, built here (and content-hash cached) so the guest
+        # always runs the 45 s DateTime pacing from this checkout's source.
+        NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+            --name mock-vehicle \
+            --out "$tmp/libNacMockVehicle.so" \
+            --out-env NAC_MOCK_VEHICLE_OUT --out-env NAC_MOCK_VEHICLE_OBJ \
+            --key-file emulator-rt/guest-src/build_mock_vehicle.sh \
+            --key-file emulator-rt/guest-src/nac_mock_vehicle.c \
+            --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+            --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3" \
+            --tool "$zig" \
+            -- sh emulator-rt/guest-src/build_mock_vehicle.sh
+        python3 tools/native_virtual_car_probe.py --overlay-out "$vcar_cpio" \
+            "$tmp/libNacStatuslineShm.so" "$tmp/libNacMockVehicle.so"
+        echo "NAC_STOCK_VCAR overlay=$vcar_cpio mock_vehicle=$tmp/libNacMockVehicle.so"
+        if [ "$prepare_only" = 1 ]; then
+            # Proves the real archive carries the freshly built helpers.
+            gzip -dc "$vcar_cpio" | cpio -it 2>/dev/null \
+                | grep -E 'libNacMockVehicle\.so|libNacStatuslineShm\.so' \
+                | sed 's/^/NAC_STOCK_VCAR_HELPER /'
+        fi
     fi
     native_audio_cpio=""
     usb_mp3_img=""
@@ -1344,9 +1402,17 @@ fi
 # fail closed with the fix instead of letting --net die in QEMU's parser. The
 # offline argv witness still prints the assembled line and marks
 # available=0, so a test can pin both the intent and the verdict.
+# The automatic default (an interactive full lane that asked for nothing) is
+# not an explicit request: it degrades to `-nic none` with one marker line, so
+# a QEMU built without libslirp still boots the complete NAC.
 if [ "$net" = 1 ]; then
     if "$qemu" -M sabrelite -netdev help 2>/dev/null | grep -qx "$net_backend"; then
-        echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend hostfwd=${net_hostfwd:-none}" >&2
+        echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend hostfwd=${net_hostfwd:-none} auto=$net_auto source=$net_source" >&2
+    elif [ "$net_auto" = 1 ]; then
+        net=0
+        net_nic_spec=none
+        echo "NAC_NATIVE_NET auto=1 state=skipped reason=no-$net_backend-backend" >&2
+        echo '  this QEMU has no libslirp: keeping -nic none (brew install libslirp | apt install libslirp-dev to get the emulated NIC)' >&2
     elif [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
         echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend available=0" >&2
     else

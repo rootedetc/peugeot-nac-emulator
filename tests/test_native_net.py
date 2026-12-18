@@ -77,6 +77,43 @@ class NetLaneConfigTests(unittest.TestCase):
         self.assertRegex(res.stdout, r"\bnet=0\b")
         self.assertNotIn("NAC_NATIVE_NET ", res.stdout)
 
+    def test_minimal_stock_lane_reports_net_0(self):
+        res = print_config("--stock-os", "--headless")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertRegex(res.stdout, r"\bnet=0\b")
+        self.assertNotIn("NAC_NATIVE_NET ", res.stdout)
+
+    def test_full_lane_arms_the_nic_by_itself(self):
+        """The bare interactive lane needs no --net: it gets the slirp peer."""
+        res = print_config(env_extra={"NAC_NATIVE_DISPLAY": "",
+                                      "DISPLAY": ":0",
+                                      "WAYLAND_DISPLAY": ""})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertRegex(res.stdout, r"\bnet=1\b")
+        self.assertRegex(res.stdout, r"\bnet_auto=1\b")
+        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on", res.stdout)
+        self.assertIn("auto=1", res.stdout)
+
+    def test_full_lane_opt_outs_are_explicit(self):
+        env = {"NAC_NATIVE_DISPLAY": "", "DISPLAY": ":0",
+               "WAYLAND_DISPLAY": ""}
+        # --no-net and NAC_NATIVE_NET=0 keep `-nic none`
+        res = print_config("--no-net", env_extra=env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertRegex(res.stdout, r"\bnet=0\b")
+        self.assertRegex(res.stdout, r"\bnet_auto=0\b")
+        self.assertNotIn("NAC_NATIVE_NET ", res.stdout)
+        res = print_config(env_extra={**env, "NAC_NATIVE_NET": "0"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertRegex(res.stdout, r"\bnet=0\b")
+        self.assertRegex(res.stdout, r"\bnet_auto=0\b")
+        # an explicit --net on a minimal lane is still exactly one NIC
+        res = print_config("--stock-os", "--net")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on",
+                      res.stdout)
+        self.assertRegex(res.stdout, r"\bnet_auto=0\b")
+
     def test_net_flag_and_env_report_net_1(self):
         for args, extra in ((("--net",), None),
                             ((), {"NAC_NATIVE_NET": "1"})):
@@ -172,7 +209,8 @@ class NetLaneArgvTests(unittest.TestCase):
         qemu.chmod(0o755)
         return qemu
 
-    def _run(self, args=(), backends="user\ntap\n", **extra):
+    def _run(self, args=("--stock-os", "--headless"), backends="user\ntap\n",
+             **extra):
         env = launcher_env(
             PATH=f"{self.stub}:{os.environ.get('PATH', '/usr/bin:/bin')}",
             NAC_ASSETS=str(self.assets),
@@ -186,7 +224,7 @@ class NetLaneArgvTests(unittest.TestCase):
                               text=True, timeout=300)
 
     def test_default_lane_keeps_nic_none(self):
-        res = self._run(["--headless"])
+        res = self._run(["--stock-os", "--headless"])
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn(NIC_NONE, res.stdout)
         self.assertNotIn("user,model=imx.enet", res.stdout)
@@ -194,8 +232,18 @@ class NetLaneArgvTests(unittest.TestCase):
         argv_bytes = res.stdout
         self.assertEqual(argv_bytes.count("NAC_NATIVE_ARGV_NIC "), 1)
 
+    def test_headless_full_lane_keeps_nic_none(self):
+        """A headless full lane never invents a netdev (smoke/test byte parity)."""
+        res = subprocess.run(["sh", str(LAUNCHER), "--headless",
+                              "--print-config"], cwd=str(REPO),
+                             env=launcher_env(NAC_NATIVE_DISPLAY="none"),
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertRegex(res.stdout, r"\bnet=0\b")
+        self.assertRegex(res.stdout, r"\bnet_auto=0\b")
+
     def test_net_lane_binds_imx_enet(self):
-        res = self._run(["--headless", "--net"])
+        res = self._run(["--stock-os", "--headless", "--net"])
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn(NIC_NET, res.stdout)
         self.assertNotIn(NIC_NONE, res.stdout)
@@ -203,7 +251,7 @@ class NetLaneArgvTests(unittest.TestCase):
         self.assertNotIn("available=0", res.stderr)
 
     def test_net_lane_carries_hostfwd(self):
-        res = self._run(["--headless", "--net"],
+        res = self._run(["--stock-os", "--headless", "--net"],
                         NAC_NATIVE_NET_HOSTFWD="tcp::5555-:5555")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("NIC -nic user,model=imx.enet,ipv6=on,hostfwd=tcp::5555-:5555",
@@ -216,7 +264,7 @@ class NetLaneArgvTests(unittest.TestCase):
             PATH=f"{self.stub}:{os.environ.get('PATH', '/usr/bin:/bin')}",
             NAC_ASSETS=str(self.assets), NAC_QEMU=str(qemu),
             NAC_QEMU_GATE_HELD="1", NAC_NATIVE_DISPLAY="none", **env_extra)
-        res = subprocess.run(["sh", str(LAUNCHER), "--headless"],
+        res = subprocess.run(["sh", str(LAUNCHER), "--stock-os", "--headless"],
                              cwd=str(REPO), env=env, capture_output=True,
                              text=True, timeout=300)
         self.assertEqual(res.returncode, 2)
@@ -224,10 +272,23 @@ class NetLaneArgvTests(unittest.TestCase):
         self.assertIn("libslirp", res.stderr)
 
     def test_missing_slirp_still_prints_argv_for_the_witness(self):
-        res = self._run(["--headless", "--net"], backends="tap\nsocket\n")
+        res = self._run(["--stock-os", "--headless", "--net"],
+                        backends="tap\nsocket\n")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn(NIC_NET, res.stdout)
         self.assertIn("available=0", res.stderr)
+
+    def test_missing_slirp_degrades_the_automatic_default(self):
+        """A QEMU without libslirp still boots the full lane, minus the NIC.
+
+        The degrade branch only runs on a real interactive boot (it probes the
+        pinned binary), so this pins the contract in the launcher text: the
+        automatic default is marked, never fatal, and an explicit --net keeps
+        the fail-closed hint above.
+        """
+        text = LAUNCHER.read_text()
+        self.assertIn('net_auto=1', text)
+        self.assertIn('state=skipped reason=no-$net_backend-backend', text)
 
 
 class NetLaneStructureTests(unittest.TestCase):

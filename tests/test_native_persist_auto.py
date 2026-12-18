@@ -69,8 +69,11 @@ class AutoPersistLaneTests(unittest.TestCase):
         line = print_config('--stock-ui', env_extra={'NAC_STOCK_VUC_PERSIST': '0'})
         self.assertEqual('0', field(line, 'vuc_persist'))
 
-    def test_non_stock_default_mode_stays_off(self):
-        self.assertEqual('0', field(print_config(), 'vuc_persist'))
+    def test_bare_default_is_a_stock_lane(self):
+        # The bare command now boots the full native NAC, so it arms the
+        # persist medium like every other stock lane (--stock-os included).
+        self.assertEqual('1', field(print_config(), 'vuc_persist'))
+        self.assertEqual('1', field(print_config(), 'vcar'))
 
     def test_launcher_treats_the_automatic_default_as_degradable(self):
         script = LAUNCHER.read_text()

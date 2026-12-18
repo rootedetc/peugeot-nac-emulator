@@ -94,10 +94,17 @@ class LauncherFlagValidation(unittest.TestCase):
     """Strict 0/1 flag grammar; wrong lane combination rejected."""
 
     def test_lvds_stock_only(self):
-        for value in ('1', 'yes'):
-            result = sh(str(LAUNCHER), '--prepare-only', env={'NAC_STOCK_LVDS': value})
-            self.assertEqual(result.returncode, 2)
-            self.assertIn('NAC_STOCK_LVDS', result.stderr)
+        # Only the 0/1 grammar is live now: the bare command is a stock lane,
+        # so the stock-only gate cannot fire (it is asserted below).
+        result = sh(str(LAUNCHER), '--prepare-only', env={'NAC_STOCK_LVDS': 'yes'})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('NAC_STOCK_LVDS', result.stderr)
+        # the bare command resolves the knob on its own stock lane
+        result = sh(str(LAUNCHER), '--print-config', env={'NAC_STOCK_LVDS': '1'})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('lvds=1', result.stdout)
+        self.assertIn('NAC_STOCK_LVDS=1 requires --stock-os',
+                      (ROOT / 'run-native-qemu.sh').read_text())
 
     def test_lvds_restores_only_stock_match(self):
         assets = default_assets()
@@ -133,10 +140,14 @@ class LauncherFlagValidation(unittest.TestCase):
         self.assertIn('NAC_STOCK_GALCORE_STUB must be 0 or 1', r.stderr)
 
     def test_shim_flag_requires_stock_os(self):
-        r = sh(str(LAUNCHER), '--prepare-only',
+        # The bare command is the stock lane, so the shim is accepted there;
+        # the stock-only gate remains in the launcher (see the last assert).
+        r = sh(str(LAUNCHER), '--print-config',
                env={'NAC_STOCK_GAL_SHIM': '1'})
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('requires --stock-os', r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('gal_shim=1', r.stdout)
+        self.assertIn('NAC_STOCK_GAL_SHIM=1 requires --stock-os',
+                      (ROOT / 'run-native-qemu.sh').read_text())
 
     def test_diag_flag_grammar(self):
         r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
@@ -152,16 +163,19 @@ class LauncherFlagValidation(unittest.TestCase):
                       r.stderr)
 
     def test_diag_requires_stock_os(self):
-        r = sh(str(LAUNCHER), '--prepare-only',
+        r = sh(str(LAUNCHER), '--print-config',
                env={'NAC_STOCK_GAL_SHIM': '1', 'NAC_STOCK_GAL_DIAG': '1'})
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('requires --stock-os', r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('NAC_STOCK_GAL_DIAG=1 requires --stock-os',
+                      (ROOT / 'run-native-qemu.sh').read_text())
 
     def test_stub_flag_requires_stock_os(self):
-        r = sh(str(LAUNCHER), '--prepare-only',
+        r = sh(str(LAUNCHER), '--print-config',
                env={'NAC_STOCK_GALCORE_STUB': '1'})
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('requires --stock-os', r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('galcore_stub=1', r.stdout)
+        self.assertIn('NAC_STOCK_GALCORE_STUB=1 requires --stock-os',
+                      (ROOT / 'run-native-qemu.sh').read_text())
 
 
 class GuestUnitsStatic(unittest.TestCase):

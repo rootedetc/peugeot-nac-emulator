@@ -41,7 +41,7 @@ def calibration(name):
     return rows
 
 
-def overlay(statusline=None):
+def overlay(statusline=None, mock_vehicle=None):
     builder = stock.Builder()
     native_hmi_apps_probe.pack(builder, os.environ)
     for unit, name in (("nac-full-os.target", "target"),
@@ -65,6 +65,13 @@ def overlay(statusline=None):
     if statusline is not None:
         builder.add_file("nac-full/helpers/libNacStatuslineShm.so",
                          statusline.read_bytes(), 0o755)
+    if mock_vehicle is not None:
+        # Freshly built by build_mock_vehicle.sh in the launcher's temp dir.
+        # Appended after rt-stock-full.cpio.gz, so this member wins over the
+        # copy baked into that image and the guest never boots a stale mock
+        # (the 2 s -> 45 s DateTime pacing lives in this binary).
+        builder.add_file("nac-full/helpers/libNacMockVehicle.so",
+                         mock_vehicle.read_bytes(), 0o755)
     with tempfile.TemporaryDirectory() as tmp:
         for name, app in APPS.items():
             rows = calibration(name)
@@ -79,10 +86,11 @@ def overlay(statusline=None):
 
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) in (3, 4) and sys.argv[1] == "--overlay-out":
+    if len(sys.argv) in (3, 4, 5) and sys.argv[1] == "--overlay-out":
         out = Path(sys.argv[2])
-        helper = Path(sys.argv[3]) if len(sys.argv) == 4 else None
-        out.write_bytes(gzip.compress(overlay(helper), mtime=0))
+        helper = Path(sys.argv[3]) if len(sys.argv) >= 4 else None
+        mock_vehicle = Path(sys.argv[4]) if len(sys.argv) == 5 else None
+        out.write_bytes(gzip.compress(overlay(helper, mock_vehicle), mtime=0))
     else:
         path = stock.build_image(True)
         with path.open("ab") as archive:

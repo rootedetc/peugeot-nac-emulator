@@ -358,9 +358,10 @@ class LauncherWiringTest(unittest.TestCase):
                            env={'NAC_NATIVE_BT_HCI': 'yes'})
         self.assertEqual(res.returncode, 2)
         self.assertIn('must be 0 or 1', res.stderr)
+        # the bare command is a stock lane, so the knob resolves there
         res = self._config('--print-config', env={'NAC_NATIVE_BT_HCI': '1'})
-        self.assertEqual(res.returncode, 2)
-        self.assertIn('requires --stock-os', res.stderr)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn('requires --stock-os', LAUNCHER.read_text())
 
     def test_argv_adds_exactly_one_chardev_and_one_serial(self):
         script = LAUNCHER.read_text()

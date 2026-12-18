@@ -35,9 +35,13 @@ class LauncherFlag(unittest.TestCase):
 
         self.assertIn('aec_watch=0', config('--stock-os').stdout)
         self.assertIn('aec_watch=1', config('--stock-os', value='1').stdout)
-        diag = config(value='1')
-        self.assertEqual(diag.returncode, 2)
-        self.assertIn('NAC_STOCK_AEC_WATCH=1 requires --stock-os', diag.stderr)
+        # the bare command is a stock lane now, so the knob resolves there too
+        bare = config(value='1')
+        self.assertEqual(bare.returncode, 0, bare.stderr)
+        self.assertIn('aec_watch=1', bare.stdout)
+        # the stock-lane gate stays in the launcher as defence in depth
+        self.assertIn('NAC_STOCK_AEC_WATCH=1 requires --stock-os',
+                      (ROOT / 'run-native-qemu.sh').read_text())
         invalid = config('--stock-os', value='yes')
         self.assertEqual(invalid.returncode, 2)
         self.assertIn('NAC_STOCK_AEC_WATCH must be 0 or 1', invalid.stderr)

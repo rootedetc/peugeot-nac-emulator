@@ -10,6 +10,13 @@
 #                                                          # verify markers,
 #                                                          # diff against tracked
 #
+# NAC_MOCK_VEHICLE_OUT (and NAC_MOCK_VEHICLE_OBJ) redirect the build, the way
+# build_statusline_shm.sh's NAC_STATUSLINE_OUT does: run-native-qemu.sh builds
+# the helper into its own temp dir and packs it as
+# nac-full/helpers/libNacMockVehicle.so, so a boot never inherits the copy
+# baked into rt-stock-full.cpio.gz (that stale copy is what made CarInfo push
+# the DateTime group every 2 s and spam the 115200 console).
+#
 # tools/prepare_rt.py calls this from build_guest_libs() (always for this lib:
 # its knobs are exactly what a run turns on, so the image must never carry a
 # manual leftover). --check never writes the tracked guest binary: it prints
@@ -44,9 +51,9 @@ if [ "$CHECK" = 1 ]; then
     OUT="$BUILD/libNacMockVehicle.so"
 else
     BUILD="$EMU/build"
-    mkdir -p "$BUILD" "$EMU/guest"
-    OBJ="$BUILD/mock_vehicle.o"
-    OUT="$EMU/guest/libNacMockVehicle.so"
+    OUT=${NAC_MOCK_VEHICLE_OUT:-$EMU/guest/libNacMockVehicle.so}
+    OBJ=${NAC_MOCK_VEHICLE_OBJ:-$BUILD/mock_vehicle.o}
+    mkdir -p "$BUILD" "$(dirname "$OUT")" "$(dirname "$OBJ")"
 fi
 
 ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR=/tmp \

@@ -293,13 +293,10 @@ class StockUiErgonomics(unittest.TestCase):
     config = staticmethod(resolve_config)
 
     def test_default_display_matches_host_for_every_lane(self):
-        # --stock-ui is the interactive lane: on Linux it opens the SDL window
-        # when a display server is reachable, every other lane keeps the
-        # historical headless default.
+        # The bare command is the full native NAC (same lane as --stock-ui).
+        # --stock-os keeps the historical headless default.
         expected = 'cocoa' if os.uname().sysname == 'Darwin' else 'none'
-        for args in ((), ('--stock-os',)):
-            with self.subTest(args=args):
-                self.assertEqual(self.config(*args)['display'], expected)
+        self.assertEqual(self.config('--stock-os')['display'], expected)
         if os.uname().sysname == 'Darwin':
             stock_ui_display = 'cocoa'
         elif os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
@@ -307,6 +304,28 @@ class StockUiErgonomics(unittest.TestCase):
         else:
             stock_ui_display = 'none'
         self.assertEqual(self.config('--stock-ui')['display'], stock_ui_display)
+        # zero flags: the bare command resolves to that same interactive lane
+        self.assertEqual(self.config()['display'], stock_ui_display)
+
+    def test_bare_command_is_the_full_native_lane(self):
+        """`./run-native-qemu.sh` with no flag and no env var boots everything."""
+        cfg = self.config()
+        for name, value in (('mode', 'stock'), ('gal_shim', '1'),
+                            ('galcore_stub', '1'), ('lvds', '1'),
+                            ('input', '1'), ('mt_touch', '1'),
+                            ('hmi_apps', '1'), ('vcar', '1'),
+                            ('vuc_persist', '1'), ('vuc_inject', '1')):
+            self.assertEqual(cfg[name], value, name)
+        # and it is exactly the documented --stock-ui lane
+        self.assertEqual(cfg, self.config('--stock-ui'))
+        # --stock-os stays the minimal lane (no UI/vcar defaults)
+        minimal = self.config('--stock-os')
+        for name in ('gal_shim', 'galcore_stub', 'lvds', 'input', 'mt_touch',
+                     'hmi_apps', 'vcar'):
+            self.assertEqual(minimal[name], '0', name)
+        # the last lane flag on the command line wins in both directions
+        self.assertEqual(self.config('--stock-os', '--stock-ui')['vcar'], '1')
+        self.assertEqual(self.config('--stock-ui', '--stock-os')['vcar'], '0')
 
     def test_stock_ui_needs_zero_env_vars(self):
         """`./run-native-qemu.sh --stock-ui` alone is a complete interactive VM."""
@@ -487,14 +506,16 @@ class VucPersistHook(unittest.TestCase):
     def test_default_is_the_disposable_persist_medium(self):
         # Since the 1:1 /dev/persist lane, every stock boot gets the medium so
         # the shipped Data-mnt-wt.mount has something to mount; an explicit
-        # NAC_STOCK_VUC_PERSIST=0 still disables it and a non-stock default
-        # never arms it.
+        # NAC_STOCK_VUC_PERSIST=0 still disables it. The bare command is the
+        # full stock lane, so it arms it too.
         self.assertEqual(resolve_config('--stock-ui')['vuc_persist'], '1')
         self.assertEqual(resolve_config('--vcar')['vuc_persist'], '1')
+        self.assertEqual(resolve_config()['vuc_persist'], '1')
         self.assertEqual(
             resolve_config('--stock-ui', NAC_STOCK_VUC_PERSIST='0')
             ['vuc_persist'], '0')
-        self.assertEqual(resolve_config()['vuc_persist'], '0')
+        self.assertEqual(
+            resolve_config(NAC_STOCK_VUC_PERSIST='0')['vuc_persist'], '0')
         script = self.LAUNCHER.read_text()
         self.assertIn('vuc_persist=${NAC_STOCK_VUC_PERSIST:-0}', script)
         # nothing is sourced and no argv is invented on the default path
@@ -507,9 +528,14 @@ class VucPersistHook(unittest.TestCase):
                                 NAC_STOCK_VUC_PERSIST='2')
         self.assertEqual(res.returncode, 2)
         self.assertIn('NAC_STOCK_VUC_PERSIST must be 0 or 1', res.stderr)
-        res = self.run_launcher('--print-config', NAC_STOCK_VUC_PERSIST='1')
-        self.assertEqual(res.returncode, 2)
-        self.assertIn('NAC_STOCK_VUC_PERSIST=1 requires --stock-os', res.stderr)
+        # The bare command is a stock lane, so an explicit 1 is accepted there
+        # (it is the resolved default anyway).
+        self.assertEqual(resolve_config(NAC_STOCK_VUC_PERSIST='1')
+                         ['vuc_persist'], '1')
+        # The stock-lane gate stays in the launcher as defence in depth: an
+        # overlay can never be armed on a lane that is not the stock OS.
+        self.assertIn('NAC_STOCK_VUC_PERSIST=1 requires --stock-os',
+                      self.LAUNCHER.read_text())
 
     def test_missing_hook_fails_clearly(self):
         missing = Path(tempfile.mkdtemp()) / 'no-such-hook.sh'

@@ -1462,9 +1462,13 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('NAC_STOCK_INPUT must be 0 or 1', r.stderr.decode())
 
     def test_stock_os_is_required(self):
-        r = self._sh([], {'NAC_STOCK_INPUT': '1'})
-        self.assertEqual(r.returncode, 2)
-        self.assertIn('NAC_STOCK_INPUT=1 requires --stock-os', r.stderr.decode())
+        # The bare command is the full stock lane (zero flags, zero env vars),
+        # so the input lane resolves there instead of failing the gate.
+        r = self._sh(['--print-config'], {'NAC_STOCK_INPUT': '1'})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('input=1', r.stdout.decode())
+        self.assertIn('NAC_STOCK_INPUT=1 requires --stock-os',
+                      LAUNCHER.read_text())
 
     def test_default_is_opt_in_and_hinted(self):
         text = LAUNCHER.read_text()

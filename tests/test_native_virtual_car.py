@@ -41,6 +41,33 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertTrue(vcar.calibration("climate"))
         self.assertTrue(vcar.calibration("settings-userprofile"))
 
+    def test_fresh_mock_vehicle_is_packed_last(self):
+        """The launcher's freshly built helper must win over the packed copy.
+
+        rt-stock-full.cpio.gz carries a libNacMockVehicle.so that goes stale as
+        soon as nac_mock_vehicle.c changes (a stale one pushes the CarInfo
+        DateTime group every 2 s and floods the console). The launcher builds
+        it into its own temp dir and packs it as the same member, so the later
+        initramfs member overwrites the packed one.
+        """
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            fresh = Path(tmp) / 'libNacMockVehicle.so'
+            fresh.write_bytes(b'\x7fELF fresh-mock')
+            raw = vcar.overlay(mock_vehicle=fresh)
+        marker = b'nac-full/helpers/libNacMockVehicle.so\x00'
+        self.assertEqual(raw.count(marker), 1)
+        # the fresh bytes are what the member carries
+        self.assertIn(b'\x7fELF fresh-mock', raw)
+        # and the launcher really stages it there (no cached copy is used)
+        launcher = (REPO / 'run-native-qemu.sh').read_text()
+        self.assertIn('NAC_MOCK_VEHICLE_OUT="$tmp/libNacMockVehicle.so"',
+                      launcher)
+        self.assertIn('build_mock_vehicle.sh', launcher)
+        self.assertIn('mock_vehicle=$tmp/libNacMockVehicle.so', launcher)
+        builder = (REPO / 'emulator-rt/guest-src/build_mock_vehicle.sh').read_text()
+        self.assertIn('NAC_MOCK_VEHICLE_OUT', builder)
+
     def test_overlay_cpio_contains_dropins_and_fixtures(self):
         raw = vcar.overlay()
         self.assertIn(b"nac-full/run/systemd/system/nac-full-os.target.d/vcar.conf", raw)

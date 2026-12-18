@@ -26,9 +26,14 @@ and are published atomically, so parallel gate slots share them safely.
 Always launch through `tools/qemu_gate.sh` and choose a free slot (`NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<1..10>`):
 
 ```sh
-# Cold boot interactive Cocoa GUI with virtual car telemetry
+# Cold boot interactive Cocoa GUI: the bare command is the complete native NAC
+# (GAL shim, LVDS, touch, /dev/persist, virtual car, HMI apps, emulated NIC)
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
-  ./run-native-qemu.sh --stock-ui --vcar
+  ./run-native-qemu.sh
+
+# Minimal lane instead (shipped systemd, no UI/virtual-car defaults)
+NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
+  ./run-native-qemu.sh --stock-os
 
 # Save a ready VM snapshot, then resume it (private directory, never committed)
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
@@ -50,7 +55,11 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
 ```
 
-The default binary is `$HOME/nac-qemu-native/qemu-system-arm`. The packer rebuilds `emulator-rt/images/rt-stock-full.cpio.gz` from the firmware initramfs and stock overlay. Rebuild after changing guest assets. Add `--headless` for serial output, `--scale 2` to fit the window, or `--mem 2G` to adjust guest RAM. Use `./run-native-qemu.sh --stock-ui --print-config` to inspect settings without launching QEMU.
+The default binary is `$HOME/nac-qemu-native/qemu-system-arm`. The packer rebuilds `emulator-rt/images/rt-stock-full.cpio.gz` from the firmware initramfs and stock overlay. Rebuild after changing guest assets. Add `--headless` for serial output, `--scale 2` to fit the window, or `--mem 2G` to adjust guest RAM. Use `./run-native-qemu.sh --print-config` to inspect settings without launching QEMU.
+
+The bare command takes no flag and no env var: it boots the complete native NAC, and `--stock-os` selects the minimal bare-systemd lane. `--headless`, `--no-vcar` and `--no-net` opt out of the window, the virtual car and the emulated NIC; an interactive lane arms the NIC by itself when the pinned QEMU has libslirp, and degrades to `-nic none` with one marker line when it does not.
+
+The virtual-car overlay always carries a helper freshly built from this checkout: `emulator-rt/guest-src/build_mock_vehicle.sh` runs with `NAC_MOCK_VEHICLE_OUT=$tmp/libNacMockVehicle.so` and the result is packed as `nac-full/helpers/libNacMockVehicle.so`, after the base archive, so the guest never runs the copy baked into `rt-stock-full.cpio.gz` (an old one pushes the CarInfo DateTime group every 2 s and floods the serial console).
 
 Every stock boot (`--stock-os`, `--stock-ui`, `--vcar`) also attaches a disposable 8 MiB ext4 medium that the guest exposes as `/dev/persist`, so the shipped `Data-mnt-wt.mount` mounts `/Data/mnt-wt` read-write out of the box (no `VCAR_CALIBRATION_SKIPPED_no_snapshot_mount`). The image is created per run under the launcher's temp dir and served with `snapshot=on`; the shipped `rootfs-sd.img` stays `snapshot=on` and is never written. The medium uses its own USB controller and is identified by the ext4 label `persist`, so `--usb-mp3` keeps `/dev/sda`. `NAC_STOCK_VUC_PERSIST=0` opts out; a host without `mkfs.ext4` degrades to the tmpfs `/Data` with a warning.
 
