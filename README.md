@@ -13,6 +13,14 @@ python3 tools/stock_full_boot.py --with-display
 sh tools/check_host.sh
 ```
 
+The guest helpers `run-native-qemu.sh` cross-compiles on every boot (`libGAL.so`,
+`libNacWaylandEgl.so`, `nac-mt-touch-bridge`, `libNacStatuslineShm.so`,
+`nac-mp3-decode`) go through `tools/host_build_cache.py`, a content-addressed
+host cache keyed on the sources, headers, Zig binary/version and guest sysroot
+libs. Entries live in `${NAC_BUILD_CACHE_DIR:-${XDG_CACHE_HOME:-~/.cache}/nac-emulator/guest-bins}`
+and are published atomically, so parallel gate slots share them safely.
+`NAC_BUILD_CACHE=0` forces a fresh compile (the pre-cache behaviour).
+
 ### Quick-start commands (macOS)
 
 Always launch through `tools/qemu_gate.sh` and choose a free slot (`NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<1..10>`):

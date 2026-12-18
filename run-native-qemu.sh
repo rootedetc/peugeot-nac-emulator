@@ -876,8 +876,20 @@ EOF
         libgal_arg=""
         wlegl_arg=""
         if [ "$gal_shim" = 1 ]; then
-            NAC_GAL_SOFT2D_OUT="$tmp/gal/libGAL.so" \
-                sh emulator-rt/guest-src/build_gal_soft2d.sh
+            # tools/host_build_cache.py: content-addressed host cache, so a
+            # repeated boot with unchanged sources/docs copies the previously
+            # built artifact instead of re-running Zig (NAC_BUILD_CACHE=0
+            # forces a fresh compile). Offline, RAM-only, no guest code.
+            python3 tools/host_build_cache.py --name gal-soft2d \
+                --out "$tmp/gal/libGAL.so" --out-env NAC_GAL_SOFT2D_OUT \
+                --key-file emulator-rt/guest-src/build_gal_soft2d.sh \
+                --key-file "${NAC_GAL_SOFT2D_SRC:-emulator-rt/guest-src/nac_gal_soft2d.c}" \
+                --key-file-optional "${NAC_GAL_FMT_EXACT_HEADER:-/nonexistent}" \
+                --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                --key-env NAC_GAL_FMT_EXACT_HEADER --key-env NAC_GAL_EXTRA_LIBS \
+                --tool "$zig" \
+                -- sh emulator-rt/guest-src/build_gal_soft2d.sh
             libgal_arg="--libgal $tmp/gal/libGAL.so"
             if [ "$home_call" = 1 ]; then
                 # Compile the stock D-Bus helper without changing the base
@@ -902,8 +914,16 @@ EOF
                 "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -Os -static \
                     -o "$tmp/gal/nac-vuc-watch" emulator-rt/guest-src/nac_vuc_watch.c
             fi
-            NAC_WAYLAND_EGL_OUT="$tmp/gal/libNacWaylandEgl.so" \
-                sh emulator-rt/guest-src/build_wayland_egl.sh
+            python3 tools/host_build_cache.py --name wayland-egl \
+                --out "$tmp/gal/libNacWaylandEgl.so" \
+                --out-env NAC_WAYLAND_EGL_OUT \
+                --key-file emulator-rt/guest-src/build_wayland_egl.sh \
+                --key-file "${NAC_WAYLAND_EGL_SRC:-emulator-rt/guest-src/nac_wayland_egl.c}" \
+                --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+                --key-env NAC_WAYLAND_EGL_HOST \
+                --tool "$zig" \
+                -- sh emulator-rt/guest-src/build_wayland_egl.sh
             wlegl_arg="--wayland-egl $tmp/gal/libNacWaylandEgl.so"
         fi
         listing=""
@@ -948,8 +968,13 @@ EOF
             # CAP_SYS_MODULE, which wayland.service's restrict.conf drops;
             # the unit's READY edge guarantees the node before the seat
             # script runs).
-            NAC_MT_OUT="$tmp/input/nac-full/scripts/nac-mt-touch-bridge" \
-                sh emulator-rt/guest-src/build_nac_mt_touch_bridge.sh
+            python3 tools/host_build_cache.py --name mt-touch-bridge \
+                --out "$tmp/input/nac-full/scripts/nac-mt-touch-bridge" \
+                --out-env NAC_MT_OUT \
+                --key-file emulator-rt/guest-src/build_nac_mt_touch_bridge.sh \
+                --key-file emulator-rt/guest-src/nac_mt_touch_bridge.c \
+                --tool "$zig" \
+                -- sh emulator-rt/guest-src/build_nac_mt_touch_bridge.sh
             cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.sh \
                "$tmp/input/nac-full/scripts/nac-mt-touch.sh"
             cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.rules \
@@ -1030,9 +1055,15 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     vcar_cpio=""
     if [ "$vcar" = 1 ]; then
         vcar_cpio="$tmp/vcar.cpio.gz"
-        NAC_ASSETS="$assets" NAC_STATUSLINE_OBJ="$tmp/statusline.o" \
-            NAC_STATUSLINE_OUT="$tmp/libNacStatuslineShm.so" \
-            sh emulator-rt/guest-src/build_statusline_shm.sh
+        NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+            --name statusline-shm \
+            --out "$tmp/libNacStatuslineShm.so" \
+            --out-env NAC_STATUSLINE_OUT --out-env NAC_STATUSLINE_OBJ \
+            --key-file emulator-rt/guest-src/build_statusline_shm.sh \
+            --key-file emulator-rt/guest-src/nac_statusline_shm.c \
+            --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+            --tool "$zig" \
+            -- sh emulator-rt/guest-src/build_statusline_shm.sh
         python3 tools/native_virtual_car_probe.py --overlay-out "$vcar_cpio" "$tmp/libNacStatuslineShm.so"
         echo "NAC_STOCK_VCAR overlay=$vcar_cpio"
     fi
@@ -1061,7 +1092,13 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         if [ -z "$mp3_decoder" ]; then
             mp3_decoder="$tmp/nac-mp3-decode"
             mp3_decoder_source=built
-            if ! NAC_ASSETS="$assets" sh emulator-rt/guest-src/build_mp3_decode.sh "$mp3_decoder" >&2; then
+            if ! NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+                     --name mp3-decode --out "$mp3_decoder" \
+                     --key-file emulator-rt/guest-src/build_mp3_decode.sh \
+                     --key-file emulator-rt/guest-src/nac_mp3_decode.c \
+                     --key-file emulator-rt/guest-src/third_party/minimp3/minimp3.h \
+                     --tool "$zig" \
+                     -- sh emulator-rt/guest-src/build_mp3_decode.sh {out} >&2; then
                 mp3_decoder=
                 if [ -n "$usb_mp3" ]; then
                     echo "run-native-qemu.sh: --usb-mp3 needs the guest MP3 decoder and its cross-build failed (set NAC_MP3_DECODER or fix the Zig toolchain)" >&2
