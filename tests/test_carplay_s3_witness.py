@@ -145,6 +145,11 @@ class S3(unittest.TestCase):
         self.assertIn(b'CPS3_QMLDIR present=', overlay)
         self.assertIn(b'CPS3_DLT_DIR path=$dlt_dir', overlay)
         self.assertIn(b'CPS3_BUSCONN pid=$main connected=$busconn', overlay)
+        # Shipped-Dipo witness (S3): unit state + CEDC GetNameOwner, read-only.
+        self.assertIn(b'CPS3_DIPO unit=$dipo_unit state=', overlay)
+        self.assertIn(b'CPS3_CEDC name=$cedc_name owner=1 unique=$cedc_owner',
+                      overlay)
+        self.assertIn(b'com.contiautomotive.cedc', overlay)
         self.assertIn(b'GetConnectionUnixProcessID', overlay)
         self.assertIn(b'libATPPluginController.so', overlay)
         self.assertIn(b'libCarPlayHMILib.so', overlay)

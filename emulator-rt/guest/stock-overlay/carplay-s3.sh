@@ -225,3 +225,26 @@ echo "CPS3_BUSCONN pid=$main connected=$busconn unique=$busunique"
 if [ -r /tmp/carplay-init-spy.log ]; then
     head -60 /tmp/carplay-init-spy.log | cut -c1-200 | sed 's/^/CPS3_TRACE /'
 fi
+
+# ---- DIPO / CEDC witness (read-only, bounded) ------------------------------
+# The shipped CarPlay unit declares Wants/After=oip-pi-dipo.service; the S3
+# drop-in wires the SHIPPED Dipo service in (our drop-in only clears its
+# hardware Requires= edges and relaxes the watchdog, the ExecStart and the
+# Type=dbus BusName stay stock). Two plain reads, so "the unit never started"
+# and "started but never claimed the CEDC name" are measured, not guessed:
+# the unit's own ActiveState/SubState, and GetNameOwner on the shipped bus
+# name. No stub, no mock, no write: a missing owner is reported as owner=0.
+dipo_unit=oip-pi-dipo.service
+cedc_name=com.contiautomotive.cedc
+dipo_state=$(systemctl show -p ActiveState "$dipo_unit" 2>/dev/null |
+    sed -n 's/^ActiveState=//p')
+dipo_sub=$(systemctl show -p SubState "$dipo_unit" 2>/dev/null |
+    sed -n 's/^SubState=//p')
+echo "CPS3_DIPO unit=$dipo_unit state=${dipo_state:-unknown} sub=${dipo_sub:-unknown}"
+cedc_owner=$(bus GetNameOwner "$cedc_name" |
+    sed -n 's/.*string "\(:[0-9.]*\)".*/\1/p')
+if [ -n "$cedc_owner" ]; then
+    echo "CPS3_CEDC name=$cedc_name owner=1 unique=$cedc_owner"
+else
+    echo "CPS3_CEDC name=$cedc_name owner=0 unique="
+fi

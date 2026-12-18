@@ -44,7 +44,12 @@ def owned(text):
             r'(CPS3_DLT_FILE .*\n)?'
             r'(?:CPS3_DLT .*\n)*'
             r'(CPS3_BUSCONN pid=\S* connected=[01] unique=\S*\n)?'
-            r'(?:CPS3_TRACE .*\n)*',
+            r'(?:CPS3_TRACE .*\n)*'
+            # Shipped-Dipo witness appended after the spy trace: the unit's own
+            # state and whether the shipped CEDC bus name is currently owned.
+            # Evidence only; never part of the owned() verdict.
+            r'(CPS3_DIPO unit=\S+ state=\S+ sub=\S+\n)?'
+            r'(CPS3_CEDC name=\S+ owner=[01] unique=\S*\n)?',
             '\n'.join(probe) + '\n')
         and f'NAC_FULLOS_UNIT unit={UNIT} active=active sub=running' in lines
         and f'NAC_FULLOS_NAME name={BUS_NAME} owner=1' in lines
@@ -101,6 +106,39 @@ def dipo_armed(env: dict = None) -> bool:
         'NAC_FULLOS_CARPLAY_DIPO') == '1'
 
 
+# Shipped Dipo service / CEDC bus name. The S3 lane wires this unit in
+# (Wants/After= from the CarPlay unit's own drop-in) and its overlay drop-in
+# only clears the hardware-only Requires= edges; the unit and its bus name
+# are the firmware's. These two markers are read-only evidence: the unit's
+# own ActiveState/SubState and a GetNameOwner on the shipped name.
+DIPO_SERVICE = 'oip-pi-dipo.service'
+CEDC_BUS_NAME = 'com.contiautomotive.cedc'
+DIPO_SERVICE_RE = re.compile(
+    r'^CPS3_DIPO unit=(\S+) state=(\S+) sub=(\S+)$')
+CEDC_RE = re.compile(r'^CPS3_CEDC name=(\S+) owner=([01]) unique=(\S*)$')
+
+
+def dipo_service_view(console_text: str) -> dict:
+    """Parse the CPS3_DIPO/CPS3_CEDC markers out of the console.
+
+    Every field is None unless its marker was seen: a lane that never packed
+    the S3 probe must not read as "unit started but name unowned".
+    """
+    out = {'unit': None, 'state': None, 'sub': None,
+           'cedc_name': None, 'cedc_owned': None, 'cedc_unique': None}
+    for raw in console_text.splitlines():
+        line = raw.strip()
+        m = DIPO_SERVICE_RE.match(line)
+        if m:
+            out.update(unit=m.group(1), state=m.group(2), sub=m.group(3))
+            continue
+        m = CEDC_RE.match(line)
+        if m:
+            out.update(cedc_name=m.group(1), cedc_owned=m.group(2) == '1',
+                       cedc_unique=m.group(3))
+    return out
+
+
 def rootfs_hash():
     digest = hashlib.sha256()
     with (FW / 'emulator/images/rootfs-sd.img').open('rb') as image:
@@ -137,12 +175,16 @@ def main():
     verified = console.is_file() and owned(console.read_text(errors='replace'))
     dipo = dipo_view(console.read_text(errors='replace')) if console.is_file() \
         else dipo_view('')
+    dipo_service = dipo_service_view(
+        console.read_text(errors='replace')) if console.is_file() \
+        else dipo_service_view('')
     passed = verified and before == after and boot.returncode == 0
     summary = {'pass': passed, 'owned_interface': verified, 'boot_rc': boot.returncode,
                'rootfs_sha_match': before == after, 'vehicle_tested': False,
                'installable': False, 'installability_verified': False,
                'dipo_seed': dict(dipo, armed=dipo_armed(),
-                                 key=dipo['key'] or DIPO_KEY)}
+                                 key=dipo['key'] or DIPO_KEY),
+               'dipo_service': dipo_service}
     report = json.dumps(summary, indent=2)
     (out / 'summary.json').write_text(report + '\n')
     print(report)

@@ -375,6 +375,16 @@ CARPLAY_DIPO_KEY = 'ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000'
 CARPLAY_DIPO_APP = 'ovip-sys-conn-carplay'
 CARPLAY_UNIT_TARGET_DROPIN = \
     'nac-full/run/systemd/system/nac-full-os.target.d/zz-carplay-unit.conf'
+# The SHIPPED Dipo service (Dipo Service, ExecStart=/usr/bin/conn_DigitalIPodOut
+# debug, BusName=com.contiautomotive.cedc). This is not our fixture: the unit
+# belongs to the firmware rootfs; the S3 lane only packs the drop-in that clears
+# its hardware-only Requires= edges (mdnsd/wayland/mms/dynamicfirewall/iptables
+# cannot exist here) and relaxes its 10 s watchdog, so the shipped binary gets
+# a chance to claim the CEDC name on its own.
+CARPLAY_DIPO_SERVICE = 'oip-pi-dipo.service'
+CARPLAY_DIPO_SERVICE_DROPIN = \
+    'nac-full/run/systemd/system/{unit}.d/zz-nac-qemu.conf'.format(
+        unit=CARPLAY_DIPO_SERVICE)
 
 
 def carplay_unit_armed(env: dict = None) -> bool:
@@ -394,13 +404,25 @@ def carplay_unit_armed(env: dict = None) -> bool:
     return True
 
 
+def carplay_s3_armed(env: dict = None) -> bool:
+    """Whether this build arms the CarPlay S3 stage (NAC_FULLOS_CARPLAY_S3=1).
+
+    S3 also requires NAC_FULLOS_CARPLAY_UNIT=1 (add_carplay_unit refuses the
+    combination otherwise); the value here is a plain read so the exclusion
+    helper stays a pure predicate.
+    """
+    env = os.environ if env is None else env
+    return env.get('NAC_FULLOS_CARPLAY_S3') == '1'
+
+
 def overlay_unit_excludes(env: dict = None) -> set:
     """Overlay-tree units left out of the packed image unless opted in.
 
     The opt-in units live in the overlay tree but must not change the default
-    image: nac-app-watch.service (NAC_FULLOS_APP_WATCH) and the CarPlay
-    service unit (NAC_FULLOS_CARPLAY_UNIT) are excluded from the tree walk
-    unless their knob is set.
+    image: nac-app-watch.service (NAC_FULLOS_APP_WATCH), the CarPlay service
+    unit (NAC_FULLOS_CARPLAY_UNIT) and the S3 drop-in for the shipped Dipo
+    service (NAC_FULLOS_CARPLAY_S3) are excluded from the tree walk unless
+    their knob is set.
     """
     env = os.environ if env is None else env
     excludes = {'nac-app-watch.service'}
@@ -408,6 +430,10 @@ def overlay_unit_excludes(env: dict = None) -> set:
         excludes.discard('nac-app-watch.service')
     if not carplay_unit_armed(env):
         excludes.add(CARPLAY_UNIT)
+    if not carplay_s3_armed(env):
+        # A whole *.d directory: add_tree skips by entry name, and the shipped
+        # unit itself lives in the firmware rootfs, never in this tree.
+        excludes.add(CARPLAY_DIPO_SERVICE + '.d')
     return excludes
 
 
@@ -422,9 +448,14 @@ def add_carplay_unit(builder: Builder, env: dict = None):
     the overlay copy, so a mask entry would silently win over the unit file
     — refuse the build instead of shipping a masked "included" unit. No
     shipped byte is touched; the knob off keeps the image byte-identical.
+
+    With NAC_FULLOS_CARPLAY_S3=1 the same drop-in additionally Wants/After=
+    the shipped Dipo service (oip-pi-dipo.service) and requires its overlay
+    drop-in to exist; the PCL seed fixture (nac-carplay-dipo.service) is
+    untouched either way.
     """
     env = os.environ if env is None else env
-    s3 = env.get('NAC_FULLOS_CARPLAY_S3') == '1'
+    s3 = carplay_s3_armed(env)
     if not carplay_unit_armed(env):
         if s3:
             raise SystemExit('CarPlay S3 requires NAC_FULLOS_CARPLAY_UNIT=1')
@@ -437,8 +468,21 @@ def add_carplay_unit(builder: Builder, env: dict = None):
     if not unit.is_file():
         raise SystemExit(f'{unit} is missing (the opt-in CarPlay unit copy)')
     if s3:
+        # The S3 drop-in also wires the SHIPPED Dipo service in: the stock
+        # CarPlay unit declares Wants/After=oip-pi-dipo.service, our overlay
+        # copy does not, and the CEDC receiver is what a later wireless stage
+        # needs. The unit's own drop-in (hardware Requires= cleared, watchdog
+        # relaxed, ExecStart/BusName untouched) is packed by the tree walk
+        # below; refuse the build rather than wire a missing drop-in.
+        dipo_dropin = (OVERLAY / 'run/systemd/system' /
+                       f'{CARPLAY_DIPO_SERVICE}.d/zz-nac-qemu.conf')
+        if not dipo_dropin.is_file():
+            raise SystemExit(f'{dipo_dropin} is missing (the S3 drop-in for '
+                             f'the shipped {CARPLAY_DIPO_SERVICE})')
         # Match the shipped unit's Qt search roots for ServiceManager::loadAdaptor.
         s3_conf = (
+            b'[Unit]\nWants=' + CARPLAY_DIPO_SERVICE.encode() + b'\n'
+            b'After=' + CARPLAY_DIPO_SERVICE.encode() + b'\n'
             b'[Service]\nEnvironment=QT_DEBUG_PLUGINS=1\n'
             b'Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1\n'
             b'Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:'
@@ -460,6 +504,8 @@ def add_carplay_unit(builder: Builder, env: dict = None):
             s3_conf, 0o644)
         builder.add_file('nac-full/scripts/carplay-s3.sh',
                          (OVERLAY / 'carplay-s3.sh').read_bytes(), 0o755)
+        print(f'  + {CARPLAY_DIPO_SERVICE} drop-in (opt-in S3, hardware '
+              'Requires= cleared, shipped ExecStart kept)')
     builder.add_file(CARPLAY_UNIT_TARGET_DROPIN,
                      b'[Unit]\nWants=' + CARPLAY_UNIT.encode() + b'\n', 0o644)
     print(f'  + {CARPLAY_UNIT} (opt-in, RAM-only overlay, '
