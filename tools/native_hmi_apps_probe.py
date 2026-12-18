@@ -8,6 +8,10 @@ UNITS = tuple(name + ".service" for name in (
     # the identical TCG failure: /tmp/nac-headed-gal2d.log shows its
     # `stop-sigabrt timed out` right after the HMIInternalApplication abort.
     "ovip-core-audio-system-adapter",
+    # In the headed v4 boot, systemd aborted DispMgrDaemon on its stock
+    # start timeout before nac-gal-bind finished. The HMI master and surface
+    # manager are ordered after this unit; give it the same TCG start budget.
+    "ovip-core-ssw-display-manager",
 ))
 
 
