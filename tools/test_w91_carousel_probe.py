@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Unit tests for tools/w91_carousel_probe.py helpers."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import w91_carousel_probe as probe
+
+
+def _make_blank(path: Path) -> Path:
+    im = Image.new("RGB", (1920, 720), (0, 0, 0))
+    im.save(path)
+    return path
+
+
+def _make_loading(path: Path) -> Path:
+    im = Image.new("RGB", (1920, 720), (0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((465, 65, 1455, 655), outline=(20, 120, 210), width=3)
+    draw.rectangle((630, 85, 860, 120), fill=(40, 140, 220))
+    im.save(path)
+    return path
+
+
+def _make_carousel(path: Path) -> Path:
+    im = Image.new("RGB", (1920, 720), (0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    for x in (565, 1355):
+        for y in (120, 360, 600):
+            draw.rectangle((x - 60, y - 40, x + 60, y + 40), fill=(220, 220, 220))
+    im.save(path)
+    return path
+
+
+def _make_foreground(path: Path, accent=(60, 140, 200)) -> Path:
+    im = Image.new("RGB", (1920, 720), (10, 20, 30))
+    draw = ImageDraw.Draw(im)
+    # Paint a rich foreground panel in the center without matching carousel 6-tile white boxes
+    draw.rectangle((500, 160, 1420, 560), fill=accent)
+    im.save(path)
+    return path
+
+
+class _FakeQmp:
+    def __init__(self, frames: list[Path]):
+        self._frames = frames
+        self._idx = 0
+
+    def screendump(self, ppm: Path) -> dict:
+        src = self._frames[min(self._idx, len(self._frames) - 1)]
+        self._idx += 1
+        with Image.open(src) as im:
+            im.save(ppm)
+        return {"return": {}}
+
+
+class TestW91CarouselProbe(unittest.TestCase):
+    def test_is_foreground_frame_distinguishes_states(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            loading = _make_loading(d / "loading.png")
+            blank = _make_blank(d / "blank.png")
+            carousel = _make_carousel(d / "carousel.png")
+            fg = _make_foreground(d / "fg.png")
+
+            self.assertTrue(probe.has_six_carousel_tiles(carousel))
+            self.assertFalse(probe.has_six_carousel_tiles(fg))
+
+            ok_loading, _ = probe.is_foreground_frame(loading, loading, carousel)
+            self.assertFalse(ok_loading)
+
+            ok_blank, _ = probe.is_foreground_frame(blank, loading, carousel)
+            self.assertFalse(ok_blank)
+
+            ok_carousel, _ = probe.is_foreground_frame(carousel, loading, carousel)
+            self.assertFalse(ok_carousel)
+
+            ok_fg, m = probe.is_foreground_frame(fg, loading, carousel)
+            self.assertTrue(ok_fg)
+            self.assertGreater(m["diff_vs_before"], 25000)
+            self.assertGreater(m["diff_vs_carousel"], 20000)
+            self.assertGreater(m["center_bright"], 15000)
+
+    def test_poll_for_carousel_succeeds(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            blank = _make_blank(d / "blank.png")
+            carousel = _make_carousel(d / "carousel.png")
+            qmp = _FakeQmp([blank, carousel])
+            ok, _ = probe.poll_for_carousel(qmp, d / "out.png", timeout_s=2.0, interval_s=0.01)
+            self.assertTrue(ok)
+
+    def test_poll_for_foreground_waits_for_settled_frame(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            loading = _make_loading(d / "loading.png")
+            carousel = _make_carousel(d / "carousel.png")
+            fg = _make_foreground(d / "fg.png")
+            qmp = _FakeQmp([loading, fg, fg])
+            info = probe.poll_for_foreground(
+                qmp,
+                d / "fg-out.png",
+                loading,
+                carousel,
+                timeout_s=2.0,
+                interval_s=0.01,
+            )
+            self.assertTrue(info["settled"])
+            self.assertEqual(info["diff_vs_prev"], 0)
+            self.assertTrue((d / "fg-out.png").exists())
+
+    def test_count_trace_events(self):
+        with tempfile.TemporaryDirectory() as td:
+            trace = Path(td) / "home-trace.local"
+            trace.write_text(
+                "begin seq=1 fd=21\n"
+                "carousel event=show_call homes=0 cpu=1\n"
+                "carousel event=return_path homes=0 cpu=3\n"
+                "begin seq=2 fd=21\n"
+                "carousel event=show_call homes=0 cpu=0\n"
+                "carousel event=return_path homes=0 cpu=0\n"
+            )
+            ev = probe.count_trace_events(trace, 2)
+            self.assertTrue(ev["begin_seq"])
+            self.assertEqual(ev["carousel_show_calls"], 2)
+            self.assertEqual(ev["carousel_return_paths"], 2)
+
+
+    def test_build_probe_env_sets_unified_flags_and_qemu(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            env = probe.build_probe_env({}, d / "mon", d / "trace", d / "trig", d / "persist")
+            self.assertEqual(env["NAC_VUC_QEMU"], "/tmp/w91-qemu-vuc-key/bin/qemu-system-arm")
+            self.assertEqual(env["NAC_QEMU"], "/tmp/w91-qemu-vuc-key/bin/qemu-system-arm")
+            for k, v in probe.UNIFIED_7OVERLAY_ENV.items():
+                self.assertEqual(env[k], v)
+            self.assertEqual(env["NAC_VUC_HOME_TRIGGER_PATH"], str(d / "trig"))
+            self.assertEqual(env["NAC_VUC_PERSIST_DIR"], str(d / "persist"))
+
+
+if __name__ == "__main__":
+    unittest.main()
