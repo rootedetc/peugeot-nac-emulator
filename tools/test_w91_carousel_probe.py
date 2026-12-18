@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unit tests for tools/w91_carousel_probe.py helpers."""
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -141,6 +142,32 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertEqual(env["NAC_VUC_HOME_TRIGGER_PATH"], str(d / "trig"))
             self.assertEqual(env["NAC_VUC_PERSIST_DIR"], str(d / "persist"))
             self.assertNotIn("NAC_STOCK_HMI_APPS", env)
+
+    def test_prestart_stops_on_unfinished_unit(self):
+        repo = Path(__file__).resolve().parents[1]
+        broker = (repo / "emulator-rt/guest/stock-overlay/broker.sh").read_text()
+        start = broker.index("for spec in $hmi_app_specs")
+        loop = broker[start:broker.index("\n        done", start) + len("\n        done")]
+        setup = """
+            DEST=master IDEST=internal
+            hmi_app_specs='climate:climate_bus media:media_bus'
+            owned() { test "$1" = master || test "$1" = internal; }
+            sleep() { :; }
+            systemctl() {
+                if test "$1" = is-active; then
+                    if test "$started" = "$2"; then echo "$result"; else echo inactive; fi
+                else
+                    started=$3
+                    echo "start $3"
+                fi
+            }
+        """
+        for result, expected in (("activating", ["start climate"]),
+                                 ("active", ["start climate", "start media"])):
+            output = subprocess.check_output(
+                ["sh", "-c", setup + f"result={result}\n" + loop], text=True)
+            self.assertEqual([x for x in output.splitlines() if x.startswith("start ")],
+                             expected)
 
     def test_hmi_apps_opt_in_wiring(self):
         repo = Path(__file__).resolve().parent.parent

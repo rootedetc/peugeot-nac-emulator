@@ -404,6 +404,12 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 done
                 st=$(systemctl is-active "$unit" 2>/dev/null || true)
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waits=$tries"
+                # A timed-out start is still consuming resources under TCG.
+                # Leave later apps to stock activation if startup is incomplete.
+                if [ "$st" != active ] && ! owned "$bus"; then
+                    echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown}"
+                    break
+                fi
                 sleep 1
             else
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
