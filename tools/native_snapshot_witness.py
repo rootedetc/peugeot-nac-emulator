@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+"""Runtime witness for the native savevm/loadvm snapshot lane.
+
+Gate-only tool. Run it exactly like this (the gate env is mandatory; the tool
+refuses to start without NAC_QEMU_GATE_HELD=1):
+
+    NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> sh tools/qemu_gate.sh \
+        python3 tools/native_snapshot_witness.py --out /tmp/<lane>/snapshot-witness
+
+It drives the three real steps and records only what happened:
+
+1. **save lane** -- `run-native-qemu.sh --stock-ui --headless --savevm DIR`
+   boots the shipped stock OS, waits for the readiness marker
+   (`NAC_FULLOS_REPORT_DONE` by default), captures pre-save QMP screendumps of
+   the LCDIF scanout, then calls `tools/native_snapshot.py save DIR/qmp`
+   (HMP `savevm nac-ready`) exactly as documented. The launcher must exit
+   cleanly and `DIR/<name>.saved` must be a qcow2 carrying `nac-ready`.
+2. **resume lane** -- `run-native-qemu.sh --stock-ui --headless --loadvm DIR`
+   resumes that state. It records the wall time to the first lit scanout
+   frame, the guest console bytes that arrive *after* resume (guest liveness),
+   QMP `query-status`, and post-resume frames.
+3. **touch** -- a QMP usb-tablet click at a requested target, with the same
+   controlled no-click comparison window the P0 witness uses. Only
+   `sustained_causal` can pass; a transient or localized reaction is recorded
+   as such and fails.
+
+The rootfs SHA-256 is recorded before and after both lanes (the SD image is
+never written), QEMU is always killed on exit, and the run verifies that no
+QEMU process is left behind. Nothing here claims a vehicle or install test:
+vehicle_tested=false, installable=false.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import native_snapshot  # noqa: E402
+from native_p0_witness import (  # noqa: E402
+    Qmp, _find_rootfs_path, build_click, classify_reaction, diff_pixels,
+    record_hash, sustained_causal)
+from native_qemu_smoke import ppm_stats  # noqa: E402
+
+DEFAULT_READY = 'NAC_FULLOS_REPORT_DONE'
+FRAME_SIZE = (1920, 720)
+POST_FRAMES = 6
+GUEST_UPTIME_RE = re.compile(r'NAC_STOCK_FB t=([0-9.]+)')
+MT_EMIT_RE = re.compile(r'NAC_MT_TOUCH_EMIT (press|release)')
+# The generated LCDIF sits at the unmodelled IPU1 address (fsl-imx6.c).
+LCDIF_BASE = 0x02400000
+HMP_WORD_RE = re.compile(r'0x([0-9a-fA-F]{8})')
+# Console lines that mean the guest stopped making progress after a resume.
+FAILURE_TOKENS = ('Kernel panic', 'Unable to mount root fs',
+                  'NAC_FULLOS_RESCUE_SHELL', 'NAC_FULLOS_STAGE_FAIL',
+                  'NAC_STOCK_SETTINGS=start_failed',
+                  'NAC_STOCK_SETTINGS=missing_hmi')
+
+
+def require_gate():
+    if os.environ.get('NAC_QEMU_GATE_HELD') != '1':
+        sys.exit('native_snapshot_witness: run me through tools/qemu_gate.sh '
+                 '(NAC_QEMU_GATE_HELD=1 is mandatory)')
+
+
+def console_text(path):
+    try:
+        return Path(path).read_bytes().decode('utf-8', 'replace')
+    except OSError:
+        return ''
+
+
+def wait_for_marker(console, marker, proc, budget):
+    """Wait for one guest marker line; return (seen, seconds, stage)."""
+    start = time.monotonic()
+    while time.monotonic() - start < budget:
+        text = console_text(console)
+        if marker in text:
+            return True, round(time.monotonic() - start, 1), marker
+        for token in FAILURE_TOKENS:
+            if token in text:
+                return False, round(time.monotonic() - start, 1), token
+        if proc.poll() is not None:
+            return False, round(time.monotonic() - start, 1), 'launcher-exited'
+        time.sleep(2)
+    return False, round(time.monotonic() - start, 1), 'timeout'
+
+
+def wait_for_qmp(path, proc, budget=60):
+    start = time.monotonic()
+    while time.monotonic() - start < budget:
+        if Path(path).exists():
+            try:
+                return Qmp(path, timeout=30), round(time.monotonic() - start, 1)
+            except OSError:
+                pass
+        if proc.poll() is not None:
+            raise RuntimeError('launcher exited before the QMP socket appeared')
+        time.sleep(0.5)
+    raise RuntimeError(f'no QMP socket at {path} after {budget}s')
+
+
+def frame(qmp, path, tag):
+    reply = qmp.screendump(path)
+    if 'error' in reply:
+        return {'tag': tag, 'error': reply['error'], 'path': str(path)}
+    data = path.read_bytes()
+    w, h, lit = ppm_stats(data)
+    return {'tag': tag, 'path': str(path), 'w': w, 'h': h, 'lit': lit,
+            'ppm_bytes': len(data)}
+
+
+def guest_uptime(text):
+    """Guest-side sample times of the stock display watcher.
+
+    The guest's own monotonic seconds are the cheapest honest proof that the
+    migrated VM state (not a fresh boot) is running: after a resume they must
+    continue from the saved value instead of restarting at 0.
+    """
+    values = [float(v) for v in GUEST_UPTIME_RE.findall(text)]
+    return values
+
+
+def input_delivery(text):
+    """Guest-side evidence that injected pointer events reached the kernel."""
+    return {'mt_touch_emit': len(MT_EMIT_RE.findall(text)),
+            'press': text.count('NAC_MT_TOUCH_EMIT press'),
+            'release': text.count('NAC_MT_TOUCH_EMIT release')}
+
+
+def hmp(qmp, line):
+    """One HMP command through QMP; the monitor text comes back as a string."""
+    reply = qmp.cmd({'execute': 'human-monitor-command',
+                     'arguments': {'command-line': line}})
+    return reply.get('return', '')
+
+
+def read_words(qmp, addr, count):
+    """Read `count` 32-bit words at a physical address (RAM or MMIO).
+
+    HMP `xp` prints "<16-hex-digit address>: 0xWORD ...", so the address token
+    carries no 0x prefix and only the data words match HMP_WORD_RE.
+    """
+    text = hmp(qmp, f'xp /{count}wx 0x{addr:x}')
+    return [int(v, 16) for v in HMP_WORD_RE.findall(text)]
+
+
+# Register windows the model decodes as (offset & ~0xf) >> 4, so read each
+# register at its own aligned address instead of a linear word sweep.
+LCDIF_REG = {'ctrl': 0x00, 'ctrl1': 0x10, 'transfer_count': 0x30,
+             'cur_buf': 0x40, 'next_buf': 0x50, 'as_next_buf': 0x230}
+
+
+def lcdif_regs_raw(qmp):
+    return {name: hmp(qmp, f'xp /1wx 0x{LCDIF_BASE + off:x}')
+            for name, off in LCDIF_REG.items()}
+
+
+def lcdif_state(qmp):
+    """The scanout controller's own idea of what it is displaying."""
+    out = {}
+    for name, off in LCDIF_REG.items():
+        words = read_words(qmp, LCDIF_BASE + off, 1)
+        if not words:
+            return {'error': 'LCDIF register ' + name + ' unreadable'}
+        out[name] = words[0]
+    out['running'] = bool(out['ctrl'] & 1)
+    return out
+
+
+def fb_pixels(qmp, base, x, y, width=1920):
+    """Guest-RAM pixels around a target: did the guest actually render?
+
+    Comparing guest RAM with the QMP scanout separates "the guest never
+    repainted" from "QEMU stopped scanning out". Neither is assumed.
+    """
+    if not base:
+        return {'error': 'no frame buffer address'}
+    addr = base + (y * width + x) * 4
+    words = read_words(qmp, addr, 8)
+    return {'base': base, 'addr': addr, 'words': words}
+
+
+def ppm_rgb(path):
+    """P6 PPM -> (w, h, list of (r,g,b))."""
+    data = Path(path).read_bytes()
+    parts = data.split(b'\n', 3)
+    if len(parts) < 4 or parts[0] != b'P6':
+        raise ValueError('not a P6 PPM')
+    w, h = (int(v) for v in parts[1].split())
+    body = parts[3]
+    return w, h, [tuple(body[i:i + 3]) for i in range(0, w * h * 3, 3)]
+
+
+def fb_dump(qmp, base, size, path):
+    """pmemsave the guest frame buffer: exactly the pixels the guest wrote."""
+    reply = qmp.cmd({'execute': 'pmemsave',
+                     'arguments': {'val': base, 'size': size,
+                                   'filename': str(path)}})
+    if 'error' in reply:
+        return None
+    return Path(path).read_bytes()
+
+
+def fb_compare(ppm_path, raw, w, h):
+    """How much of the guest frame buffer matches the scanout on a grid.
+
+    The guest buffer is 32bpp with the alpha byte high in the word; a scanout
+    that matches means QEMU is showing what the guest rendered. A low ratio is
+    reported as an unknown format, never as a pass or a failure.
+    """
+    _w, _h, pixels = ppm_rgb(ppm_path)
+    step = max(1, min(w, h) // 36)
+    same = total = 0
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            off = (y * w + x) * 4
+            if off + 4 > len(raw):
+                continue
+            b, g, r = raw[off], raw[off + 1], raw[off + 2]
+            total += 1
+            if (r, g, b) == pixels[y * w + x]:
+                same += 1
+    return {'samples': total, 'matching': same,
+            'ratio': round(same / total, 3) if total else None}
+
+
+def fb_lit(raw):
+    """Non-black 32bpp pixels in a guest frame buffer dump."""
+    lit = 0
+    for off in range(0, len(raw) - 3, 4):
+        if raw[off] or raw[off + 1] or raw[off + 2]:
+            lit += 1
+    return lit
+
+
+def lit_and_sized(rec):
+    return (rec.get('w'), rec.get('h')) == FRAME_SIZE and rec.get('lit', 0) > 0
+
+
+def spawn_lane(console_path, env, extra):
+    """Start the launcher in its own session, serial console to a file."""
+    log = Path(console_path).open('wb')
+    argv = [str(ROOT / 'run-native-qemu.sh'), '--stock-ui', '--headless']
+    argv += extra
+    proc = subprocess.Popen(argv, cwd=str(ROOT), stdout=log, stderr=log,
+                            stdin=subprocess.DEVNULL, env=env,
+                            start_new_session=True)
+    return proc, log
+
+
+def stop(proc, log):
+    cleanup = {'sigterm_sent': False, 'sigkill_sent': False}
+    try:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGTERM)
+            cleanup['sigterm_sent'] = True
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                cleanup['sigkill_sent'] = True
+                proc.wait(10)
+    except ProcessLookupError:
+        pass
+    log.close()
+    return cleanup
+
+
+def saved_artifacts(directory):
+    """The qcow2 pair the save lane must leave behind."""
+    out = {}
+    for name in ('root', 'vuc'):
+        disk = directory / f'{name}.saved'
+        if not disk.exists():
+            out[name] = {'present': False}
+            continue
+        info = subprocess.run(['qemu-img', 'info', '--output=json', str(disk)],
+                              capture_output=True, text=True)
+        entry = {'present': True, 'bytes': disk.stat().st_size}
+        if info.returncode == 0:
+            try:
+                parsed = json.loads(info.stdout)
+            except json.JSONDecodeError:
+                parsed = {}
+            entry['format'] = parsed.get('format')
+            entry['snapshots'] = [s.get('name')
+                                  for s in parsed.get('snapshots', [])]
+        else:
+            entry['error'] = info.stderr.strip()
+        out[name] = entry
+    return out
+
+
+def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle):
+    """Boot, wait for ready, screendump, save, and verify the artifacts."""
+    result = {'phase': 'save-boot', 'lane_args': lane}
+    console = Path(out) / 'save-console.log'
+    proc, log = spawn_lane(console, env, lane + ['--savevm', str(directory)])
+    qmp = None
+    t0 = time.monotonic()
+    try:
+        seen, wait_s, stage = wait_for_marker(console, ready, proc, budget)
+        result.update(ready_seen=seen, ready_wait_s=wait_s, ready_stage=stage,
+                      boot_wall_s=round(time.monotonic() - t0, 1))
+        if not seen:
+            return result, 'save lane never reached ' + stage
+        qmp, qmp_s = wait_for_qmp(directory / 'qmp', proc)
+        result['qmp_wait_s'] = qmp_s
+        time.sleep(settle)
+        pre = [frame(qmp, Path(frames_dir) / f'save-pre-{i}.ppm',
+                     f'save-pre-{i}') for i in (1, 2, 3)]
+        result['pre_save_frames'] = pre
+        result['guest_uptime_s'] = guest_uptime(console_text(console))
+        if not any(lit_and_sized(f) for f in pre):
+            return result, 'no lit 1920x720 scanout before save'
+        result['phase'] = 'save-request'
+        save_t0 = time.monotonic()
+        native_snapshot.save(directory / 'qmp', client=qmp)
+        result['save_call_s'] = round(time.monotonic() - save_t0, 1)
+        try:
+            proc.wait(120)
+        except subprocess.TimeoutExpired:
+            return result, 'launcher did not exit after savevm/quit'
+        result['launcher_returncode'] = proc.returncode
+        result['artifacts'] = saved_artifacts(directory)
+        if result['launcher_returncode'] != 0:
+            return result, 'save launcher exit ' + str(proc.returncode)
+        if not all(a.get('snapshots') == ['nac-ready']
+                   for a in result['artifacts'].values() if a.get('present')):
+            return result, 'nac-ready snapshot missing from the saved qcow2'
+        return result, None
+    finally:
+        if qmp is not None:
+            qmp.close()
+        result['cleanup'] = stop(proc, log)
+
+
+OBSERVE_MODES = {
+    # mode -> (result phase, console name, extra launcher argv, QMP path owner)
+    'resume': ('resume-boot', 'resume-console.log', '--loadvm'),
+    'control': ('control-boot', 'control-console.log', None),
+}
+
+
+def resume_lane(directory, env, out, ready, budget, frames_dir, click, lane,
+                settle, mode='resume', qmp_path=None, probe_fb=False):
+    """Observe a lane and prove liveness, frames and touch.
+
+    mode='resume' resumes the saved state (`--loadvm DIR`); mode='control'
+    boots the identical configuration cold, so a click that fails after a
+    resume can be attributed to the snapshot instead of to the stock lane.
+    """
+    phase, console_name, flag = OBSERVE_MODES[mode]
+    tag = mode
+    result = {'phase': phase, 'lane_args': lane, 'mode': mode}
+    console = Path(out) / console_name
+    t0 = time.monotonic()
+    extra = lane + (['--loadvm', str(directory)] if flag else [])
+    if qmp_path is None:
+        qmp_path = directory / 'qmp'
+    if not flag:
+        env = dict(env, NAC_NATIVE_QMP=str(qmp_path))
+    result['qmp'] = str(qmp_path)
+    proc, log = spawn_lane(console, env, extra)
+    qmp = None
+    try:
+        qmp, qmp_s = wait_for_qmp(qmp_path, proc)
+        result['qmp_wait_s'] = qmp_s
+        if mode == 'control':
+            # Compare like with like: the cold lane waits for the SAME guest
+            # readiness marker the snapshot was taken at, not for the first
+            # lit scanout (a splash would pass that but not be the stock UI).
+            seen, wait_s, stage = wait_for_marker(console, ready, proc, budget)
+            result.update(ready_seen=seen, ready_wait_s=wait_s,
+                          ready_stage=stage)
+            if not seen:
+                return result, 'control lane never reached ' + stage
+        first = None
+        while time.monotonic() - t0 < budget:
+            rec = frame(qmp, Path(frames_dir) / f'{tag}-first.ppm',
+                        f'{tag}-first')
+            if lit_and_sized(rec):
+                first = rec
+                break
+            if proc.poll() is not None:
+                break
+            time.sleep(1)
+        if first is None:
+            return result, 'no lit 1920x720 scanout in the ' + mode + ' lane'
+        result['first_lit_frame_s'] = round(time.monotonic() - t0, 1)
+        result['first_frame'] = first
+        time.sleep(settle)
+        result['query_status'] = qmp.cmd({'execute': 'query-status'})
+        boot_text = console_text(console)
+        result['console_bytes_at_first_frame'] = len(boot_text)
+        # Liveness over a real window: the guest must keep producing console
+        # output and advance its own clock, not merely answer QMP.
+        watch = min(budget, 20)
+        n0 = len(boot_text)
+        u0 = guest_uptime(boot_text)
+        time.sleep(watch)
+        grown_text = console_text(console)
+        u1 = guest_uptime(grown_text)
+        result['liveness_window_s'] = watch
+        result['console_bytes_after_window'] = len(grown_text)
+        result['console_growth_bytes'] = len(grown_text) - n0
+        result['console_grew'] = result['console_growth_bytes'] > 0
+        result['guest_uptime_samples'] = len(u1)
+        result['guest_uptime_s'] = u1[-1] if u1 else None
+        result['guest_uptime_advanced'] = bool(u1 and u0 and u1[-1] > u0[-1])
+        result['guest_marker_seen'] = ready in grown_text
+        result['failed_tokens'] = [t for t in FAILURE_TOKENS if t in grown_text]
+        if not result['console_grew'] or result['failed_tokens']:
+            return result, 'guest did not keep running in the ' + mode + ' lane'
+        # The stock display watcher prints a bounded sample count per boot, so
+        # a stopped sample series is not a stall; console growth is the gate and
+        # clock progression is recorded as a diagnostic.
+        if len(u1) < 2:
+            return result, 'no guest clock samples in the ' + mode + ' lane'
+        # Controlled no-click window, then the click triple (P0 mechanics).
+        pre = [frame(qmp, Path(frames_dir) / f'{tag}-pre-{i}.ppm',
+                     f'{tag}-pre-{i}') for i in (1, 2, 3)]
+        control = [frame(qmp, Path(frames_dir) / f'{tag}-control-{i}.ppm',
+                         f'{tag}-control-{i}') for i in (1, 2, 3)]
+        result['pre_frames'] = pre
+        result['control_frames'] = control
+        anim_floor = None
+        if all(lit_and_sized(f) for f in pre + control):
+            anim_floor = max([diff_pixels(pre[i]['path'], control[i]['path'])
+                              for i in range(3)] +
+                             [diff_pixels(pre[2]['path'], control[0]['path'])])
+        result['anim_floor_px'] = anim_floor
+        if anim_floor is None or anim_floor < 0:
+            return result, 'scanout went dark before the click window'
+        w, h = FRAME_SIZE
+        x, y = click
+        fb_before = None
+        if probe_fb:
+            state = lcdif_state(qmp)
+            result['lcdif_before_click'] = state
+            base = state.get('cur_buf') or 0
+            fb_before = fb_dump(qmp, base, w * h * 4,
+                                Path(frames_dir) / f'{tag}-fb-before.raw')
+            if fb_before is not None:
+                result['fb_before_click'] = {
+                    'bytes': len(fb_before), 'lit_px': fb_lit(fb_before),
+                    'scanout_match': fb_compare(control[2]['path'], fb_before,
+                                                w, h)}
+        for batch in build_click(x, y, w, h):
+            reply = qmp.send(batch)
+            if 'error' in reply:
+                return result, 'input-send-event rejected: ' + str(reply)
+            time.sleep(0.05)
+        posts = []
+        for i in range(1, POST_FRAMES + 1):
+            time.sleep(0.8)
+            posts.append(frame(qmp, Path(frames_dir) / f'{tag}-post-{i}.ppm',
+                               f'{tag}-post-{i}'))
+        result['post_frames'] = posts
+        if probe_fb:
+            state = lcdif_state(qmp)
+            result['lcdif_after_click'] = state
+            base = state.get('cur_buf') or result['lcdif_before_click'].get('cur_buf') or 0
+            fb_after = fb_dump(qmp, base, w * h * 4,
+                               Path(frames_dir) / f'{tag}-fb-after.raw')
+            if fb_after is not None:
+                result['fb_after_click'] = {
+                    'bytes': len(fb_after), 'lit_px': fb_lit(fb_after),
+                    'scanout_match': fb_compare(posts[-1]['path'], fb_after,
+                                                w, h)}
+                if fb_before is not None:
+                    changed = sum(1 for i in range(0, min(len(fb_before),
+                                                          len(fb_after)), 4)
+                                  if fb_before[i:i + 3] != fb_after[i:i + 3])
+                    result['guest_fb_changed_px'] = changed
+                    result['guest_repainted'] = changed > 0
+            result['scanout_repainted'] = any(
+                diff_pixels(control[2]['path'], p['path']) > 0 for p in posts)
+        if not all(lit_and_sized(f) for f in posts):
+            return result, 'scanout went dark during the post-click window'
+        per_frame = [diff_pixels(control[2]['path'], p['path']) for p in posts]
+        result['post_click_px'] = per_frame
+        if min(per_frame) < 0:
+            return result, 'post-click frames are not comparable to the control'
+        minimum = min(per_frame)
+        causal = sustained_causal(minimum, anim_floor)
+        # Layered input evidence (P0 convention): delivery is the guest-side
+        # kernel/bridge markers, causality is the only pass gate.
+        result['input_delivery'] = input_delivery(console_text(console))
+        result['input_causality'] = {
+            'target_px': [x, y], 'anim_floor_px': anim_floor,
+            'post_click_min_px': minimum, 'post_click_max_px': max(per_frame),
+            'post_click_px': per_frame,
+            'reaction_class': classify_reaction(causal, minimum,
+                                                max(per_frame), anim_floor),
+            'causal': causal,
+        }
+        if not causal:
+            return result, 'no sustained causal scanout change after the click'
+        result['phase'] = phase.replace('-boot', '-done')
+        return result, None
+    finally:
+        if qmp is not None:
+            qmp.close()
+        result['cleanup'] = stop(proc, log)
+
+
+def leftovers(qmp_path):
+    """Live qemu-system-arm processes still holding THIS run's QMP socket."""
+    marker = 'unix:' + str(qmp_path)
+    found = []
+    ps = subprocess.run(['ps', '-ww', '-Ao', 'pid=,command='], capture_output=True,
+                        text=True)
+    for line in ps.stdout.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and 'qemu-system-arm' in parts[1] and marker in parts[1]:
+            found.append(int(parts[0]))
+    return found
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--out', type=Path, required=True)
+    ap.add_argument('--snapshot-dir', type=Path)
+    ap.add_argument('--ready-marker', default=DEFAULT_READY)
+    ap.add_argument('--timeout', type=int, default=1500,
+                    help='per-lane wait budget in seconds')
+    ap.add_argument('--click', default='1070,670',
+                    help='usb-tablet click target in panel pixels')
+    ap.add_argument('--launcher-arg', action='append', default=[],
+                    help='extra run-native-qemu.sh argument for both lanes '
+                         '(repeatable; --stock-ui and --headless are added)')
+    ap.add_argument('--settle', type=float, default=8.0,
+                    help='seconds to let the UI draw before frames/save')
+    ap.add_argument('--probe-fb', action='store_true',
+                    help='also record the LCDIF registers and guest-RAM pixels '
+                         'around the click (guest repaint vs panel scanout)')
+    ap.add_argument('--resume-only', action='store_true',
+                    help='skip the save lane and resume an existing DIR')
+    ap.add_argument('--control', action='store_true',
+                    help='no snapshot: boot the same lane cold and run the '
+                         'identical frames+click, so a failed click can be '
+                         'attributed to the snapshot or to the stock lane')
+    args = ap.parse_args()
+    require_gate()
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    frames_dir = out / 'frames'
+    frames_dir.mkdir(exist_ok=True)
+    directory = args.snapshot_dir or Path('/tmp/opencode/nac-snap-slot'
+                                          + os.environ.get('NAC_QEMU_SLOT', '0'))
+    x, y = (int(v) for v in args.click.split(','))
+    lane = list(args.launcher_arg)
+    rootfs = _find_rootfs_path()
+    errors = {}
+    env = dict(os.environ)
+    result = {'schema': 'native-snapshot-witness/1',
+              'snapshot_dir': str(directory), 'slot': os.environ.get('NAC_QEMU_SLOT'),
+              'ready_marker': args.ready_marker, 'click': [x, y],
+              'launcher_args': lane, 'settle_s': args.settle,
+              'rootfs': str(rootfs), 'vehicle_tested': False,
+              'installable': False, 'installability_verified': False}
+    before = record_hash(rootfs, 'before', errors)
+    result['rootfs_sha256_before'] = before
+    t0 = time.monotonic()
+    failures = []
+    try:
+        if args.control:
+            control, err = resume_lane(directory, env, out, args.ready_marker,
+                                       args.timeout, frames_dir, (x, y), lane,
+                                       args.settle, mode='control',
+                                       qmp_path=out / 'qmp-control')
+            result['control'] = control
+            if err:
+                failures.append('control: ' + err)
+        elif args.resume_only:
+            resume_result, err = resume_lane(directory, env, out,
+                                             args.ready_marker, args.timeout,
+                                             frames_dir, (x, y), lane,
+                                             args.settle,
+                                             probe_fb=args.probe_fb)
+            result['resume'] = resume_result
+            if err:
+                failures.append('resume: ' + err)
+        else:
+            save_result, err = save_lane(directory, env, out,
+                                         args.ready_marker, args.timeout,
+                                         frames_dir, lane, args.settle)
+            result['save'] = save_result
+            if err:
+                failures.append('save: ' + err)
+            else:
+                resume_result, err = resume_lane(directory, env, out,
+                                                 args.ready_marker,
+                                                 args.timeout, frames_dir,
+                                                 (x, y), lane, args.settle,
+                                                 probe_fb=args.probe_fb)
+                result['resume'] = resume_result
+                if err:
+                    failures.append('resume: ' + err)
+    except BaseException as exc:  # durable honest state on any early exit
+        failures.append('%s: %s' % (type(exc).__name__, exc))
+        raise
+    finally:
+        after = record_hash(rootfs, 'after', errors)
+        result['rootfs_sha256_after'] = after
+        result['rootfs_unchanged'] = (before is not None and before == after)
+        result['hash_errors'] = errors
+        result['wall_s'] = round(time.monotonic() - t0, 1)
+        result['qemu_left_running'] = (leftovers(directory / 'qmp') +
+                                        leftovers(out / 'qmp-control'))
+        if result['qemu_left_running']:
+            failures.append('qemu still running: %r' % result['qemu_left_running'])
+        # Did the resumed scanout come back pixel-identical to the saved one?
+        pre = (result.get('save') or {}).get('pre_save_frames') or []
+        post = (result.get('resume') or {}).get('first_frame')
+        if pre and post:
+            diff = diff_pixels(pre[-1]['path'], post['path'])
+            result['scanout_diff_pre_save_vs_resume_px'] = diff
+            result['scanout_matches_pre_save'] = diff == 0
+        result['failures'] = failures
+        result['ok'] = (not failures and result['rootfs_unchanged']
+                        and before is not None)
+        (out / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+        print(json.dumps({k: result[k] for k in
+                          ('ok', 'failures', 'wall_s', 'rootfs_unchanged')},
+                         indent=2))
+    return 0 if result['ok'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Offline tests for tools/native_snapshot_witness.py (no QEMU, no assets).
+
+The witness is a runtime tool, but its evidence parsing is pure and that is
+where a wrong answer would be silent: a misparsed HMP `xp` dump would turn the
+"guest did not repaint" verdict into noise, and a channel-permuted frame
+comparison would report a match that is not there. These tests pin the parsers
+against the exact text/bytes shapes the tool consumes at runtime, including the
+HMP quirk that the address token carries no 0x prefix while the data words do,
+and the LCDIF register window that decodes (offset & ~0xf) >> 4 (so a linear
+xp sweep returns each register four times).
+
+Offline only: vehicle_tested=false, installable=false.
+"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+
+import native_snapshot_witness as w  # noqa: E402
+
+
+class FakeQmp:
+    """Stands in for the witness QMP client: records commands, returns text."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.commands = []
+
+    def cmd(self, obj):
+        self.commands.append(obj)
+        if not self.replies:
+            return {'error': 'no more replies'}
+        return self.replies.pop(0)
+
+
+class HmpParseTest(unittest.TestCase):
+    def test_address_token_is_not_mistaken_for_a_data_word(self):
+        # Real xp output: the address is 16 bare hex digits, data is 0x-prefixed.
+        qmp = FakeQmp([{'return': '0000000002400000: 0x000a0f21\n'}])
+        self.assertEqual(w.read_words(qmp, 0x02400000, 1), [0x000A0F21])
+        self.assertEqual(qmp.commands[0]['arguments']['command-line'],
+                         'xp /1wx 0x2400000')
+
+    def test_multiword_line(self):
+        qmp = FakeQmp([{'return': '0000000024000040: 0x73a20000 0x00000000 '
+                                 '0xffffffff\n'}])
+        self.assertEqual(w.read_words(qmp, 0x02400040, 3),
+                         [0x73A20000, 0x00000000, 0xFFFFFFFF])
+
+    def test_error_reply_yields_no_words(self):
+        qmp = FakeQmp([{'error': 'bad address'}])
+        self.assertEqual(w.read_words(qmp, 0x02400000, 1), [])
+
+    def test_lcdif_registers_are_read_at_their_own_offsets(self):
+        """One xp per register: a linear sweep aliases four words per register."""
+        values = {0x00: 0x000A0F21, 0x10: 0x01070200, 0x30: 0x02D00F00,
+                  0x40: 0x73A20000, 0x50: 0x73A20000, 0x230: 0x00000000}
+        lines = [{'return': '%016x: 0x%08x\n' % (w.LCDIF_BASE + off, val)}
+                 for off, val in values.items()]
+        qmp = FakeQmp(lines)
+        state = w.lcdif_state(qmp)
+        self.assertEqual(state['ctrl'], 0x000A0F21)
+        self.assertEqual(state['ctrl1'], 0x01070200)
+        self.assertEqual(state['transfer_count'], 0x02D00F00)
+        self.assertEqual(state['cur_buf'], 0x73A20000)
+        self.assertTrue(state['running'])
+        self.assertEqual(len(qmp.commands), len(values))
+
+    def test_lcdif_base_matches_the_generated_device_address(self):
+        patch = (ROOT / 'tools/patches/qemu-11.1.4-lcdif.patch').read_text()
+        self.assertIn('FSL_IMX6_IPU_1_ADDR', patch)
+        self.assertNotIn('__APPLE__', patch)
+        self.assertEqual(w.LCDIF_BASE, 0x02400000)
+
+
+class FrameBufferEvidenceTest(unittest.TestCase):
+    def _ppm(self, directory, pixels, width):
+        body = b''.join(bytes(px) for px in pixels)
+        path = Path(directory) / 'frame.ppm'
+        path.write_bytes(b'P6\n%d %d\n255\n' % (width,
+                                               len(pixels) // width) + body)
+        return path
+
+    def test_scanout_match_is_one_when_the_guest_buffer_is_the_panel(self):
+        pixels = [(0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255)]
+        raw = bytearray()
+        for r, g, b in pixels:
+            raw += bytes((b, g, r, 0xff))          # 32bpp little endian, A high
+        with tempfile.TemporaryDirectory() as tmp:
+            ppm = self._ppm(tmp, pixels, 2)
+            result = w.fb_compare(ppm, bytes(raw), 2, 2)
+        self.assertEqual(result['samples'], 4)
+        self.assertEqual(result['matching'], 4)
+        self.assertEqual(result['ratio'], 1.0)
+
+    def test_scanout_match_reports_a_stale_panel(self):
+        pixels = [(0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255)]
+        raw = bytearray()
+        for _ in pixels:
+            raw += bytes((0, 0, 0, 0xff))          # buffer never reached panel
+        with tempfile.TemporaryDirectory() as tmp:
+            ppm = self._ppm(tmp, pixels, 2)
+            result = w.fb_compare(ppm, bytes(raw), 2, 2)
+        self.assertEqual(result['matching'], 1)     # the black target only
+        self.assertLess(result['ratio'], 1.0)
+
+    def test_lit_pixels_count(self):
+        raw = bytes((0, 0, 0, 0xff, 1, 2, 3, 0xff, 0, 0, 0, 0xff))
+        self.assertEqual(w.fb_lit(raw), 1)
+
+
+class LivenessParsingTest(unittest.TestCase):
+    def test_guest_uptime_samples(self):
+        text = ('NAC_STOCK_FB t=233.44 pan=0,0 blank=unknown\n'
+                'NAC_STOCK_FB t=234.59 pan=0,720 blank=unknown\n')
+        self.assertEqual(w.guest_uptime(text), [233.44, 234.59])
+
+    def test_mt_touch_delivery_markers(self):
+        text = ('NAC_MT_TOUCH_EMIT press n=1 tid=0 src_x=18270\n'
+                'NAC_MT_TOUCH_EMIT release n=1 tid=0 src_x=18270\n')
+        self.assertEqual(w.input_delivery(text),
+                         {'mt_touch_emit': 2, 'press': 1, 'release': 1})
+
+    def test_failure_tokens_cover_a_failed_settings_prestart(self):
+        for token in ('NAC_STOCK_SETTINGS=start_failed',
+                      'NAC_STOCK_SETTINGS=missing_hmi'):
+            self.assertIn(token, w.FAILURE_TOKENS)
+
+
+if __name__ == '__main__':
+    unittest.main()
