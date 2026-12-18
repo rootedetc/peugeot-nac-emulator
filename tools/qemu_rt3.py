@@ -1435,6 +1435,12 @@ def main():
                  # environment: NAC_RT_NACI_RX/NAC_RT_INJECT land for
                  # (112, 670) but no NAC_RT_HIT line is ever logged.
                  'SETTINGS_TOUR', 'HIT_PROBE',
+                 # Wave 3F (2026-12-18) media browsing rows: the bridge's
+                 # opt-in stock focus/activate channel for the MediaApp tile
+                 # (NAC_RT_MEDIA_TOUR=1, NAC_RT_APP_UNIT=media). Without this
+                 # forward the knob never reaches the app environment and the
+                 # delivered NACI clicks stay on the inert raw-mouse path.
+                 'MEDIA_TOUR',
                  'TILE_LUC_SET_APP', 'DBUS_WATCH', 'DBUS_WATCH_SECS', 'FAKE_UNITS', 'SEED_HMI_LUC', 'SEED_HMI_LUC_UNIT', 'GROUP_DUMP', 'NAV_WAIT_SECS',
                  # 2026-12-07 REGRESSION FIX: restored (dropped by 485db123);
                  # these become NAC_RT_EXT_TEMP_AVAIL / NAC_RT_EXT_TEMP_WAIT.

@@ -1,0 +1,96 @@
+{
+  "NAC_MEDIA_JUKEBOX_TREE": 1,
+  "entries": [
+    {
+      "ext": "wav",
+      "filename": "01-fixture-track-one.wav",
+      "relpath": "01-fixture-artist/01-fixture-track-one.wav",
+      "sha256": "cb57d1ec4bc40bf603867a921291fc4ecdbb55b2faf1d3daec72fa92b03cd658",
+      "size": 8150,
+      "tags": {
+        "ALBUM": "Fixture Album One",
+        "ARTIST": "Fixture Artist One",
+        "TITLE": "Fixture Track One"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "02-fixture-track-two.wav",
+      "relpath": "01-fixture-artist/02-fixture-track-two.wav",
+      "sha256": "1978859e02ff4a2a40db0c307f38261d0cafe9565323f18b976e3e4a2c4b68e6",
+      "size": 8150,
+      "tags": {
+        "ALBUM": "Fixture Album One",
+        "ARTIST": "Fixture Artist One",
+        "TITLE": "Fixture Track Two"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "03-fixture-track-three.wav",
+      "relpath": "02-fixture-artist/03-fixture-track-three.wav",
+      "sha256": "baaf99b15ebf4272d9e5e49e62f8afbb5d83c04987cdf6386e41476080708db3",
+      "size": 8152,
+      "tags": {
+        "ALBUM": "Fixture Album Two",
+        "ARTIST": "Fixture Artist Two",
+        "TITLE": "Fixture Track Three"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "04-fixture-track-four.wav",
+      "relpath": "02-fixture-artist/04-fixture-track-four.wav",
+      "sha256": "0db35754bc7a2745e355ca186c039b19c387767e9035a3d95ba40c2793a17a59",
+      "size": 8152,
+      "tags": {
+        "ALBUM": "Fixture Album Two",
+        "ARTIST": "Fixture Artist Two",
+        "TITLE": "Fixture Track Four"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "05-fixture-track-five.wav",
+      "relpath": "03-fixture-artist/05-fixture-track-five.wav",
+      "sha256": "f04f05fb043b5bedc381dfeb192d4af310dfc37a6026f81acf9b357ba0d0cf7e",
+      "size": 8156,
+      "tags": {
+        "ALBUM": "Fixture Album Three",
+        "ARTIST": "Fixture Artist Three",
+        "TITLE": "Fixture Track Five"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "06-fixture-track-six.wav",
+      "relpath": "03-fixture-artist/06-fixture-track-six.wav",
+      "sha256": "05040c23c4f633f1d4b1a26a0b824fc0bbc7f068ba8a405aa1f21d291c8762c9",
+      "size": 8154,
+      "tags": {
+        "ALBUM": "Fixture Album Three",
+        "ARTIST": "Fixture Artist Three",
+        "TITLE": "Fixture Track Six"
+      }
+    },
+    {
+      "ext": "wav",
+      "filename": "07-fixture-track-seven.wav",
+      "relpath": "03-fixture-artist/07-fixture-track-seven.wav",
+      "sha256": "a3939d53854dc012e07cb9b3b86ec744ba57bc84e3442e49a7005d954a6b126b",
+      "size": 8156,
+      "tags": {
+        "ALBUM": "Fixture Album Three",
+        "ARTIST": "Fixture Artist Three",
+        "TITLE": "Fixture Track Seven"
+      }
+    }
+  ],
+  "ext_allowed_by": "product_audio_filetypes (/etc/mms.conf)",
+  "files": 7,
+  "frame_seconds": 0.5,
+  "root": "/media/datastore_rw/jukebox",
+  "sample_rate": 8000,
+  "total_bytes": 57070,
+  "tree_sha256": "759f34ad9ef472c81aeff40810c665056da0f66e49c440b00b607daa9f3bf58d"
+}

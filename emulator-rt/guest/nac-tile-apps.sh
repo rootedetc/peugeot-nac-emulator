@@ -1999,6 +1999,7 @@ start_one() {   # tile
             NAC_RT_STATUSBAR_SHOW=0 NAC_RT_WM_PLACE=0 \
             NAC_RT_PAYLOAD_RESTART=0 NAC_RT_EPOCH=0 \
             NAC_RT_HIT_PROBE="${NAC_RT_HIT_PROBE:-0}" NAC_RT_SETTINGS_TOUR="$settings_tour" \
+            NAC_RT_MEDIA_TOUR="${NAC_RT_MEDIA_TOUR:-0}" \
             NAC_RT_APP_UNIT="$t" \
             LD_LIBRARY_PATH=/tmp/nac-mesa-client LIBGL_DRIVERS_PATH="$NAC_DIR/mesa/dri" \
             EGL_PLATFORM=x11 DISPLAY=:0 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=softpipe \

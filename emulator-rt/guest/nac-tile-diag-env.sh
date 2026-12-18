@@ -76,6 +76,12 @@ nac_tile_diag_write() {
         # persisted copy is the only path that carries the knob there.
         printf 'NAC_RT_SETTINGS_TOUR=%s\n' "${NAC_RT_SETTINGS_TOUR:-0}"
         printf 'NAC_RT_HIT_PROBE=%s\n' "${NAC_RT_HIT_PROBE:-0}"
+        # Wave 3F media lane (2026-12-18): the bridge's opt-in stock
+        # focus/activate channel for MediaApp. Same trap as the settings knobs
+        # above: without this persisted copy the launcher reads the knob as
+        # unset and passes 0 to the app (run A measured exactly that: raw-mouse
+        # NAC_RT_INJECT lines, no NAC_MEDIA_ACTIVATE).
+        printf 'NAC_RT_MEDIA_TOUR=%s\n' "${NAC_RT_MEDIA_TOUR:-0}"
     } >"$nac_tdiag_tmp" 2>/dev/null; then
         mv "$nac_tdiag_tmp" "$nac_tdiag_file" 2>/dev/null && return 0
     fi
@@ -106,5 +112,7 @@ nac_tile_diag_load() {
     # Wave 12 Settings lane: exported so the tile-app children (the bridge
     # preload inside SettingsApp) can read the opt-in.
     export NAC_RT_HIT_PROBE NAC_RT_SETTINGS_TOUR
+    # Wave 3F media lane: same export for the MediaApp bridge channel.
+    export NAC_RT_MEDIA_TOUR
     return 0
 }

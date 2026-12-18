@@ -1791,7 +1791,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 print(f'SIX {tile} open pixels={px} {info} focus={server.focus}', flush=True)
                 if tile == 'drive' and os.environ.get('SIX_TAB_CLICKS'):
                     tab_probe(server, tile, st, rec)
-                if tile == 'media' and media_moments_enabled():
+                if tile == 'media' and media_probe_enabled():
                     # The open-trigger discriminator
                     # (notes/media-open-trigger-run-2026-12-07.md): record
                     # moment 1 (launch) here, then drive SOURCES and the
@@ -1813,7 +1813,7 @@ def witness(server, binary, *, scale, snapshot_path, poll_child):
                 st['stage'] = 6
                 st['t0'] = now
 
-        elif st['stage'] in (10, 11, 12, 13, 14):
+        elif st['stage'] in (10, 11, 12, 13, 14, 15):
             if not media_open_moment_step(st, now, server, current(), send_cmd,
                                           save, console):
                 return finish('media-open-error', False)
@@ -2390,6 +2390,52 @@ def media_moments_enabled() -> bool:
         '', '0', 'no', 'false')
 
 
+def parse_media_clicks(raw: str) -> list:
+    """Parse SIX_MEDIA_CLICKS into [(x, y, label), ...].
+
+    Format: semicolon-separated "x,y,label" entries in the media stream's
+    own app-local frame (the same coordinate space as MEDIA_SOURCES_XY).
+    Malformed entries are skipped, never guessed; an empty/invalid string
+    yields an empty plan, which leaves the run on the plain moment path.
+    """
+    plan = []
+    for entry in (raw or '').split(';'):
+        entry = entry.strip()
+        if not entry:
+            continue
+        parts = [p.strip() for p in entry.split(',')]
+        if len(parts) < 2:
+            print(f'SIX media click plan: skipping malformed entry {entry!r}',
+                  flush=True)
+            continue
+        try:
+            x, y = int(parts[0]), int(parts[1])
+        except ValueError:
+            print(f'SIX media click plan: skipping non-numeric entry {entry!r}',
+                  flush=True)
+            continue
+        label = parts[2] if len(parts) > 2 and parts[2] else f'click{len(plan)}'
+        # Filename-safe label: the capture name embeds it.
+        label = re.sub(r'[^A-Za-z0-9_-]+', '_', label)[:40] or f'click{len(plan)}'
+        plan.append((x, y, label))
+    return plan
+
+
+def media_playback_enabled() -> bool:
+    """The live playback probe stage is opt-in and Media-only."""
+    return os.environ.get('SIX_MEDIA_PLAYBACK', '0').strip().lower() not in (
+        '', '0', 'no', 'false')
+
+
+def media_probe_enabled() -> bool:
+    """Any of the media probe stages (moments, browse clicks, playback)."""
+    return (media_moments_enabled() or media_playback_enabled()
+            or bool(parse_media_clicks(os.environ.get('SIX_MEDIA_CLICKS', ''))))
+
+
+MEDIA_PLAYBACK_WAIT = float(os.environ.get('SIX_MEDIA_PLAYBACK_WAIT', '90'))
+
+
 # The direct stream route takes app-local coordinates. In the composed frame
 # SOURCES is at x=1490, including the 320 px left-sidebar offset.
 MEDIA_SOURCES_XY = (int(os.environ.get('SIX_MEDIA_SOURCES_X', '1170')),
@@ -2414,6 +2460,12 @@ def media_open_moment_step(st, now, server, tile, send, save, console) -> bool:
       12  send the per-device select, wait, request the snapshot -> moment 3.
       13  classify the three samples, write media-open-trigger.json and
           continue to the normal HOME stage.
+      14  (opt-in, SIX_MEDIA_CLICKS) drive the configured browse click plan,
+          one NACI burst + bounded wait + frame capture per entry, and write
+          media-clicks.json with the per-click frame provenance.
+      15  (opt-in, SIX_MEDIA_PLAYBACK) run the bounded guest playback probe
+          (sh /tmp/nac/nac-media-playback.sh) and record its
+          NAC_MEDIA_PLAYBACK_* console markers in media-playback.json.
 
     Returns False only on an internal error (the caller stops with a labelled
     no-claim rather than claiming a verdict it did not measure).
@@ -2446,8 +2498,14 @@ def media_open_moment_step(st, now, server, tile, send, save, console) -> bool:
             print(MOT.moment_summary({'moment': 'launch',
                                       'cas_seed': mom['launch']['cas'],
                                       'stat_spy': 0}), flush=True)
-            st['stage'] = 11
-            st['mm11_at'] = now
+            # A configured click plan owns the whole browse sequence: skip
+            # the hardcoded SOURCES/select moment clicks so no button is
+            # activated twice.
+            if parse_media_clicks(os.environ.get('SIX_MEDIA_CLICKS', '')):
+                st['stage'] = 13
+            else:
+                st['stage'] = 11
+                st['mm11_at'] = now
             return True
         if now - n > MEDIA_MOMENT_WAIT:
             # No answer: keep the sample anyway (absent text == zero opens),
@@ -2456,8 +2514,11 @@ def media_open_moment_step(st, now, server, tile, send, save, console) -> bool:
             mom['launch']['unconfirmed'] = True
             print('SIX media moment1 guest snapshot NOT confirmed; sample is '
                   'the console text only', flush=True)
-            st['stage'] = 11
-            st['mm11_at'] = now
+            if parse_media_clicks(os.environ.get('SIX_MEDIA_CLICKS', '')):
+                st['stage'] = 13
+            else:
+                st['stage'] = 11
+                st['mm11_at'] = now
         return True
     if st['stage'] == 11:
         if not st.get('mm11_clicked'):
@@ -2510,6 +2571,104 @@ def media_open_moment_step(st, now, server, tile, send, save, console) -> bool:
         rec['media_open_trigger'] = result['verdict']
         print('SIX MEDIA_OPEN_TRIGGER ' + json.dumps(result, sort_keys=True),
               flush=True)
+        plan = parse_media_clicks(os.environ.get('SIX_MEDIA_CLICKS', ''))
+        if plan:
+            st['media_click_plan'] = plan
+            st['mc_index'] = 0
+            st['stage'] = 14
+            return True
+        if media_playback_enabled():
+            st['stage'] = 15
+            return True
+        st['stage'] = 3
+        return True
+    if st['stage'] == 14:
+        # Data-driven browse clicks (Wave 3F): SIX_MEDIA_CLICKS is a
+        # semicolon list of "x,y,label" in the media stream's own app-local
+        # frame. Each click goes through the same NACI burst as the moment
+        # clicks; with NAC_RT_MEDIA_TOUR=1 the guest bridge completes the
+        # release through the stock UiKit focus/activate channel and logs
+        # NAC_MEDIA_ACTIVATE. Every click is followed by a bounded wait and
+        # a frame capture, so the run records exactly which click moved the
+        # real UI and which did not (queued alone is never a claim).
+        plan = st.get('media_click_plan') or []
+        i = st.get('mc_index', 0)
+        if i >= len(plan):
+            clicks = st.get('media_clicks') or []
+            shas = [c.get('frame', {}).get('sha256') for c in clicks]
+            result = {
+                'clicks': clicks,
+                'distinct_frames': len({s for s in shas if s}),
+                'all_identical': len({s for s in shas if s}) <= 1 and bool(shas),
+                'plan': [{'x': x, 'y': y, 'label': l} for x, y, l in plan],
+                'moment_wait_secs': MEDIA_MOMENT_WAIT,
+                'vehicle_tested': False,
+                'installable': False,
+            }
+            (EV / 'media-clicks.json').write_text(
+                json.dumps(result, indent=2) + '\n')
+            print('SIX MEDIA_CLICKS_DONE ' + json.dumps(
+                {'n': len(clicks), 'distinct_frames': result['distinct_frames'],
+                 'all_identical': result['all_identical']}, sort_keys=True),
+                flush=True)
+            st['media_clicks_result'] = result
+            if media_playback_enabled():
+                st['stage'] = 15
+                return True
+            st['stage'] = 3
+            return True
+        x, y, label = plan[i]
+        if not st.get('mc_sent'):
+            ok = send_media_click(server, x, y, label)
+            st.setdefault('media_clicks', []).append(
+                {'index': i, 'label': label, 'x': x, 'y': y, 'queued': ok})
+            st['mc_sent'] = True
+            st['mc_at'] = now
+            print(f'SIX media browse click {i} label={label} x={x} y={y} '
+                  f'queued={ok}', flush=True)
+            return True
+        if now - st['mc_at'] < MEDIA_MOMENT_WAIT:
+            return True
+        info = save(server, f'01-media-click{i}-{label}')
+        st['media_clicks'][-1]['frame'] = info
+        print(f'SIX media browse click {i} label={label} captured '
+              f'nonblack={info.get("nonblack")} '
+              f'sha={(info.get("sha256") or "")[:12]} '
+              f'seq={info.get("sequence")}', flush=True)
+        st['mc_index'] = i + 1
+        st['mc_sent'] = False
+        st['mc_at'] = now
+        return True
+    if st['stage'] == 15:
+        # Opt-in live playback probe (Wave 3F objective 2): one bounded guest
+        # command runs the real D-Bus playback surface against the shipped
+        # mms and the stock PulseAudio null sink, logging NAC_MEDIA_PLAYBACK_*
+        # markers to the console. The witness only records what the guest
+        # printed; a marker that never appears is reported as absent.
+        if not st.get('mp_sent'):
+            send('sh /tmp/nac/nac-media-playback.sh')
+            st['mp_sent'] = True
+            st['mp_at'] = now
+            print('SIX media playback probe command sent', flush=True)
+            return True
+        if now - st['mp_at'] < MEDIA_PLAYBACK_WAIT:
+            return True
+        con2 = console()
+        lines = [l.strip() for l in con2.splitlines()
+                 if 'NAC_MEDIA_PLAYBACK' in l]
+        result = {
+            'markers': lines[-120:],
+            'marker_count': len(lines),
+            'waited_secs': MEDIA_PLAYBACK_WAIT,
+            'command': 'sh /tmp/nac/nac-media-playback.sh',
+            'vehicle_tested': False,
+            'installable': False,
+        }
+        (EV / 'media-playback.json').write_text(
+            json.dumps(result, indent=2) + '\n')
+        print('SIX MEDIA_PLAYBACK_DONE ' + json.dumps(
+            {'marker_count': len(lines)}, sort_keys=True), flush=True)
+        st['media_playback_result'] = result
         st['stage'] = 3
         return True
     st['stage'] = 3

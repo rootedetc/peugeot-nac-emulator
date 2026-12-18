@@ -44,26 +44,41 @@ import wave
 DEFAULT_ROOT = "/media/datastore_rw/jukebox"
 MANIFEST_NAME = "jukebox-tree.manifest.json"
 
-# The fixture's own identity.  Three files in two directories: enough that the
-# app's list band is not a degenerate one-row case, small enough to index in
-# seconds.
+# The fixture's own identity.  Seven files in three directories: the first
+# three are the original committed tree (byte-identical, so a 3-file build
+# reproduces the pinned tree_sha256), tracks 4-7 extend it for the Wave 3F
+# 3-vs-7 browsing-row differential (2026-12-18).
 DEFAULT_TRACKS = (
     ("Fixture Artist One", "Fixture Album One", "Fixture Track One", "01-fixture-track-one.wav"),
     ("Fixture Artist One", "Fixture Album One", "Fixture Track Two", "02-fixture-track-two.wav"),
     ("Fixture Artist Two", "Fixture Album Two", "Fixture Track Three", "03-fixture-track-three.wav"),
+    ("Fixture Artist Two", "Fixture Album Two", "Fixture Track Four", "04-fixture-track-four.wav"),
+    ("Fixture Artist Three", "Fixture Album Three", "Fixture Track Five", "05-fixture-track-five.wav"),
+    ("Fixture Artist Three", "Fixture Album Three", "Fixture Track Six", "06-fixture-track-six.wav"),
+    ("Fixture Artist Three", "Fixture Album Three", "Fixture Track Seven", "07-fixture-track-seven.wav"),
 )
 
-# Two artist directories, so `directorys` gets more than one row and the
+# Three artist directories, so `directorys` gets more than one row and the
 # indexer's folder walk (max_folder_depth) is exercised at depth 2.
 LAYOUT = {
     "01-fixture-track-one.wav": "01-fixture-artist",
     "02-fixture-track-two.wav": "01-fixture-artist",
     "03-fixture-track-three.wav": "02-fixture-artist",
+    "04-fixture-track-four.wav": "02-fixture-artist",
+    "05-fixture-track-five.wav": "03-fixture-artist",
+    "06-fixture-track-six.wav": "03-fixture-artist",
+    "07-fixture-track-seven.wav": "03-fixture-artist",
 }
 
 SAMPLE_RATE = 8000
 FRAME_SECONDS = 0.5
 AMPLITUDE = 8000  # quiet 440 Hz tone; the indexer keys on tags, not waveform
+
+# The committed primary tree (emulator-rt/guest/assets/media-jukebox) is the
+# first DEFAULT_FILES tracks; the Wave 3F differential builds the extended
+# tree only with an explicit --files 7 / files=7, so a bare rebuild always
+# reproduces the committed tree byte-for-byte.
+DEFAULT_FILES = 3
 
 
 def _riff_info(tags: dict[str, str]) -> bytes:
@@ -134,7 +149,7 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
-def build_tree(out_dir: str, files: int = DEFAULT_TRACKS.__len__()) -> dict:
+def build_tree(out_dir: str, files: int = DEFAULT_FILES) -> dict:
     """Create the tree under `out_dir`; returns the manifest dict."""
     if files < 1 or files > len(DEFAULT_TRACKS):
         raise SystemExit(f"files must be 1..{len(DEFAULT_TRACKS)}")
@@ -222,7 +237,7 @@ def print_tree() -> None:
             seen.append(sub)
             print(f"|-- {sub}/")
         print(f"|   `-- {name}")
-    print("\n(3 files, 2 directories; 0.5 s 8 kHz mono PCM WAV + RIFF INFO tags)")
+    print(f"\n({len(DEFAULT_TRACKS)} files, 3 directories; 0.5 s 8 kHz mono PCM WAV + RIFF INFO tags)")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -230,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="create the tree + manifest")
     b.add_argument("--out", required=True)
-    b.add_argument("--files", type=int, default=len(DEFAULT_TRACKS))
+    b.add_argument("--files", type=int, default=DEFAULT_FILES)
     c = sub.add_parser("check", help="verify a built tree")
     c.add_argument("--out", required=True)
     c.add_argument("--files", type=int, default=None)

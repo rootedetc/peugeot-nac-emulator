@@ -2520,7 +2520,32 @@ static int qt_gui_thread(void) {
     return app && *app && current && owner && current() == owner(*app);
 }
 
-static int settings_activate(void *win, double x, double y) {
+/* The settings/media tours spell this same GUI-thread ownership check
+ * settings_gui_thread (Wave 3F renamed it when sharing the stock activation
+ * channel). Keep that name as an alias so the Climate guard (qt_gui_thread)
+ * and the Media guard (settings_gui_thread) each read as their own lane wrote
+ * them; single implementation, identical semantics. */
+static int settings_gui_thread(void) { return qt_gui_thread(); }
+
+/* Media-only knob input (Wave 3F, 2026-12-18). Same stock channel as the
+ * settings tour: the shipped BaseScreen consumes raw window mouse input by
+ * design (run1 + w88-media-cas-slot5: delivered NACI clicks left every
+ * capture byte-identical), so the vehicle drives an app screen through the
+ * focus/activate channel -- here the stock UiKit BaseButton::activate() on
+ * the item under the delivered point, exactly what the settings tour does
+ * for the Settings app. Opt-in via NAC_RT_MEDIA_TOUR=1 with
+ * NAC_RT_APP_UNIT=media; off means the byte-identical raw-mouse path. */
+static int media_tour_enabled(void) {
+    const char *unit = getenv("NAC_RT_APP_UNIT");
+    return unit && !strcmp(unit, "media") &&
+        nac_hit_probe_enabled(getenv("NAC_RT_MEDIA_TOUR"));
+}
+
+/* Shared stock activation walk: deepest visible+enabled QQuickItem under
+ * (x,y) in window coordinates; if it casts to the UiKit BaseButton, call the
+ * stock BaseButton::activate(). Returns 1 activated, 0 no button under the
+ * point, -1 API unavailable. GUI thread only. */
+static int stock_button_activate(void *win, double x, double y) {
     static void *kit;
     if (!kit) kit = dlopen("/usr/lib/qt5/qml/UiKit/libdeclarative_uikitplugin.so.1.0.0", 1 | 4);
     void *meta = kit ? dlsym(kit, "_ZN10BaseButton16staticMetaObjectE") : 0;
@@ -2557,6 +2582,7 @@ static void deliver_input_events(int gui_thread) {
     int settings = settings_tour_enabled();
     const char *unit = getenv("NAC_RT_APP_UNIT");
     int climate = unit && !strcmp(unit, "climate");
+    int media = media_tour_enabled();
     if (climate) {
         /* sendPostedEvents also runs on worker event loops. Even a queue
          * initially empty can receive a packet before the dequeue below. */
@@ -2566,7 +2592,8 @@ static void deliver_input_events(int gui_thread) {
                     hmi_inject_window, (unsigned)(nac_now_ms() - hmi_inject_render_ms));
     }
     if (settings && (input_head == input_tail || !gui_thread || !qt_gui_thread())) return;
-    if (!handle_mouse && !settings) return;
+    if (media && (input_head == input_tail || !gui_thread || !settings_gui_thread())) return;
+    if (!handle_mouse && !settings && !media) return;
     if (hmi_timer_probe_pending && hmi_witness_button) {
         hmi_timer_probe_pending = 0;
         int (*remaining_time)(void *) = dlsym((void *)0, "_ZNK6QTimer13remainingTimeEv");
@@ -2611,11 +2638,13 @@ static void deliver_input_events(int gui_thread) {
             fprintf(stderr, "NAC_RT_INJECT_NO_WINDOW type=%u\n", e.type);
             continue;
         }
-        if (settings) {
+        if (settings || media) {
             if (e.type == 2) {
                 if (hit_probe_enabled()) hit_probe_log(win, e.x, e.y);
-                int rc = settings_activate(win, e.x, e.y);
-                fprintf(stderr, "NAC_SETTINGS_ACTIVATE x=%u y=%u result=%d\n", e.x, e.y, rc);
+                int rc = stock_button_activate(win, e.x, e.y);
+                fprintf(stderr, "%s x=%u y=%u result=%d\n",
+                        media ? "NAC_MEDIA_ACTIVATE" : "NAC_SETTINGS_ACTIVATE",
+                        e.x, e.y, rc);
             }
             continue;
         }

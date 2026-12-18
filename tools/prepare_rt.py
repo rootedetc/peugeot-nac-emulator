@@ -1430,6 +1430,21 @@ def stage_media_jukebox_fixture():
     media_jukebox_fixture.check_tree(str(dest), expect_files=n)
     print(f"NAC_MEDIA_JUKEBOX_TREE_PACKED path={dest} files={facts['files']} "
           f"tree_sha256={facts['tree_sha256'][:16]}")
+    # Wave 3F (2026-12-18) 3-vs-7 browsing-row differential: pack a SECOND
+    # tree next to the primary one when NAC_MEDIA_JBX_ALT_FILES is set, so
+    # one built initrd can run both A/B legs -- the guest stages whichever
+    # tree NAC_TILE_MEDIA_JBX_SRC names (both carry their own manifest).
+    # Data only, same builder; the primary tree is untouched.
+    alt = os.environ.get("NAC_MEDIA_JBX_ALT_FILES", "").strip()
+    if alt:
+        alt_n = int(alt)
+        alt_dest = GUEST / "assets" / "media-jukebox-alt"
+        alt_dest.mkdir(parents=True, exist_ok=True)
+        alt_facts = media_jukebox_fixture.build_tree(str(alt_dest), files=alt_n)
+        media_jukebox_fixture.check_tree(str(alt_dest), expect_files=alt_n)
+        print(f"NAC_MEDIA_JUKEBOX_ALT_TREE_PACKED path={alt_dest} "
+              f"files={alt_facts['files']} "
+              f"tree_sha256={alt_facts['tree_sha256'][:16]}")
 
 
 def stage_media_cas_fixture():

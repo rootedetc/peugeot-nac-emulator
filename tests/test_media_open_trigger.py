@@ -560,7 +560,8 @@ class HostWiring(unittest.TestCase):
         self.assertIn("def media_open_moment_step", src)
         self.assertIn("media-open-trigger.json", src)
         # the default (switch off) path must reach HOME exactly as before
-        self.assertIn("if tile == 'media' and media_moments_enabled():", src)
+        self.assertIn("if tile == 'media' and media_probe_enabled():", src)
+        self.assertIn("def media_probe_enabled", src)
         # the row verdict must not consume the CAS observation
         open_verdict = src.split("def open_verdict", 1)[1].split(
             "def console_block", 1)[0]
