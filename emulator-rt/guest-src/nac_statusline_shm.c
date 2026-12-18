@@ -156,7 +156,13 @@ __attribute__((constructor)) static void run(void)
         }
         {
             int avail = 2;    /* MyEnum::ExtTempAvailability::AVAILABLE */
-            int temp = 185;   /* 18.5 degC in tenths */
+            int temp = 185;   /* non-vcar fallback, in tenths of a degree */
+            const char *sensor = getenv("NAC_MOCK_EXT_TEMP_RAW");
+            int raw;
+            char tail;
+            if (sensor && sscanf(sensor, "%3d%c", &raw, &tail) == 1 &&
+                raw >= 0 && raw <= 250)
+                temp = (raw - 80) * 5;
             int old_avail = *(int *)(sb + 1392);
             int old_temp = *(int *)(sb + 1396);
             *(int *)(sb + 1392) = avail;

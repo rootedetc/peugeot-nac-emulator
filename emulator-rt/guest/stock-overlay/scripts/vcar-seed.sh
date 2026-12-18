@@ -17,6 +17,11 @@ for file in *.txt; do
         continue
     fi
     cp "$app.itz" "$table"
+    for sub in node defaultData user/1 shared_public; do
+        mkdir -p "$dir/$sub"
+        target="$dir/$sub/resource-table-cfg.itz"
+        [ -e "$target" ] || cp "$app.itz" "$target"
+    done
     echo "VCAR_SEED app=$app"
     NAC_PCL_SEED_APP="$app" NAC_PCL_SEED_FILE="$PWD/$file" NAC_PCL_SEED_READBACK=1 \
         LD_PRELOAD=/tmp/nac/libNacPclSeed.so /bin/busybox sleep 2

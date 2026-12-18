@@ -627,7 +627,10 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     vcar_cpio=""
     if [ "$vcar" = 1 ]; then
         vcar_cpio="$tmp/vcar.cpio.gz"
-        python3 tools/native_virtual_car_probe.py --overlay-out "$vcar_cpio"
+        NAC_ASSETS="$assets" NAC_STATUSLINE_OBJ="$tmp/statusline.o" \
+            NAC_STATUSLINE_OUT="$tmp/libNacStatuslineShm.so" \
+            sh emulator-rt/guest-src/build_statusline_shm.sh
+        python3 tools/native_virtual_car_probe.py --overlay-out "$vcar_cpio" "$tmp/libNacStatuslineShm.so"
         echo "NAC_STOCK_VCAR overlay=$vcar_cpio"
     fi
     native_audio_cpio=""

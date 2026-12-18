@@ -39,12 +39,23 @@ def calibration(name):
     return rows
 
 
-def overlay():
+def overlay(statusline=None):
     builder = stock.Builder()
     for unit, name in (("nac-full-os.target", "target"),
                        ("nac-mock-vehicle.service", "sensor")):
         builder.add_file(f"nac-full/run/systemd/system/{unit}.d/vcar.conf",
                          (OVERLAY / f"vcar-{name}.conf").read_bytes())
+    # The broker writes SettingsSharedMemory in tenths of a degree. Give
+    # it the same BSI input as the mock sensor without changing other units.
+    sensor, = (line for line in (OVERLAY / "vcar-sensor.conf").read_text().splitlines()
+               if line.startswith("Environment=NAC_MOCK_EXT_TEMP_RAW="))
+    builder.add_file("nac-full/run/systemd/system/nac-broker.service.d/vcar.conf",
+                     f"[Service]\n{sensor}\n".encode())
+    builder.add_file("nac-full/scripts/vcar-seed.sh",
+                     (OVERLAY / "scripts/vcar-seed.sh").read_bytes(), 0o755)
+    if statusline is not None:
+        builder.add_file("nac-full/helpers/libNacStatuslineShm.so",
+                         statusline.read_bytes(), 0o755)
     with tempfile.TemporaryDirectory() as tmp:
         for name, app in APPS.items():
             rows = calibration(name)
@@ -59,9 +70,10 @@ def overlay():
 
 if __name__ == "__main__":
     import sys
-    if len(sys.argv) == 3 and sys.argv[1] == "--overlay-out":
+    if len(sys.argv) in (3, 4) and sys.argv[1] == "--overlay-out":
         out = Path(sys.argv[2])
-        out.write_bytes(gzip.compress(overlay(), mtime=0))
+        helper = Path(sys.argv[3]) if len(sys.argv) == 4 else None
+        out.write_bytes(gzip.compress(overlay(helper), mtime=0))
     else:
         path = stock.build_image(True)
         with path.open("ab") as archive:
