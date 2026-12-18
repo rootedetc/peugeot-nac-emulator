@@ -373,8 +373,13 @@ def wrap_raw_pcm_to_wav(pcm_path: Path, wav_path: Path, channels: int = 2, rate:
     return analyze_wav(wav_path)
 
 
+def assets_root() -> Path:
+    """Asset tree: NAC_ASSETS when set, else the repo (assets checked in place)."""
+    return Path(os.environ.get("NAC_ASSETS") or ROOT)
+
+
 def rootfs_sha_matches() -> bool:
-    env_override = Path(os.environ.get("NAC_ASSETS", "/Users/marko/Documents/peugeot")) / "firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img"
+    env_override = assets_root() / "firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img"
     candidates = [ROOTFS, env_override]
     for candidate in candidates:
         if candidate.is_file():
@@ -382,9 +387,20 @@ def rootfs_sha_matches() -> bool:
     return False
 
 
+def build_guest_decoder(out: Path) -> dict:
+    """Cross-build nac-mp3-decode for the guest (pinned Zig, vendored minimp3)."""
+    if out.is_file() and os.access(out, os.X_OK):
+        return {"path": str(out), "sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
+                "built": False}
+    script = ROOT / "emulator-rt/guest-src/build_mp3_decode.sh"
+    subprocess.run(["sh", str(script), str(out)], check=True)
+    return {"path": str(out), "sha256": hashlib.sha256(out.read_bytes()).hexdigest(),
+            "built": True}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default="/tmp/w93-5e")
+    parser.add_argument("--out", help="output directory (default: a fresh temp dir)")
     parser.add_argument("--audio", choices=("wav", "coreaudio"), default="wav")
     parser.add_argument("--prepare-live", action="store_true")
     parser.add_argument("--live", action="store_true")
@@ -404,7 +420,7 @@ def main() -> int:
             return 1
         return 0
 
-    out = Path(args.out)
+    out = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="nac-mp3-probe-"))
     out.mkdir(parents=True, exist_ok=True)
 
     if args.analyze_wav:
@@ -419,6 +435,7 @@ def main() -> int:
     fat_info = generate_fat32_image(image, mp3)
     sha_before = rootfs_sha_matches()
     summary = {
+        "out": str(out),
         "vehicle_tested": False,
         "installable": False,
         "installability_verified": False,
@@ -447,10 +464,10 @@ def main() -> int:
             "nac-native-audio.sh",
         ):
             shutil.copy2(source / name, native_dir / "scripts" / name)
-        decoder = out / "nac-mp3-decode"
-        if decoder.is_file():
-            shutil.copy2(decoder, native_dir / "scripts" / "nac-mp3-decode")
-            (native_dir / "scripts" / "nac-mp3-decode").chmod(0o755)
+        decoder = build_guest_decoder(out / "nac-mp3-decode")
+        shutil.copy2(decoder["path"], native_dir / "scripts" / "nac-mp3-decode")
+        (native_dir / "scripts" / "nac-mp3-decode").chmod(0o755)
+        summary["mp3_decoder"] = decoder
         shutil.copy2(source / "pulseaudio.conf", units / "pulseaudio.service.d/zz-nac-native.conf")
         shutil.copy2(source / "nac-full-os.conf", units / "nac-full-os.target.d/zz-nac-native.conf")
         shutil.copy2(source / "nac-native-audio.service", units / "nac-native-audio.service")
@@ -478,16 +495,16 @@ def main() -> int:
         if args.live:
             if pcm.exists():
                 pcm.unlink()
-            assets = os.environ.get("NAC_ASSETS", "/Users/marko/Documents/peugeot")
-            qemu = "/tmp/w91-qemu-vuc-key/bin/qemu-system-arm"
-            if not Path(qemu).is_file():
-                qemu = str(Path.home() / "nac-qemu-native/qemu-system-arm")
+            assets = str(assets_root())
+            qemu = os.environ.get(
+                "NAC_QEMU", str(Path.home() / "nac-qemu-native/qemu-system-arm"))
+            slot = os.environ.get("NAC_QEMU_SLOT_PREF", "6")
             env = dict(os.environ)
             env.update({
                 "NAC_ASSETS": assets,
                 "NAC_QEMU": qemu,
-                "NAC_QEMU_SLOT": "6",
-                "NAC_QEMU_SLOT_PREF": "6",
+                "NAC_QEMU_SLOT": slot,
+                "NAC_QEMU_SLOT_PREF": slot,
                 "NAC_QEMU_SLOTS": "10",
                 "NAC_STOCK_VUC_PERSIST": "1",
                 "NAC_STOCK_VUC_HOOK": str(hook),
@@ -496,7 +513,7 @@ def main() -> int:
                 "NAC_RT_SMP": "1",
                 "NAC_RT_MEM": "1G",
             })
-            console = out / "slot6-console.log"
+            console = out / ("slot%s-console.log" % slot)
             command = ["timeout", "-k", "5", "45", "sh", "tools/qemu_gate.sh",
                        "./run-native-qemu.sh", "--stock-os", "--headless"]
             with console.open("wb") as stream:

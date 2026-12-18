@@ -696,10 +696,31 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
                  "$na_units/nac-full-os.target.d"
         cp "$na_src/nac-native-audio.sh" "$na_dir/scripts/nac-native-audio.sh"
         chmod 0755 "$na_dir/scripts/nac-native-audio.sh"
-        mp3_decoder=${NAC_MP3_DECODER:-/tmp/w93-5e/nac-mp3-decode}
-        if [ -x "$mp3_decoder" ]; then
+        # The stock rootfs carries no MP3 decoder (its GStreamer 0.10 ships only
+        # coreelements/coreindexers and there is no gst-launch), so stage the
+        # repo's reproducible ARM build of nac-mp3-decode. NAC_MP3_DECODER still
+        # overrides it with an explicit binary.
+        mp3_decoder=${NAC_MP3_DECODER:-}
+        mp3_decoder_source=external
+        if [ -z "$mp3_decoder" ]; then
+            mp3_decoder="$tmp/nac-mp3-decode"
+            mp3_decoder_source=built
+            if ! NAC_ASSETS="$assets" sh emulator-rt/guest-src/build_mp3_decode.sh "$mp3_decoder" >&2; then
+                mp3_decoder=
+                if [ -n "$usb_mp3" ]; then
+                    echo "run-native-qemu.sh: --usb-mp3 needs the guest MP3 decoder and its cross-build failed (set NAC_MP3_DECODER or fix the Zig toolchain)" >&2
+                    exit 1
+                fi
+                echo "NAC_NATIVE_MP3_DECODER none reason=build-failed" >&2
+            fi
+        elif [ ! -x "$mp3_decoder" ]; then
+            echo "run-native-qemu.sh: NAC_MP3_DECODER is not executable: $mp3_decoder" >&2
+            exit 2
+        fi
+        if [ -n "$mp3_decoder" ]; then
             cp "$mp3_decoder" "$na_dir/scripts/nac-mp3-decode"
             chmod 0755 "$na_dir/scripts/nac-mp3-decode"
+            echo "NAC_NATIVE_MP3_DECODER path=$mp3_decoder source=$mp3_decoder_source"
         fi
         cp "$na_src/pulseaudio.conf" "$na_units/pulseaudio.service.d/zz-nac-native.conf"
         cp "$na_src/nac-full-os.conf" "$na_units/nac-full-os.target.d/zz-nac-native.conf"

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -12,6 +13,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tools/native_audio_mp3_probe.py"
 SCRIPT = ROOT / "emulator-rt/guest/stock-overlay/native-audio/nac-native-audio.sh"
+LAUNCHER = ROOT / "run-native-qemu.sh"
+DECODER_SRC = ROOT / "emulator-rt/guest-src/nac_mp3_decode.c"
+DECODER_BUILD = ROOT / "emulator-rt/guest-src/build_mp3_decode.sh"
+MINIMP3_DIR = ROOT / "emulator-rt/guest-src/third_party/minimp3"
+MINIMP3_H = MINIMP3_DIR / "minimp3.h"
+MINIMP3_SHA256 = "4cad6217a2aacbe0a0b3daef92832dc8b3c9157fead653b22d8e725708fb49a1"
 sys.path.insert(0, str(ROOT / "tools"))
 
 import native_audio_mp3_probe as probe  # noqa: E402
@@ -24,6 +31,43 @@ def runner():
 
 def have_encoder():
     return bool(probe.encoder_chain())
+
+
+def zig_toolchain():
+    candidates = [os.environ.get("NAC_MP3_ZIG")]
+    if os.environ.get("NAC_ASSETS"):
+        candidates.append(str(Path(os.environ["NAC_ASSETS"]) / "tools/zig/zig"))
+    candidates.append(str(ROOT / "tools/zig/zig"))
+    for candidate in candidates:
+        if candidate and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def host_cc():
+    return shutil.which("cc") or shutil.which("gcc")
+
+
+def elf_machine(path: Path):
+    data = path.read_bytes()
+    if data[:4] != b"\x7fELF":
+        return None
+    if data[4] != 1:  # 32-bit
+        return None
+    return struct.unpack_from("<H", data, 18)[0]
+
+
+def elf_is_static(path: Path) -> bool:
+    """True when the executable has no PT_INTERP (no dynamic loader)."""
+    data = path.read_bytes()
+    phoff = struct.unpack_from("<I", data, 28)[0]
+    phentsize = struct.unpack_from("<H", data, 42)[0]
+    phnum = struct.unpack_from("<H", data, 44)[0]
+    for index in range(phnum):
+        offset = phoff + index * phentsize
+        if struct.unpack_from("<I", data, offset)[0] == 3:  # PT_INTERP
+            return False
+    return True
 
 
 class NativeAudioMp3Tests(unittest.TestCase):
@@ -188,6 +232,132 @@ class NativeAudioMp3Tests(unittest.TestCase):
         self.assertTrue(analysis["non_silent"])
         self.assertEqual(analysis["channels"], 2)
         self.assertGreater(analysis["tone440_energy"], 1e6)
+
+    def test_vendored_minimp3_is_pinned_upstream_bytes(self):
+        self.assertTrue(MINIMP3_H.is_file())
+        self.assertEqual(hashlib.sha256(MINIMP3_H.read_bytes()).hexdigest(),
+                         MINIMP3_SHA256)
+        self.assertIn("CC0", (MINIMP3_DIR / "LICENSE").read_text())
+        readme = (MINIMP3_DIR / "README.md").read_text()
+        self.assertIn("1e6bba12c4e0a9dbe6f6df3f2b63948afd408a13", readme)
+        self.assertIn("public domain", readme.lower())
+
+    def test_guest_decoder_builds_static_arm_elf(self):
+        if not zig_toolchain():
+            self.skipTest("no pinned Zig toolchain (NAC_ASSETS/tools/zig/zig)")
+        out = self.out / "nac-mp3-decode-arm"
+        result = subprocess.run(
+            ["sh", str(DECODER_BUILD), str(out)],
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(os.access(out, os.X_OK))
+        self.assertEqual(elf_machine(out), 40, "EM_ARM")
+        self.assertTrue(elf_is_static(out), "guest decoder must not need a loader")
+
+    def test_host_decoder_decodes_generated_tone(self):
+        cc = host_cc()
+        if not cc:
+            self.skipTest("no host C compiler")
+        if not have_encoder():
+            self.skipTest("no host MP3 encoder (lameenc or ffmpeg+libmp3lame)")
+        binary = self.out / "nac-mp3-decode-host"
+        subprocess.run(
+            [cc, "-O2", "-I", str(MINIMP3_DIR), "-o", str(binary),
+             str(DECODER_SRC), "-lm"],
+            check=True, capture_output=True, text=True, timeout=120)
+        mp3 = self.out / "tone.mp3"
+        probe.generate_tone_mp3(mp3)
+
+        probed = subprocess.run([str(binary), "--probe", str(mp3)],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(probed.returncode, 0, probed.stderr)
+        self.assertEqual(probed.stdout.strip(),
+                         "format=s16le rate=44100 channels=2 bitrate_kbps=128")
+
+        pcm = self.out / "tone.pcm"
+        with pcm.open("wb") as stream:
+            decoded = subprocess.run([str(binary), str(mp3)], stdout=stream,
+                                     stderr=subprocess.PIPE, text=True, timeout=120)
+        self.assertEqual(decoded.returncode, 0, decoded.stderr)
+        self.assertIn("NAC_MP3_DECODE frames=", decoded.stderr)
+        analysis = probe.wrap_raw_pcm_to_wav(pcm, self.out / "tone.wav")
+        self.assertTrue(analysis["non_silent"])
+        self.assertEqual(analysis["channels"], 2)
+        self.assertEqual(analysis["sample_rate"], 44100)
+        self.assertTrue(2.5 <= analysis["frames"] / 44100.0 <= 3.5,
+                        "decoded duration should track the 3 s tone")
+        self.assertGreater(analysis["tone440_energy"], 1e6)
+
+    def test_host_decoder_rejects_non_mp3_and_missing_file(self):
+        cc = host_cc()
+        if not cc:
+            self.skipTest("no host C compiler")
+        binary = self.out / "nac-mp3-decode-host"
+        subprocess.run(
+            [cc, "-O2", "-I", str(MINIMP3_DIR), "-o", str(binary),
+             str(DECODER_SRC), "-lm"],
+            check=True, capture_output=True, text=True, timeout=120)
+        junk = self.out / "not-audio.bin"
+        junk.write_bytes(b"\x00\x01\x02\x03" * 4096)
+        rejected = subprocess.run([str(binary), "--probe", str(junk)],
+                                  capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertEqual(rejected.stdout, "")
+        missing = subprocess.run([str(binary), str(self.out / "missing.mp3")],
+                                 capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("cannot open", missing.stderr)
+
+    def test_guest_script_uses_probe_format_for_pacat(self):
+        script = SCRIPT.read_text()
+        self.assertIn('nac-mp3-decode --probe "$mp3"', script)
+        self.assertIn("NAC_NATIVE_MP3_FORMAT", script)
+        self.assertIn('--rate="$rate"', script)
+        self.assertIn('--channels="$channels"', script)
+        self.assertNotIn("--rate=44100 --channels=2", script,
+                         "pacat must follow the decoder's native format")
+
+    def test_launcher_builds_decoder_and_has_no_stale_staging_path(self):
+        launcher = LAUNCHER.read_text()
+        self.assertNotIn("/tmp/w93-5e", launcher)
+        self.assertIn("emulator-rt/guest-src/build_mp3_decode.sh", launcher)
+        self.assertIn("NAC_MP3_DECODER", launcher)
+        self.assertIn("NAC_NATIVE_MP3_DECODER", launcher)
+
+    def test_probe_has_no_stale_macos_paths(self):
+        source = PROBE.read_text()
+        for stale in ("/tmp/w93-5e", "/Users/marko", "/tmp/w91"):
+            self.assertNotIn(stale, source)
+
+    def test_probe_defaults_to_a_fresh_temp_directory(self):
+        if not have_encoder():
+            self.skipTest("no host MP3 encoder (lameenc or ffmpeg+libmp3lame)")
+        result = subprocess.run([runner(), str(PROBE)],
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(result.stdout)
+        out = Path(summary["out"])
+        self.addCleanup(shutil.rmtree, out, True)
+        self.assertTrue(out.is_dir())
+        self.assertNotEqual(out, Path("/tmp/w93-5e"))
+        self.assertTrue((out / "audio-mp3-summary.json").is_file())
+
+    def test_probe_prepare_live_stages_built_decoder(self):
+        for tool in ("cpio", "gzip"):
+            if not shutil.which(tool):
+                self.skipTest(f"{tool} not installed")
+        if not zig_toolchain():
+            self.skipTest("no pinned Zig toolchain (NAC_ASSETS/tools/zig/zig)")
+        result = subprocess.run(
+            [runner(), str(PROBE), "--out", str(self.out), "--prepare-live"],
+            capture_output=True, text=True, timeout=180)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads((self.out / "audio-mp3-summary.json").read_text())
+        self.assertTrue(summary["mp3_decoder"]["built"])
+        with (self.out / "nac-native-audio.cpio").open("rb") as stream:
+            listing = subprocess.run(["cpio", "-it"], stdin=stream,
+                                     capture_output=True, text=True, timeout=60)
+        self.assertIn("nac-full/scripts/nac-mp3-decode", listing.stdout)
 
 
 if __name__ == "__main__":

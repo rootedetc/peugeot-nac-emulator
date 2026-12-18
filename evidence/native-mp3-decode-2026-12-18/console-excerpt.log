@@ -1,0 +1,22 @@
+# Gated Slot 4 · 3 s tone (run 1)
+NAC_NATIVE_MP3_DECODER path=/tmp/nac-native.QSnjQw1p/nac-mp3-decode source=built
+NAC_NATIVE_AUDIO_READY socket=/var/run/pulse/native sink=nac_native_pcm driver=module-pipe-sink
+sh[2165]: NAC_NATIVE_JUKEBOX_MOUNT device=/dev/sda mount=/media/nac-jukebox fs=vfat
+sh[2165]: NAC_NATIVE_JUKEBOX_MP3 path=/media/nac-jukebox/NACTONE.MP3 bytes=48900
+sh[2164]: NAC_NATIVE_MP3_FORMAT path=/media/nac-jukebox/NACTONE.MP3 rate=44100 channels=2
+sh[2164]: NAC_NATIVE_MP3_PLAY_START path=/media/nac-jukebox/NACTONE.MP3
+sh[2164]: NAC_MP3_DECODE frames=113 rate=44100 channels=2
+NAC_PCM_STREAM player=none bytes=248548 frames=62137 chunks=59717 wav_tee=none player_exit=none
+qemu-system-arm: terminating on signal 15 from pid 425312 (timeout)
+
+# Gated Slot 4 · 0.5 s tone (run 2)
+NAC_NATIVE_MP3_DECODER path=/tmp/nac-native.zyoi4mWf/nac-mp3-decode source=built
+NAC_NATIVE_AUDIO_READY socket=/var/run/pulse/native sink=nac_native_pcm driver=module-pipe-sink
+sh[2120]: NAC_NATIVE_JUKEBOX_MOUNT device=/dev/sda mount=/media/nac-jukebox fs=vfat
+sh[2120]: NAC_NATIVE_JUKEBOX_MP3 path=/media/nac-jukebox/NAC-TONE.MP3 bytes=9194
+sh[2119]: NAC_NATIVE_MP3_FORMAT path=/media/nac-jukebox/NAC-TONE.MP3 rate=44100 channels=2
+sh[2119]: NAC_NATIVE_MP3_PLAY_START path=/media/nac-jukebox/NAC-TONE.MP3
+sh[2119]: NAC_MP3_DECODE frames=22 rate=44100 channels=2
+sh[2119]: NAC_NATIVE_MP3_PLAY_DONE path=/media/nac-jukebox/NAC-TONE.MP3 rc=0
+qemu-system-arm: terminating on signal 15 from pid 448754 (timeout)
+NAC_PCM_STREAM player=none bytes=182272 frames=45568 chunks=42211 wav_tee=none player_exit=none

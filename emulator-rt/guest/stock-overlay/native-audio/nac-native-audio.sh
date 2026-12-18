@@ -140,8 +140,14 @@ audit)
             sleep 1
         done
         if [ -n "$mp3" ] && [ -x /run/nac-full/nac-mp3-decode ] && [ -S /var/run/pulse/native ]; then
+            fmt=$(/run/nac-full/nac-mp3-decode --probe "$mp3" 2>/dev/null) || fmt=
+            rate=$(printf '%s\n' "$fmt" | sed -n 's/.*rate=\([0-9][0-9]*\).*/\1/p')
+            channels=$(printf '%s\n' "$fmt" | sed -n 's/.*channels=\([0-9][0-9]*\).*/\1/p')
+            [ -n "$rate" ] || rate=44100
+            [ -n "$channels" ] || channels=2
+            echo "NAC_NATIVE_MP3_FORMAT path=$mp3 rate=$rate channels=$channels"
             echo "NAC_NATIVE_MP3_PLAY_START path=$mp3"
-            if /run/nac-full/nac-mp3-decode "$mp3" | /usr/bin/pacat -s unix:/var/run/pulse/native --playback --raw --format=s16le --rate=44100 --channels=2; then
+            if /run/nac-full/nac-mp3-decode "$mp3" | /usr/bin/pacat -s unix:/var/run/pulse/native --playback --raw --format=s16le --rate="$rate" --channels="$channels"; then
                 echo "NAC_NATIVE_MP3_PLAY_DONE path=$mp3 rc=0"
             else
                 echo "NAC_NATIVE_MP3_PLAY_DONE path=$mp3 rc=$?"
