@@ -36,10 +36,9 @@ def complete_run(samples=witness.AUDIT_SAMPLES, seeded=witness.APPS,
     parts += [sample(55.0 + 30 * i) for i in range(samples)]
     if samples == witness.AUDIT_SAMPLES:
         parts.append('VCAR_AUDIT_DONE samples=%d\n' % samples)
-    parts.append('VCAR_SEED app=internet\n')
     for app in seeded:
-        if app != 'internet':
-            parts.append('VCAR_SEED app=%s\n' % app)
+        parts.append('VCAR_SEED app=%s\n' % app)
+        parts.append('NAC_PCL_SEED_DONE app=%s ok=3 fail=0\n' % app)
     parts.append('NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=121 tenths=205 '
                  'source=NAC_MOCK_EXT_TEMP_RAW\n')
     if hmi is not None:
@@ -48,6 +47,7 @@ def complete_run(samples=witness.AUDIT_SAMPLES, seeded=witness.APPS,
         parts.append('NAC_FULLOS_BROKER_DONE t=12s\n')
     if report:
         parts.append('NAC_FULLOS_REPORT_BEGIN pid=900 uptime=233.1\n')
+        parts.append('NAC_FULLOS_FAILED_COUNT n=0\n')
         parts.append('NAC_FULLOS_REPORT_DONE\n')
     return ''.join(parts)
 
@@ -91,13 +91,10 @@ class VerdictTest(unittest.TestCase):
         self.assertTrue(any('truncated' in reason for reason in reasons))
 
     def test_calibration_skipped_for_want_of_a_medium_is_inconclusive(self):
-        text = complete_run(seeded=())
-        text = text.replace('VCAR_SEED app=internet\n',
-                            'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n')
+        text = complete_run(seeded=()) + 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n'
         verdict, reasons, next_marker = self.verdict(text)
         self.assertEqual(verdict, 'INCONCLUSIVE')
-        self.assertEqual(next_marker, 'VCAR_SEED app=climate|drive|internet|'
-                                      'settings-userprofile')
+        self.assertTrue(next_marker.startswith('NAC_PCL_SEED_DONE '))
         self.assertTrue(any('persist medium' in reason for reason in reasons))
 
     def test_a_report_without_the_broker_gate_names_the_blocker(self):
@@ -113,10 +110,27 @@ class VerdictTest(unittest.TestCase):
         self.assertTrue(any('240 s' in reason for reason in reasons))
 
     def test_report_begin_without_report_done_is_not_a_report(self):
-        text = complete_run() .replace('NAC_FULLOS_REPORT_DONE\n', '')
+        text = complete_run().replace('NAC_FULLOS_REPORT_DONE\n', '')
         verdict, _reasons, next_marker = self.verdict(text)
         self.assertEqual(verdict, 'INCONCLUSIVE')
-        self.assertEqual(next_marker, 'NAC_FULLOS_REPORT_BEGIN')
+        self.assertIn('NAC_FULLOS_REPORT_DONE', next_marker)
+
+    def test_seed_marker_alone_does_not_prove_calibration(self):
+        text = '\n'.join(line for line in complete_run().splitlines()
+                         if not line.startswith('NAC_PCL_SEED_DONE '))
+        self.assertEqual(self.verdict(text)[0], 'INCONCLUSIVE')
+
+    def test_positive_seed_requires_no_failed_writes(self):
+        text = complete_run().replace('ok=3 fail=0', 'ok=2 fail=1', 1)
+        self.assertEqual(self.verdict(text)[0], 'INCONCLUSIVE')
+
+    def test_hmi_pid_has_to_own_the_internal_service(self):
+        text = complete_run().replace('internal_service=1', 'internal_service=0')
+        self.assertEqual(self.verdict(text)[0], 'INCONCLUSIVE')
+
+    def test_completed_report_with_a_failed_unit_is_not_a_pass(self):
+        text = complete_run().replace('FAILED_COUNT n=0', 'FAILED_COUNT n=1')
+        self.assertEqual(self.verdict(text)[0], 'INCONCLUSIVE')
 
     def test_the_observed_slot2_fixed_lane_is_inconclusive_with_a_marker(self):
         """Replay of /tmp/opencode/vcar-slot2-fixed/console.log markers.

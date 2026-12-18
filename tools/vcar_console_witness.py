@@ -13,6 +13,7 @@ only the marker lines the guest already prints:
   VCAR_BEGIN / VCAR_END                      one audit sample
   VCAR_AUDIT_DONE samples=N                  the audit loop ran to its end
   VCAR_SEED app=... | VCAR_CALIBRATION_SKIPPED_no_snapshot_mount
+  NAC_PCL_SEED_DONE app=... ok=... fail=0    positive writes, not just staging
   NAC_MOCK_VEHICLE_EXT_TEMP id=405 ...       the published telemetry value
   NAC_FULLOS_BROKER_HMI hmi=<pid> ...        the broker's HMI gate
   NAC_FULLOS_REPORT_BEGIN/-DONE              the machine-checkable report
@@ -23,8 +24,9 @@ NAC_FULLOS_BROKER_HMI_SECS (240 s) for HMIInternalApplication to own
 `com.ovip.uifwk.internalApplicationService`. A lane that never starts the HMI
 app (hmi=0) therefore holds the report hostage for four minutes, and the 240 s
 `nac-report.timer` fallback does not help because the unit's start job is
-already queued behind the broker. Only a `NAC_FULLOS_BROKER_DONE` followed by
-`NAC_FULLOS_REPORT_BEGIN` proves the run reached the report.
+already queued behind the broker. Require broker HMI ownership and a completed
+report with no failed units. A PASS is a console-readiness result only; it
+cannot prove a displayed temperature or unchanged rootfs bytes.
 
 Usage:
     python3 tools/vcar_console_witness.py CONSOLE_LOG [--json]
@@ -39,15 +41,19 @@ import re
 import sys
 from pathlib import Path
 
-# Every app the calibration unit seeds into /Data/mnt-wt (tools/native_virtual_car_probe.APPS).
-APPS = ('climate', 'drive', 'internet', 'settings-userprofile')
+from native_virtual_car_probe import APPS as VCAR_APPS
+
+# vcar-seed.sh emits the staged file's basename, i.e. the PCL namespace.
+APPS = tuple(sorted(VCAR_APPS.values()))
 AUDIT_SAMPLES = 4          # `for delay in 10 30 60 90` in vcar-audit.sh
 EXT_TEMP = 'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=121 tenths=205'
 
 UNIT_FAILED = re.compile(r'Unit (vcar-[a-z]+)\.service failed to load')
 AUDIT_DONE = re.compile(r'^VCAR_AUDIT_DONE samples=(\d+)$')
 SEEDED = re.compile(r'^VCAR_SEED app=(\S+)$')
-BROKER_HMI = re.compile(r'^NAC_FULLOS_BROKER_HMI hmi=(\d+)')
+PCL_DONE = re.compile(r'^NAC_PCL_SEED_DONE app=(\S+) ok=(\d+) fail=(\d+)$')
+BROKER_HMI = re.compile(r'^NAC_FULLOS_BROKER_HMI hmi=(\d+) internal_service=([01])(?:\s|$)')
+FAILED_COUNT = re.compile(r'^NAC_FULLOS_FAILED_COUNT n=(\d+)$')
 
 
 class Facts:
@@ -57,16 +63,20 @@ class Facts:
         self.overlay = None
         self.units_failed = []
         self.samples = 0
+        self.samples_finished = 0
         self.audit_done = None
         self.seeded = []
+        self.pcl_results = {}
         self.calibration_skipped = False
         self.mnt_wt_absent = False
         self.ext_temp = False
         self.broker_hmi = None      # last hmi= value, None if the line never printed
+        self.internal_service = False
         self.broker_done = False
         self.report_begin = False
         self.report_done = False
         self.failed_units = []
+        self.failed_count = None
         for line in text.splitlines():
             line = line.strip()
             if line.startswith('NAC_STOCK_VCAR overlay='):
@@ -76,41 +86,53 @@ class Facts:
                 self.units_failed.append(match.group(1))
             if line == 'VCAR_BEGIN' or line.startswith('VCAR_BEGIN '):
                 self.samples += 1
+            if line.startswith('VCAR_END rc='):
+                self.samples_finished += 1
             match = AUDIT_DONE.match(line)
             if match:
                 self.audit_done = int(match.group(1))
             match = SEEDED.match(line)
             if match:
                 self.seeded.append(match.group(1))
+            match = PCL_DONE.match(line)
+            if match:
+                app, ok, fail = match.groups()
+                self.pcl_results[app] = {'ok': int(ok), 'fail': int(fail)}
             if line == 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount':
                 self.calibration_skipped = True
             if line == 'VCAR_MOUNT /Data/mnt-wt absent':
                 self.mnt_wt_absent = True
-            if line.startswith(EXT_TEMP):
+            if line == EXT_TEMP or line.startswith(EXT_TEMP + ' '):
                 self.ext_temp = True
             match = BROKER_HMI.match(line)
             if match:
                 self.broker_hmi = int(match.group(1))
-            if line.startswith('NAC_FULLOS_BROKER_DONE'):
+                self.internal_service = match.group(2) == '1'
+            if line.startswith('NAC_FULLOS_BROKER_DONE '):
                 self.broker_done = True
-            if line.startswith('NAC_FULLOS_REPORT_BEGIN'):
-                self.report_begin = True
-            if line.startswith('NAC_FULLOS_REPORT_DONE'):
-                self.report_done = True
+            if line.startswith('NAC_FULLOS_REPORT_BEGIN '):
+                self.report_begin = self.broker_done
+            if line == 'NAC_FULLOS_REPORT_DONE':
+                self.report_done = self.report_begin
             if line.startswith('NAC_FULLOS_FAILED '):
                 self.failed_units.append(line.split(None, 1)[1])
+            match = FAILED_COUNT.match(line)
+            if match and self.report_begin:
+                self.failed_count = int(match.group(1))
 
     def as_dict(self):
         return {'overlay': self.overlay, 'units_failed': self.units_failed,
                 'audit_samples': self.samples, 'audit_done_samples': self.audit_done,
-                'seeded': self.seeded,
+                'audit_samples_finished': self.samples_finished,
+                'seeded': self.seeded, 'pcl_results': self.pcl_results,
                 'calibration_skipped': self.calibration_skipped,
                 'mnt_wt_absent': self.mnt_wt_absent,
                 'ext_temp': self.ext_temp, 'broker_hmi': self.broker_hmi,
+                'internal_service': self.internal_service,
                 'broker_done': self.broker_done,
                 'report_begin': self.report_begin,
                 'report_done': self.report_done,
-                'failed_units': self.failed_units}
+                'failed_count': self.failed_count, 'failed_units': self.failed_units}
 
 
 def check(facts: Facts):
@@ -122,34 +144,38 @@ def check(facts: Facts):
     timeout) did not let the guest reach the marker, so no property of the stock
     system has been tested either way.
     """
+    missing_pcl = [app for app in APPS
+                   if facts.pcl_results.get(app, {}).get('fail') != 0
+                   or not facts.pcl_results.get(app, {}).get('ok')]
     needs = [
         ('overlay', bool(facts.overlay), 'NAC_STOCK_VCAR overlay=',
          'the vcar archive was never appended to the boot image'),
         ('units', not facts.units_failed, 'Unit vcar-audit.service failed to load',
          'staged unit(s) missing from the booted archive: %s'
          % (', '.join(facts.units_failed) or 'none')),
-        ('audit', facts.audit_done == AUDIT_SAMPLES, 'VCAR_AUDIT_DONE samples=%d'
-         % AUDIT_SAMPLES,
+        ('audit', facts.audit_done == facts.samples == facts.samples_finished == AUDIT_SAMPLES,
+         'VCAR_AUDIT_DONE samples=%d' % AUDIT_SAMPLES,
          'audit printed %d of %d samples (audit_done=%s): the run was truncated'
          % (facts.samples, AUDIT_SAMPLES, facts.audit_done)),
         ('telemetry', facts.ext_temp, EXT_TEMP,
          'the mock vehicle never published the extended-temperature value'),
-        ('calibration', sorted(facts.seeded) == sorted(APPS),
-         'VCAR_SEED app=%s' % '|'.join(APPS),
-         'calibration wrote %d of %d PCL tables%s'
-         % (len(facts.seeded), len(APPS),
+        ('calibration', sorted(facts.seeded) == list(APPS) and not missing_pcl
+         and not facts.calibration_skipped,
+         'NAC_PCL_SEED_DONE app=<namespace> ok=<positive> fail=0',
+         'calibration did not complete for all namespaces; missing/failing writes: %s%s'
+         % (', '.join(missing_pcl) or 'none',
             ' (skipped: no /Data/mnt-wt persist medium in this lane)'
             if facts.calibration_skipped else '')),
-        ('broker', bool(facts.broker_done) and bool(facts.broker_hmi),
+        ('broker', bool(facts.broker_done and facts.broker_hmi and facts.internal_service),
          'NAC_FULLOS_BROKER_HMI hmi=<pid>',
          'the broker never passed its HMI gate (hmi=%s, done=%s); '
          'nac-report.service is After=nac-broker.service, so the report is '
          'blocked for up to 240 s and the timeout wins'
          % ('missing' if facts.broker_hmi is None else facts.broker_hmi,
             int(facts.broker_done))),
-        ('report', facts.report_begin and facts.report_done,
-         'NAC_FULLOS_REPORT_BEGIN',
-         'no completed unit/D-Bus report reached the console'),
+        ('report', facts.report_done and facts.failed_count == 0 and not facts.failed_units,
+         'NAC_FULLOS_FAILED_COUNT n=0 and NAC_FULLOS_REPORT_DONE',
+         'no completed zero-failed-unit report reached the console'),
     ]
     reasons = ['%s: %s' % (name, reason)
                for name, ok, _marker, reason in needs if not ok]
