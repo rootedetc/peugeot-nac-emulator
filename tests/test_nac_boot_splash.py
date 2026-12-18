@@ -279,6 +279,12 @@ class SplashConsole(unittest.TestCase):
                 for m in (LINE_RE.search(ln) for ln in proc.stdout.splitlines())
                 if m]
 
+    @staticmethod
+    def _parse_lines(out):
+        return [(int(m.group(1)), m.group(2), m.group(3))
+                for m in (LINE_RE.search(ln) for ln in out.splitlines())
+                if m]
+
     # -- the console itself ----------------------------------------------
     def test_clears_once_to_black_and_prints_classic_console_lines(self):
         fb = self._fb('console')
@@ -567,7 +573,101 @@ class SplashConsole(unittest.TestCase):
         self.assertEqual(max(bars), 95, proc.stdout)
         self.assertNotIn('percent=100', proc.stdout)
 
+    def test_kmsg_continuation_lines_never_reach_the_console(self):
+        """A /dev/kmsg record's structured-dictionary lines are metadata.
+
+        One read() returns `<prio>,<seq>,<ts>,<flags>;<msg>` and then a
+        leading-space ` SUBSYSTEM=` / ` DEVICE=` continuation per dictionary
+        entry. Splitting on every '\n' rendered those verbatim, so the page
+        carried raw kernel metadata instead of boot progress.
+        """
+        fb = self._fb('kmsg-dict')
+        kmsg = self.tmp / 'kmsg-dict.log'
+        kmsg.write_text(
+            '6,1,1000000,-;platform 20ec000.sdma: no IOMMU. No iommu mapping\n'
+            ' SUBSYSTEM=platform\n'
+            ' DEVICE=+platform:20ec000.sdma\n'
+            '6,2,1000100,-;Started stock dbus.service\n'
+            '6,3,1000200,-;Started stock wayland.service\n'
+            ' DRIVER=imx-sdma\n')
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--kmsg', kmsg)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = self._lines(proc)
+        texts = [t for _, _, t in lines]
+        self.assertFalse([t for t in texts if 'SUBSYSTEM=' in t], proc.stdout)
+        self.assertFalse([t for t in texts if 'DEVICE=' in t], proc.stdout)
+        self.assertFalse([t for t in texts if 'DRIVER=' in t], proc.stdout)
+        # The record headers still render, one line each, in arrival order.
+        # (Row 0 is the opening banner, not a kmsg record.)
+        self.assertEqual(texts[1:], [
+            'platform 20ec000.sdma: no IOMMU. No iommu mapping',
+            'Started stock dbus.service',
+            'Started stock wayland.service'], proc.stdout)
+        self.assertEqual([r for r, _, _ in lines], [0, 1, 2, 3])
+
+    def test_imx_sdma_register_dumps_are_filtered_out(self):
+        """QEMU's unemulated imx-sdma register dumps are not boot progress."""
+        fb = self._fb('kmsg-sdma')
+        kmsg = self.tmp / 'kmsg-sdma.log'
+        kmsg.write_text(
+            '4,1,1000000,-;imx-sdma 20ec000.sdma: SDMA registers dump:\n'
+            '4,2,1000100,-;imx-sdma dump: ch 0 desc 0x8f000000\n'
+            '4,3,1000200,-;imx-sdma 20ec000.sdma: firmware loaded\n'
+            '6,4,1000300,-;Started stock dbus.service\n'
+            '6,5,1000400,-;sdma: channel 3 transfer complete\n')
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--kmsg', kmsg)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        texts = [t for _, _, t in self._lines(proc)]
+        self.assertFalse([t for t in texts if 'dump' in t.lower()], proc.stdout)
+        self.assertFalse([t for t in texts if 'SDMA registers' in t], proc.stdout)
+        # Only the dumps go: a real imx-sdma message and other sdma lines stay.
+        self.assertEqual(texts[1:], [
+            'imx-sdma 20ec000.sdma: firmware loaded',
+            'Started stock dbus.service',
+            'sdma: channel 3 transfer complete'], proc.stdout)
+
     # -- handoff and shutdown --------------------------------------------
+    def test_wayland_handoff_appends_one_ok_line_and_fills_the_bar(self):
+        fb = self._fb('handoff-line')
+        sentinel = self.tmp / 'wayland-0'
+        sentinel.unlink(missing_ok=True)
+        proc = self._popen(fb, '--frames', 0, '--interval-ms', 50,
+                           '--estimate-seconds', 120)
+        try:
+            time.sleep(0.4)
+            sentinel.write_text('')
+            out, err = proc.communicate(timeout=10)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+            sentinel.unlink(missing_ok=True)
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn('EXIT reason=wayland', out)
+
+        lines = self._parse_lines(out)
+        handoffs = [ln for ln in lines
+                    if ln[2] == 'Handing display to Wayland compositor '
+                                '(starting NAC HMI...)']
+        self.assertEqual(len(handoffs), 1, out)
+        row, kind, _ = handoffs[0]
+        self.assertEqual(kind, 'ok')
+        self.assertEqual(lines[-1], handoffs[0], 'handoff is the final line')
+        self.assertIn('percent=100', out)
+
+        buf = fb.read_bytes()
+        badge_x0 = MARGIN_X
+        badge_x1 = MARGIN_X + 8 * CHAR_W
+        self.assertGreater(
+            count_color(buf, OK_GREEN, badge_x0, badge_x1,
+                        row_y(row), row_y(row) + LINE_H), 200,
+            'the handoff line badge is not green')
+        # 100% really is on screen: the bar is filled to its right edge.
+        self.assertEqual(
+            pixel(buf, WIDTH - MARGIN_X - 1, BAR_Y + BAR_H // 2), BAR_FILL)
+
     def test_wayland_sentinel_already_up_writes_nothing(self):
         fb = self._fb('preskip')
         (self.tmp / 'wayland-0').write_text('')

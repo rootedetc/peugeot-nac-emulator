@@ -43,8 +43,14 @@
  *     keeps boot_splash=0, so P0 and snapshot witnesses that measure
  *     lit-vs-black /dev/fb0 frames can never see this console.
  *   * Clean handoff: the moment /tmp/wayland-0 appears (or a `winston`
- *     process exists, or SIGTERM/timeout), it stops writing, unmaps and exits
- *     0 without touching the framebuffer again.
+ *     process exists), the console appends one green `[  OK  ]` handoff line,
+ *     fills the bar to 100%, and then stops writing, unmaps and exits 0
+ *     without touching the framebuffer again.
+ *   * Only real console records are rendered: the structured-dictionary
+ *     continuation lines `/dev/kmsg` returns (leading-space ` SUBSYSTEM=` /
+ *     ` DEVICE=` metadata) and QEMU's benign `imx-sdma` register-dump spam are
+ *     dropped, because they are record metadata and driver internals, not boot
+ *     progress.
  *   * RAM-only guest tooling for the QEMU lane: no shipped/firmware byte is
  *     read-modify-written, no flash device is touched, nothing is installed.
  *     vehicle_tested=false, installable=false.
@@ -160,6 +166,11 @@ typedef char nac_fb_var_bpp_check[(offsetof(struct nac_fb_var_screeninfo, bits_p
 /* The bar never reads 100% before the handoff: 100 is the compositor's state,
  * not an estimate. It only reaches it from the Wayland exit path. */
 #define NAC_BAR_MAX_PCT 95
+
+/* The single line appended at the handoff, alongside the bar at 100%: the
+ * console's last words before it gives /dev/fb0 back to the compositor. */
+#define NAC_HANDOFF_TEXT \
+    "Handing display to Wayland compositor (starting NAC HMI...)"
 
 /* Line kinds, i.e. the systemd-style prefix the operator recognises. */
 #define NAC_KIND_OK 0                /* green "[  OK  ]" + message */
@@ -508,12 +519,34 @@ static void poll_milestone_dir(const char *dir)
     }
 }
 
+/* Records that must never reach /dev/fb0.
+ *
+ * /dev/kmsg returns ONE record per read(): `<prio>,<seq>,<ts>,<flags>;<msg>`
+ * plus, when the record carries one, a structured dictionary whose
+ * continuation lines start with a space (` SUBSYSTEM=platform`,
+ * ` DEVICE=+platform:20ec000.sdma`). Splitting on '\n' turned each of those
+ * metadata lines into a console line, so the page filled with raw `SUBSYSTEM=`
+ * / `DEVICE=` noise. They are part of the previous record, not a new one.
+ *
+ * QEMU does not emulate every imx-sdma register, so the driver periodically
+ * dumps its register state (`imx-sdma ... dump:`, `SDMA registers dump:`).
+ * That is driver internals on a healthy boot, not boot progress, and it
+ * scrolls the real systemd milestones off the page. */
+static int kmsg_ignored(const char *msg)
+{
+    if (msg[0] == ' ' || msg[0] == '\t') return 1;   /* dict continuation */
+    if (contains_ci(msg, "sdma registers dump")) return 1;
+    if (contains_ci(msg, "imx-sdma") && contains_ci(msg, "dump")) return 1;
+    return 0;
+}
+
 /* /dev/kmsg: the kernel + systemd console record the real boot writes.
  * Best-effort (root may be restricted); the console still works without it. */
 static void kmsg_record(char *line)
 {
     const char *msg = strchr(line, ';');
     msg = msg ? msg + 1 : line;
+    if (kmsg_ignored(msg) || kmsg_ignored(line)) return;
     if (strstr(msg, "nac-boot-splash")) return;      /* never echo ourselves */
     queue_push(classify(msg), msg);
 }
@@ -1036,7 +1069,19 @@ int main(int argc, char **argv)
         ++frame;
     }
 
-    if (!strcmp(reason, "wayland")) percent = 100;
+    /* The handoff is the last thing the page ever shows: one clean green OK
+     * line and a bar at 100%, drawn before /dev/fb0 is released. */
+    if (!strcmp(reason, "wayland")) {
+        int row = con.next_row < con.rows ? con.next_row : con.rows - 1;
+        console_put(&con, NAC_KIND_OK, NAC_HANDOFF_TEXT);
+        printf("NAC_BOOT_SPLASH LINE row=%d kind=%s text=%s\n", row,
+               kind_name(NAC_KIND_OK), NAC_HANDOFF_TEXT);
+        ++total_lines;
+        percent = 100;
+        if (console_bar(&con, percent))
+            printf("NAC_BOOT_SPLASH BAR percent=%d\n", con.percent);
+        fflush(stdout);
+    }
     printf("NAC_BOOT_SPLASH EXIT reason=%s frames=%d percent=%d lines=%d\n",
            reason, frame, percent, total_lines);
     fflush(stdout);
