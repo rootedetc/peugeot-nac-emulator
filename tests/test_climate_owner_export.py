@@ -195,14 +195,19 @@ class GuestClimateMode(unittest.TestCase):
         # And the app_log_group path stays unfiltered (three arguments).
         self.assertIn('guest_log_export "$_name" "$_f" '
                       '"${SIX_APP_LOG_MAX:-4194304}"\n', src)
-        # The only filtered calls are the climate DLT one and the phone
-        # parent-DLT one.
+        # The only filtered calls are the climate DLT one, the phone
+        # parent-DLT one and the apps/drive DLT one (dev 0afa5910 added the
+        # apps/drive lane in the same filtered-tail shape, distinct export
+        # name). The set is still exact-matched, so any new unexpected
+        # filtered export fails here.
         self.assertEqual(
             [l for l in src.splitlines() if 'guest_log_export' in l
              and '$_pat' in l],
             ['    guest_log_export nac-dlt-receive.log "$DLT" '
              '"$_max" "$_pat"',
-             '    guest_log_export nac-dlt-receive.log "$DLT" "$_max" "$_pat"'])
+             '    guest_log_export nac-dlt-receive.log "$DLT" "$_max" "$_pat"',
+             '    guest_log_export nac-dlt-apps-drive.log "$DLT" '
+             '"$_max" "$_pat"'])
 
 
 class OwnerParsing(unittest.TestCase):
