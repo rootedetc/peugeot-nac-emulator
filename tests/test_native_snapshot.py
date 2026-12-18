@@ -59,3 +59,19 @@ class NativeSnapshotTest(unittest.TestCase):
         self.assertIn('display=cocoa,zoom-to-fit=on', output)
         self.assertIn('--loadvm', output)
         self.assertNotEqual(subprocess.run(cmd + ['--savevm', 'test']).returncode, 0)
+
+    def test_snapshot_lane_is_macos_only_with_a_reason(self):
+        """A Linux host must hear why --savevm/--loadvm cannot work there.
+
+        The capture path is the __APPLE__ block (block.c copyfile + link) of
+        tools/patches/qemu-arm-secure-cp15-migrate.patch, so a Linux arm-softmmu
+        build legitimately has none; the launcher used to drop that with a bare
+        exit 2.
+        """
+        launcher = (ROOT / 'run-native-qemu.sh').read_text()
+        self.assertIn('is macOS-only', launcher)
+        self.assertIn('__APPLE__', launcher)
+        self.assertNotIn('[ "$(uname -s)" = Darwin ] || exit 2', launcher)
+        patch = (ROOT / 'tools/patches'
+                 / 'qemu-arm-secure-cp15-migrate.patch').read_text()
+        self.assertIn('#ifdef __APPLE__', patch)

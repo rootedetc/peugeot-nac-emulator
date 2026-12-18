@@ -21,7 +21,9 @@
 #                 Requires the patched binary and qemu-img. Keep DIR private.
 #   ./run-native-qemu.sh --stock-ui --vcar           Stock OS UI + virtual car
 #   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
-#                                                    USB MP3 + live macOS audio
+#                                                    USB MP3 + live host audio
+#                                                    (CoreAudio on macOS,
+#                                                     paplay/pw-cat/aplay on Linux)
 #   ./run-native-qemu.sh --stock-ui --mem 2G         custom guest RAM size
 #   ./run-native-qemu.sh --help                      this text
 #
@@ -47,6 +49,14 @@
 # guest console, starting before the stock AFW unit.
 # NAC_STOCK_AUDIO_NULL=1 (stock only): use the shipped null sink with a RAM-only
 # PulseAudio config. The readiness probe checks the native socket and sink.
+# --audio-live streams the guest PCM chardev to the host sink of this platform:
+# macOS AudioToolbox (tools/macos_coreaudio_stream.py, zero dependencies) and
+# Linux paplay / pw-cat / aplay in that preference order
+# (tools/linux_pcm_stream.py). The Linux lane resolves and preflights the
+# player before the boot, so a session without a sound server fails here with
+# the install hint instead of after a 90 s boot. NAC_AUDIO_PLAYER pins one
+# player (name or absolute path, forwarded to the Linux streamer);
+# NAC_AUDIO_STREAMER replaces the streamer command on any host.
 # Lane 3 VUC/persist hook (NAC_STOCK_VUC_PERSIST, strict 0|1, --stock-os only):
 # 1 sources tools/native_vuc_persist_hook.sh, which may set vuc_cpio (an extra
 # initramfs archive, appended last) and vuc_qemu_args (extra QEMU argv, e.g. a
@@ -174,6 +184,28 @@ if [ "$display" = cocoa ]; then
     want_zoom=$zoom_to_fit
     if [ -z "$want_zoom" ] && [ "$scale" -gt 1 ]; then want_zoom=on; fi
     if [ -n "$want_zoom" ]; then display="cocoa,zoom-to-fit=$want_zoom"; fi
+fi
+# ---- live host audio sink (resolved early so --print-config can report it) --
+# --audio-live streams the guest PCM chardev to the host sink this platform
+# actually has: macOS AudioToolbox, Linux paplay/pw-cat/aplay (auto-detected by
+# tools/linux_pcm_stream.py). NAC_AUDIO_STREAMER pins the streamer script on any
+# host; NAC_AUDIO_PLAYER is forwarded to the Linux streamer to pin its player.
+# Unset/unused = no argv change for every lane that does not pass --audio-live.
+audio_streamer=${NAC_AUDIO_STREAMER:-}
+if [ -z "$audio_streamer" ]; then
+    case $(uname -s) in
+        Darwin) audio_streamer=tools/macos_coreaudio_stream.py ;;
+        Linux) audio_streamer=tools/linux_pcm_stream.py ;;
+        *) audio_streamer= ;;
+    esac
+fi
+case $audio_streamer in
+    *' '*) echo "NAC_AUDIO_STREAMER must be a single path without spaces (got '$audio_streamer')" >&2; exit 2 ;;
+esac
+if [ "$audio_live" = 1 ] && [ -z "$audio_streamer" ]; then
+    echo "run-native-qemu.sh: --audio-live has no host PCM sink on $(uname -s)" >&2
+    echo '  set NAC_AUDIO_STREAMER to a streamer script (Darwin: tools/macos_coreaudio_stream.py, Linux: tools/linux_pcm_stream.py)' >&2
+    exit 2
 fi
 # Opt-in gal-shim lane (winston-fbdev-design-2026-12-12 option B). Strict 0/1:
 # unset/0 = byte-identical default assembly, 1 = arm the lane, anything else
@@ -347,7 +379,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live usb_mp3=$usb_mp3_flag"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar audio_live=$audio_live usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none}"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     echo "NAC_NATIVE_CONFIG $lane"
@@ -382,6 +414,20 @@ if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
 fi
 for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qemu"; do
     [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }
+done
+# Host tools this lane shells out to. dtc is the device-tree compiler (not part
+# of QEMU, and absent from many minimal Linux hosts), so a missing one used to
+# surface as a bare 'dtc: not found' after the asset work. Name it up front with
+# the install hint instead.
+for tool in dtc cpio gzip; do
+    if command -v "$tool" >/dev/null 2>&1; then continue; fi
+    case $tool in
+        dtc) hint='install device-tree-compiler (Debian/Ubuntu) or dtc (brew)' ;;
+        cpio) hint='install cpio (Debian/Ubuntu)' ;;
+        gzip) hint='install gzip' ;;
+    esac
+    echo "run-native-qemu.sh: missing host tool '$tool' — $hint" >&2
+    exit 1
 done
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
 audio_streamer_pid=
@@ -709,7 +755,15 @@ if [ "$home_trace_plugin" = 1 ]; then
 fi
 unset NAC_SNAPSHOT_CAPTURE NAC_SNAPSHOT_WORK NAC_SNAPSHOT_ROOT NAC_SNAPSHOT_VUC
 if [ -n "$snapshot_mode" ]; then
-    [ "$(uname -s)" = Darwin ] || exit 2
+    if [ "$(uname -s)" != Darwin ]; then
+        # Not a launcher quirk: the snapshot staging is the __APPLE__ block of
+        # tools/patches/qemu-arm-secure-cp15-migrate.patch (block.c copyfile +
+        # link), so a Linux arm-softmmu build has no capture path. Fail closed
+        # with the reason instead of a bare exit 2.
+        echo "run-native-qemu.sh: $snapshot_mode is macOS-only" >&2
+        echo '  the snapshot staging lives in the __APPLE__ block of tools/patches/qemu-arm-secure-cp15-migrate.patch (block.c), so the Linux build cannot capture it; boot the stock lane without the snapshot flags instead' >&2
+        exit 2
+    fi
     export NAC_SNAPSHOT_ROOT="$img/rootfs-sd.img"
     export NAC_SNAPSHOT_WORK="$snapshot_dir"
     if [ "$vuc_persist" = 1 ]; then
@@ -747,8 +801,21 @@ if [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
         if [ -n "${NAC_AUDIO_WAV_TEE:-}" ]; then
             audio_args="$audio_args --wav-tee $NAC_AUDIO_WAV_TEE"
         fi
+        [ -f "$audio_streamer" ] || {
+            echo "run-native-qemu.sh: --audio-live streamer not found: $audio_streamer" >&2
+            exit 1; }
+        # Linux: prove the host sink exists before QEMU boots. A session with no
+        # sound server would otherwise only show up as a dead background
+        # streamer after the 90 s boot. macOS never needs this (AudioToolbox is
+        # part of the OS), and --no-audio-device means the tee lane anyway.
+        if [ "$audio_streamer" = tools/linux_pcm_stream.py ] &&
+           [ "${NAC_AUDIO_NO_DEVICE:-0}" != 1 ]; then
+            python3 "$audio_streamer" --check-player >&2 || {
+                echo "run-native-qemu.sh: --audio-live has no host PCM player (see the hint above)" >&2
+                exit 1; }
+        fi
         # shellcheck disable=SC2086
-        python3 tools/macos_coreaudio_stream.py $audio_args &
+        python3 "$audio_streamer" $audio_args &
         audio_streamer_pid=$!
     fi
 fi

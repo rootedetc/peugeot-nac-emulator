@@ -7,29 +7,38 @@ AudioToolbox.framework (AudioQueue) using Python ctypes only.
 
 Supports --wav-tee <path> and --no-audio-device for deterministic headless
 verification.
+
+The socket/frame/loop plumbing is host-neutral and lives in ``host_pcm`` (the
+Linux sink, ``linux_pcm_stream.py``, shares it); this module only owns the
+AudioToolbox output. ``FrameAligner``, ``connect_socket``, ``stream_pcm`` and
+the ``DEFAULT_*`` format constants stay importable from here for callers that
+already use them.
 """
 
 from __future__ import annotations
 
 import argparse
 import ctypes
-import os
 import signal
 import socket
 import sys
 import threading
-import time
-import wave
 from pathlib import Path
 from typing import BinaryIO, Optional
+
+from host_pcm import (  # noqa: F401  (re-exported names)
+    DEFAULT_CHANNELS,
+    DEFAULT_SAMPLE_RATE,
+    DEFAULT_SAMPLE_WIDTH,
+    FrameAligner,
+    connect_socket,
+    stream_pcm,
+)
 
 # CoreAudio constants
 K_AUDIO_FORMAT_LINEAR_PCM = 0x6C70636D  # 'lpcm'
 K_LINEAR_PCM_FORMAT_FLAG_IS_SIGNED_INTEGER = 1 << 2
 K_LINEAR_PCM_FORMAT_FLAG_IS_PACKED = 1 << 3
-DEFAULT_SAMPLE_RATE = 44100
-DEFAULT_CHANNELS = 2
-DEFAULT_SAMPLE_WIDTH = 2  # 16-bit signed LE
 DEFAULT_BUFFER_BYTES = 4096
 DEFAULT_NUM_BUFFERS = 4
 
@@ -261,130 +270,6 @@ class CoreAudioPlayer:
 
     def __exit__(self, *_exc: object) -> None:
         self.close()
-
-
-class FrameAligner:
-    """Buffers partial reads so downstream consumers always get whole PCM frames."""
-
-    def __init__(self, frame_bytes: int = DEFAULT_CHANNELS * DEFAULT_SAMPLE_WIDTH) -> None:
-        if frame_bytes <= 0:
-            raise ValueError("frame_bytes must be positive")
-        self.frame_bytes = frame_bytes
-        self._remainder = bytearray()
-
-    def push(self, chunk: bytes) -> bytes:
-        if not chunk:
-            return b""
-        if self._remainder:
-            buf = bytes(self._remainder) + chunk
-            self._remainder.clear()
-        else:
-            buf = chunk
-        usable = (len(buf) // self.frame_bytes) * self.frame_bytes
-        if usable < len(buf):
-            self._remainder.extend(buf[usable:])
-        return buf[:usable]
-
-
-def connect_socket(
-    *,
-    tcp: Optional[str] = None,
-    unix_path: Optional[str] = None,
-    timeout: float = 30.0,
-    retry_interval: float = 0.2,
-) -> socket.socket:
-    deadline = time.monotonic() + timeout
-    last_err: Optional[OSError] = None
-    while True:
-        sock: Optional[socket.socket] = None
-        try:
-            if tcp:
-                host, port_str = tcp.rsplit(":", 1)
-                sock = socket.create_connection((host, int(port_str)), timeout=2.0)
-            elif unix_path:
-                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                sock.settimeout(2.0)
-                sock.connect(unix_path)
-            else:
-                raise ValueError("either tcp or unix_path must be specified")
-            sock.settimeout(1.0)
-            return sock
-        except OSError as exc:
-            last_err = exc
-            if sock is not None:
-                sock.close()
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"timed out connecting to {tcp or unix_path}: {last_err}"
-                ) from exc
-            time.sleep(retry_interval)
-
-
-def stream_pcm(
-    read_fn,
-    *,
-    player: Optional[CoreAudioPlayer] = None,
-    wav_tee: Optional[Path] = None,
-    sample_rate: int = DEFAULT_SAMPLE_RATE,
-    channels: int = DEFAULT_CHANNELS,
-    sample_width: int = DEFAULT_SAMPLE_WIDTH,
-    stop_event: Optional[threading.Event] = None,
-    max_bytes: int = 0,
-    idle_timeout: float = 0.0,
-) -> dict:
-    aligner = FrameAligner(channels * sample_width)
-    wav_file: Optional[wave.Wave_write] = None
-    if wav_tee is not None:
-        wav_tee.parent.mkdir(parents=True, exist_ok=True)
-        wav_file = wave.open(str(wav_tee), "wb")
-        wav_file.setnchannels(channels)
-        wav_file.setsampwidth(sample_width)
-        wav_file.setframerate(sample_rate)
-
-    total_bytes = 0
-    chunks = 0
-    last_data = time.monotonic()
-    try:
-        while True:
-            if stop_event is not None and stop_event.is_set():
-                break
-            try:
-                raw = read_fn(4096)
-            except socket.timeout:
-                if idle_timeout > 0 and (time.monotonic() - last_data) >= idle_timeout:
-                    break
-                continue
-            if not raw:
-                break
-            last_data = time.monotonic()
-            aligned = aligner.push(raw)
-            if not aligned:
-                continue
-            if max_bytes > 0 and total_bytes + len(aligned) > max_bytes:
-                keep = max_bytes - total_bytes
-                keep = (keep // aligner.frame_bytes) * aligner.frame_bytes
-                aligned = aligned[:keep]
-            if aligned:
-                if player is not None:
-                    player.write(aligned)
-                if wav_file is not None:
-                    wav_file.writeframes(aligned)
-                total_bytes += len(aligned)
-                chunks += 1
-            if max_bytes > 0 and total_bytes >= max_bytes:
-                break
-    finally:
-        if wav_file is not None:
-            wav_file.close()
-
-    return {
-        "bytes": total_bytes,
-        "frames": total_bytes // (channels * sample_width),
-        "chunks": chunks,
-        "sample_rate": sample_rate,
-        "channels": channels,
-        "wav_tee": str(wav_tee) if wav_tee is not None else None,
-    }
 
 
 def main(argv: Optional[list[str]] = None) -> int:
