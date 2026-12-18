@@ -19,7 +19,7 @@ class TestNativeVirtualCar(unittest.TestCase):
             # One drop-in per guarded unit; the count follows the probe's own
             # UNITS table so adding a unit can never leave this stale.
             self.assertEqual(len(native_hmi_apps_probe.UNITS), 11)
-            self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"),
+            self.assertEqual(vcar.overlay().count(b"WatchdogSec=1800s\n"),
                              len(native_hmi_apps_probe.UNITS))
 
     def test_opt_in_only_dropins(self):

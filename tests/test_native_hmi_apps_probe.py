@@ -39,7 +39,7 @@ class HmiProbeTests(unittest.TestCase):
         for call in calls:
             path, data = call.args
             self.assertTrue(path.endswith(".service.d/zz-tcg.conf"))
-            self.assertEqual(data, b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n")
+            self.assertEqual(data, b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n")
 
     def test_diagnostics_independent(self):
         builder = Mock()

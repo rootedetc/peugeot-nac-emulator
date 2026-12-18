@@ -23,7 +23,7 @@ def pack(builder, env):
     if env.get("NAC_TCG_WATCHDOG") == "1":
         for unit in UNITS:
             builder.add_file(base + unit + ".d/zz-tcg.conf",
-                             b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n")
+                             b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n")
     if env.get("NAC_HMI_DIAG") == "1":
         builder.add_file(base + "nac-full-os.target.d/hmi-diag.conf",
                          b"[Unit]\nWants=nac-hmi-diag.service\n")
