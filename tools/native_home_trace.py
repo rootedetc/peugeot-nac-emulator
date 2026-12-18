@@ -55,7 +55,7 @@ QEMU_PINS = {
     # no longer the installed QEMU. Re-pinned from the seven-patch build
     # installed by tools/build_qemu_native.sh (it exports the NAC_SNAPSHOT
     # symbols the seed patch adds).
-    'linux': 'ff24d53a159282bc90d5118152e79fbd2ee9a23f7df91bca7f72879d3585cba5',
+    'linux': '4349a37720ce4591a2ec1710bef1018c8f554e506d3a38fa1ca8f6598a6adebb',
 }
 HEADER_PIN = '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9'
 HEADERS = {
