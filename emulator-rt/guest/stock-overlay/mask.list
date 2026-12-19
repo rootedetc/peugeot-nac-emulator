@@ -48,3 +48,5 @@ ovip-core-ssw-sensorframework.service
 ovip-core-ssw-lvds-tracer.service
 oip-ssw-nand-patrol.service
 iio-starter.service
+# No firmware update media in the emulator.
+swl-manager.service

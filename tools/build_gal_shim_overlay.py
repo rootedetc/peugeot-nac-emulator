@@ -614,6 +614,9 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 body, 0o644))
         summary['mesa_wayland_client_units'] = list(mesa_wayland_units)
         mask_text, mask_src = load_mask_text(base)
+        # Cached base archives can predate the emulator SWL mask.
+        if 'swl-manager.service' not in mask_text.splitlines():
+            mask_text += '\nswl-manager.service\n'
         filtered, removed = filter_mask(mask_text)
         if not removed:
             print(f'warning: packed mask.list has no {WAYLAND_UNIT} line; '

@@ -495,6 +495,7 @@ journalctl() { echo "ioctl failed"; }
                 self.assertEqual([u for u in units if u in lines],
                                  units if flag == '0' else units[-1:])
             packed_mask = members['nac-full/mask.list']['body'].decode()
+            self.assertIn('swl-manager.service', packed_mask.splitlines())
             self.assertNotIn('wayland.service', packed_mask)
             self.assertIn('ovip-core-ssw-window-manager.service', packed_mask)
             self.assertTrue(
