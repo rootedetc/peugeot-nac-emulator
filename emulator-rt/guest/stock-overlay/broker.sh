@@ -62,10 +62,16 @@ proc_pid() {
     return 1
 }
 
-introspect_has() {   # path interface -> 0 if the interface name is in the reply
+introspect_has() {   # path interface [destination] -> 0 on a matching reply
     /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
-        --dest="$DEST" "$1" org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null |
+        --dest="${3:-$DEST}" "$1" org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null |
         grep -q "interface name=\"$2\""
+}
+
+stock_hmi_responsive() {
+    # UIAP can own its name while its Qt main thread is blocked. Starting
+    # another HMI process at that point introduces another zone watchdog peer.
+    owned "$DEST" && owned "$IDEST" && introspect_has "$IPATH" "$IDEST" "$IDEST"
 }
 
 maps() {   # pid tag -> one line per matching library/qsf-db file
@@ -354,6 +360,8 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
             echo NAC_STOCK_SETTINGS=already_owned
         elif ! owned "$DEST" || ! owned "$IDEST"; then
             echo NAC_STOCK_SETTINGS=missing_hmi
+        elif ! stock_hmi_responsive; then
+            echo NAC_STOCK_SETTINGS=unresponsive_hmi
         elif systemctl --no-block start ovip-sys-hmi-settings.service; then
             tries=0
             while [ "$tries" -lt 15 ] && ! owned "$settings_bus"; do
@@ -437,6 +445,10 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             if [ "$queued_n" -gt 0 ] && [ "$stagger" -gt 0 ]; then
                 echo "NAC_STOCK_HMI_STAGGER unit=$unit sleep=${stagger}s after=$queued_n"
                 sleep "$stagger"
+            fi
+            if ! stock_hmi_responsive; then
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=unresponsive_hmi"
+                continue
             fi
             if ! systemctl --no-block start "$unit"; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"

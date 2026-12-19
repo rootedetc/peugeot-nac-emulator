@@ -44,7 +44,7 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         self.specs = specs
 
     def _run(self, **env):
-        self.log.unlink(missing_ok=True)
+        self.log.write_text("")
         # The broker's own spec list, so Climate's position is what ships.
         harness = textwrap.dedent(f"""
             ACT='{self.act}'
@@ -68,6 +68,9 @@ class StaggeredHmiQueueTests(unittest.TestCase):
                 case "$1" in master|legacy) return 0 ;; esac
                 return 1
             }
+            stock_hmi_responsive() {
+                [ "${HMI_RESPONSIVE:-1}" = 1 ]
+            }
             sleep() {
                 # Record both the stagger sleeps and the 1 s readiness ticks.
                 echo "SLEEP $1" >>"$LOG"
@@ -80,6 +83,12 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         events = [line.split() for line in self.log.read_text().splitlines()]
         return proc.stdout.splitlines(), events
+
+    def test_bus_ownership_alone_does_not_start_more_apps(self):
+        out, events = self._run(HMI_RESPONSIVE="0")
+        self.assertEqual(events, [])
+        self.assertEqual(sum("state=unresponsive_hmi" in line for line in out),
+                         len(DEFAULT_ORDER))
 
     def test_climate_is_queued_last(self):
         """Climate never leaves `activating` without CAN frames: queue it last."""

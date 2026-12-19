@@ -193,6 +193,7 @@ class HmiAppQueueTests(unittest.TestCase):
                 esac
                 [ -e "$ACT/$1" ]
             }}
+            stock_hmi_responsive() {{ return 0; }}
             sleep() {{ :; }}
         """) + block
         full = dict(os.environ, NAC_STOCK_FOREGROUND="1", NAC_STOCK_HMI_APPS="1")
