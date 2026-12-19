@@ -361,9 +361,9 @@ class StockUiErgonomics(unittest.TestCase):
         self.assertEqual(cfg['hmi_apps'], '1')   # stock HMI app set loads
         self.assertEqual(cfg['vcar'], '1')       # virtual car overlay
         self.assertEqual(cfg['input'], '1')
-        # ... and it stays headless without a display server
+        # Cocoa runs independently of X11 and Wayland.
         cfg = self.config('--stock-ui', **{'DISPLAY': '', 'WAYLAND_DISPLAY': ''})
-        self.assertEqual(cfg['display'], 'none')
+        self.assertEqual(cfg['display'], 'cocoa' if os.uname().sysname == 'Darwin' else 'none')
         self.assertEqual(cfg['sdl_video_driver'], '')
 
     def test_stock_ui_opt_outs_still_win(self):
@@ -601,9 +601,10 @@ class VucPersistHook(unittest.TestCase):
             self.assertIn(self.HOOK_LINE, res.stdout)
             self.assertIn(str(hook), res.stdout)
             self.assertIn(str(member), res.stdout)
-            # and the default lane prints none of it
+            # explicit opt-out suppresses even a supplied hook
             res = self.run_launcher('--stock-os', '--prepare-only',
-                                    NAC_ASSETS=str(assets))
+                                    NAC_ASSETS=str(assets), NAC_STOCK_VUC_PERSIST="0",
+                                    NAC_STOCK_VUC_HOOK=str(hook))
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertNotIn(self.HOOK_LINE, res.stdout)
             self.assertNotIn('--stock-ui', res.stderr)
