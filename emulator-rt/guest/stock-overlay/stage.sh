@@ -265,6 +265,16 @@ EOF
         echo "NAC_FULLOS_STAGE_ETC hmi_dropin=0"
     fi
 
+    # Stock recovery jobs cannot be queued by the emulated systemd.
+    for unit in ovip-sys-hmi-uifwkappprocess ovip-sys-media-app swl-manager; do
+        recovery_dir=/run/nac-etc-systemd/$unit.service.d
+        $BB mkdir -p "$recovery_dir"
+        $BB cat <<'EOF' > "$recovery_dir/zz-nac-no-recovery.conf"
+[Unit]
+OnFailure=
+EOF
+    done
+
     # Masks: replace the stock file with the systemd mask idiom. The list lives
     # outside the copied tree because a mask must remove, not merge.
     if $BB test -r /nac-full/mask.list; then
