@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import sqlite3
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -17,6 +19,109 @@ DEFAULT = 'set-default-sink null\n'
 EXPECTED_CONFIG = '.fail\n' + NULL + 'load-module module-native-protocol-unix\n' + DEFAULT
 STOCK_CONFIG = ('.fail\n' + ESAI + NULL + 'load-module module-native-protocol-unix\n'
                 + DEFAULT)
+
+
+class StockVucAudioTests(unittest.TestCase):
+    def test_adapter_rct_declares_the_luc_file_and_last_source_key(self):
+        with tempfile.TemporaryDirectory() as work:
+            table = Path(work) / 'audio-adapter.itz'
+            subprocess.run(
+                ['python3', ROOT / 'tools/make_rct_fixture.py', '--preset',
+                 'audio-adapter', '--out', table], check=True,
+                capture_output=True, timeout=5)
+            with sqlite3.connect(table) as db:
+                types = {name: struct.unpack_from('<i', data, 8)[0]
+                         for name, data in db.execute('SELECT ResourceID, Data FROM LocalDB')}
+            self.assertEqual(types, {
+                'FILE_OVIP_LUC_AUDIO_SRC': 1,
+                'ERG_OVIP_ENT_AM_AUDIO_SOURCE': 0,
+            })
+
+    def test_adapter_shim_rejects_only_the_vuc_audio_fd(self):
+        cc = shutil.which('cc')
+        if not cc:
+            self.skipTest('requires a C compiler')
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / 'fixture.c'
+            exe = Path(work) / 'fixture'
+            source.write_text(r'''
+#include <assert.h>
+#include <errno.h>
+#include <string.h>
+#include <unistd.h>
+
+ssize_t nac_write(int, const void *, size_t);
+static int logged;
+
+ssize_t fixture_readlink(const char *link, char *out, size_t cap)
+{
+    const char *path = NULL;
+    if (!strcmp(link, "/proc/self/fd/8"))
+        path = "/dev/vuc_aud";
+    if (!strcmp(link, "/proc/self/fd/9"))
+        path = "/dev/vuc_audio";
+    if (!path) {
+        errno = ENOENT;
+        return -1;
+    }
+    size_t n = strlen(path);
+    if (n > cap)
+        n = cap;
+    memcpy(out, path, n);
+    return n;
+}
+
+static ssize_t fixture_write(int fd, const void *buf, size_t count)
+{
+    if (fd == STDERR_FILENO) {
+        assert(!memcmp(buf, "NAC_STOCK_VUC_AUDIO_OFFLINE", 27));
+        logged++;
+    } else {
+        assert((fd == 9 || fd == 10) && count == 3 && errno == EAGAIN);
+    }
+    return count;
+}
+
+void *fixture_dlsym(void *handle, const char *name)
+{
+    assert(!strcmp(name, "write"));
+    return fixture_write;
+}
+
+int main(void)
+{
+    assert(nac_write(8, "msg", 3) == -1 && errno == ENODEV);
+    assert(nac_write(8, "msg", 3) == -1 && errno == ENODEV);
+    assert(logged == 1);
+    errno = EAGAIN;
+    assert(nac_write(9, "msg", 3) == 3);
+    assert(nac_write(10, "msg", 3) == 3);
+}
+''')
+            shim = ROOT / 'emulator-rt/guest-src/nac_vuc_audio_offline.c'
+            obj = Path(work) / 'shim.o'
+            subprocess.run([cc, '-Dwrite=nac_write', '-Ddlsym=fixture_dlsym',
+                            '-Dreadlink=fixture_readlink', '-c', shim, '-o', obj],
+                           check=True)
+            subprocess.run([cc, source, obj, '-o', exe], check=True)
+            subprocess.run([exe], check=True, timeout=5)
+
+    def test_offline_vuc_is_independent_of_host_playback(self):
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(('NAC_STOCK_', 'NAC_AUDIO_'))}
+        cases = (
+            ([], {}, 1),
+            (['--stock-os'], {}, 0),
+            ([], {'NAC_AUDIO_SOCK': '/tmp/nac-test-audio.sock'}, 1),
+            ([], {'NAC_STOCK_VUC_AUDIO_OFFLINE': '0'}, 0),
+        )
+        for flags, settings, expected in cases:
+            with self.subTest(flags=flags, settings=settings):
+                result = subprocess.run(
+                    ['sh', LAUNCHER, '--print-config', *flags],
+                    env=dict(env, **settings), capture_output=True, text=True,
+                    check=True, timeout=10)
+                self.assertIn(f'vuc_audio_offline={expected}', result.stdout)
 
 
 class StockAudioNullTests(unittest.TestCase):
@@ -161,7 +266,7 @@ class StockAudioNullTests(unittest.TestCase):
             with self.subTest(flag=flag):
                 run_env = env if flag is None else dict(env, NAC_STOCK_AUDIO_NULL=flag)
                 result = subprocess.run(
-                    ['sh', LAUNCHER, '--stock-os', '--prepare-only'],
+                    ['sh', LAUNCHER, '--stock-os', '--headless', '--prepare-only'],
                     env=run_env, capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result)
                 boot_bytes = boot.read_bytes()

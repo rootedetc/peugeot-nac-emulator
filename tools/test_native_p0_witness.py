@@ -1500,6 +1500,7 @@ class LauncherWiring(unittest.TestCase):
             'cat "$base" ${native_cpio:+"$native_cpio"} '
             '${gal_cpio:+"$gal_cpio"} ${input_cpio:+"$input_cpio"} '
             '${aec_cpio:+"$aec_cpio"} ${audio_cpio:+"$audio_cpio"} '
+            '${vuc_audio_cpio:+"$vuc_audio_cpio"} '
             '${vcar_cpio:+"$vcar_cpio"} ${splash_cpio:+"$splash_cpio"} '
             '> "$tmp/overlay.img"', flat)
         # The AEC watcher and the audio null sink must never precede input:
@@ -1513,6 +1514,7 @@ class LauncherWiring(unittest.TestCase):
             '${input_cpio:+"$input_cpio"}',
             '${aec_cpio:+"$aec_cpio"}',
             '${audio_cpio:+"$audio_cpio"}',
+            '${vuc_audio_cpio:+"$vuc_audio_cpio"}',
             '${vcar_cpio:+"$vcar_cpio"}',
             '${splash_cpio:+"$splash_cpio"}',
             '> "$tmp/overlay.img"')]

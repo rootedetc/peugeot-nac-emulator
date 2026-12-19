@@ -297,6 +297,7 @@ class TestW91CarouselProbe(unittest.TestCase):
             DEST=master IDEST=internal
             hmi_app_specs='climate:climate_bus media:media_bus'
             owned() { test "$1" = master || test "$1" = internal; }
+            stock_hmi_responsive() { return 0; }
             sleep() { :; }
             systemctl() {
                 if test "$1" = is-active; then

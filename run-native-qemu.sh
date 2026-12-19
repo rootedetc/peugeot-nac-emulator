@@ -118,6 +118,9 @@
 # guest console, starting before the stock AFW unit.
 # NAC_STOCK_AUDIO_NULL=0|1 (stock only): use the shipped null sink with a RAM-only
 # PulseAudio config. The readiness probe checks the native socket and sink.
+# NAC_STOCK_VUC_AUDIO_OFFLINE=0|1 (stock only): report the unavailable VUC
+# transmit path to AudioSystemAdapter and stage its disposable persistence table.
+# Defaults to 1 in stock UI mode with the GAL shim.
 # --audio-live uses the genuine hardware path: QEMU `usb-audio` on the same
 # ChipIdea bus the verified usb-tablet uses. The shipped 3.10.53 rootfs carries
 # kernel/sound/usb/snd-usb-audio.ko and modules.alias has the generic USB audio
@@ -709,6 +712,20 @@ if [ "$audio_null" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_AUDIO_NULL=1 requires --stock-os" >&2
     exit 2
 fi
+# The native virtual board has no VUC audio TX peer, independently of PulseAudio.
+vuc_audio_offline_default=0
+if [ "$stock_ui" = 1 ] && [ "$gal_shim" = 1 ]; then
+    vuc_audio_offline_default=1
+fi
+vuc_audio_offline=${NAC_STOCK_VUC_AUDIO_OFFLINE:-$vuc_audio_offline_default}
+case $vuc_audio_offline in
+    0|1) ;;
+    *) echo "NAC_STOCK_VUC_AUDIO_OFFLINE must be 0 or 1" >&2; exit 2 ;;
+esac
+if [ "$vuc_audio_offline" = 1 ] && [ "$mode" != stock ]; then
+    echo "NAC_STOCK_VUC_AUDIO_OFFLINE=1 requires --stock-os" >&2
+    exit 2
+fi
 vcar=${NAC_STOCK_VCAR:-0}
 case $vcar in 0|1) ;; *) echo "NAC_STOCK_VCAR must be 0 or 1 (got $vcar)" >&2; exit 2 ;; esac
 if [ "$vcar" = 1 ] && [ "$mode" != stock ]; then
@@ -803,7 +820,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1262,6 +1279,30 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
             cpio -it < "$tmp/audio-null.cpio" | sed 's/^/NAC_STOCK_AUDIO_NULL_MEMBER /'
         fi
     fi
+    vuc_audio_cpio=""
+    if [ "$vuc_audio_offline" = 1 ]; then
+        vuc_audio_dir="$tmp/vuc-audio/nac-full"
+        adapter_dropin="$vuc_audio_dir/run/systemd/system/ovip-core-audio-system-adapter.service.d"
+        mkdir -p "$vuc_audio_dir/helpers" "$vuc_audio_dir/scripts" "$adapter_dropin"
+        "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 \
+            -Os -shared -fPIC -o "$vuc_audio_dir/helpers/libNacVucAudioOffline.so" \
+            emulator-rt/guest-src/nac_vuc_audio_offline.c -ldl
+        python3 tools/make_rct_fixture.py --preset audio-adapter \
+            --out "$vuc_audio_dir/helpers/audio-adapter.itz"
+        cp emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh "$vuc_audio_dir/scripts/"
+        cp emulator-rt/guest/stock-overlay/vuc-audio/nac-audio-rct.service "$adapter_dropin/../"
+        cat > "$adapter_dropin/zz-nac-vuc-audio-offline.conf" <<'EOF'
+[Unit]
+Requires=nac-audio-rct.service
+After=nac-audio-rct.service
+[Service]
+Environment=LD_PRELOAD=/tmp/nac/libNacVucAudioOffline.so
+EOF
+        (cd "$tmp/vuc-audio" && find nac-full -print | sort | cpio -o -H newc > "$tmp/vuc-audio.cpio")
+        vuc_audio_cpio="$tmp/vuc-audio.cpio.gz"
+        gzip -c "$tmp/vuc-audio.cpio" > "$vuc_audio_cpio"
+        echo "NAC_STOCK_VUC_AUDIO_OFFLINE overlay=$vuc_audio_cpio"
+    fi
     vcar_cpio=""
     if [ "$vcar" = 1 ]; then
         vcar_cpio="$tmp/vcar.cpio.gz"
@@ -1435,7 +1476,7 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
-        ${audio_cpio:+"$audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
+        ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
         ${splash_cpio:+"$splash_cpio"} > "$tmp/overlay.img"
     if [ -n "$native_audio_cpio" ]; then
         cat "$native_audio_cpio" >> "$tmp/overlay.img"

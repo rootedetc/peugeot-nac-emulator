@@ -114,7 +114,8 @@ GENKIT_FILE_RESOURCES = (
     "navigation/dynamic_poi_fuel",
     "navigation/dynamic_poi_parking",
 )
-FILE_TYPE_RESOURCES = frozenset(GENKIT_FILE_RESOURCES)
+ASA_LUC_RESOURCE = "FILE_OVIP_LUC_AUDIO_SRC"
+FILE_TYPE_RESOURCES = frozenset((*GENKIT_FILE_RESOURCES, ASA_LUC_RESOURCE))
 GENKIT_RESOURCES = GENKIT_RESOURCES + GENKIT_FILE_RESOURCES
 
 # NavKitApp (unit `navkit.service`) persistence resource IDs from the
@@ -129,6 +130,8 @@ NAVKIT_RESOURCES = (
 )
 
 PRESETS = {
+    "audio-adapter": ("ovip-core-audio-system-adapter",
+                      (ASA_LUC_RESOURCE, "ERG_OVIP_ENT_AM_AUDIO_SOURCE")),
     "master": ("ovip-sys-hmi-uifwkmasterprocess", ()),
     "genkit": ("genkit", GENKIT_RESOURCES),
     "navkit": ("navkit", NAVKIT_RESOURCES),

@@ -1,0 +1,12 @@
+[Unit]
+Description=NAC disposable AudioSystemAdapter persistence data
+DefaultDependencies=no
+Requires=nac-prepare.service
+After=nac-prepare.service Data-mnt-wt.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/bin/sh /run/nac-full/stage-audio-rct.sh
