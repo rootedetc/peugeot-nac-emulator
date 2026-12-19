@@ -18,12 +18,13 @@ What is pinned here, and why (ui/sdl2.c of the pinned QEMU 11.1.4):
   helpers become no-ops), the preload guard must be armed, and the resolved
   backend name must stay ``sdl`` so ``--print-config`` and the
   ``NAC_NATIVE_CONFIG`` lane line keep their existing contract.
-* ``-display cocoa`` (macOS) and ``-display none`` (headless) must stay
-  untouched: no ``show-cursor``, no pointer guard, no SDL env hints.
+* ``-display cocoa`` (macOS) carries ``show-cursor=on`` (without the SDL
+  preload guard or SDL env hints); ``-display none`` (headless) stays untouched.
 """
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -122,7 +123,7 @@ class PointerGuardArgvTests(unittest.TestCase):
         zig.chmod(0o755)
         for name, body in (("dtc", "#!/bin/sh\nexit 0\n"),
                            ("cpio", "#!/bin/sh\ncat >/dev/null\n"),
-                           ("gzip", "#!/bin/sh\ncat\n")):
+                           ("gzip", '#!/bin/sh\nfor a in "$@"; do case "$a" in -*) ;; *) cat "$a"; exit 0 ;; esac; done\ncat\n')):
             (self.stub / name).write_text(body)
             (self.stub / name).chmod(0o755)
         # A QEMU stub: `-display help` answers the backend list, nothing boots.
@@ -174,15 +175,31 @@ class PointerGuardArgvTests(unittest.TestCase):
         self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display "
                       "sdl,show-cursor=off,window-close=on", res.stdout)
 
-    def test_headless_and_cocoa_argv_are_byte_identical(self):
-        for display in ("none", "cocoa"):
-            res = self._run(display)
-            self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertIn(f"NAC_NATIVE_ARGV_DISPLAY -display {display}",
-                          res.stdout)
-            self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=off nograb=0",
-                          res.stdout)
-            self.assertNotIn("show-cursor=on", res.stdout)
+    def test_headless_argv_is_untouched(self):
+        res = self._run("none")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display none", res.stdout)
+        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=off nograb=0",
+                      res.stdout)
+        self.assertNotIn("show-cursor=on", res.stdout)
+
+    def test_cocoa_lane_carries_show_cursor_without_sdl_nograb(self):
+        res = self._run("cocoa")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display cocoa,show-cursor=on",
+                      res.stdout)
+        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=off nograb=0",
+                      res.stdout)
+        res_zoom = self._run("cocoa,zoom-to-fit=on")
+        self.assertEqual(res_zoom.returncode, 0, res_zoom.stderr)
+        self.assertIn(
+            "NAC_NATIVE_ARGV_DISPLAY -display cocoa,zoom-to-fit=on,show-cursor=on",
+            res_zoom.stdout)
+        res_override = self._run("cocoa,show-cursor=off")
+        self.assertEqual(res_override.returncode, 0, res_override.stderr)
+        self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display cocoa,show-cursor=off",
+                      res_override.stdout)
+        self.assertNotIn("show-cursor=on", res_override.stdout)
 
 
 class PointerShimTests(unittest.TestCase):
@@ -196,8 +213,9 @@ class PointerShimTests(unittest.TestCase):
             so = Path(tmp) / "nac-sdl-nograb.so"
             subprocess.run([cc, "-shared", "-fPIC", "-O2", "-o", str(so),
                             str(SHIM)], check=True, capture_output=True)
-            nm = subprocess.run(["nm", "-D", "--defined-only", str(so)],
-                                check=True, capture_output=True, text=True)
+            nm_cmd = (["nm", "-gU", str(so)] if sys.platform == "darwin"
+                      else ["nm", "-D", "--defined-only", str(so)])
+            nm = subprocess.run(nm_cmd, check=True, capture_output=True, text=True)
             for symbol in ("SDL_SetWindowGrab", "SDL_SetWindowMouseGrab",
                            "SDL_SetWindowKeyboardGrab",
                            "SDL_SetRelativeMouseMode"):

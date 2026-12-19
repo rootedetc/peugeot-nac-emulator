@@ -387,8 +387,11 @@ fi
 # display_arg is what reaches QEMU. $display stays the resolved backend name, so
 # --print-config and the NAC_NATIVE_CONFIG lane line are unchanged for every
 # existing caller; NAC_SDL_POINTER_GRAB=0 opts the preload guard out.
-# Not affected: -display cocoa (macOS Cocoa has its own grab policy and is left
-# byte-identical) and -display none (no window, no pointer).
+# Not affected: -display none (no window, no pointer).
+# -display cocoa also gets show-cursor=on (without the SDL LD_PRELOAD guard):
+# QEMU's ui/cocoa.m hides the macOS pointer ([NSCursor hide]) inside grabMouse
+# (triggered on mouseEntered: for the absolute usb-tablet) unless show-cursor=on
+# sets cursor_hide = 0, and the NAC touchscreen OS renders no guest cursor.
 display_arg=$display
 sdl_pointer=off
 case $display in
@@ -396,6 +399,11 @@ case $display in
         case $display in
             *show-cursor=*) sdl_pointer=user ;;   # caller chose explicitly
             *) display_arg="$display,show-cursor=on"; sdl_pointer=show-cursor ;;
+        esac ;;
+    cocoa|cocoa,*)
+        case $display in
+            *show-cursor=*) ;;   # caller chose explicitly
+            *) display_arg="$display,show-cursor=on" ;;
         esac ;;
 esac
 sdl_nograb=0
@@ -1643,7 +1651,7 @@ fi
 if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
     echo "NAC_NATIVE_ARGV_QEMU $qemu"
     # The display is part of the fixed command line, not of "$@", so it gets
-    # its own witness line: -display sdl lanes carry show-cursor=on.
+    # its own witness line: -display sdl and -display cocoa lanes carry show-cursor=on.
     echo "NAC_NATIVE_ARGV_DISPLAY -display $display_arg"
     echo "NAC_NATIVE_ARGV_POINTER show_cursor=$sdl_pointer nograb=$sdl_nograb"
     for a in "$@"; do
