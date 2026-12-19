@@ -19,8 +19,8 @@ UNITS = tuple(name + ".service" for name in (
 # sd_notify("READY=1") when it misses that timer, so systemd would otherwise
 # block dependent HMI units. Bound startup without adding a retry loop.
 DISPLAY_MANAGER = "ovip-core-ssw-display-manager.service"
-DEFAULT_DROPIN = b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n"
-DISPLAY_MANAGER_DROPIN = b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=90s\n"
+DEFAULT_DROPIN = b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n"
+DISPLAY_MANAGER_DROPIN = b"[Service]\nWatchdogSec=0\nTimeoutStartSec=90s\n"
 
 
 def dropin_for(unit):

@@ -61,7 +61,11 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             self.assertIn('Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1', body)
             self.assertIn('Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)
             self.assertIn('Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)
-            self.assertIn('WatchdogSec=1800s', body)
+            if 'uifwkmasterprocess' in rel or 'uifwkappprocess' in rel:
+                self.assertIn('WatchdogSec=0', body)
+                self.assertIn('TimeoutStartSec=300', body)
+            else:
+                self.assertIn('WatchdogSec=1800s', body)
 
     def test_master_before_hmi_and_datetimedisp_ordering(self) -> None:
         self.assertIn('nac-datetimedisp.service', self.stage_text)

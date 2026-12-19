@@ -19,7 +19,7 @@ class TestNativeVirtualCar(unittest.TestCase):
             # One drop-in per guarded unit; the count follows the probe's own
             # UNITS table so adding a unit can never leave this stale.
             self.assertEqual(len(native_hmi_apps_probe.UNITS), 11)
-            self.assertEqual(vcar.overlay().count(b"WatchdogSec=1800s\n"),
+            self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"),
                              len(native_hmi_apps_probe.UNITS))
 
     def test_opt_in_only_dropins(self):
@@ -74,7 +74,7 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertIn('NAC_MOCK_VEHICLE_OUT', builder)
 
     def test_display_manager_dropin_fails_fast(self):
-        """Only the display manager gets the bounded start budget.
+        """Only the display manager gets the shorter start budget.
 
         DispMgrDaemon skips sd_notify("READY=1") when its 8000 ms
         getSockAddress() timer expires, so the shared 3600 s start timeout held
@@ -93,7 +93,7 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertIn(b"TimeoutStartSec=90s\n", tail[:512])
         self.assertNotIn(b"Restart=on-failure", raw)
         self.assertNotIn(b"RestartSec=", tail[:512])
-        self.assertEqual(raw.count(b"TimeoutStartSec=3600s\n"),
+        self.assertEqual(raw.count(b"TimeoutStartSec=300\n"),
                          len(probe.UNITS) - 1)
 
     def test_overlay_cpio_contains_dropins_and_fixtures(self):

@@ -148,8 +148,8 @@ After=nac-prepare.service dbus.service node-state-manager.service node-startup-c
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
-WatchdogSec=1800s
-TimeoutSec=3600s
+WatchdogSec=0
+TimeoutStartSec=300
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-stock-wayland.conf
@@ -161,8 +161,8 @@ ExecStartPre=/bin/sh /run/nac-full/wait-master-broker.sh
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
-WatchdogSec=1800s
-TimeoutStartSec=3600s
+WatchdogSec=0
+TimeoutStartSec=300
 TimeoutStopSec=600s
 # A rapid restart can race stale UIAP registration after an abort.
 EOF
@@ -197,26 +197,26 @@ EOF
         # is still compiling shaders on the four TCG vCPUs.
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-media-app.service.d/zz-nac-stock-wayland.conf
 [Service]
-WatchdogSec=1800s
-TimeoutStartSec=3600s
+WatchdogSec=0
+TimeoutStartSec=300
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d/zz-nac-stock-wayland.conf
 [Service]
-WatchdogSec=1800s
-TimeoutStartSec=3600s
+WatchdogSec=0
+TimeoutStartSec=300
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d/zz-nac-stock-wayland.conf
 [Service]
-WatchdogSec=1800s
-TimeoutStartSec=3600s
+WatchdogSec=0
+TimeoutStartSec=300
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-internet-app.service.d/zz-nac-stock-wayland.conf
 [Service]
-WatchdogSec=1800s
-TimeoutStartSec=3600s
+WatchdogSec=0
+TimeoutStartSec=300
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-broker.service.d/zz-nac-stock-carousel.conf

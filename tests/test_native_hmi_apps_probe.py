@@ -39,14 +39,14 @@ class HmiProbeTests(unittest.TestCase):
         for call in calls:
             path, data = call.args
             self.assertTrue(path.endswith(".service.d/zz-tcg.conf"))
-            self.assertIn(b"WatchdogSec=1800s\n", data)
+            self.assertIn(b"WatchdogSec=0\n", data)
         # Exactly one unit gets its own (fail-fast) budget; the other ten keep
-        # the long TCG start budget.
+        # the default TCG start budget.
         self.assertEqual(len(probe.UNITS), 11)
         defaults = [c for c in calls if c.args[1] == probe.DEFAULT_DROPIN]
         self.assertEqual(len(defaults), 10)
         self.assertEqual(probe.DEFAULT_DROPIN,
-                         b"[Service]\nWatchdogSec=1800s\nTimeoutStartSec=3600s\n")
+                         b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n")
 
     def test_display_manager_fails_fast(self):
         """A wedged DispMgrDaemon must not hold `activating` for an hour.
@@ -62,11 +62,11 @@ class HmiProbeTests(unittest.TestCase):
         conf = {c.args[0]: c.args[1] for c in builder.add_file.call_args_list}
         dm = conf.pop("nac-full/run/systemd/system/"
                       "ovip-core-ssw-display-manager.service.d/zz-tcg.conf")
-        self.assertIn(b"WatchdogSec=1800s\n", dm)
+        self.assertIn(b"WatchdogSec=0\n", dm)
         self.assertIn(b"TimeoutStartSec=90s\n", dm)
         self.assertNotIn(b"Restart=", dm)
         self.assertNotIn(b"RestartSec=", dm)
-        self.assertNotIn(b"TimeoutStartSec=3600s", dm)
+        self.assertNotIn(b"TimeoutStartSec=300", dm)
         for path, data in conf.items():
             self.assertEqual(data, probe.DEFAULT_DROPIN, path)
 
