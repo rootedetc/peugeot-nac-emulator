@@ -134,6 +134,7 @@ else
             /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d \
+            /run/nac-etc-systemd/ovip-core-audio-system-adapter.service.d \
             /run/nac-etc-systemd/ovip-sys-media-app.service.d \
             /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d \
             /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d \
@@ -143,6 +144,8 @@ else
 [Unit]
 Wants=nac-vuc-key.service
 After=nac-vuc-key.service
+Wants=ovip-core-audio-system-adapter.service
+After=ovip-core-audio-system-adapter.service
 After=nac-prepare.service dbus.service node-state-manager.service node-startup-controller.service ovip-core-ssw-application-framework.service ovip-core-ssw-display-manager.service wayland.service nac-datetimedisp.service
 [Service]
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
@@ -151,6 +154,13 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=0
 TimeoutStartSec=300
 TimeoutStopSec=600s
+EOF
+        # UIAP was blocked on a synchronous AudioConfig reply when the
+        # distributed zone watchdog aborted it. Start the stock provider
+        # before HMI initialization so the first request can use a ready unit.
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-core-audio-system-adapter.service.d/zz-nac-stock-audio.conf
+[Unit]
+After=nac-prepare.service dbus.service node-state-manager.service ovip-core-ssw-application-framework.service
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
@@ -164,7 +174,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=0
 TimeoutStartSec=300
 TimeoutStopSec=600s
-# Allow stale UIAP registration to expire before retrying.
+# Cool down between HMI process restarts.
 Restart=on-failure
 RestartSec=30s
 EOF
@@ -255,7 +265,7 @@ Type=simple
 ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
-        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=10"
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=11"
     fi
 
     echo "NAC_FULLOS_STAGE_ETC overlay=1 dirs=$($BB ls -d /run/nac-etc-systemd/*.d 2>/dev/null | $BB wc -l | $BB tr -d ' ')"

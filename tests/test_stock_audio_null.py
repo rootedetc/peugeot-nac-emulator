@@ -109,6 +109,27 @@ class StockAudioNullTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, result)
                 self.assertIn(error, result.stderr)
 
+    def test_ui_defaults_to_null_audio_without_a_playback_bridge(self):
+        env = dict(os.environ)
+        for key in ('NAC_STOCK_AUDIO_NULL', 'NAC_AUDIO_SOCK', 'NAC_STOCK_GAL_SHIM'):
+            env.pop(key, None)
+        cases = (
+            ([], {}, 1),
+            (['--headless'], {}, 1),
+            (['--stock-os'], {}, 0),
+            (['--audio-live'], {}, 0),
+            (['--usb-mp3', 'song.mp3'], {}, 0),
+            ([], {'NAC_AUDIO_SOCK': '/tmp/nac-audio.sock'}, 0),
+            ([], {'NAC_STOCK_AUDIO_NULL': '0'}, 0),
+        )
+        for flags, settings, expected in cases:
+            with self.subTest(flags=flags, settings=settings):
+                result = subprocess.run(
+                    ['sh', LAUNCHER, '--print-config', *flags],
+                    env=dict(env, **settings), capture_output=True, text=True,
+                    check=True, timeout=10)
+                self.assertIn(f'audio_null={expected}', result.stdout)
+
     @unittest.skipUnless(shutil.which('cpio'), 'requires cpio')
     def test_prepare_only_packs_audio_files_only_when_enabled(self):
         image_dir = self.work / 'firmware/w4-44.07.33.32/emulator/images'

@@ -116,7 +116,7 @@
 #
 # NAC_STOCK_AEC_WATCH=1 (stock only): passive AEC signal capture on the
 # guest console, starting before the stock AFW unit.
-# NAC_STOCK_AUDIO_NULL=1 (stock only): use the shipped null sink with a RAM-only
+# NAC_STOCK_AUDIO_NULL=0|1 (stock only): use the shipped null sink with a RAM-only
 # PulseAudio config. The readiness probe checks the native socket and sink.
 # --audio-live uses the genuine hardware path: QEMU `usb-audio` on the same
 # ChipIdea bus the verified usb-tablet uses. The shipped 3.10.53 rootfs carries
@@ -688,7 +688,14 @@ if [ "$aec_watch" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_AEC_WATCH=1 requires --stock-os" >&2
     exit 2
 fi
-audio_null=${NAC_STOCK_AUDIO_NULL:-0}
+# The full UI needs a running PulseAudio server even without host playback.
+# Its shipped config fails at the physical ESAI sink on the virtual board.
+audio_null_default=0
+if [ "$stock_ui" = 1 ] && [ "$gal_shim" = 1 ] && [ "$audio_live" = 0 ] &&
+   [ -z "$usb_mp3" ] && [ -z "${NAC_AUDIO_SOCK:-}" ]; then
+    audio_null_default=1
+fi
+audio_null=${NAC_STOCK_AUDIO_NULL:-$audio_null_default}
 case $audio_null in 0|1) ;; *) echo "NAC_STOCK_AUDIO_NULL must be 0 or 1" >&2; exit 2 ;; esac
 if [ "$audio_null" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_AUDIO_NULL=1 requires --stock-os" >&2

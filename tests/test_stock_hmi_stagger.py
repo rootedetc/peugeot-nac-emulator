@@ -168,6 +168,13 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
         self.assertIn("TimeoutStopSec=600s", body)
         self.assertNotIn("ExecStart=", body)
 
+    def test_master_orders_stock_audio_provider_before_hmi(self):
+        body = self._body("ovip-sys-hmi-uifwkmasterprocess")
+        self.assertIn("Wants=ovip-core-audio-system-adapter.service", body)
+        self.assertIn("After=ovip-core-audio-system-adapter.service", body)
+        self.assertRegex(self._body("ovip-sys-hmi-uifwkappprocess"),
+                         r"After=[^\n]*ovip-sys-hmi-uifwkmasterprocess.service")
+
     def test_carousel_apps_get_tcg_budgets(self):
         for unit in ("ovip-sys-media-app", "ovip-sys-veh-drive-app",
                      "ovip-sys-conn-phone-app", "ovip-sys-conn-internet-app"):
