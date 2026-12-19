@@ -243,7 +243,7 @@ while [ "$#" -gt 0 ]; do
            echo "run-native-qemu.sh: see $0 --help" >&2; exit 2 ;;
     esac
 done
-mem=${mem_flag:-${NAC_RT_MEM:-1G}}
+mem=${mem_flag:-${NAC_RT_MEM:-2G}}
 case $mem in
     ''|*[!0-9MGmg]*) echo "run-native-qemu.sh: --mem must be a size like 1G or 2048M (got '$mem')" >&2; exit 2 ;;
 esac
