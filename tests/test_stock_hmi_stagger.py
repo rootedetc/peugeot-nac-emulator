@@ -174,10 +174,10 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
         self.assertIsNotNone(m, f"missing stock-wayland drop-in for {unit}")
         return m.group(1)
 
-    def test_uifwkappprocess_does_not_force_restart(self):
+    def test_uifwkappprocess_retries_after_cooldown(self):
         body = self._body("ovip-sys-hmi-uifwkappprocess")
-        self.assertNotIn("Restart=", body)
-        self.assertNotIn("RestartSec=", body)
+        self.assertIn("Restart=on-failure", body)
+        self.assertIn("RestartSec=30s", body)
         # The TCG watchdog/start/stop budget is preserved, ExecStart untouched.
         self.assertIn("WatchdogSec=0", body)
         self.assertIn("TimeoutStartSec=300", body)

@@ -164,7 +164,9 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=0
 TimeoutStartSec=300
 TimeoutStopSec=600s
-# A rapid restart can race stale UIAP registration after an abort.
+# Allow stale UIAP registration to expire before retrying.
+Restart=on-failure
+RestartSec=30s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d/zz-nac-stock-wayland.conf
 [Unit]
