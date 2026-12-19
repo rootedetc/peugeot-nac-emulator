@@ -265,14 +265,19 @@ EOF
         echo "NAC_FULLOS_STAGE_ETC hmi_dropin=0"
     fi
 
-    # Stock recovery jobs cannot be queued by the emulated systemd.
-    for unit in ovip-sys-hmi-uifwkappprocess ovip-sys-media-app swl-manager; do
-        recovery_dir=/run/nac-etc-systemd/$unit.service.d
-        $BB mkdir -p "$recovery_dir"
-        $BB cat <<'EOF' > "$recovery_dir/zz-nac-no-recovery.conf"
-[Unit]
-OnFailure=
-EOF
+    # Shipped systemd 204 still enqueues the stock recovery dependency
+    # after reading an empty OnFailure= drop-in. Delete that dependency
+    # from the RAM copy of the unit definition before binding it.
+    for unit in ovip-sys-hmi-uifwkappprocess.service ovip-sys-media-app.service; do
+        ram_unit=/run/nac-etc-systemd/$unit
+        $BB test -f "$ram_unit" || continue
+        if $BB sed '/^[[:space:]]*OnFailure[[:space:]]*=/d' "$ram_unit" > "$ram_unit.tmp" &&
+           $BB mv "$ram_unit.tmp" "$ram_unit"; then
+            echo "NAC_FULLOS_STAGE_RECOVERY unit=$unit disabled=1"
+        else
+            $BB rm -f "$ram_unit.tmp"
+            echo "NAC_FULLOS_STAGE_RECOVERY unit=$unit disabled=0"
+        fi
     done
 
     # Masks: replace the stock file with the systemd mask idiom. The list lives

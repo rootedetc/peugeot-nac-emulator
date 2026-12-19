@@ -428,15 +428,18 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         members.append((
             'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
             wayland_dropin, 0o644))
-        # Bound nac-broker.service waits in shim mode so a slow/failed HMI
-        # unit cannot hold nac-report.service (After=nac-broker.service) past
-        # the 180s witness deadline (report_timeout).
+        # The oneshot deadline also covers ExecStartPost (stock-home.sh).
+        # With app prestarts, up to seven 30 s gaps plus a 45 s readiness
+        # poll follow the master/HMI waits and status-line D-Bus probes.
+        # Keep the short deadline for boots without the app queue.
+        hmi_apps = os.environ.get('NAC_STOCK_HMI_APPS', '0')
+        broker_timeout = 600 if hmi_apps in ('1', 'all') else 120
         broker_dropin = (
             b'[Service]\n'
             b'Environment=NAC_FULLOS_BROKER_SECS=30\n'
             b'Environment=NAC_FULLOS_BROKER_MASTER_SECS=45\n'
             b'Environment=NAC_FULLOS_BROKER_HMI_SECS=45\n'
-            b'TimeoutStartSec=120s\n'
+            + f'TimeoutStartSec={broker_timeout}s\n'.encode()
         )
         if os.environ.get('NAC_NATIVE_VUC_SYNC') == '1' and os.environ.get('NAC_VUC_LATE_HOME') == '1':
             if os.environ.get('NAC_STOCK_HOME_RETRY') == '1':
@@ -466,8 +469,6 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 raise SystemExit(f'{opt_var} must be {"/".join(allowed)} (got {opt_val!r})')
             if opt_val != '0':
                 broker_dropin += f'Environment={opt_var}={opt_val}\n'.encode()
-        if os.environ.get('NAC_STOCK_HMI_APPS', '0') in ('1', 'all'):
-            broker_dropin += b'TimeoutStartSec=180s\n'
         members.append((
             'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
             broker_dropin, 0o644))

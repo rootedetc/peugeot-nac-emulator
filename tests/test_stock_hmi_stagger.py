@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Offline regression tests for the post-sidebar black screen fix (2026-12-18).
-
-`/tmp/nac-headed-live.log` (headed stock-Wayland run) shows the sidebars DID
-render (`NAC_STOCK_WAYLAND_LUC_ENABLE=1`, `Settings owner=1`) and then
-`broker.sh` handed all six Qt5 / Mesa-softpipe units to systemd back-to-back
-with `--no-block`. The four TCG vCPUs saturated, `ovip-sys-hmi-uifwkappprocess`
-and `ovip-sys-media-app` both died `status=6/ABRT`, the aborted HMI emitted
-`sgnRemoveStatusLineGroups`, and the screen stayed black (`slots=0`).
-
-Two independent guards are pinned here, offline only (no QEMU, no firmware
-bytes touched, vehicle_tested=false, installable=false):
-
-1. the app queue is *staggered* (`NAC_STOCK_HMI_STAGGER_SECS`, default 30 s)
-   after Settings, with Climate queued LAST because it never leaves
-   `activating` without CAN climate frames;
-2. the stock overlay avoids rapid UIAP restarts and budgets carousel startup.
-"""
+"""Offline tests for app queue pacing and stock systemd unit staging."""
 from __future__ import annotations
 
 import os
@@ -197,6 +181,26 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
                      "ovip-sys-conn-phone-app", "ovip-sys-conn-internet-app"):
             self.assertIn(f"/run/nac-etc-systemd/{unit}.service.d \\\n",
                           self.stage)
+
+    def test_removes_recovery_from_ram_unit_copy(self):
+        fix = self.stage.split("    # Shipped systemd 204", 1)[1]
+        fix = fix[fix.index("    for unit"):fix.index("    # Masks:")]
+        units = ("ovip-sys-hmi-uifwkappprocess.service",
+                 "ovip-sys-media-app.service", "unrelated.service")
+        original = "[Unit]\nDescription=Stock unit\nOnFailure=recovery@%p:3.service\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            ram = Path(tmp) / "ram"
+            ram.mkdir()
+            for unit in units:
+                (Path(tmp) / unit).write_text(original)
+                (ram / unit).write_text(original)
+            script = fix.replace("/run/nac-etc-systemd/", "./ram/")
+            subprocess.run(["sh", "-ec", script], cwd=tmp, check=True,
+                           capture_output=True)
+            for unit in units:
+                self.assertEqual((Path(tmp) / unit).read_text(), original)
+                want = original if unit == "unrelated.service" else original.split("OnFailure=")[0]
+                self.assertEqual((ram / unit).read_text(), want)
 
     def test_initramfs_busybox_rules_still_hold(self):
         subprocess.run(["sh", "-n", str(STAGE)], check=True)

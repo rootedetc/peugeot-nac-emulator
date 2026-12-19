@@ -864,7 +864,8 @@ int main(void) {
                 out = Path(tmp) / 'gal.cpio.gz'
                 clean = {k: v for k, v in os.environ.items()
                          if k not in ('NAC_STOCK_SETTINGS_START',
-                                      'NAC_STOCK_NSM_ADVANCE')}
+                                      'NAC_STOCK_NSM_ADVANCE',
+                                      'NAC_STOCK_HMI_APPS')}
                 clean.update(env_overrides)
                 with mock.patch.dict(os.environ, clean, clear=True):
                     build_gal_shim_overlay.build_overlay_cpio(
@@ -878,6 +879,14 @@ int main(void) {
         default_body = build_dropin({})
         self.assertNotIn(b'NAC_STOCK_SETTINGS_START', default_body)
         self.assertNotIn(b'NAC_STOCK_NSM_ADVANCE', default_body)
+        self.assertIn(b'TimeoutStartSec=120s\n', default_body)
+
+        for mode in ('1', 'all'):
+            with self.subTest(hmi_apps=mode):
+                body = build_dropin({'NAC_STOCK_HMI_APPS': mode})
+                self.assertIn(f'Environment=NAC_STOCK_HMI_APPS={mode}\n'.encode(), body)
+                self.assertEqual(re.findall(rb'^TimeoutStartSec=\d+s$', body, re.M),
+                                 [b'TimeoutStartSec=600s'])
 
         settings_only = build_dropin({'NAC_STOCK_SETTINGS_START': '1'})
         self.assertIn(b'Environment=NAC_STOCK_SETTINGS_START=1\n', settings_only)
@@ -918,6 +927,23 @@ class LauncherAssembly(unittest.TestCase):
         self.assertNotIn('NAC_GALCORE_STUB', r.stdout)
         # Default (non-shim) lane keeps the fb0 bridge staging.
         self.assertNotIn('native_fb_bridge=excluded', r.stdout)
+
+    def test_asset_fallback_discovers_stock_wayland_clients(self):
+        from unittest import mock
+
+        if (ROOT / 'firmware').exists():
+            self.skipTest('launcher asset fallback requires an asset-free checkout')
+        media = (self.assets / 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/'
+                 'ubifs-root/etc/systemd/system/ovip-sys-media-app.service')
+        if not media.is_file():
+            self.skipTest('unpacked stock Media unit unavailable')
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('NAC_ASSETS', None)
+            os.environ.pop('NAC_GAL_ROOTFS', None)
+            r = sh(str(LAUNCHER), '--stock-ui', '--headless', '--prepare-only')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('NAC_GAL_SHIM_MEMBER nac-full/run/systemd/system/'
+                      'ovip-sys-media-app.service.d/zz-mesa-wayland.conf', r.stdout)
 
     def test_shim_assembly_with_pipeline_fixture(self):
         with tempfile.TemporaryDirectory() as tmp:

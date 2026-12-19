@@ -1125,7 +1125,7 @@ EOF
         diag=""
         if [ "$gal_diag" = 1 ]; then diag="--diag"; fi
         # shellcheck disable=SC2086
-        python3 tools/build_gal_shim_overlay.py \
+        NAC_ASSETS="$assets" python3 tools/build_gal_shim_overlay.py \
             --mode "$gal_mode" --base "$base" $libgal_arg $wlegl_arg \
             $gal2d_map_arg \
             --out "$tmp/gal.cpio.gz" $diag $listing
