@@ -49,25 +49,29 @@ TTYPath=/dev/console
 """)
         builder.add_file("nac-full/scripts/hmi-diag.sh", ("""#!/bin/sh
 units='%s'
+units="$units nac-broker.service wayland.service"
 for u in $units; do
     echo HMI_STOCK "$u"
     grep -E '^(Requires|After|Type|ExecStart|TimeoutSec|WatchdogSec)=' /etc/systemd/system/"$u"
 done
 for delay in 60 60 90 90 90; do
     sleep "$delay"
-    echo HMI_SAMPLE
+    echo "HMI_SAMPLE uptime=$(cut -d' ' -f1 /proc/uptime)"
     ps
     dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames
     systemctl --failed --no-pager
     for u in $units; do
         echo HMI_UNIT "$u"
-        systemctl show "$u" -p WatchdogUSec -p TimeoutStartUSec -p MainPID
+        systemctl show "$u" -p WatchdogUSec -p TimeoutStartUSec -p MainPID \\
+            -p Result -p ExecMainCode -p ExecMainStatus -p OnFailure -p Restart
         systemctl --no-pager status "$u"
         journalctl --no-pager -n 12 -u "$u"
     done
     for f in /tmp/dltoffline/*.dlt; do
         [ -f "$f" ] || continue
-        /usr/bin/dlt-convert -a "$f" 2>/dev/null | grep -Ei " CLAP |climate|driveapplication|mediaapplication|phoneapplication|internetapplication|showMainScreen|wd_trigger" | tail -80
+        /usr/bin/dlt-convert -a "$f" 2>/dev/null |
+            grep -Ei " CLAP |climate|driveapplication|mediaapplication|phoneapplication|internetapplication|showMainScreen|wd_trigger|UIAP|watchdog|SIGABRT|AudioConfig|AudioContextProvider" |
+            tail -80
     done
     echo HMI_SAMPLE_END
 done
