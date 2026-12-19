@@ -1857,13 +1857,13 @@ static void carinfo_owner_tick(void)
 /* Re-kick SetTime while the HMI comes up. Every SetTime is a real call to the
  * shipped CarInfo and the only known trigger for SystemTimeUpdated. Bounded:
  * NAC_MOCK_CLOCK_OWNED_KICKS (default 6) x NAC_MOCK_CLOCK_OWNED_EVERY_MS
- * (default 30000), never before the first 20 s of ownership. */
+ * (default 30000), never before the first 180 s of ownership. */
 static void carinfo_owned_kick_tick(void)
 {
     long long now = mono_ms();
     if (!g_carinfo_owned || !g_clock_enabled) return;
     if (g_owned_kicks >= g_owned_kick_max) return;
-    if (now - g_owned_since_ms < 20000) return;
+    if (now - g_owned_since_ms < 180000) return;
     if (now - g_last_owned_kick_ms < g_owned_kick_every_ms) return;
     g_last_owned_kick_ms = now;
     g_owned_kicks++;
