@@ -11,7 +11,7 @@ and `ovip-sys-media-app` both died `status=6/ABRT`, the aborted HMI emitted
 Two independent guards are pinned here, offline only (no QEMU, no firmware
 bytes touched, vehicle_tested=false, installable=false):
 
-1. the app queue is *staggered* (`NAC_STOCK_HMI_STAGGER_SECS`, default 12 s)
+1. the app queue is *staggered* (`NAC_STOCK_HMI_STAGGER_SECS`, default 30 s)
    after Settings, with Climate queued LAST because it never leaves
    `activating` without CAN climate frames;
 2. the stock overlay avoids rapid UIAP restarts and budgets carousel startup.
@@ -106,12 +106,12 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         # Settings stays first: the user needs one real screen immediately.
         self.assertEqual(order[0], "ovip-sys-hmi-settings.service")
 
-    def test_starts_are_staggered_by_default_12s(self):
+    def test_starts_are_staggered_by_default_30s(self):
         out, events = self._run()
         starts = [e[1] for e in events if e[0] == "START"]
         self.assertEqual(starts, DEFAULT_ORDER, out)
         # Sleeps observed before each start: none before Settings, exactly one
-        # 12 s stagger before every following app (the 1 s readiness ticks of
+        # 30 s stagger before every following app (the 1 s readiness ticks of
         # the deadline pass come after all starts).
         gaps, pending = [], []
         for event in events:
@@ -123,10 +123,10 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         self.assertEqual(len(gaps), len(starts), events)
         self.assertEqual(gaps[0], [], events)
         for gap in gaps[1:]:
-            self.assertEqual(gap, ["12"], events)
+            self.assertEqual(gap, ["30"], events)
         markers = [line for line in out if line.startswith("NAC_STOCK_HMI_STAGGER ")]
         self.assertEqual(len(markers), len(starts) - 1, out)
-        self.assertIn("NAC_STOCK_HMI_STAGGER_SECS:-12", BROKER.read_text())
+        self.assertIn("NAC_STOCK_HMI_STAGGER_SECS:-30", BROKER.read_text())
 
     def test_stagger_knob_is_env_tunable_and_clamped(self):
         def stagger_sleeps(**env):
@@ -138,9 +138,9 @@ class StaggeredHmiQueueTests(unittest.TestCase):
                          ["20"] * 5)
         # 0 disables the pacing (old parallel behaviour, opt-in only).
         self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="0"), [])
-        # Junk falls back to the 12 s default, never to "no pacing".
+        # Junk falls back to the 30 s default, never to "no pacing".
         self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="later"),
-                         ["12"] * 5)
+                         ["30"] * 5)
         # A runaway value is clamped so a typo cannot stall the boot.
         self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="999"),
                          ["60"] * 5)

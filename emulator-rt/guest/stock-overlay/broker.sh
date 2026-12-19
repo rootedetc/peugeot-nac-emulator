@@ -407,7 +407,7 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # then observe against this single budget.
         queue_budget=${NAC_STOCK_HMI_QUEUE_SECS:-45}
         # Stagger knob, seconds between two app `--no-block` starts
-        # (NAC_STOCK_HMI_STAGGER_SECS, default 12, 0 disables the pacing).
+        # (NAC_STOCK_HMI_STAGGER_SECS, default 30, 0 disables the pacing).
         # 2026-12-18 headed live run (/tmp/nac-headed-live.log): the six Qt5 /
         # Mesa-softpipe units were handed to systemd back-to-back, saturated the
         # four TCG vCPUs, and uifwkappprocess + media-app both died
@@ -416,9 +416,9 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # Settings is already queued above, so the user still gets a real screen
         # immediately; each further app now waits its turn, so at most one or
         # two Qt5 apps compile QML/shaders and map Mesa softpipe at a time.
-        stagger=${NAC_STOCK_HMI_STAGGER_SECS:-12}
+        stagger=${NAC_STOCK_HMI_STAGGER_SECS:-30}
         case "$stagger" in
-            ''|*[!0-9]*) stagger=12 ;;
+            ''|*[!0-9]*) stagger=30 ;;
         esac
         [ "$stagger" -gt 60 ] && stagger=60
         queued_n=0
