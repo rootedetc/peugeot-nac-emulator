@@ -55,8 +55,7 @@ class HmiProbeTests(unittest.TestCase):
         sd_notify("READY=1") when it misses it. Under the shared
         TimeoutStartSec=3600s drop-in systemd kept the wedged unit in
         `activating` for the full start budget, and every HMI unit ordered after
-        it waited there too. 90 s (10x the stock in-process timer) plus
-        Restart=on-failure turns that hang into a bounded retry.
+        it waited there too. Bound startup without forcing retries.
         """
         builder = Mock()
         probe.pack(builder, {"NAC_TCG_WATCHDOG": "1"})
@@ -65,8 +64,8 @@ class HmiProbeTests(unittest.TestCase):
                       "ovip-core-ssw-display-manager.service.d/zz-tcg.conf")
         self.assertIn(b"WatchdogSec=1800s\n", dm)
         self.assertIn(b"TimeoutStartSec=90s\n", dm)
-        self.assertIn(b"Restart=on-failure\n", dm)
-        self.assertIn(b"RestartSec=3\n", dm)
+        self.assertNotIn(b"Restart=", dm)
+        self.assertNotIn(b"RestartSec=", dm)
         self.assertNotIn(b"TimeoutStartSec=3600s", dm)
         for path, data in conf.items():
             self.assertEqual(data, probe.DEFAULT_DROPIN, path)

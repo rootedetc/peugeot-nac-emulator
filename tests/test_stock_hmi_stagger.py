@@ -14,10 +14,7 @@ bytes touched, vehicle_tested=false, installable=false):
 1. the app queue is *staggered* (`NAC_STOCK_HMI_STAGGER_SECS`, default 12 s)
    after Settings, with Climate queued LAST because it never leaves
    `activating` without CAN climate frames;
-2. the `ovip-sys-hmi-uifwkappprocess.service` stock-Wayland drop-in carries
-   `Restart=on-failure` + `RestartSec=3` so an abort under load restores the
-   sidebars instead of leaving a permanent black screen, and the four carousel
-   apps get TCG-sized watchdog/start/stop budgets.
+2. the stock overlay avoids rapid UIAP restarts and budgets carousel startup.
 """
 from __future__ import annotations
 
@@ -177,10 +174,10 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
         self.assertIsNotNone(m, f"missing stock-wayland drop-in for {unit}")
         return m.group(1)
 
-    def test_uifwkappprocess_restarts_after_abort(self):
+    def test_uifwkappprocess_does_not_force_restart(self):
         body = self._body("ovip-sys-hmi-uifwkappprocess")
-        self.assertIn("Restart=on-failure", body)
-        self.assertIn("RestartSec=3", body)
+        self.assertNotIn("Restart=", body)
+        self.assertNotIn("RestartSec=", body)
         # The TCG watchdog/start/stop budget is preserved, ExecStart untouched.
         self.assertIn("WatchdogSec=1800s", body)
         self.assertIn("TimeoutStartSec=3600s", body)

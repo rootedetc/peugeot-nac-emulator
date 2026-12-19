@@ -164,13 +164,7 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=1800s
 TimeoutStartSec=3600s
 TimeoutStopSec=600s
-# 2026-12-18 headed live run: under the six-app TCG stampede
-# HMIInternalApplication aborted (`status=6/ABRT`) and systemd left the unit
-# failed; the aborted HMI had already emitted sgnRemoveStatusLineGroups, so the
-# screen stayed black (slots=0) for the rest of the boot. Restart=on-failure
-# brings the sidebars back as soon as the load spike is over.
-Restart=on-failure
-RestartSec=3
+# A rapid restart can race stale UIAP registration after an abort.
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d/zz-nac-stock-wayland.conf
 [Unit]

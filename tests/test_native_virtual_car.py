@@ -91,8 +91,8 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertEqual(raw.count(dm), 1)
         tail = raw[raw.index(dm):]
         self.assertIn(b"TimeoutStartSec=90s\n", tail[:512])
-        self.assertIn(b"Restart=on-failure\nRestartSec=3\n", tail[:512])
-        self.assertEqual(raw.count(b"Restart=on-failure"), 1)
+        self.assertNotIn(b"Restart=on-failure", raw)
+        self.assertNotIn(b"RestartSec=", tail[:512])
         self.assertEqual(raw.count(b"TimeoutStartSec=3600s\n"),
                          len(probe.UNITS) - 1)
 
