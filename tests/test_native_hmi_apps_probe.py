@@ -70,12 +70,25 @@ class HmiProbeTests(unittest.TestCase):
         for path, data in conf.items():
             self.assertEqual(data, probe.DEFAULT_DROPIN, path)
 
+    def test_sync_budget_only_for_master_with_tcg_override(self):
+        builder = Mock()
+        probe.pack(builder, {"NAC_NATIVE_VUC_SYNC": "1"})
+        builder.add_file.assert_not_called()
+        probe.pack(builder, {"NAC_NATIVE_VUC_SYNC": "1", "NAC_TCG_WATCHDOG": "1"})
+        conf = dict(call.args for call in builder.add_file.call_args_list)
+        for unit in probe.UNITS:
+            expected = (b"[Service]\nWatchdogSec=0\nTimeoutStartSec=600s\n"
+                        if unit == probe.MASTER else probe.dropin_for(unit))
+            self.assertEqual(conf[f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf"],
+                             expected)
+
     def test_diagnostics_independent(self):
         builder = Mock()
         probe.pack(builder, {"NAC_HMI_DIAG": "1"})
         files = {Path(c.args[0]).name: c.args[1] for c in builder.add_file.call_args_list}
         self.assertIn(b"/run/nac-full/hmi-diag.sh", files["nac-hmi-diag.service"])
         subprocess.run(["sh", "-n"], input=files["hmi-diag.sh"], check=True)
+        self.assertIn(b"GetConnectionUnixProcessID string:org.ovip.uifwk", files["hmi-diag.sh"])
         self.assertIn(b'nac-broker.service wayland.service', files["hmi-diag.sh"])
         self.assertIn(b'AudioConfig|AudioContextProvider', files["hmi-diag.sh"])
         self.assertIn(b"-p OnFailure -p Restart", files["hmi-diag.sh"])

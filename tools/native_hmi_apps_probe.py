@@ -23,7 +23,14 @@ DEFAULT_DROPIN = b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n"
 DISPLAY_MANAGER_DROPIN = b"[Service]\nWatchdogSec=0\nTimeoutStartSec=90s\n"
 
 
-def dropin_for(unit):
+MASTER = "ovip-sys-hmi-uifwkmasterprocess.service"
+
+
+def dropin_for(unit, *, vuc_sync=False):
+    # Synchronized VUC boots can exhaust the 300 s Type=notify budget.
+    # Keep readiness mandatory and leave the display manager fail-fast.
+    if unit == MASTER and vuc_sync:
+        return b"[Service]\nWatchdogSec=0\nTimeoutStartSec=600s\n"
     return DISPLAY_MANAGER_DROPIN if unit == DISPLAY_MANAGER else DEFAULT_DROPIN
 
 
@@ -34,7 +41,8 @@ def pack(builder, env):
             raise ValueError(f"{flag} must be 0 or 1")
     if env.get("NAC_TCG_WATCHDOG") == "1":
         for unit in UNITS:
-            builder.add_file(base + unit + ".d/zz-tcg.conf", dropin_for(unit))
+            builder.add_file(base + unit + ".d/zz-tcg.conf", dropin_for(
+                unit, vuc_sync=env.get("NAC_NATIVE_VUC_SYNC") == "1"))
     if env.get("NAC_HMI_DIAG") == "1":
         builder.add_file(base + "nac-full-os.target.d/hmi-diag.conf",
                          b"[Unit]\nWants=nac-hmi-diag.service\n")
@@ -57,6 +65,9 @@ done
 for delay in 60 60 90 90 90; do
     sleep "$delay"
     echo "HMI_SAMPLE uptime=$(cut -d' ' -f1 /proc/uptime)"
+    echo HMI_MASTER_OWNER_PID
+    dbus-send --system --print-reply --reply-timeout=2000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID string:org.ovip.uifwk
+    systemctl show ovip-sys-hmi-uifwkmasterprocess.service -p ActiveState -p SubState -p MainPID -p Result -p TimeoutStartUSec
     ps
     dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames
     systemctl --failed --no-pager

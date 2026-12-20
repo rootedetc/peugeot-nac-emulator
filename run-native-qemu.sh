@@ -87,8 +87,9 @@
 #                         libNacMockVehicle.so built from this checkout (see the
 #                         vcar block below), so the guest never runs the stale
 #                         copy baked into rt-stock-full.cpio.gz.
-#   NAC_TCG_WATCHDOG=1    writes the zz-tcg.conf WatchdogSec=0/TimeoutStartSec=300
-#                         drop-ins for the stock HMI + audio units. TCG runs far
+#   NAC_TCG_WATCHDOG=1    sets WatchdogSec=0 in RAM for stock HMI + audio units.
+#                         Start budgets are 300s, except 90s for display manager
+#                         and 600s for the VUC-sync UI master. TCG runs far
 #                         below hardware speed, so systemd's watchdog SIGABRT-kills
 #                         HMIInternalApplication/audio mid-session (a multi-100 MB
 #                         core dump that freezes the VM). Armed by default on the
