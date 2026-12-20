@@ -76,7 +76,8 @@ for delay in 60 60 90 90 90; do
         systemctl show "$u" -p WatchdogUSec -p TimeoutStartUSec -p MainPID \\
             -p Result -p ExecMainCode -p ExecMainStatus -p OnFailure -p Restart
         systemctl --no-pager status "$u"
-        journalctl --no-pager -n 12 -u "$u"
+        # Preserve frame names in backtraces on the narrow guest console.
+        journalctl --no-pager -o cat -n 40 -u "$u"
     done
     for f in /tmp/dltoffline/*.dlt; do
         [ -f "$f" ] || continue

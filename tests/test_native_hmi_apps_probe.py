@@ -92,6 +92,7 @@ class HmiProbeTests(unittest.TestCase):
         self.assertIn(b'nac-broker.service wayland.service', files["hmi-diag.sh"])
         self.assertIn(b'AudioConfig|AudioContextProvider', files["hmi-diag.sh"])
         self.assertIn(b"-p OnFailure -p Restart", files["hmi-diag.sh"])
+        self.assertIn(b'journalctl --no-pager -o cat -n 40 -u "$u"', files["hmi-diag.sh"])
         self.assertNotIn("zz-tcg.conf", files)
 
     def test_observed_and_declared_bus_names(self):
