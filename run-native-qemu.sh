@@ -888,6 +888,16 @@ for tool in dtc cpio gzip; do
     exit 1
 done
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
+# The HOME counter uses the dedicated ECSPI1 channel-5 path.
+if [ "$stock_ui" = 1 ] && [ -z "${NAC_VUC_HOME_TRIGGER_PATH:-}" ]; then
+    NAC_VUC_HOME_TRIGGER_PATH="$tmp/nac-vuc-home.count"
+    printf '0\n' > "$NAC_VUC_HOME_TRIGGER_PATH"
+    export NAC_VUC_HOME_TRIGGER_PATH
+fi
+if [ -n "${NAC_VUC_HOME_TRIGGER_PATH:-}" ]; then
+    echo "NAC_VUC_HOME path=$NAC_VUC_HOME_TRIGGER_PATH" >&2
+fi
+
 # Host-side VUC RTP injection queue (armed above). Resolve the single path the
 # peer polls, export it so a patched QEMU arms vuc_inject_poll at machine init
 # and report it in one marker line. The default lives in this run's private temp

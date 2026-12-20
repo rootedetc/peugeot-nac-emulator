@@ -28,7 +28,7 @@ class TestNativeVirtualCar(unittest.TestCase):
         with patch.dict("os.environ", NAC_TCG_WATCHDOG="1"):
             # One drop-in per guarded unit; the count follows the probe's own
             # UNITS table so adding a unit can never leave this stale.
-            self.assertEqual(len(native_hmi_apps_probe.UNITS), 11)
+            self.assertEqual(len(native_hmi_apps_probe.UNITS), 12)
             self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"),
                              len(native_hmi_apps_probe.UNITS))
 
@@ -90,7 +90,7 @@ class TestNativeVirtualCar(unittest.TestCase):
         getSockAddress() timer expires, so the shared 3600 s start timeout held
         the wedged unit in `activating` for an hour and blocked the HMI units
         ordered after it. The overlay must carry the short budget for exactly
-        that unit and the long one for the other ten.
+        that unit and the long one for the other eleven.
         """
         import native_hmi_apps_probe as probe
         from unittest.mock import patch

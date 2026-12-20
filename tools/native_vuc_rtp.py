@@ -356,7 +356,10 @@ def build_parser():
                     "through its NAC_VUC_INJECT_PATH file. One command per "
                     "invocation; the frame is appended as one whole queue "
                     "line and its hex is printed.")
-    parser.add_argument("--queue", required=True, metavar="PATH",
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--home-counter", metavar="PATH",
+                        help="NAC_VUC_HOME counter of a running interactive guest")
+    target.add_argument("--queue", metavar="PATH",
                         help="NAC_VUC_INJECT_PATH file of the running guest "
                              "(the NAC_VUC_INJECT path=... marker line)")
     parser.add_argument("--crc-type", type=int, choices=(1, 2), default=1,
@@ -394,6 +397,22 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     line = " ".join(args.command)
+    if args.home_counter:
+        if line != "home" or args.dry_run or args.seq is not None:
+            parser.error("--home-counter accepts only the live home command")
+        import fcntl
+        from pathlib import Path
+        counter = Path(args.home_counter)
+        try:
+            with counter.with_name(counter.name + ".lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                count = int(counter.read_text().strip()) + 1
+                trigger_vuc_home(counter, count)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"native_vuc_rtp.py: cannot increment HOME counter: {exc}\n")
+        print(count)
+        return 0
+
     try:
         packet = queue_command(args.queue, line, crc_type=args.crc_type,
                                seq=args.seq, start=args.start,

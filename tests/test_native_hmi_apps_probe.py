@@ -37,21 +37,22 @@ class HmiProbeTests(unittest.TestCase):
         calls = builder.add_file.call_args_list
         paths = {c.args[0] for c in calls}
         for unit in ("ovip-sys-hmi-uifwkappprocess.service",
+                     "ovip-sys-hmi-uifwksurfacemanager.service",
                      "ovip-core-audio-system-adapter.service",
                      "ovip-core-ssw-display-manager.service"):
             self.assertIn(f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf",
                           paths)
-        self.assertEqual(len(calls), 11)
-        self.assertEqual(len(paths), 11)
+        self.assertEqual(len(calls), 12)
+        self.assertEqual(len(paths), 12)
         for call in calls:
             path, data = call.args
             self.assertTrue(path.endswith(".service.d/zz-tcg.conf"))
             self.assertIn(b"WatchdogSec=0\n", data)
-        # Exactly one unit gets its own (fail-fast) budget; the other ten keep
+        # Exactly one unit gets its own (fail-fast) budget; the other eleven keep
         # the default TCG start budget.
-        self.assertEqual(len(probe.UNITS), 11)
+        self.assertEqual(len(probe.UNITS), 12)
         defaults = [c for c in calls if c.args[1] == probe.DEFAULT_DROPIN]
-        self.assertEqual(len(defaults), 10)
+        self.assertEqual(len(defaults), 11)
         self.assertEqual(probe.DEFAULT_DROPIN,
                          b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n")
 

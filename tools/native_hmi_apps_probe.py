@@ -1,6 +1,7 @@
 """RAM-only TCG service overrides and optional guest diagnostics."""
 UNITS = tuple(name + ".service" for name in (
     "ovip-sys-hmi-uifwkmasterprocess", "ovip-sys-hmi-uifwkappprocess",
+    "ovip-sys-hmi-uifwksurfacemanager",
     "ovip-sys-hmi-settings", "ovip-sys-veh-climate", "ovip-sys-veh-drive-app",
     "ovip-sys-media-app", "ovip-sys-conn-phone-app",
     "ovip-sys-conn-internet-app", "swl-manager",
@@ -63,6 +64,31 @@ TTYPath=/dev/console
         builder.add_file("nac-full/scripts/hmi-diag.sh", ("""#!/bin/sh
 units='%s'
 units="$units nac-broker.service wayland.service brs-amfmcore.service"
+units="$units nac-broker.service wayland.service"
+collect_hmi_crash() {
+    # The stock handler moves completed archives out of its tmp directory.
+    # Capture metadata and a bounded ELF core prefix for signal and map notes.
+    [ -z "$collected_hmi_crash" ] || return 0
+    for report in /tmp/crash_reports/crash.HMIInternalAppl-6.*-full.tar; do
+        [ -f "$report" ] || continue
+        core=$(tar -tf "$report" | grep '/core[.]lz4$' | head -n 1)
+        info=$(tar -tf "$report" | grep '/AdditionalInfo[.]tar[.]gz$' | head -n 1)
+        [ -n "$core" ] || continue
+        collected_hmi_crash=$report
+        echo "HMI_CRASH_BEGIN file=$report"
+        if [ -n "$info" ]; then
+            echo HMI_CRASH_INFO_BEGIN
+            tar -xOf "$report" "$info" | head -c 262144 | base64
+            echo HMI_CRASH_INFO_END
+        fi
+        echo HMI_CRASH_CORE_PREFIX_BEGIN
+        tar -xOf "$report" "$core" | lz4 -d -c | head -c 1048576 | gzip -c | base64
+        echo HMI_CRASH_CORE_PREFIX_END
+        echo HMI_CRASH_END
+        break
+    done
+}
+collected_hmi_crash=
 for u in $units; do
     echo HMI_STOCK "$u"
     grep -E '^(Requires|After|Type|ExecStart|TimeoutSec|WatchdogSec)=' /etc/systemd/system/"$u"
@@ -83,6 +109,7 @@ for delay in 60 60 90 90 90; do
             ;;
         *) echo "HMI_AUDIO_READ skipped=owner_lookup reply=$owner" ;;
     esac
+    collect_hmi_crash
     echo HMI_MASTER_OWNER_PID
     dbus-send --system --print-reply --reply-timeout=2000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID string:org.ovip.uifwk
     systemctl show ovip-sys-hmi-uifwkmasterprocess.service -p ActiveState -p SubState -p MainPID -p Result -p TimeoutStartUSec

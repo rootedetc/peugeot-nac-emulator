@@ -435,9 +435,7 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('echo "NAC_VUC_INJECT path=$vuc_inject_path" >&2', script)
         boot = script.split('"$qemu" -M', 1)[1]
         self.assertNotIn('NAC_VUC_INJECT', boot)
-        # the HOME counter channel keeps its own semantics: this script neither
-        # sets nor clears it, so a caller-provided path is inherited untouched
-        self.assertNotIn('NAC_VUC_HOME_TRIGGER_PATH=', script)
-        self.assertNotIn('export NAC_VUC_HOME_TRIGGER_PATH', script)
+        self.assertIn('if [ "$stock_ui" = 1 ] && [ -z "${NAC_VUC_HOME_TRIGGER_PATH:-}" ]', script)
+        self.assertIn('export NAC_VUC_HOME_TRIGGER_PATH', script)
         self.assertIn('NAC_VUC_HOME_TRIGGER_PATH', (
             _Path(__file__).resolve().parent / 'w91_carousel_probe.py').read_text())
