@@ -47,6 +47,7 @@ observe_dlt() {
                 else if (line ~ /fallbackluc|luctimedout|showmainscreen|internalpanel|blackpanel|loadingpanel|moduleischarging|onoff_0017|sltshowpanel|slthidepanel/) kind="panel"
                 else if (line ~ /hmi_2115|carousel|requestshow|generalselectionmenu|menupopup_generalmenu|selectapptimer|activatecurrentfocusitem|selectnextapp/) kind="screen"
                 else if (($7=="UIMP" || $7=="UIAP") && ($8=="CMgr" || $8=="HMCL")) kind="input"
+                else if (line ~ /climate/ || $7=="CLAP") kind="climate"
                 else next
                 total++
                 inside = valid && timed && $4+0 >= low && $4+0 <= high
@@ -134,6 +135,11 @@ observe_pages() {
         pass=0
         while [ "$pass" -lt 10 ]; do
             sleep 20
+            for name in com.ovip.hmi.ClimateService com.ovip.hmi.ClimateHMIService; do
+                reply=$(dbus-send --system --print-reply --reply-timeout=2000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner "string:$name" 2>&1)
+                rc=$?
+                echo "NAC_HOME_OWNER uptime=$(cut -d' ' -f1 /proc/uptime) name=$name rc=$rc" "$(echo "$reply" | tail -1)"
+            done
             observe_dlt
             pass=$((pass+1))
         done
