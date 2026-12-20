@@ -20,6 +20,9 @@ class WhdAssets(unittest.TestCase):
             self.assertEqual(len(images), len(archive.getmembers()))
         self.assertIn("trameAbiance_MenuGeneral.png", images)
         self.assertIn("FOND_trame_whd.png", images)
+        track = "FOND_SLIDER_Z5_CLIMATE.png"
+        bundled = Path(__file__).resolve().parents[1] / "emulator-rt/guest/assets/pixel-whd"
+        self.assertEqual(images[track], (bundled / track).read_bytes())
         self.assertIn("PICTOS_tactile/0917_Notification_Tiny_vert.png", images)
         self.assertIn("PICTOS_click/0917_Notification_Tiny.png", images)
         for app in ("Media", "Phone", "Nav", "Apps", "Climate", "Drive"):
