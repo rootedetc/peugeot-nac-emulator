@@ -100,6 +100,8 @@ class HmiProbeTests(unittest.TestCase):
         self.assertIn(b'AudioConfig|AudioContextProvider', files["hmi-diag.sh"])
         self.assertIn(b"-p OnFailure -p Restart", files["hmi-diag.sh"])
         self.assertIn(b'journalctl --no-pager --full -o cat -n 100 -u "$u"', files["hmi-diag.sh"])
+        self.assertIn(b'audio=com.contiautomotive.Ovip.Audio.IAudioConfig', files["hmi-diag.sh"])
+        self.assertIn(b'--reply-timeout=8000 --dest="$unique" / "$audio.sltGetConfigValue" int32:19', files["hmi-diag.sh"])
         self.assertNotIn("zz-tcg.conf", files)
 
     def test_observed_and_declared_bus_names(self):

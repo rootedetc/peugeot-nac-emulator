@@ -70,6 +70,19 @@ done
 for delay in 60 60 90 90 90; do
     sleep "$delay"
     echo "HMI_SAMPLE uptime=$(cut -d' ' -f1 /proc/uptime)"
+    # Address only the existing owner, so diagnostics cannot activate a unit.
+    audio=com.contiautomotive.Ovip.Audio.IAudioConfig
+    owner=$(dbus-send --system --print-reply --reply-timeout=2000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetNameOwner "string:$audio" 2>&1)
+    case "$owner" in
+        *'string ":'*)
+            unique=$(echo "$owner" | cut -d'"' -f2 | tail -1)
+            begin=$(cut -d' ' -f1 /proc/uptime)
+            reply=$(dbus-send --system --print-reply --reply-timeout=8000 --dest="$unique" / "$audio.sltGetConfigValue" int32:19 2>&1)
+            rc=$?
+            echo "HMI_AUDIO_READ owner=$unique item=19 begin=$begin end=$(cut -d' ' -f1 /proc/uptime) rc=$rc reply=$(echo "$reply" | tail -1)"
+            ;;
+        *) echo "HMI_AUDIO_READ skipped=owner_lookup reply=$owner" ;;
+    esac
     echo HMI_MASTER_OWNER_PID
     dbus-send --system --print-reply --reply-timeout=2000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID string:org.ovip.uifwk
     systemctl show ovip-sys-hmi-uifwkmasterprocess.service -p ActiveState -p SubState -p MainPID -p Result -p TimeoutStartUSec
