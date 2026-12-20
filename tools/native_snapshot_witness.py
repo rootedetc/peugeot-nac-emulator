@@ -245,6 +245,29 @@ def fb_lit(raw):
     return lit
 
 
+def probe_stalled_display(qmp, directory, tag):
+    """Sample both sides of LCDIF when startup never reaches the click probe."""
+    path = Path(directory) / f'{tag}-stalled.ppm'
+    evidence = {}
+    try:
+        evidence['scanout'] = frame(qmp, path, tag + '-stalled')
+        state = lcdif_state(qmp)
+        evidence['lcdif'] = state
+        w, h = FRAME_SIZE
+        base = state.get('cur_buf')
+        if not base or state.get('transfer_count') != (h << 16 | w):
+            return evidence
+        raw = fb_dump(qmp, base, w * h * 4, path.with_suffix('.bin'))
+        if raw is None or len(raw) != w * h * 4:
+            evidence['error'] = 'missing or incomplete LCDIF buffer'
+        else:
+            evidence['guest_lit_px'] = fb_lit(raw)
+            evidence['cur_buf_after'] = lcdif_state(qmp).get('cur_buf')
+    except (OSError, EOFError, ValueError) as exc:
+        evidence['error'] = str(exc)
+    return evidence
+
+
 def lit_and_sized(rec):
     return (rec.get('w'), rec.get('h')) == FRAME_SIZE and rec.get('lit', 0) > 0
 
@@ -320,7 +343,7 @@ def saved_artifacts(directory):
 
 
 def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
-              pre_save_click=None):
+              pre_save_click=None, probe_fb=False):
     """Boot, wait for ready, screendump, prove the UI is live, save, verify."""
     result = {'phase': 'save-boot', 'lane_args': lane}
     console = Path(out) / 'save-console.log'
@@ -341,6 +364,9 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
         result['pre_save_frames'] = pre
         result['guest_uptime_s'] = guest_uptime(console_text(console))
         if not any(lit_and_sized(f) for f in pre):
+            if probe_fb and proc.poll() is None:
+                result['stalled_display'] = probe_stalled_display(
+                    qmp, frames_dir, 'save')
             return result, 'no lit 1920x720 scanout before save'
         if pre_save_click is not None:
             # A lit frame is not a live UI: this lane's Settings module spends
@@ -443,6 +469,9 @@ def resume_lane(directory, env, out, ready, budget, frames_dir, click, lane,
             result.update(ready_seen=seen, ready_wait_s=wait_s,
                           ready_stage=stage)
             if not seen:
+                if probe_fb and proc.poll() is None:
+                    result['stalled_display'] = probe_stalled_display(
+                        qmp, frames_dir, tag)
                 return result, 'control lane never reached ' + stage
         first = None
         while time.monotonic() - t0 < budget:
@@ -455,6 +484,9 @@ def resume_lane(directory, env, out, ready, budget, frames_dir, click, lane,
                 break
             time.sleep(1)
         if first is None:
+            if probe_fb and proc.poll() is None:
+                result['stalled_display'] = probe_stalled_display(
+                    qmp, frames_dir, tag)
             return result, 'no lit 1920x720 scanout in the ' + mode + ' lane'
         result['first_lit_frame_s'] = round(time.monotonic() - t0, 1)
         result['first_frame'] = first
@@ -603,7 +635,7 @@ def main():
                     help='seconds to let the UI draw before frames/save')
     ap.add_argument('--probe-fb', action='store_true',
                     help='also record the LCDIF registers and guest-RAM pixels '
-                         'around the click (guest repaint vs panel scanout)')
+                         'on startup timeout and around the click')
     ap.add_argument('--resume-only', action='store_true',
                     help='skip the save lane and resume an existing DIR')
     ap.add_argument('--pre-save-click', metavar='X,Y',
@@ -669,7 +701,8 @@ def main():
             save_result, err = save_lane(directory, env, out,
                                          args.ready_marker, args.timeout,
                                          frames_dir, lane, args.settle,
-                                         pre_save_click=pre_save_click)
+                                         pre_save_click=pre_save_click,
+                                         probe_fb=args.probe_fb)
             result['save'] = save_result
             if err:
                 failures.append('save: ' + err)

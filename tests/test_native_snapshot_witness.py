@@ -15,6 +15,7 @@ Offline only: vehicle_tested=false, installable=false.
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,6 +36,32 @@ class FakeQmp:
         if not self.replies:
             return {'error': 'no more replies'}
         return self.replies.pop(0)
+
+
+class StalledDisplayTest(unittest.TestCase):
+    @patch.object(w, 'FRAME_SIZE', (2, 1))
+    @patch.object(w, 'frame', return_value={'lit': 0})
+    @patch.object(w, 'lcdif_state', return_value={'cur_buf': 0x72100000,
+                                                 'transfer_count': 0x10002})
+    @patch.object(w, 'fb_dump')
+    def test_guest_lit_even_when_scanout_black(self, dump, state, frame):
+        dump.return_value = bytes.fromhex('000000ff 00000100')
+        result = w.probe_stalled_display(None, '.', 'control')
+        self.assertEqual(result['guest_lit_px'], 1)
+        self.assertEqual(result['scanout']['lit'], 0)
+        self.assertEqual(result['cur_buf_after'], 0x72100000)
+        dump.return_value = b''
+        result = w.probe_stalled_display(None, '.', 'control')
+        self.assertIn('error', result)
+        self.assertNotIn('guest_lit_px', result)
+
+    @patch.object(w, 'frame', return_value={'lit': 0})
+    @patch.object(w, 'lcdif_state', return_value={'error': 'unreadable'})
+    @patch.object(w, 'fb_dump')
+    def test_no_read_from_missing_buffer(self, dump, state, frame):
+        result = w.probe_stalled_display(None, '.', 'resume')
+        dump.assert_not_called()
+        self.assertNotIn('guest_lit_px', result)
 
 
 class HmpParseTest(unittest.TestCase):
