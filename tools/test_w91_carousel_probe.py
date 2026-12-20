@@ -131,8 +131,30 @@ class TestW91CarouselProbe(unittest.TestCase):
                 interval_s=0.01,
             )
             self.assertTrue(info["settled"])
+            self.assertEqual(info["settle_kind"], "app")
             self.assertEqual(info["diff_vs_prev"], 0)
             self.assertTrue((d / "fg-out.png").exists())
+
+    def test_poll_for_foreground_settles_on_stable_dim_ui(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            blank = _make_blank(d / "blank.png")
+            carousel = _make_carousel(d / "carousel.png")
+            # The stock module-loading panel is a real response but sits below
+            # the strict foreground brightness/difference thresholds.
+            dim = _make_loading(d / "dim.png")
+            qmp = _FakeQmp([dim, dim])
+            info = probe.poll_for_foreground(
+                qmp,
+                d / "dim-out.png",
+                blank,
+                carousel,
+                timeout_s=30.0,
+                interval_s=0.01,
+            )
+            self.assertTrue(info["settled"])
+            self.assertEqual(info["settle_kind"], "stable_ui")
+            self.assertEqual(info["diff_vs_prev"], 0)
 
     def test_count_trace_events(self):
         with tempfile.TemporaryDirectory() as td:

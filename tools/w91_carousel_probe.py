@@ -275,6 +275,8 @@ def poll_for_foreground(
     prev_png = out_png.with_name(out_png.stem + ".prev.png")
     have_prev = False
     settled = False
+    settle_kind = None
+    timeline: list[dict] = []
     last_metrics: dict = {}
     polls = 0
     try:
@@ -284,12 +286,29 @@ def poll_for_foreground(
             capture_png(qmp, out_png)
             is_fg, metrics = is_foreground_frame(out_png, before_loading_path, carousel_path)
             diff_prev = diff_pixels(prev_png, out_png) if have_prev else -1
+            stable = have_prev and 0 <= diff_prev <= stable_diff_max
+            # A dim but genuine UI response (the stock module-loading panel, the
+            # notification list) can sit below the strict foreground
+            # brightness/difference thresholds. It is still progress when the
+            # carousel is gone and the frame differs from the pre-HOME screen,
+            # so record it as stable_ui instead of polling to the timeout.
+            ui_progress = (
+                stable
+                and not metrics["six_tiles"]
+                and metrics["diff_vs_carousel"] >= 20000
+                and metrics["diff_vs_before"] >= 5000
+            )
             metrics["diff_vs_prev"] = diff_prev
             metrics["poll"] = polls
             metrics["elapsed_s"] = round(time.monotonic() - t0, 2)
+            if len(timeline) < 60:
+                timeline.append({k: metrics[k] for k in (
+                    "poll", "elapsed_s", "six_tiles", "diff_vs_before",
+                    "diff_vs_carousel", "center_bright", "diff_vs_prev")})
             last_metrics = metrics
-            if is_fg and have_prev and 0 <= diff_prev <= stable_diff_max:
+            if stable and (is_fg or ui_progress):
                 settled = True
+                settle_kind = "app" if is_fg else "stable_ui"
                 break
             out_png.replace(prev_png)
             have_prev = True
@@ -300,7 +319,8 @@ def poll_for_foreground(
                 break
     finally:
         prev_png.unlink(missing_ok=True)
-    return {"settled": settled, **last_metrics}
+    return {"settled": settled, "settle_kind": settle_kind,
+            "timeline": timeline, **last_metrics}
 
 
 def count_trace_events(trace_path: Path, seq: int) -> dict:
@@ -468,7 +488,9 @@ def main():
             )
             try:
                 t0 = time.monotonic()
-                deadline = t0 + 320
+                # A full stock app set boots far slower under TCG than the
+                # default 320 s window; callers may widen it without editing.
+                deadline = t0 + float(os.environ.get("NAC_PROBE_READY_TIMEOUT_S", "320"))
                 ready_reason = None
                 while proc.poll() is None and time.monotonic() < deadline:
                     ctext = console.read_text(errors="replace") if console.exists() else ""
@@ -659,6 +681,7 @@ def main():
                             "t_s": round(time.monotonic() - t0, 2),
                             "wait_s": back_wait_s,
                             "six_tiles_heuristic": back_ok,
+                            "filter_accepted": home_filter_acceptance(trace, home_seq),
                             "trace": count_trace_events(trace, home_seq),
                         })
                         if not back_ok:
@@ -698,6 +721,23 @@ def main():
                         "png": p_tile2.name,
                         "t_s": round(time.monotonic() - t0, 2),
                         **tile2_info,
+                    })
+                    # Counted HOME return after the second tile, so the witness
+                    # closes a full tap -> app/loading -> carousel round trip.
+                    home_seq += 1
+                    trigger_vuc_home(trig, home_seq)
+                    p_back2 = out / f"carousel-after-{tile2_label or 'tile2'}.png"
+                    back2_ok, back2_wait_s = poll_for_carousel(
+                        qmp, p_back2, timeout_s=20.0, interval_s=0.5)
+                    result["steps"].append({
+                        "name": f"home_after_{tile2_label or 'tile2'}",
+                        "seq": home_seq,
+                        "png": p_back2.name,
+                        "t_s": round(time.monotonic() - t0, 2),
+                        "wait_s": back2_wait_s,
+                        "six_tiles_heuristic": back2_ok,
+                        "filter_accepted": home_filter_acceptance(trace, home_seq),
+                        "trace": count_trace_events(trace, home_seq),
                     })
                 qmp.close()
             finally:
