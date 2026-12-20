@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Separate Tk control window for the native emulator's VUC input queue."""
+
+import argparse
+from functools import partial
+import os
+from pathlib import Path
+
+from native_vuc_rtp import queue_command
+
+
+# native_vuc_rtp documents the captured channel-5 HOME record. The HMI
+# command number in the home-bar note is not a VUC wire payload.
+BUTTON_COMMANDS = {
+    "Media": None,
+    "Climate": None,
+    "Navigation": None,
+    "Driving functions": None,
+    "Phone": None,
+    "Applications": None,
+    "Settings": None,
+    "Recirculation": None,
+    "Fan off": None,
+    "A/C max": None,
+    "Hazard": None,
+    "Lock": None,
+    "Front defrost": None,
+    "Rear defrost": None,
+    "HOME": "home",
+    "Back": None,
+    "Previous track": None,
+    "Next track": None,
+}
+UNKNOWN_MAPPING = "No verified VUC key frame for this control."
+
+
+def send_button(path, label, *, dry_run=False):
+    command = BUTTON_COMMANDS[label]
+    if command is None:
+        raise ValueError(UNKNOWN_MAPPING)
+    if not dry_run and (not path.parent.is_dir()
+                        or (path.exists() and not path.is_file())):
+        raise ValueError("The VM queue directory or file is unavailable.")
+    return queue_command(path, command, dry_run=dry_run)
+
+
+def show_window(tk, root, path):
+    root.title("NAC quick buttons")
+    panel = tk.Frame(root, padx=10, pady=10)
+    panel.pack()
+    status = tk.StringVar(value="Ready")
+    tooltip = None
+
+    def hide_tip(_event=None):
+        nonlocal tooltip
+        if tooltip is not None:
+            tooltip.destroy()
+            tooltip = None
+
+    def show_tip(event):
+        nonlocal tooltip
+        hide_tip()
+        tooltip = tk.Toplevel(root)
+        tooltip.overrideredirect(True)
+        tooltip.geometry(f"+{event.x_root + 10}+{event.y_root + 16}")
+        tk.Label(tooltip, text=UNKNOWN_MAPPING, relief="solid",
+                 borderwidth=1, padx=5, pady=3).pack()
+
+    def press(label):
+        try:
+            send_button(path, label)
+        except (OSError, ValueError) as exc:
+            status.set(f"Queue error: {exc}")
+        else:
+            status.set(f"{label} queued")
+
+    for index, (label, command) in enumerate(BUTTON_COMMANDS.items()):
+        row, column = divmod(index, 7)
+        button = tk.Button(panel, text=label, command=partial(press, label))
+        button.grid(row=row, column=column, padx=2, pady=2, sticky="ew")
+        if command is None:
+            button.configure(state=tk.DISABLED)
+            button.bind("<Enter>", show_tip)
+            button.bind("<Leave>", hide_tip)
+
+    tk.Label(panel, textvariable=status, anchor="w", wraplength=430).grid(
+        row=row + 1, column=0, columnspan=7, sticky="ew", pady=(8, 0)
+    )
+    root.mainloop()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("queue", nargs="?", type=Path,
+                        default=os.environ.get("NAC_VUC_INJECT_PATH")
+                        or os.environ.get("NAC_VUC_INJECT"),
+                        help="file from the launcher's NAC_VUC_INJECT path= line")
+    args = parser.parse_args(argv)
+    if args.queue is None:
+        parser.error("provide the running VM's VUC queue path")
+    path = args.queue.absolute()
+    if not path.parent.is_dir() or (path.exists() and not path.is_file()):
+        parser.error("the VM queue directory or file is unavailable")
+    try:
+        import tkinter as tk
+    except ImportError:
+        parser.error("Tk is unavailable. On macOS, try /usr/bin/python3.")
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        parser.error(f"could not open the Tk window: {exc}")
+    show_window(tk, root, path)
+
+
+if __name__ == "__main__":
+    main()
