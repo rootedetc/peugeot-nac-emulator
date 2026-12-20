@@ -180,7 +180,7 @@ class TestW91CarouselProbe(unittest.TestCase):
             trace.write_text(trace.read_text() + "reg-gap\n")
             self.assertEqual(probe.registration_state(trace)["coverage"], "gap")
 
-    def test_wait_for_registration_returns_on_outbound(self):
+    def test_wait_for_registration_requires_both_rows_to_be_retained(self):
         with tempfile.TemporaryDirectory() as td:
             trace = Path(td) / "home-trace.local"
             trace.write_text(
@@ -188,10 +188,20 @@ class TestW91CarouselProbe(unittest.TestCase):
                 "reg 3 2 request\nreg 4 2 deferred\n"
                 "reg 5 1 outbound\nreg 6 2 outbound\n"
             )
-            state = probe.wait_for_registration(trace, timeout_s=2.0, interval_s=0.01)
-            self.assertEqual(state["coverage"], "complete")
-            self.assertEqual(state["outbound"], [1, 2])
-            self.assertIn("waited_s", state)
+            def check_ready(expected):
+                state = probe.wait_for_registration(trace, timeout_s=0)
+                self.assertEqual(state["ready"], expected)
+                self.assertIn("waited_s", state)
+
+            check_ready(False)
+            trace.write_text(trace.read_text() + "reg 7 1 appended\n")
+            check_ready(False)
+            trace.write_text(trace.read_text() + "reg 8 2 appended\n")
+            check_ready(True)
+            trace.write_text(trace.read_text() + "reg 9 2 removed\n")
+            check_ready(False)
+            trace.write_text(trace.read_text() + "reg 10 2 appended\nreg-gap\n")
+            check_ready(False)
 
     def test_gate_slot_accepts_any_held_slot(self):
         self.assertEqual(probe.gate_slot({"NAC_QEMU_GATE_HELD": "1",

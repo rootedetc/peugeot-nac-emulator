@@ -319,7 +319,7 @@ def registration_state(trace_path: Path) -> dict:
     """Summarize the observer's numeric carousel registration prefix.
 
     The stock Master filters HOME against the rows registered there. Firing
-    HOME before both rows complete their send is a stock veto, not a lost key.
+    HOME before both rows are retained can result in a stock veto.
     """
     text = trace_path.read_text(errors="replace") if trace_path.exists() else ""
     rows: dict[int, list[str]] = {}
@@ -336,6 +336,7 @@ def registration_state(trace_path: Path) -> dict:
         "outbound": [k for k in kinds if "outbound" in rows[k]],
         "broker": [k for k in kinds if "broker" in rows[k]],
         "appended": [k for k in kinds if "appended" in rows[k]],
+        "retained": [k for k in kinds if rows[k][-1] == "appended"],
     }
 
 
@@ -345,7 +346,7 @@ def wait_for_registration(
     timeout_s: float = 90.0,
     interval_s: float = 1.0,
 ) -> dict:
-    """Wait until both numeric rows are sent, or evidence is already unusable.
+    """Wait until the Master retains both numeric rows or the trace has a gap.
 
     A gap means the observer cannot attribute a single carousel sequence;
     waiting longer cannot fix that, so return at once and let the caller
@@ -354,7 +355,8 @@ def wait_for_registration(
     t0 = time.monotonic()
     while True:
         state = registration_state(trace_path)
-        if state["coverage"] == "gap" or len(state["outbound"]) == 2:
+        state["ready"] = state["coverage"] == "complete" and state["retained"] == [1, 2]
+        if state["coverage"] == "gap" or state["ready"]:
             state["waited_s"] = round(time.monotonic() - t0, 2)
             return state
         if time.monotonic() - t0 >= timeout_s:
@@ -495,9 +497,11 @@ def main():
                 time.sleep(5.0)
 
                 # The stock Master filters HOME against its registered input
-                # rows. Wait for both numeric rows to be sent before firing a
-                # key, and record whether the observer can attribute them.
-                result["registration_before_home"] = wait_for_registration(trace)
+                # rows. Require the Master to retain both rows before HOME.
+                registration = wait_for_registration(trace)
+                result["registration_before_home"] = registration
+                if not registration["ready"]:
+                    raise RuntimeError("Carousel HOME registration was not retained by the Master")
 
                 (pid, argv), = qemu_descendants(proc.pid)
                 result["pid"] = pid
