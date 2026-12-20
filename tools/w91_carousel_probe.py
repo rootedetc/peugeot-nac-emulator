@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gated on-demand ECSPI1 VUC HOME + carousel + tile tap probe.
 
+NAC_PROBE_HOME_DWELL=1 records the untouched popup via the interactive HOME counter.
 NAC_PROBE_COCOA=1 exercises the interactive launcher with a visible window.
 With apps enabled, NAC_PROBE_SETTINGS_ONLY=1 isolates the gear and HOME
 without changing profiles. NAC_PROBE_CLIMATE_FIRST=1 plus a positive
@@ -165,6 +166,8 @@ def preflight(environ=None, root=None) -> dict:
     """
     env = os.environ if environ is None else environ
     launcher = launcher_command(root, cocoa=env.get("NAC_PROBE_COCOA") == "1")
+    if env.get("NAC_PROBE_HOME_DWELL") == "1" and env.get("NAC_PROBE_COCOA") != "1":
+        launcher = launcher[:-1] + ["--stock-ui", "--headless"]
     assets = resolve_assets(env, root)
     initrd_override = env.get('NAC_STOCK_INITRD')
     for path, minimum, note in REQUIRED_ASSETS:
@@ -616,7 +619,13 @@ def main():
                 for attempt in range(1, 4):
                     home_seq = attempt
                     trace_offset = len(read_home_trace(trace))
-                    trigger_vuc_home(trig, home_seq)
+                    if env.get("NAC_PROBE_HOME_DWELL") == "1":
+                        if attempt == 1:
+                            trig.write_text("0\n")
+                        subprocess.run([sys.executable, str(ROOT / "tools/native_vuc_rtp.py"),
+                                        "--home-counter", str(trig), "home"], check=True)
+                    else:
+                        trigger_vuc_home(trig, home_seq)
                     trigger_step = {"name": f"trigger_home_{attempt}", "seq": home_seq,
                                     "t_s": round(time.monotonic() - t0, 2)}
                     result["steps"].append(trigger_step)
@@ -640,6 +649,18 @@ def main():
 
                 if not carousel_ok:
                     result["stop_reason"] = "carousel-not-observed"
+                    qmp.close()
+                    return
+
+                if env.get("NAC_PROBE_HOME_DWELL") == "1":
+                    shown = time.monotonic()
+                    for second in (1, 3, 5, 7, 9, 12, 16, 24):
+                        time.sleep(max(0, shown + second - time.monotonic()))
+                        frame = out / f"dwell-{second:02d}.png"
+                        capture_png(qmp, frame)
+                        result["steps"].append(dict(name="dwell", png=frame.name,
+                            elapsed=round(time.monotonic()-shown, 2),
+                            tiles=has_six_carousel_tiles(frame)))
                     qmp.close()
                     return
 

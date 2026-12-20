@@ -563,6 +563,18 @@ class TestOfflinePrerequisites(unittest.TestCase):
             self.assertEqual(plan['launcher'],
                              ['sh', str(root / 'run-native-qemu.sh'), '--stock-os'])
 
+    def test_home_dwell_uses_stock_ui_without_overriding_cocoa(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = self.repo(d)
+            env = {"HOME": str(self.home_with(d, probe.QEMU_INSTALLS[1])),
+                   "NAC_ASSETS": str(self.assets(d)), "NAC_PROBE_HOME_DWELL": "1"}
+            self.assertEqual(probe.preflight(env, root)["launcher"][-2:],
+                             ["--stock-ui", "--headless"])
+            env["NAC_PROBE_COCOA"] = "1"
+            self.assertEqual(probe.preflight(env, root)["launcher"],
+                             ["sh", str(root / "run-native-qemu.sh")])
+
     def test_missing_whd_archive_fails_fast_with_the_hint(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
