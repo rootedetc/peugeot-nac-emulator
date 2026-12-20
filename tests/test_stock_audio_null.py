@@ -90,6 +90,7 @@ class StockVucAudioTests(unittest.TestCase):
 
 ssize_t nac_write(int, const void *, size_t);
 static int logged;
+static int loaded;
 
 ssize_t fixture_readlink(const char *link, char *out, size_t cap)
 {
@@ -112,8 +113,15 @@ ssize_t fixture_readlink(const char *link, char *out, size_t cap)
 static ssize_t fixture_write(int fd, const void *buf, size_t count)
 {
     if (fd == STDERR_FILENO) {
-        assert(!memcmp(buf, "NAC_STOCK_VUC_AUDIO_OFFLINE", 27));
-        logged++;
+        static const char loaded_msg[] = "NAC_STOCK_VUC_AUDIO_OFFLINE loaded=1\n";
+        static const char tx_msg[] = "NAC_STOCK_VUC_AUDIO_OFFLINE tx=ENODEV\n";
+        if (count == sizeof loaded_msg - 1 && !memcmp(buf, loaded_msg, count)) {
+            loaded++;
+        } else {
+            assert(count == sizeof tx_msg - 1);
+            assert(!memcmp(buf, tx_msg, count));
+            logged++;
+        }
     } else {
         assert((fd == 9 || fd == 10) && count == 3 && errno == EAGAIN);
     }
@@ -128,6 +136,7 @@ void *fixture_dlsym(void *handle, const char *name)
 
 int main(void)
 {
+    assert(loaded == 1);
     assert(nac_write(8, "msg", 3) == -1 && errno == ENODEV);
     assert(nac_write(8, "msg", 3) == -1 && errno == ENODEV);
     assert(logged == 1);

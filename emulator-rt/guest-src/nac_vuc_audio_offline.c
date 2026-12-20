@@ -8,6 +8,16 @@
 #include <string.h>
 #include <unistd.h>
 
+__attribute__((constructor))
+static void nac_vuc_audio_offline_loaded(void)
+{
+    const char msg[] = "NAC_STOCK_VUC_AUDIO_OFFLINE loaded=1\n";
+    ssize_t (*real_write)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
+
+    if (real_write)
+        real_write(STDERR_FILENO, msg, sizeof msg - 1);
+}
+
 ssize_t write(int fd, const void *buf, size_t count)
 {
     static int reported;
