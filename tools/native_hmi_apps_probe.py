@@ -36,13 +36,18 @@ def dropin_for(unit, *, vuc_sync=False):
 
 def pack(builder, env):
     base = "nac-full/run/systemd/system/"
-    for flag in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG"):
+    for flag in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE"):
         if env.get(flag, "0") not in ("0", "1"):
             raise ValueError(f"{flag} must be 0 or 1")
     if env.get("NAC_TCG_WATCHDOG") == "1":
         for unit in UNITS:
             builder.add_file(base + unit + ".d/zz-tcg.conf", dropin_for(
                 unit, vuc_sync=env.get("NAC_NATIVE_VUC_SYNC") == "1"))
+    # Under TCG a compositor watchdog expiry can disconnect every UI client.
+    # Preserve the stock startup deadline and keep the watchdog armed.
+    if env.get("NAC_TCG_WAYLAND_GRACE") == "1":
+        builder.add_file(base + "wayland.service.d/zz-tcg-grace.conf",
+                         b"[Service]\nWatchdogSec=60s\n")
     if env.get("NAC_HMI_DIAG") == "1":
         builder.add_file(base + "nac-full-os.target.d/hmi-diag.conf",
                          b"[Unit]\nWants=nac-hmi-diag.service\n")
@@ -77,7 +82,7 @@ for delay in 60 60 90 90 90; do
             -p Result -p ExecMainCode -p ExecMainStatus -p OnFailure -p Restart
         systemctl --no-pager status "$u"
         # Preserve frame names in backtraces on the narrow guest console.
-        journalctl --no-pager -o cat -n 40 -u "$u"
+        journalctl --no-pager --full -o cat -n 100 -u "$u"
     done
     for f in /tmp/dltoffline/*.dlt; do
         [ -f "$f" ] || continue

@@ -19,10 +19,17 @@ class HmiProbeTests(unittest.TestCase):
     def test_default_and_invalid(self):
         builder = Mock()
         probe.pack(builder, {})
-        for key in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG"):
+        for key in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE"):
             with self.assertRaises(ValueError):
                 probe.pack(builder, {key: "yes"})
         builder.add_file.assert_not_called()
+
+    def test_wayland_grace_only_changes_watchdog(self):
+        builder = Mock()
+        probe.pack(builder, {"NAC_TCG_WAYLAND_GRACE": "1"})
+        builder.add_file.assert_called_once_with(
+            "nac-full/run/systemd/system/wayland.service.d/zz-tcg-grace.conf",
+            b"[Service]\nWatchdogSec=60s\n")
 
     def test_scoped_overrides(self):
         builder = Mock()
@@ -92,7 +99,7 @@ class HmiProbeTests(unittest.TestCase):
         self.assertIn(b'nac-broker.service wayland.service', files["hmi-diag.sh"])
         self.assertIn(b'AudioConfig|AudioContextProvider', files["hmi-diag.sh"])
         self.assertIn(b"-p OnFailure -p Restart", files["hmi-diag.sh"])
-        self.assertIn(b'journalctl --no-pager -o cat -n 40 -u "$u"', files["hmi-diag.sh"])
+        self.assertIn(b'journalctl --no-pager --full -o cat -n 100 -u "$u"', files["hmi-diag.sh"])
         self.assertNotIn("zz-tcg.conf", files)
 
     def test_observed_and_declared_bus_names(self):
