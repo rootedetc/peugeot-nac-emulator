@@ -269,6 +269,17 @@ def trigger_vuc_home(trigger_path, count):
     tmp.replace(p)
 
 
+def increment_home_counter(path):
+    """Advance the running QEMU's HOME counter under the shared writer lock."""
+    from pathlib import Path
+    counter = Path(path)
+    with counter.with_name(counter.name + ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        count = int(counter.read_text().strip()) + 1
+        trigger_vuc_home(counter, count)
+    return count
+
+
 class InjectQueue:
     """Append-only queue of RTP frames for ``NAC_VUC_INJECT_PATH``.
 
@@ -400,14 +411,8 @@ def main(argv=None):
     if args.home_counter:
         if line != "home" or args.dry_run or args.seq is not None:
             parser.error("--home-counter accepts only the live home command")
-        import fcntl
-        from pathlib import Path
-        counter = Path(args.home_counter)
         try:
-            with counter.with_name(counter.name + ".lock").open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                count = int(counter.read_text().strip()) + 1
-                trigger_vuc_home(counter, count)
+            count = increment_home_counter(args.home_counter)
         except (OSError, ValueError) as exc:
             parser.exit(1, f"native_vuc_rtp.py: cannot increment HOME counter: {exc}\n")
         print(count)

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Separate Tk control window for the native emulator's VUC input queue."""
+"""Separate Tk control window for the native emulator's VUC input."""
 
 import argparse
 from functools import partial
 import os
 from pathlib import Path
 
-from native_vuc_rtp import queue_command
+from native_vuc_rtp import increment_home_counter, queue_command
 
 
 # native_vuc_rtp documents the captured channel-5 HOME record. The HMI
@@ -34,17 +34,21 @@ BUTTON_COMMANDS = {
 UNKNOWN_MAPPING = "No verified VUC key frame for this control."
 
 
-def send_button(path, label, *, dry_run=False):
+def send_button(path, label, *, home_counter=None, dry_run=False):
     command = BUTTON_COMMANDS[label]
     if command is None:
         raise ValueError(UNKNOWN_MAPPING)
+    if command == "home" and home_counter is not None and not dry_run:
+        return increment_home_counter(home_counter)
+    if path is None and not dry_run:
+        raise ValueError("Provide the VM HOME counter or VUC queue path.")
     if not dry_run and (not path.parent.is_dir()
                         or (path.exists() and not path.is_file())):
         raise ValueError("The VM queue directory or file is unavailable.")
     return queue_command(path, command, dry_run=dry_run)
 
 
-def show_window(tk, root, path):
+def show_window(tk, root, path, home_counter=None):
     root.title("NAC quick buttons")
     panel = tk.Frame(root, padx=10, pady=10)
     panel.pack()
@@ -68,7 +72,7 @@ def show_window(tk, root, path):
 
     def press(label):
         try:
-            send_button(path, label)
+            send_button(path, label, home_counter=home_counter)
         except (OSError, ValueError) as exc:
             status.set(f"Queue error: {exc}")
         else:
@@ -95,11 +99,17 @@ def main(argv=None):
                         default=os.environ.get("NAC_VUC_INJECT_PATH")
                         or os.environ.get("NAC_VUC_INJECT"),
                         help="file from the launcher's NAC_VUC_INJECT path= line")
+    parser.add_argument("--home-counter", type=Path,
+                        default=os.environ.get("NAC_VUC_HOME_TRIGGER_PATH"),
+                        help="file from the launcher's NAC_VUC_HOME path= line")
     args = parser.parse_args(argv)
-    if args.queue is None:
-        parser.error("provide the running VM's VUC queue path")
-    path = args.queue.absolute()
-    if not path.parent.is_dir() or (path.exists() and not path.is_file()):
+    if args.queue is None and args.home_counter is None:
+        parser.error("provide --home-counter or the running VM's VUC queue path")
+    path = args.queue.absolute() if args.queue is not None else None
+    if args.home_counter is not None and not args.home_counter.is_file():
+        parser.error("the VM HOME counter file is unavailable")
+    if path is not None and (not path.parent.is_dir()
+                             or (path.exists() and not path.is_file())):
         parser.error("the VM queue directory or file is unavailable")
     try:
         import tkinter as tk
@@ -109,7 +119,7 @@ def main(argv=None):
         root = tk.Tk()
     except tk.TclError as exc:
         parser.error(f"could not open the Tk window: {exc}")
-    show_window(tk, root, path)
+    show_window(tk, root, path, args.home_counter)
 
 
 if __name__ == "__main__":

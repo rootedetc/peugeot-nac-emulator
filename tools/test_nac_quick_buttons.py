@@ -16,6 +16,15 @@ class QuickButtonsTest(unittest.TestCase):
             self.assertEqual(send_button(path, "HOME"), frame)
             self.assertEqual(path.read_text(), queue_text([frame]))
 
+    def test_home_counter_takes_precedence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            counter = Path(directory) / "nac-vuc-home.count"
+            queue = Path(directory) / "nac-vuc-inject.hex"
+            counter.write_text("3\n")
+            self.assertEqual(send_button(queue, "HOME", home_counter=counter), 4)
+            self.assertEqual(counter.read_text(), "4\n")
+            self.assertFalse(queue.exists())
+
     def test_disabled_controls_never_write(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "nac-vuc-inject.hex"
