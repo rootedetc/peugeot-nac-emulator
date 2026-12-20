@@ -146,6 +146,14 @@ def qmp_screendump(sock_path, out_path, timeout=20.0):
                 raise RuntimeError(msg['error'])
 
 
+def stock_smoke_pass(seen, result):
+    """A report and a real, lit scanout are both required."""
+    return bool('report' in seen and not result['failures']
+                and result.get('screen_w') == 1920
+                and result.get('screen_h') == 720
+                and result.get('nonblack_pixels', 0) > 0)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
@@ -265,9 +273,7 @@ def main():
                       dbus_names=stock['dbus_names'],
                       procs=stock['procs'],
                       fb0_lit=result.get('nonblack_pixels', 0) > 0)
-        result['pass'] = bool('report' in seen and not result['failures']
-                              and result.get('screen_w') == 1920
-                              and result.get('screen_h') == 720)
+        result['pass'] = stock_smoke_pass(seen, result)
     else:
         result['pass'] = bool('fb_frame' in seen and result.get('nonblack_pixels', 0) > 0
                               and result.get('screen_w') == 1920 and result.get('screen_h') == 720
