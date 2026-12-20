@@ -76,7 +76,7 @@ class W87Readout(unittest.TestCase):
                          'carousel-event-outside-site-coverage')
 
         producer = h.SOURCE.read_text()
-        self.assertIn('if (homes>=2) goto out;', producer)
+        self.assertIn('if (!carousel_round_trips && homes>=2) goto out;', producer)
         self.assertIn('homes++;', producer)
         for item in result['carousel_observed']:
             self.assertLessEqual(item['homes'], 2)

@@ -323,12 +323,27 @@ def poll_for_foreground(
             "timeline": timeline, **last_metrics}
 
 
-def count_trace_events(trace_path: Path, seq: int) -> dict:
-    text = trace_path.read_text(errors="replace") if trace_path.exists() else ""
+def read_home_trace(trace_path: Path) -> bytes:
+    try:
+        return trace_path.read_bytes()
+    except FileNotFoundError:
+        return b""
+
+
+def count_trace_events(trace_path: Path, offset: int) -> dict:
+    """Summarize records added during one trigger's observation window."""
+    text = read_home_trace(trace_path)
+    window = text[offset:].decode(errors="replace").splitlines()
+    homes = [int(match[1]) for line in window
+             if (match := re.fullmatch(r"home seq=(\d+) pid=\d+ tid=\d+ fd=\d+ count=5", line))]
+    seq = homes[0] if len(homes) == 1 else None
+    verdict = next((line for line in window
+                    if line in (f"filter seq={seq} accepted=0", f"filter seq={seq} accepted=1")), None)
     return {
-        "begin_seq": f"begin seq={seq}" in text,
-        "carousel_show_calls": text.count("carousel event=show_call"),
-        "carousel_return_paths": text.count("carousel event=return_path"),
+        "observed_home_sequences": homes,
+        "filter_accepted": None if verdict is None else verdict.endswith("=1"),
+        "carousel_show_calls": sum(line.startswith("carousel event=show_call ") for line in window),
+        "carousel_return_paths": sum(line.startswith("carousel event=return_path ") for line in window),
     }
 
 
@@ -385,13 +400,6 @@ def wait_for_registration(
         time.sleep(interval_s)
 
 
-def home_filter_acceptance(trace_path: Path, seq: int) -> bool | None:
-    """Return the stock carousel filter result for one HOME sequence, if seen."""
-    text = trace_path.read_text(errors="replace") if trace_path.exists() else ""
-    match = re.search(rf"^filter seq={seq} accepted=([01])$", text, re.M)
-    return None if not match else match[1] == "1"
-
-
 def tap_point(qmp: Qmp, x: int, y: int) -> None:
     for events in build_click(x, y, 1920, 720):
         rep = qmp.send(events)
@@ -430,6 +438,7 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
         env["NAC_STOCK_INITRD"] = str(Path(env["NAC_STOCK_INITRD"]).absolute())
     env["NAC_VUC_QEMU"] = str(qemu_bin.absolute())
     env["NAC_QEMU"] = env["NAC_VUC_QEMU"]
+    env["NAC_HOME_TRACE_CAROUSEL_ROUND_TRIPS"] = "1"
     env["NAC_HOME_PLUGIN_OUT"] = str(trace)
     env["NAC_VUC_HOME_TRIGGER_PATH"] = str(trig)
     env["NAC_VUC_PERSIST_DIR"] = str(persist)
@@ -546,9 +555,13 @@ def main():
                 carousel_wait_s = 0.0
                 for attempt in range(1, 4):
                     home_seq = attempt
+                    trace_offset = len(read_home_trace(trace))
                     trigger_vuc_home(trig, home_seq)
-                    result["steps"].append({"name": f"trigger_home_{attempt}", "seq": home_seq, "t_s": round(time.monotonic() - t0, 2)})
+                    trigger_step = {"name": f"trigger_home_{attempt}", "seq": home_seq,
+                                    "t_s": round(time.monotonic() - t0, 2)}
+                    result["steps"].append(trigger_step)
                     carousel_ok, wait_s = poll_for_carousel(qmp, p_carousel, timeout_s=20.0, interval_s=0.5)
+                    trigger_step["trace"] = count_trace_events(trace, trace_offset)
                     carousel_wait_s = round(carousel_wait_s + wait_s, 2)
                     if carousel_ok:
                         break
@@ -561,10 +574,14 @@ def main():
                     "t_s": round(time.monotonic() - t0, 2),
                     "wait_s": carousel_wait_s,
                     "six_tiles_heuristic": carousel_ok,
-                    "filter_accepted": home_filter_acceptance(trace, home_seq),
                     "diff_vs_before": diff1,
-                    "trace": count_trace_events(trace, home_seq),
+                    "trace": count_trace_events(trace, trace_offset),
                 })
+
+                if not carousel_ok:
+                    result["stop_reason"] = "carousel-not-observed"
+                    qmp.close()
+                    return
 
                 first_label, first_xy = (
                     ("settings_gear", [1810, 142])
@@ -610,14 +627,21 @@ def main():
 
                 # Fire on-demand hardware ECSPI1 VUC HOME #2 to return to the 6-tile carousel
                 home_seq += 1
+                trace_offset = len(read_home_trace(trace))
                 trigger_vuc_home(trig, home_seq)
-                result["steps"].append({"name": "trigger_home_2", "seq": home_seq, "t_s": round(time.monotonic() - t0, 2)})
+                trigger_step = {"name": "trigger_home_return", "seq": home_seq,
+                                "t_s": round(time.monotonic() - t0, 2)}
+                result["steps"].append(trigger_step)
 
                 p_ret = out / ("03-carousel-seq2.png" if hmi_apps else "04-after-home-return-carousel.png")
                 ret_ok, ret_wait_s = poll_for_carousel(qmp, p_ret, timeout_s=20.0, interval_s=0.5)
+                trigger_step["trace"] = count_trace_events(trace, trace_offset)
                 if not ret_ok:
                     home_seq += 1
+                    trace_offset = len(read_home_trace(trace))
                     trigger_vuc_home(trig, home_seq)
+                    result["steps"].append({"name": "retry_home_return", "seq": home_seq,
+                                            "t_s": round(time.monotonic() - t0, 2)})
                     ret_ok, extra_wait = poll_for_carousel(qmp, p_ret, timeout_s=20.0, interval_s=0.5)
                     ret_wait_s = round(ret_wait_s + extra_wait, 2)
                 diff3 = diff_pixels(p_fg, p_ret)
@@ -629,10 +653,9 @@ def main():
                     "t_s": round(time.monotonic() - t0, 2),
                     "wait_s": ret_wait_s,
                     "six_tiles_heuristic": ret_ok,
-                    "filter_accepted": home_filter_acceptance(trace, home_seq),
                     "diff_vs_foreground": diff3,
                     "diff_vs_carousel": diff3_vs_car,
-                    "trace": count_trace_events(trace, home_seq),
+                    "trace": count_trace_events(trace, trace_offset),
                 })
 
                 # If returned to the 6-tile carousel, test tapping stock app tiles
@@ -671,6 +694,7 @@ def main():
                         })
                         # Return to carousel via hardware VUC HOME
                         home_seq += 1
+                        trace_offset = len(read_home_trace(trace))
                         trigger_vuc_home(trig, home_seq)
                         p_back = out / f"carousel-after-{label}.png"
                         back_ok, back_wait_s = poll_for_carousel(qmp, p_back, timeout_s=20.0, interval_s=0.5)
@@ -681,8 +705,7 @@ def main():
                             "t_s": round(time.monotonic() - t0, 2),
                             "wait_s": back_wait_s,
                             "six_tiles_heuristic": back_ok,
-                            "filter_accepted": home_filter_acceptance(trace, home_seq),
-                            "trace": count_trace_events(trace, home_seq),
+                            "trace": count_trace_events(trace, trace_offset),
                         })
                         if not back_ok:
                             break
@@ -725,6 +748,7 @@ def main():
                     # Counted HOME return after the second tile, so the witness
                     # closes a full tap -> app/loading -> carousel round trip.
                     home_seq += 1
+                    trace_offset = len(read_home_trace(trace))
                     trigger_vuc_home(trig, home_seq)
                     p_back2 = out / f"carousel-after-{tile2_label or 'tile2'}.png"
                     back2_ok, back2_wait_s = poll_for_carousel(
@@ -736,8 +760,7 @@ def main():
                         "t_s": round(time.monotonic() - t0, 2),
                         "wait_s": back2_wait_s,
                         "six_tiles_heuristic": back2_ok,
-                        "filter_accepted": home_filter_acceptance(trace, home_seq),
-                        "trace": count_trace_events(trace, home_seq),
+                        "trace": count_trace_events(trace, trace_offset),
                     })
                 qmp.close()
             finally:

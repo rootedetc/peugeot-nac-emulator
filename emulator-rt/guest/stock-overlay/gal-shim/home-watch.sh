@@ -128,7 +128,17 @@ observe_pages() {
     done
 }
 
-observe_dlt &
+(
+    observe_dlt
+    if [ "${1:-}" = carousel ]; then
+        pass=0
+        while [ "$pass" -lt 10 ]; do
+            sleep 20
+            observe_dlt
+            pass=$((pass+1))
+        done
+    fi
+) &
 decoder=$!
 observe_pages
 wait "$decoder"

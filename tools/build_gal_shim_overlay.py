@@ -548,6 +548,10 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             ])
         if os.environ.get('NAC_STOCK_HOME_TRACE') == '1':
             units = 'nac-full/run/systemd/system/'
+            watch_command = b'ExecStart=/usr/bin/timeout -t 65 /bin/sh /run/nac-full/home-watch.sh\n'
+            if os.environ.get('NAC_HOME_TRACE_CAROUSEL_ROUND_TRIPS') == '1':
+                watch_command = (b'ExecStart=/usr/bin/timeout -t 600 /bin/sh '
+                                 b'/run/nac-full/home-watch.sh carousel\n')
             members.extend([
                 ('nac-full/scripts/home-watch.sh',
                  (SHIM_DIR / 'home-watch.sh').read_bytes(), 0o755),
@@ -556,7 +560,7 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 (units + 'nac-home-watch.service',
                  b'[Unit]\nDefaultDependencies=no\nAfter=nac-report.service\n'
                  b'[Service]\nType=simple\nStandardOutput=tty\nTTYPath=/dev/console\n'
-                 b'ExecStart=/usr/bin/timeout -t 65 /bin/sh /run/nac-full/home-watch.sh\n', 0o644),
+                 + watch_command, 0o644),
             ])
         if os.environ.get('NAC_STOCK_DISPMGR_TRACE') == '1':
             units = 'nac-full/run/systemd/system/'

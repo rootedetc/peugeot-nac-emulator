@@ -159,18 +159,28 @@ class TestW91CarouselProbe(unittest.TestCase):
     def test_count_trace_events(self):
         with tempfile.TemporaryDirectory() as td:
             trace = Path(td) / "home-trace.local"
-            trace.write_text(
-                "begin seq=1 fd=21\n"
-                "carousel event=show_call homes=0 cpu=1\n"
-                "carousel event=return_path homes=0 cpu=3\n"
-                "begin seq=2 fd=21\n"
-                "carousel event=show_call homes=0 cpu=0\n"
-                "carousel event=return_path homes=0 cpu=0\n"
+            prefix = (
+                "carousel event=show_call homes=1 cpu=1\n"
+                "filter seq=1 accepted=0\n"
+                "begin seq=12 fd=21\n"
             )
-            ev = probe.count_trace_events(trace, 2)
-            self.assertTrue(ev["begin_seq"])
-            self.assertEqual(ev["carousel_show_calls"], 2)
-            self.assertEqual(ev["carousel_return_paths"], 2)
+            trace.write_text(prefix + (
+                "home seq=12 pid=10 tid=10 fd=21 count=5\n"
+                "filter seq=12 accepted=1\n"
+                "carousel event=show_call homes=2 cpu=0\n"
+                "carousel event=return_path homes=2 cpu=0\n"
+            ))
+            events = probe.count_trace_events(trace, len(prefix.encode()))
+            self.assertEqual(events["observed_home_sequences"], [12])
+            self.assertTrue(events["filter_accepted"])
+            self.assertEqual(events["carousel_show_calls"], 1)
+            self.assertEqual(events["carousel_return_paths"], 1)
+
+    def test_no_filter_verdict_without_one_observed_home_in_window(self):
+        with tempfile.TemporaryDirectory() as td:
+            trace = Path(td) / "home-trace.local"
+            trace.write_text("filter seq=1 accepted=0\n")
+            self.assertIsNone(probe.count_trace_events(trace, 0)["filter_accepted"])
 
     def test_registration_state_reports_numeric_prefix(self):
         with tempfile.TemporaryDirectory() as td:
@@ -236,18 +246,6 @@ class TestW91CarouselProbe(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     probe.gate_slot(env)
 
-    def test_home_filter_acceptance(self):
-        with tempfile.TemporaryDirectory() as td:
-            trace = Path(td) / "home-trace.local"
-            trace.write_text(
-                "filter seq=1 accepted=0\n"
-                "filter seq=2 accepted=1\n"
-            )
-            self.assertFalse(probe.home_filter_acceptance(trace, 1))
-            self.assertTrue(probe.home_filter_acceptance(trace, 2))
-            self.assertIsNone(probe.home_filter_acceptance(trace, 3))
-
-
     def test_build_probe_env_sets_unified_flags_and_qemu(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
@@ -257,6 +255,7 @@ class TestW91CarouselProbe(unittest.TestCase):
             env = probe.build_probe_env(
                 {"HOME": str(home)}, d / "mon", d / "trace", d / "trig", d / "persist",
                 assets=assets, qemu=qemu)
+            self.assertEqual(env["NAC_HOME_TRACE_CAROUSEL_ROUND_TRIPS"], "1")
             self.assertEqual(env["NAC_VUC_QEMU"], str(qemu))
             self.assertEqual(env["NAC_QEMU"], str(qemu))
             self.assertEqual(env["NAC_ASSETS"], str(assets))

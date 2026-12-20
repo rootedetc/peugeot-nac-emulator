@@ -83,6 +83,7 @@ static FILE *logfile;
 static gint active, stopped;
 static gint64 deadline;
 static unsigned sequence, homes;
+static bool carousel_round_trips;
 /* Pinned acceptInput entries. Identify the virtual target, never infer it
  * from the iteration order. Index order also defines the summary columns. */
 static const struct { uint32_t pc, word; } predicates[] = {
@@ -579,8 +580,8 @@ static void execute(unsigned cpu_id, void *data)
         goto out;
     }
     if (site == BEFORE) {
-        if (homes>=2) goto out;
-        if (sequence >= 8) { stop("limit"); goto out; }
+        if (!carousel_round_trips && homes>=2) goto out;
+        if (sequence >= (carousel_round_trips ? 32u : 8u)) { stop("limit"); goto out; }
         if (g_atomic_int_get(&active) && now < call.expires) {
             stop("overlap"); goto out;
         }
@@ -651,9 +652,13 @@ static void execute(unsigned cpu_id, void *data)
         fprintf(logfile,"guard seq=%u allowed=%u\n",sequence,r0);
         break;
     case FILTER:
-        if (life.pending || life.erase || life.provided || !same_manager(r0)) gap();
-        if (!life.failed && !record(0,homes==1 ? "home1" : "home2")) gap();
-        if (homes==2) life.closed=true;
+        /* Registration evidence has a two-HOME schema. Keep later
+         * round-trip observations out of that registration ledger. */
+        if (!carousel_round_trips || homes<=2) {
+            if (life.pending || life.erase || life.provided || !same_manager(r0)) gap();
+            if (!life.failed && !record(0,homes==1 ? "home1" : "home2")) gap();
+            if (homes==2) life.closed=true;
+        }
         if (call.phase!=GUARD || !call.guard || !reg(cpu,R1,&r1) || r1!=5 ||
             !reg(cpu,R2,&r2) || r2!=1 || !reg(cpu,R6,&fd) || fd!=call.sp+16)
             goto incomplete;
@@ -1055,6 +1060,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     int fd=open(argv[0]+4,O_CREAT|O_EXCL|O_WRONLY,0600);
     if (fd<0 || !(logfile=fdopen(fd,"w"))) return -1;
     setvbuf(logfile,NULL,_IONBF,0);
+    carousel_round_trips=!g_strcmp0(g_getenv("NAC_HOME_TRACE_CAROUSEL_ROUND_TRIPS"),"1");
     aec_enabled=!g_strcmp0(g_getenv("NAC_STOCK_AEC_TRACE"),"1");
     panel_enabled=aec_enabled && !g_strcmp0(g_getenv("NAC_NATIVE_VUC_SYNC"),"1");
     /* A full stock boot reaches the report near 520 s; keep observing well
