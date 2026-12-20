@@ -39,7 +39,6 @@ SHM=/tmp/nac/libNacStatuslineShm.so
 SNIFF=/tmp/nac/libNacSignalSniff.so
 IDEST=com.ovip.uifwk.internalApplicationService
 IPATH=/com/ovip/uifwk/internalApplicationService
-IIFACE=continental.services.IStatusLine
 SECS=${NAC_FULLOS_BROKER_SECS:-90}
 
 owned() {
@@ -126,36 +125,19 @@ broker_call() {   # method [spec ...]
     echo "NAC_FULLOS_BROKER_CALL method=$method args=$*"
 }
 
-internal_add() {   # path group qml -> the HMI-hosted IStatusLine (writes SHM)
-    ipath=$1
-    group=$2
-    qml=$3
-    reply=$(DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
-        /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
-        --dest="$IDEST" "$ipath" "$IIFACE.sltAddStatusLineGroup" \
-        "int32:$group" "string:$qml" 2>&1 | head -n 2 | tr '\n' ' ')
-    echo "NAC_FULLOS_STATUSLINE_ADD path=$ipath group=$group reply=$reply"
-}
-
 statusline_internal_probe() {
-    # The real app-facing group registration is the HMI-hosted QSF service
-    # continental.services.IStatusLine on com.ovip.uifwk.internalApplicationService.
-    # Its IStatusLineImpl calls StatusLineSharedMemory::setGroupPath(), i.e. the
-    # stock code that owns shared.hmicommon.syshmi.ovip. Probe whether the
-    # service object answers, then add the two genuine WHD groups through it.
+    # The internal D-Bus service exposes a deprecated group-id-only slot.
+    # Inspect the real object here. QML paths travel through ClientBroker.
     echo "NAC_FULLOS_STATUSLINE_PROBE begin dest=$IDEST internal_service=$(owned "$IDEST" && echo 1 || echo 0)"
-    for ipath in / "$IPATH" /IStatusLine /StatusLine; do
-        echo "NAC_FULLOS_STATUSLINE_XML path=$ipath"
-        DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SYSTEM_BUS_ADDRESS" \
-            /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
-            --dest="$IDEST" "$ipath" org.freedesktop.DBus.Introspectable.Introspect 2>&1 |
-            grep -aoE 'interface name="[^"]+"|method name="[^"]+"|error name="[^"]+"|message="[^"]*"' |
-            head -n 30
-    done
-    internal_add / 0 "$QML_TIME"
-    internal_add / 1 "$QML_TEMP"
-    internal_add "$IPATH" 0 "$QML_TIME"
-    internal_add "$IPATH" 1 "$QML_TEMP"
+    echo "NAC_FULLOS_STATUSLINE_XML path=$IPATH"
+    if xml=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+        --dest="$IDEST" "$IPATH" org.freedesktop.DBus.Introspectable.Introspect 2>&1); then
+        printf '%s\n' "$xml" |
+            grep -aoE 'interface name="[^"]+"|method name="[^"]+"|<arg[^>]*>' |
+            head -n 40
+    else
+        echo "NAC_FULLOS_STATUSLINE_XML_FAILED path=$IPATH reply=$xml"
+    fi
     echo "NAC_SHM_PROBE_BEGIN"
     head -n 30 /proc/sysvipc/shm 2>/dev/null
     ls -la /tmp 2>/dev/null | grep -aiE 'qipc|shared'
@@ -180,7 +162,7 @@ statusline_shm() {   # read|write -> real StatusLineSharedMemory records
     NAC_STATUSLINE_TIME="$QML_TIME" \
     NAC_STATUSLINE_TEMP="$QML_TEMP" \
     LD_PRELOAD="$SHM" /usr/bin/timeout 20 /bin/busybox true || \
-        echo "NAC_FULLOS_STATUSLINE_SHM_TIMEOUT mode=$1"
+        echo "NAC_FULLOS_STATUSLINE_SHM_FAILED mode=$1 rc=$?"
 }
 
 settings_shm() {     # write the SettingsSharedMemory temperature inputs
@@ -273,9 +255,7 @@ hmi_afwk_state
 echo "NAC_FULLOS_SETTINGS_SHM_EARLY"
 settings_shm
 
-# Probe the stock, app-facing status-line registration service first: it is
-# the code path that owns StatusLineSharedMemory, so it can both create the
-# segment and set the real group paths (no direct SHM poke needed).
+# Record the stock endpoint and SHM state before broker registration.
 statusline_internal_probe
 
 # Match services.d/15-app-services.sh w1_sequence once on native Wayland.
