@@ -275,32 +275,56 @@ EOF
         echo "NAC_FULLOS_STAGE_ETC hmi_dropin=0"
     fi
 
-    # Shipped systemd 204 still enqueues the stock recovery dependency
-    # after reading an empty OnFailure= drop-in. recovery@.service is
-    # masked (mask.list), so enqueueing recovery@%p:N.service fails with
-    # EADDRNOTAVAIL ("Cannot assign requested address") for every unit
-    # that still carries it. That is the pair of lines seen when the
-    # master times out: the master itself, and systemapp via its stock
-    # BindsTo= on the master. Delete the dependency from the RAM copies
-    # of every HMI unit staged with a zz-nac-stock-wayland drop-in
-    # above, before binding the tree. No stock drop-in or drop-in we
-    # write for these units sets OnFailure=, so the main file is the
-    # only place the dependency lives.
-    for unit in ovip-sys-hmi-uifwkmasterprocess.service \
-                ovip-sys-hmi-uifwkappprocess.service \
-                ovip-sys-hmi-systemapp.service \
-                ovip-sys-hmi-uifwksurfacemanager.service \
-                ovip-sys-media-app.service; do
-        ram_unit=/run/nac-etc-systemd/$unit
+    # Promote lower-priority stock definitions only when no /etc override of
+    # the same name exists, so recovery in vendor-only units is filtered too.
+    for vendor in /mnt/root/usr/lib/systemd/system /mnt/root/lib/systemd/system; do
+        for source in "$vendor"/* "$vendor"/*.d/*.conf; do
+            $BB test -f "$source" || continue
+            $BB test -L "$source" && continue
+            $BB grep -q '^[[:space:]]*OnFailure[[:space:]]*=.*recovery@' "$source" || continue
+            relative=${source#"$vendor"/}
+            destination=/run/nac-etc-systemd/$relative
+            if ! $BB test -e "$destination" && ! $BB test -L "$destination"; then
+                $BB mkdir -p "${destination%/*}" || exit 1
+                $BB cp "$source" "$destination" || exit 1
+            fi
+        done
+    done
+
+    # systemd 204 does not reliably clear OnFailure via a drop-in. Filter
+    # unavailable recovery jobs from RAM unit files and their drop-ins before
+    # systemd loads them; keep unrelated handlers and all service failures.
+    for ram_unit in /run/nac-etc-systemd/* /run/nac-etc-systemd/*.d/*.conf; do
         $BB test -f "$ram_unit" || continue
-        if $BB sed '/^[[:space:]]*OnFailure[[:space:]]*=/d' "$ram_unit" > "$ram_unit.tmp" &&
+        $BB test -L "$ram_unit" && continue
+        $BB grep -q '^[[:space:]]*OnFailure[[:space:]]*=.*recovery@' "$ram_unit" || continue
+        if $BB awk '
+            /^[[:space:]]*OnFailure[[:space:]]*=/ {
+                original = $0
+                sub(/^[^=]*=/, "", $0)
+                n = split($0, words, /[[:space:]]+/)
+                keep = ""; removed = 0
+                for (i = 1; i <= n; i++) {
+                    if (words[i] ~ /^(conn_)?recovery@[^[:space:]]*$/) removed = 1
+                    else if (words[i] != "") keep = keep " " words[i]
+                }
+                if (removed) {
+                    if (keep != "") print "OnFailure=" substr(keep, 2)
+                    next
+                }
+                $0 = original
+            }
+            { print }
+        ' "$ram_unit" > "$ram_unit.tmp" &&
            $BB mv "$ram_unit.tmp" "$ram_unit"; then
-            echo "NAC_FULLOS_STAGE_RECOVERY unit=$unit disabled=1"
+            :
         else
             $BB rm -f "$ram_unit.tmp"
-            echo "NAC_FULLOS_STAGE_RECOVERY unit=$unit disabled=0"
+            echo "NAC_FULLOS_STAGE_RECOVERY_FAIL file=$ram_unit"
+            exit 1
         fi
     done
+    echo "NAC_FULLOS_STAGE_RECOVERY filtered=1"
 
     # Masks: replace the stock file with the systemd mask idiom. The list lives
     # outside the copied tree because a mask must remove, not merge.

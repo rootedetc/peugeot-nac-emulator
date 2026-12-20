@@ -335,11 +335,10 @@ bus() {
         #   "Triggering OnFailure= dependencies of ...uifwkmasterprocess.service."
         # recovery@.service is masked (mask.list), so systemd 204 cannot
         # enqueue recovery@%p:{1,3}.service (-> EADDRNOTAVAIL) for any unit
-        # still carrying OnFailure=. stage.sh already deleted that line
-        # from the RAM copies of uifwkappprocess + media-app only; the
-        # master (OnFailure=recovery@%p:1) and systemapp (:3, BindsTo the
-        # master, so it fails with it) kept theirs. Execute the actual
-        # loop text against fake RAM unit copies.
+        # still carrying OnFailure=. stage.sh now filters recovery@ and
+        # conn_recovery@ jobs from every RAM unit and drop-in, so master,
+        # systemapp and surfacemanager lose theirs too. Execute the actual
+        # filter text against fake RAM unit copies.
         units = (
             'ovip-sys-hmi-uifwkmasterprocess.service',
             'ovip-sys-hmi-uifwkappprocess.service',
@@ -350,31 +349,46 @@ bus() {
         mask = (STAGE_SH.parent / 'mask.list').read_text()
         self.assertIn('\nrecovery@.service\n', '\n' + mask)
         start = self.stage_text.index(
-            '    for unit in ovip-sys-hmi-uifwkmasterprocess.service')
-        end = self.stage_text.index('\n    done\n', start) + len('\n    done\n')
+            '    # Promote lower-priority stock definitions')
+        end = self.stage_text.index(
+            '    echo "NAC_FULLOS_STAGE_RECOVERY filtered=1"', start)
+        end = self.stage_text.index('\n', end) + 1
         block = self.stage_text[start:end]
-        for unit in units:
-            self.assertIn(unit, block)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            ram = root / 'ram'
+            ram.mkdir()
             for unit in units:
-                (root / unit).write_text(
+                (ram / unit).write_text(
                     '[Unit]\nDescription="x"\n'
-                    f'OnFailure=recovery@%p:3.service\n'
+                    'OnFailure=recovery@%p:3.service keep.service\n'
                     'After=wayland.service\n'
                     '[Service]\nExecStart=/usr/bin/true\n')
-            # one listed unit absent from the RAM tree: loop must skip it
-            (root / units[-1]).unlink()
-            script = block.replace('$BB ', '').replace(
-                '/run/nac-etc-systemd', tmp)
+            dropin = ram / (units[0] + '.d')
+            dropin.mkdir()
+            (dropin / '99-test.conf').write_text(
+                '[Unit]\nOnFailure=conn_recovery@%p:1.service keep2.service\n')
+            # one listed unit absent from the RAM tree: filter must skip it
+            (ram / units[-1]).unlink()
+            (root / 'vendor-us').mkdir()
+            (root / 'vendor-lib').mkdir()
+            script = (block.replace('$BB ', '')
+                      .replace('/run/nac-etc-systemd', str(ram))
+                      .replace('/mnt/root/usr/lib/systemd/system '
+                               '/mnt/root/lib/systemd/system',
+                               f'{root}/vendor-us {root}/vendor-lib'))
             out = subprocess.check_output(
                 ['sh', '-c', script], text=True, timeout=5)
+            self.assertIn('NAC_FULLOS_STAGE_RECOVERY filtered=1', out)
             for unit in units[:-1]:
-                body = (root / unit).read_text()
-                self.assertNotIn('OnFailure=', body, unit)
+                body = (ram / unit).read_text()
+                self.assertIn('OnFailure=keep.service\n', body, unit)
+                self.assertNotIn('recovery@', body, unit)
                 self.assertIn('ExecStart=/usr/bin/true\n', body, unit)
-                self.assertIn(f'unit={unit} disabled=1', out)
-            self.assertNotIn(f'unit={units[-1]}', out)
+            self.assertNotIn('recovery@', (dropin / '99-test.conf').read_text())
+            self.assertIn('OnFailure=keep2.service\n',
+                          (dropin / '99-test.conf').read_text())
+            self.assertFalse((ram / units[-1]).exists())
         # nothing stage.sh itself writes for these units may re-add it
         for unit in units[:4]:
             m = re.search(

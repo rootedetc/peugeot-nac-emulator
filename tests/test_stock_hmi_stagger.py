@@ -198,25 +198,52 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
             self.assertIn(f"/run/nac-etc-systemd/{unit}.service.d \\\n",
                           self.stage)
 
-    def test_removes_recovery_from_ram_unit_copy(self):
-        fix = self.stage.split("    # Shipped systemd 204", 1)[1]
-        fix = fix[fix.index("    for unit"):fix.index("    # Masks:")]
-        units = ("ovip-sys-hmi-uifwkappprocess.service",
-                 "ovip-sys-media-app.service", "unrelated.service")
-        original = "[Unit]\nDescription=Stock unit\nOnFailure=recovery@%p:3.service\n"
+    def test_removes_recovery_from_all_ram_units_and_dropins(self):
+        import shutil
+        stock = Path(os.environ.get("NAC_TEST_STOCK_UNITS", str(
+            Path(os.environ.get("NAC_ASSETS", ROOT)) / "firmware/w4-44.07.33.32/"
+            "unpacked/rootfs-nand/ubifs-root/etc/systemd/system")))
+        fix = self.stage.split("    # Promote lower-priority stock definitions", 1)[1]
+        fix = fix[fix.index("    for vendor"):fix.index("    # Masks:")]
         with tempfile.TemporaryDirectory() as tmp:
             ram = Path(tmp) / "ram"
-            ram.mkdir()
-            for unit in units:
-                (Path(tmp) / unit).write_text(original)
-                (ram / unit).write_text(original)
-            script = fix.replace("/run/nac-etc-systemd/", "./ram/")
+            if stock.is_dir():
+                shutil.copytree(stock, ram, symlinks=True)
+            else:
+                ram.mkdir()
+            (ram / "example.service").write_text(
+                "[Unit]\nOnFailure=conn_recovery@%p.service recovery@%p:3.service keep.service\n"
+                "OnFailure=emergency.target\n[Service]\nExecStart=/bin/false\n")
+            (ram / "example.service.d").mkdir(exist_ok=True)
+            (ram / "example.service.d" / "99-test.conf").write_text(
+                "[Unit]\nOnFailure=recovery@%p:3.service\n")
+            vendor = Path(tmp) / "vendor"
+            vendor.mkdir()
+            (vendor / "vendor.service").write_text("[Unit]\nOnFailure=recovery@%p:3.service\n")
+            (vendor / "example.service").write_text("[Unit]\nOnFailure=recovery@%p:9.service\n")
+            files = [p for p in list(ram.iterdir()) + list(ram.glob("*.d/*.conf"))
+                     if p.is_file() and not p.is_symlink()]
+            before = {p: p.read_bytes() for p in files}
+            script = fix.replace("/run/nac-etc-systemd/", "./ram/").replace(
+                "/mnt/root/usr/lib/systemd/system /mnt/root/lib/systemd/system", "./vendor ./empty")
             subprocess.run(["sh", "-ec", script], cwd=tmp, check=True,
                            capture_output=True)
-            for unit in units:
-                self.assertEqual((Path(tmp) / unit).read_text(), original)
-                want = original if unit == "unrelated.service" else original.split("OnFailure=")[0]
-                self.assertEqual((ram / unit).read_text(), want)
+            for path, data in before.items():
+                # Only recovery tokens may disappear; all other lines survive.
+                expected = []
+                for line in data.decode().splitlines():
+                    if re.match(r"^\s*OnFailure\s*=", line):
+                        prefix, value = line.split("=", 1)
+                        words = value.split()
+                        kept = [w for w in words if not re.match(r"^(conn_)?recovery@", w)]
+                        if kept != words:
+                            if kept:
+                                expected.append("OnFailure=" + " ".join(kept))
+                            continue
+                    expected.append(line)
+                self.assertEqual(path.read_text().splitlines(), expected, str(path))
+            self.assertEqual((ram / "vendor.service").read_text(), "[Unit]\n")
+            self.assertIn("swl-manager.service", (OVERLAY / "mask.list").read_text().splitlines())
 
     def test_initramfs_busybox_rules_still_hold(self):
         subprocess.run(["sh", "-n", str(STAGE)], check=True)
