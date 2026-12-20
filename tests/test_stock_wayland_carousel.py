@@ -327,6 +327,63 @@ bus() {
         self.assertIn(': > /run/nac-full/with-datetimedisp', self.stage_text)
         self.assertIn('NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1 datetimedisp=1', self.stage_text)
 
+    def test_stage_strips_recovery_onfailure_from_all_hmi_units(self) -> None:
+        # regression: /tmp/nac-vuc-sync-probe/boot.log (base 8d11d031)
+        #   "...uifwkmasterprocess.service operation timed out..."
+        #   "Triggering OnFailure= dependencies of ...systemapp.service."
+        #   "Failed to enqueue OnFailure= job: Cannot assign requested address"
+        #   "Triggering OnFailure= dependencies of ...uifwkmasterprocess.service."
+        # recovery@.service is masked (mask.list), so systemd 204 cannot
+        # enqueue recovery@%p:{1,3}.service (-> EADDRNOTAVAIL) for any unit
+        # still carrying OnFailure=. stage.sh already deleted that line
+        # from the RAM copies of uifwkappprocess + media-app only; the
+        # master (OnFailure=recovery@%p:1) and systemapp (:3, BindsTo the
+        # master, so it fails with it) kept theirs. Execute the actual
+        # loop text against fake RAM unit copies.
+        units = (
+            'ovip-sys-hmi-uifwkmasterprocess.service',
+            'ovip-sys-hmi-uifwkappprocess.service',
+            'ovip-sys-hmi-systemapp.service',
+            'ovip-sys-hmi-uifwksurfacemanager.service',
+            'ovip-sys-media-app.service',
+        )
+        mask = (STAGE_SH.parent / 'mask.list').read_text()
+        self.assertIn('\nrecovery@.service\n', '\n' + mask)
+        start = self.stage_text.index(
+            '    for unit in ovip-sys-hmi-uifwkmasterprocess.service')
+        end = self.stage_text.index('\n    done\n', start) + len('\n    done\n')
+        block = self.stage_text[start:end]
+        for unit in units:
+            self.assertIn(unit, block)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for unit in units:
+                (root / unit).write_text(
+                    '[Unit]\nDescription="x"\n'
+                    f'OnFailure=recovery@%p:3.service\n'
+                    'After=wayland.service\n'
+                    '[Service]\nExecStart=/usr/bin/true\n')
+            # one listed unit absent from the RAM tree: loop must skip it
+            (root / units[-1]).unlink()
+            script = block.replace('$BB ', '').replace(
+                '/run/nac-etc-systemd', tmp)
+            out = subprocess.check_output(
+                ['sh', '-c', script], text=True, timeout=5)
+            for unit in units[:-1]:
+                body = (root / unit).read_text()
+                self.assertNotIn('OnFailure=', body, unit)
+                self.assertIn('ExecStart=/usr/bin/true\n', body, unit)
+                self.assertIn(f'unit={unit} disabled=1', out)
+            self.assertNotIn(f'unit={units[-1]}', out)
+        # nothing stage.sh itself writes for these units may re-add it
+        for unit in units[:4]:
+            m = re.search(
+                re.escape(unit)
+                + r'\.d/zz-nac-stock-wayland\.conf\n(.*?)\nEOF',
+                self.stage_text, re.S)
+            self.assertIsNotNone(m, unit)
+            self.assertNotIn('OnFailure', m.group(1), unit)
+
     def test_build_gal_shim_overlay_already_refreshes_stage_sh(self) -> None:
         text = BUILD_GAL_SHIM.read_text(encoding='utf-8')
         self.assertIn("('nac-full/stage.sh', 'stage.sh')", text)

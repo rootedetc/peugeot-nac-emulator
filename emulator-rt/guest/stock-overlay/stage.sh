@@ -276,9 +276,21 @@ EOF
     fi
 
     # Shipped systemd 204 still enqueues the stock recovery dependency
-    # after reading an empty OnFailure= drop-in. Delete that dependency
-    # from the RAM copy of the unit definition before binding it.
-    for unit in ovip-sys-hmi-uifwkappprocess.service ovip-sys-media-app.service; do
+    # after reading an empty OnFailure= drop-in. recovery@.service is
+    # masked (mask.list), so enqueueing recovery@%p:N.service fails with
+    # EADDRNOTAVAIL ("Cannot assign requested address") for every unit
+    # that still carries it. That is the pair of lines seen when the
+    # master times out: the master itself, and systemapp via its stock
+    # BindsTo= on the master. Delete the dependency from the RAM copies
+    # of every HMI unit staged with a zz-nac-stock-wayland drop-in
+    # above, before binding the tree. No stock drop-in or drop-in we
+    # write for these units sets OnFailure=, so the main file is the
+    # only place the dependency lives.
+    for unit in ovip-sys-hmi-uifwkmasterprocess.service \
+                ovip-sys-hmi-uifwkappprocess.service \
+                ovip-sys-hmi-systemapp.service \
+                ovip-sys-hmi-uifwksurfacemanager.service \
+                ovip-sys-media-app.service; do
         ram_unit=/run/nac-etc-systemd/$unit
         $BB test -f "$ram_unit" || continue
         if $BB sed '/^[[:space:]]*OnFailure[[:space:]]*=/d' "$ram_unit" > "$ram_unit.tmp" &&
