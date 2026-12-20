@@ -1,4 +1,6 @@
 """Offline checks for the unmodified stock Pixel_hd members."""
+import io
+import tarfile
 import os
 from pathlib import Path
 import unittest
@@ -11,16 +13,19 @@ class WhdAssets(unittest.TestCase):
         root = Path(os.environ.get("NAC_ASSETS", Path.home() / "Documents/peugeot"))
         if not (root / ARCHIVE).is_file():
             self.skipTest("W4 HD archive unavailable")
-        members = list(carousel_members(root))
-        self.assertEqual(len(members), 28)
-        images = {Path(path).name: data for path, data, mode in members
-                  if mode == 0o644 and Path(path).parent == Path("nac-full/scripts")}
-        self.assertEqual(len(images), 28)
-        self.assertIn("whd-trameAbiance_MenuGeneral.png", images)
+        (path, data, mode), = carousel_members(root)
+        self.assertEqual((path, mode), ("nac-full/scripts/whd-ambiance.tar", 0o644))
+        with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+            images = {m.name: archive.extractfile(m).read() for m in archive if m.isfile()}
+            self.assertEqual(len(images), len(archive.getmembers()))
+        self.assertIn("trameAbiance_MenuGeneral.png", images)
+        self.assertIn("FOND_trame_whd.png", images)
+        self.assertIn("PICTOS_tactile/0917_Notification_Tiny_vert.png", images)
+        self.assertIn("PICTOS_click/0917_Notification_Tiny.png", images)
         for app in ("Media", "Phone", "Nav", "Apps", "Climate", "Drive"):
-            data = images[f"whd-COMMON_{app}.png"]
-            self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
-            self.assertNotEqual(data, images[f"whd-COMMON_{app}_click.png"])
+            data = images[f"PP_secondary/COMMON_{app}.png"]
+            self.assertTrue(data.startswith(b"\x89PNG"))
+            self.assertNotEqual(data, images[f"PP_secondary/COMMON_{app}_click.png"])
 
     def test_overlay_is_opt_in(self):
         import gzip

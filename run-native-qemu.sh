@@ -1027,6 +1027,14 @@ if [ "$mode" = stock ]; then
     if [ "$stock_ui" = 1 ] && [ "$display" != none ]; then
         append="$append nac.interactive=1"
     fi
+    # Stock WHD needs the Climate, Phone and Nav group providers.
+    columns_default=0
+    if [ "$stock_ui" = 1 ] && [ "$hmi_apps" != 0 ] && [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
+        columns_default=1
+    fi
+    if [ "${NAC_RT_STATUSBAR_COLUMNS:-$columns_default}" = 1 ]; then
+        append="$append nac.statusbar_columns=1"
+    fi
     # Tell the guest initramfs that this boot has a real HCI responder on the
     # second serial port. stage.sh keeps the stock bluetooth.service (Continental
     # CSR Synergy over ttymxc1) only for `nac.bt_hci=1`, and masks it otherwise

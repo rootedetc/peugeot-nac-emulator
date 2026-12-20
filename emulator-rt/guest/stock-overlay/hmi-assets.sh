@@ -86,16 +86,20 @@ if [ -d /tmp/nac/assets/pixel-whd ]; then
 fi
 
 # WHD uses the Pixel_hd universe. Keep the original PNGs in guest tmpfs.
-if [ -f /run/nac-full/whd-trameAbiance_MenuGeneral.png ]; then
+if [ -f /run/nac-full/whd-ambiance.tar ]; then
     whd=/media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/ambiance_1
-    mkdir -p "$whd/PP_secondary" || exit 1
-    cp /run/nac-full/whd-trameAbiance_MenuGeneral.png "$whd/trameAbiance_MenuGeneral.png" || exit 1
+    mkdir -p "$whd" || exit 1
+    /bin/tar -xf /run/nac-full/whd-ambiance.tar -C "$whd" || exit 1
     count=0
-    for image in /run/nac-full/whd-COMMON_*.png; do
-        cp "$image" "$whd/PP_secondary/${image##*/whd-}" || exit 1
-        count=$((count + 1))
+    for app in Apps Phone Climate Drive Media Settings Nav androidAuto carplay; do
+        for suffix in "" _click _disable; do
+            [ -s "$whd/PP_secondary/COMMON_${app}$suffix.png" ] && count=$((count + 1))
+        done
     done
     echo "NAC_WHD_CAROUSEL icons=$count"
+    if [ -s "$whd/FOND_trame_whd.png" ] && [ -s "$whd/PICTOS_tactile/0917_Notification_Tiny_vert.png" ]; then
+        echo "NAC_WHD_SIDEBAR frame=1 notification_empty=1"
+    fi
 fi
 
 # Stock welcome QML source binding: point only the Image source at the genuine
