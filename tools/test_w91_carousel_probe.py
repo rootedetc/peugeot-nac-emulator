@@ -299,6 +299,19 @@ class TestW91CarouselProbe(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     probe.gate_slot(env)
 
+    def test_cocoa_uses_interactive_launcher(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            launcher = d / "run-native-qemu.sh"
+            launcher.touch()
+            self.assertEqual(probe.launcher_command(d, cocoa=True), ["sh", str(launcher)])
+            env = probe.build_probe_env({"NAC_PROBE_COCOA": "1"}, d/"mon", d/"trace",
+                                        d/"trig", d/"persist", assets=d, qemu=d/"qemu")
+            self.assertEqual(env["NAC_NATIVE_DISPLAY"], "cocoa")
+            self.assertNotIn("NAC_NATIVE_VUC_SYNC", env)
+            self.assertNotIn("NAC_STOCK_AUDIO_NULL", env)
+            self.assertEqual(env["NAC_STOCK_HMI_APPS"], "1")
+
     def test_build_probe_env_sets_unified_flags_and_qemu(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)

@@ -861,6 +861,15 @@ if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
     qemu=${NAC_VUC_QEMU:-$HOME/nac-qemu-native-vuc/qemu-system-arm}
     [ -s "$qemu" ] || { echo "NAC_NATIVE_VUC_SYNC=1 needs the VUC-synced QEMU: set NAC_VUC_QEMU or build it with QEMU_DEST=\$HOME/nac-qemu-native-vuc sh tools/build_qemu_native.sh" >&2; exit 2; }
 fi
+# Cocoa exposes the HOME queue. On a patched build with the stock carousel
+# assets, clock the peer on the already selected binary. Explicit 0 opts out.
+if [ "$stock_ui" = 1 ] && [ "$display" = cocoa ] && [ "$gal_shim" = 1 ] &&
+   [ -z "${NAC_NATIVE_VUC_SYNC:-}" ] && [ -x "$qemu" ] &&
+   [ -s "$assets/firmware/w4-44.07.33.32/extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-pixel-hd.tar.gz" ] &&
+   LC_ALL=C grep -aq NAC_NATIVE_VUC_SYNC "$qemu"; then
+    export NAC_NATIVE_VUC_SYNC=1
+    echo "NAC_NATIVE_VUC_SYNC=1 source=cocoa" >&2
+fi
 for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qemu"; do
     [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }
 done

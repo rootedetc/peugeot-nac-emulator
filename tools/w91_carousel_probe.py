@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gated on-demand ECSPI1 VUC HOME + carousel + tile tap probe.
 
+NAC_PROBE_COCOA=1 exercises the interactive launcher with a visible window.
 With apps enabled, NAC_PROBE_SETTINGS_ONLY=1 isolates the gear and HOME
 without changing profiles. NAC_PROBE_CLIMATE_FIRST=1 plus a positive
 NAC_PROBE_CLIMATE_TIMEOUT_S isolates Climate instead. NAC_PROBE_COMBINED=1
@@ -125,7 +126,7 @@ def resolve_vuc_qemu(environ=None) -> Path:
         '             or set NAC_VUC_QEMU to an existing build')
 
 
-def launcher_command(root=None) -> list[str]:
+def launcher_command(root=None, *, cocoa=False) -> list[str]:
     """The gated stock lane command, independent of the caller's cwd."""
     root = ROOT if root is None else Path(root)
     launcher = root / 'run-native-qemu.sh'
@@ -134,7 +135,7 @@ def launcher_command(root=None) -> list[str]:
             f'Missing native stock HOME prerequisite: {launcher}\n'
             '  hint     : run the probe from a checkout of this repo '
             '(git pull --rebase)')
-    return ['sh', str(launcher), '--stock-os']
+    return ['sh', str(launcher)] + ([] if cocoa else ['--stock-os'])
 
 
 def _asset_error(path: Path, assets: Path, minimum: int, note: str) -> SystemExit:
@@ -163,7 +164,7 @@ def preflight(environ=None, root=None) -> dict:
     tools/native_home_trace.py, and the gate is still taken before this check.
     """
     env = os.environ if environ is None else environ
-    launcher = launcher_command(root)
+    launcher = launcher_command(root, cocoa=env.get("NAC_PROBE_COCOA") == "1")
     assets = resolve_assets(env, root)
     initrd_override = env.get('NAC_STOCK_INITRD')
     for path, minimum, note in REQUIRED_ASSETS:
@@ -437,8 +438,14 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
                     qemu: Path | None = None) -> dict[str, str]:
     """Env for the gated launcher (pure): explicit values win, else resolve."""
     env = build_spawn_env(base_env, sock)
-    for k, v in UNIFIED_7OVERLAY_ENV.items():
-        env.setdefault(k, v)
+    if base_env.get("NAC_PROBE_COCOA") == "1":
+        env["NAC_NATIVE_DISPLAY"] = "cocoa"
+        env.setdefault("NAC_STOCK_HMI_APPS", "1")
+        env.setdefault("NAC_STOCK_HOME_PLUGIN", "1")
+        env.setdefault("NAC_STOCK_HOME_TRACE", "1")
+    else:
+        for k, v in UNIFIED_7OVERLAY_ENV.items():
+            env.setdefault(k, v)
     assets = Path(assets) if assets is not None else resolve_assets(env)
     qemu_bin = Path(qemu) if qemu is not None else resolve_vuc_qemu(env)
     # Export the one asset root the preflight verified, so the launcher opens the
