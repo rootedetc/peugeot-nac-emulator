@@ -23,6 +23,7 @@ observe_dlt() {
                 valid = seconds(start) && seconds(stop) && stop+0 >= start+0
                 low = int(start*10000+0.5)
                 high = int((stop+10)*10000+0.5)
+                limit = 256
             }
             /^decoder_rc=/ { status=$1; now=$2; next }
             {
@@ -41,17 +42,21 @@ observe_dlt() {
                          line ~ /onregistrationfinished|onavailableupdatesforapplication|oncallerror|systemstate|notifyclienttochangestate/) kind="control"
                 else if (line ~ /commandreceived|readcommand|triggercommand|acceptinput|sswfilter|hmicommand|vuc_key|unsuported|triggercachedkey|processinputevent/) kind="input"
                 else if (line ~ /runup|zoneschanged|playerstate/) kind="state"
-                else if (line ~ /fallbackluc|luctimedout|showmainscreen|internalpanel|blackpanel|loadingpanel/) kind="panel"
-                else if (line ~ /hmi_2115|carousel|requestshow/) kind="screen"
+                # Post-HOME loading-panel restoration is logged outside the
+                # HOME window; keep the stock panel/QML lifecycle strings too.
+                else if (line ~ /fallbackluc|luctimedout|showmainscreen|internalpanel|blackpanel|loadingpanel|moduleischarging|onoff_0017|sltshowpanel|slthidepanel/) kind="panel"
+                else if (line ~ /hmi_2115|carousel|requestshow|generalselectionmenu|menupopup_generalmenu|selectapptimer|activatecurrentfocusitem|selectnextapp/) kind="screen"
                 else if (($7=="UIMP" || $7=="UIAP") && ($8=="CMgr" || $8=="HMCL")) kind="input"
                 else next
                 total++
                 inside = valid && timed && $4+0 >= low && $4+0 <= high
-                # Bound both candidate sets before validating the file clock.
-                if (++seen[kind] <= 16) fallback[total]=1
-                if (++bucket[kind,inside] <= (inside ? 12 : (kind=="life" || kind=="control" ? 16 : 4))) selected[total]=1
+                # Retain enough cases per kind that late loading-panel
+                # restoration records are not dropped after early startup
+                # chatter. A 147-match real log fits each 256 slot.
+                if (++seen[kind] <= limit) fallback[total]=1
+                if (++bucket[kind,inside] <= limit) selected[total]=1
                 if (total in fallback || total in selected)
-                    rows[total]=kind " " substr($0,1,280)
+                    rows[total]=kind " " substr($0,1,1000)
             }
             END {
                 lag=now-latest/10000

@@ -57,26 +57,50 @@ class HomeWatch(unittest.TestCase):
 
             out = run(1920058)
             self.assertIn('mode=window', out)
-            self.assertEqual(out.count(' early'), 4)
+            self.assertEqual(out.count(' early'), 22)
+            self.assertIn('just_before', out)
             self.assertIn('first_home', out)
             self.assertIn('runup once', out)
             self.assertIn('at_limit', out)
-            self.assertNotIn('just_', out)
-            self.assertEqual(out.count(' pressed'), 11)
-            self.assertIn('matches=41 shown=18 overflow=23', out)
+            self.assertIn('just_after', out)
+            self.assertEqual(out.count(' pressed'), 14)
+            self.assertIn('matches=41 shown=41 overflow=0', out)
             for stale in (192005, 19200580):
                 out = run(stale)
                 self.assertIn('mode=fallback', out)
-                self.assertEqual(out.count(' early'), 16)
-                self.assertNotIn('first_home', out)
+                self.assertEqual(out.count(' early'), 22)
+                self.assertIn('first_home', out)
+                self.assertIn('matches=41 shown=41 overflow=0', out)
             window.write_text('unknown 133.78\n')
             self.assertIn('mode=fallback', run(1920058))
 
+            # Retention stays bounded: 300 outside-window rows saturate the
+            # first 256 fallback slots, while the aligned in-window row is
+            # still kept under its own bucket.
+            (root / 'one.dlt').write_text(
+                row(990000, 'early') * 300 +
+                row(1234800, 'inside_row', 'HMCL') +
+                row(1920058, 'noise', 'DATS'))
+            aligned = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'],
+                                               text=True, timeout=3)
+            self.assertIn('mode=fallback', aligned)  # window still unknown
+            self.assertEqual(aligned.count(' early'), 256)
+            self.assertNotIn('inside_row', aligned)
+            self.assertIn('matches=301 shown=256 overflow=45', aligned)
+            window.write_text('123.48 133.78\n')
+            aligned = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'],
+                                               text=True, timeout=3)
+            self.assertIn('mode=window', aligned)
+            self.assertEqual(aligned.count(' early'), 256)
+            self.assertIn('inside_row', aligned)
+            self.assertIn('matches=301 shown=257 overflow=44', aligned)
+
     def test_lifecycle_bucket_and_launcher_patterns(self):
         # W87: applicationStarted/Paused and onEnterUserOnState/VisualOffState
-        # lines classify as "life" with their own retention bucket (16 outside
-        # the HOME window, not the state bucket's 4). Launcher replay/cache
-        # lines and the handler's unsupported-command warning classify input.
+        # lines classify as "life" with their own retention bucket. Launcher
+        # replay/cache lines and the handler's unsupported-command warning
+        # classify input. The widened 256-row buckets keep the full 20 early
+        # startup records and the three input lines.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'window').write_text('100.00 110.00\n')
@@ -108,8 +132,8 @@ class HomeWatch(unittest.TestCase):
                                           text=True, timeout=3)
             self.assertIn('mode=window', out)
             self.assertEqual(
-                out.count('void CHMIInternalApplicationMain::applicationStarted()'), 16)
-            self.assertEqual(out.count('NAC_HOME_DLT life '), 19)
+                out.count('void CHMIInternalApplicationMain::applicationStarted()'), 20)
+            self.assertEqual(out.count('NAC_HOME_DLT life '), 23)
             self.assertIn('applicationPaused()', out)
             self.assertIn('onEnterUserOnState()', out)
             self.assertIn('onEnterVisualOffState()', out)
@@ -120,6 +144,67 @@ class HomeWatch(unittest.TestCase):
             self.assertIn('triggerCachedKey()', out)
             self.assertIn('processInputEvent(int, bool)', out)
             self.assertIn('unsuported hmi command', out)
+            self.assertNotIn(' noise', out)
+
+    def test_post_show_panel_lifecycle_patterns(self):
+        # The stock loading panel can be re-shown after the HOME window. Keep
+        # QML/master/broker panel lifecycle strings and do not truncate long
+        # DLT lines before their diagnostic tail.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'window').write_text('100.00 110.00\n')
+            (root / 'uptime').write_text('120.00 0.00\n')
+            script = (WATCH.read_text().split('sample()')[0]
+                      .replace('/run/nac-home-window', str(root / 'window'))
+                      .replace('/tmp/dltoffline', tmp)
+                      .replace('/proc/uptime', str(root / 'uptime'))
+                      .replace('/usr/bin/timeout -t 15 /usr/bin/dlt-convert -a', 'cat'))
+
+            def row(ticks, text, ctx='FWKT', app='UIAP'):
+                return (f'1 2026/11/24 12:16:17.000000 {ticks} 002 ECU1 {app} '
+                        f'{ctx} log info V 1 [ {text}]\n')
+
+            long_tail = 'P' * 320 + 'ONOFF_0017_ModuleIsCharging:: showing'
+            rows = (
+                row(1050000, 'void CHMIInternalApplicationMain::showLoadingPanel()') +
+                row(1050001, 'void CHMIInternalApplicationMain::sltShowPanel(Panel)') +
+                row(1050002, 'void CHMIInternalApplicationMain::sltHidePanel(Panel)') +
+                row(1050003, 'ONOFF_0017_ModuleIsCharging:: showing') +
+                row(1050004, 'ONOFF_0017_ModuleIsCharging:: hidden') +
+                row(1050005, 'void HMIMaster::sltLoadingPanelWasHidden()', 'FWKT', 'UIMP') +
+                row(1050006, 'void HMIMaster::fallbackLUC()', 'FWKT', 'UIMP') +
+                row(1050007, 'void HMIMaster::sltLucTimedOut()', 'FWKT', 'UIMP') +
+                row(1050008, 'void ClientBroker::showInternalPanel(Panel)') +
+                row(1050009, 'void ClientBroker::hideInternalPanel(Panel)') +
+                row(1050010, 'void Launcher::triggerCachedKey()', 'FWKT', 'UIMP') +
+                row(1050011, 'void Launcher::processInputEvent(int, bool)', 'FWKT', 'UIMP') +
+                row(1050012, 'void HMIMaster::sgnShowLoadingPanel(int)') +
+                row(1050013, 'void HMIMaster::sgnCloseLoadingPanel(int)') +
+                row(1050014, 'void CCarouselHandler::sltSelectNextApp()') +
+                row(1050015, 'void MenuPopup_GeneralMenuLogic::selectAppTimer()') +
+                row(1050016, 'void MenuPopup_GeneralMenuLogic::activateCurrentFocusItem()') +
+                row(1050017, 'void HMIMaster::sltCloseLoadingPanel()') +
+                row(1050018, long_tail) +
+                row(1190000, 'noise', 'DATS'))
+            (root / 'one.dlt').write_text(rows)
+            out = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'],
+                                          text=True, timeout=3)
+            self.assertIn('mode=window', out)
+            self.assertEqual(out.count('NAC_HOME_DLT panel '), 14)
+            self.assertEqual(out.count('NAC_HOME_DLT input '), 2)
+            self.assertEqual(out.count('NAC_HOME_DLT screen '), 3)
+            self.assertIn('matches=19 shown=19 overflow=0', out)
+            for token in ('showLoadingPanel()', 'sltShowPanel(Panel)',
+                          'sltHidePanel(Panel)', 'ModuleIsCharging:: showing',
+                          'ModuleIsCharging:: hidden', 'sltLoadingPanelWasHidden()',
+                          'fallbackLUC()', 'sltLucTimedOut()', 'showInternalPanel(Panel)',
+                          'hideInternalPanel(Panel)', 'triggerCachedKey()',
+                          'processInputEvent(int, bool)', 'sgnShowLoadingPanel(int)',
+                          'sgnCloseLoadingPanel(int)', 'sltSelectNextApp()',
+                          'selectAppTimer()', 'activateCurrentFocusItem()',
+                          'sltCloseLoadingPanel()'):
+                self.assertIn(token, out)
+            self.assertIn('P' * 320 + 'ONOFF_0017_ModuleIsCharging:: showing', out)
             self.assertNotIn(' noise', out)
 
     def test_retained_log_and_page_samples(self):
@@ -165,8 +250,8 @@ class HomeWatch(unittest.TestCase):
                           run(script.replace('/usr/bin/sha256sum', tmp + '/missing')))
             script = script.replace('/usr/bin/sha256sum', shutil.which('sha256sum'))
             out = run(script)
-            self.assertEqual(out.count('NAC_HOME_DLT input '), 32)
-            self.assertEqual(out.count('decoder_rc=0 matches=43'), 2)
+            self.assertEqual(out.count('NAC_HOME_DLT input '), 80)
+            self.assertEqual(out.count('decoder_rc=0 matches=43 shown=43 overflow=0'), 2)
             for kind in ('life', 'panel', 'screen'):
                 self.assertIn('NAC_HOME_DLT ' + kind, out)
             self.assertNotIn('clock noise', out)

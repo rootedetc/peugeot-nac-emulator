@@ -961,6 +961,16 @@ static void life_hit(unsigned id,void *data)
     g_mutex_unlock(&lock);
 }
 
+/* A translated block may carry another mapping's VA (see life_hit's
+ * translated_match). A mismatched instruction word at a pinned site therefore
+ * identifies a different mapping, not a broken observer: skip that callback
+ * and keep tracing. Every registered hit still revalidates its page hash and
+ * opcode at execution, so a wrong mapping can never be attributed. */
+static bool opcode_skip(unsigned site, unsigned tag)
+{
+    return tag && site!=ENTER && site!=BROKER;
+}
+
 static void translate(struct qemu_plugin_tb *tb, void *unused)
 {
     (void)unused;
@@ -999,13 +1009,14 @@ static void translate(struct qemu_plugin_tb *tb, void *unused)
             if (size==4 && qemu_plugin_insn_data(insn,&word,4)!=4) size=0;
             unsigned tag=instruction_tag(j,size,word);
             if (j>=LUC_TIMEOUT && (tag || !panel_enabled)) continue;
-            if (tag && j!=ENTER && j!=BROKER) {
+            if (opcode_skip(j,tag)) {
+                static unsigned rejected[TOTAL_SITES];
                 g_mutex_lock(&lock);
-                if (!g_atomic_int_get(&stopped))
-                    fprintf(logfile,"opcode-site site=%u\n",j);
-                stop("opcode");
+                unsigned n=++rejected[j];
+                if (!(n&(n-1)))
+                    fprintf(logfile,"opcode_reject site=%u count=%u\n",j,n);
                 g_mutex_unlock(&lock);
-                return;
+                continue;
             }
             qemu_plugin_register_vcpu_insn_exec_cb(insn,execute,QEMU_PLUGIN_CB_R_REGS,
                                                    GUINT_TO_POINTER(j|tag));
@@ -1046,7 +1057,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_
     setvbuf(logfile,NULL,_IONBF,0);
     aec_enabled=!g_strcmp0(g_getenv("NAC_STOCK_AEC_TRACE"),"1");
     panel_enabled=aec_enabled && !g_strcmp0(g_getenv("NAC_NATIVE_VUC_SYNC"),"1");
-    deadline=g_get_monotonic_time()+420000000;
+    /* A full stock boot reaches the report near 520 s; keep observing well
+     * past the 2400 s probe limit so a post-report inspection cannot end the
+     * trace before the HMI menu lifecycle runs. */
+    deadline=g_get_monotonic_time()+(gint64)2400*G_USEC_PER_SEC;
     fprintf(logfile,"armed api=7 sites=%u\n",(unsigned)COUNT);
     if (panel_enabled) fprintf(logfile,"master_panel_armed sites=%u\n",(unsigned)(TOTAL_SITES-COUNT));
     if (aec_enabled) fprintf(logfile,"aec_armed sites=%u\n",(unsigned)G_N_ELEMENTS(aec_sites));

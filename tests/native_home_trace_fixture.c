@@ -105,6 +105,22 @@ int main(int argc, char **argv)
         execute(0,GUINT_TO_POINTER(site|instruction_tag(site,4,word)));
         return 0;
     }
+    if (mode==58) {
+        /* Translation-time mismatch policy: a pinned site whose word does not
+         * match is skipped, except ENTER/BROKER, whose alternate stock words
+         * stay registered as the screen mapping. */
+        for (unsigned s=0;s<COUNT;s++) {
+            unsigned good=instruction_tag(s,4,sites[s].word);
+            unsigned bad=instruction_tag(s,4,sites[s].word^1);
+            printf("mismatch site=%u good_skip=%u bad_tag=%u bad_skip=%u\n",
+                   s,opcode_skip(s,good),bad,opcode_skip(s,bad));
+        }
+        unsigned tag=instruction_tag(ENTER,4,0xe3c40001);
+        printf("alternate enter tag=%u skip=%u\n",tag,opcode_skip(ENTER,tag));
+        tag=instruction_tag(BROKER,4,0xe59d3040);
+        printf("alternate broker tag=%u skip=%u\n",tag,opcode_skip(BROKER,tag));
+        return 0;
+    }
     if (mode>=50 && mode<60) {
         assert(fread(code,1,sizeof code,stdin)==sizeof code);
         if (mode==53) code[17]^=1;

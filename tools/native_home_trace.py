@@ -25,6 +25,19 @@ SITE_POLICIES = {
 }
 AEC_SITES = 28
 PREVIOUS_AEC_SITES = 27
+EXTENDED_AEC_SITES = 64
+EXTENDED_AEC_EVENTS = (
+    'backend_session', 'policy_session', 'policy_change', 'manager_change',
+    'manager_available', 'service_available', 'service_get', 'manager_get',
+    'startup_change', 'registration_pack', 'registration_send',
+    'manager_ready', 'lc_nsm', 'lc_register', 'lc_registered', 'lc_get',
+    'lc_received', 'lc_changed', 'lc_convert', 'lc_signal', 'lc_client',
+    'lc_service', 'sem_update', 'session_write', 'product_pack', 'nsm_set',
+    'nsm_result', 'rtp_open', 'rtp_read', 'rtp_return', 'onuser_event',
+    'onuser_entry', 'onuser_dispatch', 'session_init', 'rtp_write',
+    'rtp_written',
+)
+EXTENDED_AEC_EVENT_SET = frozenset(EXTENDED_AEC_EVENTS)
 CAROUSEL_EVENTS = (
     'registration', 'started', 'paused', 'user_on', 'visual_off', 'handler',
     'gate', 'return_path', 'pass_gate', 'show_call', 'runup',
@@ -40,7 +53,7 @@ AEC_EVENT_INDEX = {event: index for index, event in enumerate(AEC_EVENTS)}
 STOP_REASONS = ('deadline', 'opcode', 'mapping', 'sp', 'limit', 'overlap',
                 'read_abi', 'registers')
 MARKER_TOKENS = ('armed', 'stop', 'aec_armed', 'aec_sites', 'aec_reject',
-                 'carousel')
+                 'carousel', 'opcode_reject')
 REG_EVENTS = ('request', 'ready', 'direct', 'deferred', 'replay', 'provider',
               'outbound', 'broker', 'master', 'appended', 'removed',
               'available', 'unavailable', 'home1', 'home2')
@@ -334,6 +347,9 @@ AEC_EVENT_LINE = re.compile(
     r'(?: image=(internal|unknown))?(.*)$')
 AEC_REJECT_LINE = re.compile(
     r'^aec_reject site=([a-z_]+) count=([0-9]+) base=([0-9a-f]{8})$')
+AEC_REJECT_PRODUCER_LINE = re.compile(
+    r'^aec_reject site=([a-z_]+) count=([0-9]+) pc=([0-9a-f]{8}) '
+    r'translated_match=([01])$')
 CAROUSEL_LINE = re.compile(
     r'^carousel event=([a-z_]+) homes=([0-9]+) cpu=([0-3])$')
 UINT32_MAX = 0xffffffff
@@ -394,6 +410,11 @@ def _stop_reason(line):
 
 def _aec_event_suffix(index, count, suffix):
     """Match only the ordered optional fields emitted for this observer site."""
+    # g_get_monotonic_time() is host uptime in microseconds and can exceed
+    # 32 bits after ~71 minutes; the producer prints it before candidate and
+    # page fields. Older captures have no us field and remain valid.
+    fields = r'(?: us=(0|[1-9][0-9]{0,18}))?'
+    UINT64_MAX = (1 << 64) - 1
     if count == 18:
         fields = ''
         if index <= 8 or index in (14, 15):
@@ -410,7 +431,6 @@ def _aec_event_suffix(index, count, suffix):
             for value in match.groups())
 
     candidate_sites = {1, 2, 3, 4, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27}
-    fields = ''
     if index in candidate_sites:
         fields += r'(?: candidate=return_chain translated=[0-9a-f]{8})?'
     if index <= 8 or index in (14, 15):
@@ -427,6 +447,8 @@ def _aec_event_suffix(index, count, suffix):
             26: r'(?: saved=[0-9a-f]{8})?',
         }.get(index, '')
         fields += rf'(?: sp=[0-9a-f]{{8}}{extra})?'
+    if index in (2, 3, 4):
+        fields += r'(?: context0=(0|[1-9][0-9]{0,9}))?'
     if index == 5:
         fields += r' state=(0|[1-9][0-9]{0,9})'
     elif index == 6:
@@ -436,9 +458,12 @@ def _aec_event_suffix(index, count, suffix):
     elif index == 27:
         fields += r'(?: key_equal=[01])?'
     match = re.fullmatch(fields, suffix)
-    return match is not None and all(
-        value is None or _bounded_uint(value, UINT32_MAX) is not None
-        for value in match.groups())
+    return (match is not None and
+            (match[1] is None or
+             _bounded_uint(match[1], UINT64_MAX) is not None) and
+            all(value is None or
+                _bounded_uint(value, UINT32_MAX) is not None
+                for value in match.groups()[1:]))
 
 
 def w87_readout(trace):
@@ -481,13 +506,13 @@ def w87_readout(trace):
     if aec_arm_lines and not aec_armed:
         return {'valid': False, 'reason': 'malformed-aec-arm-record',
                 'line': aec_arm_lines[0]}
-    aec_count = (_bounded_uint(aec_armed[1], AEC_SITES)
+    aec_count = (_bounded_uint(aec_armed[1], EXTENDED_AEC_SITES)
                  if aec_armed else None)
     if aec_armed:
         if aec_count is None:
             return {'valid': False, 'reason': 'unexpected-aec-site-count',
                     'aec_sites': aec_armed[1]}
-        if aec_count not in (18, PREVIOUS_AEC_SITES, AEC_SITES):
+        if aec_count not in (18, PREVIOUS_AEC_SITES, AEC_SITES, EXTENDED_AEC_SITES):
             return {'valid': False, 'reason': 'unexpected-aec-site-count',
                     'aec_sites': aec_count}
     elif any(kind in ('aec_sites', 'aec_reject')
@@ -496,6 +521,7 @@ def w87_readout(trace):
 
     aec = []
     rejects = []
+    opcode_rejects = []
     carousel = []
     for line, kind in marker_lines:
         if kind == 'aec_sites':
@@ -508,7 +534,7 @@ def w87_readout(trace):
             index = AEC_EVENT_INDEX[match[1]]
             image = match[5]
             suffix = match[6]
-            if ((aec_count == AEC_SITES and image is None) or
+            if ((aec_count in (AEC_SITES, EXTENDED_AEC_SITES) and image is None) or
                     (aec_count == 18 and image is not None) or
                     (image == 'internal' and (match[2] != '1' or match[3] != '1'))):
                 return {'valid': False, 'reason': 'malformed-aec-record', 'line': line}
@@ -530,19 +556,37 @@ def w87_readout(trace):
             aec.append(item)
         elif kind == 'aec_reject':
             match = AEC_REJECT_LINE.fullmatch(line)
-            if not match or match[1] not in AEC_EVENT_INDEX:
+            extended = False
+            if not match:
+                match = AEC_REJECT_PRODUCER_LINE.fullmatch(line)
+                extended = True
+            if not match or (extended and match[1] not in EXTENDED_AEC_EVENT_SET) or (
+                    not extended and match[1] not in AEC_EVENT_INDEX):
                 return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
             count = _bounded_uint(match[2], MAX_REJECT_COUNT)
             if count is None or count == 0:
                 return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
-            index = AEC_EVENT_INDEX[match[1]]
-            if aec_count == 18 or (aec_count is not None and index >= aec_count):
-                return {'valid': False, 'reason': 'aec-event-outside-site-count',
-                        'line': line, 'aec_sites': aec_count}
+            if extended:
+                if aec_count != EXTENDED_AEC_SITES:
+                    return {'valid': False, 'reason': 'aec-event-outside-site-count',
+                            'line': line, 'aec_sites': aec_count}
+            else:
+                index = AEC_EVENT_INDEX[match[1]]
+                if aec_count == 18 or (aec_count is not None and index >= aec_count):
+                    return {'valid': False, 'reason': 'aec-event-outside-site-count',
+                            'line': line, 'aec_sites': aec_count}
             if count & (count - 1):
                 return {'valid': False, 'reason': 'malformed-aec-reject', 'line': line}
             rejects.append({'site': match[1], 'count': count,
                             'base': match[3], 'image': 'unknown'})
+        elif kind == 'opcode_reject':
+            match = re.fullmatch(r'opcode_reject site=([0-9]+) count=([0-9]+)', line)
+            site = _bounded_uint(match[1], SITES - 1) if match else None
+            count = _bounded_uint(match[2], MAX_REJECT_COUNT) if match else None
+            if site is None or count is None or count == 0 or count & (count - 1):
+                return {'valid': False, 'reason': 'malformed-opcode-reject',
+                        'line': line}
+            opcode_rejects.append({'site': site, 'count': count})
         elif kind == 'carousel':
             match = CAROUSEL_LINE.fullmatch(line)
             if not match or match[1] not in CAROUSEL_EVENTS:
@@ -566,6 +610,7 @@ def w87_readout(trace):
                      'aec_sites': aec_count},
         'aec_observed': aec,
         'aec_rejected': rejects,
+        'opcode_rejected': opcode_rejects,
         'carousel_observed': carousel,
         'coverage': 'w87-readout',
         'inferences': [],

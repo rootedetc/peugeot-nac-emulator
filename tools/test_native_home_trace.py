@@ -88,6 +88,18 @@ class W87Readout(unittest.TestCase):
         self.assertEqual(result['observer']['aec_sites'], 18)
         self.assertEqual(result['aec_observed'][-1]['event'], 'metadata_call')
 
+    def test_observer_deadline_outlives_full_boot_probe(self):
+        # Full stock boots report near 520 s; the old 420 s deadline cut the
+        # trace before the HOME menu request and looked like a stopped trace.
+        source = h.SOURCE.read_text()
+        self.assertIn('deadline=g_get_monotonic_time()+(gint64)2400*G_USEC_PER_SEC;',
+                      source)
+        self.assertNotIn('deadline=g_get_monotonic_time()+420000000;', source)
+        # An unrelated mapping translated at a pinned VA is skipped, never a
+        # global stop; execution still revalidates page hash and opcode.
+        self.assertNotIn('stop("opcode")', source)
+        self.assertIn('opcode_reject site=%u count=%u', source)
+
     def test_committed_slot8_captures_match_producer_versions(self):
         key_trace = (ROOT / 'evidence/w87-key-slot8/witness/home-trace.local').read_text()
         key_result = h.w87_readout(key_trace)
@@ -106,6 +118,22 @@ class W87Readout(unittest.TestCase):
         self.assertEqual(fingerprint_result['observer']['aec_sites'], 27)
         self.assertTrue(any(event['image'] == 'internal'
                             for event in fingerprint_result['aec_observed']))
+
+    def test_opcode_reject_is_bounded_and_not_a_stop(self):
+        base = 'armed api=7 sites=44\n'
+        result = h.w87_readout(base + 'opcode_reject site=43 count=1\n')
+        self.assertTrue(result['valid'], result)
+        self.assertEqual(result['opcode_rejected'], [{'site': 43, 'count': 1}])
+        for line in ('opcode_reject site=43 count=3',
+                     'opcode_reject site=43 count=0',
+                     'opcode_reject site=44 count=1',
+                     'opcode_reject site=x count=1',
+                     'opcode_reject site=43',
+                     'opcode_reject site=43 count=1 extra=1'):
+            with self.subTest(line=line):
+                result = h.w87_readout(base + line + '\n')
+                self.assertFalse(result['valid'])
+                self.assertEqual(result['reason'], 'malformed-opcode-reject')
 
     def test_rejects_malformed_image_and_system_key_fields(self):
         for line in (
@@ -154,6 +182,64 @@ class W87Readout(unittest.TestCase):
             'aec_sites event=dispatch hmi=1 calls=1 homes=0 control_pages=111\n')
         self.assertTrue(incomplete['valid'])
         self.assertEqual(incomplete['aec_observed'][0]['event'], 'dispatch')
+
+    def test_current_producer_timestamp_field_is_accepted(self):
+        # The producer emits g_get_monotonic_time() in microseconds after the
+        # image field; it can exceed 32 bits and must not invalidate a trace.
+        base = ('armed api=7 sites=44\naec_armed sites=28\n')
+        line = ('aec_sites event=constructor hmi=0 calls=0 homes=0 '
+                'image=unknown us=9876543210 control_pages=111')
+        result = h.w87_readout(base + line + '\n')
+        self.assertTrue(result['valid'], result)
+        self.assertEqual(result['aec_observed'][0]['event'], 'constructor')
+        reply = ('aec_sites event=reply hmi=0 calls=0 homes=0 image=unknown '
+                 'us=9876543210 control_pages=111 bias=12345678 cpu=0 '
+                 'got=12345678 lr=12345678 sp=12345678 self=12345678 '
+                 'id=000000000000001e ctx=12345678 context0=3')
+        result = h.w87_readout(base + reply + '\n')
+        self.assertTrue(result['valid'], result)
+        self.assertEqual(result['aec_observed'][0]['event'], 'reply')
+        for bad in ('us=01', 'us=abc', 'us=123 us=456', 'us=' + '9' * 20):
+            damaged = line.replace('us=9876543210', bad)
+            with self.subTest(bad=bad):
+                result = h.w87_readout(base + damaged + '\n')
+                self.assertFalse(result['valid'])
+                self.assertEqual(result['reason'], 'malformed-aec-record')
+
+    def test_extended_producer_arm_and_reject_records(self):
+        base = 'armed api=7 sites=44\naec_armed sites=64\n'
+        trace = (base +
+                 'aec_sites event=constructor hmi=0 calls=0 homes=0 '
+                 'image=unknown us=12345 control_pages=111\n'
+                 'aec_reject site=backend_session count=1 pc=81234567 '
+                 'translated_match=0\n'
+                 'aec_producer event=lc_nsm us=12345 homes=0 cpu=0 '
+                 'pc=0000b4d4 verified=1 translated_match=1\n')
+        result = h.w87_readout(trace)
+        self.assertTrue(result['valid'], result)
+        self.assertEqual(result['observer']['aec_sites'], h.EXTENDED_AEC_SITES)
+        self.assertEqual(result['aec_rejected'][0]['site'], 'backend_session')
+        self.assertEqual(result['aec_rejected'][0]['base'], '81234567')
+        bad_arm = h.w87_readout('armed api=7 sites=44\naec_armed sites=65\n')
+        self.assertEqual(bad_arm['reason'], 'unexpected-aec-site-count')
+        for line in (
+                'aec_reject site=backend_session count=1 pc=81234567',
+                'aec_reject site=not_a_site count=1 pc=81234567 translated_match=0',
+                'aec_reject site=backend_session count=3 pc=81234567 translated_match=0',
+                'aec_reject site=backend_session count=1 pc=zzzzzzzz translated_match=0'):
+            result = h.w87_readout(base + line + '\n')
+            self.assertFalse(result['valid'], line)
+            self.assertEqual(result['reason'], 'malformed-aec-reject')
+        legacy = h.w87_readout(
+            'armed api=7 sites=44\naec_armed sites=28\n' +
+            'aec_sites event=constructor hmi=0 calls=0 homes=0 '
+            'image=unknown control_pages=111\n')
+        self.assertTrue(legacy['valid'], legacy)
+        wrong = h.w87_readout(
+            'armed api=7 sites=44\naec_armed sites=28\n' +
+            'aec_reject site=backend_session count=1 pc=81234567 '
+            'translated_match=0\n')
+        self.assertEqual(wrong['reason'], 'aec-event-outside-site-count')
 
     def test_rejects_malformed_arms_and_unsupported_sites(self):
         base = 'armed api=7 sites=44\n'
@@ -396,6 +482,25 @@ class Plugin(unittest.TestCase):
                 self.assertEqual(result['events'][0]['disposition'], expected)
             def mapping(mode, page):
                 return subprocess.check_output([fixture,str(mode)], input=page).decode()
+            # Translation-time mismatch policy, without a TB fake: every pinned
+            # site with its stock word is kept, a wrong word is skipped except
+            # ENTER/BROKER, and their alternate stock words stay registered.
+            policy = run(58).splitlines()
+            rows = [line.split() for line in policy if line.startswith('mismatch ')]
+            self.assertEqual(len(rows), h.SITES)
+            for row in rows:
+                fields = dict(item.split('=', 1) for item in row[1:])
+                site = int(fields['site'])
+                self.assertEqual(fields['good_skip'], '0')
+                expected = '0' if site in (31, 24) else '1'
+                self.assertEqual(fields['bad_skip'], expected, row)
+                self.assertNotEqual(fields['bad_tag'], '0')
+            alternate = {line.split()[1]: line.split() for line in policy
+                         if line.startswith('alternate ')}
+            for name in ('enter', 'broker'):
+                fields = dict(item.split('=', 1) for item in alternate[name][2:])
+                self.assertNotEqual(fields['tag'], '0')
+                self.assertEqual(fields['skip'], '0')
             for mode in (50, 54, 55, 56):
                 self.assertIn('stop reason=mapping', mapping(mode, bytes(4096)))
             root = (Path(firmware_assets.fw_root()) /
