@@ -10,6 +10,16 @@ import native_virtual_car_probe as vcar  # noqa: E402
 
 
 class TestNativeVirtualCar(unittest.TestCase):
+    def test_vehicle_observer_dropin(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", NAC_MOCK_VEHICLE_OBSERVE="1"):
+            data = vcar.overlay()
+            self.assertIn(b"nac-mock-vehicle.service.d/zz-observe.conf", data)
+            self.assertIn(b"Environment=NAC_MOCK_VEHICLE_OBSERVE=1\n", data)
+        with patch.dict("os.environ", NAC_MOCK_VEHICLE_OBSERVE="yes"):
+            with self.assertRaises(ValueError):
+                vcar.overlay()
+
     def test_watchdog_opt_in(self):
         from unittest.mock import patch
         import native_hmi_apps_probe

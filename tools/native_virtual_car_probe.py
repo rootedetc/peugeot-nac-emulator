@@ -48,6 +48,13 @@ def overlay(statusline=None, mock_vehicle=None):
                        ("nac-mock-vehicle.service", "sensor")):
         builder.add_file(f"nac-full/run/systemd/system/{unit}.d/vcar.conf",
                          (OVERLAY / f"vcar-{name}.conf").read_bytes())
+    # The stock initrd is prebuilt, so host observation flags need a RAM drop-in.
+    observe = os.environ.get("NAC_MOCK_VEHICLE_OBSERVE")
+    if observe is not None:
+        if observe not in ("0", "1"):
+            raise ValueError("NAC_MOCK_VEHICLE_OBSERVE must be 0 or 1")
+        builder.add_file("nac-full/run/systemd/system/nac-mock-vehicle.service.d/zz-observe.conf",
+                         f"[Service]\nEnvironment=NAC_MOCK_VEHICLE_OBSERVE={observe}\n".encode())
     # The broker writes SettingsSharedMemory in tenths of a degree. Give
     # it the same BSI input as the mock sensor without changing other units.
     sensor, = (line for line in (OVERLAY / "vcar-sensor.conf").read_text().splitlines()

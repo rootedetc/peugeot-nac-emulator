@@ -1131,6 +1131,19 @@ static int store_signal_list(pointer call, int peer_pid, int call_no, int *chang
                 }
                 if (diff) {
                     changed++;
+                    /* Some Climate orders use the byte array even when the
+                     * scalar is unchanged. Observe the stored bytes before
+                     * replacing them, preserving absent vs zero. */
+                    if (g_observe) {
+                        int k;
+                        for (k = 0; k < len || k < g_set[slot].len; k++) {
+                            int before = k < g_set[slot].len ? g_set[slot].data[k] : -1;
+                            int after = k < len ? bytes[k] : -1;
+                            if (before != after)
+                                fprintf(stderr, "NAC_MOCK_BYTE_CHANGE pid=%d call=%d id=%d index=%d old=%d new=%d\n",
+                                        peer_pid, call_no, (int)id, k, before, after);
+                        }
+                    }
                     if (has_value && g_observe && g_set[slot].value != (int)value) {
                         fprintf(stderr, "NAC_MOCK_VALUE_CHANGE pid=%d call=%d id=%d old=%d new=%d\n",
                                 peer_pid, call_no, (int)id, g_set[slot].value, (int)value);
