@@ -14,6 +14,35 @@ import w91_carousel_probe as probe
 
 
 class TileModeTests(unittest.TestCase):
+    def test_combined_requires_apps_and_visible_controls(self):
+        env = {"NAC_PROBE_COMBINED": "1"}
+        self.assertEqual(probe.tile_mode(env, True, 0), "combined")
+        self.assertEqual(probe.tile_mode(env, False, 0), "notification")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "regions.png"
+            _make_loading(path)
+            self.assertFalse(probe.climate_controls_visible(path))
+            im = Image.new("L", (1920, 720))
+            draw = ImageDraw.Draw(im)
+            for x in (480, 800, 1320):
+                draw.rectangle((x, 658, x+10, 680), fill=230)
+            im.save(path)
+            self.assertFalse(probe.climate_controls_visible(path))
+            draw.rectangle((930, 290, 990, 308), fill=110)
+            im.save(path)
+            self.assertTrue(probe.climate_controls_visible(path))
+
+    def test_settings_first_and_ac_guard(self):
+        env = {"NAC_PROBE_COMBINED": "settings-first"}
+        self.assertEqual(probe.tile_mode(env, True, 0), "settings-first")
+        result = {"steps": []}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(probe, "tap_point") as tap:
+            path = Path(tmp) / "blank.png"
+            _make_blank(path)
+            probe.probe_ac(None, path, Path(tmp), result, 0)
+            tap.assert_not_called()
+            self.assertFalse(result["steps"][0]["controls_visible"])
+
     def test_isolated_targets_preserve_defaults(self):
         self.assertEqual(probe.tile_mode({}, False, 0), "notification")
         self.assertEqual(probe.tile_mode({}, False, 120), "climate")

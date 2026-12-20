@@ -3,7 +3,10 @@
 
 With apps enabled, NAC_PROBE_SETTINGS_ONLY=1 isolates the gear and HOME
 without changing profiles. NAC_PROBE_CLIMATE_FIRST=1 plus a positive
-NAC_PROBE_CLIMATE_TIMEOUT_S isolates Climate instead.
+NAC_PROBE_CLIMATE_TIMEOUT_S isolates Climate instead. NAC_PROBE_COMBINED=1
+takes precedence with apps enabled and tries Climate, A/C, HOME, Settings,
+HOME. NAC_PROBE_COMBINED=settings-first reverses the app order. Set
+NAC_MOCK_VEHICLE_OBSERVE=1 with VCAR for sensor changes.
 
 Offline prerequisites are resolved once, before the boot, exactly the way
 run-native-qemu.sh resolves them: the asset root is NAC_ASSETS, else this
@@ -452,7 +455,41 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
     return env
 
 
+def climate_controls_visible(path):
+    """Guard the tablet tap with the AUTO and OPTIONS/A/C/OFF regions."""
+    with Image.open(path) as image:
+        if image.size != (1920, 720):
+            return False
+        gray = image.convert("L")
+        return (all(gray.crop((x-55, 650, x+55, 696)).getextrema()[1] > 170
+                    for x in (480, 800, 1320))
+                and gray.crop((890, 275, 1030, 330)).getextrema()[1] > 90
+                and gray.crop((930, 650, 1040, 696)).getextrema()[1] < 60)
+
+
+def probe_ac(qmp, p_fg, out, result, t0):
+    visible = climate_controls_visible(p_fg)
+    step = {"name": "climate_ac", "controls_visible": visible,
+            "t_s": round(time.monotonic() - t0, 2)}
+    result["steps"].append(step)
+    if visible:
+        step["console_offset"] = (out / "console.log").stat().st_size
+        tap_point(qmp, 800, 675)
+        time.sleep(8)
+        after_ac = out / "03b-after-ac.png"
+        capture_png(qmp, after_ac)
+        step.update(tap_xy=[800, 675], png=after_ac.name,
+                    diff=diff_pixels(p_fg, after_ac),
+                    console_end=(out / "console.log").stat().st_size)
+        # Allow a full post-tap offline DLT sweep before the final HOME.
+        time.sleep(35)
+
+
 def tile_mode(env, hmi_apps, climate_timeout):
+    if hmi_apps and env.get("NAC_PROBE_COMBINED") == "settings-first":
+        return "settings-first"
+    if hmi_apps and env.get("NAC_PROBE_COMBINED") == "1":
+        return "combined"
     if climate_timeout > 0 and (not hmi_apps or env.get("NAC_PROBE_CLIMATE_FIRST") == "1"):
         return "climate"
     if not hmi_apps:
@@ -605,12 +642,14 @@ def main():
                     else ("notification_panel", [110, 142])
                 )
                 mode = tile_mode(env, hmi_apps, climate_timeout)
-                direct_climate = mode == "climate"
+                direct_climate = mode in ("climate", "combined")
+                if mode == "combined":
+                    climate_timeout = climate_timeout or 120.0
                 if direct_climate:
                     first_label, first_xy = "climate", [565, 600]
 
-                # Tap first target via real QMP usb-tablet and poll up to 45s
-                # until a foreground stock UI settles.
+                # Use longer observation windows for the isolated app probes.
+                first_timeout = 120.0 if mode in ("settings", "settings-first") else 45.0
                 p_fg = out / ("02-settings-app.png" if hmi_apps and not direct_climate else "03-after-tile-foreground.png")
                 tap_point(qmp, first_xy[0], first_xy[1])
                 fg_info = poll_for_foreground(
@@ -618,9 +657,9 @@ def main():
                     p_fg,
                     p_before,
                     p_carousel,
-                    timeout_s=climate_timeout if direct_climate else (120.0 if mode == "settings" else 45.0),
+                    timeout_s=climate_timeout if direct_climate else first_timeout,
                     interval_s=2.0,
-                    wait_past_stable_ui=direct_climate,
+                    wait_past_stable_ui=direct_climate or mode == "settings-first",
                 )
                 result["steps"].append({
                     "name": "after_tile_foreground",
@@ -630,6 +669,9 @@ def main():
                     "t_s": round(time.monotonic() - t0, 2),
                     **fg_info,
                 })
+
+                if mode == "combined":
+                    probe_ac(qmp, p_fg, out, result, t0)
 
                 # Interactive in-app tap test in Settings (e.g. Profile 2 tab at 960, 675)
                 if mode == "full":
@@ -680,7 +722,7 @@ def main():
                 })
 
                 # If returned to the 6-tile carousel, test tapping stock app tiles
-                if ret_ok and mode == "full":
+                if ret_ok and mode in ("full", "combined", "settings-first"):
                     tile_targets = (
                         ("climate", 565, 600, "04-climate-app.png"),
                         ("media", 565, 120, "05-media-app.png"),
@@ -689,6 +731,10 @@ def main():
                         ("applications", 1355, 360, "08-applications-app.png"),
                         ("navigation", 565, 360, "09-navigation-app.png"),
                     )
+                    if mode == "combined":
+                        tile_targets = (("settings", 1810, 142, "04-settings-app.png"),)
+                    elif mode == "settings-first":
+                        tile_targets = tile_targets[:1]
                     cur_carousel = p_ret
                     for label, tx, ty, fname in tile_targets:
                         p_app = out / fname
@@ -696,12 +742,18 @@ def main():
                         time.sleep(3.0)
                         capture_png(qmp, p_app)
                         dismissed = not has_six_carousel_tiles(p_app) or diff_pixels(cur_carousel, p_app) > 5000
+                        app_timeout = 20.0 if dismissed else 4.0
+                        if mode == "settings-first":
+                            app_timeout = climate_timeout or 120.0
+                        elif mode == "combined":
+                            app_timeout = 120.0
                         app_info = poll_for_foreground(
                             qmp,
                             p_app,
                             p_before,
                             cur_carousel,
-                            timeout_s=20.0 if dismissed else 4.0,
+                            timeout_s=app_timeout,
+                            wait_past_stable_ui=mode != "full",
                             interval_s=2.0,
                         )
                         result["steps"].append({
@@ -713,6 +765,8 @@ def main():
                             "t_s": round(time.monotonic() - t0, 2),
                             **app_info,
                         })
+                        if mode == "settings-first":
+                            probe_ac(qmp, p_app, out, result, t0)
                         # Return to carousel via hardware VUC HOME
                         home_seq += 1
                         trace_offset = len(read_home_trace(trace))

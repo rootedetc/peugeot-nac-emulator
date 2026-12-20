@@ -35,7 +35,8 @@ observe_dlt() {
                 # onEnterVisualOffState) get their own bucket: they fire at most
                 # a few times per boot, mostly before the HOME window, where the
                 # old state bucket kept only 4 rows. W87 carousel-gate observer.
-                if (line ~ /applicationstarted|applicationpaused|useron|visualoff/) kind="life"
+                if ($7=="CLAP" && line ~ /air_conditioning|climateacfunctionlogic/) kind="ac"
+                else if (line ~ /applicationstarted|applicationpaused|useron|visualoff/) kind="life"
                 # Keep the shipped ControlService observer separate so an
                 # early registration is retained when input logs are busy.
                 else if ($8=="CTLS" && ($7=="UIMP" || $7=="UIAP") &&
