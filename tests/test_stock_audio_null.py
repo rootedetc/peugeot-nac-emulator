@@ -163,6 +163,36 @@ int main(void)
                     check=True, timeout=10)
                 self.assertIn(f'vuc_audio_offline={expected}', result.stdout)
 
+    def test_staging_script_fills_every_scope_and_keeps_existing_tables(self):
+        script = ROOT / 'emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh'
+        with tempfile.TemporaryDirectory() as work:
+            app = Path(work) / 'app'
+            source = Path(work) / 'audio-adapter.itz'
+            source.write_bytes(b'fixture')
+            kept = app / 'node' / 'resource-table-cfg.itz'
+            kept.parent.mkdir(parents=True)
+            kept.write_bytes(b'existing')
+            env = dict(os.environ, NAC_AUDIO_RCT_APP_ROOT=str(app),
+                       NAC_AUDIO_RCT_SOURCE=str(source),
+                       NAC_AUDIO_RCT_OWNER=f'{os.getuid()}:{os.getgid()}')
+            result = subprocess.run(['sh', script], env=env, capture_output=True,
+                                    text=True, check=True, timeout=5)
+            for scope in ('', '/node', '/defaultData', '/user', '/user/1',
+                          '/shared_public'):
+                table = app / scope.lstrip('/') / 'resource-table-cfg.itz'
+                self.assertTrue(table.is_file(), table)
+                if table != kept:
+                    self.assertEqual(table.read_bytes(), b'fixture')
+            self.assertEqual(kept.read_bytes(), b'existing')
+            self.assertIn('NAC_STOCK_AUDIO_RCT_STAGE scope=/user state=created',
+                          result.stdout)
+            self.assertIn('NAC_STOCK_AUDIO_RCT_STAGE scope=/node state=kept',
+                          result.stdout)
+            again = subprocess.run(['sh', script], env=env, capture_output=True,
+                                   text=True, check=True, timeout=5)
+            self.assertNotIn('state=created', again.stdout)
+            self.assertEqual(kept.read_bytes(), b'existing')
+
 
 class StockAudioNullTests(unittest.TestCase):
     def setUp(self):
