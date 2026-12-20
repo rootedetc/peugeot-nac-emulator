@@ -113,19 +113,22 @@ ssize_t fixture_readlink(const char *link, char *out, size_t cap)
 static ssize_t fixture_write(int fd, const void *buf, size_t count)
 {
     if (fd == STDERR_FILENO) {
-        static const char loaded_msg[] = "NAC_STOCK_VUC_AUDIO_OFFLINE loaded=1\n";
         static const char tx_msg[] = "NAC_STOCK_VUC_AUDIO_OFFLINE tx=ENODEV\n";
-        if (count == sizeof loaded_msg - 1 && !memcmp(buf, loaded_msg, count)) {
-            loaded++;
-        } else {
-            assert(count == sizeof tx_msg - 1);
-            assert(!memcmp(buf, tx_msg, count));
-            logged++;
-        }
+        assert(count == sizeof tx_msg - 1);
+        assert(!memcmp(buf, tx_msg, count));
+        logged++;
     } else {
         assert((fd == 9 || fd == 10) && count == 3 && errno == EAGAIN);
     }
     return count;
+}
+
+void fixture_raw_write(const char *buf, size_t count)
+{
+    static const char loaded_msg[] = "NAC_STOCK_VUC_AUDIO_OFFLINE loaded=1\n";
+    assert(count == sizeof loaded_msg - 1);
+    assert(!memcmp(buf, loaded_msg, count));
+    loaded++;
 }
 
 void *fixture_dlsym(void *handle, const char *name)
@@ -148,7 +151,9 @@ int main(void)
             shim = ROOT / 'emulator-rt/guest-src/nac_vuc_audio_offline.c'
             obj = Path(work) / 'shim.o'
             subprocess.run([cc, '-Dwrite=nac_write', '-Ddlsym=fixture_dlsym',
-                            '-Dreadlink=fixture_readlink', '-c', shim, '-o', obj],
+                            '-Dreadlink=fixture_readlink',
+                            '-DNAC_VUC_AUDIO_RAW_WRITE=fixture_raw_write',
+                            '-c', shim, '-o', obj],
                            check=True)
             subprocess.run([cc, source, obj, '-o', exe], check=True)
             subprocess.run([exe], check=True, timeout=5)

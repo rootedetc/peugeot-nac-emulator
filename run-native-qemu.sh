@@ -1287,8 +1287,15 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         adapter_dropin="$vuc_audio_dir/run/systemd/system/ovip-core-audio-system-adapter.service.d"
         mkdir -p "$vuc_audio_dir/helpers" "$vuc_audio_dir/scripts" "$adapter_dropin"
         "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 \
-            -Os -shared -fPIC -o "$vuc_audio_dir/helpers/libNacVucAudioOffline.so" \
-            emulator-rt/guest-src/nac_vuc_audio_offline.c -ldl
+            -Os -fno-stack-protector -fno-builtin -fPIC -c \
+            -o "$tmp/vuc-audio-offline.o" \
+            emulator-rt/guest-src/nac_vuc_audio_offline.c
+        "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both \
+            --allow-shlib-undefined \
+            -o "$vuc_audio_dir/helpers/libNacVucAudioOffline.so" \
+            "$tmp/vuc-audio-offline.o" \
+            "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
+            "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libdl.so.2"
         python3 tools/make_rct_fixture.py --preset audio-adapter \
             --out "$vuc_audio_dir/helpers/audio-adapter.itz"
         cp emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh "$vuc_audio_dir/scripts/"
@@ -1298,6 +1305,7 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
 Requires=nac-audio-rct.service
 After=nac-audio-rct.service
 [Service]
+StandardError=journal+console
 Environment=LD_PRELOAD=/tmp/nac/libNacVucAudioOffline.so
 EOF
         (cd "$tmp/vuc-audio" && find nac-full -print | sort | cpio -o -H newc > "$tmp/vuc-audio.cpio")
