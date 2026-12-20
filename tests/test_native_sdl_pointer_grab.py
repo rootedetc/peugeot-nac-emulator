@@ -157,7 +157,7 @@ class PointerGuardArgvTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display sdl,show-cursor=on",
                       res.stdout)
-        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=show-cursor nograb=1",
+        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=show-cursor cursor_arg=show-cursor nograb=1",
                       res.stdout)
 
     def test_preload_guard_can_be_opted_out(self):
@@ -166,7 +166,7 @@ class PointerGuardArgvTests(unittest.TestCase):
         # show-cursor=on alone still keeps the cursor visible / relative mode off
         self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display sdl,show-cursor=on",
                       res.stdout)
-        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=show-cursor nograb=0",
+        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=show-cursor cursor_arg=show-cursor nograb=0",
                       res.stdout)
 
     def test_explicit_show_cursor_reaches_the_command_line_verbatim(self):
@@ -179,7 +179,7 @@ class PointerGuardArgvTests(unittest.TestCase):
         res = self._run("none")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display none", res.stdout)
-        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=off nograb=0",
+        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=off cursor_arg=off nograb=0",
                       res.stdout)
         self.assertNotIn("show-cursor=on", res.stdout)
 
@@ -188,8 +188,9 @@ class PointerGuardArgvTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display cocoa,show-cursor=on",
                       res.stdout)
-        self.assertIn("NAC_NATIVE_ARGV_POINTER show_cursor=off nograb=0",
-                      res.stdout)
+        self.assertIn(
+            "NAC_NATIVE_ARGV_POINTER show_cursor=off cursor_arg=show-cursor nograb=0",
+            res.stdout)
         res_zoom = self._run("cocoa,zoom-to-fit=on")
         self.assertEqual(res_zoom.returncode, 0, res_zoom.stderr)
         self.assertIn(
@@ -199,6 +200,9 @@ class PointerGuardArgvTests(unittest.TestCase):
         self.assertEqual(res_override.returncode, 0, res_override.stderr)
         self.assertIn("NAC_NATIVE_ARGV_DISPLAY -display cocoa,show-cursor=off",
                       res_override.stdout)
+        self.assertIn(
+            "NAC_NATIVE_ARGV_POINTER show_cursor=off cursor_arg=user nograb=0",
+            res_override.stdout)
         self.assertNotIn("show-cursor=on", res_override.stdout)
 
 

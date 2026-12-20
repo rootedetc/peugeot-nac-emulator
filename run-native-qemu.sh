@@ -397,16 +397,17 @@ fi
 # sets cursor_hide = 0, and the NAC touchscreen OS renders no guest cursor.
 display_arg=$display
 sdl_pointer=off
+cursor_arg=off
 case $display in
     sdl|sdl,*)
         case $display in
-            *show-cursor=*) sdl_pointer=user ;;   # caller chose explicitly
-            *) display_arg="$display,show-cursor=on"; sdl_pointer=show-cursor ;;
+            *show-cursor=*) sdl_pointer=user; cursor_arg=user ;;   # caller chose explicitly
+            *) display_arg="$display,show-cursor=on"; sdl_pointer=show-cursor; cursor_arg=show-cursor ;;
         esac ;;
     cocoa|cocoa,*)
         case $display in
-            *show-cursor=*) ;;   # caller chose explicitly
-            *) display_arg="$display,show-cursor=on" ;;
+            *show-cursor=*) cursor_arg=user ;;   # caller chose explicitly
+            *) display_arg="$display,show-cursor=on"; cursor_arg=show-cursor ;;
         esac ;;
 esac
 sdl_nograb=0
@@ -1694,7 +1695,7 @@ if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
     # The display is part of the fixed command line, not of "$@", so it gets
     # its own witness line: -display sdl and -display cocoa lanes carry show-cursor=on.
     echo "NAC_NATIVE_ARGV_DISPLAY -display $display_arg"
-    echo "NAC_NATIVE_ARGV_POINTER show_cursor=$sdl_pointer nograb=$sdl_nograb"
+    echo "NAC_NATIVE_ARGV_POINTER show_cursor=$sdl_pointer cursor_arg=$cursor_arg nograb=$sdl_nograb"
     for a in "$@"; do
         echo "NAC_NATIVE_ARGV $a"
     done
