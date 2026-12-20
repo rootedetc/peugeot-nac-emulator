@@ -97,7 +97,14 @@ class HmiProbeTests(unittest.TestCase):
         subprocess.run(["sh", "-n"], input=files["hmi-diag.sh"], check=True)
         self.assertIn(b"GetConnectionUnixProcessID string:org.ovip.uifwk", files["hmi-diag.sh"])
         self.assertIn(b'nac-broker.service wayland.service', files["hmi-diag.sh"])
-        self.assertIn(b'AudioConfig|AudioContextProvider', files["hmi-diag.sh"])
+        self.assertIn(b'audioconfig|audiocontextprovider', files["hmi-diag.sh"])
+        self.assertIn(b'brs-amfmcore.service', files["hmi-diag.sh"])
+        # A burst of UI chatter must not evict the earlier kill record.
+        awk = files["hmi-diag.sh"].split(b"awk '", 1)[1].split(b"'", 1)[0]
+        rows = b"SETT Zone DistriDog::bark() Killed pid sucessfully: 42\n" + b"UIAP other\n" * 100
+        out = subprocess.check_output(["awk", awk.decode()], input=rows)
+        self.assertIn(b"HMI_PEER_WATCHDOG SETT Zone", out)
+        self.assertEqual(out.count(b"UIAP other"), 80)
         self.assertIn(b"-p OnFailure -p Restart", files["hmi-diag.sh"])
         self.assertIn(b'journalctl --no-pager --full -o cat -n 100 -u "$u"', files["hmi-diag.sh"])
         self.assertIn(b'audio=com.contiautomotive.Ovip.Audio.IAudioConfig', files["hmi-diag.sh"])

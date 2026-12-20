@@ -62,7 +62,7 @@ TTYPath=/dev/console
 """)
         builder.add_file("nac-full/scripts/hmi-diag.sh", ("""#!/bin/sh
 units='%s'
-units="$units nac-broker.service wayland.service"
+units="$units nac-broker.service wayland.service brs-amfmcore.service"
 for u in $units; do
     echo HMI_STOCK "$u"
     grep -E '^(Requires|After|Type|ExecStart|TimeoutSec|WatchdogSec)=' /etc/systemd/system/"$u"
@@ -100,8 +100,14 @@ for delay in 60 60 90 90 90; do
     for f in /tmp/dltoffline/*.dlt; do
         [ -f "$f" ] || continue
         /usr/bin/dlt-convert -a "$f" 2>/dev/null |
-            grep -Ei " CLAP |climate|driveapplication|mediaapplication|phoneapplication|internetapplication|showMainScreen|wd_trigger|UIAP|watchdog|SIGABRT|AudioConfig|AudioContextProvider" |
-            tail -80
+            awk '{
+                line=tolower($0)
+                if (line ~ /distridog.*expired|deadpids:|killed pid sucessfully|failed to kill pid/)
+                    print "HMI_PEER_WATCHDOG", $0
+                else if (line ~ / clap |climate|driveapplication|mediaapplication|phoneapplication|internetapplication|showmainscreen|wd_trigger|uiap|watchdog|sigabrt|audioconfig|audiocontextprovider/)
+                    rows[n++ %% 80]=$0
+            }
+            END { for (i=(n>80?n-80:0);i<n;i++) print rows[i %% 80] }'
     done
     echo HMI_SAMPLE_END
 done
