@@ -22,6 +22,44 @@ STOCK_CONFIG = ('.fail\n' + ESAI + NULL + 'load-module module-native-protocol-un
 
 
 class StockVucAudioTests(unittest.TestCase):
+    def test_staging_requires_mount_and_preserves_existing_entries(self):
+        script = (ROOT / 'emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh').read_text()
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            mount = work / 'mount'
+            mount.mkdir()
+            mounts = work / 'mounts'
+            fixture = work / 'fixture.itz'
+            fixture.write_bytes(b'fixture')
+            target = work / 'outside'
+            target.write_bytes(b'user data')
+            app = mount / 'ovip-core-audio-system-adapter'
+            app.mkdir()
+            (app / 'resource-table-cfg.itz').symlink_to(target)
+            node = app / 'node'
+            node.mkdir()
+            (node / 'resource-table-cfg.itz').symlink_to(work / 'missing')
+            bindir = work / 'bin'
+            bindir.mkdir()
+            chown = bindir / 'chown'
+            chown.write_text('#!/bin/sh\nexit 0\n')
+            chown.chmod(0o755)
+            script = script.replace('/Data/mnt-wt', str(mount))
+            script = script.replace('/proc/mounts', str(mounts))
+            script = script.replace('/tmp/nac/audio-adapter.itz', str(fixture))
+            env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ['PATH'])
+            mounts.write_text('')
+            result = subprocess.run(['sh', '-c', script], env=env, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b'persistence_mount_absent', result.stderr)
+            mounts.write_text(f'device {mount} ext4 rw 0 0\n')
+            subprocess.run(['sh', '-c', script], env=env, check=True, capture_output=True)
+            self.assertEqual(target.read_bytes(), b'user data')
+            self.assertTrue((node / 'resource-table-cfg.itz').is_symlink())
+            self.assertFalse((work / 'missing').exists())
+            self.assertEqual((app / 'defaultData/resource-table-cfg.itz').read_bytes(), b'fixture')
+            self.assertFalse(list(app.rglob('.nac-audio-rct.*')))
+
     def test_adapter_rct_declares_the_luc_file_and_last_source_key(self):
         with tempfile.TemporaryDirectory() as work:
             table = Path(work) / 'audio-adapter.itz'
@@ -112,6 +150,8 @@ int main(void)
         cases = (
             ([], {}, 1),
             (['--stock-os'], {}, 0),
+            (['--stock-ui'], {'NAC_STOCK_GAL_SHIM': '0'}, 0),
+            (['--stock-os'], {'NAC_STOCK_VUC_AUDIO_OFFLINE': '1'}, 1),
             ([], {'NAC_AUDIO_SOCK': '/tmp/nac-test-audio.sock'}, 1),
             ([], {'NAC_STOCK_VUC_AUDIO_OFFLINE': '0'}, 0),
         )
