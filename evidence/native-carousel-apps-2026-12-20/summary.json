@@ -1,0 +1,333 @@
+{
+  "before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "gate_slot": "1",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "steps": [
+    {
+      "name": "before_home",
+      "png": "01-before-home-trigger.png",
+      "t_s": 345.97
+    },
+    {
+      "name": "trigger_home_1",
+      "seq": 1,
+      "t_s": 345.97
+    },
+    {
+      "name": "trigger_home_2",
+      "seq": 2,
+      "t_s": 369.18
+    },
+    {
+      "name": "trigger_home_3",
+      "seq": 3,
+      "t_s": 392.41
+    },
+    {
+      "name": "after_home_1",
+      "seq": 3,
+      "png": "02-after-home-carousel.png",
+      "t_s": 415.95,
+      "wait_s": 60.88,
+      "six_tiles_heuristic": false,
+      "filter_accepted": null,
+      "diff_vs_before": 1061,
+      "trace": {
+        "begin_seq": false,
+        "carousel_show_calls": 0,
+        "carousel_return_paths": 0
+      }
+    },
+    {
+      "name": "after_tile_foreground",
+      "tap_label": "settings_gear",
+      "tap_xy": [
+        1810,
+        142
+      ],
+      "png": "02-settings-app.png",
+      "t_s": 463.23,
+      "settled": false,
+      "settle_kind": null,
+      "timeline": [
+        {
+          "poll": 1,
+          "elapsed_s": 2.16,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": -1
+        },
+        {
+          "poll": 2,
+          "elapsed_s": 4.38,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 3,
+          "elapsed_s": 6.61,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 4,
+          "elapsed_s": 8.84,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 5,
+          "elapsed_s": 11.07,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 6,
+          "elapsed_s": 13.3,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 7,
+          "elapsed_s": 15.54,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 8,
+          "elapsed_s": 17.76,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 9,
+          "elapsed_s": 19.99,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 10,
+          "elapsed_s": 22.22,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 11,
+          "elapsed_s": 24.45,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 12,
+          "elapsed_s": 26.71,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 13,
+          "elapsed_s": 28.96,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 14,
+          "elapsed_s": 31.23,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 15,
+          "elapsed_s": 33.48,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 16,
+          "elapsed_s": 35.74,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 17,
+          "elapsed_s": 37.97,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 18,
+          "elapsed_s": 40.22,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 19,
+          "elapsed_s": 42.48,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 20,
+          "elapsed_s": 44.71,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 21,
+          "elapsed_s": 46.97,
+          "six_tiles": false,
+          "diff_vs_before": 1061,
+          "diff_vs_carousel": 0,
+          "center_bright": 22826,
+          "diff_vs_prev": 0
+        }
+      ],
+      "six_tiles": false,
+      "diff_vs_before": 1061,
+      "diff_vs_carousel": 0,
+      "center_bright": 22826,
+      "diff_vs_prev": 0,
+      "poll": 21,
+      "elapsed_s": 46.97
+    },
+    {
+      "name": "settings_interactive_tap",
+      "tap_label": "profile_2_tab",
+      "tap_xy": [
+        960,
+        675
+      ],
+      "png": "02b-settings-interactive.png",
+      "t_s": 466.55,
+      "diff_vs_settings": 61221
+    },
+    {
+      "name": "trigger_home_2",
+      "seq": 4,
+      "t_s": 466.61
+    },
+    {
+      "name": "after_home_return",
+      "seq": 5,
+      "png": "03-carousel-seq2.png",
+      "t_s": 507.36,
+      "wait_s": 40.63,
+      "six_tiles_heuristic": false,
+      "filter_accepted": null,
+      "diff_vs_foreground": 7525,
+      "diff_vs_carousel": 7525,
+      "trace": {
+        "begin_seq": false,
+        "carousel_show_calls": 0,
+        "carousel_return_paths": 0
+      }
+    }
+  ],
+  "ready_at_s": 340.91,
+  "ready_reason": "whd+useron+runup+report_done",
+  "registration_before_home": {
+    "coverage": "complete",
+    "request": [
+      1,
+      2
+    ],
+    "outbound": [
+      1,
+      2
+    ],
+    "broker": [
+      1,
+      2
+    ],
+    "appended": [
+      1,
+      2
+    ],
+    "retained": [
+      1,
+      2
+    ],
+    "ready": true,
+    "waited_s": 0.0
+  },
+  "pid": 92073,
+  "drive": {
+    "observed": true,
+    "path": "/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+    "path_match": true,
+    "id": "nacroot",
+    "format": "raw",
+    "snapshot": "on",
+    "snapshot_on": true,
+    "sd_device_attached": true,
+    "verified": true,
+    "matching_drive_count": 1
+  },
+  "after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "sha_match": true,
+  "cleanup": {
+    "verified_no_descendants": true,
+    "remaining_pids": [],
+    "detail": "launcher exited; no live process with run group, QMP argument or observed PID"
+  }
+}
