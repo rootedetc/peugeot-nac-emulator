@@ -2,6 +2,8 @@
 
 The native launcher runs the shipped ARM Linux kernel and systemd on a patched QEMU 11.1.4 i.MX6 model. The SD root filesystem stays unmodified. QEMU uses disposable writes with `snapshot=on`. The stock UI uses software graphics and RAM-only overlays. Some peripheral services still use stand-ins.
 
+Current verified state and open limits: [notes/STATUS-2026-12-20.md](notes/STATUS-2026-12-20.md).
+
 ## Build and run
 
 Use an owner Mac with the pinned firmware bundle under `firmware/w4-44.07.33.32`, the staged Mesa and UI assets under `emulator-rt/guest`, Zig under `tools/zig`, dtc, cpio and the QEMU build dependencies. The builder expects a dedicated Git checkout of QEMU at tag `v11.1.4` and applies six patches there. Linux x86_64 is supported for the headless lanes: `tools/build_qemu_native.sh` configures arm-softmmu without a display backend (the launcher then keeps `display=none`), and an isolated worktree can point `NAC_ASSETS` at the populated checkout that holds the firmware, images, Zig and boot initramfs.
@@ -30,6 +32,11 @@ Always launch through `tools/qemu_gate.sh` and choose a free slot (`NAC_QEMU_SLO
 # (GAL shim, LVDS, touch, /dev/persist, virtual car, HMI apps, emulated NIC)
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh
+
+# In the interactive window the carousel opens on HOME, not at boot. The
+# launcher prints "NAC_VUC_HOME path=..."; from another terminal press HOME:
+python3 tools/native_vuc_rtp.py --home-counter <path> home
+# The stock popup closes itself after 7 s; touching it restarts the timer.
 
 # Minimal lane instead (shipped systemd, no UI/virtual-car defaults)
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \

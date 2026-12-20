@@ -4,18 +4,15 @@
 
 1. `GOALS.md` — canonical goals, Definition of Done, operating rules
    (monorepo now, research material already split out), lanes.
-2. `notes/STATUS-2026-12-18.md` — **current board**: verified results and
+2. `notes/STATUS-2026-12-20.md` — **current board**: verified results and
    remaining checks.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — hard rules for parallel agents: gate
    slots, port discipline, capacity, evidence rules.
-5. `notes/STATUS-2026-12-12.md`, `notes/STATUS-2026-12-11.md`,
-   `notes/STATUS-2026-12-10.md`, `notes/STATUS-2026-12-09.md`,
-   `notes/STATUS-2026-12-08.md`, `notes/STATUS-2026-12-07.md`,
-   `notes/STATUS-2026-12-06.md`, `notes/STATUS-2026-11-29.md`,
-   `notes/STATUS-2026-11-28.md` and
-   `notes/CLOUD-AI-HANDOVER-2026-11-27.md` — earlier boards/handovers, for
-   detail and traps (not for planning).
+
+Older boards (2026-11-23 through 2026-12-14) were removed on 2026-12-20 and
+remain in git history. `notes/CLOUD-AI-HANDOVER-2026-11-27.md` is still there
+for detail and traps (not for planning).
 
 Do not open REPORT.md, notes/EXPLOIT-AND-PAYLOADS.md, or the nac-exploit-lab
 repo unless the task explicitly requires it.

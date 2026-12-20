@@ -1,6 +1,6 @@
 # NOTES INDEX — which document is current vs historical
 
-**2026-12-18 update** · [Current board](STATUS-2026-12-18.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
+**2026-12-20 update** · [Current board](STATUS-2026-12-20.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
 
 
 Rule: **current truth lives in `GOALS.md` + `notes/STATUS-<date>.md`.** Every
@@ -37,13 +37,8 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-18.md` | **Current board.** Native systemd launcher, Linux snapshot and touch limits, HOME broker and WHD asset status, virtual-car telemetry, and USB/PCM evidence. |
-| `notes/STATUS-2026-12-14.md` | **Historical board (updated 2026-12-16).** Linux x86_64 combined carousel and native stock scanout verified separately. Includes Wave 80–87 history and Linux follow-ups. |
+| `notes/STATUS-2026-12-20.md` | **Current board.** Interactive Cocoa stock UI on macOS (one command), carousel/HOME, WHD sidebar graphics, Settings and Climate round trips, HVAC command path, crash attributions, plus carried-over snapshot/touch/USB/PCM evidence. Older boards were removed on 2026-12-20 and remain in git history. |
 | `evidence/linux-x86-bringup-2026-12-16/README.md` | Linux reference captures and run limits: combined carousel, shipped Media screen, and native stock touch before/after. |
-| `notes/STATUS-2026-12-13.md` | **Historical/detailed evidence:** Waves 61–81 evidence detail. Waves 71–81 include empty HOME filter lists and the stop at unobserved broker forwarding; pass=false; superseded as the current board by 2026-12-14. |
-| `notes/STATUS-2026-12-12.md` | **Prior board:** 2026-12-12 milestones — G2/D3 5-of-6 counted stock HOME passes, NavKit crash counters cleared to 0, CarPlay S3 service active + AEC `onLaunchApplication(5)` `rc=0` probe, Native QEMU LCDIF framebuffer verified live (sidebars; centre UI black) + unmodified stock systemd boot (17/20 units), Climate G4 keys live, Media G5 ownership, Wave 60 pivot to hardware-boundary virtualization, ~65% overall. |
-| `notes/STATUS-2026-12-11.md` | **Prior board:** December 11 Waves 12–14, `mms.service` ownership breakthrough, and carry-forward queue. |
-| `notes/STATUS-2026-12-10.md` | **Prior board:** December 10 waves and midnight wrap-up. |
 | `notes/re/home-0x20-rootcause-2026-12-12.md` | **HOME/G2:** root cause of `hw_delta=0` for counted stock HOME on all five open tiles — master-side SSW filter veto of the force-input ingress; armed vehicle-frame discriminator and G8-compliant fix. |
 | `notes/re/media-mms-launch-2026-12-10.md` | **Media:** `mms.service` multi-user closure gap and Slot 8 `ListDevices`/ownership analysis. |
 | `notes/re/media-mms-cas-open-2026-12-17.md` | **Media (W88):** which shipped process really opens `/var/lib/mms/jukebox.db` (mms daemon + jukebox indexer, pinned call sites) and why the CAS observer placement made every earlier open invisible; the opt-in fix and its live Slot 5 result. |
@@ -53,13 +48,7 @@ at nac-exploit-lab.
 | `notes/re/native-stock-os-gaps-2026-12-12.md` | **Native Stock-OS `--stock-os` gaps:** live Slot 2 systemd-on-LCDIF boot findings and ranked P0–P5 hardware/kernel/compositor roadmap. |
 | `notes/re/winston-fbdev-design-2026-12-12.md` | **Winston / Wayland fbdev design:** `libwlxs-viv-output.so` 32-symbol `libGAL` surface + Option B software `libGAL` shim & `/dev/galcore` plan for unmodified `wayland.service`. |
 | `notes/re/vuc-sim-emmc-storage-2026-12-12.md` | **VUC / eMMC storage design:** `ntw.ko` `vuc_sim` + `rtpreg:/dev/vuc_can` + `Data-mnt-wt.mount` (`/dev/persist`) native QEMU boundary spec. |
-| `notes/STATUS-2026-12-09.md` | **Prior board:** wave-5 results and the December 9 wrap-up. |
-| `notes/STATUS-2026-12-08.md` | **Historical board:** full 2026-12-08 wave-4 investigation (kept, evidence intact). |
 | `notes/b8-det-2026-12-08.md` | Opt-in deterministic single-client startup stub: offline evidence and gated A/B recipe. |
-| `notes/STATUS-2026-12-07.md` | **Historical board:** full 2026-12-07 investigation (kept, evidence intact). |
-| `notes/STATUS-2026-12-06.md` | **Historical board:** full 2026-12-06 investigation, portfolio verdicts and evidence pointers. |
-| `notes/STATUS-2026-11-29.md` | **Historical board:** preserved investigation history and evidence, including later 2026-12-06 additions (§7); superseded by the current board. |
-| `notes/STATUS-2026-11-28.md` | Previous board (historical detail for B1–B9 ancestry, drop-in fix, boot baseline) |
 | `notes/FLEET-BRIEF-2026-11-29.md` | Rulebook for the 20-agent fleet: hard rules, gate/slot/port discipline, per-package scope |
 | `notes/boot-2026-11-28.md` | Boot-speed lane: phase split, tb-size matrix, bench gate-wait fix, next targets |
 | `notes/virtualization-2026-11-28.md` | Why ARMv7 cannot be hardware-virtualized on Apple Silicon; KVM/translator options; TCG+savevm verdict |
@@ -80,7 +69,6 @@ at nac-exploit-lab.
 | `notes/plan-2026-11-28.md` | Runtime verification plan: official package, B2/B4 session, capture recipe |
 | `notes/fidelity-2026-11-28.md` | 1:1 fidelity audit: pixel provenance, 28-row screen matrix, fail-closed harness |
 | `notes/re-2026-11-28.md` | HmiAfwk in-process correction, navcore provider, climate/media/settings D-Bus map, host-draw audit |
-| `notes/STATUS-2026-11-27.md` | Previous board: verified state, blockers B1–B6, known traps (still the detail reference) |
 | `notes/INDEX.md` | This file |
 | `notes/CLOUD-AI-HANDOVER-2026-11-27.md` | Paste-ready generic handover prompt for a cloud AI + detail |
 | `notes/MISTRAL-VIBE-HANDOVER-2026-11-27.md` | Mistral Vibe Cloud-specific paste-ready prompt (offline-first: REA/specs/code, runtime pending) |
@@ -103,8 +91,9 @@ at nac-exploit-lab.
 
 ## Waves 61–70 — native stock-OS / P0 lane notes (2026-12-12 → 2026-12-13)
 
-For Wave 72 and Wave 73 runtime results and local witness paths, see
-the [historical P0 board](STATUS-2026-12-13.md#p0-stock-ui--touch--wave-73-verification).
+For Wave 72 and Wave 73 runtime results and local witness paths, see the
+sanitized evidence below; the historical P0 board (STATUS-2026-12-13.md) was
+removed on 2026-12-20 and remains in git history.
 
 Lane note → sanitized runtime summary in
 `evidence/p0-native-lvds-2026-12-13/` (see that directory's `README.md` for the
@@ -209,12 +198,13 @@ none of them carries a runtime verdict of its own.
 `CLOUD-HANDOVER-2026-11-25.md`, `CLOUD-HANDOFF-END-2026-11-25.md`,
 `LOCAL-CONTINUE-2026-11-25.md`, `LOCAL-CONTINUE-2026-11-25 2.md`,
 `HANDOFF-PROMPT.md`, `HANDOFF-PROMPT-2026-11-23.md`,
-`STATUS-2026-11-23.md`, `CODEX-REMOTE-PROMPT.md` (superseded by the
+`CODEX-REMOTE-PROMPT.md` (superseded by the
 2026-11-27 cloud handover for current work).
 
-Archive policy: when a handoff/status doc is superseded, prepend a banner
-pointing at `GOALS.md` + current `STATUS` rather than deleting it; keep evidence
-paths intact.
+Archive policy: superseded handoff/status docs normally keep a banner pointing
+at `GOALS.md` + current `STATUS`. The 2026-11-23 through 2026-12-14 STATUS
+boards were removed at the owner's request on 2026-12-20 and remain in git
+history; evidence paths were left intact.
 
 
 ## Public repository review — 2026-12-16

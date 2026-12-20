@@ -1,6 +1,6 @@
 # GOALS — canonical project goals, Definition of Done, and operating plan
 
-**2026-12-18 update** · [Current board](notes/STATUS-2026-12-18.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
+**2026-12-20 update** · [Current board](notes/STATUS-2026-12-20.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
 
 
 **Status:** plan of record · **last consolidated:** 2026-12-16 ·
@@ -19,7 +19,7 @@ read-only-backing overlay exception in `AGENTS.md`.
 
 The numbered capabilities the emulator must reach. Each row names its
 acceptance test and where its evidence lives. This table is the goal board;
-[STATUS](notes/STATUS-2026-12-18.md) is the live queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
+[STATUS](notes/STATUS-2026-12-20.md) is the live queue. Mock data must enter through real mechanisms (D-Bus providers, RCT
 fixtures, fake units, fake phone) so the REAL UI renders real screens;
 host-drawn UI presented as progress is forbidden and gets reverted (G8).
 
@@ -30,7 +30,7 @@ repeat passed the P0 compositing and touch witness with `REPORT_DONE` and
 zero failed units. It reached the shipped Empty list panel; the native
 six-tile carousel remains unverified. Media opens and
 the shipped service lists the jukebox; browsing and playback remain open.
-Existing counted HOME acceptance stays at 5/6. See the [current board](notes/STATUS-2026-12-14.md)
+Existing counted HOME acceptance stays at 5/6. See the [current board](notes/STATUS-2026-12-20.md)
 and [Linux captures](evidence/linux-x86-bringup-2026-12-16/README.md).
 
 **Linux checkpoint (2026-12-18):** The native systemd launcher is the only
@@ -39,12 +39,12 @@ from a snapshot; an interactive post-restore repaint is not yet verified.
 Both HOME rows reach the native broker and the filter accepts the event, but
 the visible six-tile return still needs the owner's WHD asset archive and a
 completed witness. The USB/PCM witness does not prove that the stock Media app
-can browse or play. See the [current board](notes/STATUS-2026-12-18.md).
+can browse or play. See the [current board](notes/STATUS-2026-12-20.md).
 
 | # | Capability | Est. % | Acceptance | Evidence / status |
 |---|---|---:|---|---|
-| G1 | Full boot: real kernel + real rootfs + shipped HMI → carousel + both sidebars, mouse-as-touch | **75%** | Single command, no manual guest commands; stock lane PASS with **0 failed units**. Boot budget (owner directive 2026-11-28: "much better"): **stage 1 ≤ 45 s**, stretch **≤ 30 s** by `tools/bench_boot.py`; old 90 s D0 remains a floor, not the target | 🟢 90 s floor met (`evidence/boot-bench/mac-d0-boot{1,2}.json`, 65.5/78.1 s) + `evidence/p0-stock-mac7/`. Settled A/B: 63.5/63.0 s default vs 45.8/47.4 s experimental pacing. **≤45 s unmet**; intermittent master-init stall remains. Native stock-OS P0 lane (W61–70): real stock sidebars/chrome on `/dev/fb0` (19 °C/12:14, `evidence/p0-native-lvds-2026-12-13/`) with live touch reactions measured in W68/W70 Slot 4, but the centre 6-tile carousel remains black and the witness still records `pass=false` — not a G1 pass. See [current board](notes/STATUS-2026-12-13.md). |
-| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | **85%** | `tools/six_tile_witness.py` / `tools/g2_combined.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟢 **5 of 6 tiles PASS counted stock HOME** (`open=true`, `home=true`, `show_delta=1`, `home_proof=counted-requestShow-1`, `verdict=pass`, `ROOTFS_SHA_MATCH=YES`): Media (`d91c9436`, `evidence/g2-home-w39-media-2026-12-12-slot3/`), Drive (`a31cc4d0`, `evidence/g2-home-w41-drive-2026-12-12-slot1/`), Apps (`1bf57510`, `evidence/g2-home-w41-apps-2026-12-12-slot2/`), Settings (`b3523fe1`, `evidence/g2-home-w42-settings-2026-12-12-slot1/`), Phone (`06696d21`, `evidence/g2-home-w42-phone-2026-12-12-slot2/`). Only Navigation remains open for 6/6. **NavKit milestone:** with early shipped FDWatcher init, both crash counters are cleared to 0 (`0x38f8b2cc=0`, `0x3823a168=0`, `FDWATCH after=0x75414f18`, `944cb8a1`, `evidence/nav-astra-fdwatch-2026-12-12-slot8/`); NavKit still exits before bus ownership. See [current board](notes/STATUS-2026-12-13.md). |
+| G1 | Full boot: real kernel + real rootfs + shipped HMI → carousel + both sidebars, mouse-as-touch | **75%** | Single command, no manual guest commands; stock lane PASS with **0 failed units**. Boot budget (owner directive 2026-11-28: "much better"): **stage 1 ≤ 45 s**, stretch **≤ 30 s** by `tools/bench_boot.py`; old 90 s D0 remains a floor, not the target | 🟢 90 s floor met (`evidence/boot-bench/mac-d0-boot{1,2}.json`, 65.5/78.1 s) + `evidence/p0-stock-mac7/`. Settled A/B: 63.5/63.0 s default vs 45.8/47.4 s experimental pacing. **≤45 s unmet**; intermittent master-init stall remains. Native stock-OS P0 lane (W61–70): real stock sidebars/chrome on `/dev/fb0` (19 °C/12:14, `evidence/p0-native-lvds-2026-12-13/`) with live touch reactions measured in W68/W70 Slot 4, but the centre 6-tile carousel remains black and the witness still records `pass=false` — not a G1 pass. See [current board](notes/STATUS-2026-12-20.md). |
+| G2 | Every carousel tile opens its real shipped app (Media, Phone, Settings, Drive, Apps/Internet, Nav) — open, usable, returns to HOME | **85%** | `tools/six_tile_witness.py` / `tools/g2_combined.py`: per tile `open=true` (real frame pixels) and `home=true` from the **stock vehicle input command 0x20** (`ClientBroker::sltForceInputNotification` → `CommandManager` → `requestShow(HMI_2115)`), proved by a counted new carousel requestShow | 🟢 **5 of 6 tiles PASS counted stock HOME** (`open=true`, `home=true`, `show_delta=1`, `home_proof=counted-requestShow-1`, `verdict=pass`, `ROOTFS_SHA_MATCH=YES`): Media (`d91c9436`, `evidence/g2-home-w39-media-2026-12-12-slot3/`), Drive (`a31cc4d0`, `evidence/g2-home-w41-drive-2026-12-12-slot1/`), Apps (`1bf57510`, `evidence/g2-home-w41-apps-2026-12-12-slot2/`), Settings (`b3523fe1`, `evidence/g2-home-w42-settings-2026-12-12-slot1/`), Phone (`06696d21`, `evidence/g2-home-w42-phone-2026-12-12-slot2/`). Only Navigation remains open for 6/6. **NavKit milestone:** with early shipped FDWatcher init, both crash counters are cleared to 0 (`0x38f8b2cc=0`, `0x3823a168=0`, `FDWATCH after=0x75414f18`, `944cb8a1`, `evidence/nav-astra-fdwatch-2026-12-12-slot8/`); NavKit still exits before bus ownership. See [current board](notes/STATUS-2026-12-20.md). |
 | G3 | Status line: real HH:MM clock + temperature rendered by the shipped UI | **90%** | Stock-lane PNG with real clock/temp text read from group data; no fake text | 🟢 **ACCEPTED 2026-12-06** (`53be85c8`): real shared-window 1920×720 frame shows clock and temperature text; 0 failed units/crashes. Sidebar right-bar gear placement fix verified at runtime (`d58e6581`, `evidence/astra-sidebar-rw-2026-12-12-slot6/`: `NAC_RT_STATUSBAR_RW_POS observed=1600`, `left_gear_zone=0`, `right_gear_zone=743`); mock outside-temp sensor path open. |
 | G4 | Climate/AC: real climate UI driven by mock CAN/sensor data through real service paths | **60%** | Climate screen frame from shipped QML fed by mock sensor providers | 🟡 **Real frame + `ClimateService` ownership + mock signal consumption + `ST_CLIM_TYPE_CFG=1`/`ST_CLIM_TYPING_CFG=1`/`ST_CLIM_AC_MAX_CFG=1` verified via real PCL** (`evidence/climate-g4-rct-2026-12-11-slot3/`). Full interactive controls acceptance remains open. |
 | G5 | Media: mock song/library data through real persistence (RCT/PCL); real Media app browses and plays | **55%** | Media app browsing mock library + playback state via real audio service | 🟡 Media app opens, stock writer produces a valid 31.7 KB SQLite DB (`evidence/media-quiescent-stock-db-2026-12-10-slot7/`), shipped `/usr/bin/mms` owns `com.contiautomotive.Multimedia` in 4 s (`NAC_RT_MMS_SERVICE=1`, `evidence/mms-service-optin-2026-12-11-slot8/`), and the jukebox path is verified live: real `/usr/bin/mms` answers `ListDevices` with `jukebox`/`plug:default`/`int32 513` and `MediaApplication` opens (`pixels=10712`; `849cbda4`, `evidence/astra-mms-jukebox-2026-12-12-slot6/`). Browsing/playback next. |
@@ -94,11 +94,11 @@ core emulator milestones (P1, P2) are green, because it depends on them
 
 A single command boots the real firmware in QEMU and, without manual guest
 commands, reaches a usable full HMI. Acceptance wording derives from the 2026-11-27
-snapshot; current evidence and limitations are on `notes/STATUS-2026-12-13.md`.
+snapshot; current evidence and limitations are on `notes/STATUS-2026-12-20.md`.
 
 | # | Criterion | Current scope and historical evidence |
 |---|---|---|
-| D0 | **Engineering budget (added 2026-11-27; tightened 2026-11-28):** cold boot → carousel **stage 1 ≤ 45 s, stretch ≤ 30 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands. The original ≤ 90 s number is a floor | 🟢 Historical 90 s floor met, 65.5/78.1 s. **≤45 s unmet**: settled default-pace baseline 63.5/63.0 s; experimental faster entry pace 45.8/47.4 s, all 7 markers, zero gate wait (`zeron/orch-boot45-entrypace` `b8c503a`). The experiment is not a released default or a stock-lane reliability verdict. See [current board](notes/STATUS-2026-12-13.md). |
+| D0 | **Engineering budget (added 2026-11-27; tightened 2026-11-28):** cold boot → carousel **stage 1 ≤ 45 s, stretch ≤ 30 s** on the owner Mac, measured by `tools/bench_boot.py`; no manual guest commands. The original ≤ 90 s number is a floor | 🟢 Historical 90 s floor met, 65.5/78.1 s. **≤45 s unmet**: settled default-pace baseline 63.5/63.0 s; experimental faster entry pace 45.8/47.4 s, all 7 markers, zero gate wait (`zeron/orch-boot45-entrypace` `b8c503a`). The experiment is not a released default or a stock-lane reliability verdict. See [current board](notes/STATUS-2026-12-20.md). |
 | D1 | Real WHD carousel + both status bars, real clock/date and temperature text | 🟡 Real carousel and both status bars; G3 verified visible clock and temperature in a shared-window capture. A visible date and the mock-sensor temperature path remain unproven. |
 | D2 | All six tiles open their **shipped** binaries and show a real app screen: Media, Phone, Navigation, Applications/Internet, Settings, Drive | 🟢 5 of 6 tiles pass counted stock HOME with real open + HOME-return frames (Media/Drive/Apps/Settings/Phone, see G2 evidence); Navigation still exits before bus ownership. An all-six pass is unmet. |
 | D3 | Sidebar HOME returns to the carousel; app switching and relaunch work | 🟢 Met on 5 of 6 tiles under the counted stock-HOME rule (`open=true`, `home=true`, `show_delta=1`, `home_proof=counted-requestShow-1`); Navigation remains the exception. |
@@ -145,7 +145,7 @@ optimization in favor of end-to-end UI functionality; the formally stated
 `HMI_2115` and verify the carousel on stock scanout. Wave 81 reached
 registration provider entry with an empty HOME filter list, and Wave 82
 hit the observer's opcode guard. Both witnesses reported `pass=false`.
-See the [current board](notes/STATUS-2026-12-14.md).
+See the [current board](notes/STATUS-2026-12-20.md).
 The prior Wave 71 assignments were Slot 3:
 retained 6-tile `HMI_2115` carousel plus a Settings tap response on
 `/dev/fb0`; Slot 5: VUC/persist `/dev/persist` ready plus the boot stall
@@ -293,7 +293,7 @@ that will become its future repo. If unsure, ask/record in
 ## 7. Where to start
 
 1. This file.
-2. `notes/STATUS-2026-12-18.md` — current verified state and priorities.
+2. `notes/STATUS-2026-12-20.md` — current verified state and priorities.
 3. `notes/INDEX.md` — which notes are current vs historical.
 4. `notes/FLEET-BRIEF-2026-11-29.md` — gate and evidence discipline.
 5. `notes/UPSTREAM-WATCH-2026-11-27.md` — external context (what exists publicly).
