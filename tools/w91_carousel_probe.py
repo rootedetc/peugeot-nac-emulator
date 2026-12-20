@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Slot 1 unified 7-overlay on-demand ECSPI1 VUC HOME + carousel + tile tap probe.
+"""Gated on-demand ECSPI1 VUC HOME + carousel + tile tap probe.
+
+With apps enabled, NAC_PROBE_SETTINGS_ONLY=1 isolates the gear and HOME
+without changing profiles. NAC_PROBE_CLIMATE_FIRST=1 plus a positive
+NAC_PROBE_CLIMATE_TIMEOUT_S isolates Climate instead.
 
 Offline prerequisites are resolved once, before the boot, exactly the way
 run-native-qemu.sh resolves them: the asset root is NAC_ASSETS, else this
@@ -448,6 +452,14 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
     return env
 
 
+def tile_mode(env, hmi_apps, climate_timeout):
+    if climate_timeout > 0 and (not hmi_apps or env.get("NAC_PROBE_CLIMATE_FIRST") == "1"):
+        return "climate"
+    if not hmi_apps:
+        return "notification"
+    return "settings" if env.get("NAC_PROBE_SETTINGS_ONLY") == "1" else "full"
+
+
 def gate_slot(env=None) -> str:
     """Return the held QEMU slot. Any gated slot is valid, not just slot 1."""
     env = os.environ if env is None else env
@@ -592,20 +604,21 @@ def main():
                     if hmi_apps
                     else ("notification_panel", [110, 142])
                 )
-                direct_climate = not hmi_apps and climate_timeout > 0
+                mode = tile_mode(env, hmi_apps, climate_timeout)
+                direct_climate = mode == "climate"
                 if direct_climate:
                     first_label, first_xy = "climate", [565, 600]
 
                 # Tap first target via real QMP usb-tablet and poll up to 45s
                 # until a foreground stock UI settles.
-                p_fg = out / ("02-settings-app.png" if hmi_apps else "03-after-tile-foreground.png")
+                p_fg = out / ("02-settings-app.png" if hmi_apps and not direct_climate else "03-after-tile-foreground.png")
                 tap_point(qmp, first_xy[0], first_xy[1])
                 fg_info = poll_for_foreground(
                     qmp,
                     p_fg,
                     p_before,
                     p_carousel,
-                    timeout_s=climate_timeout if direct_climate else 45.0,
+                    timeout_s=climate_timeout if direct_climate else (120.0 if mode == "settings" else 45.0),
                     interval_s=2.0,
                     wait_past_stable_ui=direct_climate,
                 )
@@ -619,7 +632,7 @@ def main():
                 })
 
                 # Interactive in-app tap test in Settings (e.g. Profile 2 tab at 960, 675)
-                if hmi_apps:
+                if mode == "full":
                     p_inapp = out / "02b-settings-interactive.png"
                     tap_point(qmp, 960, 675)
                     time.sleep(3.0)
@@ -667,7 +680,7 @@ def main():
                 })
 
                 # If returned to the 6-tile carousel, test tapping stock app tiles
-                if ret_ok and hmi_apps:
+                if ret_ok and mode == "full":
                     tile_targets = (
                         ("climate", 565, 600, "04-climate-app.png"),
                         ("media", 565, 120, "05-media-app.png"),
@@ -718,7 +731,7 @@ def main():
                         if not back_ok:
                             break
                         cur_carousel = p_back
-                elif ret_ok and not direct_climate:
+                elif ret_ok and mode == "notification":
                     p_tile2 = out / "05-after-second-tile.png"
                     tile2_label = None
                     tile2_xy = None

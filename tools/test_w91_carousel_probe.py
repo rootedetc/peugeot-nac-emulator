@@ -13,6 +13,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import w91_carousel_probe as probe
 
 
+class TileModeTests(unittest.TestCase):
+    def test_isolated_targets_preserve_defaults(self):
+        self.assertEqual(probe.tile_mode({}, False, 0), "notification")
+        self.assertEqual(probe.tile_mode({}, False, 120), "climate")
+        self.assertEqual(probe.tile_mode({}, True, 120), "full")
+        self.assertEqual(probe.tile_mode({"NAC_PROBE_SETTINGS_ONLY": "1"}, True, 0), "settings")
+        self.assertEqual(probe.tile_mode({"NAC_PROBE_CLIMATE_FIRST": "1"}, True, 120), "climate")
+
+
 def _make_blank(path: Path) -> Path:
     im = Image.new("RGB", (1920, 720), (0, 0, 0))
     im.save(path)
