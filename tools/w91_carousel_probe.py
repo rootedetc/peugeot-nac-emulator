@@ -270,6 +270,7 @@ def poll_for_foreground(
     timeout_s: float = 60.0,
     interval_s: float = 2.0,
     stable_diff_max: int = 5000,
+    wait_past_stable_ui: bool = False,
 ) -> dict:
     t0 = time.monotonic()
     prev_png = out_png.with_name(out_png.stem + ".prev.png")
@@ -301,18 +302,20 @@ def poll_for_foreground(
             metrics["diff_vs_prev"] = diff_prev
             metrics["poll"] = polls
             metrics["elapsed_s"] = round(time.monotonic() - t0, 2)
-            if len(timeline) < 60:
+            if len(timeline) < 120:
                 timeline.append({k: metrics[k] for k in (
                     "poll", "elapsed_s", "six_tiles", "diff_vs_before",
                     "diff_vs_carousel", "center_bright", "diff_vs_prev")})
             last_metrics = metrics
-            if stable and (is_fg or ui_progress):
+            deadline_reached = time.monotonic() - t0 >= timeout_s
+            if stable and (is_fg or (ui_progress and
+                                     (not wait_past_stable_ui or deadline_reached))):
                 settled = True
                 settle_kind = "app" if is_fg else "stable_ui"
                 break
             out_png.replace(prev_png)
             have_prev = True
-            if time.monotonic() - t0 >= timeout_s:
+            if deadline_reached:
                 # Restore the last captured frame to out_png
                 prev_png.replace(out_png)
                 have_prev = False
@@ -546,6 +549,7 @@ def main():
                 result["steps"].append({"name": "before_home", "png": p_before.name, "t_s": round(time.monotonic() - t0, 2)})
 
                 hmi_apps = env.get("NAC_STOCK_HMI_APPS") in ("1", "all")
+                climate_timeout = float(os.environ.get("NAC_PROBE_CLIMATE_TIMEOUT_S", "0"))
 
                 # Fire on-demand hardware ECSPI1 VUC HOME (up to 3 attempts when
                 # all stock HMI apps are starting concurrently under TCG).
@@ -588,6 +592,9 @@ def main():
                     if hmi_apps
                     else ("notification_panel", [110, 142])
                 )
+                direct_climate = not hmi_apps and climate_timeout > 0
+                if direct_climate:
+                    first_label, first_xy = "climate", [565, 600]
 
                 # Tap first target via real QMP usb-tablet and poll up to 45s
                 # until a foreground stock UI settles.
@@ -598,8 +605,9 @@ def main():
                     p_fg,
                     p_before,
                     p_carousel,
-                    timeout_s=45.0,
+                    timeout_s=climate_timeout if direct_climate else 45.0,
                     interval_s=2.0,
+                    wait_past_stable_ui=direct_climate,
                 )
                 result["steps"].append({
                     "name": "after_tile_foreground",
@@ -710,7 +718,7 @@ def main():
                         if not back_ok:
                             break
                         cur_carousel = p_back
-                elif ret_ok:
+                elif ret_ok and not direct_climate:
                     p_tile2 = out / "05-after-second-tile.png"
                     tile2_label = None
                     tile2_xy = None

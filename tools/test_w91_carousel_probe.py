@@ -156,6 +156,21 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertEqual(info["settle_kind"], "stable_ui")
             self.assertEqual(info["diff_vs_prev"], 0)
 
+    def test_long_poll_continues_past_stable_loading_to_foreground(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            blank = _make_blank(d / "blank.png")
+            carousel = _make_carousel(d / "carousel.png")
+            loading = _make_loading(d / "loading.png")
+            app = _make_foreground(d / "app.png")
+            info = probe.poll_for_foreground(
+                _FakeQmp([loading, loading, app, app]),
+                d / "out.png", blank, carousel,
+                timeout_s=30.0, interval_s=0.01, wait_past_stable_ui=True,
+            )
+            self.assertEqual(info["settle_kind"], "app")
+            self.assertEqual(info["poll"], 4)
+
     def test_count_trace_events(self):
         with tempfile.TemporaryDirectory() as td:
             trace = Path(td) / "home-trace.local"
