@@ -1349,6 +1349,13 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
 [Unit]
 Requires=nac-audio-rct.service
 After=nac-audio-rct.service
+# nac-audio-rct.service is a *condition*-skipped unit when no persist medium is
+# attached, so its Requires= no longer blocks this adapter. The adapter's only
+# persistence input is the resource table that staging unit writes (the RCT
+# rows FILE_OVIP_LUC_AUDIO_SRC / ERG_OVIP_ENT_AM_AUDIO_SOURCE), so it is not
+# applicable without one either: carry the same condition instead of starting
+# the shipped adapter half-configured. With a staged medium both units start.
+ConditionPathIsMountPoint=/Data/mnt-wt
 [Service]
 StandardError=journal+console
 Environment=LD_PRELOAD=/tmp/nac/libNacVucAudioOffline.so
@@ -1357,6 +1364,39 @@ EOF
         vuc_audio_cpio="$tmp/vuc-audio.cpio.gz"
         gzip -c "$tmp/vuc-audio.cpio" > "$vuc_audio_cpio"
         echo "NAC_STOCK_VUC_AUDIO_OFFLINE overlay=$vuc_audio_cpio"
+    fi
+    hmi_lang_cpio=""
+    if [ "$stock_ui" = 1 ]; then
+    # Headless stock lanes boot a cached base image that carries no UI-data
+    # payload, so /media/datastore/ui/HMILanguages/ is absent and the shipped
+    # master sends its clients sgnInitializeLanguage([], 0xFFFFFFFF). The shipped
+    # SettingsApp dies on that payload (2026-12-21 slot1: signal 11 -> failed
+    # ovip-sys-hmi-settings.service). Ship the one shipped descriptor the master
+    # scans for, under nac-full/scripts/ so stage.sh's scripts copy puts it at
+    # /run/nac-full/lang/en-EN.qm; nac-prepare.service installs it under /media.
+    # The bytes come from the firmware asset archive, never from a stand-in; an
+    # absent archive leaves the lane exactly as it is today.
+    lang_tar=$assets/emulator-rt/guest/assets/ui-app-data-resource.tar.gz
+    lang_qm="$tmp/lang/nac-full/scripts/lang/en-EN.qm"
+    if [ -s "$lang_tar" ]; then
+        mkdir -p "${lang_qm%/*}"
+        if tar -xzf "$lang_tar" -O \
+                ./media/datastore/ui/HMILanguages/en-EN.qm > "$lang_qm" 2>/dev/null &&
+                [ -s "$lang_qm" ]; then
+            (cd "$tmp/lang" && find nac-full -print | sort | cpio -o -H newc > "$tmp/lang.cpio")
+            hmi_lang_cpio="$tmp/lang.cpio.gz"
+            gzip -c "$tmp/lang.cpio" > "$hmi_lang_cpio"
+            echo "NAC_STOCK_HMI_LANG source=${lang_tar##*/} file=en-EN.qm bytes=$(wc -c < "$lang_qm" | tr -d ' ')"
+            if [ "$prepare_only" = 1 ]; then
+                cpio -it < "$tmp/lang.cpio" | sed 's/^/NAC_STOCK_HMI_LANG_MEMBER /'
+            fi
+        else
+            rm -f "$lang_qm"
+            echo "NAC_STOCK_HMI_LANG state=absent reason=en-EN.qm-not-extracted" >&2
+        fi
+    else
+        echo "NAC_STOCK_HMI_LANG state=absent reason=no-${lang_tar##*/}" >&2
+    fi
     fi
     vcar_cpio=""
     if [ "$vcar" = 1 ]; then
@@ -1531,7 +1571,8 @@ EOF
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
-        ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
+        ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} \
+        ${hmi_lang_cpio:+"$hmi_lang_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
         ${splash_cpio:+"$splash_cpio"} > "$tmp/overlay.img"
     if [ -n "$native_audio_cpio" ]; then
         cat "$native_audio_cpio" >> "$tmp/overlay.img"

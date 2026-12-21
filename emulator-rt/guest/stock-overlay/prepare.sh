@@ -115,6 +115,25 @@ else
     rm -f /run/nac-full/rw-data-tar.scope 2>/dev/null
 fi
 
+# HMI language catalogue. Internationalization::CLanguageMaster::readLanguageList
+# scans /media/datastore/ui/HMILanguages/ (decomp/hmimaster-full.c @ 0x37776448)
+# and HMIMaster::addClient sends that list plus getCurrentLanguageIndex() to
+# every registering app. --with-display extracts the whole directory above; a
+# lane without the payload used to leave it absent, so the master sent
+# sgnInitializeLanguage([], 0xFFFFFFFF) and the shipped SettingsApp died on the
+# empty list (2026-12-21 slot1: signal 11, ovip-sys-hmi-settings.service failed).
+# The base image carries the shipped en-EN descriptor as /run/nac-full/lang (see
+# tools/stock_full_boot.py add_hmi_language); installing it here is the same
+# firmware asset the display lane extracts, never a stand-in.
+if [ ! -d /media/datastore/ui/HMILanguages ] && [ -s /run/nac-full/lang/en-EN.qm ]; then
+    mkdir -p /media/datastore/ui/HMILanguages 2>/dev/null
+    if cp /run/nac-full/lang/en-EN.qm /media/datastore/ui/HMILanguages/en-EN.qm 2>/dev/null; then
+        echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages file=en-EN.qm state=staged"
+    else
+        echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages state=FAILED"
+    fi
+fi
+
 # Persistence write-through tree. Exact paths from notes/BOOT-LANE.md §1
 # (libpersistence_client_library / libpers_common / ovip-sys-rw-mount-points).
 mkdir -p /Data/mnt-wt /Data/mnt-rd 2>/dev/null
