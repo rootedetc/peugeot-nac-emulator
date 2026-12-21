@@ -1492,6 +1492,10 @@ class ReportLaneWaitBudget(unittest.TestCase):
 
 
 class MesaWaylandHardening(unittest.TestCase):
+    # Synthetic-base and fake-libGAL fixtures shared with the cpio assembly
+    # tests; overlay packing for the six HMI app units is asserted here too.
+    _write_synthetic_base = MaskFilterAndCpioAssembly._write_synthetic_base
+    _libgal = MaskFilterAndCpioAssembly._libgal
     """W66-U: 0x0 ABI, explicit Mesa staging, and general client coverage."""
 
     @staticmethod
@@ -1930,6 +1934,87 @@ class MesaWaylandHardening(unittest.TestCase):
         )
         self.assertNotIn(b'LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so', wl_text)
         self.assertNotIn(b'nac-mesa-client', wl_text)
+
+    def test_six_hmi_apps_always_get_mesa_dropins_without_unit_tree(self):
+        """The app units must not depend on discovery finding the unit files.
+
+        The live wave-3 run staged the Mesa/wayland drop-in only for settings +
+        the three uifwk units (5 members of the shipped overlay were missing),
+        because the asset checkout held a shallow rootfs (libs only, no
+        etc/systemd unit tree), so discovery silently fell back to the old
+        4-unit default. media/drive/phone/internet/climate then started with
+        stock EGL/GAL and SIGSEGV'd (status=11). The mandatory app set is now
+        static, so an asset rootfs WITHOUT any unit tree must still yield all
+        six drop-ins.
+        """
+        import gzip
+        from unittest.mock import patch
+
+        if not (os.environ.get('NAC_GAL_ZIG') or zig_path()):
+            self.skipTest('zig not available: the overlay packs the compiled '
+                          'libNacSettingsPath.so guard')
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_rootfs = Path(tmp) / 'shallow-rootfs'
+            empty_rootfs.mkdir()
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            wlegl = Path(tmp) / 'libNacWaylandEgl.so'
+            wlegl.write_bytes(b'\x7fELF-fake-wayland-egl')
+            out = Path(tmp) / 'gal.cpio.gz'
+            with patch.dict(os.environ, {'NAC_GAL_ROOTFS': str(empty_rootfs)}):
+                summary = build_gal_shim_overlay.build_overlay_cpio(
+                    'shim', base, self._libgal(tmp), out, wayland_egl=wlegl)
+            self.assertEqual(
+                [u for u in summary['mesa_wayland_client_units']
+                 if u in build_gal_shim_overlay.HMI_APP_UNITS],
+                sorted(build_gal_shim_overlay.HMI_APP_UNITS))
+            members = {rec['name']: rec for rec in
+                       stock_full_boot.cpio_parse(
+                           gzip.decompress(out.read_bytes()))}
+            for unit in ('ovip-sys-media-app.service',
+                         'ovip-sys-veh-drive-app.service',
+                         'ovip-sys-conn-phone-app.service',
+                         'ovip-sys-conn-internet-app.service',
+                         'ovip-sys-veh-climate.service'):
+                key = (f'nac-full/run/systemd/system/{unit}.d/'
+                       'zz-mesa-wayland.conf')
+                self.assertIn(key, members)
+                body = members[key]['body'].decode()
+                self.assertIn('Environment=EGL_PLATFORM=wayland', body)
+                self.assertIn('Environment=LIBGL_ALWAYS_SOFTWARE=1', body)
+                self.assertIn('Environment=GALLIUM_DRIVER=softpipe', body)
+                self.assertIn('Environment=LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri',
+                              body)
+                self.assertIn('Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client',
+                              body)
+                self.assertIn('Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so',
+                              body)
+                # Only Settings may carry the PCL path guard preload; adding it
+                # to every app would write a PCL path from the wrong process.
+                self.assertNotIn('libNacSettingsPath.so', body)
+
+    def test_discovery_unions_every_readable_rootfs(self):
+        """A populated sibling tree may only ADD units, never drop defaults."""
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rootfs = Path(tmp) / 'rootfs'
+            unitd = rootfs / 'etc/systemd/system'
+            unitd.mkdir(parents=True)
+            (unitd / 'navapp.service').write_text(
+                '[Service]\nExecStart=/usr/bin/nav -platform wayland\n')
+            # A stock unit that must stay out (it IS the compositor).
+            (unitd / 'wayland.service').write_text(
+                '[Service]\nExecStart=/usr/bin/wayland-viv-compositor\n')
+            # No marker at all: not a Qt/Wayland client.
+            (unitd / 'ovip-core-ssw-display-manager.service').write_text(
+                '[Service]\nExecStart=/usr/bin/DispMgrDaemon\n')
+            with patch.dict(os.environ, {'NAC_GAL_ROOTFS': str(rootfs)}):
+                units = build_gal_shim_overlay.discover_mesa_wayland_client_units()
+            self.assertIn('navapp.service', units)
+            self.assertNotIn('wayland.service', units)
+            self.assertNotIn('ovip-core-ssw-display-manager.service', units)
+            for unit in build_gal_shim_overlay.MESA_WAYLAND_CLIENT_UNITS_DEFAULT:
+                self.assertIn(unit, units)
 
 
 if __name__ == '__main__':

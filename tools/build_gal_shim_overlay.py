@@ -42,6 +42,13 @@ disappear with the QEMU snapshot):
   started). Both observers are RAM-only, observation-only, and reversible
   by unsetting the flag (byte-identical default assembly).
 
+The Mesa/wayland client drop-ins (zz-mesa-wayland.conf) are packed for the
+STATIC MESA_WAYLAND_CLIENT_UNITS_DEFAULT (the six app units incl. settings,
+media, drive, phone, internet, climate, plus the three uifwk processes) UNION
+every stock unit discovery finds, so a shallow asset checkout without the
+etc/systemd unit tree cannot silently ship five of the six apps without their
+EGL/LD_LIBRARY_PATH/LD_PRELOAD environment.
+
 The mask.list is extracted from the BASE image when the base carries it (the
 authoritative packed copy, including the NAC_RT_DATETIME_DAEMON conditional);
 otherwise it falls back to the stock-overlay source with an explicit
@@ -172,12 +179,53 @@ GAL_DIAG_DROPIN = (
 # wl_shm buffers which Winston's libwlxs-viv-output.so + nac_gal_soft2d.c blit
 # to /dev/fb0. Env-only: no ExecStart, timeout, or shipped-byte changes.
 SETTINGS_UNIT = 'ovip-sys-hmi-settings.service'
-MESA_WAYLAND_CLIENT_UNITS_DEFAULT = (
+# The six stock HMI app units that the app queue / carousel starts and that
+# every live run has seen SIGSEGV without the Mesa/EGL drop-in. They are a
+# STATIC default on purpose: discovery below reads the shipped unit files, and
+# the shallow decompressed rootfs an asset checkout ships may hold only the
+# loader libs (no etc/systemd unit tree at all). Discovery alone silently
+# dropped media/drive/phone/internet/climate in such a checkout, so those five
+# started without EGL_PLATFORM/LIBGL_ALWAYS_SOFTWARE/GALLIUM_DRIVER,
+# LD_LIBRARY_PATH=<mesa client> and the libNacWaylandEgl preload while the
+# uifwk processes had them. The uifwk trio and the app units are split so the
+# mandatory set is pinned by tests independently of what discovery finds.
+HMI_APP_UNITS = (
     SETTINGS_UNIT,
+    'ovip-sys-media-app.service',
+    'ovip-sys-veh-drive-app.service',
+    'ovip-sys-conn-phone-app.service',
+    'ovip-sys-conn-internet-app.service',
+    'ovip-sys-veh-climate.service',
+)
+UIFWK_UNITS = (
     'ovip-sys-hmi-uifwkappprocess.service',
     'ovip-sys-hmi-systemapp.service',
     'ovip-sys-hmi-uifwkmasterprocess.service',
 )
+MESA_WAYLAND_CLIENT_UNITS_DEFAULT = (*HMI_APP_UNITS, *UIFWK_UNITS)
+
+
+def stock_rootfs_candidates() -> tuple[Path, ...]:
+    """Rootfs locations to scan for stock units: sibling, this checkout, home.
+
+    The sibling firmware tree cannot be `require`d (it may be absent, and an
+    asset checkout the user passes with NAC_ASSETS need not be this worktree),
+    but when it IS present it is the authoritative unpacked tree.
+    """
+    rel = 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'
+    candidates = []
+    try:
+        import firmware_assets
+    except ImportError:  # pragma: no cover - standalone copy
+        firmware_assets = None
+    if firmware_assets is not None:
+        candidates.append(Path(firmware_assets.fw_root()) / rel)
+    candidates.extend((ROOT / rel, Path.home() / 'Documents/peugeot' / rel))
+    seen: list[Path] = []
+    for candidate in candidates:
+        if candidate not in seen:
+            seen.append(candidate)
+    return tuple(seen)
 
 
 def discover_mesa_wayland_client_units() -> tuple[str, ...]:
@@ -186,22 +234,17 @@ def discover_mesa_wayland_client_units() -> tuple[str, ...]:
     Unit drop-ins are used instead of a manager-wide DefaultEnvironment:
     system.conf.d is absent from the shipped v219 rootfs, while systemd v219
     is already proven to load per-unit *.d/*.conf files by the stock units.
+
+    Discovery unions every readable stock unit tree (shallow asset checkouts
+    can hold units under a different prefix than a full unpack) on top of the
+    static MESA_WAYLAND_CLIENT_UNITS_DEFAULT, so it can only ever ADD units.
     """
-    rootfs = os.environ.get('NAC_GAL_ROOTFS')
-    if not rootfs:
-        rootfs = str(ROOT / 'firmware/w4-44.07.33.32/unpacked/'
-                     'rootfs-nand/ubifs-root')
-        try:
-            import firmware_assets
-        except ImportError:  # pragma: no cover - standalone copy
-            firmware_assets = None
-        if firmware_assets is not None:
-            rootfs = str(firmware_assets.require(
-                'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'))
-        elif not Path(rootfs).is_dir():
-            rootfs = str(Path.home() / 'Documents/peugeot/firmware/'
-                         'w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
-    root = Path(rootfs)
+    roots = []
+    explicit = os.environ.get('NAC_GAL_ROOTFS')
+    if explicit:
+        roots.append(Path(explicit))
+    else:
+        roots.extend(stock_rootfs_candidates())
     found = set(MESA_WAYLAND_CLIENT_UNITS_DEFAULT)
     markers = (
         b'-platform wayland',
@@ -209,23 +252,24 @@ def discover_mesa_wayland_client_units() -> tuple[str, ...]:
         b'QML2_IMPORT_PATH',
         b'libQt5Wayland',
     )
-    for directory in (
-        root / 'etc/systemd/system',
-        root / 'lib/systemd/system',
-        root / 'usr/lib/systemd/system',
-    ):
-        if not directory.is_dir():
-            continue
-        for path in directory.glob('*.service'):
-            name = path.name
-            if name == WAYLAND_UNIT:
+    for root in roots:
+        for directory in (
+            root / 'etc/systemd/system',
+            root / 'lib/systemd/system',
+            root / 'usr/lib/systemd/system',
+        ):
+            if not directory.is_dir():
                 continue
-            try:
-                body = path.read_bytes()
-            except OSError:
-                continue
-            if any(marker in body for marker in markers):
-                found.add(name)
+            for path in directory.glob('*.service'):
+                name = path.name
+                if name == WAYLAND_UNIT:
+                    continue
+                try:
+                    body = path.read_bytes()
+                except OSError:
+                    continue
+                if any(marker in body for marker in markers):
+                    found.add(name)
     return tuple(sorted(found))
 
 
