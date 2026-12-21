@@ -11,7 +11,9 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +24,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_jukebox_verify as njv  # noqa: E402
 
 DB_PATH = njv.DB_PATH
+ROOT = Path(__file__).resolve().parents[1]
+GUEST_SCRIPT = ROOT / "emulator-rt/guest/stock-overlay/jukebox-export.sh"
+GUEST_UNIT = (ROOT / "emulator-rt/guest/stock-overlay/run/systemd/system/"
+                    "nac-jukebox-export.service")
 
 
 def make_db(tables=None, rows=0, extra_sql=()):
@@ -526,6 +532,278 @@ class Cli(unittest.TestCase):
         self.assertEqual(report["frame_error"]["reason"], "no_frame")
         self.assertEqual(report["export_refused"]["reason"], "writer_alive")
         self.assertIsNone(report["db"])
+
+
+class GuestExportScript(unittest.TestCase):
+    """Run the real guest helper (`stock-overlay/jukebox-export.sh`) and feed its
+    console output to this tool.
+
+    This is the pairing test the host verifier was missing: the format section
+    of `native_jukebox_verify.py` is a contract with a script that lives in the
+    image, so the script itself is executed here (host dash, synthetic DB in a
+    temp dir) and its stdout must be a frame that verifies to PASS. Nothing is
+    faked: the quiescence digest, the base64 body and the declared sha256 all
+    come from the script.
+
+    Writer detection is pointed at a fixture `proc` tree (the script's
+    NAC_JUKEBOX_PROC_ROOT seam, the same shape as NAC_NATIVE_ASOUND_ROOT in
+    nac-native-audio.sh) so a host with thousands of fds does not make one
+    scan take seconds; one test runs against the real /proc as well.
+    """
+
+    MARKER = Path("/run/nac-full/with-jukebox-export")
+    HOLDER_PID = 4242
+
+    def setUp(self):
+        if self.MARKER.exists():
+            self.skipTest("host carries the guest opt-in marker %s" % self.MARKER)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.proc = self.dir / "proc"
+        (self.proc / str(self.HOLDER_PID)).mkdir(parents=True)
+        (self.proc / str(self.HOLDER_PID) / "comm").write_text("init\n")
+
+    def run_guest(self, db_path, proc=None, **env_extra):
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("NAC_")}
+        env["NAC_JUKEBOX_DB_PATH"] = str(db_path)
+        env["NAC_JUKEBOX_PROC_ROOT"] = str(self.proc if proc is None else proc)
+        env["NAC_JUKEBOX_EXPORT_WAIT"] = "2"
+        env["NAC_JUKEBOX_EXPORT_SETTLE"] = "1"
+        env.update(env_extra)
+        return subprocess.run(["sh", str(GUEST_SCRIPT)], env=env, text=True,
+                              capture_output=True, timeout=120)
+
+    def hold_fd(self, db, pid=None, name="7"):
+        fd_dir = self.proc / str(pid or self.HOLDER_PID) / "fd"
+        fd_dir.mkdir(parents=True, exist_ok=True)
+        (fd_dir / name).symlink_to(db)
+
+    def test_real_script_emits_a_frame_the_tool_verifies(self):
+        db = self.dir / "jukebox.db"
+        data = make_db(tables={"basic_track_data": ["track_id", "filename",
+                                                   "class"],
+                               "audio_data": ["track_id", "title"]},
+                       rows=4)
+        db.write_bytes(data)
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stderr, "")
+        self.assertIn(njv.QUIESCENT + " ", run.stdout)
+        self.assertIn("reason=writer_exited", run.stdout)
+        self.assertIn(njv.BEGIN + " ", run.stdout)
+        self.assertIn(njv.END + " ", run.stdout)
+        # The observer's sample and the frame must be the same bytes: the tool
+        # would call a mismatch drift and FAIL the run.
+        report = njv.verify(text=run.stdout, data=db.read_bytes())
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertEqual(report["db"]["track_rows"], 4)
+        self.assertEqual(report["db"]["sha256"], hashlib.sha256(data).hexdigest())
+        self.assertTrue(report["checks"]["quiescence_proven"])
+        self.assertFalse(report["quiescence"]["drifted"])
+        self.assertTrue(report["checks"]["console_matches_file"])
+        self.assertIn("was quiescent first", report["claim"])
+
+    def test_ram_copy_is_removed_and_the_db_is_never_written(self):
+        db = self.dir / "jukebox.db"
+        data = make_db(rows=2)
+        db.write_bytes(data)
+        before = sorted(Path("/tmp").glob("nac-jukebox-export.*"))
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(sorted(Path("/tmp").glob("nac-jukebox-export.*")), before)
+        self.assertEqual(db.read_bytes(), data)
+
+    def test_settle_zero_still_terminates_and_verifies(self):
+        # NAC_JUKEBOX_EXPORT_SETTLE=0 would leave the stability loop without a
+        # sleep *and* without progress; the script clamps it to 1 s.
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=1))
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_SETTLE="0")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(njv.verify(text=run.stdout)["verdict"], "PASS")
+
+    def test_missing_db_is_inconclusive_not_a_frame(self):
+        missing = self.dir / "not-there.db"
+        run = self.run_guest(missing, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_WAIT="1")
+        self.assertEqual(run.returncode, 1)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+        self.assertIn("reason=db_missing", run.stdout)
+        self.assertIn(njv.QUIESCENT + " ", run.stdout)
+        self.assertIn("reason=timeout", run.stdout)
+        report = njv.verify(text=run.stdout)
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertEqual(report["frame_error"]["reason"], "no_frame")
+        self.assertFalse(report["quiescence"]["quiescent"])
+
+    def test_held_fd_blocks_the_export(self):
+        # An fd whose target is the DB (or a sidecar) is exactly what the shipped
+        # indexer holds while it writes; any holder stops the frame, so a
+        # half-written copy can never be exported.
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=3))
+        self.hold_fd(db)
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_WAIT="1")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+        self.assertIn(njv.QUIESCENT + " ", run.stdout)
+        self.assertIn("reason=writer_alive pid=%d" % self.HOLDER_PID, run.stdout)
+        self.assertIn("state=writer-alive", run.stdout)
+        report = njv.verify(text=run.stdout)
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+        self.assertFalse(report["quiescence"]["quiescent"])
+        self.assertIsNone(report["db"])
+
+    def test_journal_sidecar_holder_also_blocks_the_export(self):
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=3))
+        sidecar = Path(str(db) + "-journal")
+        sidecar.write_bytes(b"")
+        self.hold_fd(sidecar)
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_WAIT="1")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+        self.assertIn("reason=writer_alive", run.stdout)
+
+    def test_comm_named_media_player_is_a_writer_too(self):
+        # A reaper/writer thread that holds no fd but carries the shipped comm
+        # name is still treated as live (pidof is deliberately not used).
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=2))
+        holder = self.proc / "9001"
+        holder.mkdir()
+        (holder / "comm").write_text("media-player\n")
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_WAIT="1")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("pid=9001", run.stdout)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+
+    def test_real_proc_held_fd_is_detected(self):
+        # One run against the real /proc with this test process holding the DB:
+        # `subprocess` closes inherited fds, so the guest script can only see it
+        # through the /proc scan it uses in the guest. WAIT=0 keeps the number of
+        # full-host scans (and therefore the test's cost) to two.
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=1))
+        with open(db, "rb"):
+            run = self.run_guest(db, proc="/proc", NAC_NATIVE_JUKEBOX_EXPORT="1",
+                                 NAC_JUKEBOX_EXPORT_WAIT="0")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+        self.assertIn("reason=writer_alive pid=%d" % os.getpid(), run.stdout)
+
+    def test_opt_in_is_required(self):
+        db = self.dir / "jukebox.db"
+        data = make_db(rows=3)
+        db.write_bytes(data)
+        run = self.run_guest(db)  # no NAC_NATIVE_JUKEBOX_EXPORT
+        self.assertEqual(run.returncode, 0)
+        self.assertIn("state=disabled", run.stdout)
+        for marker in (njv.BEGIN, njv.END, njv.QUIESCENT):
+            self.assertNotIn(marker, run.stdout)
+        self.assertEqual(db.read_bytes(), data)
+        report = njv.verify(text=run.stdout)
+        self.assertEqual(report["verdict"], "INCONCLUSIVE")
+
+    def test_unreadable_db_does_not_emit_a_frame(self):
+        db = self.dir / "jukebox.db"
+        db.mkdir()  # a directory passes -s but cannot be hashed or copied
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_WAIT="1")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+        self.assertIn(njv.QUIESCENT + " ", run.stdout)
+
+    def test_busybox_ash_runs_the_same_script(self):
+        # The guest shell is busybox ash, not dash: run the real script with the
+        # same interpreter class the image has when the host carries busybox.
+        busybox = shutil.which("busybox")
+        if not busybox:
+            self.skipTest("busybox unavailable")
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=2))
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith("NAC_")}
+        env.update({"NAC_NATIVE_JUKEBOX_EXPORT": "1",
+                    "NAC_JUKEBOX_DB_PATH": str(db),
+                    "NAC_JUKEBOX_PROC_ROOT": str(self.proc),
+                    "NAC_JUKEBOX_EXPORT_WAIT": "4"})
+        run = subprocess.run([busybox, "ash", str(GUEST_SCRIPT)], env=env,
+                             text=True, capture_output=True, timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        report = njv.verify(text=run.stdout)
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertEqual(report["db"]["track_rows"], 2)
+
+
+class GuestExportStaging(unittest.TestCase):
+    """The script + unit are opt-in in the packed image, never in the default."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import stock_full_boot
+        self.sfb = stock_full_boot
+
+    def packed(self, builder):
+        return {record["name"]: record["body"]
+                for record in self.sfb.cpio_parse(builder.finish())}
+
+    def test_unit_runs_the_packed_script_and_is_condition_gated(self):
+        unit = self.sfb.parse_unit_text(GUEST_UNIT.read_text())
+        self.assertEqual(unit["Service.ExecStart"],
+                         ["/bin/sh /run/nac-full/jukebox-export.sh"])
+        self.assertEqual(unit["Unit.ConditionPathExists"],
+                         ["/run/nac-full/with-jukebox-export",
+                          "/run/nac-full/jukebox-export.sh"])
+        self.assertEqual(unit["Service.StandardOutput"], ["tty"])
+        self.assertEqual(unit["Service.TTYPath"], ["/dev/console"])
+        self.assertEqual(self.sfb.JUKEBOX_EXPORT_MARKER,
+                         "nac-full/with-jukebox-export")
+        self.assertEqual(
+            self.sfb.JUKEBOX_EXPORT_SCRIPT,
+            "nac-full/" + GUEST_SCRIPT.name)
+
+    def test_default_image_carries_neither_unit_script_nor_marker(self):
+        builder = self.sfb.Builder()
+        builder.add_tree(self.sfb.OVERLAY / "run", "nac-full/run",
+                         skip=self.sfb.overlay_unit_excludes({}))
+        self.sfb.add_jukebox_export(builder, {})
+        records = self.packed(builder)
+        self.assertNotIn("nac-full/run/systemd/system/nac-jukebox-export.service",
+                         records)
+        self.assertNotIn(self.sfb.JUKEBOX_EXPORT_SCRIPT, records)
+        self.assertNotIn(self.sfb.JUKEBOX_EXPORT_MARKER, records)
+        self.assertNotIn(self.sfb.JUKEBOX_EXPORT_TARGET_DROPIN, records)
+
+    def test_armed_image_packs_script_marker_unit_and_target_dropin(self):
+        env = {"NAC_NATIVE_JUKEBOX_EXPORT": "1"}
+        builder = self.sfb.Builder()
+        builder.add_tree(self.sfb.OVERLAY / "run", "nac-full/run",
+                         skip=self.sfb.overlay_unit_excludes(env))
+        self.sfb.add_jukebox_export(builder, env)
+        records = self.packed(builder)
+        unit_name = "nac-full/run/systemd/system/nac-jukebox-export.service"
+        self.assertIn(unit_name, records)
+        self.assertEqual(records[self.sfb.JUKEBOX_EXPORT_MARKER], b"1\n")
+        self.assertEqual(records[self.sfb.JUKEBOX_EXPORT_SCRIPT],
+                         GUEST_SCRIPT.read_bytes())
+        self.assertEqual(records[self.sfb.JUKEBOX_EXPORT_TARGET_DROPIN],
+                         b"[Unit]\nWants=nac-jukebox-export.service\n")
+
+    def test_knob_is_strictly_zero_or_one(self):
+        self.sfb.overlay_unit_excludes({})  # unset: off
+        self.sfb.overlay_unit_excludes({"NAC_NATIVE_JUKEBOX_EXPORT": "0"})
+        for value in ("yes", "2", "true"):
+            with self.subTest(value=value):
+                with self.assertRaises(SystemExit):
+                    self.sfb.jukebox_export_armed(
+                        {"NAC_NATIVE_JUKEBOX_EXPORT": value})
 
 
 if __name__ == "__main__":

@@ -339,6 +339,55 @@ def datetimedisp_marker(env):
     return b'1\n' if flag == '1' else None
 
 
+JUKEBOX_EXPORT_UNIT = 'nac-jukebox-export.service'
+JUKEBOX_EXPORT_SCRIPT = 'nac-full/jukebox-export.sh'
+JUKEBOX_EXPORT_MARKER = 'nac-full/with-jukebox-export'
+JUKEBOX_EXPORT_TARGET_DROPIN = \
+    'nac-full/run/systemd/system/nac-full-os.target.d/zz-jukebox-export.conf'
+
+
+def jukebox_export_armed(env: dict = None) -> bool:
+    """The opt-in guest jukebox.db export switch (NAC_NATIVE_JUKEBOX_EXPORT).
+
+    Strictly 0/1, like the other stock-lane knobs: unset, empty and '0' keep the
+    default image byte-identical (the unit is excluded from the tree walk and no
+    script/marker is packed); '1' arms it; anything else is a build failure.
+    """
+    env = os.environ if env is None else env
+    value = env.get('NAC_NATIVE_JUKEBOX_EXPORT')
+    if value in (None, '', '0'):
+        return False
+    if value != '1':
+        raise SystemExit(f'NAC_NATIVE_JUKEBOX_EXPORT must be 0 or 1 '
+                         f'(got {value!r})')
+    return True
+
+
+def add_jukebox_export(builder: Builder, env: dict = None):
+    """Pack the guest jukebox.db exporter into the RAM-only overlay (opt-in).
+
+    The script (`emulator-rt/guest/stock-overlay/jukebox-export.sh`) is the
+    guest half of `tools/native_jukebox_verify.py`: it waits for the shipped
+    indexer to stop holding /var/lib/mms/jukebox.db, prints the
+    NAC_MMS_INDEX_QUIESCENT observation and then the NAC_JUKEBOX_DB frame. The
+    stock lane has no guest command channel, so it is delivered at build time
+    like every other opt-in block: script + marker + the target drop-in that
+    Wants= the ConditionPathExists=-gated unit. The unit file itself lives in
+    the overlay tree and `overlay_unit_excludes` keeps it out unless armed.
+    """
+    env = os.environ if env is None else env
+    if not jukebox_export_armed(env):
+        return
+    source = OVERLAY / 'jukebox-export.sh'
+    if not source.is_file():
+        raise SystemExit(f'{source} is missing (the guest jukebox exporter)')
+    builder.add_file(JUKEBOX_EXPORT_SCRIPT, source.read_bytes(), 0o755)
+    builder.add_file(JUKEBOX_EXPORT_MARKER, b'1\n', 0o644)
+    builder.add_file(JUKEBOX_EXPORT_TARGET_DROPIN,
+                     b'[Unit]\nWants=' + JUKEBOX_EXPORT_UNIT.encode() + b'\n',
+                     0o644)
+
+
 def cps1_sweep_armed(env: dict = None) -> bool:
     """The opt-in W-CARPLAY-S1 sweep switch (NAC_FULLOS_CPS1_SWEEP=1)."""
     env = os.environ if env is None else env
@@ -424,14 +473,21 @@ def overlay_unit_excludes(env: dict = None) -> set:
 
     The opt-in units live in the overlay tree but must not change the default
     image: nac-app-watch.service (NAC_FULLOS_APP_WATCH), the CarPlay service
-    unit (NAC_FULLOS_CARPLAY_UNIT) and the S3 drop-in for the shipped Dipo
-    service (NAC_FULLOS_CARPLAY_S3) are excluded from the tree walk unless
-    their knob is set.
+    unit (NAC_FULLOS_CARPLAY_UNIT), the S3 drop-in for the shipped Dipo
+    service (NAC_FULLOS_CARPLAY_S3) and the guest jukebox.db exporter
+    (NAC_NATIVE_JUKEBOX_EXPORT) are excluded from the tree walk unless their
+    knob is set.
     """
     env = os.environ if env is None else env
     excludes = {'nac-app-watch.service'}
     if env.get('NAC_FULLOS_APP_WATCH') == '1':
         excludes.discard('nac-app-watch.service')
+    if not jukebox_export_armed(env):
+        # The guest jukebox.db exporter (guest half of
+        # tools/native_jukebox_verify.py) is packed only for
+        # NAC_NATIVE_JUKEBOX_EXPORT=1; its ConditionPathExists marker is packed
+        # by add_jukebox_export, so the excluded default image is unchanged.
+        excludes.add(JUKEBOX_EXPORT_UNIT)
     if not carplay_unit_armed(env):
         excludes.add(CARPLAY_UNIT)
     if not carplay_s3_armed(env):
@@ -597,6 +653,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         print('  + B3 DateTimeDisp PCL fixture marker')
     add_carplay_dipo(builder, os.environ, with_display=with_display)
     add_cps1_sweep(builder)
+    add_jukebox_export(builder, os.environ)
 
     # Guest scripts and unit tree. The opt-in app-watch diagnostic
     # (NAC_FULLOS_APP_WATCH=1) adds its unit + script; it is excluded from the
@@ -1746,7 +1803,7 @@ def main():
                  'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
                  'NAC_RT_GRAB_STATUSLINE', 'NAC_FULLOS_CPS1_SWEEP',
                  'NAC_FULLOS_CARPLAY_UNIT', 'NAC_FULLOS_CARPLAY_S3',
-                 'NAC_FULLOS_CARPLAY_DIPO'):
+                 'NAC_FULLOS_CARPLAY_DIPO', 'NAC_NATIVE_JUKEBOX_EXPORT'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 

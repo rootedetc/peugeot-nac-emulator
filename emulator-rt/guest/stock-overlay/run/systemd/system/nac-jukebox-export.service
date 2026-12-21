@@ -1,0 +1,44 @@
+# nac-jukebox-export.service --- opt-in guest export of the stock MMS jukebox DB.
+#
+# Prints the two contracts tools/native_jukebox_verify.py parses over the serial
+# console:
+#
+#   NAC_MMS_INDEX_QUIESCENT path=/var/lib/mms/jukebox.db reason=writer_exited \
+#       pid=<n> observed_sha256=<hex> observed_bytes=<n>
+#   NAC_JUKEBOX_DB_BEGIN path=... bytes=... sha256=...
+#   <base64 body>
+#   NAC_JUKEBOX_DB_END path=...
+#
+# The stock rootfs has no sqlite3, so row counting stays a host-side job; the
+# guest only proves the indexer went quiet and copies the bytes out. Nothing is
+# written: the DB is read, the frame is built from a /tmp RAM copy that the
+# script removes on exit.
+#
+# Opt-in only. tools/stock_full_boot.py packs this unit, the script and the
+# /run/nac-full/with-jukebox-export marker only for NAC_NATIVE_JUKEBOX_EXPORT=1
+# (the same unit is excluded from the default image's tree walk), and this unit
+# is additionally ConditionPathExists=-gated on that marker, so a stale copy in
+# a cached image stays inert. The script re-checks the opt-in itself.
+[Unit]
+Description=NAC stock jukebox.db export (guest half of native_jukebox_verify)
+ConditionPathExists=/run/nac-full/with-jukebox-export
+ConditionPathExists=/run/nac-full/jukebox-export.sh
+After=nac-prepare.service mms.service
+Wants=mms.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+ExecStart=/bin/sh /run/nac-full/jukebox-export.sh
+Environment=NAC_NATIVE_JUKEBOX_EXPORT=1
+Environment=NAC_JUKEBOX_DB_PATH=/var/lib/mms/jukebox.db
+# The observer waits up to NAC_JUKEBOX_EXPORT_WAIT (default 120 s) for the
+# writer to exit, then prints the base64 body; the bound is only an allowance
+# for a slow TCG host, a failed export is still recorded by nac-report.service.
+TimeoutStartSec=900s
+
+[Install]
+WantedBy=nac-full-os.target
