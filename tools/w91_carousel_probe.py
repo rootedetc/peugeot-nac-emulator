@@ -251,6 +251,22 @@ def has_six_carousel_tiles(png_path: Path) -> bool:
         )
 
 
+def has_module_loading_panel(path: Path) -> bool:
+    # On stock WHD the blue dialog frame and text alone can clear the
+    # brightness threshold. Check the header divider and sparse body locally
+    # so changing sidebars and the pre-HOME image cannot affect the veto.
+    with Image.open(path) as im:
+        if im.size != (1920, 720):
+            return False
+        divider = im.crop((480, 150, 1440, 158)).convert("RGB")
+        if not any(sum(r < 80 and g > 90 and b > 160
+                       for r, g, b in _iter_pixels(divider.crop((0, y, 960, y + 1))))
+                   >= 900 for y in range(divider.height)):
+            return False
+        body = im.crop((480, 165, 1440, 640)).convert("L")
+        return sum(body.histogram()[:32]) > 0.95 * body.width * body.height
+
+
 def is_foreground_frame(
     frame_path: Path,
     before_loading_path: Path,
@@ -264,14 +280,17 @@ def is_foreground_frame(
     diff_carousel = diff_pixels(carousel_path, frame_path)
     bright = center_bright_pixels(frame_path)
     six_tiles = has_six_carousel_tiles(frame_path)
+    loading = has_module_loading_panel(frame_path)
     ok = (
-        not six_tiles
+        not loading
+        and not six_tiles
         and diff_before >= min_diff_before
         and diff_carousel >= min_diff_carousel
         and bright >= min_center_bright
     )
     return ok, {
         "six_tiles": six_tiles,
+        "loading_panel": loading,
         "diff_vs_before": diff_before,
         "diff_vs_carousel": diff_carousel,
         "center_bright": bright,
@@ -322,13 +341,14 @@ def poll_for_foreground(
             is_fg, metrics = is_foreground_frame(out_png, before_loading_path, carousel_path)
             diff_prev = diff_pixels(prev_png, out_png) if have_prev else -1
             stable = have_prev and 0 <= diff_prev <= stable_diff_max
-            # A dim but genuine UI response (the stock module-loading panel, the
+            # A dim but genuine UI response (the
             # notification list) can sit below the strict foreground
             # brightness/difference thresholds. It is still progress when the
             # carousel is gone and the frame differs from the pre-HOME screen,
             # so record it as stable_ui instead of polling to the timeout.
             ui_progress = (
                 stable
+                and not metrics["loading_panel"]
                 and not metrics["six_tiles"]
                 and metrics["center_bright"] > 0
                 and metrics["diff_vs_carousel"] >= 20000
@@ -339,7 +359,7 @@ def poll_for_foreground(
             metrics["elapsed_s"] = round(time.monotonic() - t0, 2)
             if len(timeline) < 120:
                 timeline.append({k: metrics[k] for k in (
-                    "poll", "elapsed_s", "six_tiles", "diff_vs_before",
+                    "poll", "elapsed_s", "six_tiles", "loading_panel", "diff_vs_before",
                     "diff_vs_carousel", "center_bright", "diff_vs_prev")})
             last_metrics = metrics
             deadline_reached = time.monotonic() - t0 >= timeout_s

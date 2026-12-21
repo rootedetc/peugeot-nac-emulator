@@ -222,6 +222,34 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertIsNone(info["settle_kind"])
             self.assertEqual(info["center_bright"], 0)
 
+    def test_bright_module_panel_never_settles_even_with_changed_sidebars(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            panel = _make_loading(d / "panel.png")
+            with Image.open(panel) as im:
+                draw = ImageDraw.Draw(im)
+                draw.line((465, 153, 1454, 153), fill=(4, 142, 229), width=2)
+                draw.rectangle((0, 90, 300, 620), fill=(0, 40, 70))
+                im.save(panel)
+            for tile in ("settings", "climate"):
+                with self.subTest(tile=tile), mock.patch.object(
+                    probe.time, "monotonic", side_effect=[0, 1, 1, 2, 2]
+                ):
+                    info = probe.poll_for_foreground(
+                        _FakeQmp([panel, panel]), d / f"{tile}.png", before,
+                        carousel, timeout_s=2, interval_s=0,
+                        wait_past_stable_ui=tile == "climate",
+                    )
+                    self.assertGreater(info["center_bright"], 15000)
+                    self.assertGreater(info["diff_vs_before"], 25000)
+                    self.assertGreater(info["diff_vs_carousel"], 20000)
+                    self.assertFalse(info["six_tiles"])
+                    self.assertTrue(info["loading_panel"])
+                    self.assertFalse(info["settled"])
+                    self.assertIsNone(info["settle_kind"])
+
     def test_long_poll_continues_past_stable_loading_to_foreground(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
