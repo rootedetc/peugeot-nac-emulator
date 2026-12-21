@@ -15,6 +15,7 @@ import stat
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -30,6 +31,15 @@ FW_DTB = FW / 'emulator/images/board-rt.dtb'
 IMAGE = ROOT / 'emulator-rt/images/rt-stock-full.cpio.gz'
 OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
 STARTUP_ORDER = OVERLAY / 'scripts/startup-order.list'
+# Shipped HMI language descriptor. The master builds its language list by
+# scanning /media/datastore/ui/HMILanguages/ and hands the list plus the current
+# index to every client it registers; the launcher's namespace carries this one
+# file for lanes whose base image has no UI-data payload (see
+# add_hmi_language()). It is read out of the firmware asset archive, never
+# synthesised.
+LANG_TAR = ROOT / 'emulator-rt/guest/assets/ui-app-data-resource.tar.gz'
+LANG_TAR_MEMBER = './media/datastore/ui/HMILanguages/en-EN.qm'
+LANG_MEMBER = 'nac-full/scripts/lang/en-EN.qm'
 # Scripts that are always packed into /nac-full/scripts (stage.sh copies the
 # directory to /run/nac-full). startup-order.list is data, not a shell script,
 # but report.sh reads it from that runtime path.
@@ -340,8 +350,8 @@ def datetimedisp_marker(env):
 
 
 JUKEBOX_EXPORT_UNIT = 'nac-jukebox-export.service'
-JUKEBOX_EXPORT_SCRIPT = 'nac-full/jukebox-export.sh'
-JUKEBOX_EXPORT_MARKER = 'nac-full/with-jukebox-export'
+JUKEBOX_EXPORT_SCRIPT = 'nac-full/scripts/jukebox-export.sh'
+JUKEBOX_EXPORT_MARKER = 'nac-full/scripts/with-jukebox-export'
 JUKEBOX_EXPORT_TARGET_DROPIN = \
     'nac-full/run/systemd/system/nac-full-os.target.d/zz-jukebox-export.conf'
 
@@ -386,6 +396,48 @@ def add_jukebox_export(builder: Builder, env: dict = None):
     builder.add_file(JUKEBOX_EXPORT_TARGET_DROPIN,
                      b'[Unit]\nWants=' + JUKEBOX_EXPORT_UNIT.encode() + b'\n',
                      0o644)
+
+
+def add_hmi_language(builder: Builder, artifact: Path = LANG_TAR):
+    """Pack the shipped en-EN HMI language descriptor into the RAM overlay.
+
+    Why: ``HMIMaster::addClient`` hands every newly registered client the master
+    language list plus the current index, and
+    ``Internationalization::CLanguageMaster::readLanguageList`` builds that list
+    by scanning ``/media/datastore/ui/HMILanguages/`` (decomp/hmimaster-full.c,
+    ``readLanguageList`` @ 0x37776448). The ``--with-display`` build extracts
+    that whole directory from ``ui-app-data-resource.tar.gz``. Without the
+    payload the directory is absent, the list is empty and the index stays
+    ``0xFFFFFFFF``; the 2026-12-21 headless slot-1 run shows exactly that
+    payload on the wire and the shipped SettingsApp died on it (signal 11,
+    ``pc=0x23f0e24``), which is what made
+    ``ovip-sys-hmi-settings.service`` enter the failed state.
+
+    The member lands in ``nac-full/scripts/`` because stage.sh copies that tree
+    to ``/run/nac-full`` before systemd starts; nac-prepare.service then installs
+    it under the /media tmpfs (see its language block). The bytes are the
+    shipped descriptor, so nothing is fabricated: if the asset archive is
+    absent the function reports that and packs nothing.
+    """
+    if not artifact.is_file():
+        print(f'  hmi language: {artifact} missing; the stock master will have no '
+              'language list and SettingsApp crashes on the empty payload '
+              '(headless lanes need --with-display for it today)', file=sys.stderr)
+        return None
+    try:
+        with tarfile.open(artifact, 'r:gz') as archive:
+            handle = archive.extractfile(LANG_TAR_MEMBER)
+            if handle is None:
+                raise KeyError(LANG_TAR_MEMBER)
+            data = handle.read()
+    except (KeyError, tarfile.TarError) as exc:
+        raise SystemExit(f'{artifact}: cannot read {LANG_TAR_MEMBER}: {exc}')
+    if not data:
+        raise SystemExit(f'{artifact}: {LANG_TAR_MEMBER} is empty')
+    builder.add_file(LANG_MEMBER, data, 0o644)
+    print(f'  + HMI language descriptor {LANG_MEMBER} '
+          f'({len(data):,} bytes from {artifact.name})')
+    return len(data)
 
 
 def cps1_sweep_armed(env: dict = None) -> bool:
@@ -654,6 +706,10 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     add_carplay_dipo(builder, os.environ, with_display=with_display)
     add_cps1_sweep(builder)
     add_jukebox_export(builder, os.environ)
+    if not with_display:
+        # Headless lanes carry no UI-data payload, so give the stock master the
+        # one shipped language descriptor it needs (see add_hmi_language).
+        add_hmi_language(builder)
 
     # Guest scripts and unit tree. The opt-in app-watch diagnostic
     # (NAC_FULLOS_APP_WATCH=1) adds its unit + script; it is excluded from the

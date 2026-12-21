@@ -764,10 +764,10 @@ class GuestExportStaging(unittest.TestCase):
         self.assertEqual(unit["Service.StandardOutput"], ["tty"])
         self.assertEqual(unit["Service.TTYPath"], ["/dev/console"])
         self.assertEqual(self.sfb.JUKEBOX_EXPORT_MARKER,
-                         "nac-full/with-jukebox-export")
+                         "nac-full/scripts/with-jukebox-export")
         self.assertEqual(
             self.sfb.JUKEBOX_EXPORT_SCRIPT,
-            "nac-full/" + GUEST_SCRIPT.name)
+            "nac-full/scripts/" + GUEST_SCRIPT.name)
 
     def test_default_image_carries_neither_unit_script_nor_marker(self):
         builder = self.sfb.Builder()
