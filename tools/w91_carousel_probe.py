@@ -267,6 +267,47 @@ def has_module_loading_panel(path: Path) -> bool:
         return sum(body.histogram()[:32]) > 0.95 * body.width * body.height
 
 
+def frame_state(png_path: Path) -> dict:
+    """Bundle the cheap per-frame classifications a step record can carry.
+
+    ``center_bright`` counts centre-crop pixels with a channel above the
+    threshold (40); zero means no pixel exceeded it, not that the frame is
+    all black.  Keeping the count next to the frame of a step lets a later
+    reader compare the app's base screen with the polled frame without
+    reopening the PNGs.
+    """
+    return {
+        "center_bright": center_bright_pixels(png_path),
+        "six_tiles": has_six_carousel_tiles(png_path),
+        "loading_panel": has_module_loading_panel(png_path),
+    }
+
+
+def centre_threshold_state(before: dict, after: dict) -> str:
+    """Describe the centre's above-threshold state in two captured frames.
+
+    ``before`` is the frame captured before the carousel was opened and
+    ``after`` the frame polled after the tap.  This is descriptive only: it
+    says which frames had no centre pixel above the brightness threshold and
+    makes no claim about what the tap, input delivery or the app did.
+
+    Returns ``"unknown"`` when either frame's ``center_bright`` metric is
+    missing, ``"above-threshold-after"`` when the polled frame has any
+    above-threshold centre pixel, ``"below-threshold-after"`` when only the
+    polled frame is below the threshold, and ``"below-threshold-both"`` when
+    both frames are.
+    """
+    before_bright = before.get("center_bright")
+    after_bright = after.get("center_bright")
+    if before_bright is None or after_bright is None:
+        return "unknown"
+    if after_bright > 0:
+        return "above-threshold-after"
+    if before_bright > 0:
+        return "below-threshold-after"
+    return "below-threshold-both"
+
+
 def is_foreground_frame(
     frame_path: Path,
     before_loading_path: Path,
@@ -798,7 +839,10 @@ def main():
                 qmp = Qmp(sock)
                 p_before = out / "01-before-home-trigger.png"
                 capture_png(qmp, p_before)
-                result["steps"].append({"name": "before_home", "png": p_before.name, "t_s": round(time.monotonic() - t0, 2)})
+                before_state = frame_state(p_before)
+                result["steps"].append({"name": "before_home", "png": p_before.name,
+                                        "t_s": round(time.monotonic() - t0, 2),
+                                        **before_state})
 
                 hmi_apps = env.get("NAC_STOCK_HMI_APPS") in ("1", "all")
                 climate_timeout = float(os.environ.get("NAC_PROBE_CLIMATE_TIMEOUT_S", "0"))
@@ -898,6 +942,10 @@ def main():
                     "tap_xy": first_xy,
                     "png": p_fg.name,
                     "t_s": round(time.monotonic() - t0, 2),
+                    # Observed threshold states of the pre-HOME frame and the
+                    # polled frame. Descriptive only: a below-threshold centre
+                    # in both does not attribute a cause to the tap.
+                    "centre_threshold_state": centre_threshold_state(before_state, fg_info),
                     **fg_info,
                 })
 

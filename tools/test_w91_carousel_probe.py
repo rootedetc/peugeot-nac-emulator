@@ -154,6 +154,35 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertGreater(m["diff_vs_carousel"], 20000)
             self.assertGreater(m["center_bright"], 15000)
 
+    def test_frame_state_counts_only_above_threshold_pixels(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            blank = _make_blank(d / "blank.png")
+            carousel = _make_carousel(d / "carousel.png")
+            fg = _make_foreground(d / "fg.png")
+            dim = Image.new("RGB", (1920, 720), (10, 10, 10))
+            dim.save(d / "dim.png")
+            self.assertEqual(probe.frame_state(blank),
+                             {"center_bright": 0, "six_tiles": False, "loading_panel": False})
+            # Non-black pixels below the threshold still count as zero: the
+            # metric is thresholded, not an all-black proof.
+            self.assertEqual(probe.frame_state(d / "dim.png")["center_bright"], 0)
+            self.assertTrue(probe.frame_state(carousel)["six_tiles"])
+            self.assertGreater(probe.frame_state(fg)["center_bright"], 15000)
+
+    def test_centre_threshold_state_describes_frames_only(self):
+        self.assertEqual(probe.centre_threshold_state({"center_bright": 0}, {"center_bright": 0}),
+                         "below-threshold-both")
+        self.assertEqual(probe.centre_threshold_state({"center_bright": 33493}, {"center_bright": 0}),
+                         "below-threshold-after")
+        self.assertEqual(probe.centre_threshold_state({"center_bright": 0}, {"center_bright": 22826}),
+                         "above-threshold-after")
+        # Missing metrics are unknown, not a zero.
+        self.assertEqual(probe.centre_threshold_state({}, {"center_bright": 0}), "unknown")
+        self.assertEqual(probe.centre_threshold_state({"center_bright": 0}, {}), "unknown")
+        self.assertEqual(probe.centre_threshold_state({"center_bright": None}, {"center_bright": 0}),
+                         "unknown")
+
     def test_poll_for_carousel_succeeds(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
