@@ -9,7 +9,7 @@ After=nac-prepare.service nac-datetimedisp.service nac-vuc-persist.service Data-
 # Every namespace this script seeds has a consumer: climate, drive, internet and
 # settings-profile. Drive was missing here, so the drive app could start before
 # its resource table existed.
-Before=ovip-sys-veh-climate.service ovip-sys-veh-drive-app.service ovip-sys-conn-internet-app.service ovip-sys-hmi-settings-app.service
+Before=ovip-sys-veh-climate.service ovip-sys-veh-drive-app.service ovip-sys-conn-internet-app.service ovip-sys-hmi-settings.service
 ConditionPathExists=/run/nac-full/vcar
 
 [Service]
