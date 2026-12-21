@@ -12,11 +12,21 @@ only the marker lines the guest already prints:
   Unit vcar-*.service failed to load ...     staging is incomplete
   VCAR_BEGIN / VCAR_END                      one audit sample
   VCAR_AUDIT_DONE samples=N                  the audit loop ran to its end
+  VCAR_MNT_WT_READY|ABSENT path=... waited=  the seed's bounded mount wait
   VCAR_SEED app=... | VCAR_CALIBRATION_SKIPPED_no_snapshot_mount
   NAC_PCL_SEED_DONE app=... ok=... fail=0    positive writes, not just staging
   NAC_MOCK_VEHICLE_EXT_TEMP id=405 ...       the published telemetry value
   NAC_FULLOS_BROKER_HMI hmi=<pid> ...        the broker's HMI gate
   NAC_FULLOS_REPORT_BEGIN/-DONE              the machine-checkable report
+
+Two markers exist because the earlier lane could not tell its own gaps apart:
+
+* The audit samples at fixed offsets 10/30/60/90 s from its start (90 s total).
+  The old loop slept 10+30+60+90 s = 190 s and the fourth sample fell past the
+  operator timeout, so "three samples, no terminal marker" was a schedule bug.
+* The seed script polls the mount table for a bounded time and prints
+  `VCAR_MNT_WT_READY`/`VCAR_MNT_WT_ABSENT ... waited=Ns`, so a skip after a
+  shortened wait reads as a lane parameter, not as an absent persist medium.
 
 Why the report can be missing: `nac-report.service` is ordered
 `After=nac-broker.service`, and `broker.sh` waits up to
@@ -45,12 +55,18 @@ from native_virtual_car_probe import APPS as VCAR_APPS
 
 # vcar-seed.sh emits the staged file's basename, i.e. the PCL namespace.
 APPS = tuple(sorted(VCAR_APPS.values()))
-AUDIT_SAMPLES = 4          # `for delay in 10 30 60 90` in vcar-audit.sh
+# Sample offsets in vcar-audit.sh, measured from the script's start. They are not
+# sleeps to add up: the old `sleep 10; sleep 30; sleep 60; sleep 90` loop waited
+# 190 s and the fourth sample fell past the operator timeout.
+AUDIT_OFFSETS = (10, 30, 60, 90)
+AUDIT_SAMPLES = len(AUDIT_OFFSETS)
 EXT_TEMP = 'NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=121 tenths=205'
 
 UNIT_FAILED = re.compile(r'Unit (vcar-[a-z]+)\.service failed to load')
 AUDIT_DONE = re.compile(r'^VCAR_AUDIT_DONE samples=(\d+)$')
 SEEDED = re.compile(r'^VCAR_SEED app=(\S+)$')
+MOUNT_READY = re.compile(r'^VCAR_MNT_WT_READY path=(\S+) source=(\S+) waited=(\d+)s$')
+MOUNT_ABSENT = re.compile(r'^VCAR_MNT_WT_ABSENT path=(\S+) mounts=(\S+) waited=(\d+)s$')
 PCL_DONE = re.compile(r'^NAC_PCL_SEED_DONE app=(\S+) ok=(\d+) fail=(\d+)$')
 BROKER_HMI = re.compile(r'^NAC_FULLOS_BROKER_HMI hmi=(\d+) internal_service=([01])(?:\s|$)')
 FAILED_COUNT = re.compile(r'^NAC_FULLOS_FAILED_COUNT n=(\d+)$')
@@ -69,6 +85,13 @@ class Facts:
         self.pcl_results = {}
         self.calibration_skipped = False
         self.mnt_wt_absent = False
+        self.mnt_wt_samples = []    # 'present'/'absent' per audit sample
+        self.mnt_wt_ready = False
+        self.mnt_wt_source = None
+        self.mnt_wt_ready_wait = None
+        self.mnt_wt_absent_wait = None
+        self.seed_none = None
+        self.probe_unavailable = []
         self.ext_temp = False
         self.broker_hmi = None      # last hmi= value, None if the line never printed
         self.internal_service = False
@@ -100,8 +123,24 @@ class Facts:
                 self.pcl_results[app] = {'ok': int(ok), 'fail': int(fail)}
             if line == 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount':
                 self.calibration_skipped = True
+            if line.startswith('VCAR_MOUNT /Data/mnt-wt '):
+                self.mnt_wt_samples.append(
+                    'absent' if line.endswith(' absent') else 'present')
             if line == 'VCAR_MOUNT /Data/mnt-wt absent':
                 self.mnt_wt_absent = True
+            match = MOUNT_READY.match(line)
+            if match:
+                self.mnt_wt_ready = True
+                self.mnt_wt_source = match.group(2)
+                self.mnt_wt_ready_wait = int(match.group(3))
+            match = MOUNT_ABSENT.match(line)
+            if match:
+                self.mnt_wt_absent_wait = int(match.group(3))
+            if line.startswith('VCAR_SEED_NONE '):
+                self.seed_none = line.split('dir=', 1)[-1]
+            if line.startswith('VCAR_PCL_PROBE_UNAVAILABLE '):
+                self.probe_unavailable.append(
+                    line.split('app=', 1)[-1].split(None, 1)[0])
             if line == EXT_TEMP or line.startswith(EXT_TEMP + ' '):
                 self.ext_temp = True
             match = BROKER_HMI.match(line)
@@ -120,6 +159,26 @@ class Facts:
             if match and self.report_begin:
                 self.failed_count = int(match.group(1))
 
+    def skip_detail(self):
+        """Why calibration is short, in the order the console states it."""
+        if not self.calibration_skipped:
+            if self.seed_none is not None:
+                return ' (no *.txt namespaces staged in %s)' % self.seed_none
+            return ''
+        waited = self.mnt_wt_absent_wait
+        seen = self.mnt_wt_samples
+        detail = ' (skipped: no persist medium on /Data/mnt-wt'
+        if waited is not None:
+            detail += ' after %d s of polling' % waited
+        absent = seen.count('absent')
+        if absent:
+            detail += '; the audit saw it absent in %d of %d samples' \
+                      % (absent, len(seen))
+        elif seen:
+            detail += '; the audit later saw it present in all %d samples' \
+                      % len(seen)
+        return detail + ')'
+
     def as_dict(self):
         return {'overlay': self.overlay, 'units_failed': self.units_failed,
                 'audit_samples': self.samples, 'audit_done_samples': self.audit_done,
@@ -127,6 +186,13 @@ class Facts:
                 'seeded': self.seeded, 'pcl_results': self.pcl_results,
                 'calibration_skipped': self.calibration_skipped,
                 'mnt_wt_absent': self.mnt_wt_absent,
+                'mnt_wt_samples': self.mnt_wt_samples,
+                'mnt_wt_ready': self.mnt_wt_ready,
+                'mnt_wt_source': self.mnt_wt_source,
+                'mnt_wt_ready_wait': self.mnt_wt_ready_wait,
+                'mnt_wt_absent_wait': self.mnt_wt_absent_wait,
+                'seed_none': self.seed_none,
+                'probe_unavailable': self.probe_unavailable,
                 'ext_temp': self.ext_temp, 'broker_hmi': self.broker_hmi,
                 'internal_service': self.internal_service,
                 'broker_done': self.broker_done,
@@ -155,8 +221,12 @@ def check(facts: Facts):
          % (', '.join(facts.units_failed) or 'none')),
         ('audit', facts.audit_done == facts.samples == facts.samples_finished == AUDIT_SAMPLES,
          'VCAR_AUDIT_DONE samples=%d' % AUDIT_SAMPLES,
-         'audit printed %d of %d samples (audit_done=%s): the run was truncated'
-         % (facts.samples, AUDIT_SAMPLES, facts.audit_done)),
+         'audit printed %d of %d samples (audit_done=%s, finished=%d): %s'
+         % (facts.samples, AUDIT_SAMPLES, facts.audit_done,
+            facts.samples_finished,
+            'the loop ended with a short sample count'
+            if facts.audit_done is not None
+            else 'the run was truncated before the terminal marker')),
         ('telemetry', facts.ext_temp, EXT_TEMP,
          'the mock vehicle never published the extended-temperature value'),
         ('calibration', sorted(facts.seeded) == list(APPS) and not missing_pcl
@@ -164,8 +234,7 @@ def check(facts: Facts):
          'NAC_PCL_SEED_DONE app=<namespace> ok=<positive> fail=0',
          'calibration did not complete for all namespaces; missing/failing writes: %s%s'
          % (', '.join(missing_pcl) or 'none',
-            ' (skipped: no /Data/mnt-wt persist medium in this lane)'
-            if facts.calibration_skipped else '')),
+            facts.skip_detail())),
         ('broker', bool(facts.broker_done and facts.broker_hmi and facts.internal_service),
          'NAC_FULLOS_BROKER_HMI hmi=<pid>',
          'the broker never passed its HMI gate (hmi=%s, done=%s); '
@@ -185,6 +254,18 @@ def check(facts: Facts):
     staging = [name for name, ok, _m, _r in needs
                if not ok and name == 'units']
     verdict = 'FAIL' if staging else ('PASS' if not reasons else 'INCONCLUSIVE')
+    # Diagnostics that never change the verdict: the audit samples the mount
+    # table and the seed script waits for the medium, so a skip after a shortened
+    # wait reads as a lane problem rather than as an absent persist medium.
+    if facts.calibration_skipped and facts.mnt_wt_absent_wait is not None:
+        reasons.append('calibration-mount: no persist mount on /Data/mnt-wt after '
+                       '%d s of polling' % facts.mnt_wt_absent_wait)
+    if facts.probe_unavailable:
+        reasons.append('calibration-probe: the PCL readback probe was unavailable '
+                       'for %s' % ', '.join(facts.probe_unavailable))
+    if facts.seed_none is not None:
+        reasons.append('calibration-seed: no namespaces staged from %s'
+                       % facts.seed_none)
     next_marker = None
     for name, ok, marker, _reason in needs:
         if not ok:

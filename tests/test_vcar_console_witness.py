@@ -20,14 +20,14 @@ import vcar_console_witness as witness  # noqa: E402
 AUDIT = ROOT / 'emulator-rt/guest/stock-overlay/scripts/vcar-audit.sh'
 
 
-def sample(uptime):
+def sample(uptime, mnt_wt='ext4 rw'):
     return (
         'VCAR_BEGIN epoch=1795513261 uptime=%s\n'
-        'VCAR_MOUNT /Data/mnt-wt ext4 rw\n'
+        'VCAR_MOUNT /Data/mnt-wt %s\n'
         'VCAR_MOUNT /media/nav/map absent\n'
         'VCAR_DEVICE /dev/vuc_can present\n'
         'VCAR_DEVICE /dev/fb0 present\n'
-        'VCAR_END rc=1\n' % uptime)
+        'VCAR_END rc=1\n' % (uptime, mnt_wt))
 
 
 def complete_run(samples=witness.AUDIT_SAMPLES, seeded=witness.APPS,
@@ -88,7 +88,7 @@ class VerdictTest(unittest.TestCase):
         verdict, reasons, next_marker = self.verdict(text)
         self.assertEqual(verdict, 'INCONCLUSIVE')
         self.assertEqual(next_marker, 'VCAR_AUDIT_DONE samples=4')
-        self.assertTrue(any('truncated' in reason for reason in reasons))
+        self.assertTrue(any('short sample count' in reason for reason in reasons))
 
     def test_calibration_skipped_for_want_of_a_medium_is_inconclusive(self):
         text = complete_run(seeded=()) + 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n'
@@ -96,6 +96,71 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(verdict, 'INCONCLUSIVE')
         self.assertTrue(next_marker.startswith('NAC_PCL_SEED_DONE '))
         self.assertTrue(any('persist medium' in reason for reason in reasons))
+
+    def test_a_medium_that_never_arrives_names_the_bounded_wait(self):
+        """The seed polls instead of skipping on one check; report the wait."""
+        text = (complete_run(samples=0, seeded=(), hmi=None, report=False)
+                + 'VCAR_MNT_WT_ABSENT path=/Data/mnt-wt mounts=/proc/mounts '
+                  'waited=60s\n'
+                  'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n')
+        verdict, reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertTrue(any('after 60 s of polling' in reason
+                            for reason in reasons))
+        self.assertTrue(any('calibration-mount' in reason for reason in reasons))
+
+    def test_a_medium_that_arrives_within_the_wait_calibrates(self):
+        text = complete_run().replace(
+            'NAC_MOCK_VEHICLE_EXT_TEMP',
+            'VCAR_MNT_WT_READY path=/Data/mnt-wt source=/dev/persist waited=3s\n'
+            'NAC_MOCK_VEHICLE_EXT_TEMP')
+        facts = witness.Facts(text)
+        self.assertTrue(facts.mnt_wt_ready)
+        self.assertEqual(facts.mnt_wt_source, '/dev/persist')
+        self.assertEqual(facts.mnt_wt_ready_wait, 3)
+        self.assertEqual(self.verdict(text)[0], 'PASS')
+
+    def test_the_audit_mount_samples_separate_absent_from_late(self):
+        late = (complete_run(samples=0, seeded=(), hmi=None, report=False)
+                + sample(55.0, mnt_wt='absent') + sample(86.0, mnt_wt='absent')
+                + sample(146.0) + sample(176.0)
+                + 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n')
+        facts = witness.Facts(late)
+        self.assertEqual(facts.mnt_wt_samples,
+                         ['absent', 'absent', 'present', 'present'])
+        verdict, reasons, _next = self.verdict(late)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertTrue(any('absent in 2 of 4 samples' in reason
+                            for reason in reasons))
+        # The 2026-12-18 lane: every audit sample had the medium mounted, yet
+        # the seed skipped. That is a calibration-time wait gap, not an absent
+        # medium, and the reason has to say so.
+        whole_boot = (complete_run(samples=0, seeded=(), hmi=None, report=False)
+                      + ''.join(sample(55.0 + 30 * i) for i in range(4))
+                      + 'VCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n')
+        facts = witness.Facts(whole_boot)
+        self.assertEqual(facts.mnt_wt_samples, ['present'] * 4)
+        _verdict, reasons, _next = self.verdict(whole_boot)
+        self.assertTrue(any('present in all 4 samples' in reason
+                            for reason in reasons))
+
+    def test_an_unavailable_readback_probe_is_reported_without_failing(self):
+        text = complete_run().replace(
+            'NAC_MOCK_VEHICLE_EXT_TEMP',
+            'VCAR_PCL_PROBE_UNAVAILABLE app=extra preload=/tmp/nac/absent.so\n'
+            'NAC_MOCK_VEHICLE_EXT_TEMP')
+        verdict, reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'PASS')
+        self.assertTrue(any('readback probe was unavailable' in reason
+                            for reason in reasons))
+
+    def test_an_empty_seed_directory_names_the_directory(self):
+        text = (complete_run(seeded=(), hmi=None, report=False)
+                + 'VCAR_SEED_NONE dir=/run/nac-full/vcar\n')
+        verdict, reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertTrue(any('no namespaces staged from '
+                            '/run/nac-full/vcar' in reason for reason in reasons))
 
     def test_a_report_without_the_broker_gate_names_the_blocker(self):
         # No HMI app in the lane -> broker.sh sits in its 240 s HMI wait, so
@@ -171,14 +236,26 @@ class AuditScriptContractTest(unittest.TestCase):
         text = AUDIT.read_text()
         self.assertIn('echo "VCAR_AUDIT_DONE samples=$samples"', text)
         self.assertIn('samples=$((samples + 1))', text)
-        self.assertLess(text.index('samples=0'), text.index('for delay in'))
+        self.assertLess(text.index('samples=0'), text.index('for offset in'))
         # The marker is the script's last command: the loop really ended.
         self.assertTrue(text.rstrip().endswith(
             'echo "VCAR_AUDIT_DONE samples=$samples"'))
 
-    def test_the_witness_requires_exactly_the_four_delays(self):
-        self.assertEqual(witness.AUDIT_SAMPLES, 4)
-        self.assertIn('for delay in 10 30 60 90; do', AUDIT.read_text())
+    def test_samples_are_offsets_not_cumulative_sleeps(self):
+        """Regression: 10+30+60+90 s of sleep pushed sample 4 past the timeout.
+
+        The 2026-12-18 slot-2 lane sampled at uptime 55/86/146 and was killed
+        during the fourth sample because the old loop slept 190 s in total.
+        """
+        self.assertEqual(witness.AUDIT_OFFSETS, (10, 30, 60, 90))
+        self.assertEqual(witness.AUDIT_SAMPLES, len(witness.AUDIT_OFFSETS))
+        text = AUDIT.read_text()
+        self.assertIn('for offset in 10 30 60 90; do', text)
+        self.assertIn('wait_until "$offset"', text)
+        code = '\n'.join(line for line in text.splitlines()
+                         if not line.lstrip().startswith('#'))
+        self.assertNotIn('sleep "$delay"', code)
+        self.assertNotIn('for delay in', code)
 
 
 class CommandLineTest(unittest.TestCase):
