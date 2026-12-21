@@ -58,10 +58,14 @@
  *       flips `/dev/fb0` to an empty black page, the console logs the Wayland
  *       milestone, cleans its old pixels off the off-screen backbuffer, and
  *       follows the blank scanout page through `UIFwkMasterProcess`,
- *       `nac-broker`, and `HMIInternalApplication` startup. The instant genuine
- *       non-black compositor/HMI pixels appear on `/dev/fb0`, it leaves every
- *       HMI pixel untouched, erases only intact leftover splash spans on
- *       off-screen/undamaged regions, unmaps and exits 0 (`reason=hmi-frame`).
+ *       `nac-broker`, and `HMIInternalApplication` startup. A scanout page
+ *       that already carries a few non-splash pixels (below the genuine-HMI
+ *       threshold) is never overwritten: the helper holds its pen there until
+ *       the page is blank again or becomes a real HMI frame. The instant
+ *       genuine non-black compositor/HMI pixels appear on `/dev/fb0`, it
+ *       leaves every HMI pixel untouched, erases only intact leftover splash
+ *       spans on off-screen/undamaged regions, unmaps and exits 0
+ *       (`reason=hmi-frame`).
  *   * Only real console records are rendered: the structured-dictionary
  *     continuation lines `/dev/kmsg` returns (leading-space ` SUBSYSTEM=` /
  *     ` DEVICE=` metadata) and QEMU's benign `imx-sdma` register-dump spam are
@@ -92,7 +96,7 @@
  *   NAC_BOOT_SPLASH LINE row=N kind=ok|fail|start|raw text=...
  *   NAC_BOOT_SPLASH BAR percent=P
  *   NAC_BOOT_SPLASH WAYLAND state=ready
- *   NAC_BOOT_SPLASH PAN yoffset=Y action=follow
+ *   NAC_BOOT_SPLASH PAN yoffset=Y action=follow|hold
  *   NAC_BOOT_SPLASH state=skipped reason=wayland-already-up|hmi-already-up
  *   NAC_BOOT_SPLASH state=fb-ready path=.. waited_ms=..
  *   NAC_BOOT_SPLASH state=no-fb path=.. err=..
@@ -468,8 +472,9 @@ static int nac_ms_seen_count;
 
 /* Highest numeric milestone prefix seen so far, or -1 before the first one.
  * The guest scripts name their milestones after their own progress estimate
- * (10-prepare, 30-assets, 50-dbus, 70-wayland, 85-broker, 95-hmi-apps), so the
- * prefix IS a real progress report from the boot -- not a guess about it. */
+ * (10-prepare, 30-dbus, 40-assets, 50-wayland, 70-hmi-master, 75-broker,
+ * 85-hmi-internal, 90-status-line, 95-hmi-apps), so the prefix IS a real
+ * progress report from the boot -- not a guess about it. */
 static int nac_ms_percent = -1;
 
 static void ms_note_percent(int order)
@@ -1111,7 +1116,7 @@ int main(int argc, char **argv)
     int fb_wait_ms = 0, fb_errno = 0;
     int kmsg_fd = -1, total_lines = 0;
     int width, height, stride, bpp = 32;
-    int map_rows, active_yoff = 0, wayland_logged = 0;
+    int map_rows, active_yoff = 0, wayland_logged = 0, hold = 0;
     size_t page_bytes, map_bytes;
     uint32_t rgb_mask;
     uint32_t *shadow = NULL;
@@ -1326,10 +1331,22 @@ int main(int argc, char **argv)
                     break;
                 }
                 active_yoff = cur_yoff;
-                con.mirror_px = new_page;
-                console_mirror_rows(&con, 0, height);
-                printf("NAC_BOOT_SPLASH PAN yoffset=%d action=follow\n",
-                       active_yoff);
+                if (nb > 0) {
+                    /* The new scanout page already carries non-splash pixels
+                     * below the genuine-HMI threshold. Never write over them:
+                     * keep tracking the pan, but hold mirroring until this page
+                     * is cleared back to black or becomes a real HMI frame. */
+                    hold = 1;
+                    con.mirror_px = NULL;
+                    printf("NAC_BOOT_SPLASH PAN yoffset=%d action=hold\n",
+                           active_yoff);
+                } else {
+                    hold = 0;
+                    con.mirror_px = new_page;
+                    console_mirror_rows(&con, 0, height);
+                    printf("NAC_BOOT_SPLASH PAN yoffset=%d action=follow\n",
+                           active_yoff);
+                }
                 drew = 1;
             } else {
                 int any_nb = 0;
@@ -1349,6 +1366,10 @@ int main(int argc, char **argv)
                 if (!any_nb && con.lines > 0 &&
                     page_nonblack_count(old_page, width, height, canvas.stride,
                                         rgb_mask, 0, 1, 1) == 0) {
+                    if (hold) {
+                        hold = 0;
+                        con.mirror_px = old_page;
+                    }
                     console_mirror_rows(&con, 0, height);
                     drew = 1;
                 }

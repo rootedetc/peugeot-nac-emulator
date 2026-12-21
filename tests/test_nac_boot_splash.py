@@ -990,6 +990,106 @@ class SplashConsole(unittest.TestCase):
         self.assertEqual(count_non_black(after, 320, 1600, 0, HEIGHT), 0,
                          'stale splash text remained in undamaged centre')
 
+    def test_wait_hmi_frame_pan_with_few_nonblack_pixels_never_overwrites_them(self):
+        """A panned-in page with a few real non-splash pixels must not be painted over."""
+        fb = self._fb_double('hmi-pan-partial')
+        pan = self.tmp / 'pan-partial.txt'
+        pan.write_text('0\n')
+        ms = self._ms('hmi-pan-partial-ms', ['prepare'])
+        proc = subprocess.Popen(
+            self._hmi_cmd(fb, '--pan-file', pan, '--milestones', ms,
+                          '--interval-ms', 40, '--estimate-seconds', 100000),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.25)
+            # Winston flips to page 1 carrying a handful of genuine pixels
+            # (below the 64-pixel HMI threshold, e.g. a just-starting paint).
+            tiny = bytearray(FB_BYTES)
+            for i in range(5):
+                off = ((400 * WIDTH) + 900 + i) * 4
+                tiny[off:off + 4] = bytes((0x80, 0x40, 0x20, 0xff))
+            expected_tiny = bytes(tiny)
+            with fb.open('r+b') as fh:
+                fh.seek(FB_BYTES)
+                fh.write(expected_tiny)
+            pan.write_text(f'{HEIGHT}\n')
+            time.sleep(0.4)
+            self.assertIsNone(proc.poll(), 'splash exited on a few non-splash pixels')
+            raw = fb.read_bytes()
+            page0, page1 = raw[:FB_BYTES], raw[FB_BYTES:]
+            # Those five pixels are byte-identical and the console was NOT
+            # painted over that page while it is being held.
+            self.assertEqual(page1[((400 * WIDTH) + 900) * 4:
+                                    ((400 * WIDTH) + 905) * 4],
+                             expected_tiny[((400 * WIDTH) + 900) * 4:
+                                           ((400 * WIDTH) + 905) * 4])
+            self.assertEqual(count_non_black(page1, 0, WIDTH, 0, HEIGHT), 5,
+                             'splash wrote onto the held scanout page')
+            # Page 0 (the off-screen backbuffer) was still cleaned to black.
+            self.assertEqual(count_non_black(page0, 0, WIDTH, 0, HEIGHT), 0)
+            # The page then becomes a real HMI frame on the same scanout page:
+            # the helper yields and leaves every HMI pixel byte-identical.
+            hmi = bytearray(FB_BYTES)
+            self._paint_rect(hmi, 0, 0, 0, 320, HEIGHT, 0x20, 0x40, 0x80)
+            self._paint_rect(hmi, 0, 1600, 0, WIDTH, HEIGHT, 0x20, 0x40, 0x80)
+            expected_hmi = bytes(hmi)
+            with fb.open('r+b') as fh:
+                fh.seek(FB_BYTES)
+                fh.write(expected_hmi)
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn(f'NAC_BOOT_SPLASH PAN yoffset={HEIGHT} action=hold', out)
+        self.assertIn('EXIT reason=hmi-frame', out)
+        raw = fb.read_bytes()
+        self.assertEqual(raw[FB_BYTES:], expected_hmi,
+                         'splash modified the real HMI page')
+        self.assertEqual(count_non_black(raw[:FB_BYTES], 0, WIDTH, 0, HEIGHT), 0)
+
+    def test_wait_hmi_frame_held_page_resumes_after_blank_clear(self):
+        """A held page that is later blanked to opaque black gets the console back."""
+        fb = self._fb_double('hmi-pan-hold-refresh')
+        pan = self.tmp / 'pan-hold.txt'
+        pan.write_text('0\n')
+        ms = self._ms('hmi-pan-hold-ms', ['prepare'])
+        proc = subprocess.Popen(
+            self._hmi_cmd(fb, '--pan-file', pan, '--milestones', ms,
+                          '--interval-ms', 40, '--estimate-seconds', 100000),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.25)
+            with fb.open('r+b') as fh:
+                fh.seek(FB_BYTES)
+                fh.write(b'\x00\x00\x00\xff' * (WIDTH * HEIGHT))
+                fh.seek(FB_BYTES + ((400 * WIDTH) + 900) * 4)
+                fh.write(bytes((0x80, 0x40, 0x20, 0xff)) * 3)
+            pan.write_text(f'{HEIGHT}\n')
+            time.sleep(0.3)
+            page1_before = fb.read_bytes()[FB_BYTES:]
+            self.assertEqual(count_non_black(page1_before, 0, WIDTH, 0, HEIGHT), 3,
+                             'held page was drawn on')
+            # Winston clears its page back to opaque black: console resumes.
+            with fb.open('r+b') as fh:
+                fh.seek(FB_BYTES)
+                fh.write(b'\x00\x00\x00\xff' * (WIDTH * HEIGHT))
+            time.sleep(0.3)
+            proc.send_signal(signal.SIGTERM)
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn(f'NAC_BOOT_SPLASH PAN yoffset={HEIGHT} action=hold', out)
+        self.assertIn('EXIT reason=sigterm', out)
+        page1 = fb.read_bytes()[FB_BYTES:]
+        self.assertGreater(count_non_black(page1, MARGIN_X, WIDTH - MARGIN_X,
+                                           TOP, BAR_Y), 200,
+                           'console did not resume after the held page was blanked')
+
     def test_wait_hmi_frame_skips_if_hmi_already_on_screen(self):
         """If /dev/fb0 already carries non-black pixels at startup, write ZERO bytes."""
         fb = self._fb('hmi-preskip')

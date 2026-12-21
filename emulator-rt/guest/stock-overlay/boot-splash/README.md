@@ -22,7 +22,10 @@ frames never see this splash.
   empty black page, the helper logs the Wayland milestone, cleans its old
   console pixels off the off-screen backbuffer, and follows the blank scanout
   page through `UIFwkMasterProcess`, `nac-broker`, and `HMIInternalApplication`
-  bring-up. The instant genuine non-black compositor/HMI pixels land on
+  bring-up. A panned-in scanout page that already holds a few non-splash pixels
+  is never written over: the helper logs `PAN … action=hold`, keeps its pixels
+  in its shadow console, and resumes drawing only if that page is blanked
+  again. The instant genuine non-black compositor/HMI pixels land on
   `/dev/fb0` (or an explicit `--sentinel` / SIGTERM / timeout triggers), it
   leaves every HMI pixel untouched, erases only intact leftover splash spans on
   off-screen/undamaged regions, unmaps and exits 0. It never draws or replaces
