@@ -57,6 +57,7 @@ Honesty: vehicle_tested=false, installable=false. Runtime (QEMU) evidence is
 the lane lead's step, not this test.
 """
 import gzip
+import mmap
 import os
 import struct
 import subprocess
@@ -320,9 +321,12 @@ class HostBehaviour(unittest.TestCase):
         self.assertEqual(out['env'], '')
 
     def test_nonzero_offset_is_honoured(self):
-        page = self.page('off.img', magic_at=8192, size=12288)
+        # The offset is a host mmap offset, so it must be aligned to the HOST
+        # page size (16 KiB on Apple Silicon), not the guest's 4 KiB.
+        offset = max(8192, mmap.PAGESIZE)
+        page = self.page('off.img', magic_at=offset, size=offset + 4096)
         out = self.probe({'NAC_GAL2D_MAP_DEV': str(page),
-                          'NAC_GAL2D_MAP_OFFSET': '0x2000'})
+                          'NAC_GAL2D_MAP_OFFSET': hex(offset)})
         self.assertEqual(out['rc'], 1)
         self.assertEqual(out['magic'], MAGIC)
         self.assertEqual(out['env'], '0x%08x' % (out['window'] & 0xFFFFFFFF))

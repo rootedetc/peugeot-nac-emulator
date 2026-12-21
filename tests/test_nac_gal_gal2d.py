@@ -70,7 +70,8 @@ class GuestHardness(unittest.TestCase):
     def test_harness_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "test_nac_gal_gal2d"
-            r = subprocess.run(["cc", "-O1", "-o", str(exe), str(HARNESS)],
+            r = subprocess.run(["cc", "-O1", "-DNAC_GAL2D_HOST_TEST",
+                                "-o", str(exe), str(HARNESS)],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

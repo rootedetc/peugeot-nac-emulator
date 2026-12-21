@@ -13,10 +13,12 @@
  * before writing" rule) against the surfaces' memory.
  *
  * Because the emulated device addresses guest *physical* memory, the
- * harness registers surfaces with a 32-bit physical address that is also
- * a real host pointer (MAP_32BIT), i.e. the identity mapping a
- * physically-addressed device sees.  That is exactly how the real
- * plugin hands the framebuffer over (gcoSURF_SetBuffer arg6 =
+ * harness registers surfaces by the 32-bit value the library stores (the
+ * low 32 bits of the host pointer).  On Linux x86_64 MAP_32BIT keeps the
+ * allocations below 4 GiB so that value is the host pointer itself; on
+ * Darwin arm64 (which reserves the first 4 GiB) dev_translate matches the
+ * low 32 bits back to the registered pointer.  That is exactly how the
+ * real plugin hands the framebuffer over (gcoSURF_SetBuffer arg6 =
  * smem_start), which is the surface class the offload targets.
  *
  * What is proven here (no QEMU, no guest, no firmware byte touched):
@@ -34,6 +36,19 @@
  * Compiled and run natively by tests/test_nac_gal_gal2d.py.
  * vehicle_tested=false · installable=false · installability_verified=false
  */
+/* Feature macros must precede the first system header.  On Darwin the
+ * deprecated ucontext routines need _XOPEN_SOURCE and the BSD extensions
+ * (MAP_ANON) need _DARWIN_C_SOURCE; glibc needs _GNU_SOURCE for
+ * MAP_ANONYMOUS and the REG_* gregs indices. */
+#if defined(__APPLE__)
+#define _XOPEN_SOURCE 700
+#define _DARWIN_C_SOURCE 1
+#else
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
+#endif
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,11 +56,20 @@
 #include <signal.h>
 #include <ucontext.h>
 #include <sys/mman.h>
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE 1
+
+#if defined(__aarch64__)
+#define HOST_AARCH64 1
+#else
+#define HOST_AARCH64 0
 #endif
-#ifndef REG_EFL
-#define REG_EFL 17     /* x86_64 glibc gregs[] index of EFLAGS */
+
+#if defined(MAP_32BIT) && !defined(__APPLE__)
+#define HOST_ALLOC_FLAGS (MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT)
+#else
+/* Darwin arm64 reserves the first 4 GiB (__PAGEZERO), so MAP_32BIT can
+ * never return a 32-bit address there; dev_translate matches the low 32
+ * bits of the registered host pointers instead. */
+#define HOST_ALLOC_FLAGS (MAP_PRIVATE | MAP_ANONYMOUS)
 #endif
 
 #include "../emulator-rt/guest-src/nac_gal_soft2d.c"
@@ -76,6 +100,18 @@ struct dev_surf { uint32_t pa, size; unsigned char *host; };
 static struct dev_surf dmap[4];
 static int dmap_n;
 
+#ifdef NAC_GAL2D_HOST_TEST
+/* The guest is 32-bit, so the library hands over only the low 32 bits of the
+ * window address.  Darwin arm64 cannot map below 4 GiB (__PAGEZERO), so
+ * translate that value back to the real mapping; anything else is passed
+ * through and faults exactly as a bogus window would in the guest. */
+volatile gctUINT32 *nac_gal2d_host_window(gctUINT32 addr) {
+    if (dwin && addr == (gctUINT32)(uintptr_t)dwin)
+        return (volatile gctUINT32 *)dwin;
+    return (volatile gctUINT32 *)(gal_uintptr)addr;
+}
+#endif
+
 static uint32_t dw_get(uint32_t off) {
     uint32_t v;
     memcpy(&v, dwin + off, 4);
@@ -86,13 +122,17 @@ static void dw_set(uint32_t off, uint32_t v) {
 }
 
 /* Translate the guest physical address the library wrote back to host
- * memory (identity mapping is what the harness registered). */
+ * memory.  The registers are 32-bit, so only the low 32 bits of a host
+ * pointer survive the round trip; matching is done modulo 2^32 and the
+ * registered ranges are checked not to overlap there.  On hosts where the
+ * surfaces really are below 4 GiB (Linux x86_64 MAP_32BIT) this is the
+ * identity mapping; on Darwin arm64 the delta still recovers the pointer. */
 static unsigned char *dev_translate(uint32_t pa, uint32_t len) {
     int i;
     for (i = 0; i < dmap_n; i++) {
-        if (pa >= dmap[i].pa && (uint64_t)pa + len <= (uint64_t)dmap[i].pa + dmap[i].size) {
-            return dmap[i].host + (pa - dmap[i].pa);
-        }
+        uint32_t delta = pa - dmap[i].pa;          /* mod 2^32 */
+        if (len <= dmap[i].size && delta <= dmap[i].size - len)
+            return dmap[i].host + delta;
     }
     return 0;
 }
@@ -176,27 +216,142 @@ static void dev_protect(int prot) {
     if (dactive) mprotect(dwin, DWIN_SIZE, prot);
 }
 
-static void on_segv(int sig, siginfo_t *si, void *uc_) {
+/* The window is kept read-only (PROT_READ), so only stores fault.  Reads are
+ * served by the page itself; the command runs when CMD is stored.
+ *
+ * x86: make the page writable, set the trap flag, let the store execute and
+ * sync from the SIGTRAP (the original design).
+ *
+ * arm64: Darwin does not honour PSTATE.SS from a signal context, so decode
+ * the faulting 32-bit store, apply it, run the command and step the PC past
+ * it.  Only the plain word-store forms the compiler emits for the volatile
+ * register file are accepted; anything else fails loudly. */
+
+#if HOST_AARCH64
+static uintptr_t ctx_pc(ucontext_t *uc) {
+#if defined(__APPLE__)
+    return (uintptr_t)uc->uc_mcontext->__ss.__pc;
+#else
+    return (uintptr_t)uc->uc_mcontext.pc;
+#endif
+}
+
+static void ctx_set_pc(ucontext_t *uc, uintptr_t pc) {
+#if defined(__APPLE__)
+    uc->uc_mcontext->__ss.__pc = pc;
+#else
+    uc->uc_mcontext.pc = pc;
+#endif
+}
+#endif /* HOST_AARCH64 */
+
+static void ctx_set_step(ucontext_t *uc, int on) {
+#if HOST_AARCH64
+    (void)uc; (void)on;          /* arm64 steps by decoding the store */
+#elif defined(__APPLE__)
+    if (on) uc->uc_mcontext->__ss.__rflags |= 0x100;
+    else    uc->uc_mcontext->__ss.__rflags &= ~0x100ull;
+#else
+    if (on) uc->uc_mcontext.gregs[REG_EFL] |= 0x100;
+    else    uc->uc_mcontext.gregs[REG_EFL] &= ~0x100;
+#endif
+}
+
+#if HOST_AARCH64
+static uint64_t ctx_x(ucontext_t *uc, int n) {
+#if defined(__APPLE__)
+    if (n == 31) return uc->uc_mcontext->__ss.__sp;
+    if (n == 29) return uc->uc_mcontext->__ss.__fp;
+    if (n == 30) return uc->uc_mcontext->__ss.__lr;
+    return uc->uc_mcontext->__ss.__x[n];
+#else
+    if (n == 31) return uc->uc_mcontext.sp;
+    return uc->uc_mcontext.regs[n];
+#endif
+}
+
+static void ctx_set_x(ucontext_t *uc, int n, uint64_t v) {
+#if defined(__APPLE__)
+    if (n == 31) { uc->uc_mcontext->__ss.__sp = v; return; }
+    if (n == 29) { uc->uc_mcontext->__ss.__fp = v; return; }
+    if (n == 30) { uc->uc_mcontext->__ss.__lr = v; return; }
+    uc->uc_mcontext->__ss.__x[n] = v;
+#else
+    if (n == 31) { uc->uc_mcontext.sp = v; return; }
+    uc->uc_mcontext.regs[n] = v;
+#endif
+}
+
+/* Decode one 32-bit store to the window: offset within the page + value. */
+static int arm64_store(ucontext_t *uc, uint32_t *off, uint32_t *val) {
+    uint32_t insn = *(const uint32_t *)(uintptr_t)ctx_pc(uc);
+    uint32_t rt = insn & 0x1f, rn = (insn >> 5) & 0x1f;
+    uint64_t base = ctx_x(uc, rn), addr;
+    int imm;
+
+    if ((insn & 0xffc00000u) == 0xb9000000u) {          /* str Wt,[Xn,#imm] */
+        addr = base + ((insn >> 10) & 0xfff) * 4u;
+    } else if ((insn & 0xffe00000u) == 0xb8000000u) {   /* unscaled/idx store */
+        uint32_t idx = (insn >> 10) & 3;
+        imm = (int)((insn >> 12) & 0x1ff);
+        if (imm & 0x100) imm -= 0x200;
+        if (idx == 0) {                                /* STUR */
+            addr = base + imm;
+        } else if (idx == 1) {                         /* post-index */
+            addr = base;
+            ctx_set_x(uc, rn, base + imm);
+        } else if (idx == 3) {                         /* pre-index */
+            addr = base + imm;
+            ctx_set_x(uc, rn, addr);
+        } else {
+            return 0;
+        }
+    } else {
+        return 0;
+    }
+    if (addr < (uint64_t)(uintptr_t)dwin ||
+        addr + 4 > (uint64_t)(uintptr_t)dwin + DWIN_SIZE)
+        return 0;
+    *off = (uint32_t)(addr - (uintptr_t)dwin);
+    *val = rt == 31 ? 0u : (uint32_t)ctx_x(uc, rt);     /* Rt 31 is WZR */
+    return 1;
+}
+#endif /* HOST_AARCH64 */
+
+static void on_fault(int sig, siginfo_t *si, void *uc_) {
     ucontext_t *uc = (ucontext_t *)uc_;
     uintptr_t a = (uintptr_t)si->si_addr;
-    (void)sig;
     if (dactive && a >= (uintptr_t)dwin && a < (uintptr_t)dwin + DWIN_SIZE) {
+#if HOST_AARCH64
+        uint32_t off, val;
+        if (!arm64_store(uc, &off, &val)) {
+            fputs("FAIL test_nac_gal_gal2d: unsupported faulting instruction\n",
+                  stderr);
+            fflush(stderr);
+            _Exit(2);
+        }
         dev_protect(PROT_READ | PROT_WRITE);
-        /* trap right after the retried instruction so dev_sync() can see
-         * the value the library stored */
-        uc->uc_mcontext.gregs[REG_EFL] |= 0x100;
+        dw_set(off, val);
+        dev_sync();
+        dev_protect(PROT_READ);
+        ctx_set_pc(uc, ctx_pc(uc) + 4);
+#else
+        dev_protect(PROT_READ | PROT_WRITE);
+        /* trap right after the retried store so dev_sync() can see it */
+        ctx_set_step(uc, 1);
+#endif
         return;
     }
-    signal(SIGSEGV, SIG_DFL);
-    raise(SIGSEGV);
+    signal(sig, SIG_DFL);
+    raise(sig);
 }
 
 static void on_trap(int sig, siginfo_t *si, void *uc_) {
     ucontext_t *uc = (ucontext_t *)uc_;
     (void)sig; (void)si;
     dev_sync();
-    dev_protect(PROT_NONE);
-    uc->uc_mcontext.gregs[REG_EFL] &= ~0x100;
+    dev_protect(PROT_READ);
+    ctx_set_step(uc, 0);
 }
 
 #define CW 64
@@ -205,13 +360,14 @@ static void on_trap(int sig, siginfo_t *si, void *uc_) {
 static int dev_install(char *envbuf, size_t envlen) {
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
-    sa.sa_sigaction = on_segv;
+    sa.sa_sigaction = on_fault;
     sa.sa_flags = SA_SIGINFO;
     sigaction(SIGSEGV, &sa, 0);
+    sigaction(SIGBUS, &sa, 0);   /* Darwin reports protection faults here */
     sa.sa_sigaction = on_trap;
     sigaction(SIGTRAP, &sa, 0);
     dwin = mmap(0, DWIN_SIZE, PROT_READ | PROT_WRITE,
-                MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+                HOST_ALLOC_FLAGS, -1, 0);
     if (dwin == MAP_FAILED) {
         dwin = 0;
         return 0;
@@ -221,8 +377,11 @@ static int dev_install(char *envbuf, size_t envlen) {
     dw_set(0x04, 1);                     /* VERSION */
     dw_set(0x30, 255);                   /* SRC_ALPHA */
     memcpy(dshadow, dwin, sizeof(dshadow));
-    dev_protect(PROT_NONE);
-    snprintf(envbuf, envlen, "0x%lx", (unsigned long)(uintptr_t)dwin);
+    dev_protect(PROT_READ);              /* stores fault, loads do not */
+    /* The library parses a 32-bit address (the guest is 32-bit). */
+    CHECK((uint32_t)(uintptr_t)dwin >= 0x1000u);
+    snprintf(envbuf, envlen, "0x%08lx",
+             (unsigned long)(uint32_t)(uintptr_t)dwin);
     return 1;
 }
 
@@ -231,7 +390,7 @@ static void dev_poke(uint32_t off, uint32_t v) {
     dev_protect(PROT_READ | PROT_WRITE);
     dw_set(off, v);
     memcpy(dshadow, dwin, sizeof(dshadow));
-    dev_protect(PROT_NONE);
+    dev_protect(PROT_READ);
 }
 
 static void dev_remove(void) {
@@ -245,16 +404,24 @@ static void dev_remove(void) {
     dmap_n = 0;
 }
 
-/* 32-bit-addressable scratch, so physical == host pointer (identity map). */
+/* Scratch for the surfaces.  On Linux x86_64 MAP_32BIT keeps them below
+ * 4 GiB so the 32-bit physical address is the host pointer itself; elsewhere
+ * (Darwin arm64 cannot map below __PAGEZERO) dev_translate resolves the low
+ * 32 bits back to the registered pointer. */
 static unsigned char *dev_alloc(uint32_t size) {
     unsigned char *p = mmap(0, size, PROT_READ | PROT_WRITE,
-                            MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
+                            HOST_ALLOC_FLAGS, -1, 0);
     if (p == MAP_FAILED) return 0;
     memset(p, 0, size);
     return p;
 }
 
 static void dev_register(uint32_t pa, uint32_t size, unsigned char *host) {
+    int i;
+    for (i = 0; i < dmap_n; i++) {
+        uint32_t d = pa - dmap[i].pa;   /* modular: ranges may wrap 4 GiB */
+        CHECK(d >= dmap[i].size && (uint32_t)(0u - d) >= size);
+    }
     dmap[dmap_n].pa = pa;
     dmap[dmap_n].size = size;
     dmap[dmap_n].host = host;

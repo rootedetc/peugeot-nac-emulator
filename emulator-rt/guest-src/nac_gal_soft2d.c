@@ -1145,6 +1145,16 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
 
 #define GAL2D_STATUS_OK       0u
 
+/* The window address is a 32-bit guest value.  On a 64-bit host the cast is
+ * exact only when the page really is below 4 GiB; a host test that cannot map
+ * there (Darwin arm64 reserves the first 4 GiB) supplies the translation.
+ * The guest build never defines NAC_GAL2D_HOST_TEST. */
+#ifdef NAC_GAL2D_HOST_TEST
+extern volatile gctUINT32 *nac_gal2d_host_window(gctUINT32 addr);
+#else
+#define nac_gal2d_host_window(addr) ((volatile gctUINT32 *)(gal_uintptr)(addr))
+#endif
+
 static volatile gctUINT32 *g_gal2d;      /* register window, or 0          */
 static int g_gal2d_state = -1;           /* -1 unprobed, 0 absent, 1 usable */
 static gctUINT32 g_gal2d_version;        /* R_VERSION read at probe time   */
@@ -1178,7 +1188,7 @@ static int gal2d_usable(void) {
     g_gal2d_state = 0;
     env = getenv("NAC_GAL2D_MMIO");
     if (!env || !gal2d_parse_hex(env, &addr) || addr < 0x1000u) return 0;
-    g_gal2d = (volatile gctUINT32 *)(gal_uintptr)addr;
+    g_gal2d = nac_gal2d_host_window(addr);
     if (g_gal2d[GAL2D_R_MAGIC / 4] != GAL2D_MAGIC) {
         g_gal2d = 0;
         return 0;
@@ -1249,7 +1259,15 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     daddr = (unsigned long long)dst->physical
             + (unsigned long long)dy * (unsigned long long)dst->stride
             + (unsigned long long)dx * (unsigned long long)bpp_bytes;
+    /* The registers are 32-bit, so the device only ever sees the low half.
+     * The guest's addresses all fit; a host test on a 64-bit host has a real
+     * host pointer for the GVA source and its harness translates the low 32
+     * bits back, so only the bus destination is bounded there. */
+#ifdef NAC_GAL2D_HOST_TEST
+    if (daddr > 0xFFFFFFFFull) return 0;
+#else
     if (saddr > 0xFFFFFFFFull || daddr > 0xFFFFFFFFull) return 0;
+#endif
     span = (gctUINT32)((unsigned long long)(h - 1) *
                        (unsigned long long)src->stride +
                        (unsigned long long)w * (unsigned long long)bpp_bytes);
