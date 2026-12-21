@@ -178,7 +178,9 @@ statusline_internal_probe() {
     done
 }
 
-statusline_shm() {   # read|write -> real StatusLineSharedMemory records
+# Cached initrds can carry the old helper. Only the exact-key helper honors
+# write-keyed; the old one treats it as a read and cannot corrupt another SHM.
+statusline_shm() {   # read|write-keyed -> real StatusLineSharedMemory records
     [ -r "$SHM" ] || return 0
     NAC_STATUSLINE_MODE=$1 \
     NAC_STATUSLINE_OWNER="$APP" \
@@ -317,7 +319,7 @@ statusline_shm read
 # so the HMI's ClientBrokerProxy slot may never run. Write the same two records
 # (stock path, stock owner id) directly into StatusLineSharedMemory. The
 # status-bar QML and the group QML are the real stock resources.
-statusline_shm write
+statusline_shm write-keyed
 statusline_shm read
 
 # Keep the group delivery fresh while the HMI creates/attaches the status-bar
@@ -341,7 +343,7 @@ while [ "$n" -lt "$SECS" ]; do
         # segment when its status-bar screens attach, which can zero records
         # written earlier (m5-20261125-005452 showed all groups flag=0).
         settings_shm
-        statusline_shm write
+        statusline_shm write-keyed
         statusline_shm read
     fi
 done

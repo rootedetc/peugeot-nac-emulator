@@ -2,7 +2,8 @@
  *
  * The stock status-line group delivery path ends in
  * StatusLineSharedMemory::setGroupPath(ClientId, group, qmlPath), a 3213-byte
- * QSharedMemory segment keyed "shared.hmicommon.syshmi.ovip". The class stores
+ * QSharedMemory segment keyed "shared.statusline.internalapp.syshmi.ovip".
+ * The class stores
  * nine fixed 357-byte records:
  *
  *   +0                    char path[256]
@@ -16,100 +17,41 @@
  *
  * Build: -nostdlib shared object against the guest libc, preloaded into
  * busybox; the constructor runs and exits. Env:
- *   NAC_STATUSLINE_MODE=read|write
+ *   NAC_STATUSLINE_MODE=read|write-keyed|settings-write
  *   NAC_STATUSLINE_OWNER=<client id>             (default HMIInternalApplication)
  *   NAC_STATUSLINE_TIME=<qrc path> / NAC_STATUSLINE_TEMP=<qrc path>
  */
-typedef unsigned long size_t;
-typedef struct _IO_FILE FILE;
-extern FILE *fopen(const char *, const char *);
-extern char *fgets(char *, int, FILE *);
-extern int fclose(FILE *);
-extern int sscanf(const char *, const char *, ...);
-extern int snprintf(char *, size_t, const char *, ...);
-extern int printf(const char *, ...);
-extern char *getenv(const char *);
-extern int strcmp(const char *, const char *);
-extern size_t strlen(const char *);
-extern void *memset(void *, int, size_t);
-extern int access(const char *, int);
-extern int ftok(const char *, int);
-extern void _exit(int);
-
-extern int shmget(int, size_t, int);
-extern void *shmat(int, const void *, int);
-extern int shmdt(const void *);
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/shm.h>
+#include <unistd.h>
 
 #define SEG_SIZE 3213
 #define REC 357
 #define PATH_OFF 0
 #define OWNER_OFF 256
 #define FLAG_OFF 356
-/* Qt's native key file is /tmp/qipc_sharedmemory_<safe key><sha1(key)>: the
- * key has its non-alphanumeric bytes removed and the SHA-1 hex appended (this
- * matches the screens segment keyfile logged by the mock net helper). The
- * kernel segment size is page-rounded (4096), not the 3213 bytes requested. */
+/* Qt's native key file is /tmp/qipc_sharedmemory_<safe key><sha1(key)>.
+ * shmctl reports the requested size, not the page-rounded mapping length. */
 #define KEYFILE "/tmp/qipc_sharedmemory_sharedstatuslineinternalappsyshmiovip" \
                 "945fe084c9e4b2074503d7fb5c096f1bdd086214"
 #define SETTINGS_KEYFILE "/tmp/qipc_sharedmemory_sharedhmicommonsyshmiovip" \
                          "7c15d0dc6a4931bcbf4b1f7fa15bd4799f61772c"
 
-static int plausible(const char *base, int g)
+static int find_shmid_path(const char *keyfile, size_t expected_size)
 {
-    const char *rec = base + REC * g;
-    const char *path = rec + PATH_OFF;
-    const char *own = rec + OWNER_OFF;
-    int i;
-    for (i = 0; i < 255 && path[i]; ++i)
-        if ((unsigned char)path[i] < 0x20 || (unsigned char)path[i] > 0x7e) return 0;
-    for (i = 0; i < 99 && own[i]; ++i)
-        if ((unsigned char)own[i] < 0x20 || (unsigned char)own[i] > 0x7e) return 0;
-    return 1;
-}
+    key_t key = ftok(keyfile, 'Q');
+    struct shmid_ds info;
+    int shmid;
 
-static int find_shmid_path(const char *keyfile)
-{
-    int key;
-    if (access(keyfile, 0) != 0) return -1;
-    key = ftok(keyfile, 'Q');
-    if (key == -1) return -1;
-    return shmget(key, 0, 0);
-}
-
-static int find_shmid(int allow_scan)
-{
-    FILE *f;
-    char line[512];
-    int found = -1;
-    int key;
-
-    if (access(KEYFILE, 0) == 0) {
-        key = ftok(KEYFILE, 'Q');
-        if (key != -1) {
-            found = shmget(key, 0, 0);
-            if (found >= 0) return found;
-        }
-    }
-    if (!allow_scan) return -1;
-    f = fopen("/proc/sysvipc/shm", "r");
-    if (!f) return -1;
-    while (fgets(line, sizeof(line), f)) {
-        int shmid = -1;
-        unsigned long size = 0;
-        if (sscanf(line, "%*s %d %*s %lu", &shmid, &size) == 2 &&
-            size >= SEG_SIZE && size <= 8192 && shmid >= 0) {
-            char *base = (char *)shmat(shmid, 0, 0);
-            if (base != (char *)-1 && base && plausible(base, 0) &&
-                plausible(base, 1)) {
-                shmdt(base);
-                found = shmid;
-                break;
-            }
-            if (base != (char *)-1 && base) shmdt(base);
-        }
-    }
-    fclose(f);
-    return found;
+    /* Never scan arbitrary segments: empty watchdog records also looked
+     * like empty status-line strings, so a fallback write corrupted DistriDog. */
+    if (key == (key_t)-1) return -1;
+    shmid = shmget(key, 0, 0);
+    if (shmid < 0 || shmctl(shmid, IPC_STAT, &info) != 0 ||
+        info.shm_segsz != expected_size) return -1;
+    return shmid;
 }
 
 static void copy_max(char *dst, const char *src, size_t cap)
@@ -137,13 +79,14 @@ __attribute__((constructor)) static void run(void)
     const char *temp_qml = getenv("NAC_STATUSLINE_TEMP");
     int shmid;
     char *base;
-    int g;
+    int g, write;
 
     if (!mode) mode = "read";
     if (!owner || !*owner) owner = "HMIInternalApplication";
+    write = !strcmp(mode, "write-keyed") || !strcmp(mode, "write");
 
     if (!strcmp(mode, "settings-write")) {
-        int sid = find_shmid_path(SETTINGS_KEYFILE);
+        int sid = find_shmid_path(SETTINGS_KEYFILE, 1428);
         char *sb;
         if (sid < 0) {
             printf("NAC_SETTINGS_SHM state=absent keyfile=absent size=1428\n");
@@ -174,17 +117,13 @@ __attribute__((constructor)) static void run(void)
         _exit(0);
     }
 
-    /* Write mode must also fall back to the /proc/sysvipc/shm scan: the HMI's
-     * QSharedMemory segment exists but its Qt key file may be absent (or
-     * named differently than KEYFILE), and a keyfile-only lookup then reports
-     * state=absent and the write never lands (seen in m5-20261125-005452). */
-    shmid = find_shmid(1);
+    shmid = find_shmid_path(KEYFILE, SEG_SIZE);
     if (shmid < 0) {
-        printf("NAC_STATUSLINE_SHM state=absent size=%d keyfile=%s\n", SEG_SIZE,
-               access(KEYFILE, 0) == 0 ? "present" : "absent");
+        printf("NAC_STATUSLINE_SHM state=unavailable size=%d keyfile=%s\n", SEG_SIZE,
+               access(KEYFILE, F_OK) == 0 ? "present" : "absent");
         _exit(1);
     }
-    base = (char *)shmat(shmid, 0, 0);
+    base = (char *)shmat(shmid, 0, write ? 0 : SHM_RDONLY);
     if (base == (char *)-1 || !base) {
         printf("NAC_STATUSLINE_SHM state=shmat_failed shmid=%d\n", shmid);
         _exit(1);
@@ -192,7 +131,7 @@ __attribute__((constructor)) static void run(void)
 
     printf("NAC_STATUSLINE_SHM state=attached shmid=%d bytes=%d mode=%s\n",
            shmid, SEG_SIZE, mode);
-    if (!strcmp(mode, "write")) {
+    if (write) {
         if (time_qml && *time_qml) write_group(base, 0, owner, time_qml);
         if (temp_qml && *temp_qml) write_group(base, 1, owner, temp_qml);
         printf("NAC_STATUSLINE_SHM write owner=%s time=%s temp=%s\n",
