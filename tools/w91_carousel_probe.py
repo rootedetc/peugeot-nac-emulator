@@ -211,11 +211,13 @@ def _iter_pixels(im: Image.Image):
     return fn() if callable(fn) else im.getdata()
 
 
-def diff_pixels(p1: Path, p2: Path) -> int:
+def diff_pixels(p1: Path, p2: Path, box=None) -> int:
     with Image.open(p1) as i1, Image.open(p2) as i2:
         if i1.size != i2.size:
             return -1
         d = ImageChops.difference(i1.convert("RGB"), i2.convert("RGB"))
+        if box is not None:
+            d = d.crop(box)
         # count non-zero pixels
         return sum(1 for px in _iter_pixels(d) if px != (0, 0, 0))
 
@@ -631,6 +633,9 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
     return env
 
 
+AC_LABEL_BOX = (745, 650, 855, 696)
+
+
 def climate_controls_visible(path):
     """Guard the tablet tap with the AUTO and OPTIONS/A/C/OFF regions."""
     with Image.open(path) as image:
@@ -656,6 +661,8 @@ def probe_ac(qmp, p_fg, out, result, t0):
         capture_png(qmp, after_ac)
         step.update(tap_xy=[800, 675], png=after_ac.name,
                     diff=diff_pixels(p_fg, after_ac),
+                    ac_label_box=list(AC_LABEL_BOX),
+                    ac_label_diff=diff_pixels(p_fg, after_ac, AC_LABEL_BOX),
                     console_end=(out / "console.log").stat().st_size)
         # Allow a full post-tap offline DLT sweep before the final HOME.
         time.sleep(35)

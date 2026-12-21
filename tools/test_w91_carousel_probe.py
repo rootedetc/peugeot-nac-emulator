@@ -14,6 +14,19 @@ import w91_carousel_probe as probe
 
 
 class TileModeTests(unittest.TestCase):
+    def test_ac_label_diff_excludes_nearby_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = Path(tmp) / "before.png", Path(tmp) / "after.png"
+            frame = Image.new("RGB", (1920, 720))
+            frame.save(before)
+            frame.putpixel((800, 630), (255, 255, 255))
+            frame.save(after)
+            self.assertEqual(probe.diff_pixels(before, after, probe.AC_LABEL_BOX), 0)
+            frame.putpixel((800, 675), (0, 0, 1))
+            frame.save(after)
+            self.assertEqual(probe.diff_pixels(before, after, probe.AC_LABEL_BOX), 1)
+
+
     def test_combined_requires_apps_and_visible_controls(self):
         env = {"NAC_PROBE_COMBINED": "1"}
         self.assertEqual(probe.tile_mode(env, True, 0), "combined")
