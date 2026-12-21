@@ -7,7 +7,7 @@ notes/re/winston-fbdev-design-2026-12-12.md).
 Three layers, all offline (no QEMU, no firmware writes, no device access):
 
 1. Host behaviour: compile tests/test_nac_gal_soft2d.c natively (it includes
-   the shim source) and run it — 36 test functions / 12819 checks covering the
+   the shim source) and run it — 43 test functions / 12970 checks covering the
    version query, the format table, the full pixel pipeline (opaque copy,
    alpha blend, clip edge intersections, invalid-clip behaviour, scaled blit,
    fill, 16bpp/24bpp conversion), surface metadata, refcounting,

@@ -1573,6 +1573,264 @@ static void test_store_write_bounds_are_clamped(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* 38. Unscaled 32-bit "word band" — the TCG fast path for the calls   */
+/*     the stock pipeline actually makes (1:1 A8R8G8B8/X8R8G8B8).     */
+/*     These four cases pin store_px()'s conventions:                  */
+/*       - X8R8G8B8 destination: top byte 0xff whatever the source     */
+/*         alpha/padding byte held;                                    */
+/*       - A8R8G8B8 destination with blending DISABLED: the source     */
+/*         alpha byte is carried through (store_px writes the fetched  */
+/*         alpha, it does not invent 0xff);                            */
+/*       - straight source-over for a mid alpha, alpha 0 untouched;    */
+/*       - premultiplied mode adds the source channel unscaled.         */
+/*     Each case rebuilds the surfaces: two surfaces must never share   */
+/*     a bus address, or resolve_surface() would bind the first one.    */
+/* ------------------------------------------------------------------ */
+
+/* Seeds an A8R8G8B8 source whose bytes are unique per pixel, so a wrong
+ * byte order or a stale alpha shows up as an exact equality failure. */
+static void seed_word_src(unsigned char *srcmem, int n) {
+    int i;
+    for (i = 0; i < n; i++) {
+        unsigned char *p = srcmem + (size_t)i * 4;
+        p[0] = (unsigned char)(0x10 + i);        /* B */
+        p[1] = (unsigned char)(0x40 + i);        /* G */
+        p[2] = (unsigned char)(0x80 + i);        /* R */
+        p[3] = (unsigned char)(i * 0x40);        /* A */
+    }
+}
+
+static void test_word_band_x8_target(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 4, H = 2, st = W * 4;
+    unsigned char *fbmem = calloc((size_t)st, (size_t)H);
+    unsigned char *srcmem = calloc((size_t)st, (size_t)H);
+    struct gcsRECT rect = { 0, 0, W, H };
+    int i;
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    seed_word_src(srcmem, W * H);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, st, srcmem, 0) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    memset(fbmem, 0x5a, (size_t)st * H);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+    for (i = 0; i < W * H; i++) {
+        unsigned char *d = fbmem + (size_t)i * 4;
+        unsigned char *s = srcmem + (size_t)i * 4;
+        CHECK(d[0] == s[0] && d[1] == s[1] && d[2] == s[2]);   /* RGB */
+        CHECK(d[3] == 0xff);                                   /* X byte */
+    }
+    free(fbmem);
+    free(srcmem);
+}
+
+static void test_word_band_a8_target_opaque(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 4, H = 2, st = W * 4;
+    unsigned char *fbmem = calloc((size_t)st, (size_t)H);
+    unsigned char *srcmem = calloc((size_t)st, (size_t)H);
+    struct gcsRECT rect = { 0, 0, W, H };
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    seed_word_src(srcmem, W * H);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, st, srcmem, 0) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    memset(fbmem, 0x5a, (size_t)st * H);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+    /* blending off: the A8R8G8B8 target keeps the source's alpha byte */
+    CHECK(memcmp(fbmem, srcmem, (size_t)st * H) == 0);
+    free(fbmem);
+    free(srcmem);
+}
+
+static void test_word_band_straight_blend(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 4, H = 2, st = W * 4;
+    unsigned char *fbmem = calloc((size_t)st, (size_t)H);
+    unsigned char *srcmem = calloc((size_t)st, (size_t)H);
+    struct gcsRECT rect = { 0, 0, W, H };
+    int i;
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    seed_word_src(srcmem, W * H);
+    srcmem[3] = 0x00;          /* pixel 0: fully transparent */
+    srcmem[1 * 4 + 3] = 0x40;  /* pixel 1: mid alpha            */
+    srcmem[2 * 4 + 3] = 0xff;  /* pixel 2: opaque               */
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, st, srcmem, 0) == 0);
+    CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 1, 0, 0, 0, 255, 255) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    memset(fbmem, 0x20, (size_t)st * H);       /* dst = 0x202020 */
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+    /* alpha 0: destination untouched */
+    CHECK(fbmem[0] == 0x20 && fbmem[1] == 0x20 && fbmem[2] == 0x20 &&
+          fbmem[3] == 0x20);
+    /* alpha 0x40: out = (s*64 + d*191)/255 per channel, top byte 0xff */
+    CHECK(fbmem[6] == (unsigned char)((srcmem[6] * 64 + 0x20 * 191) / 255));
+    CHECK(fbmem[5] == (unsigned char)((srcmem[5] * 64 + 0x20 * 191) / 255));
+    CHECK(fbmem[4] == (unsigned char)((srcmem[4] * 64 + 0x20 * 191) / 255));
+    CHECK(fbmem[7] == 0xff);
+    /* alpha 255: source word, top byte 0xff */
+    CHECK(fbmem[8] == srcmem[8] && fbmem[9] == srcmem[9] &&
+          fbmem[10] == srcmem[10] && fbmem[11] == 0xff);
+    /* a further mid-alpha pixel (seeded 0xc0) also lands opaque */
+    CHECK(fbmem[3 * 4 + 3] == 0xff);
+    (void)i;
+    free(fbmem);
+    free(srcmem);
+}
+
+static void test_word_band_premultiplied(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int W = 2, H = 1, st = W * 4;
+    unsigned char *fbmem = calloc((size_t)st, (size_t)H);
+    unsigned char *srcmem = calloc((size_t)st, (size_t)H);
+    struct gcsRECT rect = { 0, 0, W, H };
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    /* premultiplied source pixel: r = 0x60 already scaled by a = 0x40 */
+    srcmem[0] = 0x00; srcmem[1] = 0x00; srcmem[2] = 0x60; srcmem[3] = 0x40;
+    srcmem[4] = 0x00; srcmem[5] = 0x00; srcmem[6] = 0x60; srcmem[7] = 0x40;
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, st, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, st, srcmem, 0) == 0);
+    /* pixel-alpha mode 2 = premultiplied (blend_px's non-straight branch) */
+    CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 2, 0, 0, 0, 255, 255) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    memset(fbmem, 0x20, (size_t)st * H);
+    CHECK(gco2D_Blit(eng, 1, &rect, 204, 204, 212) == 0);
+    /* out = s + d*(255-a)/255, source NOT multiplied again */
+    CHECK(fbmem[2] == (unsigned char)(0x60 + (0x20 * (255 - 0x40)) / 255));
+    CHECK(fbmem[1] == (unsigned char)((0x20 * (255 - 0x40)) / 255));
+    CHECK(fbmem[0] == (unsigned char)((0x20 * (255 - 0x40)) / 255));
+    CHECK(fbmem[3] == 0xff);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 39. Scaled source sampling — the sampler walks the column index     */
+/*     incrementally (floor(x*sw/dw) without one division per pixel).  */
+/*     Pins the nearest-neighbour mapping: 4 source columns into 7      */
+/*     destination columns is 0,0,1,1,2,2,3 (never 0,1,2,3,... backwards). */
+/* ------------------------------------------------------------------ */
+static void test_scaled_index_walk(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    const int SW = 4, DW = 7, SH = 2, DH = 3;
+    const int sst = SW * 4, dst_stride = DW * 4;
+    unsigned char *fbmem = calloc(1, (size_t)dst_stride * DH);
+    unsigned char *srcmem = calloc(1, (size_t)sst * SH);
+    struct gcsRECT sr = { 0, 0, SW, SH };
+    struct gcsRECT dr = { 0, 0, DW, DH };
+    int x, y;
+    nac_gal_soft2d_test_reset();
+    CHECK(fbmem != 0 && srcmem != 0);
+    if (!fbmem || !srcmem) { free(fbmem); free(srcmem); return; }
+    for (y = 0; y < SH; y++)
+        for (x = 0; x < SW; x++)
+            srcmem[(size_t)y * sst + (size_t)x * 4 + 2] = (unsigned char)(0x10 * (x + 1));
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, DW, DH, 1, 6, 211, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 211, dst_stride, fbmem, 0x40000000u) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, sst, srcmem, 0) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_SetSource(eng, &sr) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dr, 204, 204, 212) == 0);
+    { static const int sx_of[7] = { 0, 0, 1, 1, 2, 2, 3 };
+      int i;
+      for (y = 0; y < DH; y++)
+          for (i = 0; i < DW; i++)
+              CHECK(fbmem[(size_t)y * dst_stride + (size_t)i * 4 + 2] ==
+                    (unsigned char)(0x10 * (sx_of[i] + 1))); }
+    /* the same rows all come from the vertical walk: 2 rows into 3 is 0,0,1 */
+    CHECK(fbmem[2] == 0x10 && fbmem[(size_t)dst_stride + 2] == 0x10);
+    CHECK(fbmem[(size_t)2 * dst_stride + 2] == 0x10 &&
+          fbmem[(size_t)2 * dst_stride + 3 * 4 + 2] == 0x20);
+    free(fbmem);
+    free(srcmem);
+}
+
+/* ------------------------------------------------------------------ */
+/* 40. CopyPixels word path — the plugin's per-buffer wl_shm import    */
+/*     (@0xd4d0).  The word loop must reproduce fetch_px+store_px:     */
+/*     A8R8G8B8 -> A8R8G8B8 is a byte-exact copy, X8R8G8B8 target      */
+/*     gets 0xff in the padding byte, and a negative height flips the  */
+/*     rows exactly as the generic loop does.                          */
+/* ------------------------------------------------------------------ */
+static void test_copy_pixels_word_path(void) {
+    gcoSURF src = 0, dst = 0;
+    const int W = 4, H = 3, st = W * 4;
+    unsigned char *smem = calloc((size_t)st, (size_t)H);
+    unsigned char *dmem = calloc((size_t)st, (size_t)H);
+    nac_gal_soft2d_test_reset();
+    CHECK(smem != 0 && dmem != 0);
+    if (!smem || !dmem) { free(smem); free(dmem); return; }
+    seed_word_src(smem, W * H);
+    /* A8R8G8B8 -> A8R8G8B8: byte-exact */
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 212, 8, &src) == 0);
+    CHECK(gcoSURF_SetBuffer(src, 6, 212, st, smem, 0x70000000u) == 0);
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 212, 8, &dst) == 0);
+    CHECK(gcoSURF_SetBuffer(dst, 6, 212, st, dmem, 0x40000000u) == 0);
+    memset(dmem, 0x5a, (size_t)st * H);
+    CHECK(gcoSURF_CopyPixels(src, dst, 1, 0, 1, 0, W - 1, H) == 0);
+    { int y;
+      for (y = 0; y < H; y++) {
+          /* column 0 is outside the copied span and keeps the fill */
+          CHECK(dmem[(size_t)y * st] == 0x5a);
+          CHECK(memcmp(dmem + (size_t)y * st + 4,
+                       smem + (size_t)y * st + 4, (size_t)(W - 1) * 4) == 0);
+      } }
+
+    /* A8R8G8B8 -> X8R8G8B8: RGB bytes copied, padding byte forced 0xff */
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 211, 8, &dst) == 0);
+    CHECK(gcoSURF_SetBuffer(dst, 6, 211, st, dmem, 0x40000000u) == 0);
+    memset(dmem, 0x00, (size_t)st * H);
+    CHECK(gcoSURF_CopyPixels(src, dst, 0, 0, 0, 0, W, H) == 0);
+    { int i;
+      for (i = 0; i < W * H; i++) {
+          unsigned char *d = dmem + (size_t)i * 4;
+          unsigned char *s = smem + (size_t)i * 4;
+          CHECK(d[0] == s[0] && d[1] == s[1] && d[2] == s[2]);
+          CHECK(d[3] == 0xff);
+      } }
+
+    /* negative height flips rows: dst row 0 takes src row h-1 */
+    CHECK(gcoSURF_Construct(0, W, H, 1, 6, 212, 8, &dst) == 0);
+    CHECK(gcoSURF_SetBuffer(dst, 6, 212, st, dmem, 0x40000000u) == 0);
+    memset(dmem, 0x00, (size_t)st * H);
+    CHECK(gcoSURF_CopyPixels(src, dst, 0, 0, 0, 0, W, -H) == 0);
+    CHECK(memcmp(dmem, smem + (size_t)(H - 1) * st, (size_t)st) == 0);
+    CHECK(memcmp(dmem + (size_t)(H - 1) * st, smem, (size_t)st) == 0);
+    free(smem);
+    free(dmem);
+}
+
+/* ------------------------------------------------------------------ */
 /* 33. CHARACTERIZATION: real-memory resolver coverage is the          */
 /*     double-buffered span plus a 64-byte slack, so a page-2 base     */
 /*     still resolves but page 2 + 64 and page 3 do not.  A SetTarget  */
@@ -1796,6 +2054,12 @@ int main(int argc, char **argv) {
     test_clip_invalid_disables_clipping();
     test_clip_multi_rect();
     test_store_write_bounds_are_clamped();
+    test_word_band_x8_target();
+    test_word_band_a8_target_opaque();
+    test_word_band_straight_blend();
+    test_word_band_premultiplied();
+    test_scaled_index_walk();
+    test_copy_pixels_word_path();
     test_page_resolution_and_pending_target();
     test_filter_damage_clip_matrix();
     test_engine_lock_fork_safety();
