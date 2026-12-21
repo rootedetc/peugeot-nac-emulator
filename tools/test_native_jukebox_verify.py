@@ -720,6 +720,32 @@ class GuestExportScript(unittest.TestCase):
         self.assertNotIn(njv.BEGIN, run.stdout)
         self.assertIn(njv.QUIESCENT + " ", run.stdout)
 
+    def test_oversize_db_is_refused_before_begin(self):
+        # The bound exists so a runaway file cannot flood the UART with base64.
+        # The guard must fire *before* BEGIN or the frame would be unterminated.
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=2))
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_MAX_BYTES="16")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+        self.assertIn("state=oversize", run.stdout)
+        self.assertIn("limit=16", run.stdout)
+        self.assertEqual(njv.verify(text=run.stdout)["verdict"], "INCONCLUSIVE")
+
+    def test_non_numeric_limits_fall_back_to_the_defaults(self):
+        # A typo in NAC_JUKEBOX_EXPORT_MAX_BYTES must not disable the guard, and
+        # a zero settle must not spin the stability loop without progress.
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=1))
+        run = self.run_guest(db, NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_MAX_BYTES="lots",
+                             NAC_JUKEBOX_EXPORT_SETTLE="x")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("max_bytes=67108864", run.stdout)
+        self.assertIn("settle=1s", run.stdout)
+        self.assertEqual(njv.verify(text=run.stdout)["verdict"], "PASS")
+
     def test_busybox_ash_runs_the_same_script(self):
         # The guest shell is busybox ash, not dash: run the real script with the
         # same interpreter class the image has when the host carries busybox.
@@ -795,6 +821,42 @@ class GuestExportStaging(unittest.TestCase):
                          GUEST_SCRIPT.read_bytes())
         self.assertEqual(records[self.sfb.JUKEBOX_EXPORT_TARGET_DROPIN],
                          b"[Unit]\nWants=nac-jukebox-export.service\n")
+
+    def test_packed_paths_match_where_stage_sh_puts_them(self):
+        # The unit's ConditionPathExists/ExecStart name /run/nac-full/<file>,
+        # and stage.sh only copies /nac-full/scripts/. into /run/nac-full/.
+        # Packing the script anywhere else would leave the unit permanently
+        # gated off, so the archive path, the stage.sh source and the unit's
+        # runtime path are pinned to one another here.
+        builder = self.sfb.Builder()
+        self.sfb.add_jukebox_export(builder, {"NAC_NATIVE_JUKEBOX_EXPORT": "1"})
+        records = self.packed(builder)
+        staged = {self.sfb.JUKEBOX_EXPORT_SCRIPT, self.sfb.JUKEBOX_EXPORT_MARKER}
+        for name in staged:
+            self.assertTrue(name.startswith("nac-full/scripts/"), name)
+            self.assertIn(name, records)
+        stage_sh = (self.sfb.OVERLAY / "stage.sh").read_text()
+        self.assertIn("/nac-full/scripts/. /run/nac-full/", stage_sh)
+        unit = self.sfb.parse_unit_text(GUEST_UNIT.read_text())
+        for condition in unit["Unit.ConditionPathExists"]:
+            self.assertEqual(condition,
+                             "/run/nac-full/" +
+                             condition[len("/run/nac-full/"):])
+            packed = "nac-full/scripts/" + condition[len("/run/nac-full/"):]
+            self.assertIn(packed, records)
+        self.assertEqual(
+            unit["Service.ExecStart"],
+            ["/bin/sh /run/nac-full/" + GUEST_SCRIPT.name])
+
+    def test_unit_asks_for_the_shipped_mms_unit_but_never_requires_it(self):
+        # A stock boot does not start mms.service, so the probe has to pull it
+        # in with Wants= (never Requires=: a failed stock unit must not fail the
+        # boot) and must not mask or replace it.
+        unit = self.sfb.parse_unit_text(GUEST_UNIT.read_text())
+        self.assertEqual(unit["Unit.Wants"], ["mms.service"])
+        self.assertIn("mms.service", " ".join(unit["Unit.After"]))
+        self.assertNotIn("Unit.Requires", unit)
+        self.assertNotIn("mms.service", self.sfb.mask_list())
 
     def test_knob_is_strictly_zero_or_one(self):
         self.sfb.overlay_unit_excludes({})  # unset: off

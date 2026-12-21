@@ -38,3 +38,19 @@ checks every edge against the effective `systemctl show -p After`/`-p Before`
 state and emits `NAC_FULLOS_ORDER` markers; `tools/stock_full_boot.py --check`
 validates the same edges from the overlay files, and
 `tools/stock_unit_order.py` reads recorded `units.tsv`/`console.txt` evidence.
+
+## Native Media DB export (opt-in, not packed by default)
+
+`jukebox-export.sh` + `run/systemd/system/nac-jukebox-export.service` are the
+guest half of `tools/native_jukebox_verify.py`: the script waits for the shipped
+indexer to release `/var/lib/mms/jukebox.db`, prints
+`NAC_MMS_INDEX_QUIESCENT … reason=writer_exited`, then the
+`NAC_JUKEBOX_DB_BEGIN` / base64 / `NAC_JUKEBOX_DB_END` frame over the serial
+console (POSIX sh + `sha256sum`/`wc`/`base64` only — the stock rootfs has no
+`sqlite3`). `NAC_NATIVE_JUKEBOX_EXPORT=1` at build time packs the script, the
+`/run/nac-full/with-jukebox-export` marker and the `nac-full-os.target` drop-in;
+the unit is excluded from the default tree walk and is additionally
+`ConditionPathExists=`-gated, so the default image stays byte-identical. The
+unit `Wants=` the shipped `mms.service` (a stock boot never starts it, so the DB
+would not exist otherwise) and never `Requires=` it. Offline coverage runs the
+real script against a temp SQLite DB in `tools/test_native_jukebox_verify.py`.

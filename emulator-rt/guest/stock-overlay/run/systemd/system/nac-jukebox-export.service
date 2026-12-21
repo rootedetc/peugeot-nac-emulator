@@ -23,6 +23,12 @@
 Description=NAC stock jukebox.db export (guest half of native_jukebox_verify)
 ConditionPathExists=/run/nac-full/with-jukebox-export
 ConditionPathExists=/run/nac-full/jukebox-export.sh
+# Wants= is deliberate: a normal stock boot never starts the shipped MMS unit,
+# so without it /var/lib/mms/jukebox.db never exists in this RAM-only lane and
+# the probe could only ever answer INCONCLUSIVE. Arming the export therefore
+# also asks systemd for the SHIPPED mms.service (stock unit, stock binary) and
+# only observes it; a failed mms.service does not fail this unit or the boot
+# (Wants=, not Requires=).
 After=nac-prepare.service mms.service
 Wants=mms.service
 

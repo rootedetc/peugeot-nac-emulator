@@ -60,6 +60,9 @@ wait_budget=${NAC_JUKEBOX_EXPORT_WAIT:-120}
 settle=${NAC_JUKEBOX_EXPORT_SETTLE:-1}
 case $wait_budget in ''|*[!0-9]*) wait_budget=120 ;; esac
 case $settle in ''|*[!0-9]*) settle=1 ;; esac
+# A non-numeric limit would make the oversize guard a no-op, so it falls back to
+# the default instead of silently exporting an unbounded body.
+case $max_bytes in ''|*[!0-9]*) max_bytes=67108864 ;; esac
 [ "$settle" -ge 1 ] || settle=1
 
 # Two spellings of the same opt-in, so a test can arm it per invocation and the
