@@ -140,6 +140,12 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertEqual(raw.count(b"TimeoutStartSec=300\n"),
                          len(probe.UNITS) - 1)
 
+    def test_overlay_supplies_pcl_preload_without_display_base(self):
+        members = {entry['name']: entry for entry in vcar.stock.cpio_parse(vcar.overlay())}
+        preload = members['nac-full/helpers/libNacPclSeed.so']
+        self.assertEqual(preload['body'],
+                         (vcar.OVERLAY.parent / 'libNacPclSeed.so').read_bytes())
+
     def test_overlay_cpio_contains_dropins_and_fixtures(self):
         raw = vcar.overlay()
         self.assertIn(b"nac-full/run/systemd/system/nac-full-os.target.d/vcar.conf", raw)
