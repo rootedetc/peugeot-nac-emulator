@@ -55,7 +55,8 @@ read-only in that kernel, so a directory-only preflight reports
 
 For an image the dataset is inspected without mounting anything: `debugfs -R
 dump` (read-only) copies `PSA.NKS` and `ROOT.NDS` to a host temp directory,
-which is then validated with the same rules. If `debugfs` is unavailable the
+which is then validated with the same rules. When a directory is paired with
+an image, both required database hashes must match. If `debugfs` is unavailable the
 verdict is BLOCKED (`image_inspection_unavailable`), never PASS -- the tool
 cannot prove map availability, so it says so.
 
@@ -68,7 +69,7 @@ silently promoted to a pass.
 
 Verdicts / exit codes::
 
-    0  PASS     dataset valid; read-only transport spec available
+    0  PASS     host checks passed (transport optional unless requested)
     1  FAIL     the dataset is missing, empty, a placeholder or malformed
     2  BLOCKED  valid dataset but transport/inspection could not be proven
     3          the input could not be read, or the arguments are unusable
@@ -642,27 +643,23 @@ def preflight(map_path: str | None, *, drive_image: str | None = None,
             if os.path.abspath(drive_image) != path:
                 reasons.append("conflicting_drive_image")
         else:
-            image_abs = os.path.abspath(os.path.expanduser(drive_image))
-            problems = validate_qemu_path(image_abs)
-            reasons.extend(problems)
-            if not os.path.isfile(image_abs):
-                reasons.append("missing_drive_image")
-            else:
-                magic = image_magic(image_abs)
-                requested = (drive_format or magic["format"] or "").lower()
-                if magic["format"] not in DRIVE_FORMATS:
-                    reasons.append("unsupported_drive_format:%s"
-                                   % (magic["format"] or "unknown"))
-                elif requested not in DRIVE_FORMATS:
-                    reasons.append("unsupported_drive_format:%s" % requested)
-                elif requested != magic["format"]:
-                    reasons.append("drive_format_mismatch")
-                elif not problems:
-                    report["share"] = drive_arguments(image_abs, requested,
-                                                      label)
-                    warnings.append("image_dataset_link_unverified: the image "
-                                    "was not inspected, only attached "
-                                    "read-only")
+            image_report = preflight(drive_image, drive_format=drive_format,
+                                     label=label, debugfs=debugfs,
+                                     require_transport=True)
+            report["image"] = image_report.get("image")
+            reasons.extend(image_report["reasons"])
+            blocked.extend(image_report["blocked"])
+            warnings.extend(image_report["warnings"])
+            if image_report["input_kind"] != "image":
+                reasons.append("drive_image_not_a_file")
+            elif report["dataset_ok"] and image_report["verdict"] == "PASS":
+                image_files = image_report["dataset"]["files"]
+                for name in (MAP_UPDATE_FILE, MAP_ROOT_DB):
+                    source_hash = dataset["files"][name]["sha256"]
+                    if source_hash != image_files[name]["sha256"]:
+                        reasons.append("image_dataset_mismatch:%s" % name)
+                if not reasons:
+                    report["share"] = image_report["share"]
 
     if report["share"] is None:
         if report["dataset_ok"] and not drive_image:
@@ -671,7 +668,7 @@ def preflight(map_path: str | None, *, drive_image: str | None = None,
     report["transport_ok"] = bool(
         report["share"] and report["share"].get("state") == "readonly_drive")
     report["ready_for_map_frame"] = bool(
-        report["dataset_ok"] and report["transport_ok"])
+        report["dataset_ok"] and report["transport_ok"] and not reasons and not blocked)
 
     if drive_format and drive_format.lower() not in DRIVE_FORMATS:
         reasons.append("drive_format_refused:%s" % drive_format.lower())

@@ -20,6 +20,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_nav_map_preflight as pfp  # noqa: E402
@@ -462,12 +463,13 @@ class CliTests(FixtureCase):
     def test_cli_drive_args_only(self):
         make_dataset(self.path("owner"))
         image = ext4_magic_image(self.path("owner.ext4"))
-        code, out, _ = run_cli(["--map-path", self.path("owner"),
-                                "--drive-image", str(image),
-                                "--drive-args-only"])
-        self.assertEqual(code, 0)
-        self.assertIn("readonly=on", out)
-        self.assertIn("usb-storage,drive=nac-owner-map", out)
+        code, out, err = run_cli(["--map-path", self.path("owner"),
+                                 "--drive-image", str(image),
+                                 "--debugfs", self.path("missing-debugfs"),
+                                 "--drive-args-only"])
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("image_inspection_unavailable", err)
         code, _, err = run_cli(["--map-path", self.path("owner"),
                                 "--drive-args-only"])
         self.assertEqual(code, 2)
@@ -531,6 +533,22 @@ class ImageInspectionTests(FixtureCase):
         self.assertIn("format=raw", joined)
         self.assertTrue(report["ready_for_map_frame"])
 
+    def test_paired_image_requires_matching_databases(self):
+        image = self._make_image()
+        source = self.path("src")
+        report = pfp.preflight(source, drive_image=image)
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertTrue(report["ready_for_map_frame"])
+
+        root_db = Path(source) / "map" / "ROOT.NDS"
+        root_db.unlink()
+        make_sqlite(root_db, rows=2)
+        report = pfp.preflight(source, drive_image=image)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("image_dataset_mismatch:ROOT.NDS", report["reasons"])
+        self.assertFalse(report["ready_for_map_frame"])
+        self.assertIsNone(report["share"])
+
     def test_image_with_partition_root_layout_passes(self):
         image = self._make_image("partition")
         report = pfp.preflight(image)
@@ -577,14 +595,34 @@ class ImageInspectionUnavailableTests(FixtureCase):
                             for w in report["warnings"]))
         self.assertTrue(report["transport_ok"])
 
-    def test_drive_image_with_map_dataset_is_transport_ready(self):
+    def test_paired_image_compares_required_database_hashes(self):
+        source = self.path("owner")
+        map_dir = make_dataset(source)
+        image = ext4_magic_image(self.path("owner.ext4"))
+        image_dataset = pfp.inspect_directory_dataset(str(map_dir), "image_map_dir")
+        inspection = {"ok": True, "blocked": None, "dataset": image_dataset}
+        with patch.object(pfp, "inspect_image_dataset", return_value=inspection):
+            report = pfp.preflight(source, drive_image=image)
+            self.assertEqual(report["verdict"], "PASS")
+            self.assertTrue(report["ready_for_map_frame"])
+
+            root_db = map_dir / "ROOT.NDS"
+            root_db.unlink()
+            make_sqlite(root_db, rows=2)
+            report = pfp.preflight(source, drive_image=image)
+            self.assertEqual(report["verdict"], "FAIL")
+            self.assertIn("image_dataset_mismatch:ROOT.NDS", report["reasons"])
+            self.assertIsNone(report["share"])
+
+    def test_paired_directory_cannot_substitute_for_image_inspection(self):
         make_dataset(self.path("owner"))
         image = ext4_magic_image(self.path("owner.ext4"))
-        report = pfp.preflight(self.path("owner"), drive_image=image)
-        self.assertEqual(report["verdict"], "PASS", report["reasons"])
-        self.assertEqual(report["share"]["state"], "readonly_drive")
-        self.assertTrue(any(w.startswith("image_dataset_link_unverified")
-                            for w in report["warnings"]))
+        report = pfp.preflight(self.path("owner"), drive_image=image,
+                               debugfs=self.path("missing-debugfs"))
+        self.assertEqual(report["verdict"], "BLOCKED")
+        self.assertTrue(report["dataset_ok"])
+        self.assertFalse(report["ready_for_map_frame"])
+        self.assertIsNone(report["share"])
 
 
 if __name__ == "__main__":
