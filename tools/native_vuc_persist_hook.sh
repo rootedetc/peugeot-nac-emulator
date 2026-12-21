@@ -43,13 +43,6 @@ case $nac_vuc_persist in
         # fresh per run: stage refuses to overwrite a non-empty out-dir.
         persist_dir=${NAC_VUC_PERSIST_DIR:-$tmp/vuc-persist}
         mkdir -p "$persist_dir" || return 1
-        ntw_ko=$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
-        if [ ! -r "$ntw_ko" ] && [ -n "${NAC_ASSETS:-}" ]; then
-            ntw_ko=$NAC_ASSETS/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
-        fi
-        if [ ! -r "$ntw_ko" ]; then
-            ntw_ko=$HOME/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
-        fi
         if [ -r "${root:-}/tools/stock_persist_vuc.py" ] && \
            [ -r "${root:-}/emulator-rt/guest/stock-overlay/mask.list" ]; then
             repo_root=$root
@@ -59,11 +52,41 @@ case $nac_vuc_persist in
         else
             repo_root=$assets
         fi
-        python3 "$repo_root/tools/stock_persist_vuc.py" stage \
-            --out-dir "$persist_dir" \
-            --mask-list "$repo_root/emulator-rt/guest/stock-overlay/mask.list" \
-            --ntw-ko "$ntw_ko" \
-            --label "${NAC_VUC_PERSIST_LABEL:-persist}" $gal_shim_arg || return $?
+        # The guest ntw.ko is resolved by the helper, in order of authority:
+        # the unpacked NAND rootfs copy under $assets, a read-only `debugfs`
+        # dump out of the shipped rootfs image in $assets, and -- with
+        # --allow-guest-module, the default -- nothing at all, so the guest
+        # modprobes its own /lib/modules copy. A host checkout without the
+        # unpacked NAND root (the live Linux slots) therefore still stages the
+        # persist half instead of skipping the whole lane; the helper prints
+        # which source it used. $assets is authoritative for this run (the
+        # launcher requires the image tree there), so it is passed as
+        # NAC_ASSETS rather than whatever the environment happened to hold.
+        # Staged in a subshell: this file is sourced, so `set --` here must
+        # never disturb the launcher's positional parameters.
+        (
+            set -- stage \
+                --out-dir "$persist_dir" \
+                --mask-list "$repo_root/emulator-rt/guest/stock-overlay/mask.list" \
+                --label "${NAC_VUC_PERSIST_LABEL:-persist}"
+            if [ -n "${NAC_VUC_PERSIST_NTW_KO:-}" ]; then
+                set -- "$@" --ntw-ko "$NAC_VUC_PERSIST_NTW_KO"
+            fi
+            if [ -n "${NAC_VUC_PERSIST_ROOTFS_IMAGE:-}" ]; then
+                set -- "$@" --rootfs-image "$NAC_VUC_PERSIST_ROOTFS_IMAGE"
+            fi
+            case ${NAC_VUC_PERSIST_ALLOW_GUEST_MODULE:-1} in
+                0) ;;
+                1) set -- "$@" --allow-guest-module ;;
+                *)
+                    echo "NAC_VUC_PERSIST_ALLOW_GUEST_MODULE must be 0 or 1" >&2
+                    exit 2
+                    ;;
+            esac
+            set -- "$@" $gal_shim_arg
+            NAC_ASSETS=$assets \
+                python3 "$repo_root/tools/stock_persist_vuc.py" "$@"
+        ) || return $?
         NAC_VUC_PERSIST_CPIO=$persist_dir/vuc-persist.cpio.gz
         # Bus 3 is reserved by run-native-qemu.sh for usb-tablet and bus 0 is
         # the --usb-mp3 medium, which the stock guest expects as /dev/sda. The

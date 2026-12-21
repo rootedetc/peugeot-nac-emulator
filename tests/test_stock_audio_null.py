@@ -368,7 +368,12 @@ class StockAudioNullTests(unittest.TestCase):
                if not key.startswith(('NAC_STOCK_', 'NAC_NATIVE_'))}
         env.update(HOME=str(self.work), NAC_ASSETS=str(self.work),
                    PATH=f'{self.work / "bin"}:{os.environ["PATH"]}',
-                   TEST_BOOT_IMG=str(boot))
+                   TEST_BOOT_IMG=str(boot),
+                   # This test is about the audio archive only: the automatic
+                   # persist lane legitimately appends its own archive even on
+                   # a fixture tree without the stock ntw.ko (the guest module
+                   # fallback), so opt it out here instead of measuring it.
+                   NAC_STOCK_VUC_PERSIST='0')
         for flag in (None, '0', '1'):
             with self.subTest(flag=flag):
                 run_env = env if flag is None else dict(env, NAC_STOCK_AUDIO_NULL=flag)

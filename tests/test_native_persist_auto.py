@@ -162,14 +162,23 @@ class RootfsSnapshotInvariantTests(unittest.TestCase):
         self.assertIn('-device sd-card,drive=nacroot,bus=sd-bus', script)
 
     def test_persist_lane_never_serves_a_shipped_image(self):
-        for path in (HOOK, HELPER, REPO / 'tools/stock_persist_vuc.py'):
-            with self.subTest(path=path.name):
-                text = path.read_text()
-                for forbidden in ('rootfs-sd.img', 'swl', 'emmcp'):
-                    self.assertNotIn(forbidden, text)
+        helper = HELPER.read_text()
+        for forbidden in ('rootfs-sd.img', 'swl', 'emmcp'):
+            self.assertNotIn(forbidden, helper)
+        # The helper module and the hook may READ the shipped rootfs image --
+        # a read-only debugfs dump is the ntw.ko fallback -- but no shipped
+        # image may ever become a block backend, and debugfs is never asked to
+        # open one for writing (-w).
+        module = (REPO / 'tools/stock_persist_vuc.py').read_text()
+        self.assertIn("'dump %s %s'", module)
+        self.assertIsNone(re.search(r"""['"]-w['"]""", module))
+        hook = HOOK.read_text()
+        self.assertNotRegex(hook, r'rootfs-sd\.img[^\n]*-(drive|device)\b')
+        for line in hook.splitlines():
+            if '-drive ' in line or 'usb-storage' in line:
+                self.assertNotIn('rootfs-sd.img', line)
         # The hook may read the stock ntw.ko out of the read-only rootfs, but
         # the only block backend it hands QEMU is its own staged image.
-        hook = HOOK.read_text()
         self.assertIn('file=$persist_dir/mnt-wt.img', hook)
         self.assertEqual(1, hook.count('-drive '))
         self.assertIn('snapshot=on', hook.split('-drive ', 1)[1].split()[0])
