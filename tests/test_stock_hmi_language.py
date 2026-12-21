@@ -9,24 +9,13 @@ The failure this file pins was observed in one gated run
     Exception: Crash in SettingsApp<9016>, thread 9016, signal 11, pc 37686820
     ovip-sys-hmi-settings.service: main process exited, code=dumped, status=11/SEGV
 
-Every recorded run that carries a language signal carries
-``arg1=v( arg0=a( arg0=r( arg0=s:en-EN arg1=s:/media/datastore/ui/HMILanguages/en-EN.qm)))``
-with ``arg2=u:0``. The failing lane is the only one whose
-``NAC_FULLOS_PREPARE_TAR`` says ``state=absent reason=no-display-payload``: its
-base image was built without the UI-data payload, so
-``Internationalization::CLanguageMaster::readLanguageList`` (a directory scan of
-``/media/datastore/ui/HMILanguages/``) returned an empty list and the master
-forwarded that list with the never-initialised index ``0xFFFFFFFF`` to every
-client (``HMIMaster::addClient`` -> ``getCurrentLanguageIndex`` ->
-``ClientBroker::initializeLanguage``). The shipped SettingsApp crashes on that
-payload; the emulator cannot patch the binary, so it has to stop feeding it an
-empty list.
-
-The fix is the shipped asset, not a stand-in: the base image packs the real
-``en-EN.qm`` descriptor (read out of the firmware ``ui-app-data-resource.tar.gz``)
-and ``nac-prepare.service`` installs it under the /media tmpfs when the display
-payload did not. With the descriptor present the master resolves the same
-``[en-EN, .../en-EN.qm], 0`` payload the working lanes see.
+The later ``/tmp/opencode/live-wave3-slot1/console.log`` staged en-EN.qm at
+line 425, but still sent an empty array at 1033 and 1036. The decompiled master
+filters the directory scan through the configured vehicle language list, and
+when that list is empty it resolves ``default.qm`` to determine the fallback
+language. The stock archive provides this absolute symlink to ``en-EN.qm``; staging
+only the target omitted this fallback. Preparing both recreates the archive's
+layout without altering shipped bytes. The live effect remains unverified.
 """
 from pathlib import Path
 import contextlib
@@ -76,15 +65,19 @@ def launcher_block():
     return text[start:end]
 
 
-def run_prepare_block(base, source=True, existing=False):
+def run_prepare_block(base, source=True, existing=False, empty_dir=False, alias=None):
     """Execute the real prepare.sh block against a throw-away guest root."""
     root = Path(base)
     media = root / 'media'
     runtime = root / 'run/nac-full'
     media.mkdir(parents=True)
+    lang_dir = media / 'datastore/ui/HMILanguages'
+    if existing or empty_dir or alias is not None:
+        lang_dir.mkdir(parents=True)
     if existing:
-        (media / 'datastore/ui/HMILanguages').mkdir(parents=True)
-        (media / 'datastore/ui/HMILanguages/en-EN.qm').write_bytes(b'existing')
+        (lang_dir / 'en-EN.qm').write_bytes(b'existing')
+    if alias is not None:
+        (lang_dir / 'default.qm').symlink_to(alias)
     if source:
         (runtime / 'lang').mkdir(parents=True)
         (runtime / 'lang/en-EN.qm').write_bytes(b'shipped-descriptor')
@@ -139,6 +132,15 @@ class LanguageAssetTest(unittest.TestCase):
         self.assertEqual(members[sfb.LANG_MEMBER], asset_member())
         self.assertTrue(members[sfb.LANG_MEMBER].startswith(QT_QM_MAGIC))
 
+    @unittest.skipUnless(sfb.LANG_TAR.is_file(),
+                         'staged ui-app-data-resource.tar.gz not in this checkout')
+    def test_stock_archive_supplies_default_alias(self):
+        with tarfile.open(sfb.LANG_TAR, 'r:gz') as archive:
+            alias = archive.getmember('./media/datastore/ui/HMILanguages/default.qm')
+            self.assertTrue(alias.issym())
+            self.assertEqual(alias.linkname,
+                             '/media/datastore/ui/HMILanguages/en-EN.qm')
+
     def test_missing_asset_packs_nothing_and_reports_it(self):
         builder = sfb.Builder()
         with tempfile.TemporaryDirectory() as tmp:
@@ -168,6 +170,40 @@ class PrepareStagingTest(unittest.TestCase):
                              rf'{MARKER} path=/tmp/\S*/media/datastore/ui/'
                              r'HMILanguages file=en-EN\.qm state=staged')
 
+    def test_stages_the_stock_default_alias_for_empty_language_configuration(self):
+        # getDefaultLanguage reads this alias to identify the fallback;
+        # the stock archive supplies it alongside en-EN.qm.
+        with tempfile.TemporaryDirectory() as tmp:
+            run = run_prepare_block(tmp)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            alias = Path(tmp) / 'media/datastore/ui/HMILanguages/default.qm'
+            self.assertTrue(alias.is_symlink())
+            self.assertEqual(os.readlink(alias),
+                             str(Path(tmp) / 'media/datastore/ui/HMILanguages/en-EN.qm'))
+
+    def test_existing_descriptor_is_preserved_and_gets_missing_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = run_prepare_block(tmp, existing=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            lang_dir = Path(tmp) / 'media/datastore/ui/HMILanguages'
+            self.assertEqual((lang_dir / 'en-EN.qm').read_bytes(), b'existing')
+            self.assertTrue((lang_dir / 'default.qm').is_symlink())
+
+    def test_empty_directory_is_populated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = run_prepare_block(tmp, empty_dir=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            lang_dir = Path(tmp) / 'media/datastore/ui/HMILanguages'
+            self.assertEqual((lang_dir / 'en-EN.qm').read_bytes(), b'shipped-descriptor')
+            self.assertTrue((lang_dir / 'default.qm').is_symlink())
+
+    def test_existing_default_alias_is_not_replaced_even_if_dangling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = run_prepare_block(tmp, alias='/nonexistent/stock-target')
+            self.assertEqual(run.returncode, 0, run.stderr)
+            alias = Path(tmp) / 'media/datastore/ui/HMILanguages/default.qm'
+            self.assertEqual(os.readlink(alias), '/nonexistent/stock-target')
+
     def test_never_overwrites_a_display_payload_and_never_invents_a_file(self):
         for existing, source in ((True, True), (False, False)):
             with self.subTest(existing=existing, source=source):
@@ -175,7 +211,7 @@ class PrepareStagingTest(unittest.TestCase):
                     run = run_prepare_block(tmp, source=source,
                                             existing=existing)
                     self.assertEqual(run.returncode, 0, run.stderr)
-                    self.assertNotIn(MARKER, run.stdout)
+                    self.assertNotIn(f'{MARKER} path=', run.stdout)
                     lang_dir = Path(tmp) / 'media/datastore/ui/HMILanguages'
                     self.assertEqual(lang_dir.is_dir(), existing)
                     if existing:
@@ -194,7 +230,14 @@ class PrepareStagingTest(unittest.TestCase):
     @unittest.skipUnless(DECOMP.is_file(), 'decompiled master not checked in')
     def test_the_scan_path_is_the_one_the_guest_fills(self):
         # Grounds the staging path in the shipped code, not in a guess.
-        self.assertIn('"/media/datastore/ui/HMILanguages/"', DECOMP.read_text())
+        decomp = DECOMP.read_text()
+        scan = decomp[decomp.index('//==== readLanguageList @ 37776448'):]
+        fallback = decomp[decomp.index('//==== getFinalLanguageList @ 37775b90'):
+                          decomp.index('//==== readLanguageList @ 37776448')]
+        self.assertIn('"/media/datastore/ui/HMILanguages/"', scan)
+        self.assertIn('QFileInfo::suffix()', scan)
+        self.assertIn('CUnitsLanguage::get_INFO_SET_LANGUAGE_LIST', fallback)
+        self.assertIn('LanguageDescriptor::getDefaultLanguage()', fallback)
         self.assertIn(LANG_DIR, prepare_block())
 
     def test_prepare_block_shell_parses(self):

@@ -1367,15 +1367,12 @@ EOF
     fi
     hmi_lang_cpio=""
     if [ "$stock_ui" = 1 ]; then
-    # Headless stock lanes boot a cached base image that carries no UI-data
-    # payload, so /media/datastore/ui/HMILanguages/ is absent and the shipped
-    # master sends its clients sgnInitializeLanguage([], 0xFFFFFFFF). The shipped
-    # SettingsApp dies on that payload (2026-12-21 slot1: signal 11 -> failed
-    # ovip-sys-hmi-settings.service). Ship the one shipped descriptor the master
-    # scans for, under nac-full/scripts/ so stage.sh's scripts copy puts it at
-    # /run/nac-full/lang/en-EN.qm; nac-prepare.service installs it under /media.
-    # The bytes come from the firmware asset archive, never from a stand-in; an
-    # absent archive leaves the lane exactly as it is today.
+    # Cached stock images can lack the UI-data payload. Pack the shipped English
+    # catalogue under nac-full/scripts/ so stage.sh copies it to /run/nac-full;
+    # nac-prepare installs it and the stock default.qm link under /media. The
+    # link is needed to resolve the fallback when the vehicle language list is
+    # empty; staging en-EN.qm alone still produced an empty initialization list
+    # in the 2026-12-21 slot-1 run. No shipped bytes are modified.
     lang_tar=$assets/emulator-rt/guest/assets/ui-app-data-resource.tar.gz
     lang_qm="$tmp/lang/nac-full/scripts/lang/en-EN.qm"
     if [ -s "$lang_tar" ]; then

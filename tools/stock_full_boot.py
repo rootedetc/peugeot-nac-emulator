@@ -407,22 +407,19 @@ def add_hmi_language(builder: Builder, artifact: Path = LANG_TAR):
     by scanning ``/media/datastore/ui/HMILanguages/`` (decomp/hmimaster-full.c,
     ``readLanguageList`` @ 0x37776448). The ``--with-display`` build extracts
     that whole directory from ``ui-app-data-resource.tar.gz``. Without the
-    payload the directory is absent, the list is empty and the index stays
-    ``0xFFFFFFFF``; the 2026-12-21 headless slot-1 run shows exactly that
-    payload on the wire and the shipped SettingsApp died on it (signal 11,
-    ``pc=0x23f0e24``), which is what made
-    ``ovip-sys-hmi-settings.service`` enter the failed state.
+    payload the directory is absent, and the index can stay ``0xFFFFFFFF``.
+    The 2026-12-21 slot-1 run sent this empty list even after en-EN.qm was
+    staged: the stock default.qm symlink, needed to resolve the fallback when
+    the configured language list is empty, was missing.
 
     The member lands in ``nac-full/scripts/`` because stage.sh copies that tree
-    to ``/run/nac-full`` before systemd starts; nac-prepare.service then installs
-    it under the /media tmpfs (see its language block). The bytes are the
-    shipped descriptor, so nothing is fabricated: if the asset archive is
-    absent the function reports that and packs nothing.
+    to ``/run/nac-full`` before systemd starts; nac-prepare.service installs it
+    and recreates the stock default.qm link under the /media tmpfs. The bytes
+    are the shipped catalogue: if the archive is absent, nothing is packed.
     """
     if not artifact.is_file():
-        print(f'  hmi language: {artifact} missing; the stock master will have no '
-              'language list and SettingsApp crashes on the empty payload '
-              '(headless lanes need --with-display for it today)', file=sys.stderr)
+        print(f'  hmi language: {artifact} missing; no fallback catalogue was packed '
+              '(the stock master may send an empty language list)', file=sys.stderr)
         return None
     try:
         with tarfile.open(artifact, 'r:gz') as archive:

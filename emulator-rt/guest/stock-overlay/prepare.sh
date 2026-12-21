@@ -115,22 +115,28 @@ else
     rm -f /run/nac-full/rw-data-tar.scope 2>/dev/null
 fi
 
-# HMI language catalogue. Internationalization::CLanguageMaster::readLanguageList
-# scans /media/datastore/ui/HMILanguages/ (decomp/hmimaster-full.c @ 0x37776448)
-# and HMIMaster::addClient sends that list plus getCurrentLanguageIndex() to
-# every registering app. --with-display extracts the whole directory above; a
-# lane without the payload used to leave it absent, so the master sent
-# sgnInitializeLanguage([], 0xFFFFFFFF) and the shipped SettingsApp died on the
-# empty list (2026-12-21 slot1: signal 11, ovip-sys-hmi-settings.service failed).
-# The base image carries the shipped en-EN descriptor as /run/nac-full/lang (see
-# tools/stock_full_boot.py add_hmi_language); installing it here is the same
-# firmware asset the display lane extracts, never a stand-in.
-if [ ! -d /media/datastore/ui/HMILanguages ] && [ -s /run/nac-full/lang/en-EN.qm ]; then
+# HMI language catalogue. readLanguageList scans this directory for .qm files
+# (decomp/hmimaster-full.c @ 0x37776448); getFinalLanguageList @ 0x37775b90
+# asks getDefaultLanguage for a fallback when the vehicle list is empty.
+# getDefaultLanguage reads the default.qm link to determine the language name.
+# The stock archive has default.qm -> /media/datastore/ui/HMILanguages/en-EN.qm.
+# Staging en-EN.qm alone leaves that fallback empty. Preserve existing files and
+# links, and recreate the stock alias only when the English catalogue is present.
+if [ -s /run/nac-full/lang/en-EN.qm ] || [ -s /media/datastore/ui/HMILanguages/en-EN.qm ]; then
     mkdir -p /media/datastore/ui/HMILanguages 2>/dev/null
-    if cp /run/nac-full/lang/en-EN.qm /media/datastore/ui/HMILanguages/en-EN.qm 2>/dev/null; then
-        echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages file=en-EN.qm state=staged"
-    else
-        echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages state=FAILED"
+    if [ ! -e /media/datastore/ui/HMILanguages/en-EN.qm ] && [ ! -L /media/datastore/ui/HMILanguages/en-EN.qm ]; then
+        if cp /run/nac-full/lang/en-EN.qm /media/datastore/ui/HMILanguages/en-EN.qm 2>/dev/null; then
+            echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages file=en-EN.qm state=staged"
+        else
+            echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages state=FAILED"
+        fi
+    fi
+    if [ -s /media/datastore/ui/HMILanguages/en-EN.qm ] && [ ! -e /media/datastore/ui/HMILanguages/default.qm ] && [ ! -L /media/datastore/ui/HMILanguages/default.qm ]; then
+        if ln -s /media/datastore/ui/HMILanguages/en-EN.qm /media/datastore/ui/HMILanguages/default.qm 2>/dev/null; then
+            echo "NAC_FULLOS_PREPARE_LANG_DEFAULT state=staged"
+        else
+            echo "NAC_FULLOS_PREPARE_LANG_DEFAULT state=FAILED"
+        fi
     fi
 fi
 
