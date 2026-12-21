@@ -7,13 +7,16 @@ from pathlib import Path
 
 from pathlib import Path as _Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from native_vuc_rtp import (VUC_CAN_CHANNEL, VUC_HOME_KEY_PAYLOAD,
-                            VUC_KEY_CHANNEL, VUC_LC_ON_REQUEST_PAYLOAD,
+                            VUC_KEY_CHANNEL, VUC_KEY_WIRE,
+                            VUC_LC_ON_REQUEST_PAYLOAD,
                             InjectQueue, Sequencer, admin_sync_frame, decode,
                             encode_command, format_queue_entry, frame,
-                            frames_from_script, home_key_frame, queue_text,
-                            record_frame, record_payload, trigger_vuc_home,
-                            user_on_request)
+                            frames_from_script, home_key_frame, key_press_frame,
+                            queue_text, record_frame, record_payload,
+                            trigger_vuc_home, user_on_request)
 
 PATCH = _Path(__file__).resolve().parent / 'patches' / 'qemu-vuc-sync.patch'
 
@@ -68,6 +71,52 @@ class Peer(unittest.TestCase):
             self.assertEqual(trig.read_text(), "2\n")
             with self.assertRaises(ValueError):
                 trigger_vuc_home(trig, 0)
+
+
+class VerifiedKeyWire(unittest.TestCase):
+    """VUC_KEY_WIRE is the only named key table; it holds captured bytes only."""
+
+    def test_only_home_is_named_and_it_matches_the_capture(self):
+        self.assertEqual(list(VUC_KEY_WIRE), ["HOME"])
+        channel, payload, evidence = VUC_KEY_WIRE["HOME"]
+        self.assertEqual(channel, VUC_KEY_CHANNEL)
+        self.assertEqual(payload, VUC_HOME_KEY_PAYLOAD)
+        self.assertIn("home-emit-2026-12-04", evidence)
+        for name, (ch, body, _ref) in VUC_KEY_WIRE.items():
+            with self.subTest(name=name):
+                self.assertEqual(body[0], ch)
+
+    def test_key_press_frame_matches_the_home_frame(self):
+        for crc_type in (1, 2):
+            for seq in (0, 7, 31):
+                frame_bytes = key_press_frame(seq, "HOME", crc_type=crc_type)
+                self.assertEqual(frame_bytes,
+                                 home_key_frame(seq, crc_type=crc_type))
+                self.assertEqual(decode(frame_bytes, crc_type=crc_type),
+                                 (seq, VUC_HOME_KEY_PAYLOAD))
+
+    def test_unnamed_keys_are_refused_not_guessed(self):
+        for name in ("Back", "Media", "HOME ", "home", "05 01 24 05 01", ""):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                key_press_frame(0, name)
+        for seq in (-1, 32):
+            with self.assertRaises(ValueError):
+                key_press_frame(seq, "HOME")
+
+    def test_key_command_accepts_the_name_or_the_hex(self):
+        self.assertEqual(encode_command("key HOME").hex(),
+                         "aaaa0005050124050121")
+        self.assertEqual(encode_command("key HOME"),
+                         encode_command("key 05 01 24 05 01"))
+        self.assertEqual(decode(encode_command("key HOME")),
+                         (0, VUC_HOME_KEY_PAYLOAD))
+        # a name that has no capture is not silently treated as hex
+        with self.assertRaises(ValueError) as ctx:
+            encode_command("key Back")
+        self.assertIn("not captured", str(ctx.exception))
+        self.assertIn("HOME", str(ctx.exception))
+        with self.assertRaises(ValueError):
+            encode_command("key 06 01")
 
 
 class GeneralFrames(unittest.TestCase):

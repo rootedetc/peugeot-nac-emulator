@@ -39,6 +39,17 @@ Honesty boundary (see ``notes/re/vuc-sim-emmc-storage-2026-12-12.md``):
 * NOT verified: the payload bytes of the other steering-wheel / hard keys,
   every CAN payload layout (ignition, life phase, outside temperature,
   vehicle state). Those are *caller-supplied* here — nothing is guessed.
+
+``VUC_KEY_WIRE`` below is the only place a key payload is named. It has one
+entry (HOME) because that is the only captured ``/dev/vuc_key`` record in the
+repo; a second entry may only be added together with its capture reference
+(``notes/re/home-emit-2026-12-04.md`` §3.4,
+``notes/re/home-0x20-rootcause-2026-12-12.md`` §2). The other key lines the
+shipped clients register (carousel hnetFlux 0x15/0x1e/0xa8 → SOutputLine uid
+0x45 or HMI 0x69) exist only as *static registrations* in
+``decomp/libHMIInternalApplication.c``: they name a client output, not the RTP
+bytes the vehicle puts on the link, so they are not wire mappings and must
+never be encoded here.
 """
 import argparse
 import fcntl
@@ -81,12 +92,30 @@ VUC_LC_ON_REQUEST_PAYLOAD = bytes.fromhex("01 02 02")
 VUC_ADMIN_SYNC_CONTROL = 0x60
 MAX_SEQ = 32
 
+#: The complete set of key controls whose channel + payload bytes are captured
+#: in this repo. One entry, because HOME is the only ``/dev/vuc_key`` record
+#: that was ever observed on the link (name -> (channel, payload, evidence)).
+#: Adding a control requires a repo evidence reference, never an inference.
+VUC_KEY_WIRE = {
+    "HOME": (VUC_KEY_CHANNEL, VUC_HOME_KEY_PAYLOAD,
+             "captured vehicle press {0f,01,24,05,01}: "
+             "notes/re/home-emit-2026-12-04.md §3.4, "
+             "notes/re/home-0x20-rootcause-2026-12-12.md §2"),
+}
+
+
+def key_press_frame(seq, key, *, crc_type=1):
+    """Encode a captured channel-5 (/dev/vuc_key) key press by control name."""
+    try:
+        channel, payload, _evidence = VUC_KEY_WIRE[key]
+    except KeyError:
+        raise ValueError("%r is not a captured VUC key payload" % (key,)) from None
+    return record_frame(seq, channel, payload, crc_type=crc_type)
+
 
 def home_key_frame(seq, *, crc_type=1):
     """Encode an authentic Continental RTP channel-5 (/dev/vuc_key) HOME press."""
-    if not 0 <= seq < MAX_SEQ:
-        raise ValueError("RTP data sequence must be in 0..31")
-    return frame(seq, VUC_HOME_KEY_PAYLOAD, crc_type=crc_type)
+    return key_press_frame(seq, "HOME", crc_type=crc_type)
 
 
 def admin_sync_frame(*, crc_type=1):
@@ -158,6 +187,8 @@ class Sequencer:
 # Sequencer so a batch keeps per-channel sequencing intact.
 #
 #   home                     verified channel-5 HOME press (/dev/vuc_key)
+#   key  <NAME>              captured channel-5 key press by control name
+#                            (VUC_KEY_WIRE; today only HOME)
 #   key  <payload-hex>       channel-5 key press, payload INCLUDING the 0x05
 #                            channel byte (only HOME is a verified payload)
 #   can  <payload-hex>       channel-1 CAN frame (/dev/vuc_can), payload
@@ -210,6 +241,19 @@ def encode_command(line, sequencer=None, *, crc_type=1, seq=None):
         decode(packet, crc_type=crc_type)
         return packet
     if name == "key":
+        words = body.split()
+        if not words:
+            raise ValueError("key needs a captured control name or a hex payload")
+        single = "".join(words)
+        if len(words) == 1 and single in VUC_KEY_WIRE:
+            # A captured payload owns the whole frame: the name is looked up in
+            # VUC_KEY_WIRE and nothing is spliced in from the command line.
+            return key_press_frame(next_seq(VUC_KEY_CHANNEL), single,
+                                   crc_type=crc_type)
+        if len(words) == 1 and single.isalpha():
+            raise ValueError(
+                "key %r is not captured; named keys: %s (or pass the payload "
+                "hex)" % (single, ", ".join(sorted(VUC_KEY_WIRE))))
         payload = _hex(body)
         return record_frame(next_seq(VUC_KEY_CHANNEL), VUC_KEY_CHANNEL, payload,
                             crc_type=crc_type)
@@ -355,8 +399,8 @@ class InjectQueue:
 # The queue file is the same one the QEMU ECSPI1 VUC peer polls (see
 # InjectQueue): whole lines only, one frame per line, single writer.
 
-COMMAND_HELP = ("one injection command: home | lc [hex] | sync | "
-                "key <hex> | can <hex> | chan <n> <hex> | raw <frame-hex>")
+COMMAND_HELP = ("one injection command: home | key <HOME>|<hex> | lc [hex] | "
+                "sync | can <hex> | chan <n> <hex> | raw <frame-hex>")
 
 
 def build_parser():
