@@ -243,6 +243,42 @@ class GuestUnitsStatic(unittest.TestCase):
 class MaskFilterAndCpioAssembly(unittest.TestCase):
     """Pure-python: mask filtering + member set, on synthetic inputs."""
 
+    def test_stock_ui_recovers_display_payload_missing_from_cached_base(self):
+        import gzip
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            guest = Path(tmp) / 'emulator-rt/guest'
+            payload = {
+                'mesa/lib/libEGL.so.1': b'egl',
+                'mesa/lib/libGLESv2.so.2': b'gles',
+                'mesa/dri/swrast_dri.so': b'dri',
+                'assets/readwrite-data.tar.gz': b'var and opt data',
+                'assets/ui-app-data-resource.tar.gz': b'media data',
+            }
+            for name, data in payload.items():
+                file = guest / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(data)
+            builder = stock_full_boot.Builder()
+            with patch.dict(os.environ, NAC_ASSETS=tmp):
+                build_gal_shim_overlay.add_stock_ui_payload(builder, base)
+            overlay = builder.finish()
+            files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(overlay)}
+            self.assertEqual(files['nac-full/with-display'], b'1\n')
+            for name, data in payload.items():
+                self.assertEqual(files[f'nac/{name}'], data)
+
+            # A complete cached initrd needs no recompression and no host tree.
+            base.write_bytes(gzip.compress(overlay))
+            builder = stock_full_boot.Builder()
+            with patch.dict(os.environ, NAC_ASSETS=str(Path(tmp) / 'absent')):
+                build_gal_shim_overlay.add_stock_ui_payload(builder, base)
+            self.assertEqual([entry['name'] for entry in
+                              stock_full_boot.cpio_parse(builder.finish())],
+                             ['TRAILER!!!'])
+
     def test_report_observer(self):
         import gzip
         from unittest.mock import patch

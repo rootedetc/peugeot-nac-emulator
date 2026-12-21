@@ -410,10 +410,47 @@ def load_mask_text(base: Path) -> tuple[str, str]:
     return fallback, 'overlay-source'
 
 
+def add_stock_ui_payload(builder: Builder, base: Path) -> None:
+    """Supply the stock UI display payload when the cached initrd lacks it."""
+    mesa_files = ('mesa/lib/libEGL.so.1', 'mesa/lib/libGLESv2.so.2',
+                  'mesa/dri/swrast_dri.so')
+    data_files = ('assets/readwrite-data.tar.gz',
+                  'assets/ui-app-data-resource.tar.gz')
+    required = {f'nac/{name}' for name in (*mesa_files, *data_files)}
+    required.add('nac-full/with-display')
+    packed = {entry['name'] for entry in iter_all_members(gzip.decompress(base.read_bytes()))
+              if entry['name'] in required and entry['body']}
+    missing = required - packed
+    if not missing:
+        print('NAC_STOCK_UI_PAYLOAD source=base')
+        return
+
+    guest = Path(os.environ.get('NAC_ASSETS') or ROOT) / 'emulator-rt/guest'
+    needs_mesa = any(f'nac/{name}' in missing for name in mesa_files)
+    host_files = mesa_files if needs_mesa else ()
+    host_files += tuple(name for name in data_files if f'nac/{name}' in missing)
+    absent = [str(guest / name) for name in host_files if not (guest / name).is_file()]
+    if absent:
+        print('NAC_STOCK_UI_PAYLOAD state=unavailable missing=' + ','.join(absent),
+              file=sys.stderr)
+        return
+
+    if needs_mesa:
+        builder.add_parents('nac/mesa/lib')
+        for directory in ('lib', 'dri'):
+            builder.add_tree(guest / 'mesa' / directory, f'nac/mesa/{directory}')
+    for name in data_files:
+        if f'nac/{name}' in missing:
+            builder.add_file(f'nac/{name}', (guest / name).read_bytes())
+    builder.add_file('nac-full/with-display', b'1\n')
+    print('NAC_STOCK_UI_PAYLOAD source=overlay')
+
+
 def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                        out: Path, diag: bool = False,
                        wayland_egl: Path | None = None,
-                       gal2d_map: Path | None = None) -> dict:
+                       gal2d_map: Path | None = None,
+                       stock_ui: bool = False) -> dict:
     builder = Builder()
     members: list[tuple[str, bytes, int]] = []
 
@@ -434,6 +471,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             raise SystemExit('shim mode requires --libgal pointing at the '
                              'built libGAL.so '
                              '(emulator-rt/guest-src/build_gal_soft2d.sh)')
+        if stock_ui:
+            add_stock_ui_payload(builder, base)
         # Override cached W5 staging (stage.sh/prepare.sh/report.sh) and the
         # cached W2-W4 mock hooks even on a previously built base, so a
         # source-only fix lands without a full prepare_rt.py rebuild. The mock
@@ -739,6 +778,8 @@ def main() -> int:
     ap.add_argument('--diag', action='store_true',
                     help='pack the NAC_STOCK_GAL_DIAG HMI stderr->console '
                          'drop-in (shim mode only)')
+    ap.add_argument('--stock-ui', action='store_true',
+                    help='supply missing Mesa and shipped UI data for stock UI')
     ap.add_argument('--print-listing', action='store_true',
                     help='print the member list for --prepare-only runs')
     args = ap.parse_args()
@@ -750,7 +791,7 @@ def main() -> int:
 
     summary = build_overlay_cpio(args.mode, args.base, args.libgal, args.out,
                                  diag=args.diag, wayland_egl=args.wayland_egl,
-                                 gal2d_map=args.gal2d_map)
+                                 gal2d_map=args.gal2d_map, stock_ui=args.stock_ui)
     line = (f'NAC_GAL_SHIM_CPIO mode={summary["mode"]} out={summary["out"]} '
             f'members={len(summary["members"])} '
             f'mask_src={summary["mask_src"]} '

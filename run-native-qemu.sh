@@ -1203,10 +1203,12 @@ EOF
         if [ "$prepare_only" = 1 ]; then listing="--print-listing"; fi
         diag=""
         if [ "$gal_diag" = 1 ]; then diag="--diag"; fi
+        stock_ui_payload=""
+        if [ "$stock_ui" = 1 ]; then stock_ui_payload="--stock-ui"; fi
         # shellcheck disable=SC2086
         NAC_ASSETS="$assets" python3 tools/build_gal_shim_overlay.py \
             --mode "$gal_mode" --base "$base" $libgal_arg $wlegl_arg \
-            $gal2d_map_arg \
+            $gal2d_map_arg $stock_ui_payload \
             --out "$tmp/gal.cpio.gz" $diag $listing
         gal_cpio="$tmp/gal.cpio.gz"
     fi
@@ -1425,7 +1427,7 @@ EOF
         if [ "$prepare_only" = 1 ]; then
             # Proves the real archive carries the freshly built helpers.
             gzip -dc "$vcar_cpio" | cpio -it 2>/dev/null \
-                | grep -E 'libNacMockVehicle\.so|libNacStatuslineShm\.so' \
+                | grep -E 'libNac(MockVehicle|StatuslineShm|PclSeed)\.so' \
                 | sed 's/^/NAC_STOCK_VCAR_HELPER /'
         fi
     fi
