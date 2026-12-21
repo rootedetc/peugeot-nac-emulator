@@ -556,6 +556,84 @@ static void compare_case(const char *name, int blend, int dev, int expect_cmds,
     munmap(soft.fb, CSTRIDE * (CH + 8));
 }
 
+/* A source surface whose 32-bit physical address plus the rect offset
+ * overflows must be refused before CMD is written: the device registers are
+ * 32-bit, so a truncated address could name unrelated guest memory.  The
+ * software loop stays authoritative, so the framebuffer must still match it.
+ * Only a GVA source is exempt on a host test (the harness translates its low
+ * 32 bits); a physical source keeps the bound. */
+static void overflow_run(int dev, unsigned char *fb, unsigned char *srcmem) {
+    gcoSURF dst = 0, src = 0;
+    gco2D eng = 0;
+    struct gcsRECT srect = { 0, 1, CW, 1 + CH };
+    struct gcsRECT drect = { 0, 0, CW, CH };
+    char envbuf[32];
+
+    nac_gal_soft2d_test_reset();
+    dev_remove();
+    memset(fb, 0x11, (size_t)CSTRIDE * (CH + 8));
+    if (dev) {
+        CHECK(dev_install(envbuf, sizeof(envbuf)));
+        setenv("NAC_GAL2D_MMIO", envbuf, 1);
+        dev_register((gctUINT32)(uintptr_t)fb, CSTRIDE * (CH + 8), fb);
+    } else {
+        unsetenv("NAC_GAL2D_MMIO");
+    }
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &dst) == 0);
+    CHECK(gcoSURF_SetBuffer(dst, 6, 212, CSTRIDE, fb,
+                            (gctUINT32)(uintptr_t)fb) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &src) == 0);
+    /* 0xffffff00 + 1*CSTRIDE wraps past 4 GiB (row offset only, so the
+     * surface's stride-inferred width does not refuse it first).  The fake
+     * physical address is deliberately not registered with the device. */
+    CHECK(gcoSURF_SetBuffer(src, 6, 212, CSTRIDE, srcmem, 0xffffff00u) == 0);
+    CHECK(gcoSURF_SetWindow(src, 0, 0, CW + 16, CH + 8) == 0);
+    CHECK(gco2D_SetSource(eng, &srect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &drect, 204, 204, 212) == 0);
+}
+
+static void overflow_case(void) {
+    static unsigned char off_fb[(size_t)CSTRIDE * (CH + 8)];
+    static unsigned char soft_fb[(size_t)CSTRIDE * (CH + 8)];
+    unsigned char *srcmem = dev_alloc(CSTRIDE * (CH + 8));
+    uint32_t i;
+    int cmds;
+
+    CHECK(srcmem != 0);
+    for (i = 0; i < (gctUINT32)CW * (CH + 8); i++) {
+        unsigned char *px = srcmem + (size_t)i * 4;
+        px[0] = (unsigned char)(i * 7);          /* B */
+        px[1] = (unsigned char)(i * 3);          /* G */
+        px[2] = (unsigned char)(i * 11);         /* R */
+        px[3] = 255;
+    }
+    overflow_run(1, off_fb, srcmem);
+    cmds = dcmds;
+    checks++;
+    if (cmds != 0) {
+        failures++;
+        printf("FAIL physical-overflow: %d device command(s), expected 0\n",
+               cmds);
+    } else {
+        printf("ok physical-overflow: refused before the device, "
+               "0 device command(s)\n");
+    }
+    dev_remove();
+    overflow_run(0, soft_fb, srcmem);
+    CHECK(dcmds == 0);
+    checks++;
+    if (memcmp(off_fb, soft_fb, sizeof(off_fb)) != 0) {
+        failures++;
+        printf("FAIL physical-overflow: framebuffer differs from software\n");
+    } else {
+        printf("ok physical-overflow: identical to software\n");
+    }
+    CHECK(off_fb[(size_t)2 * CSTRIDE + 4] != 0x11);   /* really painted */
+    munmap(srcmem, CSTRIDE * (CH + 8));
+}
+
 int main(void) {
     /* 1 + 2. opaque copy and straight alpha blend offload, byte-identical */
     compare_case("copy", 0, DEV_OK, 1, 212, 0);
@@ -571,6 +649,10 @@ int main(void) {
 
     /* 5. device refuses the rectangle (ERR_BOUNDS) → fallback, no tearing */
     compare_case("refused", 0, DEV_REFUSE, 1, 212, 0);
+
+    /* 5b. a physical source whose offset overflows 32 bits is refused
+     *     before the device, never truncated into a command */
+    overflow_case();
 
     /* 6. the probe is lazy and cached, and a malformed window address is
      *    never dereferenced */

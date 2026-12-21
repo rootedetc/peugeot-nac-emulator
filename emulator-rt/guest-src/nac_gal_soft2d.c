@@ -1260,9 +1260,9 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
             + (unsigned long long)dy * (unsigned long long)dst->stride
             + (unsigned long long)dx * (unsigned long long)bpp_bytes;
     /* The registers are 32-bit, so the device only ever sees the low half.
-     * The guest's addresses all fit; a host test on a 64-bit host has a real
-     * host pointer for the GVA source and its harness translates the low 32
-     * bits back, so only the bus destination is bounded there. */
+     * A GVA source is a real host pointer on a 64-bit host test and the
+     * harness translates its low 32 bits back; every physical source must
+     * still fit, or the truncated address could name unrelated memory. */
 #ifdef NAC_GAL2D_HOST_TEST
     if ((!src_gva && saddr > 0xFFFFFFFFull) || daddr > 0xFFFFFFFFull) return 0;
 #else
