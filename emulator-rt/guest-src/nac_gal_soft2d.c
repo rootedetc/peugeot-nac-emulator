@@ -1070,7 +1070,6 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
     }
 }
 
-
 /* Blit one source rect into one destination rect (scaled, clipped, blended).
  * This is the whole 2D pipeline: the plugin records state with the setters
  * and executes with Blit/FilterBlitEx2, then presents with its own
