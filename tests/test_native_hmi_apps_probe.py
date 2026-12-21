@@ -40,20 +40,23 @@ class HmiProbeTests(unittest.TestCase):
         for unit in ("ovip-sys-hmi-uifwkappprocess.service",
                      "ovip-sys-hmi-uifwksurfacemanager.service",
                      "ovip-core-audio-system-adapter.service",
-                     "ovip-core-ssw-display-manager.service"):
+                     "ovip-core-ssw-display-manager.service",
+                     # The two `NAC_STOCK_HMI_APPS=all` extra carousel entries.
+                     "ovip-sys-conn-carplayapplication.service",
+                     "navapp.service"):
             self.assertIn(f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf",
                           paths)
-        self.assertEqual(len(calls), 12)
-        self.assertEqual(len(paths), 12)
+        self.assertEqual(len(calls), 14)
+        self.assertEqual(len(paths), 14)
         for call in calls:
             path, data = call.args
             self.assertTrue(path.endswith(".service.d/zz-tcg.conf"))
             self.assertIn(b"WatchdogSec=0\n", data)
-        # Exactly one unit gets its own (fail-fast) budget; the other eleven keep
-        # the default TCG start budget.
-        self.assertEqual(len(probe.UNITS), 12)
+        # Exactly one unit gets its own (fail-fast) budget; the other thirteen
+        # keep the default TCG start budget.
+        self.assertEqual(len(probe.UNITS), 14)
         defaults = [c for c in calls if c.args[1] == probe.DEFAULT_DROPIN]
-        self.assertEqual(len(defaults), 11)
+        self.assertEqual(len(defaults), 13)
         self.assertEqual(probe.DEFAULT_DROPIN,
                          b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n")
 
@@ -277,7 +280,7 @@ class HmiAppQueueTests(unittest.TestCase):
         full = dict(os.environ, NAC_STOCK_FOREGROUND="1", NAC_STOCK_HMI_APPS="1")
         full.update(env)
         proc = subprocess.run(["/bin/sh", "-c", script], capture_output=True,
-                              text=True, env=full, timeout=120)
+                              text=True, env=full, timeout=120, cwd=self.dir)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout.splitlines()
 
@@ -312,7 +315,10 @@ class HmiAppQueueTests(unittest.TestCase):
     def test_one_shared_deadline_for_the_whole_queue(self):
         """No per-unit 15 s wait: unresolved units share one bounded budget."""
         lines = self._run()
-        waits = [l for l in lines if "waited=" in l]
+        # The pacing markers carry `waited=<n>s ready=..` too; only the
+        # readiness lines use the bare `waited=<n>s` suffix.
+        waits = [l for l in lines if "waited=" in l and l.rstrip().endswith("s")
+                 and "ready=" not in l]
         self.assertTrue(waits, lines)
         budget = 45
         for line in waits:

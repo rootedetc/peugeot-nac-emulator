@@ -28,7 +28,7 @@ class TestNativeVirtualCar(unittest.TestCase):
         with patch.dict("os.environ", NAC_TCG_WATCHDOG="1"):
             # One drop-in per guarded unit; the count follows the probe's own
             # UNITS table so adding a unit can never leave this stale.
-            self.assertEqual(len(native_hmi_apps_probe.UNITS), 12)
+            self.assertEqual(len(native_hmi_apps_probe.UNITS), 14)
             self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"),
                              len(native_hmi_apps_probe.UNITS))
 

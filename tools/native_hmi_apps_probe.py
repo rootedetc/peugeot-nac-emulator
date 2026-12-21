@@ -5,6 +5,11 @@ UNITS = tuple(name + ".service" for name in (
     "ovip-sys-hmi-settings", "ovip-sys-veh-climate", "ovip-sys-veh-drive-app",
     "ovip-sys-media-app", "ovip-sys-conn-phone-app",
     "ovip-sys-conn-internet-app", "swl-manager",
+    # The two extra carousel entries broker.sh queues for
+    # NAC_STOCK_HMI_APPS=all need the same TCG start/watchdog budget as the six
+    # core apps, or their shipped 90 s start timeout aborts them while Mesa
+    # softpipe is still compiling shaders.
+    "ovip-sys-conn-carplayapplication", "navapp",
     # The audio SystemAdapter is started by the same UI bring-up target and had
     # the identical TCG failure: /tmp/nac-headed-gal2d.log shows its
     # `stop-sigabrt timed out` right after the HMIInternalApplication abort.

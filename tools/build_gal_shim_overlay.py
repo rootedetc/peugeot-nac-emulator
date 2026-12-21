@@ -428,12 +428,41 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         members.append((
             'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
             wayland_dropin, 0o644))
+        # Pacing/readiness knobs for the stock app queue. broker.sh owns the
+        # defaults (10 s readiness-bounded stagger, 45 s readiness deadline,
+        # 30 s compositor barrier, 3 responsiveness probe attempts); an
+        # explicit value is validated here and propagated so a slow host can
+        # be tuned without rebuilding the guest script. Unset keeps the guest
+        # default, so no value is duplicated.
+        queue_knobs = {}
+        for opt_var, low, high in (('NAC_STOCK_HMI_STAGGER_SECS', 0, 30),
+                                   ('NAC_STOCK_HMI_QUEUE_SECS', 1, 300),
+                                   ('NAC_STOCK_HMI_PRESTART_SECS', 0, 120),
+                                   ('NAC_STOCK_HMI_PROBE_TRIES', 1, 6)):
+            opt_val = os.environ.get(opt_var, '')
+            if opt_val == '':
+                continue
+            if not opt_val.isdigit() or not low <= int(opt_val) <= high:
+                raise SystemExit(
+                    f'{opt_var} must be an integer {low}..{high} '
+                    f'(got {opt_val!r})')
+            queue_knobs[opt_var] = int(opt_val)
         # The oneshot deadline also covers ExecStartPost (stock-home.sh).
-        # With app prestarts, up to seven 30 s gaps plus a 45 s readiness
-        # poll follow the master/HMI waits and status-line D-Bus probes.
+        # With the app queue enabled, the compositor barrier, the
+        # readiness-bounded app starts (default 10 s upper bound per gap) and
+        # the 45 s readiness poll follow the master/HMI waits and status-line
+        # D-Bus probes. The 600 s budget stays a conservative upper bound for
+        # a stalled TCG host; it is not a pacing target, but a deliberately
+        # tuned queue still has to fit, so it widens with the knobs above.
         # Keep the short deadline for boots without the app queue.
         hmi_apps = os.environ.get('NAC_STOCK_HMI_APPS', '0')
         broker_timeout = 600 if hmi_apps in ('1', 'all') else 120
+        if hmi_apps in ('1', 'all'):
+            needed = (300
+                      + queue_knobs.get('NAC_STOCK_HMI_PRESTART_SECS', 30)
+                      + 5 * queue_knobs.get('NAC_STOCK_HMI_STAGGER_SECS', 10)
+                      + queue_knobs.get('NAC_STOCK_HMI_QUEUE_SECS', 45))
+            broker_timeout = max(broker_timeout, needed)
         broker_dropin = (
             b'[Service]\n'
             b'Environment=NAC_FULLOS_BROKER_SECS=30\n'
@@ -469,6 +498,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 raise SystemExit(f'{opt_var} must be {"/".join(allowed)} (got {opt_val!r})')
             if opt_val != '0':
                 broker_dropin += f'Environment={opt_var}={opt_val}\n'.encode()
+        for opt_var, opt_value in queue_knobs.items():
+            broker_dropin += f'Environment={opt_var}={opt_value}\n'.encode()
         members.append((
             'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
             broker_dropin, 0o644))

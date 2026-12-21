@@ -67,10 +67,33 @@ introspect_has() {   # path interface [destination] -> 0 on a matching reply
         grep -q "interface name=\"$2\""
 }
 
+# A single timed-out introspection is not proof that the HMI main thread is
+# wedged: under TCG one reply can miss its deadline while the Qt loop is merely
+# busy (2026-12-20: one `NAC_STOCK_SETTINGS=unresponsive_hmi` then skipped
+# Settings, Media, Drive, Phone and Internet for the rest of the boot). Retry
+# inside a small bounded window before an app is skipped. The check itself is
+# unchanged: it still requires the real bus names AND a live introspection.
+HMI_PROBE_TRIES=${NAC_STOCK_HMI_PROBE_TRIES:-3}
+case "$HMI_PROBE_TRIES" in
+    ''|*[!0-9]*) HMI_PROBE_TRIES=3 ;;
+esac
+[ "$HMI_PROBE_TRIES" -lt 1 ] && HMI_PROBE_TRIES=1
+[ "$HMI_PROBE_TRIES" -gt 6 ] && HMI_PROBE_TRIES=6
+hmi_probe_attempts=0
+
 stock_hmi_responsive() {
     # UIAP can own its name while its Qt main thread is blocked. Starting
     # another HMI process at that point introduces another zone watchdog peer.
-    owned "$DEST" && owned "$IDEST" && introspect_has "$IPATH" "$IDEST" "$IDEST"
+    hmi_probe_attempts=0
+    while [ "$hmi_probe_attempts" -lt "$HMI_PROBE_TRIES" ]; do
+        hmi_probe_attempts=$((hmi_probe_attempts + 1))
+        if owned "$DEST" && owned "$IDEST" &&
+                introspect_has "$IPATH" "$IDEST" "$IDEST"; then
+            return 0
+        fi
+        [ "$hmi_probe_attempts" -lt "$HMI_PROBE_TRIES" ] && sleep 1
+    done
+    return 1
 }
 
 maps() {   # pid tag -> one line per matching library/qsf-db file
@@ -387,25 +410,79 @@ ovip-sys-conn-carplayapplication.service:com.ovip.carplay.CarPlayQtService
 navapp.service:com.ovip.NavigationApplicationService.INavigation
 "
         fi
-        # One shared readiness deadline for the WHOLE queue (seconds).  The old
-        # loop slept up to 15 s per unit *sequentially* (90 s of pure waiting
-        # for the six core apps under TCG) even though every unit was already
-        # queued with --no-block, i.e. systemd had started them in parallel and
-        # this unit was only blocking its own readiness report.  Queue first,
-        # then observe against this single budget.
+        # One shared deadline for the WHOLE queue phase (seconds), measured on
+        # the guest clock from the first start request.  The old loop slept up
+        # to 15 s per unit *sequentially* (90 s of pure waiting for the six
+        # core apps under TCG) even though every unit was already queued with
+        # --no-block, i.e. systemd had started them in parallel and this unit
+        # was only blocking its own readiness report.  Queue first, then
+        # observe against this single budget.  The same budget bounds the
+        # pacing below, so the phase cannot be stretched by a stalled app.
         queue_budget=${NAC_STOCK_HMI_QUEUE_SECS:-45}
-        # Stagger knob, seconds between two app `--no-block` starts
-        # (NAC_STOCK_HMI_STAGGER_SECS, default 30, 0 disables the pacing).
-        # Stagger the start requests to spread the Qt and software graphics
-        # initialization load. This is pacing only: a previous unit may still
-        # be initializing when the next one is queued.
-        stagger=${NAC_STOCK_HMI_STAGGER_SECS:-30}
+        # Pacing between two app `--no-block` starts
+        # (NAC_STOCK_HMI_STAGGER_SECS, default 10, 0 disables the pacing).
+        # This is an UPPER BOUND, not a fixed cost: the next app is started as
+        # soon as the previous one registers its bus name, and the full value
+        # is only paid when the previous app never comes up.  The bound stays
+        # because two Qt/software-graphics initialisations must not land on top
+        # of each other, but the old fixed 30 s x 5 = 150 s tail left Media,
+        # Phone and Climate unqueued when a host capture ended at ~779 s
+        # (notes/STATUS-2026-12-20.md: "the stock app queue was still
+        # staggering").
+        stagger=${NAC_STOCK_HMI_STAGGER_SECS:-10}
         case "$stagger" in
-            ''|*[!0-9]*) stagger=30 ;;
+            ''|*[!0-9]*) stagger=10 ;;
         esac
-        [ "$stagger" -gt 60 ] && stagger=60
+        [ "$stagger" -gt 30 ] && stagger=30
+        # Bounded wait for the shipped compositor stack before the first app.
+        # An app started before wayland/surface-manager own their sockets
+        # initialises against a missing compositor and only ever reports
+        # `deferred`, which is the stall the carousel saw on switch.
+        prestart_budget=${NAC_STOCK_HMI_PRESTART_SECS:-30}
+        case "$prestart_budget" in
+            ''|*[!0-9]*) prestart_budget=30 ;;
+        esac
+        [ "$prestart_budget" -gt 120 ] && prestart_budget=120
+        # Whole seconds on the guest clock.  Under TCG one D-Bus probe can take
+        # longer than a 1 s tick, so the deadlines are real seconds; the tick
+        # count stays a floor so the loops always terminate without /proc.
+        uptime_now() {
+            t=$(cut -d' ' -f1 /proc/uptime 2>/dev/null || echo 0)
+            t=${t%%.*}
+            case "$t" in ''|*[!0-9]*) t=0 ;; esac
+            echo "$t"
+        }
+        prestart_spent=0
+        prestart_start=$(uptime_now)
+        st_wayland=
+        st_surface=
+        while :; do
+            st_wayland=$(systemctl is-active wayland.service 2>/dev/null || true)
+            st_surface=$(systemctl is-active ovip-sys-hmi-uifwksurfacemanager.service 2>/dev/null || true)
+            if [ "$st_wayland" = active ] && [ "$st_surface" = active ]; then
+                break
+            fi
+            if [ "$prestart_spent" -ge "$prestart_budget" ]; then
+                break
+            fi
+            if [ $(( $(uptime_now) - prestart_start )) -ge "$prestart_budget" ]; then
+                break
+            fi
+            sleep 1
+            prestart_spent=$((prestart_spent + 1))
+        done
+        echo "NAC_STOCK_HMI_PRESTART wayland=${st_wayland:-unknown} surface=${st_surface:-unknown} waited=${prestart_spent}s"
+        queue_start=$(uptime_now)
         queued_n=0
         pending=""
+        prev_spec=""
+        # A successful introspection proves the HMI Qt main thread is pumping
+        # events. Probe once for the queue and re-arm the probe only when a
+        # queued app did not come up, so the common path pays one probe instead
+        # of one per app (each up to 2 s + 2 s + 3 s under TCG).
+        hmi_ok=0
+        stock_hmi_responsive && hmi_ok=1
+        echo "NAC_STOCK_HMI_PROBE phase=barrier responsive=$hmi_ok probes=$hmi_probe_attempts"
         # Pass 1 -- queue the app units.  `--no-block` only enqueues a systemd
         # job, and the starts are paced by $stagger instead of one 15 s wait
         # after another: systemd still owns the whole queue, nothing here
@@ -422,28 +499,57 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=missing_hmi"
                 continue
             fi
-            if [ "$queued_n" -gt 0 ] && [ "$stagger" -gt 0 ]; then
-                echo "NAC_STOCK_HMI_STAGGER unit=$unit sleep=${stagger}s after=$queued_n"
-                sleep "$stagger"
+            if [ -n "$prev_spec" ] && [ "$stagger" -gt 0 ]; then
+                prev_bus=${prev_spec#*:}
+                prev_ready=0
+                waited=0
+                pace_start=$(uptime_now)
+                while [ "$waited" -lt "$stagger" ]; do
+                    if owned "$prev_bus"; then
+                        prev_ready=1
+                        break
+                    fi
+                    # Never exceed the bound in wall time either: under TCG one
+                    # `owned` probe can cost more than its 1 s tick.
+                    now=$(uptime_now)
+                    if [ $((now - pace_start)) -ge "$stagger" ]; then
+                        break
+                    fi
+                    if [ $((now - queue_start)) -ge "$queue_budget" ]; then
+                        break
+                    fi
+                    sleep 1
+                    waited=$((waited + 1))
+                done
+                echo "NAC_STOCK_HMI_STAGGER unit=$unit sleep=${stagger}s waited=${waited}s ready=$prev_ready after=$queued_n"
+                # A previous app that never registered is the only signal that
+                # the stack is under stress: re-arm the responsiveness probe.
+                hmi_ok=$prev_ready
             fi
-            if ! stock_hmi_responsive; then
-                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=unresponsive_hmi"
+            if [ "$hmi_ok" != 1 ] && ! stock_hmi_responsive; then
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=unresponsive_hmi probes=$hmi_probe_attempts"
                 continue
             fi
+            hmi_ok=1
             if ! systemctl --no-block start "$unit"; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=start_failed"
                 continue
             fi
             queued_n=$((queued_n + 1))
+            prev_spec=$spec
             echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown}"
             pending="$pending $spec"
         done
-        # Pass 2 -- one bounded shared deadline: poll only what is still
-        # unresolved, and never sleep per unit.  Nothing here can cancel a
-        # queued unit: the jobs are already in systemd's queue.
+        # Pass 2 -- one bounded deadline for the readiness observation: poll
+        # only what is still unresolved, and never sleep per unit.  Nothing
+        # here can cancel a queued unit: the jobs are already in systemd's
+        # queue.
+        poll_start=$(uptime_now)
         spent=0
         while [ "$spent" -lt "$queue_budget" ] && [ -n "${pending# }" ]; do
             spent=$((spent + 1))
+            wall=$(( $(uptime_now) - poll_start ))
+            [ "$wall" -gt "$spent" ] && spent=$wall
             still=""
             for spec in $pending; do
                 unit=${spec%%:*}

@@ -155,6 +155,11 @@ ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
             STUCK='{ " ".join(stuck) }'
             systemctl() {{
                 if [ "$1" = is-active ]; then
+                    # The broker only reaches this queue once the HMI app owns
+                    # its internal service, i.e. the compositor stack is up.
+                    case "$2" in
+                        wayland.service|*surfacemanager*) echo active; return 0 ;;
+                    esac
                     case " $STUCK " in
                         *" $2 "*) echo activating; return 0 ;;
                     esac
@@ -171,6 +176,10 @@ ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
                 case "$1" in master|legacy) return 0 ;; esac
                 [ -e "$ACT/$1" ]
             }}
+            # The slice starts at the queue, so the real gate (at the top of
+            # broker.sh) is out of scope here.
+            hmi_probe_attempts=0
+            stock_hmi_responsive() {{ hmi_probe_attempts=1; return 0; }}
             sleep() {{ :; }}
         """) + self.queue
         full = dict(os.environ)
@@ -191,12 +200,17 @@ ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
             "ovip-sys-conn-phone-app.service",
             "ovip-sys-conn-internet-app.service",
         ], lines)
-        # Parallel queueing: all six --no-block starts precede the first wait,
-        # so no app is queued behind another one's readiness.
+        # Starts are paced on the previous app's readiness (one gap before each
+        # start after the first), and the readiness reporting pass begins only
+        # after the last start: no app is queued behind another one's
+        # readiness *report*.
+        stagger = [line for line in lines if line.startswith("NAC_STOCK_HMI_STAGGER ")]
+        self.assertEqual(len(stagger), len(queued) - 1, lines)
         last_start = max(i for i, line in enumerate(lines)
                          if line.startswith("SYSTEMCTL "))
-        first_wait = min(i for i, line in enumerate(lines) if "waited=" in line)
-        self.assertLess(last_start, first_wait, lines)
+        first_report = min(i for i, line in enumerate(lines)
+                           if "state=active " in line or "state=deferred " in line)
+        self.assertLess(last_start, first_report, lines)
 
     def test_one_stuck_unit_costs_one_shared_budget(self):
         lines = self._run(stuck=("ovip-sys-veh-climate.service",))

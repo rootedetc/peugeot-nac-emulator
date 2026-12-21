@@ -906,6 +906,80 @@ int main(void) {
                 with self.assertRaises(SystemExit):
                     build_dropin({var: '2'})
 
+    def test_queue_pacing_knobs_are_validated_and_propagated(self):
+        """Tuning knobs reach the guest, and an invalid value never boots.
+
+        broker.sh owns the defaults; an explicit host value is range-checked
+        here and written into the same broker drop-in. Nothing is propagated
+        when unset, so the guest script stays the single source of truth.
+        """
+        import gzip
+        from unittest import mock
+        dropin = 'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf'
+        knobs = ('NAC_STOCK_HMI_STAGGER_SECS', 'NAC_STOCK_HMI_QUEUE_SECS',
+                 'NAC_STOCK_HMI_PRESTART_SECS', 'NAC_STOCK_HMI_PROBE_TRIES')
+
+        def build_dropin(env_overrides):
+            with tempfile.TemporaryDirectory() as tmp:
+                base = self._write_concatenated_base(tmp, b'wayland.service\n')
+                out = Path(tmp) / 'gal.cpio.gz'
+                clean = {k: v for k, v in os.environ.items() if k not in knobs}
+                clean.update(env_overrides)
+                with mock.patch.dict(os.environ, clean, clear=True):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        'shim', base, self._libgal(tmp), out)
+                for rec in stock_full_boot.cpio_parse(
+                        gzip.decompress(out.read_bytes())):
+                    if rec['name'] == dropin:
+                        return rec['body']
+                self.fail(f'{dropin} missing from shim overlay')
+
+        default_body = build_dropin({})
+        for knob in knobs:
+            self.assertNotIn(knob.encode(), default_body)
+
+        body = build_dropin({'NAC_STOCK_HMI_STAGGER_SECS': '4',
+                             'NAC_STOCK_HMI_QUEUE_SECS': '60',
+                             'NAC_STOCK_HMI_PRESTART_SECS': '0',
+                             'NAC_STOCK_HMI_PROBE_TRIES': '2'})
+        for line in (b'Environment=NAC_STOCK_HMI_STAGGER_SECS=4\n',
+                     b'Environment=NAC_STOCK_HMI_QUEUE_SECS=60\n',
+                     b'Environment=NAC_STOCK_HMI_PRESTART_SECS=0\n',
+                     b'Environment=NAC_STOCK_HMI_PROBE_TRIES=2\n'):
+            self.assertIn(line, body)
+
+        for knob, bad in (('NAC_STOCK_HMI_STAGGER_SECS', '31'),
+                          ('NAC_STOCK_HMI_STAGGER_SECS', '-1'),
+                          ('NAC_STOCK_HMI_STAGGER_SECS', 'later'),
+                          ('NAC_STOCK_HMI_QUEUE_SECS', '0'),
+                          ('NAC_STOCK_HMI_PRESTART_SECS', '121'),
+                          ('NAC_STOCK_HMI_PROBE_TRIES', '0'),
+                          ('NAC_STOCK_HMI_PROBE_TRIES', '7')):
+            with self.subTest(knob=knob, value=bad):
+                with self.assertRaises(SystemExit):
+                    build_dropin({knob: bad})
+
+        def timeout_of(body):
+            match = re.search(rb'^TimeoutStartSec=(\d+)s$', body, re.M)
+            return int(match.group(1))
+
+        # The queue must fit inside the oneshot deadline, so tuned pacing can
+        # never be cut off by systemd: 300 s base + barrier + 5 gaps + poll.
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_APPS': '1'})), 600)
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_APPS': '1',
+             'NAC_STOCK_HMI_STAGGER_SECS': '4',
+             'NAC_STOCK_HMI_QUEUE_SECS': '60'})), 600)
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_APPS': '1',
+             'NAC_STOCK_HMI_STAGGER_SECS': '30',
+             'NAC_STOCK_HMI_QUEUE_SECS': '300',
+             'NAC_STOCK_HMI_PRESTART_SECS': '120'})), 870)
+        # Without the app queue the short deadline is untouched.
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_QUEUE_SECS': '300'})), 120)
+
 
 class LauncherAssembly(unittest.TestCase):
     """End-to-end --prepare-only runs (zig + dtc + assets required)."""
