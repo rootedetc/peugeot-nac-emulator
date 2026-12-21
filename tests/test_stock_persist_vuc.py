@@ -15,8 +15,10 @@ import gzip
 import hashlib
 import io
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -38,6 +40,35 @@ NTW_KO_REL = ('firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modul
 # checkout-local or macOS-only path.
 ASSETS = firmware_assets.fw_root()
 NTW_KO = firmware_assets.require(NTW_KO_REL)
+
+MKE2FS = shutil.which('mke2fs')
+DEBUGFS = shutil.which('debugfs')
+
+
+def build_module_image(path, module_bytes, guest_path=spv.NTW_KO_GUEST_PATH):
+    """Create a throwaway ext4 image that holds ``module_bytes`` at ``guest_path``.
+
+    Only the test's own image is written (``mke2fs`` + ``debugfs -w``); the
+    shipped images are never opened here. The production fallback then reads
+    this image back with a read-only ``debugfs`` dump.
+    """
+    subprocess.run([MKE2FS, '-F', '-q', '-t', 'ext4', '-b', '1024',
+                    str(path), '4096'], check=True, capture_output=True)
+    parent = Path(guest_path).parent
+    chain, node = [], Path('/')
+    for part in parent.parts[1:]:
+        node = node / part
+        chain.append(str(node))
+    with tempfile.TemporaryDirectory() as staging:
+        source = Path(staging) / 'ntw.ko'
+        source.write_bytes(module_bytes)
+        for guest_dir in chain:
+            subprocess.run([DEBUGFS, '-w', '-R', 'mkdir %s' % guest_dir,
+                            str(path)], check=True, capture_output=True)
+        subprocess.run([DEBUGFS, '-w', '-R', 'write %s %s'
+                        % (source, guest_path), str(path)],
+                       check=True, capture_output=True)
+    return path
 
 
 def newc_members(compressed):
@@ -652,6 +683,255 @@ class CliTests(unittest.TestCase):
         with contextlib.redirect_stdout(buffer):
             spv.main(['udev-rule', '--device', 'mmcblk3'])
         self.assertIn('SYMLINK+="persist"', buffer.getvalue())
+
+
+class NtwKoResolutionTests(unittest.TestCase):
+    """The guest ntw.ko fallback chain the live Linux slots need.
+
+    The host checkout there carries no ``unpacked/rootfs-nand`` tree, so the
+    hook used to return rc=1 (``guest ntw.ko not found``) and the launcher
+    skipped the whole persist lane. The module is now resolved host copy ->
+    read-only ``debugfs`` dump out of the shipped rootfs image -> nothing (the
+    guest modprobes its own /lib/modules copy).
+    """
+
+    def setUp(self):
+        if not (MKE2FS and DEBUGFS):
+            self.skipTest('mke2fs/debugfs (e2fsprogs) required')
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.module = b'\x7fELF\x01\x01\x01\x00' + b'module bytes' * 8
+
+    def image(self, module_bytes=None, guest_path=spv.NTW_KO_GUEST_PATH):
+        name = 'rootfs-%d.img' % len(list(self.root.iterdir()))
+        return build_module_image(self.root / name,
+                                  self.module if module_bytes is None
+                                  else module_bytes, guest_path)
+
+    def test_host_copy_wins_and_the_image_is_not_read(self):
+        host_root = self.root / 'host'
+        target = host_root / spv.NTW_KO_HOST_REL
+        target.parent.mkdir(parents=True)
+        target.write_bytes(self.module)
+        image = self.image(b'\x7fELF' + b'image copy')
+        resolved = spv.resolve_ntw_module(roots=[host_root], images=[image])
+        self.assertEqual('host', resolved['ntw_source'])
+        self.assertEqual(str(target), resolved['ntw_ko'])
+        self.assertEqual(self.module, resolved['ntw_bytes'])
+        self.assertIsNone(resolved['image'])
+
+    def test_missing_host_tree_falls_back_to_the_read_only_image(self):
+        image = self.image()
+        before = hashlib.sha256(image.read_bytes()).hexdigest()
+        resolved = spv.resolve_ntw_module(roots=[self.root / 'no-host-tree'],
+                                          images=[image])
+        self.assertEqual('image', resolved['ntw_source'])
+        self.assertEqual(self.module, resolved['ntw_bytes'])
+        self.assertEqual(str(image), resolved['image'])
+        self.assertEqual(spv.NTW_KO_GUEST_PATH, resolved['guest_path'])
+        self.assertEqual(self.module, resolved['ntw_bytes'])
+        self.assertEqual(hashlib.sha256(self.module).hexdigest(),
+                         resolved['sha256'])
+        # The dump is read-only: the image bytes are untouched.
+        self.assertEqual(before, hashlib.sha256(image.read_bytes()).hexdigest())
+
+    def test_usr_lib_modules_is_the_second_guest_path(self):
+        guest = '/usr' + spv.NTW_KO_GUEST_PATH
+        resolved = spv.resolve_ntw_module(roots=[],
+                                          images=[self.image(guest_path=guest)])
+        self.assertEqual('image', resolved['ntw_source'])
+        self.assertEqual(guest, resolved['guest_path'])
+
+    def test_image_without_the_module_falls_back_to_the_guest_copy(self):
+        # An image that predates the module (or a stripped one) must not fail
+        # the lane: the guest helper modprobes its own /lib/modules copy.
+        resolved = spv.resolve_ntw_module(
+            roots=[], images=[self.image(guest_path='/lib/modules/other/ntw.ko')],
+            allow_guest_module=True)
+        self.assertEqual('guest', resolved['ntw_source'])
+        self.assertIsNone(resolved['ntw_bytes'])
+        self.assertIsNone(resolved['sha256'])
+        self.assertTrue(resolved['attempts'])
+
+    def test_missing_everything_fails_closed_with_diagnostics(self):
+        with self.assertRaises(spv.NtwModuleNotFound) as caught:
+            spv.resolve_ntw_module(roots=[], images=[])
+        message = str(caught.exception)
+        self.assertIn('guest ntw.ko not found', message)
+        self.assertIn('NAC_ASSETS', message)
+        self.assertIn(spv.NTW_KO_GUEST_PATH, message)
+
+    def test_missing_debugfs_is_reported_not_faked(self):
+        with self.assertRaises(spv.NtwModuleNotFound) as caught:
+            spv.resolve_ntw_module(
+                roots=[], images=[self.image()],
+                debugfs=str(self.root / 'no-such-debugfs'))
+        self.assertIn('e2fsprogs', str(caught.exception))
+
+    def test_empty_and_non_elf_host_copies_are_refused(self):
+        empty = self.root / 'empty.ko'
+        empty.write_bytes(b'')
+        text = self.root / 'text.ko'
+        text.write_bytes(b'not a module\n')
+        for candidate in (empty, text):
+            with self.subTest(candidate=candidate.name):
+                resolved = spv.resolve_ntw_module(
+                    candidate, roots=[], images=[], allow_guest_module=True)
+                self.assertEqual('guest', resolved['ntw_source'])
+                self.assertTrue(any(candidate.name in attempt
+                                    for attempt in resolved['attempts']))
+
+    def test_non_elf_dump_is_rejected_instead_of_staged(self):
+        image = self.image(b'not a kernel module\n')
+        resolved = spv.resolve_ntw_module(roots=[], images=[image],
+                                          allow_guest_module=True)
+        self.assertEqual('guest', resolved['ntw_source'])
+        self.assertIn('not an ELF object', ' '.join(resolved['attempts']))
+
+
+class NtwKoStagingTests(unittest.TestCase):
+    """``stage`` keeps working when only the rootfs image carries the module."""
+
+    def setUp(self):
+        if not (MKE2FS and DEBUGFS):
+            self.skipTest('mke2fs/debugfs (e2fsprogs) required')
+
+    def stage(self, **kwargs):
+        if not shutil.which('mkfs.ext4') and not shutil.which('mke2fs'):
+            self.skipTest('mkfs.ext4/mke2fs required to stage the image')
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        out = Path(temporary.name) / 'stage'
+        return out, spv.build_stock_overlay(out, MASK_LIST,
+                                            kwargs.pop('ntw_ko', None),
+                                            images=kwargs.pop('images', []),
+                                            roots=kwargs.pop('roots', []),
+                                            **kwargs)
+
+    def test_stage_copies_the_image_dump_unchanged(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        module = b'\x7fELF\x02\x01\x01' + b'image module bytes' * 4
+        image = build_module_image(Path(temporary.name) / 'rootfs-sd.img',
+                                   module)
+        before = hashlib.sha256(image.read_bytes()).hexdigest()
+        _, staged = self.stage(images=[image])
+        self.assertEqual('image', staged['ntw_source'])
+        members = newc_members(Path(staged['cpio']).read_bytes())
+        self.assertEqual(module, members['nac-full/scripts/modules/ntw.ko'])
+        self.assertEqual(before, hashlib.sha256(image.read_bytes()).hexdigest())
+
+    def test_stage_without_any_module_keeps_the_storage_half(self):
+        _, staged = self.stage(allow_guest_module=True)
+        self.assertEqual('guest', staged['ntw_source'])
+        members = newc_members(Path(staged['cpio']).read_bytes())
+        self.assertNotIn('nac-full/scripts/modules/ntw.ko', members)
+        self.assertIn('nac-full/mask.list', members)
+        self.assertIn('nac-full/scripts/nac-vuc-persist.sh', members)
+        self.assertIn('nac-full/run/systemd/system/nac-vuc-persist.service',
+                      members)
+        self.assertTrue(Path(staged['image']).is_file())
+
+    def test_stage_without_any_module_and_no_fallback_fails_closed(self):
+        with self.assertRaises(spv.NtwModuleNotFound):
+            self.stage()
+
+
+class PersistHookModuleSourceTests(unittest.TestCase):
+    """The hook stages the persist lane without the unpacked NAND root.
+
+    This is the live Linux slot 1/3 regression: ``assets`` held the shipped
+    images but no ``unpacked/rootfs-nand`` tree, so staging returned rc=1 and
+    the launcher reported ``NAC_STOCK_VUC_PERSIST auto=1 state=skipped
+    rc=1 reason=stage-failed``. The hook must now stage from the read-only
+    rootfs image, or without a module at all (guest modprobe), and keep the
+    strict fail-closed mode available through an explicit opt-out.
+    """
+
+    MODULE = b'\x7fELF\x01\x01\x01\x00' + b'hook image module bytes' * 3
+
+    def hook_env(self, **extra):
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith('NAC_VUC_PERSIST_')}
+        env.pop('NAC_ASSETS', None)
+        env['NAC_STOCK_VUC_PERSIST'] = '1'
+        env.update(extra)
+        return env
+
+    def run_hook(self, assets, tmp, env=None):
+        command = ('set -e; mode=stock; tmp="$2"; assets="$3"; root="$4"; '
+                   '. "$1"; printf "CPIO=%s\\nARGS=%s\\n" '
+                   '"$vuc_cpio" "$vuc_qemu_args"')
+        return subprocess.run(
+            ['sh', '-c', command, 'sh', str(HOOK), str(tmp), str(assets),
+             str(REPO)], env=env or self.hook_env(), text=True,
+            capture_output=True)
+
+    def stage(self, assets, tmp, env=None):
+        if not shutil.which('mkfs.ext4') and not shutil.which('mke2fs'):
+            self.skipTest('mkfs.ext4/mke2fs required to stage the image')
+        result = self.run_hook(assets, tmp, env=env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn('state=skipped', result.stderr)
+        lines = dict(line.split('=', 1) for line in result.stdout.splitlines()
+                     if line.startswith(('CPIO=', 'ARGS=')))
+        return Path(lines['CPIO']), lines['ARGS']
+
+    def assets_tree(self, tmp):
+        return Path(tmp) / 'assets'
+
+    def test_read_only_rootfs_image_is_the_module_fallback(self):
+        if not (MKE2FS and DEBUGFS):
+            self.skipTest('mke2fs/debugfs (e2fsprogs) required')
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = self.assets_tree(tmp)
+            image = assets / spv.ROOTFS_IMAGE_REL
+            image.parent.mkdir(parents=True)
+            build_module_image(image, self.MODULE)
+            before = hashlib.sha256(image.read_bytes()).hexdigest()
+            cpio, args = self.stage(assets, tmp)
+            members = newc_members(cpio.read_bytes())
+            self.assertEqual(self.MODULE,
+                             members['nac-full/scripts/modules/ntw.ko'])
+            self.assertIn('snapshot=on', args)
+            self.assertEqual(before,
+                             hashlib.sha256(image.read_bytes()).hexdigest())
+            # The shipped rootfs image is a module source, never a backend.
+            self.assertNotIn('rootfs-sd.img', args)
+            self.assertNotIn(str(image), args)
+
+    def test_guest_module_fallback_still_stages_the_persist_medium(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cpio, args = self.stage(self.assets_tree(tmp), tmp)
+            members = newc_members(cpio.read_bytes())
+            self.assertNotIn('nac-full/scripts/modules/ntw.ko', members)
+            self.assertIn('nac-full/scripts/nac-vuc-persist.rules', members)
+            self.assertIn('nac-full/run/systemd/system/nac-vuc-persist.service',
+                          members)
+            self.assertIn('snapshot=on', args)
+            self.assertIn('usb-storage,drive=nacvucpersist,bus=usb-bus.1', args)
+            self.assertTrue((cpio.parent / 'mnt-wt.img').is_file())
+
+    def test_unpacked_host_copy_still_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = self.assets_tree(tmp)
+            host_ntw = assets / spv.NTW_KO_HOST_REL
+            host_ntw.parent.mkdir(parents=True)
+            host_ntw.write_bytes(b'\x7fELF' + b'host copy')
+            cpio, _ = self.stage(assets, tmp)
+            members = newc_members(cpio.read_bytes())
+            self.assertEqual(b'\x7fELF' + b'host copy',
+                             members['nac-full/scripts/modules/ntw.ko'])
+
+    def test_explicit_strict_mode_still_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.run_hook(
+                self.assets_tree(tmp), tmp,
+                env=self.hook_env(NAC_VUC_PERSIST_ALLOW_GUEST_MODULE='0'))
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn('guest ntw.ko not found', result.stderr)
+            self.assertIn('NAC_ASSETS', result.stderr)
 
 
 if __name__ == '__main__':
