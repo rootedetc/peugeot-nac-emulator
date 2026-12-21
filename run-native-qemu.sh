@@ -450,10 +450,12 @@ if [ "$print_config" = 0 ]; then
     esac
 fi
 # ---- interactive early-boot splash (boot_splash=0|1) ------------------------
-# Headed lanes only: a cold boot spends ~2 min before winston's first frame, so
-# an SDL/Cocoa window would show a black screen the whole time. When enabled, a
-# tiny pre-Wayland guest helper owns /dev/fb0, draws a progress bar plus the
-# latest real boot milestone, and exits the instant /tmp/wayland-0 appears.
+# Headed lanes only: a cold boot spends several minutes before the stock HMI
+# paints its first frame (winston starts partway through and flips /dev/fb0 to
+# black long before HMIInternalApplication renders). When enabled, a tiny guest
+# helper owns /dev/fb0, draws a scrolling boot console plus progress bar from
+# real milestones, follows winston's blank startup page, and exits cleanly the
+# instant the first real non-black HMI frame appears on /dev/fb0.
 #
 # HARD RULE (witness safety): every --headless / display=none lane stays
 # boot_splash=0 no matter what was asked for, so the P0 and snapshot witnesses
@@ -1433,13 +1435,13 @@ EOF
     fi
     splash_cpio=""
     if [ "$boot_splash" = 1 ]; then
-        # Interactive-lane only (boot_splash=1): pre-Wayland progress splash on
+        # Interactive-lane only (boot_splash=1): boot progress splash on
         # /dev/fb0. A fourth RAM cpio carrying only NEW files: the static ARM
         # helper, its unit, and two wants links (sysinit.target = earliest start,
         # nac-full-os.target = the boot unit). Nothing shipped is replaced and no
-        # rootfs byte is written; the helper exits by itself the moment
-        # /tmp/wayland-0 appears, so winston always ends up owning the
-        # framebuffer. Built through the content-addressed host cache like every
+        # rootfs byte is written; the helper follows winston's blank startup page
+        # and exits cleanly the instant the first real non-black HMI frame lands
+        # on /dev/fb0. Built through the content-addressed host cache like every
         # other per-boot guest build (NAC_BUILD_CACHE=0 forces a rebuild).
         mkdir -p "$tmp/splash/nac-full/scripts" \
                  "$tmp/splash/nac-full/run/systemd/system/sysinit.target.wants" \

@@ -2,13 +2,17 @@
  *
  * WHY THIS EXISTS
  * ---------------
- * A cold QEMU boot of the stock NAC tree takes roughly two minutes before
- * `winston` produces the first frame, and an interactive SDL/Cocoa window shows
- * nothing but black for that whole stretch. This helper gives the headed
- * operator a fake-free boot readout that reads like a classic Linux verbose
- * console: a black page with monospace log lines, a green `[  OK  ]` badge for
- * a completed boot step, a red `[FAILED]` badge for a failed one, plain
- * indented text for work in progress, and a slim progress bar at the bottom.
+ * A cold QEMU boot of the stock NAC tree takes several minutes before the
+ * shipped HMI (`HMIInternalApplication`) paints its first real frame:
+ * `wayland.service` (`winston`) starts partway through boot and clears /dev/fb0
+ * to black long before `UIFwkMasterProcess`, `SurfaceManager` and
+ * `HMIInternalApplication` finish initializing. Without this helper an
+ * interactive SDL/Cocoa window shows nothing but black for that whole stretch.
+ * This helper gives the headed operator a fake-free boot readout that reads
+ * like a classic Linux verbose console: a black page with monospace log lines,
+ * a green `[  OK  ]` badge for a completed boot step, a red `[FAILED]` badge for
+ * a failed one, plain indented text for work in progress, and a slim progress
+ * bar at the bottom.
  *
  * APPEND-ONLY RENDERING
  * ---------------------
@@ -22,30 +26,42 @@
  *     changes (`console_bar`);
  *   * a tick that brings no new line and no new percentage performs ZERO
  *     framebuffer writes (`drew` stays 0 in the main loop) -- it just polls,
- *     sleeps and re-checks the handoff sentinels.
+ *     sleeps and re-checks the handoff sentinels / framebuffer state.
  *
  * WHERE THE PERCENTAGE COMES FROM
  * -------------------------------
  * The bar shows max(clock estimate, milestone prefix), capped at 95% until the
- * Wayland handoff: the clock keeps it moving on a phase that writes no
- * milestone, the milestone's own numeric prefix (10-prepare, 30-assets,
- * 50-dbus, 70-wayland, 85-broker, 95-hmi-apps) keeps it honest, and 100% is
- * only ever reported on the Wayland exit. It is a readout of progress the boot
- * reported, never a claim about a phase that has not run (vehicle_tested=false).
+ * final handoff: the clock keeps it moving on a phase that writes no milestone,
+ * the milestone's own numeric prefix (10-prepare, 30-dbus, 40-assets,
+ * 50-wayland, 70-hmi-master, 75-broker, 85-hmi-internal, 90-status-line,
+ * 95-hmi-apps) keeps it honest, and 100% is only ever reported on the handoff
+ * exit. It is a readout of progress the boot reported, never a claim about a
+ * phase that has not run (vehicle_tested=false).
  *
  * HARD BOUNDARIES (see AGENTS.md, GOALS.md G8)
  * -------------------------------------------
- *   * It is a PRE-Wayland boot indicator, never an HMI screen. It never draws
- *     a carousel, sidebar, app or any other shipped-UI page, and it never
- *     replaces a stock UI frame: it exits before winston starts.
+ *   * It is a boot indicator, never an HMI screen. It never draws a carousel,
+ *     sidebar, app or any other shipped-UI page, and it never replaces or draws
+ *     over a stock UI frame.
  *   * Interactive lanes only. run-native-qemu.sh packs the unit only for
  *     headed runs (display=sdl/cocoa); every --headless / display=none lane
  *     keeps boot_splash=0, so P0 and snapshot witnesses that measure
  *     lit-vs-black /dev/fb0 frames can never see this console.
- *   * Clean handoff: the moment /tmp/wayland-0 appears (or a `winston`
- *     process exists), the console appends one green `[  OK  ]` handoff line,
- *     fills the bar to 100%, and then stops writing, unmaps and exits 0
- *     without touching the framebuffer again.
+ *   * Clean handoff:
+ *     - Pre-Wayland sentinel mode (default without `--wait-hmi-frame`): the
+ *       moment a `--sentinel` path (or `/tmp/wayland-0` / `winston`) appears,
+ *       the console appends one green `[  OK  ]` handoff line, fills the bar to
+ *       100%, stops writing, unmaps and exits 0 without touching the
+ *       framebuffer again.
+ *     - HMI-frame handoff mode (`--wait-hmi-frame`, used by
+ *       `nac-boot-splash.service`): when the Wayland compositor starts and
+ *       flips `/dev/fb0` to an empty black page, the console logs the Wayland
+ *       milestone, cleans its old pixels off the off-screen backbuffer, and
+ *       follows the blank scanout page through `UIFwkMasterProcess`,
+ *       `nac-broker`, and `HMIInternalApplication` startup. The instant genuine
+ *       non-black compositor/HMI pixels appear on `/dev/fb0`, it leaves every
+ *       HMI pixel untouched, erases only intact leftover splash spans on
+ *       off-screen/undamaged regions, unmaps and exits 0 (`reason=hmi-frame`).
  *   * Only real console records are rendered: the structured-dictionary
  *     continuation lines `/dev/kmsg` returns (leading-space ` SUBSYSTEM=` /
  *     ` DEVICE=` metadata) and QEMU's benign `imx-sdma` register-dump spam are
@@ -61,22 +77,26 @@
  *
  * Modes
  * -----
- *   Guest:   nac_boot_splash --fb /dev/fb0 --sentinel /tmp/wayland-0 \
+ *   Guest:   nac_boot_splash --fb /dev/fb0 --wait-hmi-frame \
+ *                --wayland-socket /tmp/wayland-0 --wayland-socket /run/wayland-0 \
  *                --milestones /run/nac-boot/milestones --kmsg /dev/kmsg
  *   Offline: the same binary built for the host, pointed at a plain raw
- *            1920x720 32bpp file (FBIOGET_* are unavailable, so --width /
- *            --height / --bpp supply the geometry). tests/test_nac_boot_splash.py
- *            executes exactly that and asserts on the NAC_BOOT_SPLASH lines.
+ *            1920x720 (or 1920x1440 double-buffered with --pan-file) 32bpp file
+ *            (FBIOGET_* are unavailable, so --width / --height / --bpp supply
+ *            the geometry). tests/test_nac_boot_splash.py executes exactly that
+ *            and asserts on the NAC_BOOT_SPLASH lines.
  *
  * Markers (stdout, one line each):
  *   NAC_BOOT_SPLASH BEGIN fb=.. width=.. height=.. bpp=.. line_length=..
  *   NAC_BOOT_SPLASH CONSOLE rows=.. scale=.. line_height=.. cols=..
  *   NAC_BOOT_SPLASH LINE row=N kind=ok|fail|start|raw text=...
  *   NAC_BOOT_SPLASH BAR percent=P
- *   NAC_BOOT_SPLASH state=skipped reason=wayland-already-up
+ *   NAC_BOOT_SPLASH WAYLAND state=ready
+ *   NAC_BOOT_SPLASH PAN yoffset=Y action=follow
+ *   NAC_BOOT_SPLASH state=skipped reason=wayland-already-up|hmi-already-up
  *   NAC_BOOT_SPLASH state=fb-ready path=.. waited_ms=..
  *   NAC_BOOT_SPLASH state=no-fb path=.. err=..
- *   NAC_BOOT_SPLASH EXIT reason=wayland|sentinel|sigterm|timeout|frames|fb-error \
+ *   NAC_BOOT_SPLASH EXIT reason=wayland|hmi-frame|sentinel|sigterm|timeout|frames|fb-error \
  *       frames=N percent=P lines=N
  *
  * Exit codes: 0 clean (including every skip/timeout path), 2 usage,
@@ -167,10 +187,17 @@ typedef char nac_fb_var_bpp_check[(offsetof(struct nac_fb_var_screeninfo, bits_p
  * not an estimate. It only reaches it from the Wayland exit path. */
 #define NAC_BAR_MAX_PCT 95
 
-/* The single line appended at the handoff, alongside the bar at 100%: the
- * console's last words before it gives /dev/fb0 back to the compositor. */
+/* The single line appended at the pre-Wayland handoff, alongside the bar at
+ * 100%: the console's last words before it gives /dev/fb0 back in legacy mode. */
 #define NAC_HANDOFF_TEXT \
     "Handing display to Wayland compositor (starting NAC HMI...)"
+
+/* Logged once in --wait-hmi-frame mode when the Wayland compositor comes up
+ * while the HMI has not yet painted its first real frame. */
+#define NAC_WAYLAND_READY_TEXT \
+    "Wayland compositor ready; waiting for NAC HMI first frame"
+#define NAC_WAYLAND_READY_PCT 60
+#define NAC_HMI_MIN_PIXELS_DEFAULT 64
 
 /* Line kinds, i.e. the systemd-style prefix the operator recognises. */
 #define NAC_KIND_OK 0                /* green "[  OK  ]" + message */
@@ -582,8 +609,9 @@ static int file_exists(const char *path)
     return path && path[0] && stat(path, &st) == 0;
 }
 
-/* winston is the stock compositor; if it is already running the framebuffer is
- * no longer ours. /proc is only present on Linux, so absence is not an error. */
+/* winston / wayland-viv-compositor is the stock compositor (Linux truncates
+ * /proc/<pid>/comm to 15 chars: "wayland-viv-com"). /proc is only present on
+ * Linux, so absence is not an error. */
 static int winston_running(void)
 {
     DIR *d = opendir("/proc");
@@ -602,7 +630,8 @@ static int winston_running(void)
         close(fd);
         if (n <= 0) continue;
         comm[n] = 0;
-        if (strstr(comm, "winston")) found = 1;
+        if (strstr(comm, "winston") || strstr(comm, "wayland-viv-com"))
+            found = 1;
     }
     closedir(d);
     return found;
@@ -612,6 +641,7 @@ static int winston_running(void)
 
 struct console {
     struct canvas c;
+    uint32_t *mirror_px;   /* optional live /dev/fb0 page when c.px is shadow */
     int scale, char_w, line_h;
     int mx, top, rows, max_chars;
     int next_row;          /* rows already printed; == rows means "full" */
@@ -620,6 +650,21 @@ struct console {
     int percent;           /* last percentage actually drawn, -1 = none yet */
     int lines;             /* lines printed since the single clear */
 };
+
+/* Mirror a horizontal band [y0, y1) from the shadow canvas to the active fb0
+ * scanout page. No-op in direct mode (mirror_px == NULL). */
+static void console_mirror_rows(const struct console *k, int y0, int y1)
+{
+    size_t row_bytes;
+    if (!k->mirror_px) return;
+    if (y0 < 0) y0 = 0;
+    if (y1 > k->c.height) y1 = k->c.height;
+    if (y1 <= y0) return;
+    row_bytes = (size_t)k->c.stride * 4u;
+    memcpy(k->mirror_px + (size_t)y0 * (size_t)k->c.stride,
+           k->c.px + (size_t)y0 * (size_t)k->c.stride,
+           row_bytes * (size_t)(y1 - y0));
+}
 
 static void console_layout(struct console *k)
 {
@@ -673,6 +718,7 @@ static void console_clear(struct console *k)
     k->percent = -1;
     k->next_row = 0;
     k->lines = 0;
+    console_mirror_rows(k, 0, c->height);
 }
 
 /* Draws one line into row `row` (already cleared). Only this row is written. */
@@ -712,7 +758,7 @@ static void console_draw_row(struct console *k, int row, int kind,
 static void console_put(struct console *k, int kind, const char *text)
 {
     struct canvas *c = &k->c;
-    int y;
+    int y, scrolled = 0;
 
     if (k->next_row >= k->rows) {
         size_t pitch = (size_t)c->stride * 4u;
@@ -721,6 +767,7 @@ static void console_put(struct console *k, int kind, const char *text)
         size_t scroll = pitch * (size_t)k->line_h * (size_t)(k->rows - 1);
         if (scroll > 0) memmove(area, area + pitch * (size_t)k->line_h, scroll);
         k->next_row = k->rows - 1;
+        scrolled = 1;
     }
     y = k->top + k->next_row * k->line_h;
     /* Clear just this row so scrolled-in stale pixels cannot survive. */
@@ -729,6 +776,8 @@ static void console_put(struct console *k, int kind, const char *text)
     console_draw_row(k, k->next_row, kind, text);
     ++k->next_row;
     ++k->lines;
+    if (scrolled) console_mirror_rows(k, k->top, k->top + k->rows * k->line_h);
+    else console_mirror_rows(k, y, y + k->line_h);
 }
 
 /* Progress bar: written only when the percentage changes, and then only the
@@ -746,7 +795,113 @@ static int console_bar(struct console *k, int percent)
     fill_rect(c, k->bar_x + k->bar_fill, k->bar_y, want - k->bar_fill,
               k->bar_h, pack_rgb(c, 0xcf, 0xd8, 0xe2));
     k->bar_fill = want;
+    console_mirror_rows(k, k->bar_y, k->bar_y + k->bar_h);
     return 1;
+}
+
+/* ----------------------------------------------------- compositor / fb scan */
+
+/* Count visually non-black RGB pixels on a single framebuffer page (stopping
+ * early at `limit`). Alpha/padding bits are masked out so opaque black
+ * (0xFF000000, written by winston's background tile) counts as black. */
+static int page_nonblack_count(const uint32_t *page, int width, int height,
+                               int stride, uint32_t rgb_mask, int start_row,
+                               int row_step, int limit)
+{
+    int y, x, count = 0;
+    if (!page || limit <= 0) return 0;
+    if (row_step < 1) row_step = 1;
+    if (start_row < 0) start_row = 0;
+    for (y = start_row; y < height; y += row_step) {
+        const uint32_t *row = page + (size_t)y * (size_t)stride;
+        for (x = 0; x < width; ++x) {
+            if ((row[x] & rgb_mask) != 0) {
+                ++count;
+                if (count >= limit) return count;
+            }
+        }
+    }
+    return count;
+}
+
+/* Scan the active framebuffer page against our shadow buffer. Counts foreign
+ * non-black RGB pixels (pixels present in `page` whose RGB differs from our
+ * `shadow`) and optionally reports whether ANY non-black pixel remains on the
+ * page (`*out_any_nonblack`, so an external full-screen black wipe is noticed).
+ * Uses a fast alternating-row pass first and confirms with a full-resolution
+ * pass as soon as any foreign pixel appears. */
+static int page_foreign_pixels(const uint32_t *page, const uint32_t *shadow,
+                               int width, int height, int stride,
+                               uint32_t rgb_mask, int start_row, int row_step,
+                               int limit, int *out_any_nonblack)
+{
+    int y, x, foreign = 0, any_nb = 0;
+    if (!page || limit <= 0) {
+        if (out_any_nonblack) *out_any_nonblack = 0;
+        return 0;
+    }
+    if (row_step < 1) row_step = 1;
+    if (start_row < 0) start_row = 0;
+    for (y = start_row; y < height; y += row_step) {
+        const uint32_t *prow = page + (size_t)y * (size_t)stride;
+        const uint32_t *srow = shadow ? (shadow + (size_t)y * (size_t)stride) : NULL;
+        for (x = 0; x < width; ++x) {
+            uint32_t fp = prow[x] & rgb_mask;
+            if (fp != 0) {
+                any_nb = 1;
+                if (!srow || fp != (srow[x] & rgb_mask)) {
+                    ++foreign;
+                    if (foreign >= limit) {
+                        if (out_any_nonblack) *out_any_nonblack = 1;
+                        return foreign;
+                    }
+                }
+            }
+        }
+    }
+    if (out_any_nonblack) *out_any_nonblack = any_nb;
+    if (foreign > 0 && row_step > 1) {
+        return page_foreign_pixels(page, shadow, width, height, stride,
+                                   rgb_mask, 0, 1, limit, out_any_nonblack);
+    }
+    return foreign;
+}
+
+/* Erase ONLY intact splash pixels from `page`: process each row in 16-pixel
+ * horizontal spans and zero non-black shadow pixels in a span ONLY when every
+ * pixel in that span still matches `shadow`'s RGB identically. Any span
+ * touched by compositor/HMI output is left completely untouched. */
+static void clean_splash_page(uint32_t *page, const uint32_t *shadow,
+                              int width, int height, int stride,
+                              uint32_t rgb_mask)
+{
+    int y, x;
+    if (!page || !shadow) return;
+    for (y = 0; y < height; ++y) {
+        uint32_t *prow = page + (size_t)y * (size_t)stride;
+        const uint32_t *srow = shadow + (size_t)y * (size_t)stride;
+        for (x = 0; x < width; x += 16) {
+            int end = x + 16;
+            int xx, any_shadow = 0, foreign = 0;
+            if (end > width) end = width;
+            for (xx = x; xx < end; ++xx) {
+                uint32_t sp = srow[xx] & rgb_mask;
+                uint32_t fp = prow[xx] & rgb_mask;
+                if (sp != 0) {
+                    any_shadow = 1;
+                    if (fp != sp) { foreign = 1; break; }
+                } else if (fp != 0) {
+                    foreign = 1;
+                    break;
+                }
+            }
+            if (any_shadow && !foreign) {
+                for (xx = x; xx < end; ++xx) {
+                    if ((srow[xx] & rgb_mask) != 0) prow[xx] = 0;
+                }
+            }
+        }
+    }
 }
 
 /* ------------------------------------------------------------------- driver */
@@ -755,8 +910,11 @@ struct opts {
     const char *fb;
     const char *sentinels[NAC_MAX_SENTINELS];
     int nsentinels;
+    const char *wayland_sockets[NAC_MAX_SENTINELS];
+    int nwayland_sockets;
     const char *milestones;
     const char *kmsg;
+    const char *pan_file;
     int width, height, bpp;
     int interval_ms;
     int timeout_s;
@@ -764,12 +922,16 @@ struct opts {
     int frames;
     int estimate_s;
     int use_proc;
+    int wait_hmi_frame;
+    int hmi_min_pixels;
 };
 
 static void usage(void)
 {
     fprintf(stderr,
             "usage: nac_boot_splash [--fb PATH] [--sentinel PATH]...\n"
+            "       [--wait-hmi-frame] [--wayland-socket PATH]...\n"
+            "       [--hmi-min-pixels N] [--pan-file PATH]\n"
             "       [--milestones DIR] [--kmsg PATH] [--width N] [--height N]\n"
             "       [--bpp N] [--interval-ms N] [--timeout S] [--fb-wait S]\n"
             "       [--frames N]\n"
@@ -795,6 +957,7 @@ static int parse_args(int argc, char **argv, struct opts *o)
     o->fb = "/dev/fb0";
     o->milestones = "";
     o->kmsg = "";
+    o->pan_file = "";
     o->width = 1920;
     o->height = 720;
     o->bpp = 32;
@@ -804,19 +967,26 @@ static int parse_args(int argc, char **argv, struct opts *o)
     o->frames = 0;
     o->estimate_s = 120;
     o->use_proc = 1;
+    o->wait_hmi_frame = 0;
+    o->hmi_min_pixels = NAC_HMI_MIN_PIXELS_DEFAULT;
     for (i = 1; i < argc; ++i) {
         const char *a = argv[i];
         const char *val = NULL;
         if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage(); return 1; }
         if (!strcmp(a, "--no-proc")) { o->use_proc = 0; continue; }
+        if (!strcmp(a, "--wait-hmi-frame")) { o->wait_hmi_frame = 1; continue; }
         if (i + 1 >= argc) { usage(); return -1; }
         val = argv[++i];
         if (!strcmp(a, "--fb")) o->fb = val;
         else if (!strcmp(a, "--sentinel")) {
             if (o->nsentinels >= NAC_MAX_SENTINELS) return -1;
             o->sentinels[o->nsentinels++] = val;
+        } else if (!strcmp(a, "--wayland-socket")) {
+            if (o->nwayland_sockets >= NAC_MAX_SENTINELS) return -1;
+            o->wayland_sockets[o->nwayland_sockets++] = val;
         } else if (!strcmp(a, "--milestones")) o->milestones = val;
         else if (!strcmp(a, "--kmsg")) o->kmsg = val;
+        else if (!strcmp(a, "--pan-file")) o->pan_file = val;
         else if (!strcmp(a, "--width")) { if (parse_int(val, &o->width)) return -1; }
         else if (!strcmp(a, "--height")) { if (parse_int(val, &o->height)) return -1; }
         else if (!strcmp(a, "--bpp")) { if (parse_int(val, &o->bpp)) return -1; }
@@ -825,6 +995,7 @@ static int parse_args(int argc, char **argv, struct opts *o)
         else if (!strcmp(a, "--fb-wait")) { if (parse_int(val, &o->fb_wait_s)) return -1; }
         else if (!strcmp(a, "--frames")) { if (parse_int(val, &o->frames)) return -1; }
         else if (!strcmp(a, "--estimate-seconds")) { if (parse_int(val, &o->estimate_s)) return -1; }
+        else if (!strcmp(a, "--hmi-min-pixels")) { if (parse_int(val, &o->hmi_min_pixels)) return -1; }
         else { usage(); return -1; }
     }
     if (o->bpp != 32) { fprintf(stderr, "nac_boot_splash: only 32bpp is supported\n"); return -1; }
@@ -833,6 +1004,7 @@ static int parse_args(int argc, char **argv, struct opts *o)
         return -1;
     }
     if (o->estimate_s < 1) o->estimate_s = 1;
+    if (o->hmi_min_pixels < 1) o->hmi_min_pixels = 1;
     return 0;
 }
 
@@ -861,14 +1033,65 @@ static void clamp_geometry(int *pw, int *ph, int *pstride, uint32_t smem_len)
     *pstride = s;
 }
 
-/* Resolves the handoff sentinels: an explicit --sentinel wins, otherwise the
- * two well-known Wayland socket directories are used. `winston` is checked
- * separately when /proc is readable. */
+/* Read the current scanout yoffset (in rows) from either FBIOGET_VSCREENINFO
+ * or an offline test pan file. Always clamped into [0, map_rows - height]. */
+static int read_yoffset(int fd, const struct opts *o, int have_var,
+                        int height, int map_rows, int fallback)
+{
+    int yoff = fallback;
+    if (have_var) {
+        struct nac_fb_var_screeninfo cur;
+        memset(&cur, 0, sizeof(cur));
+        if (ioctl(fd, NAC_FBIOGET_VSCREENINFO, &cur) == 0 &&
+            cur.yoffset <= (uint32_t)map_rows) {
+            yoff = (int)cur.yoffset;
+        }
+    } else if (o->pan_file && o->pan_file[0]) {
+        int pfd = open(o->pan_file, O_RDONLY);
+        if (pfd >= 0) {
+            char buf[32];
+            ssize_t n = read(pfd, buf, sizeof(buf) - 1);
+            close(pfd);
+            if (n > 0) {
+                char *end = NULL;
+                long v;
+                buf[n] = 0;
+                v = strtol(buf, &end, 10);
+                if (end && end != buf && v >= 0 && v <= map_rows)
+                    yoff = (int)v;
+            }
+        }
+    }
+    if (yoff < 0 || yoff + height > map_rows) yoff = 0;
+    return yoff;
+}
+
+/* True once the Wayland compositor socket (or process) is up. Used as a
+ * milestone observer in --wait-hmi-frame mode, not an immediate exit trigger. */
+static int wayland_ready(const struct opts *o)
+{
+    int i;
+    for (i = 0; i < o->nwayland_sockets; ++i)
+        if (file_exists(o->wayland_sockets[i])) return 1;
+    if (!o->nwayland_sockets &&
+        (file_exists("/tmp/wayland-0") || file_exists("/run/wayland-0")))
+        return 1;
+    if (o->use_proc && winston_running()) return 1;
+    return 0;
+}
+
+/* Resolves the hard handoff sentinels:
+ *   * in --wait-hmi-frame mode, ONLY explicit --sentinel paths trigger an
+ *     immediate sentinel exit (Wayland sockets are observed separately so the
+ *     splash stays alive until the first real HMI frame);
+ *   * in legacy pre-Wayland mode, explicit --sentinel paths (or default
+ *     /tmp/wayland-0, /run/wayland-0, plus winston in /proc) exit immediately. */
 static int sentinel_hit(const struct opts *o)
 {
     int i;
     for (i = 0; i < o->nsentinels; ++i)
         if (file_exists(o->sentinels[i])) return 1;
+    if (o->wait_hmi_frame) return 0;
     if (!o->nsentinels &&
         (file_exists("/tmp/wayland-0") || file_exists("/run/wayland-0")))
         return 1;
@@ -888,17 +1111,21 @@ int main(int argc, char **argv)
     int fb_wait_ms = 0, fb_errno = 0;
     int kmsg_fd = -1, total_lines = 0;
     int width, height, stride, bpp = 32;
-    size_t bytes;
+    int map_rows, active_yoff = 0, wayland_logged = 0;
+    size_t page_bytes, map_bytes;
+    uint32_t rgb_mask;
+    uint32_t *shadow = NULL;
     long long started;
     const char *reason = "frames";
+    const char *banner;
     void *map = NULL;
 
     rc = parse_args(argc, argv, &o);
     if (rc != 0) return rc < 0 ? 2 : 0;
 
-    /* Never draw if the compositor already owns the screen: not even a single
+    /* Never draw if a hard sentinel already exists: not even a single
      * background fill, so a witness that samples this framebuffer sees exactly
-     * what winston put there. */
+     * what the compositor put there. */
     if (sentinel_hit(&o)) {
         printf("NAC_BOOT_SPLASH state=skipped reason=wayland-already-up\n");
         fflush(stdout);
@@ -978,25 +1205,63 @@ int main(int argc, char **argv)
     canvas.height = height;
     canvas.stride = stride / 4;
     if (canvas.stride < width) canvas.stride = width;
-    bytes = (size_t)canvas.stride * (size_t)height * 4;
+    rgb_mask = (0xffu << canvas.roff) | (0xffu << canvas.goff) |
+               (0xffu << canvas.boff);
+    page_bytes = (size_t)canvas.stride * (size_t)height * 4u;
+    map_bytes = page_bytes;
 
     {
         struct stat st;
-        if (fstat(fd, &st) == 0 && !S_ISCHR(st.st_mode) && (size_t)st.st_size < bytes) {
-            if (ftruncate(fd, (off_t)bytes) != 0) {
-                printf("NAC_BOOT_SPLASH state=no-fb path=%s err=%d\n", o.fb, errno);
-                close(fd);
-                return 3;
+        if (fstat(fd, &st) == 0 && !S_ISCHR(st.st_mode)) {
+            if ((size_t)st.st_size < page_bytes) {
+                if (ftruncate(fd, (off_t)page_bytes) != 0) {
+                    printf("NAC_BOOT_SPLASH state=no-fb path=%s err=%d\n", o.fb, errno);
+                    close(fd);
+                    return 3;
+                }
+            } else if (o.wait_hmi_frame && o.pan_file[0] &&
+                       (size_t)st.st_size > page_bytes) {
+                map_bytes = (size_t)st.st_size;
             }
+        } else if (have_var && o.wait_hmi_frame && fix.smem_len > page_bytes) {
+            map_bytes = (size_t)fix.smem_len;
         }
     }
-    map = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    map_rows = (int)(map_bytes / ((size_t)canvas.stride * 4u));
+    if (map_rows < height) map_rows = height;
+    map = mmap(NULL, map_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (map == MAP_FAILED || map == NULL) {
         printf("NAC_BOOT_SPLASH state=no-fb path=%s err=%d\n", o.fb, errno);
         close(fd);
         return 3;
     }
-    canvas.px = map;
+    active_yoff = read_yoffset(fd, &o, have_var, height, map_rows, 0);
+
+    if (o.wait_hmi_frame) {
+        uint32_t *cur_page = (uint32_t *)map +
+                             (size_t)active_yoff * (size_t)canvas.stride;
+        if (page_nonblack_count(cur_page, width, height, canvas.stride,
+                                rgb_mask, 0, 1, o.hmi_min_pixels) >=
+            o.hmi_min_pixels) {
+            printf("NAC_BOOT_SPLASH state=skipped reason=hmi-already-up\n");
+            fflush(stdout);
+            if (munmap(map, map_bytes) != 0) { /* best effort */ }
+            close(fd);
+            return 0;
+        }
+        shadow = (uint32_t *)calloc((size_t)canvas.stride * (size_t)height,
+                                    sizeof(uint32_t));
+        if (!shadow) {
+            printf("NAC_BOOT_SPLASH state=no-fb path=%s err=%d\n", o.fb, ENOMEM);
+            fflush(stdout);
+            if (munmap(map, map_bytes) != 0) { /* best effort */ }
+            close(fd);
+            return 3;
+        }
+        canvas.px = shadow;
+    } else {
+        canvas.px = (uint32_t *)map;
+    }
     printf("NAC_BOOT_SPLASH BEGIN fb=%s width=%d height=%d bpp=%d line_length=%d\n",
            o.fb, width, height, bpp, stride * 4);
     fflush(stdout);
@@ -1005,15 +1270,20 @@ int main(int argc, char **argv)
 
     memset(&con, 0, sizeof(con));
     con.c = canvas;
+    if (o.wait_hmi_frame) {
+        con.mirror_px = (uint32_t *)map +
+                        (size_t)active_yoff * (size_t)canvas.stride;
+    }
     console_layout(&con);
     console_clear(&con);
     printf("NAC_BOOT_SPLASH CONSOLE rows=%d scale=%d line_height=%d cols=%d\n",
            con.rows, con.scale, con.line_h, con.max_chars);
     /* Banner: a statement about this helper, not a claim about the boot. */
-    console_put(&con, NAC_KIND_RAW,
-                "nac-boot-splash: verbose console up before Wayland");
-    printf("NAC_BOOT_SPLASH LINE row=0 kind=raw "
-           "text=nac-boot-splash: verbose console up before Wayland\n");
+    banner = o.wait_hmi_frame
+                 ? "nac-boot-splash: verbose console up (waiting for NAC HMI)"
+                 : "nac-boot-splash: verbose console up before Wayland";
+    console_put(&con, NAC_KIND_RAW, banner);
+    printf("NAC_BOOT_SPLASH LINE row=0 kind=raw text=%s\n", banner);
     ++total_lines;
     fflush(stdout);
 
@@ -1026,13 +1296,71 @@ int main(int argc, char **argv)
 
         if (frame > 0 && o.interval_ms > 0) sleep_ms(o.interval_ms);
 
-        /* Handoff first: the compositor owns the framebuffer from here on, so
-         * nothing below this point ever writes again. */
+        /* Handoff first: never write another pixel once a hard sentinel or a
+         * real HMI frame has arrived. */
         if (sentinel_hit(&o)) { reason = "wayland"; break; }
         if (nac_stop) { reason = "sigterm"; break; }
         elapsed = now_ms() - started;
         if (elapsed >= (long long)o.timeout_s * 1000) { reason = "timeout"; break; }
         if (o.frames > 0 && frame >= o.frames) { reason = "frames"; break; }
+
+        if (o.wait_hmi_frame) {
+            int cur_yoff = read_yoffset(fd, &o, have_var, height, map_rows,
+                                        active_yoff);
+            uint32_t *old_page = (uint32_t *)map +
+                                 (size_t)active_yoff * (size_t)canvas.stride;
+            if (cur_yoff != active_yoff) {
+                uint32_t *new_page = (uint32_t *)map +
+                                     (size_t)cur_yoff * (size_t)canvas.stride;
+                int nb = page_nonblack_count(new_page, width, height,
+                                             canvas.stride, rgb_mask, 0, 1,
+                                             o.hmi_min_pixels);
+                /* Clean our splash pixels off the page we just left (now the
+                 * compositor's off-screen backbuffer) so a later partial-damage
+                 * composite can never reveal stale console text. */
+                clean_splash_page(old_page, shadow, width, height,
+                                  canvas.stride, rgb_mask);
+                if (nb >= o.hmi_min_pixels) {
+                    reason = "hmi-frame";
+                    percent = 100;
+                    break;
+                }
+                active_yoff = cur_yoff;
+                con.mirror_px = new_page;
+                console_mirror_rows(&con, 0, height);
+                printf("NAC_BOOT_SPLASH PAN yoffset=%d action=follow\n",
+                       active_yoff);
+                drew = 1;
+            } else {
+                int any_nb = 0;
+                int foreign = page_foreign_pixels(
+                    old_page, shadow, width, height, canvas.stride, rgb_mask,
+                    frame & 1, 2, o.hmi_min_pixels, &any_nb);
+                if (foreign >= o.hmi_min_pixels) {
+                    /* Compositor painted directly onto the visible page (or
+                     * double-flipped between ticks): erase only untouched
+                     * splash spans, leaving every HMI pixel intact, and exit. */
+                    clean_splash_page(old_page, shadow, width, height,
+                                      canvas.stride, rgb_mask);
+                    reason = "hmi-frame";
+                    percent = 100;
+                    break;
+                }
+                if (!any_nb && con.lines > 0 &&
+                    page_nonblack_count(old_page, width, height, canvas.stride,
+                                        rgb_mask, 0, 1, 1) == 0) {
+                    console_mirror_rows(&con, 0, height);
+                    drew = 1;
+                }
+            }
+            if (!wayland_logged && wayland_ready(&o)) {
+                wayland_logged = 1;
+                ms_note_percent(NAC_WAYLAND_READY_PCT);
+                queue_push(NAC_KIND_OK, NAC_WAYLAND_READY_TEXT);
+                printf("NAC_BOOT_SPLASH WAYLAND state=ready\n");
+                drew = 1;
+            }
+        }
 
         poll_milestone_dir(o.milestones);
         if (kmsg_fd >= 0) kmsg_drain(kmsg_fd);
@@ -1051,7 +1379,7 @@ int main(int argc, char **argv)
          * percentage (the common case) writes nothing at all. The value is
          * max(clock estimate, milestone prefix) so the bar keeps moving on a
          * slow phase but can never claim more progress than the boot itself
-         * has written down, and it stops at 95% until Wayland hands off. */
+         * has written down, and it stops at 95% until handoff. */
         {
             long long p = 100 * elapsed / ((long long)o.estimate_s * 1000);
             int target;
@@ -1069,8 +1397,10 @@ int main(int argc, char **argv)
         ++frame;
     }
 
-    /* The handoff is the last thing the page ever shows: one clean green OK
-     * line and a bar at 100%, drawn before /dev/fb0 is released. */
+    /* In pre-Wayland sentinel mode, the handoff is the last thing the page ever
+     * shows: one clean green OK line and a bar at 100%, drawn before /dev/fb0
+     * is released. On `hmi-frame` exit, the real HMI is ALREADY on /dev/fb0, so
+     * we never draw over it. */
     if (!strcmp(reason, "wayland")) {
         int row = con.next_row < con.rows ? con.next_row : con.rows - 1;
         console_put(&con, NAC_KIND_OK, NAC_HANDOFF_TEXT);
@@ -1086,9 +1416,10 @@ int main(int argc, char **argv)
            reason, frame, percent, total_lines);
     fflush(stdout);
     if (kmsg_fd >= 0) close(kmsg_fd);
-    /* The handoff is explicitly "stop writing, unmap, exit": no final clear,
-     * no cursor restore, no further ioctl on /dev/fb0. */
-    if (munmap(map, bytes) != 0) { /* best effort */ }
+    free(shadow);
+    /* The handoff is explicitly "stop writing, unmap, exit": no cursor
+     * restore, no further ioctl on /dev/fb0. */
+    if (munmap(map, map_bytes) != 0) { /* best effort */ }
     close(fd);
     return 0;
 }

@@ -241,7 +241,7 @@ while [ "$i" -lt 30 ]; do
 done
 if [ "$bus_ok" = 1 ]; then
     echo "NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
-    nac_milestone 50-dbus
+    nac_milestone 30-dbus
 else
     echo "NAC_FULLOS_BUS_FAIL addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
     echo "NAC_FULLOS_DBUS_LOG_BEGIN"

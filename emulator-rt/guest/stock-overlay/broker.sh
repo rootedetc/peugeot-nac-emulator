@@ -222,7 +222,7 @@ hmi_afwk_state() {   # -> prints the three real introspection results
 
 echo "NAC_FULLOS_BROKER_BEGIN pid=$$"
 # Boot-splash milestones (interactive lanes only; absent on headless runs).
-[ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/85-broker 2>/dev/null
+[ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/75-broker 2>/dev/null
 [ -r "$CALL" ] || { echo "NAC_FULLOS_BROKER_MISSING path=$CALL"; exit 0; }
 
 # The master registers org.ovip.uifwk + /Public/Broker in sltHMIMasterInitialized.
@@ -265,6 +265,7 @@ while [ "$i" -lt "$HWAIT" ]; do
 done
 echo "NAC_FULLOS_BROKER_HMI hmi=${hmi:-0} internal_service=$(owned "$IDEST" && echo 1 || echo 0) wait=${i}s"
 if [ -n "${hmi:-}" ]; then
+    [ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/85-hmi-internal 2>/dev/null
     maps "$hmi" hmi
     fd_check "$hmi" hmi
 fi
@@ -321,6 +322,7 @@ statusline_shm read
 # status-bar QML and the group QML are the real stock resources.
 statusline_shm write-keyed
 statusline_shm read
+[ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/90-status-line 2>/dev/null
 
 # Keep the group delivery fresh while the HMI creates/attaches the status-bar
 # screens. Opt-in (default 0): the loop's per-tick introspection + SHM calls can

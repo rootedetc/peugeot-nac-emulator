@@ -1,20 +1,28 @@
-# nac-boot-splash.service --- interactive-lane early-boot progress splash.
+# nac-boot-splash.service --- interactive-lane boot progress splash.
 #
-# WHY: a cold boot of the stock tree takes ~2 min before winston's first frame;
-# in a headed QEMU window (display=sdl / display=cocoa) that is a black screen
-# the whole time. This unit draws a progress bar + the latest real boot
-# milestone on /dev/fb0 while nothing else owns it, then gets out of the way.
+# WHY: a cold boot of the stock tree takes several minutes before the stock HMI
+# (`HMIInternalApplication`) paints its first real frame: `wayland.service`
+# (`winston`) starts partway through boot and clears /dev/fb0 to black long
+# before `UIFwkMasterProcess`, `SurfaceManager`, and `HMIInternalApplication`
+# finish initializing. In a headed QEMU window (display=sdl / display=cocoa)
+# that otherwise leaves a black screen for minutes. This unit draws a scrolling
+# verbose boot console + progress bar on /dev/fb0 until the first real
+# non-black HMI frame appears, then gets out of the way cleanly.
 #
 # HARD BOUNDARIES (AGENTS.md, GOALS.md G8)
-#   * Pre-Wayland boot feedback only. It never draws or replaces an HMI screen,
-#     never touches any shipped file, and exits before winston starts.
+#   * Boot feedback only. It never draws or replaces an HMI screen, never
+#     touches any shipped file, and never writes over a real HMI frame.
 #   * Packed by run-native-qemu.sh ONLY when boot_splash=1, which the launcher
 #     resolves to headed lanes only. --headless / display=none always keeps
 #     boot_splash=0, so P0/snapshot lit-vs-black framebuffer witnesses can
 #     never see this splash.
-#   * The helper exits by itself the moment /tmp/wayland-0 appears (or winston
-#     shows up in /proc, or SIGTERM/timeout): it stops writing, unmaps and
-#     exits 0, leaving /dev/fb0 to the stock compositor with no interference.
+#   * Clean handoff (--wait-hmi-frame): once wayland.service starts and flips
+#     /dev/fb0 to an empty black page, the helper logs the Wayland milestone,
+#     cleans its old pixels off the off-screen backbuffer, and follows the
+#     blank scanout page until the first real non-black compositor/HMI frame
+#     lands on /dev/fb0 (or SIGTERM/timeout), at which point it erases only
+#     intact leftover splash spans, unmaps and exits 0 without touching any
+#     HMI pixel.
 #
 # Starts as early as systemd allows: DefaultDependencies=no, NO ordering after
 # nac-prepare.service (that unit spends ~50 s on the tmpfs/tar work and would
@@ -27,7 +35,7 @@
 # NAC_BOOT_SPLASH state=no-fb and exits without blocking the boot.
 # QEMU-lane-only; RAM-only (vehicle_tested=false, installable=false).
 [Unit]
-Description=NAC interactive boot progress splash (/dev/fb0, pre-Wayland)
+Description=NAC interactive boot progress splash (/dev/fb0, until first HMI frame)
 DefaultDependencies=no
 Before=wayland.service nac-full-os.target
 ConditionPathExists=!/tmp/wayland-0
@@ -37,11 +45,11 @@ ConditionPathExists=!/run/wayland-0
 Type=simple
 ExecStartPre=/bin/sh -c 'mkdir -p /run/nac-boot/milestones'
 ExecStart=/run/nac-full/nac-boot-splash --fb /dev/fb0 \
-    --sentinel /tmp/wayland-0 --sentinel /run/wayland-0 \
+    --wait-hmi-frame \
+    --wayland-socket /tmp/wayland-0 --wayland-socket /run/wayland-0 \
     --milestones /run/nac-boot/milestones --kmsg /dev/kmsg \
-    --timeout 900 --interval-ms 200
-# No restart: the unit's whole job is the pre-Wayland window, and a re-run
-# after winston owns /dev/fb0 would fight the compositor.
+    --estimate-seconds 240 --timeout 900 --interval-ms 200
+# No restart: once the HMI owns /dev/fb0, a re-run would fight the compositor.
 Restart=no
 TimeoutStopSec=5s
 KillMode=control-group

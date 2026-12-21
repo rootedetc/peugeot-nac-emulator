@@ -796,9 +796,240 @@ class SplashConsole(unittest.TestCase):
         self.assertFalse(fb.exists(), 'the framebuffer was opened during the wait')
 
     def test_bad_arguments_are_refused(self):
-        for extra in (('--bpp', '16'), ('--width', '100'), ('--interval-ms', 'x')):
+        for extra in (('--bpp', '16'), ('--width', '100'), ('--interval-ms', 'x'),
+                      ('--hmi-min-pixels', 'abc')):
             proc = self._run(self._fb('bad'), *extra, '--frames', 1)
             self.assertEqual(proc.returncode, 2, proc.stdout)
+
+    # -- post-Wayland first-HMI-frame handoff ----------------------------
+    def _fb_double(self, name='fb0-dbl'):
+        """Two-page (1920x1440) raw framebuffer matching mxsfb double-buffering."""
+        path = self.tmp / name
+        path.write_bytes(b'')
+        with path.open('r+b') as fh:
+            fh.truncate(FB_BYTES * 2)
+        return path
+
+    def _hmi_cmd(self, fb, *extra):
+        return [str(self.bin), '--fb', str(fb), '--width', str(WIDTH),
+                '--height', str(HEIGHT), '--bpp', '32', '--no-proc',
+                '--wait-hmi-frame', *map(str, extra)]
+
+    @staticmethod
+    def _paint_rect(buf: bytearray, page_offset_bytes: int, x0: int, y0: int,
+                    x1: int, y1: int, r: int, g: int, b: int, a: int = 0xff):
+        px = bytes((b, g, r, a))
+        row_bytes = px * (x1 - x0)
+        for y in range(y0, y1):
+            off = page_offset_bytes + (y * WIDTH + x0) * 4
+            buf[off:off + len(row_bytes)] = row_bytes
+
+    def test_wait_hmi_frame_survives_wayland_socket_and_tracks_post_wayland_milestones(self):
+        """Wayland starting must NOT exit the splash; post-Wayland milestones keep rendering."""
+        fb = self._fb('hmi-survive')
+        ws = self.tmp / 'hmi-wayland-0'
+        ws.unlink(missing_ok=True)
+        ms = self.tmp / 'hmi-ms-dir'
+        shutil.rmtree(ms, ignore_errors=True)
+        ms.mkdir()
+        (ms / '10-prepare').write_text('')
+        (ms / '50-wayland').write_text('')
+
+        proc = subprocess.Popen(
+            self._hmi_cmd(fb, '--wayland-socket', ws, '--milestones', ms,
+                          '--interval-ms', 40, '--estimate-seconds', 100000),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.25)
+            # Wayland socket appears while HMI has not rendered yet.
+            ws.write_text('')
+            time.sleep(0.25)
+            self.assertIsNone(proc.poll(), 'splash exited too early on wayland socket')
+            for name in ('70-hmi-master', '75-broker', '85-hmi-internal',
+                         '90-status-line', '95-hmi-apps'):
+                (ms / name).write_text('')
+                time.sleep(0.15)
+            self.assertIsNone(proc.poll(), 'splash exited before any HMI frame appeared')
+            proc.send_signal(signal.SIGTERM)
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+            ws.unlink(missing_ok=True)
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn('NAC_BOOT_SPLASH WAYLAND state=ready', out)
+        texts = [t for _, _, t in self._parse_lines(out)]
+        self.assertIn('Wayland compositor ready; waiting for NAC HMI first frame', texts)
+        for want in ('prepare', 'wayland', 'hmi master', 'broker',
+                     'hmi internal', 'status line', 'hmi apps'):
+            self.assertIn(want, texts, out)
+        bars = self._bars(_Proc(out))
+        self.assertEqual(bars, [50, 60, 70, 75, 85, 90, 95], out)
+        self.assertIn('EXIT reason=sigterm', out)
+
+    def test_wait_hmi_frame_follows_black_double_buffer_pan_and_cleans_old_page(self):
+        """Winston's startup flip to an opaque-black (0xFF000000) page must be followed."""
+        fb = self._fb_double('hmi-pan-black')
+        pan = self.tmp / 'pan-black.txt'
+        pan.write_text('0\n')
+        ms = self._ms('hmi-pan-ms', ['prepare'])
+        proc = subprocess.Popen(
+            self._hmi_cmd(fb, '--pan-file', pan, '--milestones', ms,
+                          '--interval-ms', 40, '--estimate-seconds', 100000),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.25)
+            # Simulate winston's initial repaint: fill page 1 with opaque black
+            # (alpha=0xFF, RGB=0) and pan yoffset 0 -> 720.
+            opaque_black_page = b'\x00\x00\x00\xff' * (WIDTH * HEIGHT)
+            with fb.open('r+b') as fh:
+                fh.seek(FB_BYTES)
+                fh.write(opaque_black_page)
+            pan.write_text(f'{HEIGHT}\n')
+            time.sleep(0.35)
+            self.assertIsNone(proc.poll(), 'splash falsely exited on opaque-black pan')
+            proc.send_signal(signal.SIGTERM)
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn(f'NAC_BOOT_SPLASH PAN yoffset={HEIGHT} action=follow', out)
+        raw = fb.read_bytes()
+        page0, page1 = raw[:FB_BYTES], raw[FB_BYTES:]
+        # Page 0 (now winston's off-screen backbuffer) was cleaned back to black.
+        self.assertEqual(count_non_black(page0, 0, WIDTH, 0, HEIGHT), 0,
+                         'stale splash pixels survived on off-screen page 0')
+        # Page 1 (currently scanned out) now carries the live boot console.
+        self.assertGreater(count_non_black(page1, MARGIN_X, WIDTH - MARGIN_X,
+                                           TOP, BAR_Y), 200,
+                           'console did not follow scanout onto page 1')
+
+    def test_wait_hmi_frame_exits_cleanly_on_nonblack_hmi_pan_without_touching_hmi_page(self):
+        """When winston pans to a real non-black HMI frame, splash yields & cleans old page."""
+        fb = self._fb_double('hmi-pan-lit')
+        pan = self.tmp / 'pan-lit.txt'
+        pan.write_text('0\n')
+        ms = self._ms('hmi-pan-lit-ms', ['prepare'])
+        proc = subprocess.Popen(
+            self._hmi_cmd(fb, '--pan-file', pan, '--milestones', ms,
+                          '--interval-ms', 40, '--estimate-seconds', 100000),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.25)
+            # 1) Winston flips to blank page 1 at startup.
+            pan.write_text(f'{HEIGHT}\n')
+            time.sleep(0.25)
+            self.assertIsNone(proc.poll())
+            # 2) HMI renders real sidebars onto off-screen page 0, then winston
+            #    flips yoffset 720 -> 0.
+            hmi_page = bytearray(FB_BYTES)
+            self._paint_rect(hmi_page, 0, 0, 0, 320, HEIGHT, 0x20, 0x40, 0x80)
+            self._paint_rect(hmi_page, 0, 1600, 0, WIDTH, HEIGHT, 0x20, 0x40, 0x80)
+            expected_hmi = bytes(hmi_page)
+            with fb.open('r+b') as fh:
+                fh.seek(0)
+                fh.write(expected_hmi)
+            pan.write_text('0\n')
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn('EXIT reason=hmi-frame', out)
+        self.assertIn('percent=100', out)
+        raw = fb.read_bytes()
+        page0, page1 = raw[:FB_BYTES], raw[FB_BYTES:]
+        # Page 0 (the real HMI frame) MUST be 100% byte-identical.
+        self.assertEqual(page0, expected_hmi, 'splash modified the real HMI page')
+        # Page 1 (off-screen backbuffer where splash was drawing) MUST be pure black.
+        self.assertEqual(count_non_black(page1, 0, WIDTH, 0, HEIGHT), 0,
+                         'stale splash pixels survived on off-screen page 1')
+
+    def test_wait_hmi_frame_partial_damage_same_page_preserves_hmi_and_cleans_centre(self):
+        """Partial-damage HMI sidebars on active page: keep sidebars intact, erase centre splash."""
+        fb = self._fb('hmi-same-page')
+        ms = self._ms('hmi-same-ms', ['prepare'])
+        proc = subprocess.Popen(
+            self._hmi_cmd(fb, '--milestones', ms, '--interval-ms', 40,
+                          '--estimate-seconds', 100000),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.25)
+            self.assertIsNone(proc.poll())
+            # Paint left and right sidebars directly into the active page,
+            # leaving the centre [320, 1600) untouched with splash text.
+            buf = bytearray(fb.read_bytes())
+            self._paint_rect(buf, 0, 0, 0, 320, HEIGHT, 0x18, 0x62, 0x99)
+            self._paint_rect(buf, 0, 1600, 0, WIDTH, HEIGHT, 0x18, 0x62, 0x99)
+            left_rows = [bytes(buf[y * WIDTH * 4:(y * WIDTH + 320) * 4])
+                         for y in range(HEIGHT)]
+            right_rows = [bytes(buf[(y * WIDTH + 1600) * 4:(y * WIDTH + WIDTH) * 4])
+                          for y in range(HEIGHT)]
+            with fb.open('r+b') as fh:
+                fh.seek(0)
+                fh.write(buf)
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn('EXIT reason=hmi-frame', out)
+        after = fb.read_bytes()
+        # Every single HMI sidebar pixel must remain byte-identical.
+        for y in range(0, HEIGHT, 8):
+            self.assertEqual(after[y * WIDTH * 4:(y * WIDTH + 320) * 4],
+                             left_rows[y], f'left sidebar modified on row {y}')
+            self.assertEqual(after[(y * WIDTH + 1600) * 4:(y * WIDTH + WIDTH) * 4],
+                             right_rows[y], f'right sidebar modified on row {y}')
+        # Every undamaged splash pixel in the centre must have been erased to black.
+        self.assertEqual(count_non_black(after, 320, 1600, 0, HEIGHT), 0,
+                         'stale splash text remained in undamaged centre')
+
+    def test_wait_hmi_frame_skips_if_hmi_already_on_screen(self):
+        """If /dev/fb0 already carries non-black pixels at startup, write ZERO bytes."""
+        fb = self._fb('hmi-preskip')
+        buf = bytearray(FB_BYTES)
+        self._paint_rect(buf, 0, 100, 100, 200, 200, 0xaa, 0xbb, 0xcc)
+        expected = bytes(buf)
+        fb.write_bytes(expected)
+        proc = subprocess.run(self._hmi_cmd(fb, '--frames', 3, '--interval-ms', 0),
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('state=skipped reason=hmi-already-up', proc.stdout)
+        self.assertNotIn('LINE row=', proc.stdout)
+        self.assertEqual(fb.read_bytes(), expected, 'existing HMI pixels were modified')
+
+    def test_wait_hmi_frame_restores_console_after_same_page_opaque_black_clear(self):
+        """An opaque-black (0xFF000000) clear of the active page must restore the console."""
+        fb = self._fb('hmi-wipe-black')
+        ms = self._ms('hmi-wipe-ms', ['prepare'])
+        proc = subprocess.Popen(
+            self._hmi_cmd(fb, '--milestones', ms, '--interval-ms', 40,
+                          '--estimate-seconds', 100000),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.25)
+            with fb.open('r+b') as fh:
+                fh.seek(0)
+                fh.write(b'\x00\x00\x00\xff' * (WIDTH * HEIGHT))
+            time.sleep(0.25)
+            self.assertIsNone(proc.poll(), 'opaque-black wipe triggered false HMI exit')
+            proc.send_signal(signal.SIGTERM)
+            out, err = proc.communicate(timeout=15)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+        self.assertEqual(proc.returncode, 0, err)
+        self.assertIn('EXIT reason=sigterm', out)
+        self.assertGreater(count_non_black(fb.read_bytes(), MARGIN_X,
+                                           WIDTH - MARGIN_X, TOP, BAR_Y), 200,
+                           'console was not restored after black wipe')
 
 
 class _Proc:
@@ -886,8 +1117,12 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('Restart=no', text)
         self.assertIn('WantedBy=sysinit.target nac-full-os.target', text)
         self.assertIn('/run/nac-full/nac-boot-splash', text)
-        # The helper must learn about the compositor from the guest itself.
-        self.assertIn('--sentinel /tmp/wayland-0', text)
+        # The helper must wait past wayland.service until the first real HMI
+        # frame lands on /dev/fb0 instead of exiting at ~75% to a black screen.
+        self.assertIn('--wait-hmi-frame', text)
+        self.assertIn('--wayland-socket /tmp/wayland-0', text)
+        self.assertNotIn('--sentinel /tmp/wayland-0', text)
+        self.assertIn('--estimate-seconds 240', text)
 
 
 class GuestMilestoneWriters(unittest.TestCase):
@@ -898,9 +1133,10 @@ class GuestMilestoneWriters(unittest.TestCase):
     def test_milestones_are_written_only_when_the_dir_exists(self):
         expected = {
             'prepare.sh': '10-prepare',
-            'hmi-assets.sh': '30-assets',
-            'broker.sh': '85-broker',
-            'gal-shim/gal-bind.sh': '70-wayland',
+            'hmi-assets.sh': '40-assets',
+            'gal-shim/gal-bind.sh': '50-wayland',
+            'wait-master-broker.sh': '70-hmi-master',
+            'broker.sh': '75-broker',
         }
         for rel, name in expected.items():
             path = self.OVERLAY / rel
@@ -911,11 +1147,13 @@ class GuestMilestoneWriters(unittest.TestCase):
             proc = subprocess.run(['sh', '-n', str(path)],
                                   capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, rel + ': ' + proc.stderr)
-        # prepare.sh owns the early + D-Bus milestones of the same boot.
+        # Monotonic real boot milestones from prepare through HMI apps.
         prepare = (self.OVERLAY / 'prepare.sh').read_text()
         self.assertIn('nac_milestone 10-prepare', prepare)
-        self.assertIn('nac_milestone 50-dbus', prepare)
-        self.assertIn('95-hmi-apps', (self.OVERLAY / 'broker.sh').read_text())
+        self.assertIn('nac_milestone 30-dbus', prepare)
+        broker = (self.OVERLAY / 'broker.sh').read_text()
+        for ms in ('75-broker', '85-hmi-internal', '90-status-line', '95-hmi-apps'):
+            self.assertIn(ms, broker)
 
 
 class BuildScript(unittest.TestCase):
