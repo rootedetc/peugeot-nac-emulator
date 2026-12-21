@@ -11,9 +11,11 @@ only the marker lines the guest already prints:
   NAC_STOCK_VCAR overlay=...                 the vcar archive was appended
   Unit vcar-*.service failed to load ...     staging is incomplete
   VCAR_BEGIN / VCAR_END                      one audit sample
+  VCAR_UNITS rc=... failed=N                 the sample's `systemctl --failed`
   VCAR_AUDIT_DONE samples=N                  the audit loop ran to its end
   VCAR_MNT_WT_READY|ABSENT path=... waited=  the seed's bounded mount wait
   VCAR_SEED app=... | VCAR_CALIBRATION_SKIPPED_no_snapshot_mount
+  VCAR_SEED_FAIL app=... step=... path=...   a write to the medium failed
   NAC_PCL_SEED_DONE app=... ok=... fail=0    positive writes, not just staging
   NAC_MOCK_VEHICLE_EXT_TEMP id=405 ...       the published telemetry value
   NAC_FULLOS_BROKER_HMI hmi=<pid> ...        the broker's HMI gate
@@ -68,6 +70,8 @@ SEEDED = re.compile(r'^VCAR_SEED app=(\S+)$')
 MOUNT_READY = re.compile(r'^VCAR_MNT_WT_READY path=(\S+) source=(\S+) waited=(\d+)s$')
 MOUNT_ABSENT = re.compile(r'^VCAR_MNT_WT_ABSENT path=(\S+) mounts=(\S+) waited=(\d+)s$')
 PCL_DONE = re.compile(r'^NAC_PCL_SEED_DONE app=(\S+) ok=(\d+) fail=(\d+)$')
+SEED_FAIL = re.compile(r'^VCAR_SEED_FAIL app=(\S+) step=(\S+) path=(\S+)$')
+AUDIT_END = re.compile(r'^VCAR_END rc=(\d+)$')
 BROKER_HMI = re.compile(r'^NAC_FULLOS_BROKER_HMI hmi=(\d+) internal_service=([01])(?:\s|$)')
 FAILED_COUNT = re.compile(r'^NAC_FULLOS_FAILED_COUNT n=(\d+)$')
 
@@ -92,6 +96,8 @@ class Facts:
         self.mnt_wt_absent_wait = None
         self.seed_none = None
         self.probe_unavailable = []
+        self.seed_failures = []     # (app, step, path) from VCAR_SEED_FAIL
+        self.audit_end_rc = []      # rc of every completed sample
         self.ext_temp = False
         self.broker_hmi = None      # last hmi= value, None if the line never printed
         self.internal_service = False
@@ -111,6 +117,9 @@ class Facts:
                 self.samples += 1
             if line.startswith('VCAR_END rc='):
                 self.samples_finished += 1
+            match = AUDIT_END.match(line)
+            if match:
+                self.audit_end_rc.append(int(match.group(1)))
             match = AUDIT_DONE.match(line)
             if match:
                 self.audit_done = int(match.group(1))
@@ -141,6 +150,9 @@ class Facts:
             if line.startswith('VCAR_PCL_PROBE_UNAVAILABLE '):
                 self.probe_unavailable.append(
                     line.split('app=', 1)[-1].split(None, 1)[0])
+            match = SEED_FAIL.match(line)
+            if match:
+                self.seed_failures.append(match.groups())
             if line == EXT_TEMP or line.startswith(EXT_TEMP + ' '):
                 self.ext_temp = True
             match = BROKER_HMI.match(line)
@@ -193,6 +205,8 @@ class Facts:
                 'mnt_wt_absent_wait': self.mnt_wt_absent_wait,
                 'seed_none': self.seed_none,
                 'probe_unavailable': self.probe_unavailable,
+                'seed_failures': [list(failure) for failure in self.seed_failures],
+                'audit_end_rc': self.audit_end_rc,
                 'ext_temp': self.ext_temp, 'broker_hmi': self.broker_hmi,
                 'internal_service': self.internal_service,
                 'broker_done': self.broker_done,
@@ -266,6 +280,14 @@ def check(facts: Facts):
     if facts.seed_none is not None:
         reasons.append('calibration-seed: no namespaces staged from %s'
                        % facts.seed_none)
+    if facts.seed_failures:
+        reasons.append('calibration-write: %s' % '; '.join(
+            'app=%s step=%s path=%s' % failure
+            for failure in facts.seed_failures))
+    nonzero = [rc for rc in facts.audit_end_rc if rc]
+    if nonzero:
+        reasons.append('audit-status: completed sample(s) exited rc=%s'
+                       % ','.join(str(rc) for rc in nonzero))
     next_marker = None
     for name, ok, marker, _reason in needs:
         if not ok:

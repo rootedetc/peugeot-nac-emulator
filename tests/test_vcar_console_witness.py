@@ -20,14 +20,15 @@ import vcar_console_witness as witness  # noqa: E402
 AUDIT = ROOT / 'emulator-rt/guest/stock-overlay/scripts/vcar-audit.sh'
 
 
-def sample(uptime, mnt_wt='ext4 rw'):
+def sample(uptime, mnt_wt='ext4 rw', rc=0, units_rc=0, failed=0):
     return (
         'VCAR_BEGIN epoch=1795513261 uptime=%s\n'
         'VCAR_MOUNT /Data/mnt-wt %s\n'
         'VCAR_MOUNT /media/nav/map absent\n'
         'VCAR_DEVICE /dev/vuc_can present\n'
         'VCAR_DEVICE /dev/fb0 present\n'
-        'VCAR_END rc=1\n' % (uptime, mnt_wt))
+        'VCAR_UNITS rc=%d failed=%d\n'
+        'VCAR_END rc=%d\n' % (uptime, mnt_wt, units_rc, failed, rc))
 
 
 def complete_run(samples=witness.AUDIT_SAMPLES, seeded=witness.APPS,
@@ -228,6 +229,47 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(verdict, 'INCONCLUSIVE')
         self.assertEqual(len(reasons), 6)  # every gate but the unit load
 
+    def test_a_completed_sample_reports_its_own_status_not_systemctl_s(self):
+        """`systemctl --failed` exits non-zero; that must not read as a failure.
+
+        The recorded slot-2 log ended every sample with `rc=1`, the status of
+        `systemctl --failed` early in boot. A sample that ran to completion now
+        ends `rc=0` and the query gets its own line.
+        """
+        text = complete_run().replace('VCAR_UNITS rc=0 failed=0',
+                                      'VCAR_UNITS rc=1 failed=2')
+        facts = witness.Facts(text)
+        self.assertEqual(facts.audit_end_rc, [0, 0, 0, 0])
+        verdict, reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'PASS')
+        self.assertEqual(reasons, [])
+
+    def test_a_legacy_sample_status_is_reported_but_is_not_a_verdict(self):
+        text = complete_run().replace('VCAR_END rc=0', 'VCAR_END rc=1')
+        verdict, reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'PASS')
+        self.assertTrue(any(reason.startswith('audit-status:')
+                            for reason in reasons))
+
+    def test_a_failed_write_names_the_namespace_and_step(self):
+        text = complete_run(seeded=witness.APPS[:-1])
+        text += ('VCAR_SEED_FAIL app=%s step=copy path=/Data/mnt-wt/%s/'
+                 'resource-table-cfg.itz\n' % (witness.APPS[-1],
+                                               witness.APPS[-1]))
+        verdict, reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertTrue(any('calibration-write:' in reason and
+                            'step=copy' in reason for reason in reasons))
+
+    def test_a_shortened_mount_wait_is_named_as_a_lane_parameter(self):
+        text = complete_run(seeded=())
+        text += ('VCAR_MNT_WT_ABSENT path=/Data/mnt-wt mounts=/proc/mounts '
+                 'waited=5s\nVCAR_CALIBRATION_SKIPPED_no_snapshot_mount\n')
+        verdict, reasons, _next = self.verdict(text)
+        self.assertEqual(verdict, 'INCONCLUSIVE')
+        self.assertTrue(any('after 5 s of polling' in reason
+                            for reason in reasons))
+
 
 class AuditScriptContractTest(unittest.TestCase):
     """The terminal marker the witness requires must be what the guest prints."""
@@ -256,6 +298,67 @@ class AuditScriptContractTest(unittest.TestCase):
                          if not line.lstrip().startswith('#'))
         self.assertNotIn('sleep "$delay"', code)
         self.assertNotIn('for delay in', code)
+        # The unit query is the one unbounded call in the sample body: a D-Bus
+        # stall there would hold the loop exactly like the old cumulative sleeps.
+        self.assertIn('timeout "${VCAR_AUDIT_UNIT_TIMEOUT_S:-20}"', code)
+
+    def test_a_completed_sample_status_is_not_the_units_query_status(self):
+        code = '\n'.join(line for line in AUDIT.read_text().splitlines()
+                         if not line.lstrip().startswith('#'))
+        self.assertIn('VCAR_UNITS rc=$units_rc failed=', code)
+        self.assertIn('echo "VCAR_END rc=0"', code)
+        # `systemctl --failed` exiting 1 must not become the sample's rc anymore.
+        self.assertNotIn('echo "VCAR_END rc=$?"', code)
+
+
+class UnitOrderingContractTest(unittest.TestCase):
+    """The vcar archive must carry what makes /Data/mnt-wt ready in time."""
+
+    OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
+
+    def setUp(self):
+        import sys
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import native_virtual_car_probe as probe
+        self.raw = probe.overlay()
+
+    def unit(self, name):
+        return (self.OVERLAY / 'run/systemd/system' / name).read_text()
+
+    def test_the_audit_and_the_seed_run_after_the_persist_unit(self):
+        for name in ('vcar-audit.service', 'vcar-calibration.service'):
+            with self.subTest(unit=name):
+                after = [line for line in self.unit(name).splitlines()
+                         if line.startswith('After=')]
+                self.assertEqual(len(after), 1)
+                self.assertIn('nac-vuc-persist.service', after[0].split())
+
+    def test_the_seed_unit_bounds_its_wait_and_its_runtime(self):
+        text = self.unit('vcar-calibration.service')
+        self.assertIn('Environment=NAC_VCAR_MNT_WAIT_S=', text)
+        # The bounded wait (60 s) plus the copies and probes must finish inside
+        # the unit budget, or systemd kills it mid-namespace.
+        wait = int(text.split('NAC_VCAR_MNT_WAIT_S=', 1)[1].split()[0])
+        budget = int(text.split('TimeoutStartSec=', 1)[1].split()[0].rstrip('s'))
+        self.assertLess(wait, budget)
+
+    def test_the_vcar_archive_packs_the_units_and_the_fixed_scripts(self):
+        members = {
+            'vcar-audit.service':
+                b'nac-full/run/systemd/system/vcar-audit.service',
+            'vcar-calibration.service':
+                b'nac-full/run/systemd/system/vcar-calibration.service',
+            'vcar-audit.sh': b'nac-full/scripts/vcar-audit.sh',
+            'vcar-seed.sh': b'nac-full/scripts/vcar-seed.sh',
+        }
+        for name, member in members.items():
+            with self.subTest(member=name):
+                self.assertIn(member, self.raw)
+        # The packed script is the one this test reads, not a stale copy.
+        self.assertIn(AUDIT.read_bytes()[:200], self.raw)
+        self.assertIn((self.OVERLAY / 'scripts/vcar-seed.sh').read_bytes()[:200],
+                      self.raw)
+
 
 
 class CommandLineTest(unittest.TestCase):

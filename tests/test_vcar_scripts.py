@@ -115,6 +115,51 @@ class AuditRunTest(ScriptRunTest):
                    if line.startswith('VCAR_BEGIN ')]
         self.assertEqual(uptimes, ['55.00', '75.00', '105.00', '135.00'])
 
+    def test_without_a_readable_clock_the_offsets_still_do_not_add_up(self):
+        """No /proc/uptime must not resurrect the 190 s cumulative schedule."""
+        write_exec(self.bin / 'cut', '#!/bin/sh\nexit 0\n')
+        proc = self.run_script(AUDIT, self.env())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.sleeps(), [10, 20, 30, 30])
+        self.assertEqual(proc.stdout.count('VCAR_BEGIN '), 4)
+        self.assertIn('clock=delta', proc.stdout)
+        self.assertEqual(proc.stdout.rstrip().splitlines()[-1],
+                         'VCAR_AUDIT_DONE samples=4')
+
+    def test_a_completed_sample_ends_rc_zero_not_systemctl_s_status(self):
+        """`systemctl --failed` exits 1 early in boot; that is not the sample's rc.
+
+        The recorded slot-2 log ended all three samples with `rc=1`, so a reader
+        could not tell a completed sample from a failed one. The query now has
+        its own line and a sample that ran to completion ends `rc=0`.
+        """
+        write_exec(self.bin / 'systemctl',
+                   '#!/bin/sh\nprintf "bluetooth.service loaded failed failed\\n"\n'
+                   'exit 1\n')
+        proc = self.run_script(AUDIT, self.env())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = proc.stdout
+        self.assertEqual(out.count('VCAR_UNITS rc=1 failed=1'), 4)
+        self.assertEqual(out.count('VCAR_END rc=0'), 4)
+        self.assertNotIn('VCAR_END rc=1', out)
+        self.assertIn('bluetooth.service loaded failed failed', out)
+
+    def test_a_stalled_systemctl_is_bounded_and_does_not_truncate(self):
+        """A hung D-Bus query must not push the later samples past the timeout."""
+        systemctl = write_exec(self.bin / 'systemctl',
+                               '#!/bin/sh\n/bin/sleep 3\nexit 1\n')
+        self.assertTrue(systemctl.is_file())
+        env = self.env()
+        env['VCAR_AUDIT_UNIT_TIMEOUT_S'] = '1'
+        proc = self.run_script(AUDIT, env, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.count('VCAR_BEGIN '), 4)
+        self.assertEqual(proc.stdout.rstrip().splitlines()[-1],
+                         'VCAR_AUDIT_DONE samples=4')
+        self.assertEqual(proc.stdout.count('VCAR_UNITS rc=124 failed=0'), 4)
+        # The deadlines are still the offsets, not the stalled query's runtime.
+        self.assertEqual(self.uptime.read_text().split()[0], '135.00')
+
 
 class SeedRunTest(ScriptRunTest):
     """The seed script polls for /Data/mnt-wt instead of skipping at once."""
@@ -198,6 +243,49 @@ class SeedRunTest(ScriptRunTest):
         for sub in ('node', 'defaultData', 'user/1', 'shared_public'):
             self.assertTrue(
                 (self.mount_point / 'evil' / sub / 'resource-table-cfg.itz').is_file())
+
+    def add_namespace(self, app):
+        (self.seed_dir / ('%s.txt' % app)).write_text('key\t01\n')
+        (self.seed_dir / ('%s.itz' % app)).write_bytes(b'itz-' + app.encode())
+
+    def test_a_write_failure_names_the_namespace_and_keeps_the_others(self):
+        """`set -e` used to abort the unit on the first failed copy.
+
+        A medium that goes read-only (or fills up) must not cost the remaining
+        namespaces their resource tables, and the console must say which app and
+        which step failed instead of dying silently.
+        """
+        self.add_namespace('zed')
+        self.mounts.write_text('/dev/persist %s ext4 rw 0 0\n' % self.mount_point)
+        # A dangling symlink where the table has to go makes `cp` fail for that
+        # app only (`[ -e ]` is false, so the script really tries the copy).
+        (self.mount_point / 'evil').mkdir()
+        (self.mount_point / 'evil' / 'resource-table-cfg.itz').symlink_to(
+            self.tmp / 'gone' / 'table.itz')
+        proc = self.run_script(SEED, self.env(wait=0))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('VCAR_SEED_FAIL app=evil step=copy path=%s'
+                      % (self.mount_point / 'evil' / 'resource-table-cfg.itz'),
+                      proc.stdout)
+        self.assertNotIn('VCAR_SEED app=evil', proc.stdout)
+        # The later namespace is still seeded and probed.
+        self.assertIn('VCAR_SEED app=zed', proc.stdout)
+        self.assertIn('NAC_PCL_SEED_DONE app=zed ok=3 fail=0', proc.stdout)
+
+    def test_a_failing_readback_probe_does_not_abort_the_next_namespace(self):
+        self.add_namespace('zed')
+        self.mounts.write_text('/dev/persist %s ext4 rw 0 0\n' % self.mount_point)
+        probe = write_exec(
+            self.tmp / 'probe.sh',
+            '#!/bin/sh\n'
+            'if [ "$NAC_PCL_SEED_APP" = evil ]; then exit 1; fi\n'
+            'echo "NAC_PCL_SEED_DONE app=$NAC_PCL_SEED_APP ok=3 fail=0"\n')
+        env = self.env(wait=0)
+        env['NAC_VCAR_PCL_PROBE'] = str(probe)
+        proc = self.run_script(SEED, env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('VCAR_SEED_FAIL app=evil step=readback', proc.stdout)
+        self.assertIn('NAC_PCL_SEED_DONE app=zed ok=3 fail=0', proc.stdout)
 
     def test_an_empty_seed_directory_is_named_not_faked(self):
         (self.seed_dir / 'evil.txt').unlink()

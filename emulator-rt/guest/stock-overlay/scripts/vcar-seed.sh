@@ -61,25 +61,48 @@ fi
 for file in *.txt; do
     app=${file%.txt}
     dir=$MOUNT_POINT/$app
-    mkdir -p "$dir"
     table=$dir/resource-table-cfg.itz
+
+    # A write error on the medium (read-only, ENOSPC, a mount that went away)
+    # used to abort the unit under `set -e`: the remaining namespaces were never
+    # seeded and nothing on the console said why. Name the namespace and the
+    # step, then go on with the others.
+    if ! mkdir -p "$dir"; then
+        echo "VCAR_SEED_FAIL app=$app step=mkdir path=$dir"
+        continue
+    fi
     if [ -e "$table" ]; then
         echo "VCAR_SKIP existing_table=$table"
         continue
     fi
-    cp "$app.itz" "$table"
+    if ! cp "$app.itz" "$table"; then
+        echo "VCAR_SEED_FAIL app=$app step=copy path=$table"
+        continue
+    fi
+    seeded=1
     for sub in node defaultData user/1 shared_public; do
-        mkdir -p "$dir/$sub"
-        target="$dir/$sub/resource-table-cfg.itz"
-        [ -e "$target" ] || cp "$app.itz" "$target"
+        target=$dir/$sub/resource-table-cfg.itz
+        if ! mkdir -p "$dir/$sub"; then
+            echo "VCAR_SEED_FAIL app=$app step=mkdir path=$dir/$sub"
+            seeded=0
+            continue
+        fi
+        if [ ! -e "$target" ] && ! cp "$app.itz" "$target"; then
+            echo "VCAR_SEED_FAIL app=$app step=copy path=$target"
+            seeded=0
+        fi
     done
+    if [ "$seeded" = 0 ]; then
+        continue
+    fi
     echo "VCAR_SEED app=$app"
     if [ -n "$PROBE" ] && [ -x "$PROBE" ]; then
         NAC_PCL_SEED_APP="$app" NAC_PCL_SEED_FILE="$PWD/$file" NAC_PCL_SEED_READBACK=1 \
-            "$PROBE"
+            "$PROBE" || echo "VCAR_SEED_FAIL app=$app step=readback path=$PROBE"
     elif [ -r "$PRELOAD" ]; then
         NAC_PCL_SEED_APP="$app" NAC_PCL_SEED_FILE="$PWD/$file" NAC_PCL_SEED_READBACK=1 \
-            LD_PRELOAD="$PRELOAD" /bin/busybox sleep 2
+            LD_PRELOAD="$PRELOAD" /bin/busybox sleep 2 \
+            || echo "VCAR_SEED_FAIL app=$app step=readback path=$PRELOAD"
     else
         # The tables are on the medium, but no readback probe ran: print the gap
         # instead of letting the unit die before the remaining namespaces.
