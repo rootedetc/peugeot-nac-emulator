@@ -419,13 +419,26 @@ def add_stock_ui_payload(builder: Builder, base: Path) -> None:
     required = {f'nac/{name}' for name in (*mesa_files, *data_files)}
     required.add('nac-full/with-display')
     packed = {entry['name'] for entry in iter_all_members(gzip.decompress(base.read_bytes()))
-              if entry['name'] in required and entry['body']}
+              if entry['body']}
     missing = required - packed
-    if not missing:
+    guest = Path(os.environ.get('NAC_ASSETS') or ROOT) / 'emulator-rt/guest'
+    # The generic data tars have no Pixel universe artwork. Bundled pixel-whd
+    # also enables nac-hmi-assets.service via ConditionPathExists.
+    artwork = [name for name in ('assets/pixel-ambiance', 'assets/pixel-whd')
+               if (guest / name).is_dir()
+               and not any(path.startswith(f'nac/{name}/') for path in packed)]
+    # Keep the stock lane's DateTimeDisp fixture usable with a bare cache.
+    # Only supply the script when its local seed library and RCT are available.
+    clock_files = {'datetimedisp-seed.sh': 0o755,
+                   'libNacPclSeed.so': 0o755,
+                   'assets/rct-master-datetimedisp.itz': 0o644}
+    clock_missing = [name for name in clock_files if f'nac/{name}' not in packed]
+    if not all((guest / name).is_file() for name in clock_missing):
+        clock_missing = []
+    if not missing and not artwork and not clock_missing:
         print('NAC_STOCK_UI_PAYLOAD source=base')
         return
 
-    guest = Path(os.environ.get('NAC_ASSETS') or ROOT) / 'emulator-rt/guest'
     needs_mesa = any(f'nac/{name}' in missing for name in mesa_files)
     host_files = mesa_files if needs_mesa else ()
     host_files += tuple(name for name in data_files if f'nac/{name}' in missing)
@@ -442,7 +455,13 @@ def add_stock_ui_payload(builder: Builder, base: Path) -> None:
     for name in data_files:
         if f'nac/{name}' in missing:
             builder.add_file(f'nac/{name}', (guest / name).read_bytes())
-    builder.add_file('nac-full/with-display', b'1\n')
+    for name in artwork:
+        builder.add_parents(f'nac/{name}')
+        builder.add_tree(guest / name, f'nac/{name}')
+    for name in clock_missing:
+        builder.add_file(f'nac/{name}', (guest / name).read_bytes(), clock_files[name])
+    if 'nac-full/with-display' in missing:
+        builder.add_file('nac-full/with-display', b'1\n')
     print('NAC_STOCK_UI_PAYLOAD source=overlay')
 
 

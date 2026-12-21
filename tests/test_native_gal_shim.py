@@ -256,6 +256,12 @@ class MaskFilterAndCpioAssembly(unittest.TestCase):
                 'mesa/dri/swrast_dri.so': b'dri',
                 'assets/readwrite-data.tar.gz': b'var and opt data',
                 'assets/ui-app-data-resource.tar.gz': b'media data',
+                'assets/pixel-ambiance/COMMON_Settings.png': b'carousel artwork',
+                'assets/pixel-whd/FOND_trame_whd.png': b'sidebar artwork',
+                'assets/pixel-whd/PICTOS_tactile/statusbar_WHD_click.png': b'icon',
+                'datetimedisp-seed.sh': b'DateTimeDisp seed script',
+                'libNacPclSeed.so': b'PCL seed helper',
+                'assets/rct-master-datetimedisp.itz': b'master data fixture',
             }
             for name, data in payload.items():
                 file = guest / name
@@ -269,6 +275,22 @@ class MaskFilterAndCpioAssembly(unittest.TestCase):
             self.assertEqual(files['nac-full/with-display'], b'1\n')
             for name, data in payload.items():
                 self.assertEqual(files[f'nac/{name}'], data)
+
+            # An older fallback may already have supplied Mesa and both tars
+            # while leaving the artwork and DateTimeDisp conditions unsatisfied.
+            cached = stock_full_boot.Builder()
+            cached.add_file('nac-full/with-display', b'1\n')
+            for name, data in payload.items():
+                if name.startswith('mesa/') or name.endswith('.tar.gz'):
+                    cached.add_file(f'nac/{name}', data)
+            base.write_bytes(gzip.compress(cached.finish()))
+            builder = stock_full_boot.Builder()
+            with patch.dict(os.environ, NAC_ASSETS=tmp):
+                build_gal_shim_overlay.add_stock_ui_payload(builder, base)
+            files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(builder.finish())}
+            self.assertEqual(files['nac/assets/pixel-whd/FOND_trame_whd.png'], b'sidebar artwork')
+            self.assertEqual(files['nac/datetimedisp-seed.sh'], b'DateTimeDisp seed script')
+            self.assertNotIn('nac/mesa/lib/libEGL.so.1', files)
 
             # A complete cached initrd needs no recompression and no host tree.
             base.write_bytes(gzip.compress(overlay))
