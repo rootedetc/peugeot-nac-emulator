@@ -226,6 +226,35 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertTrue(vcar.calibration("climate"))
         self.assertTrue(vcar.calibration("settings-userprofile"))
 
+    def test_seeded_namespaces_are_the_consumer_unit_names(self):
+        """A seeded PCL namespace must be a shipped unit name minus `.service`.
+
+        SettingsApp initialises PCL as `ovip-sys-hmi-settings` (the unit
+        `ovip-sys-hmi-settings.service` minus the suffix; see
+        notes/re/settings-pers-admin-2026-12-06.md §B.2/C.3). The vcar seed
+        previously used `ovip-sys-hmi-settings-app`, which matches no shipped
+        unit: the RCT landed in a directory (and `responsible` row) the real
+        Settings process never reads, so profile-name calibration could never
+        take effect while the witness -- deriving its expected apps from the
+        same APPS table -- still passed it. `a05c55d2` fixed the `Before=`
+        unit name; this pins the namespace side of the same invariant for all
+        four seeded apps.
+        """
+        unit = (vcar.OVERLAY / "run/systemd/system/vcar-calibration.service"
+                ).read_text()
+        before = [line.split("=", 1)[1].split() for line in unit.splitlines()
+                  if line.startswith("Before=")][0]
+        unit_apps = {name[:-len(".service")] for name in before}
+        self.assertEqual(set(vcar.APPS.values()), unit_apps)
+        self.assertEqual(vcar.APPS["settings-userprofile"],
+                         "ovip-sys-hmi-settings")
+        members = {entry['name'] for entry in
+                   vcar.stock.cpio_parse(vcar.overlay())}
+        self.assertIn("nac-full/scripts/vcar/ovip-sys-hmi-settings.itz",
+                      members)
+        self.assertNotIn(
+            "nac-full/scripts/vcar/ovip-sys-hmi-settings-app.itz", members)
+
     def test_fresh_mock_vehicle_is_packed_last(self):
         """The launcher's freshly built helper must win over the packed copy.
 

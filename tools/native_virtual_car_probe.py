@@ -11,7 +11,10 @@ import stock_full_boot as stock
 OVERLAY = stock.OVERLAY
 APPS = {
     "internet": "ovip-sys-conn-internet-app",
-    "settings-userprofile": "ovip-sys-hmi-settings-app",
+    # PCL namespaces are the shipped unit names minus ".service": SettingsApp
+    # initialises as ovip-sys-hmi-settings (notes/re/settings-pers-admin-2026-12-06.md
+    # §B.2/C.3), so -app would stage an RCT and PCL writes the app never reads.
+    "settings-userprofile": "ovip-sys-hmi-settings",
     "climate": "ovip-sys-veh-climate",
     "drive": "ovip-sys-veh-drive-app",
 }
