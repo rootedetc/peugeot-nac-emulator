@@ -94,6 +94,13 @@
 #                         HMIInternalApplication/audio mid-session (a multi-100 MB
 #                         core dump that freezes the VM). Armed by default on the
 #                         --stock-ui lane; an explicit NAC_TCG_WATCHDOG=0 opts out.
+#   NAC_TCG_RADIO_BUDGET=1 extends only brs-amfmcore.service's start deadline to
+#                         600s in RAM (the shipped unit inherits systemd's 90s
+#                         default and systemd aborted brsCore with Result=timeout
+#                         under TCG). The unit arms no watchdog, so WatchdogUSec
+#                         stays 0 and brsCore must still notify readiness. Off
+#                         unless set: no radio readiness or timeout change is
+#                         claimed by the stock-UI lane.
 # and a window: -display cocoa on Darwin, and on Linux the SDL window whenever a
 # display server is reachable (DISPLAY or WAYLAND_DISPLAY set and the pinned
 # QEMU has the sdl backend), so `--stock-ui` alone opens the native window.
@@ -314,6 +321,17 @@ case $tcg_watchdog in
     *) echo "NAC_TCG_WATCHDOG must be 0 or 1 (got '$tcg_watchdog')" >&2; exit 2 ;;
 esac
 export NAC_TCG_WATCHDOG="$tcg_watchdog"
+# Radio start-budget opt-in: the shipped brs-amfmcore.service (Type=notify) has
+# no TimeoutStartSec of its own, so it inherits the 90 s default and systemd
+# aborted the TCG boot with Result=timeout. Strict 0|1 and inert by default, so
+# every earlier lane packs the stock unit bytes unchanged; 1 adds one RAM
+# drop-in that only moves the start deadline (WatchdogUSec stays 0).
+radio_budget=${NAC_TCG_RADIO_BUDGET:-0}
+case $radio_budget in
+    0|1) ;;
+    *) echo "NAC_TCG_RADIO_BUDGET must be 0 or 1 (got '$radio_budget')" >&2; exit 2 ;;
+esac
+export NAC_TCG_RADIO_BUDGET="$radio_budget"
 # ---- display / window (resolved early so --print-config can report it) ------
 # Precedence: explicit flag > NAC_NATIVE_DISPLAY > platform default.
 # Is this host's QEMU built with the SDL2 backend? Only asked for a real run
@@ -822,7 +840,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then

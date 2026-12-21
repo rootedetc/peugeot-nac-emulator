@@ -32,6 +32,40 @@ class TestNativeVirtualCar(unittest.TestCase):
             self.assertEqual(vcar.overlay().count(b"WatchdogSec=0\n"),
                              len(native_hmi_apps_probe.UNITS))
 
+    def test_radio_start_budget_is_opt_in(self):
+        """Only the RAM drop-in is packed; the shipped unit stays byte-identical.
+
+        brs-amfmcore.service is Type=notify with no TimeoutStartSec, so the
+        radio core inherits systemd's 90 s default and systemd aborted it under
+        TCG (Result=timeout). Opting in adds exactly one drop-in that moves the
+        start deadline; the unit file itself is never a member, no watchdog is
+        armed and the HMI watchdog lane does not imply the radio change.
+        """
+        from unittest.mock import patch
+        unit = b"nac-full/run/systemd/system/brs-amfmcore.service"
+        dropin = unit + b".d/zz-tcg-radio.conf\x00"
+        with patch.dict("os.environ", NAC_TCG_RADIO_BUDGET="0"):
+            raw = vcar.overlay()
+        self.assertNotIn(b".service.d/zz-tcg-radio.conf", raw)
+        self.assertNotIn(unit + b"\x00", raw)
+        with patch.dict("os.environ", {"NAC_TCG_RADIO_BUDGET": "0",
+                                       "NAC_TCG_WATCHDOG": "1"}):
+            raw = vcar.overlay()
+        self.assertNotIn(b"brs-amfmcore.service.d/zz-tcg-radio.conf", raw)
+        with patch.dict("os.environ", NAC_TCG_RADIO_BUDGET="1"):
+            raw = vcar.overlay()
+        self.assertEqual(raw.count(dropin), 1)
+        tail = raw[raw.index(dropin):]
+        self.assertIn(b"TimeoutStartSec=600s\n", tail[:512])
+        self.assertNotIn(b"WatchdogSec", tail[:512])
+        self.assertNotIn(b"Restart=", tail[:512])
+        self.assertNotIn(b"ExecStart=", tail[:512])
+        # The shipped unit is never replaced or shadowed by the overlay.
+        self.assertNotIn(unit + b"\x00", raw)
+        with patch.dict("os.environ", NAC_TCG_RADIO_BUDGET="yes"):
+            with self.assertRaises(ValueError):
+                vcar.overlay()
+
     def test_opt_in_only_dropins(self):
         target_d = vcar.OVERLAY / "run" / "systemd" / "system" / "nac-full-os.target.d"
         self.assertFalse(target_d.exists(), "vcar drop-in must stay opt-in only")

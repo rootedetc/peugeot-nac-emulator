@@ -19,7 +19,8 @@ class HmiProbeTests(unittest.TestCase):
     def test_default_and_invalid(self):
         builder = Mock()
         probe.pack(builder, {})
-        for key in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE"):
+        for key in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE",
+                    "NAC_TCG_RADIO_BUDGET"):
             with self.assertRaises(ValueError):
                 probe.pack(builder, {key: "yes"})
         builder.add_file.assert_not_called()
@@ -89,6 +90,52 @@ class HmiProbeTests(unittest.TestCase):
                         if unit == probe.MASTER else probe.dropin_for(unit))
             self.assertEqual(conf[f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf"],
                              expected)
+
+    def test_radio_start_budget_is_opt_in(self):
+        """brsCore keeps the stock 90 s start deadline unless asked otherwise.
+
+        The shipped brs-amfmcore.service is Type=notify with no
+        TimeoutStartSec, so the radio core inherited systemd's 90 s default and
+        systemd aborted it under TCG (`operation timed out. Aborting with
+        crashDump.`, brsCore signal 6, Result=timeout). The drop-in moves only
+        the start deadline and stays independent of the HMI watchdog lane.
+        """
+        radio = ("nac-full/run/systemd/system/"
+                 "brs-amfmcore.service.d/zz-tcg-radio.conf")
+        builder = Mock()
+        probe.pack(builder, {})
+        builder.add_file.assert_not_called()
+        # The HMI watchdog lane alone must not extend the radio deadline.
+        probe.pack(builder, {"NAC_TCG_WATCHDOG": "1"})
+        paths = {c.args[0] for c in builder.add_file.call_args_list}
+        self.assertNotIn(radio, paths)
+        self.assertEqual(len(paths), len(probe.UNITS))
+
+        builder.reset_mock()
+        probe.pack(builder, {"NAC_TCG_RADIO_BUDGET": "1"})
+        builder.add_file.assert_called_once_with(
+            radio, b"[Service]\nTimeoutStartSec=600s\n")
+
+        builder.reset_mock()
+        probe.pack(builder, {"NAC_TCG_RADIO_BUDGET": "1",
+                             "NAC_TCG_WATCHDOG": "1"})
+        conf = {}
+        for call in builder.add_file.call_args_list:
+            self.assertNotIn(call.args[0], conf)
+            conf[call.args[0]] = call.args[1]
+        data = conf.pop(radio)
+        self.assertEqual(data, probe.RADIO_BUDGET_DROPIN)
+        self.assertIn(b"TimeoutStartSec=600s\n", data)
+        # The shipped unit arms no watchdog; do not arm, disable, mask, restart
+        # or pre-notify anything, and keep the stock unit itself untouched.
+        for directive in (b"WatchdogSec", b"Restart", b"ExecStart", b"Type=",
+                          b"Mask", b"NotifyAccess"):
+            self.assertNotIn(directive, data)
+        self.assertEqual(len(conf), len(probe.UNITS))
+        for unit in probe.UNITS:
+            self.assertEqual(
+                conf[f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf"],
+                probe.dropin_for(unit), unit)
 
     def test_diagnostics_independent(self):
         builder = Mock()

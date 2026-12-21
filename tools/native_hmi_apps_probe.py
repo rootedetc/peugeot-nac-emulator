@@ -26,6 +26,18 @@ DISPLAY_MANAGER_DROPIN = b"[Service]\nWatchdogSec=0\nTimeoutStartSec=90s\n"
 
 MASTER = "ovip-sys-hmi-uifwkmasterprocess.service"
 
+# brsCore (BRS AMFMCore) is Type=notify and the shipped unit sets no
+# TimeoutStartSec, so it inherits systemd's 90 s DefaultTimeoutStartSec. Under
+# TCG the radio core was still `activating` when that expired: systemd logged
+# `brs-amfmcore.service operation timed out. Aborting with crashDump.`, killed
+# brsCore with signal 6 and recorded Result=timeout
+# (/tmp/nac-crash-siginfo.QedUVO/boot.log:3034-3047,3660,3687,4283). The
+# shipped unit arms no watchdog (WatchdogUSec=0), so this drop-in moves only the
+# start deadline: it does not mask, restart or pre-notify the unit, and a
+# brsCore that never becomes ready still fails the boot.
+RADIO = "brs-amfmcore.service"
+RADIO_BUDGET_DROPIN = b"[Service]\nTimeoutStartSec=600s\n"
+
 
 def dropin_for(unit, *, vuc_sync=False):
     # Synchronized VUC boots can exhaust the 300 s Type=notify budget.
@@ -37,13 +49,19 @@ def dropin_for(unit, *, vuc_sync=False):
 
 def pack(builder, env):
     base = "nac-full/run/systemd/system/"
-    for flag in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE"):
+    for flag in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE",
+                 "NAC_TCG_RADIO_BUDGET"):
         if env.get(flag, "0") not in ("0", "1"):
             raise ValueError(f"{flag} must be 0 or 1")
     if env.get("NAC_TCG_WATCHDOG") == "1":
         for unit in UNITS:
             builder.add_file(base + unit + ".d/zz-tcg.conf", dropin_for(
                 unit, vuc_sync=env.get("NAC_NATIVE_VUC_SYNC") == "1"))
+    # Opt-in and independent of the HMI watchdog lane: the radio core keeps its
+    # stock 90 s deadline unless the operator asks for the TCG start budget.
+    if env.get("NAC_TCG_RADIO_BUDGET") == "1":
+        builder.add_file(base + RADIO + ".d/zz-tcg-radio.conf",
+                         RADIO_BUDGET_DROPIN)
     # Under TCG a compositor watchdog expiry can disconnect every UI client.
     # Preserve the stock startup deadline and keep the watchdog armed.
     if env.get("NAC_TCG_WAYLAND_GRACE") == "1":
