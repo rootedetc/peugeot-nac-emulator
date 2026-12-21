@@ -527,8 +527,30 @@ class HostHciProxyTest(unittest.TestCase):
         self.assertEqual(peer.drain_host(), [])
 
 
+class _FakeHciSocket:
+    """In-process stand-in for the AF_BLUETOOTH socket (no Mac support)."""
+
+    def __init__(self):
+        self.blocking = True
+        self.closed = False
+
+    def fileno(self):
+        return -1 if self.closed else 42
+
+    def setblocking(self, flag):
+        self.blocking = flag
+
+    def close(self):
+        self.closed = True
+
+
 class HostHciErrorTest(unittest.TestCase):
     """A host socket that cannot be used must fail cleanly and actionably."""
+
+    def _transport(self, dev_id=0):
+        transport = nb.LinuxHostHciTransport(dev_id)
+        transport._open_socket = lambda: _FakeHciSocket()
+        return transport
 
     def test_permission_denied_names_cap_net_admin(self):
         exc = OSError(nb.errno.EPERM, 'Operation not permitted')
@@ -555,9 +577,16 @@ class HostHciErrorTest(unittest.TestCase):
         self.assertIn('sockaddr_hci', msg)
         self.assertIn('hci0', msg)
 
+    def test_unsupported_hci_socket_family_names_the_platform_gap(self):
+        exc = OSError(nb.errno.EAFNOSUPPORT, 'Address family not supported')
+        msg = nb.describe_host_hci_error(0, exc, 'create an HCI socket for')
+        self.assertIn('hci0', msg)
+        self.assertIn('AF_BLUETOOTH', msg)
+        self.assertIn('Linux', msg)
+
     def test_open_failure_raises_one_actionable_error(self):
         """Both bind attempts denied -> one message naming the real cause."""
-        transport = nb.LinuxHostHciTransport(0)
+        transport = self._transport(0)
         transport._bind = lambda sock, channel: (_ for _ in ()).throw(
             OSError(nb.errno.EPERM, 'Operation not permitted'))
         with self.assertRaises(nb.HostHciError) as caught:
@@ -568,7 +597,7 @@ class HostHciErrorTest(unittest.TestCase):
         self.assertIsNone(transport._sock)
 
     def test_busy_adapter_is_reported_not_swallowed(self):
-        transport = nb.LinuxHostHciTransport(0)
+        transport = self._transport(0)
         transport._bind = lambda sock, channel: (_ for _ in ()).throw(
             OSError(nb.errno.EBUSY, 'Device or resource busy'))
         with self.assertRaises(nb.HostHciError) as caught:
@@ -578,7 +607,7 @@ class HostHciErrorTest(unittest.TestCase):
 
     def test_open_prefers_the_user_channel_then_falls_back_to_raw(self):
         """The channel really is requested: user first, raw second."""
-        transport = nb.LinuxHostHciTransport(3)
+        transport = self._transport(3)
         tried = []
 
         def fake_bind(sock, channel):

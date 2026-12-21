@@ -1154,7 +1154,10 @@ class LauncherAssembly(unittest.TestCase):
         self.assertNotIn('NAC_STOCK_LVDS platform=', r.stdout)
 
     def test_diag_keeps_lvds_disabled(self):
-        r = sh(str(LAUNCHER), '--prepare-only', env={'NAC_ASSETS': str(self.assets)})
+        # The old bare diag lane is now --stock-os; the bare command is the
+        # full stock-UI lane, which enables the LVDS match with the GAL shim.
+        r = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
+               env={'NAC_ASSETS': str(self.assets)})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn('NAC_STOCK_LVDS platform=', r.stdout)
 

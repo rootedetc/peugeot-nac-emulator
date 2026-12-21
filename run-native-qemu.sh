@@ -1174,10 +1174,13 @@ EOF
             # repeated boot with unchanged sources/docs copies the previously
             # built artifact instead of re-running Zig (NAC_BUILD_CACHE=0
             # forces a fresh compile). Offline, RAM-only, no guest code.
+            # Overridable sources are optional key inputs: a missing source
+            # reaches the build script's own "not delivered yet" exit 3
+            # instead of failing in cache-key setup.
             python3 tools/host_build_cache.py --name gal-soft2d \
                 --out "$tmp/gal/libGAL.so" --out-env NAC_GAL_SOFT2D_OUT \
                 --key-file emulator-rt/guest-src/build_gal_soft2d.sh \
-                --key-file "${NAC_GAL_SOFT2D_SRC:-emulator-rt/guest-src/nac_gal_soft2d.c}" \
+                --key-file-optional "${NAC_GAL_SOFT2D_SRC:-emulator-rt/guest-src/nac_gal_soft2d.c}" \
                 --key-file-optional "${NAC_GAL_FMT_EXACT_HEADER:-/nonexistent}" \
                 --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
                 --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
@@ -1212,7 +1215,7 @@ EOF
                 --out "$tmp/gal/libNacWaylandEgl.so" \
                 --out-env NAC_WAYLAND_EGL_OUT \
                 --key-file emulator-rt/guest-src/build_wayland_egl.sh \
-                --key-file "${NAC_WAYLAND_EGL_SRC:-emulator-rt/guest-src/nac_wayland_egl.c}" \
+                --key-file-optional "${NAC_WAYLAND_EGL_SRC:-emulator-rt/guest-src/nac_wayland_egl.c}" \
                 --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
                 --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
                 --key-env NAC_WAYLAND_EGL_HOST \
@@ -1231,7 +1234,7 @@ EOF
                     --out "$tmp/gal/libNacGal2dMap.so" \
                     --out-env NAC_GAL2D_MAP_OUT \
                     --key-file emulator-rt/guest-src/build_gal2d_map.sh \
-                    --key-file "${NAC_GAL2D_MAP_SRC:-emulator-rt/guest-src/nac_gal2d_map.c}" \
+                    --key-file-optional "${NAC_GAL2D_MAP_SRC:-emulator-rt/guest-src/nac_gal2d_map.c}" \
                     --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
                     --key-file-optional "$PWD/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
                     --key-env NAC_GAL2D_MAP_SRC \

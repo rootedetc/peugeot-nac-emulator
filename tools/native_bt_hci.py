@@ -571,6 +571,10 @@ def describe_host_hci_error(dev_id: int, exc: BaseException,
         return ('cannot %s %s: this Python does not accept the sockaddr_hci form; '
                 'HCI_CHANNEL_USER needs Python >= 3.11 or run this proxy as root '
                 'so the raw channel fallback is permitted (%s)' % (action, name, exc))
+    if code in (errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
+        return ('cannot %s %s: %s — host HCI sockets need the Linux '
+                'AF_BLUETOOTH/BTPROTO_HCI socket family, which this host '
+                'does not provide' % (action, name, os.strerror(code)))
     if code in (errno.EPERM, errno.EACCES):
         return ('cannot %s %s: %s — the user channel needs CAP_NET_ADMIN. Run as '
                 'root, or grant it: sudo setcap cap_net_admin+eip "$(command -v '
@@ -654,11 +658,15 @@ class LinuxHostHciTransport(HostHciTransport):
         """One bind attempt; overridable so tests never need a real adapter."""
         bind_host_hci_socket(sock.fileno(), self.dev_id, channel)
 
+    def _open_socket(self):
+        """Create the HCI socket; overridable so tests need no AF_BLUETOOTH."""
+        return socket.socket(AF_BLUETOOTH, socket.SOCK_RAW, BTPROTO_HCI)
+
     def open(self):
         if self._sock is not None:
             return self
         try:
-            sock = socket.socket(AF_BLUETOOTH, socket.SOCK_RAW, BTPROTO_HCI)
+            sock = self._open_socket()
         except OSError as exc:
             raise HostHciError(describe_host_hci_error(
                 self.dev_id, exc, 'create an HCI socket for')) from exc
