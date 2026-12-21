@@ -1264,7 +1264,7 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
      * host pointer for the GVA source and its harness translates the low 32
      * bits back, so only the bus destination is bounded there. */
 #ifdef NAC_GAL2D_HOST_TEST
-    if (daddr > 0xFFFFFFFFull) return 0;
+    if ((!src_gva && saddr > 0xFFFFFFFFull) || daddr > 0xFFFFFFFFull) return 0;
 #else
     if (saddr > 0xFFFFFFFFull || daddr > 0xFFFFFFFFull) return 0;
 #endif

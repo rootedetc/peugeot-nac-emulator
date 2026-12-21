@@ -346,6 +346,7 @@ static void on_fault(int sig, siginfo_t *si, void *uc_) {
     raise(sig);
 }
 
+#if defined(__x86_64__)
 static void on_trap(int sig, siginfo_t *si, void *uc_) {
     ucontext_t *uc = (ucontext_t *)uc_;
     (void)sig; (void)si;
@@ -353,6 +354,7 @@ static void on_trap(int sig, siginfo_t *si, void *uc_) {
     dev_protect(PROT_READ);
     ctx_set_step(uc, 0);
 }
+#endif
 
 #define CW 64
 #define CH 32
@@ -364,8 +366,10 @@ static int dev_install(char *envbuf, size_t envlen) {
     sa.sa_flags = SA_SIGINFO;
     sigaction(SIGSEGV, &sa, 0);
     sigaction(SIGBUS, &sa, 0);   /* Darwin reports protection faults here */
+#if defined(__x86_64__)
     sa.sa_sigaction = on_trap;
     sigaction(SIGTRAP, &sa, 0);
+#endif
     dwin = mmap(0, DWIN_SIZE, PROT_READ | PROT_WRITE,
                 HOST_ALLOC_FLAGS, -1, 0);
     if (dwin == MAP_FAILED) {
