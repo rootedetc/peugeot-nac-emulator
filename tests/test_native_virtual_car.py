@@ -52,6 +52,101 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertNotIn("ERG_DUH_BTEL_OBC_000", rows)
         self.assertNotIn("ERG_DUD_BTEL_OBC_PERMANENTPAGE_000", rows)
 
+    def test_internet_connectivity_capability_keys(self):
+        """Applications -> Connectivity: the four real Connected Apps entries.
+
+        INTERNET_0006SkinLogic.qml gates the Connected Applications tab and the
+        Apple CarPlay / Connected Apps / MirrorLink / Android Auto buttons on
+        InternetApi.features.<x>.available.  The shipped CWifiPersistenceClient
+        reads one-byte capability keys for that: MirrorLink and the internet
+        browser keys come from pcl-internet.txt, CarPlay and Android Auto are
+        added here (both image defaults are 00, so an unprovisioned unit shows
+        an empty panel).  Baidu CarLife is deliberately NOT seeded: the owner's
+        real unit does not offer it.
+        """
+        rows = vcar.calibration("internet")
+        self.assertEqual(rows["ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000"], b"\x01")
+        self.assertEqual(rows["ERG_OVIP_EEN_BTEL_AAP_ON_OFF_000"], b"\x01")
+        self.assertEqual(rows["ERG_DUZ_BTEL_DIAG_ML_ON_OFF_000"], b"\x01")
+        self.assertEqual(rows["ERG_OVIP_BZ3_BTEL_ATT_DG_INTERNET_000"], b"\x01")
+        self.assertNotIn("ERG_OVIP_DAT_DG_CARLIFE_CFG_1", rows)
+        # one-byte codes: the PCL declares room for exactly the payload
+        for key in vcar.INTERNET_CONNECTIVITY_ROWS:
+            self.assertEqual(len(rows[key]), 1)
+        # staging reaches the packed vcar fixture .txt and .itz members
+        raw = vcar.overlay()
+        for key in vcar.INTERNET_CONNECTIVITY_ROWS:
+            self.assertIn(key.encode(), raw)
+
+    def test_drive_vehicle_settings_family_keys(self):
+        """Drive -> Vehicle settings: real family-name PCL keys (CDriveDiagnosisServer).
+
+        The shipped libDiagnosisService reads one byte per family slot from
+        the drive app's PCL namespace; absent keys default to
+        InvalidVehicleFamilyNameValues (7), leaving DRIVE_0001SkinLogic's
+        settings tab empty.  Codes are the CGlobal enum values.
+        """
+        rows = vcar.calibration("drive")
+        names = vcar.DRIVE_FAMILY_NAME_ROWS
+        self.assertEqual(len(names), 4)
+        for key, code in names.items():
+            self.assertEqual(rows[key], bytes([code]))
+            self.assertGreaterEqual(code, 1)
+            self.assertLessEqual(code, 6)  # 0 None, 7 Invalid
+        self.assertEqual(
+            sorted(rows[key][0] for key in names),
+            [1, 2, 3, 4],
+        )
+
+    def test_drive_vehicle_settings_item_keys(self):
+        """Every family gets top-5 item slots with valid EFamilyItemNameValues.
+
+        The shipped enum has 0 Void .. 50 PrivacyMode and 51
+        InvalidFamilyItemNameValues as the absent-key default, so the fixture
+        must never write 0 or >= 51 (those would list as an item or vanish).
+        """
+        rows = vcar.calibration("drive")
+        items = vcar.DRIVE_FAMILY_ITEM_ROWS
+        self.assertEqual(len(items), 20)
+        self.assertEqual(len(set(items)), 20)
+        for key, code in items.items():
+            self.assertEqual(rows[key], bytes([code]))
+            self.assertTrue(1 <= code <= 50, (key, code))
+        # 5 slots per family, family 1..4
+        per_family = {1: 0, 2: 0, 3: 0, 4: 0}
+        for key in items:
+            for fam in per_family:
+                if f"FAMILLE__{fam}_" in key or f"FAMILLE_{fam}_" in key:
+                    per_family[fam] += 1
+        self.assertEqual(per_family, {1: 5, 2: 5, 3: 5, 4: 5})
+        raw = vcar.overlay()
+        for key in items:
+            self.assertIn(key.encode(), raw)
+
+    def test_drive_calibration_stages_every_new_key_in_rct(self):
+        """The calibration rows really become RCT declarations and seed lines."""
+        import tempfile
+        import make_rct_fixture
+        rows = vcar.calibration("drive")
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "drive.itz"
+            make_rct_fixture.build(table, vcar.APPS["drive"], resource_data=rows)
+            import sqlite3
+            con = sqlite3.connect(str(table))
+            declared = {r[0] for r in con.execute("SELECT ResourceID FROM LocalDB")}
+            con.close()
+        for key in list(vcar.DRIVE_FAMILY_NAME_ROWS) + list(vcar.DRIVE_FAMILY_ITEM_ROWS):
+            self.assertIn(key, declared)
+        # the packed vcar .txt seed file carries the same rows
+        raw = vcar.overlay()
+        seed_name = f"nac-full/scripts/vcar/{vcar.APPS['drive']}.txt".encode()
+        self.assertIn(seed_name, raw)
+        idx = raw.index(seed_name)
+        block = raw[idx:idx + 65536]
+        for key, value in rows.items():
+            line = f"{key}\t{value.hex()}\n".encode()
+            self.assertIn(line, block)
+
     def test_climate_and_profile_calibration(self):
         self.assertTrue(vcar.calibration("climate"))
         self.assertTrue(vcar.calibration("settings-userprofile"))
