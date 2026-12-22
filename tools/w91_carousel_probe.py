@@ -433,6 +433,11 @@ UNIFIED_7OVERLAY_ENV = {
     "NAC_STOCK_HOME_PLUGIN": "1",
     "NAC_STOCK_HOME_TRACE": "1",
     "NAC_STOCK_AUDIO_NULL": "1",
+    # The virtual board has no VUC audio TX peer: report ENODEV from the
+    # adapter's encoder write so the stock AudioSystemAdapter stays responsive
+    # and the HMI's synchronous AudioConfig call cannot block until DistriDog
+    # kills it. The unified --stock-os overlay needs this explicitly.
+    "NAC_STOCK_VUC_AUDIO_OFFLINE": "1",
 }
 
 
@@ -617,6 +622,16 @@ def main():
                 carousel_ok = False
                 carousel_wait_s = 0.0
                 for attempt in range(1, 4):
+                    # The stock Master drops a client's input rows when that
+                    # client exits (an HMI restart). Never fire a blind HOME
+                    # against an emptied registry: wait for both numeric rows
+                    # to be retained again, and stop if they do not return.
+                    if attempt > 1:
+                        reg = wait_for_registration(trace, timeout_s=60.0)
+                        result.setdefault("registration_before_retry", []).append(
+                            {"attempt": attempt, **reg})
+                        if not reg["ready"]:
+                            break
                     home_seq = attempt
                     trace_offset = len(read_home_trace(trace))
                     if env.get("NAC_PROBE_HOME_DWELL") == "1":

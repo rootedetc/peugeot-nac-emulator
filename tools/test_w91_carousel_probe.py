@@ -327,6 +327,7 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertEqual(env["NAC_ASSETS"], str(assets))
             for k, v in probe.UNIFIED_7OVERLAY_ENV.items():
                 self.assertEqual(env[k], v)
+            self.assertEqual(env["NAC_STOCK_VUC_AUDIO_OFFLINE"], "1")
             self.assertEqual(env["NAC_VUC_HOME_TRIGGER_PATH"], str(d / "trig"))
             self.assertEqual(env["NAC_VUC_PERSIST_DIR"], str(d / "persist"))
             self.assertNotIn("NAC_STOCK_HMI_APPS", env)
