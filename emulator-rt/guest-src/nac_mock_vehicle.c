@@ -76,6 +76,10 @@
  *                              file instead of giving up (see
  *                              peer_listen_and_ready()). Default 0 keeps the
  *                              historical single listen + PEER_LISTEN_FAIL.
+ *   NAC_MOCK_VEHICLE_CLIMATE_STATE  0 disables the climate order -> maintained
+ *                              state -> status feedback model (default 1).
+ *                              Stateful updates are logged as
+ *                              NAC_MOCK_CLIMATE / NAC_MOCK_CLIMATE_STATUS.
  *
  * Markers: NAC_MOCK_VEHICLE_*, NAC_MOCK_STATUSLINE_* and
  * NAC_MOCK_CARINFO_SIGNAL* (watch on CarInfo's DateTime signals).
@@ -102,6 +106,8 @@ typedef unsigned int uint32_t;
 typedef long long int64_t;
 typedef unsigned long long uint64_t;
 typedef void *pointer;
+
+#include "nac_climate_state.h"
 
 /* ---- libdbus-1.so.3 (1.8.13) ABI, no headers in the cross sysroot --------- */
 #define DBUS_BUS_SYSTEM 1
@@ -417,6 +423,9 @@ static void watch_toggle(void *watch, void *data) { (void)watch; (void)data; }
 
 /* ------------------------------------------------------------- signal data */
 static int g_default_signals;
+static int g_climate_enabled = 1;
+static int g_climate_ready;
+static struct nac_climate_state g_climate;
 
 /* The 5-byte BSI clock frame: year-since-2000, month, day, hour, minute. That
  * is the order CarInfo's own SIG_ID_{ANNEE,MOIS,JOUR,HEURE,MINUTE}_HORLOGE_REP
@@ -1079,6 +1088,62 @@ static int parse_int_array(pointer call, int *ids, int max)
     return n;
 }
 
+/* Store one scalar signal so both getSignals and newSignalNotification return
+ * it. Returns 1 when the stored value changed. */
+static int store_scalar_signal(int id, int value)
+{
+    int i, slot = -1, changed;
+    if (id < 0 || id >= MAX_IDS) return 0;
+    for (i = 0; i < g_nset; i++)
+        if (g_set[i].id == id) { slot = i; break; }
+    if (slot < 0) {
+        if (g_nset >= MAX_EXTRA) return 0;
+        slot = g_nset++;
+        g_set[slot].id = id;
+        g_set[slot].value = 0;
+        g_set[slot].len = 0;
+    }
+    changed = (g_set[slot].len != 1 ||
+               g_set[slot].value != value ||
+               g_set[slot].data[0] != (unsigned char)value);
+    g_set[slot].value = value;
+    g_set[slot].len = 1;
+    g_set[slot].data[0] = (unsigned char)value;
+    return changed;
+}
+
+/* Apply a ClimateApplication order write to the maintained climate state and
+ * expose the resulting status signals on the same sensor plane the app
+ * registered for. Counts any status change in changed_out so the caller's
+ * notify_all() pushes the update back to the UI. */
+static void climate_apply_order(int id, int had_previous, int previous,
+                                int value, int *changed_out)
+{
+    struct nac_climate_signal out[4];
+    int n, i;
+    if (!g_climate_enabled) return;
+    if (!g_climate_ready) {
+        nac_climate_init(&g_climate);
+        g_climate_ready = 1;
+    }
+    n = nac_climate_apply_order(&g_climate, id, previous, had_previous,
+                                value, out, 4);
+    if (n <= 0) return;
+    for (i = 0; i < n; i++) {
+        int changed = store_scalar_signal(out[i].id, out[i].value);
+        if (changed && changed_out) (*changed_out)++;
+        fprintf(stderr,
+                "NAC_MOCK_CLIMATE_STATUS order=%d id=%d value=%d changed=%d\n",
+                id, out[i].id, out[i].value, changed);
+    }
+    fprintf(stderr,
+            "NAC_MOCK_CLIMATE order=%d value=%d ac=%d ac_max=%d auto=%d "
+            "recirc=%d fan=%d temp_l=%d temp_r=%d\n",
+            id, value, g_climate.ac, g_climate.ac_max, g_climate.auto_mode,
+            g_climate.recirc, g_climate.fan, g_climate.temp_left,
+            g_climate.temp_right);
+}
+
 /* setSignals(TSignalList): the same (iiay) structs the server sends in
  * newSignalNotification. Storing them makes a write visible to the next
  * getSignals/newSignalNotification instead of being dropped; the reply stays
@@ -1094,6 +1159,7 @@ static int store_signal_list(pointer call, int peer_pid, int call_no, int *chang
         int32_t id = -1;
         int32_t value = 0;
         int len = 0, j, slot = -1, has_value = 0;
+        int had_previous = 0, previous = 0;
         unsigned char bytes[16];
         dbus_message_iter_recurse(&arr, &st);
         if (dbus_message_iter_get_arg_type(&st) == DBUS_TYPE_INT32) {
@@ -1151,9 +1217,15 @@ static int store_signal_list(pointer call, int peer_pid, int call_no, int *chang
                 }
             }
             if (slot >= 0) {
+                had_previous = g_set[slot].len > 0 || g_set[slot].value != 0;
+                previous = g_set[slot].value;
                 g_set[slot].value = (int)value;
                 g_set[slot].len = len;
                 for (j = 0; j < len; j++) g_set[slot].data[j] = bytes[j];
+                climate_apply_order((int)id, had_previous, previous,
+                                    has_value ? (int)value :
+                                    (len > 0 ? (int)bytes[0] : 0),
+                                    &changed);
                 n++;
             }
         }
@@ -1949,6 +2021,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     {
         const char *def_env = getenv("NAC_MOCK_VEHICLE_DEFAULT");
         g_default_signals = def_env && def_env[0] == '1';
+    }
+    {
+        const char *clim_env = getenv("NAC_MOCK_VEHICLE_CLIMATE_STATE");
+        g_climate_enabled = !(clim_env && clim_env[0] == '0');
     }
     {
         const char *tag_env = getenv("NAC_MOCK_VEHICLE_TAGIDS");

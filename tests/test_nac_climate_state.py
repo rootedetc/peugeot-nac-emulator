@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Offline checks for the stateful Climate mock feedback model.
+
+The shipped ClimateApplication writes short command pulses to order signal ids
+(ORD_CLIM_AIR_CONDITIONING 265 = 1 then 0) and reads maintained state from
+separate registered status ids (SIG_ID_DMD_AC 641, SIG_ID_PULS_AV 650, ...).
+`emulator-rt/guest-src/nac_climate_state.h` is the pure order -> state ->
+status translation used by libNacMockVehicle.so. These tests compile the same
+header for the host and exercise it without QEMU.
+"""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADER = ROOT / 'emulator-rt/guest-src/nac_climate_state.h'
+MOCK = ROOT / 'emulator-rt/guest-src/nac_mock_vehicle.c'
+BUILD = ROOT / 'emulator-rt/guest-src/build_mock_vehicle.sh'
+
+PROGRAM = r'''
+#include <stdio.h>
+#include "nac_climate_state.h"
+
+static int fail(const char *what) { printf("FAIL %s\n", what); return 1; }
+
+static int find(const struct nac_climate_signal *out, int n, int id, int *value)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (out[i].id == id) { *value = out[i].value; return 1; }
+    return 0;
+}
+
+int main(void)
+{
+    struct nac_climate_state s;
+    struct nac_climate_signal out[4];
+    int n, value;
+
+    nac_climate_init(&s);
+    if (s.fan != 2) return fail("default fan");
+
+    /* A/C: first pulse toggles on; release 0 does nothing; next pulse off. */
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_AC, &value) || value != 0)
+        return fail("ac on status");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 1, 1, 0, out, 4);
+    if (n != 0 || !s.ac) return fail("ac release");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_AC, &value) || value != 2)
+        return fail("ac off status");
+    if (s.ac) return fail("ac off state");
+
+    /* A/C max and AUTO */
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC_MAX, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_AC_MAX, &value) || value != 1)
+        return fail("ac max on");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AUTO, 0, 1, 1, out, 4);
+    if (n != 2 || !find(out, n, NAC_CLIM_ST_DIST_AVG, &value) || value != 2)
+        return fail("auto on");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AUTO, 0, 1, 1, out, 4);
+    if (n != 2 || !find(out, n, NAC_CLIM_ST_DIST_AVG, &value) || value != 1)
+        return fail("auto off");
+
+    /* Fan +/- and level. */
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AIRFLOW_INC, 0, 1, 1, out, 4);
+    if (n != 3 || !find(out, n, NAC_CLIM_ST_FAN, &value) || value != 3)
+        return fail("fan inc");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AIRFLOW_DEC, 0, 1, 1, out, 4);
+    if (n != 3 || !find(out, n, NAC_CLIM_ST_FAN, &value) || value != 2)
+        return fail("fan dec");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AIRFLOW_LEVEL, 0, 1, 9, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_FAN, &value) || value != 9)
+        return fail("fan auto level");
+
+    /* Recirculation: FORCED_OPEN=2 on, FORCED_CLOSED=3 off. */
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_RECIRC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_RECIRC, &value) || value != 2)
+        return fail("recirc on");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_RECIRC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_RECIRC, &value) || value != 3)
+        return fail("recirc off");
+
+    /* Left/right temp levels clamp to 0..22. */
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FL_INC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != 11)
+        return fail("temp left inc");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FR_DEC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 9)
+        return fail("temp right dec");
+    s.temp_left = NAC_CLIM_TEMP_MAX;
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FL_INC, 0, 1, 1, out, 4);
+    if (!find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != NAC_CLIM_TEMP_MAX)
+        return fail("temp left clamp");
+
+    printf("OK\n");
+    return 0;
+}
+'''
+
+
+class ClimateStateHeader(unittest.TestCase):
+    def test_header_matches_mock_wiring_contract(self):
+        source = MOCK.read_text()
+        self.assertIn('#include "nac_climate_state.h"', source)
+        self.assertIn('NAC_MOCK_CLIMATE', source)
+        self.assertIn('NAC_MOCK_CLIMATE_STATUS', source)
+        self.assertIn('NAC_MOCK_VEHICLE_CLIMATE_STATE', source)
+        build = BUILD.read_text()
+        self.assertIn('NAC_MOCK_CLIMATE', build)
+        self.assertIn('NAC_MOCK_CLIMATE_STATUS', build)
+
+    def test_pure_state_machine(self):
+        compiler = shutil.which('cc') or shutil.which('gcc')
+        if compiler is None:
+            self.skipTest('no host C compiler')
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / 'climate_state_test.c'
+            exe = Path(tmp) / 'climate_state_test'
+            src.write_text(PROGRAM)
+            build = subprocess.run(
+                [compiler, '-std=c99', '-Wall', '-Wextra', '-I',
+                 str(HEADER.parent), str(src), '-o', str(exe)],
+                capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn('OK', run.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()

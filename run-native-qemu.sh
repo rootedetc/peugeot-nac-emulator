@@ -1360,6 +1360,7 @@ EOF
             --out-env NAC_MOCK_VEHICLE_OUT --out-env NAC_MOCK_VEHICLE_OBJ \
             --key-file emulator-rt/guest-src/build_mock_vehicle.sh \
             --key-file emulator-rt/guest-src/nac_mock_vehicle.c \
+            --key-file emulator-rt/guest-src/nac_climate_state.h \
             --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
             --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3" \
             --tool "$zig" \
