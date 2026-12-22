@@ -38,6 +38,10 @@ IMX_SINGLE_CARD = """\
                       imx-audio-esai
 """
 
+# Some kernel/ALSA setups print the id unpadded (no trailing spaces before "]"),
+# so the bracket-stripping must not depend on column alignment.
+IMX_SINGLE_CARD_COMPACT = " 0 [imxesai]: imx-audio - imx-audio-esai\n"
+
 IMX_SPDIF_CAPTURE_ONLY = """\
  0 [imxspdif       ]: imx-spdif - imx-spdif
                       imx-spdif
@@ -121,6 +125,40 @@ class NativeAudioPrepareTests(unittest.TestCase):
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.prepared_lines()[1], ALSASINK % "0,0")
+
+    def test_compact_card_line_without_padding_matches(self):
+        """Kernel pads ids to 16 columns, but `0 [imxesai]:` must also parse."""
+        self.write_cards(IMX_SINGLE_CARD_COMPACT)
+        self.add_card(0, playbacks=(0,), captures=(0,))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "0,0")
+        self.assertIn("card=0 pcm=0", result.stdout)
+
+    def test_padded_and_full_width_card_ids_both_parse(self):
+        for body in (IMX_SINGLE_CARD,
+                     " 0 [0123456789abcdef]: USB-Audio - device\n"):
+            with self.subTest(body=body):
+                self.write_cards(body)
+                self.add_card(0, playbacks=(0,), captures=(0,))
+                result = self.prepare()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.prepared_lines()[1], ALSASINK % "0,0")
+
+    def test_two_digit_card_number_is_kept_whole(self):
+        self.write_cards("12 [imxesai        ]: imx-audio - imx-audio-esai\n")
+        self.add_card(12, playbacks=(0,), captures=(0,))
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "12,0")
+        self.assertIn("card=12 pcm=0", result.stdout)
+
+    def test_no_soundcards_placeholder_body_falls_back(self):
+        self.write_cards("--- no soundcards ---\n")
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], PIPE_LINE)
+        self.assertEqual(result.stdout.strip(), PIPE_MARKER)
 
     def test_playback_pcm_index_is_carried_into_the_device_string(self):
         self.write_cards(IMX_SINGLE_CARD)
