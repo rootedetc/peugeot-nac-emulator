@@ -1435,12 +1435,32 @@ EOF
         fi
     fi
     native_audio_cpio=""
+    jukebox_cpio=""
+    jukebox_count_bin=""
     usb_mp3_img=""
     if [ -n "$usb_mp3" ]; then
         [ -e "$usb_mp3" ] || { echo "run-native-qemu.sh: --usb-mp3 path not found: $usb_mp3" >&2; exit 2; }
         usb_mp3_img="$tmp/usb-mp3-fat32.img"
         python3 tools/native_audio_mp3_probe.py --build-fat32 "$usb_mp3" --image-out "$usb_mp3_img" >/dev/null
         echo "NAC_NATIVE_USB_MP3 source=$usb_mp3 image=$usb_mp3_img"
+    fi
+    # Guest row-count helper for the shipped MMS jukebox DB (rootfs has no
+    # sqlite3 CLI). Needed by both the --usb-mp3 native-audio lane and the
+    # default stock UI boot's jukebox observer.
+    if [ -n "$usb_mp3" ] || [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ] || [ "$stock_ui" = 1 ]; then
+        jukebox_count_bin="$tmp/nac-jukebox-count"
+        if NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+                --name jukebox-count --out "$jukebox_count_bin" \
+                --key-file emulator-rt/guest-src/build_jukebox_count.sh \
+                --key-file emulator-rt/guest-src/nac_jukebox_count.c \
+                --tool "$zig" \
+                -- sh emulator-rt/guest-src/build_jukebox_count.sh {out} >&2; then
+            chmod 0755 "$jukebox_count_bin"
+            echo "NAC_JUKEBOX_COUNT path=$jukebox_count_bin source=built"
+        else
+            jukebox_count_bin=""
+            echo "NAC_JUKEBOX_COUNT path=$tmp/nac-jukebox-count source=missing reason=build-failed" >&2
+        fi
     fi
     if [ -n "$usb_mp3" ] || [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
         na_dir="$tmp/native-audio/nac-full"
@@ -1486,10 +1506,45 @@ EOF
         cp "$na_src/nac-full-os.conf" "$na_units/nac-full-os.target.d/zz-nac-native.conf"
         cp "$na_src/nac-native-audio.service" "$na_units/nac-native-audio.service"
         cp "$na_src/nac-native-jukebox.service" "$na_units/nac-native-jukebox.service"
+        cp "$na_src/nac-jukebox-observe.sh" "$na_dir/scripts/nac-jukebox-observe.sh"
+        chmod 0755 "$na_dir/scripts/nac-jukebox-observe.sh"
+        if [ -n "$jukebox_count_bin" ]; then
+            cp "$jukebox_count_bin" "$na_dir/scripts/nac-jukebox-count"
+            chmod 0755 "$na_dir/scripts/nac-jukebox-count"
+        fi
+        mkdir -p "$na_units/mms.service.d"
+        cp "$na_src/mms.conf" "$na_units/mms.service.d/zz-nac-jukebox.conf"
+        cp "$na_src/nac-jukebox-observe.service" "$na_units/nac-jukebox-observe.service"
         (cd "$tmp/native-audio" && find nac-full -print | sort | cpio -o -H newc > "$tmp/native-audio.cpio")
         native_audio_cpio="$tmp/native-audio.cpio.gz"
         gzip -c "$tmp/native-audio.cpio" > "$native_audio_cpio"
         echo "NAC_NATIVE_AUDIO_OVERLAY cpio=$native_audio_cpio audio_live=$audio_live"
+    elif [ "$stock_ui" = 1 ]; then
+        # Default stock UI boot (no --usb-mp3 / --audio-live): still start the
+        # shipped mms + jukebox indexer service path and the read-only
+        # observer, so seeded /media/datastore_rw/jukebox tracks index by
+        # default while no-track boots stay inert (the unit exits after
+        # NAC_NATIVE_JUKEBOX_NO_MP3 and the observer's marker is never armed).
+        jb_dir="$tmp/jukebox/nac-full"
+        jb_units="$jb_dir/run/systemd/system"
+        jb_src=emulator-rt/guest/stock-overlay/native-audio
+        mkdir -p "$jb_dir/scripts" "$jb_units/nac-full-os.target.d" \
+                 "$jb_units/mms.service.d"
+        cp "$jb_src/nac-native-audio.sh" "$jb_dir/scripts/nac-native-audio.sh"
+        cp "$jb_src/nac-jukebox-observe.sh" "$jb_dir/scripts/nac-jukebox-observe.sh"
+        chmod 0755 "$jb_dir/scripts/nac-native-audio.sh" "$jb_dir/scripts/nac-jukebox-observe.sh"
+        if [ -n "$jukebox_count_bin" ]; then
+            cp "$jukebox_count_bin" "$jb_dir/scripts/nac-jukebox-count"
+            chmod 0755 "$jb_dir/scripts/nac-jukebox-count"
+        fi
+        cp "$jb_src/nac-jukebox-os.conf" "$jb_units/nac-full-os.target.d/zz-nac-jukebox.conf"
+        cp "$jb_src/mms.conf" "$jb_units/mms.service.d/zz-nac-jukebox.conf"
+        cp "$jb_src/nac-native-jukebox.service" "$jb_units/nac-native-jukebox.service"
+        cp "$jb_src/nac-jukebox-observe.service" "$jb_units/nac-jukebox-observe.service"
+        (cd "$tmp/jukebox" && find nac-full -print | sort | cpio -o -H newc > "$tmp/jukebox.cpio")
+        jukebox_cpio="$tmp/jukebox.cpio.gz"
+        gzip -c "$tmp/jukebox.cpio" > "$jukebox_cpio"
+        echo "NAC_NATIVE_JUKEBOX_OVERLAY cpio=$jukebox_cpio"
     fi
     # Lane 3 VUC/persist hook: sourced only when NAC_STOCK_VUC_PERSIST=1, after
     # every other cpio exists so it can inspect "$tmp"/"$base" if it wants to.
@@ -1527,6 +1582,9 @@ EOF
         ${splash_cpio:+"$splash_cpio"} > "$tmp/overlay.img"
     if [ -n "$native_audio_cpio" ]; then
         cat "$native_audio_cpio" >> "$tmp/overlay.img"
+    fi
+    if [ -n "$jukebox_cpio" ]; then
+        cat "$jukebox_cpio" >> "$tmp/overlay.img"
     fi
     if [ -n "$vuc_cpio" ]; then
         # Appended LAST so the hook's own files win over every earlier member;

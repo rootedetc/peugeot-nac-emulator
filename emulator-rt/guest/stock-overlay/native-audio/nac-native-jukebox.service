@@ -7,5 +7,9 @@ Wants=mms.service
 Type=oneshot
 StandardOutput=journal+console
 StandardError=journal+console
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=NAC_MMS_BOOT_WAIT=120
 ExecStart=/bin/sh /run/nac-full/nac-native-audio.sh jukebox
 RemainAfterExit=yes
+TimeoutStartSec=300s

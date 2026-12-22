@@ -462,16 +462,27 @@ def main() -> int:
         source = ROOT / "emulator-rt/guest/stock-overlay/native-audio"
         for name in (
             "nac-native-audio.sh",
+            "nac-jukebox-observe.sh",
         ):
             shutil.copy2(source / name, native_dir / "scripts" / name)
+        (units / "mms.service.d").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / "mms.conf", units / "mms.service.d/zz-nac-jukebox.conf")
         decoder = build_guest_decoder(out / "nac-mp3-decode")
         shutil.copy2(decoder["path"], native_dir / "scripts" / "nac-mp3-decode")
         (native_dir / "scripts" / "nac-mp3-decode").chmod(0o755)
+        jukebox_count = out / "nac-jukebox-count"
+        subprocess.run(
+            ["sh", str(ROOT / "emulator-rt/guest-src/build_jukebox_count.sh"),
+             str(jukebox_count)],
+            check=True, env=dict(os.environ, NAC_ASSETS=str(assets_root())))
+        shutil.copy2(jukebox_count, native_dir / "scripts" / "nac-jukebox-count")
+        (native_dir / "scripts" / "nac-jukebox-count").chmod(0o755)
         summary["mp3_decoder"] = decoder
         shutil.copy2(source / "pulseaudio.conf", units / "pulseaudio.service.d/zz-nac-native.conf")
         shutil.copy2(source / "nac-full-os.conf", units / "nac-full-os.target.d/zz-nac-native.conf")
         shutil.copy2(source / "nac-native-audio.service", units / "nac-native-audio.service")
         shutil.copy2(source / "nac-native-jukebox.service", units / "nac-native-jukebox.service")
+        shutil.copy2(source / "nac-jukebox-observe.service", units / "nac-jukebox-observe.service")
         cpio = out / "nac-native-audio.cpio"
         cpio_gz = out / "nac-native-audio.cpio.gz"
         with cpio.open("wb") as cpio_output:
