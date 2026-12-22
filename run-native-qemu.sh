@@ -121,7 +121,11 @@
 # PulseAudio config. The readiness probe checks the native socket and sink.
 # NAC_STOCK_VUC_AUDIO_OFFLINE=0|1 (stock only): report the unavailable VUC
 # transmit path to AudioSystemAdapter and stage its disposable persistence table.
-# Defaults to 1 in stock UI mode with the GAL shim.
+# Defaults to 1 in any stock lane with the GAL shim (the unified --stock-os
+# overlay included): the virtual board has no VUC audio TX peer, so without
+# the shim the adapter blocks on the missing encoder and systemd's stock
+# WatchdogSec=30 kills it mid-session, dropping the AudioConfig provider the
+# HMI calls synchronously.
 # --audio-live uses the genuine hardware path: QEMU `usb-audio` on the same
 # ChipIdea bus the verified usb-tablet uses. The shipped 3.10.53 rootfs carries
 # kernel/sound/usb/snd-usb-audio.ko and modules.alias has the generic USB audio
@@ -716,7 +720,7 @@ if [ "$audio_null" = 1 ] && [ "$mode" != stock ]; then
 fi
 # The native virtual board has no VUC audio TX peer, independently of PulseAudio.
 vuc_audio_offline_default=0
-if [ "$stock_ui" = 1 ] && [ "$gal_shim" = 1 ]; then
+if [ "$mode" = stock ] && [ "$gal_shim" = 1 ]; then
     vuc_audio_offline_default=1
 fi
 vuc_audio_offline=${NAC_STOCK_VUC_AUDIO_OFFLINE:-$vuc_audio_offline_default}
@@ -1327,9 +1331,14 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
             --out "$vuc_audio_dir/helpers/audio-adapter.itz"
         cp emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh "$vuc_audio_dir/scripts/"
         cp emulator-rt/guest/stock-overlay/vuc-audio/nac-audio-rct.service "$adapter_dropin/../"
+        # Wants=, not Requires=: the offline shim keeps the stock
+        # AudioSystemAdapter answering AudioConfig calls. If the disposable
+        # persistence table cannot be staged (no /Data/mnt-wt mount, e.g. a
+        # host without the guest ntw.ko), a hard dependency failed the whole
+        # adapter instead of only leaving its fixture table absent.
         cat > "$adapter_dropin/zz-nac-vuc-audio-offline.conf" <<'EOF'
 [Unit]
-Requires=nac-audio-rct.service
+Wants=nac-audio-rct.service
 After=nac-audio-rct.service
 [Service]
 StandardError=journal+console

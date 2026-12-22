@@ -164,6 +164,10 @@ int main(void)
         cases = (
             ([], {}, 1),
             (['--stock-os'], {}, 0),
+            # The unified --stock-os overlay enables the GAL shim, so the
+            # missing VUC audio TX peer is reported to AudioSystemAdapter
+            # without requiring --stock-ui.
+            (['--stock-os'], {'NAC_STOCK_GAL_SHIM': '1'}, 1),
             (['--stock-ui'], {'NAC_STOCK_GAL_SHIM': '0'}, 0),
             (['--stock-os'], {'NAC_STOCK_VUC_AUDIO_OFFLINE': '1'}, 1),
             ([], {'NAC_AUDIO_SOCK': '/tmp/nac-test-audio.sock'}, 1),
@@ -176,6 +180,25 @@ int main(void)
                     env=dict(env, **settings), capture_output=True, text=True,
                     check=True, timeout=10)
                 self.assertIn(f'vuc_audio_offline={expected}', result.stdout)
+
+    def test_offline_vuc_dropin_orders_rct_without_requiring_it(self):
+        """A failed fixture staging must not fail AudioSystemAdapter itself.
+
+        The offline VUC audio shim keeps the stock adapter serving AudioConfig.
+        When the disposable /Data/mnt-wt table cannot be staged (no persist
+        mount / no guest ntw.ko), Requires=nac-audio-rct.service failed the
+        whole adapter with "Dependency failed for AudioSystemAdapter" and the
+        HMI's synchronous AudioConfig call blocked until DistriDog aborted it.
+        Ordering is enough; never make the adapter's start conditional on it.
+        """
+        text = LAUNCHER.read_text()
+        marker = 'zz-nac-vuc-audio-offline.conf" <<\'EOF\'\n'
+        start = text.index(marker) + len(marker)
+        block = text[start:text.index('\nEOF', start)]
+        self.assertIn('Wants=nac-audio-rct.service', block)
+        self.assertIn('After=nac-audio-rct.service', block)
+        self.assertIn('LD_PRELOAD=/tmp/nac/libNacVucAudioOffline.so', block)
+        self.assertNotIn('Requires=nac-audio-rct.service', block)
 
     def test_staging_script_fills_every_scope_and_keeps_existing_tables(self):
         script = ROOT / 'emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh'
