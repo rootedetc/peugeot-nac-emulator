@@ -6,19 +6,22 @@ from functools import partial
 import os
 from pathlib import Path
 
-from native_vuc_rtp import increment_home_counter, queue_command
+from native_vuc_rtp import (VUC_FMUX_KEYS, fmux_key_payload,
+                            increment_home_counter, queue_command)
 
 
-# native_vuc_rtp documents the captured channel-5 HOME record. The HMI
-# command number in the home-bar note is not a VUC wire payload.
+# Verified faceplate FMUX key codes: the stock `EHnetFlux` enum values from
+# libHmiCommon.so (44.07.33.32) plus the wire frame layout proved on the wire
+# for HOME (`05 01 <hnetFlux> 05 01` on channel 5, press type 5 = short press).
+# Controls without a verified key code stay disabled.
 BUTTON_COMMANDS = {
-    "Media": None,
-    "Climate": None,
-    "Navigation": None,
-    "Driving functions": None,
-    "Phone": None,
-    "Applications": None,
-    "Settings": None,
+    "Media": "fmux media",
+    "Climate": "fmux climate",
+    "Navigation": "fmux nav",
+    "Driving functions": "fmux drive",
+    "Phone": "fmux phone",
+    "Applications": "fmux web",
+    "Settings": "fmux config",
     "Recirculation": None,
     "Fan off": None,
     "A/C max": None,
@@ -27,11 +30,26 @@ BUTTON_COMMANDS = {
     "Front defrost": None,
     "Rear defrost": None,
     "HOME": "home",
+    "Volume up": "fmux volume_up",
+    "Volume down": "fmux volume_down",
     "Back": None,
     "Previous track": None,
     "Next track": None,
 }
 UNKNOWN_MAPPING = "No verified VUC key frame for this control."
+
+
+def tip_for(label):
+    command = BUTTON_COMMANDS.get(label)
+    if command is None:
+        return UNKNOWN_MAPPING
+    if command == "home":
+        name = "menu"
+    else:
+        name = command.split()[1]
+    flux = VUC_FMUX_KEYS[name]
+    return "VUC key frame %s (EHnetFlux 0x%02x)" % (
+        fmux_key_payload(name).hex(" "), flux)
 
 
 def send_button(path, label, *, home_counter=None, dry_run=False):
@@ -41,7 +59,9 @@ def send_button(path, label, *, home_counter=None, dry_run=False):
     if command == "home" and home_counter is not None and not dry_run:
         return increment_home_counter(home_counter)
     if path is None and not dry_run:
-        raise ValueError("Provide the VM HOME counter or VUC queue path.")
+        if command == "home":
+            raise ValueError("Provide the VM HOME counter or VUC queue path.")
+        raise ValueError("Provide the running VM's VUC queue path for non-HOME keys.")
     if not dry_run and (not path.parent.is_dir()
                         or (path.exists() and not path.is_file())):
         raise ValueError("The VM queue directory or file is unavailable.")
@@ -61,13 +81,13 @@ def show_window(tk, root, path, home_counter=None):
             tooltip.destroy()
             tooltip = None
 
-    def show_tip(event):
+    def show_tip(label, event):
         nonlocal tooltip
         hide_tip()
         tooltip = tk.Toplevel(root)
         tooltip.overrideredirect(True)
         tooltip.geometry(f"+{event.x_root + 10}+{event.y_root + 16}")
-        tk.Label(tooltip, text=UNKNOWN_MAPPING, relief="solid",
+        tk.Label(tooltip, text=tip_for(label), relief="solid",
                  borderwidth=1, padx=5, pady=3).pack()
 
     def press(label):
@@ -82,10 +102,10 @@ def show_window(tk, root, path, home_counter=None):
         row, column = divmod(index, 7)
         button = tk.Button(panel, text=label, command=partial(press, label))
         button.grid(row=row, column=column, padx=2, pady=2, sticky="ew")
+        button.bind("<Enter>", partial(show_tip, label))
+        button.bind("<Leave>", hide_tip)
         if command is None:
             button.configure(state=tk.DISABLED)
-            button.bind("<Enter>", show_tip)
-            button.bind("<Leave>", hide_tip)
 
     tk.Label(panel, textvariable=status, anchor="w", wraplength=430).grid(
         row=row + 1, column=0, columnspan=7, sticky="ew", pady=(8, 0)

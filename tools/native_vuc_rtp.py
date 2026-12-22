@@ -34,10 +34,15 @@ Honesty boundary (see ``notes/re/vuc-sim-emmc-storage-2026-12-12.md``):
 * verified: SOF ``aa aa``, FC/control byte, length byte, XOR (type 1) and
   shifted-sum (type 2) checksums, the 32-frame data sequence window, admin
   SYNC ``control 0x60`` / empty payload, channel ``0x05`` = ``/dev/vuc_key``
-  with the HOME payload ``05 01 24 05 01``, channel ``0x01`` = ``/dev/vuc_can``
+  with the HOME payload ``05 01 24 05 01`` and the faceplate FMUX key payload
+  ``05 01 <hnetFlux> 05 01`` (the stock EHnetFlux codes below come from
+  ``libHmiCommon.so``'s ``uifwk::myenumutils::toString(EHnetFlux)`` switch and
+  the HOME frame ``0f 01 24 05 01`` verified on the wire), channel ``0x01`` = ``/dev/vuc_can``
   and the LC lifecycle payload ``01 02 02``;
-* NOT verified: the payload bytes of the other steering-wheel / hard keys,
-  every CAN payload layout (ignition, life phase, outside temperature,
+* NOT verified: capture of the other keys end-to-end in QEMU (their wire
+  frames are derived from the stock enum table and the verified HOME frame
+  layout), the steering-wheel / comfort (HDC) keys, and every CAN payload
+  layout (ignition, life phase, outside temperature,
   vehicle state). Those are *caller-supplied* here — nothing is guessed.
 """
 import argparse
@@ -80,6 +85,58 @@ VUC_CAN_CHANNEL = 0x01
 VUC_LC_ON_REQUEST_PAYLOAD = bytes.fromhex("01 02 02")
 VUC_ADMIN_SYNC_CONTROL = 0x60
 MAX_SEQ = 32
+
+# Verified stock faceplate FMUX hnetFlux codes.  The 5-byte /dev/vuc_key
+# frame the vehicle sends is {steering=0x0f, sswType=0x01, hnetFlux,
+# pressType=0x05 (PRESS_TYPE_SP), pressed=0x01}; on RTP channel 5 the channel
+# byte replaces the steering byte, giving payload ``05 01 <flux> 05 01``.
+# Each flux value is the numeric enum value returned by the shipped
+# ``uifwk::myenumutils::toString(MyEnum::EHnetFlux)`` switch in libHmiCommon
+# (44.07.33.32); HOME (INFO_FMUX_MENU = 0x24) is the end-to-end verified one.
+VUC_KEY_SSW_TYPE = 0x01
+VUC_KEY_PRESS_TYPE = 0x05
+VUC_KEY_PRESSED = 0x01
+VUC_FMUX_KEYS = {
+    "climate": 0x00,          # INFO_FMUX_CLIMATE
+    "nav": 0x01,              # INFO_FMUX_NAV
+    "drive": 0x02,            # INFO_FMUX_DRIVE
+    "media": 0x03,            # INFO_FMUX_MEDIA
+    "web": 0x04,              # INFO_FMUX_WEB (Applications)
+    "config": 0x05,           # INFO_FMUX_CONFIG (Settings / Vehicle)
+    "phone": 0x06,            # INFO_FMUX_PHONE
+    "climate_options": 0x22,  # INFO_FMUX_CLIMATE_OPTIONS
+    "menu": 0x24,             # INFO_FMUX_MENU (HOME)
+    "volume_up": 0x65,        # INFO_FMUX_VOLUME_UP
+    "volume_down": 0x66,      # INFO_FMUX_VOLUME_DWN
+}
+
+
+def fmux_key_payload(key):
+    """Build the verified channel-5 payload for a faceplate FMUX key.
+
+    ``key`` is either a name from :data:`VUC_FMUX_KEYS` or an already-resolved
+    0..255 hnetFlux byte.  Only the HOME flux (0x24) has been captured on the
+    wire; the rest come from the shipped EHnetFlux enum table.
+    """
+    if isinstance(key, str):
+        try:
+            flux = VUC_FMUX_KEYS[key.lower()]
+        except KeyError:
+            raise ValueError("unknown FMUX key %r (known: %s)"
+                             % (key, ", ".join(sorted(VUC_FMUX_KEYS)))) from None
+    else:
+        flux = int(key)
+        if not 0 <= flux <= 0xFF:
+            raise ValueError("hnetFlux code must be in 0..255")
+    return bytes([VUC_KEY_CHANNEL, VUC_KEY_SSW_TYPE, flux,
+                  VUC_KEY_PRESS_TYPE, VUC_KEY_PRESSED])
+
+
+def fmux_key_frame(seq, key, *, crc_type=1):
+    """Encode one faceplate FMUX key press on channel 5 (/dev/vuc_key)."""
+    if not 0 <= seq < MAX_SEQ:
+        raise ValueError("RTP data sequence must be in 0..31")
+    return frame(seq, fmux_key_payload(key), crc_type=crc_type)
 
 
 def home_key_frame(seq, *, crc_type=1):
@@ -158,6 +215,10 @@ class Sequencer:
 # Sequencer so a batch keeps per-channel sequencing intact.
 #
 #   home                     verified channel-5 HOME press (/dev/vuc_key)
+#   fmux <name|hex>          faceplate FMUX key: verified stock EHnetFlux code
+#                            (climate, nav, drive, media, web, config, phone,
+#                             climate_options, menu, volume_up, volume_down) or
+#                            an explicit 0..255 hnetFlux byte
 #   key  <payload-hex>       channel-5 key press, payload INCLUDING the 0x05
 #                            channel byte (only HOME is a verified payload)
 #   can  <payload-hex>       channel-1 CAN frame (/dev/vuc_can), payload
@@ -169,7 +230,7 @@ class Sequencer:
 #   sync                     admin SYNC frame (control 0x60)
 #   raw  <frame-hex>         an already-complete RTP frame, re-validated
 
-COMMANDS = ("home", "key", "can", "chan", "lc", "sync", "raw")
+COMMANDS = ("home", "fmux", "key", "can", "chan", "lc", "sync", "raw")
 
 
 def _hex(text):
@@ -201,6 +262,14 @@ def encode_command(line, sequencer=None, *, crc_type=1, seq=None):
         if rest:
             raise ValueError("home takes no argument")
         return home_key_frame(next_seq(VUC_KEY_CHANNEL), crc_type=crc_type)
+    if name == "fmux":
+        if len(rest) != 1:
+            raise ValueError("fmux takes one key name or hnetFlux byte")
+        try:
+            key = int(rest[0], 0)
+        except ValueError:
+            key = rest[0]
+        return fmux_key_frame(next_seq(VUC_KEY_CHANNEL), key, crc_type=crc_type)
     if name == "sync":
         if rest:
             raise ValueError("sync takes no argument")
@@ -355,7 +424,7 @@ class InjectQueue:
 # The queue file is the same one the QEMU ECSPI1 VUC peer polls (see
 # InjectQueue): whole lines only, one frame per line, single writer.
 
-COMMAND_HELP = ("one injection command: home | lc [hex] | sync | "
+COMMAND_HELP = ("one injection command: home | fmux <name|hex> | lc [hex] | sync | "
                 "key <hex> | can <hex> | chan <n> <hex> | raw <frame-hex>")
 
 

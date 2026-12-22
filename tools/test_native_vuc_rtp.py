@@ -9,8 +9,10 @@ from pathlib import Path as _Path
 
 from native_vuc_rtp import (VUC_CAN_CHANNEL, VUC_HOME_KEY_PAYLOAD,
                             VUC_KEY_CHANNEL, VUC_LC_ON_REQUEST_PAYLOAD,
+                            VUC_FMUX_KEYS,
                             InjectQueue, Sequencer, admin_sync_frame, decode,
                             encode_command, format_queue_entry, frame,
+                            fmux_key_frame, fmux_key_payload,
                             frames_from_script, home_key_frame, queue_text,
                             record_frame, record_payload, trigger_vuc_home,
                             user_on_request)
@@ -68,6 +70,41 @@ class Peer(unittest.TestCase):
             self.assertEqual(trig.read_text(), "2\n")
             with self.assertRaises(ValueError):
                 trigger_vuc_home(trig, 0)
+
+    def test_fmux_key_frames_match_the_verified_layout(self):
+        self.assertEqual(fmux_key_payload("menu"), VUC_HOME_KEY_PAYLOAD)
+        self.assertEqual(fmux_key_frame(0, "menu").hex(),
+                         "aaaa0005050124050121")
+        expected = {
+            "climate": "05 01 00 05 01",
+            "nav": "05 01 01 05 01",
+            "drive": "05 01 02 05 01",
+            "media": "05 01 03 05 01",
+            "web": "05 01 04 05 01",
+            "config": "05 01 05 05 01",
+            "phone": "05 01 06 05 01",
+            "climate_options": "05 01 22 05 01",
+            "menu": "05 01 24 05 01",
+            "volume_up": "05 01 65 05 01",
+            "volume_down": "05 01 66 05 01",
+        }
+        self.assertEqual(set(expected), set(VUC_FMUX_KEYS))
+        for name, wire in expected.items():
+            with self.subTest(name=name):
+                self.assertEqual(fmux_key_payload(name),
+                                 bytes.fromhex(wire))
+                pkt = fmux_key_frame(7, name)
+                self.assertEqual(pkt[:4], bytes([0xAA, 0xAA, 7, 0x05]))
+                self.assertEqual(decode(pkt), (7, bytes.fromhex(wire)))
+        for bad in ("unknown", "", "nope"):
+            with self.assertRaises(ValueError):
+                fmux_key_payload(bad)
+        for bad in (-1, 256, "x"):
+            with self.assertRaises(ValueError):
+                fmux_key_payload(bad)
+        for bad in (-1, 32):
+            with self.assertRaises(ValueError):
+                fmux_key_frame(bad, "media")
 
 
 class GeneralFrames(unittest.TestCase):
@@ -146,9 +183,21 @@ class CommandProtocol(unittest.TestCase):
     def test_malformed_commands_are_rejected(self):
         for line in ("", "# only a comment", "bogus", "home 1", "sync now",
                      "key 0100", "can", "can 012", "chan 5", "chan 0 0102",
-                     "chan 5 zz", "chan 5 06 01"):
+                     "chan 5 zz", "chan 5 06 01", "fmux", "fmux a b",
+                     "fmux nope", "fmux 300"):
             with self.assertRaises(ValueError, msg=line):
                 encode_command(line)
+
+    def test_fmux_command_encodes_named_and_numeric_keys(self):
+        self.assertEqual(encode_command("fmux media").hex(),
+                         "aaaa0005050103050106")
+        self.assertEqual(encode_command("fmux 0x24").hex(),
+                         "aaaa0005050124050121")
+        self.assertEqual(encode_command("fmux volume_up").hex(),
+                         "aaaa0005050165050160")
+        seq = Sequencer()
+        self.assertEqual(decode(encode_command("fmux climate", seq))[0], 0)
+        self.assertEqual(decode(encode_command("fmux phone", seq))[0], 1)
 
     def test_script_keeps_one_sequencer(self):
         frames = frames_from_script(
@@ -307,6 +356,7 @@ class HostCli(unittest.TestCase):
             (('can', '01', '03', '01', '02'), bytes.fromhex('01 03 01 02')),
             (('chan', '7', '07', '08'), bytes.fromhex('07 08')),
             (('key', '05', '01', '24', '05', '01'), VUC_HOME_KEY_PAYLOAD),
+            (('fmux', 'media'), bytes.fromhex('05 01 03 05 01')),
         ]
         with tempfile.TemporaryDirectory() as tmp:
             queue = _Path(tmp) / 'vuc-inject.hex'
@@ -318,7 +368,7 @@ class HostCli(unittest.TestCase):
             res = run_cli('--queue', queue, 'sync')
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(queue.read_text().splitlines()[-1], 'aaaa600060')
-            self.assertEqual(len(queue.read_text().splitlines()), 5)
+            self.assertEqual(len(queue.read_text().splitlines()), 6)
 
     def test_sequence_is_pinned_per_invocation(self):
         """Each invocation is its own process: sequence comes from --seq/--start."""
@@ -359,7 +409,8 @@ class HostCli(unittest.TestCase):
             queue = _Path(tmp) / 'vuc-inject.hex'
             for argv in (('bogus',), ('home', 'now'), ('can',), ('can', '012'),
                          ('chan', '0', '0102'), ('chan', '5', '06', '01'),
-                         ('raw', 'aaaa010381030283')):
+                         ('raw', 'aaaa010381030283'), ('fmux', 'nope'),
+                         ('fmux',)):
                 res = run_cli('--queue', queue, *argv)
                 self.assertEqual(res.returncode, 2, (argv, res.stdout))
                 self.assertIn('native_vuc_rtp.py: error:', res.stderr)
