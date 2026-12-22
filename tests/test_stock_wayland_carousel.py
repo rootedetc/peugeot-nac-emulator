@@ -77,8 +77,40 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         self.assertIsNotNone(m_app)
         app_body = m_app.group(1)
         self.assertIn('ovip-sys-hmi-uifwkmasterprocess.service', app_body)
+        self.assertIn('ovip-core-audio-system-adapter.service', app_body)
         self.assertIn('wayland.service', app_body)
         self.assertIn('ovip-core-ssw-carinfo.service', app_body)
+
+    def test_audio_adapter_and_radio_get_tcg_budgets(self) -> None:
+        # The stock AudioSystemAdapter unit has Type=notify + WatchdogSec=30.
+        # Under TCG systemd aborted it (`watchdog timeout!`, status=6/ABRT)
+        # every ~60 s, dropping the AudioConfig provider the HMI calls
+        # synchronously. Its drop-in must carry the TCG watchdog/timeout budget.
+        m = re.search(
+            r'ovip-core-audio-system-adapter\.service\.d/zz-nac-stock-audio\.conf\n'
+            r'(.*?)\nEOF', self.stage_text, re.S)
+        self.assertIsNotNone(m, 'missing stock audio adapter drop-in')
+        audio = m.group(1)
+        self.assertIn('[Service]', audio)
+        self.assertIn('WatchdogSec=0', audio)
+        self.assertIn('TimeoutStartSec=300', audio)
+        self.assertIn('TimeoutStopSec=600s', audio)
+        self.assertNotIn('ExecStart=', audio)
+
+        # brs-amfmcore.service is Type=notify with no TimeoutStartSec, so it
+        # inherits systemd's 90 s default and timed out under TCG. Move only
+        # the start deadline; the stock unit arms no watchdog.
+        m = re.search(
+            r'brs-amfmcore\.service\.d/zz-nac-stock-radio\.conf\n'
+            r'(.*?)\nEOF', self.stage_text, re.S)
+        self.assertIsNotNone(m, 'missing brs-amfmcore start-budget drop-in')
+        radio = m.group(1)
+        self.assertIn('[Service]', radio)
+        self.assertIn('TimeoutStartSec=600s', radio)
+        self.assertNotIn('WatchdogSec', radio)
+        self.assertNotIn('ExecStart=', radio)
+        self.assertIn('/run/nac-etc-systemd/brs-amfmcore.service.d \\\n',
+                      self.stage_text)
 
     def test_broker_stock_carousel_home_trigger_uses_stock_dbus_methods(self) -> None:
         m = re.search(
@@ -118,6 +150,9 @@ owned() {
         com.ovip.interHMI.Communication.SettingsHMI) [ "$STATE" = ready ] ;;
         *) exit 2 ;;
     esac
+}
+stock_hmi_responsive() {
+    [ "$STATE" != missing ] && [ "$STATE" != unresponsive_hmi ]
 }
 systemctl() {
     echo "$*"

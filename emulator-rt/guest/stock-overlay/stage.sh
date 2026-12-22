@@ -135,6 +135,7 @@ else
             /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d \
             /run/nac-etc-systemd/ovip-core-audio-system-adapter.service.d \
+            /run/nac-etc-systemd/brs-amfmcore.service.d \
             /run/nac-etc-systemd/ovip-sys-media-app.service.d \
             /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d \
             /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d \
@@ -157,14 +158,33 @@ TimeoutStopSec=600s
 EOF
         # UIAP was blocked on a synchronous AudioConfig reply when the
         # distributed zone watchdog aborted it. Start the stock provider
-        # before HMI initialization so the first request can use a ready unit.
+        # before HMI initialization so the first request can use a ready unit,
+        # and give it the same TCG budget as the HMI: the shipped unit arms
+        # WatchdogSec=30 and Type=notify, so under TCG systemd aborted the
+        # adapter mid-session (`ovip-core-audio-system-adapter.service watchdog
+        # timeout!`, status=6/ABRT) and every restart dropped the AudioConfig
+        # provider the HMI calls synchronously.
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-core-audio-system-adapter.service.d/zz-nac-stock-audio.conf
 [Unit]
 After=nac-prepare.service dbus.service node-state-manager.service ovip-core-ssw-application-framework.service
+[Service]
+WatchdogSec=0
+TimeoutStartSec=300
+TimeoutStopSec=600s
+EOF
+        # brsCore (brs-amfmcore.service) is Type=notify and inherits systemd's
+        # 90 s start deadline (the shipped unit sets no TimeoutStartSec and no
+        # watchdog). Under TCG it was still activating at 90 s, so systemd
+        # aborted it (`brs-amfmcore.service operation timed out. Aborting with
+        # crashDump.`, signal 6, Result=timeout). Move only the start deadline;
+        # the stock binary still has to notify readiness.
+        $BB cat <<'EOF' > /run/nac-etc-systemd/brs-amfmcore.service.d/zz-nac-stock-radio.conf
+[Service]
+TimeoutStartSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
-After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwksurfacemanager.service ovip-sys-hmi-uifwkmasterprocess.service ovip-core-ssw-carinfo.service nac-hmi-assets.service
+After=nac-prepare.service dbus.service wayland.service ovip-core-audio-system-adapter.service ovip-sys-hmi-uifwksurfacemanager.service ovip-sys-hmi-uifwkmasterprocess.service ovip-core-ssw-carinfo.service nac-hmi-assets.service
 Wants=ovip-core-ssw-carinfo.service
 [Service]
 ExecStartPre=/bin/sh /run/nac-full/wait-master-broker.sh
