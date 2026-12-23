@@ -1,0 +1,300 @@
+{
+  "before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "gate_slot": "2",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "steps": [
+    {
+      "name": "before_home",
+      "png": "01-before-home-trigger.png",
+      "t_s": 769.75
+    },
+    {
+      "name": "trigger_home_1",
+      "seq": 1,
+      "t_s": 769.75,
+      "trace": {
+        "observed_home_sequences": [
+          1
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    },
+    {
+      "name": "after_home_1",
+      "seq": 1,
+      "png": "02-after-home-carousel.png",
+      "t_s": 785.44,
+      "wait_s": 15.37,
+      "six_tiles_heuristic": true,
+      "diff_vs_before": 145797,
+      "trace": {
+        "observed_home_sequences": [
+          1
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    },
+    {
+      "name": "after_tile_foreground",
+      "tap_label": "settings_gear",
+      "tap_xy": [
+        1810,
+        142
+      ],
+      "png": "02-settings-app.png",
+      "t_s": 816.19,
+      "settled": true,
+      "settle_kind": "stable_ui",
+      "timeline": [
+        {
+          "poll": 1,
+          "elapsed_s": 2.91,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": -1
+        },
+        {
+          "poll": 2,
+          "elapsed_s": 6.12,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 3,
+          "elapsed_s": 9.07,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 4,
+          "elapsed_s": 12.09,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 5,
+          "elapsed_s": 15.21,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 6,
+          "elapsed_s": 18.26,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 7,
+          "elapsed_s": 21.51,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 8,
+          "elapsed_s": 24.31,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 9,
+          "elapsed_s": 27.5,
+          "six_tiles": false,
+          "diff_vs_before": 14112,
+          "diff_vs_carousel": 135269,
+          "center_bright": 0,
+          "diff_vs_prev": 135269
+        },
+        {
+          "poll": 10,
+          "elapsed_s": 30.44,
+          "six_tiles": false,
+          "diff_vs_before": 14112,
+          "diff_vs_carousel": 135269,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        }
+      ],
+      "six_tiles": false,
+      "diff_vs_before": 14112,
+      "diff_vs_carousel": 135269,
+      "center_bright": 0,
+      "diff_vs_prev": 0,
+      "poll": 10,
+      "elapsed_s": 30.44
+    },
+    {
+      "name": "settings_interactive_tap",
+      "tap_label": "profile_2_tab",
+      "tap_xy": [
+        960,
+        675
+      ],
+      "png": "02b-settings-interactive.png",
+      "t_s": 819.64,
+      "diff_vs_settings": 0
+    },
+    {
+      "name": "trigger_home_return",
+      "seq": 2,
+      "t_s": 819.95,
+      "trace": {
+        "observed_home_sequences": [
+          2
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    },
+    {
+      "name": "after_home_return",
+      "seq": 2,
+      "png": "03-carousel-seq2.png",
+      "t_s": 834.59,
+      "wait_s": 14.04,
+      "six_tiles_heuristic": true,
+      "diff_vs_foreground": 135269,
+      "diff_vs_carousel": 0,
+      "trace": {
+        "observed_home_sequences": [
+          2
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    },
+    {
+      "name": "tile_climate",
+      "tap_label": "climate",
+      "tap_xy": [
+        565,
+        600
+      ],
+      "dismissed_carousel": false,
+      "png": "04-climate-app.png",
+      "t_s": 844.42,
+      "settled": false,
+      "settle_kind": null,
+      "timeline": [
+        {
+          "poll": 1,
+          "elapsed_s": 2.93,
+          "six_tiles": true,
+          "diff_vs_before": 145797,
+          "diff_vs_carousel": 0,
+          "center_bright": 76321,
+          "diff_vs_prev": -1
+        },
+        {
+          "poll": 2,
+          "elapsed_s": 6.05,
+          "six_tiles": false,
+          "diff_vs_before": 350938,
+          "diff_vs_carousel": 472095,
+          "center_bright": 0,
+          "diff_vs_prev": 472095
+        }
+      ],
+      "six_tiles": false,
+      "diff_vs_before": 350938,
+      "diff_vs_carousel": 472095,
+      "center_bright": 0,
+      "diff_vs_prev": 472095,
+      "poll": 2,
+      "elapsed_s": 6.05
+    },
+    {
+      "name": "home_after_climate",
+      "seq": 3,
+      "png": "carousel-after-climate.png",
+      "t_s": 864.91,
+      "wait_s": 20.49,
+      "six_tiles_heuristic": false,
+      "trace": {
+        "observed_home_sequences": [
+          3
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 0,
+        "carousel_return_paths": 0
+      }
+    }
+  ],
+  "ready_at_s": 764.52,
+  "ready_reason": "whd+useron+runup+report_done",
+  "registration_before_home": {
+    "coverage": "complete",
+    "request": [
+      1,
+      2
+    ],
+    "outbound": [
+      1,
+      2
+    ],
+    "broker": [
+      1,
+      2
+    ],
+    "appended": [
+      1,
+      2
+    ],
+    "retained": [
+      1,
+      2
+    ],
+    "ready": true,
+    "waited_s": 0.0
+  },
+  "pid": 761078,
+  "drive": {
+    "observed": true,
+    "path": "/home/mkojic/Downloads/peugeot-nac-emulator/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+    "path_match": true,
+    "id": "nacroot",
+    "format": "raw",
+    "snapshot": "on",
+    "snapshot_on": true,
+    "sd_device_attached": true,
+    "verified": true,
+    "matching_drive_count": 1
+  },
+  "after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "sha_match": true,
+  "cleanup": {
+    "verified_no_descendants": true,
+    "remaining_pids": [],
+    "detail": "launcher exited; no live process with run group, QMP argument or observed PID"
+  }
+}
