@@ -1,0 +1,1099 @@
+qemu-gate: acquired slot 3 (pid 751887)
+run-native-qemu.sh: boot_splash=0 source=headless
+run-native-qemu.sh: --stock-ui mode=stock gal_shim=1 galcore_stub=1 gal2d=1 lvds=1 input=1 mt_touch=1 display=none scale=1 smp=4 mem=2G vuc_persist=1 vuc_inject=1 aec_watch=0 audio_null=1 vuc_audio_offline=1 vcar=1 hmi_apps=1 tcg_watchdog=1 sdl_video_driver= audio_live=0 audio_device=none usb_mp3=0 audio_streamer=tools/linux_pcm_stream.py bt_hci=0 bt_hci_host=0 net=0 net_auto=0 boot_splash=0 boot_splash_source=headless sdl_pointer=off
+run-native-qemu.sh: gate it: sh tools/qemu_gate.sh ./run-native-qemu.sh
+NAC_VUC_HOME path=/tmp/nac-native.JFEhBzyY/nac-vuc-home.count
+NAC_VUC_INJECT path=/tmp/nac-native.JFEhBzyY/nac-vuc-inject.hex
+NAC_STOCK_LVDS platform=conti,lvds_display_driver status=okay
+NAC_NATIVE_BOOT_CONSOLE quiet=0 log_level=info show_status=1
+NAC_STOCK_GAL_SHIM native_fb_bridge=excluded mode=genuine-stock-display diag=0
+NAC_BUILD_CACHE name=gal-soft2d result=hit key=f825f654e020 out=/tmp/nac-native.JFEhBzyY/gal/libGAL.so
+NAC_GAL_SOFT2D_BUILD src=/home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-4f47559e-ae5d24c2dc24c849/emulator-rt/guest-src/nac_gal_soft2d.c out=/tmp/nac-native.JFEhBzyY/gal/libGAL.so bytes=89124 sha256=ea20b433b6c4cc48b0bfeb0101b2168690e70a7cdb188cdd3bb2872976ed435d
+NAC_BUILD_CACHE name=wayland-egl result=hit key=583f7b7ac5b4 out=/tmp/nac-native.JFEhBzyY/gal/libNacWaylandEgl.so
+NAC_WAYLAND_EGL_BUILD src=/home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-4f47559e-ae5d24c2dc24c849/emulator-rt/guest-src/nac_wayland_egl.c out=/tmp/nac-native.JFEhBzyY/gal/libNacWaylandEgl.so bytes=9476 sha256=fc805d41367aa99fd26063073dff4734d2f3822c0a63ad095dcbc8968de5d27f
+NAC_BUILD_CACHE name=gal2d-map result=hit key=df3db01f5de0 out=/tmp/nac-native.JFEhBzyY/gal/libNacGal2dMap.so
+NAC_GAL2D_MAP_BUILD src=/home/mkojic/.t3/worktrees/peugeot-nac-emulator/t3-4f47559e-ae5d24c2dc24c849/emulator-rt/guest-src/nac_gal2d_map.c out=/tmp/nac-native.JFEhBzyY/gal/libNacGal2dMap.so bytes=16032 sha256=f5512a763a312a25eb4729991afbf5063f9b42803741ea6eba86ab86eab60f52
+NAC_GAL_SHIM_CPIO mode=shim out=/tmp/nac-native.JFEhBzyY/gal.cpio.gz members=30 mask_src=base mask_removed=wayland.service bytes=103078 libgal_sha256=ea20b433b6c4cc48b0bfeb0101b2168690e70a7cdb188cdd3bb2872976ed435d wayland_egl_sha256=fc805d41367aa99fd26063073dff4734d2f3822c0a63ad095dcbc8968de5d27f gal2d_map_sha256=f5512a763a312a25eb4729991afbf5063f9b42803741ea6eba86ab86eab60f52 refreshed=10
+NAC_STOCK_MESA_DISPLAY state=present-in-base
+NAC_BUILD_CACHE name=mt-touch-bridge result=hit key=b8885178639c out=/tmp/nac-native.JFEhBzyY/input/nac-full/scripts/nac-mt-touch-bridge
+nac-mt-touch-bridge (arm) built: /tmp/nac-native.JFEhBzyY/input/nac-full/scripts/nac-mt-touch-bridge (53168 bytes)
+180 blocks
+NAC_STOCK_INPUT seat=1 role=/dev/input/nac-touch0 role-fallback=/dev/input/nac-tablet0 config=/run/nac-input/compositor.conf members=8 mt_touch=1
+9 blocks
+RCT fixture: /tmp/nac-native.JFEhBzyY/vuc-audio/nac-full/helpers/audio-adapter.itz app=ovip-core-audio-system-adapter magic=b'SQLite format 3\x00'
+40 blocks
+NAC_STOCK_VUC_AUDIO_OFFLINE overlay=/tmp/nac-native.JFEhBzyY/vuc-audio.cpio.gz
+NAC_BUILD_CACHE name=statusline-shm result=hit key=54c9ec136e51 out=/tmp/nac-native.JFEhBzyY/libNacStatuslineShm.so
+libNacStatuslineShm built: /tmp/nac-native.JFEhBzyY/libNacStatuslineShm.so (6536 bytes)
+NAC_BUILD_CACHE name=mock-vehicle result=hit key=a51a9c417098 out=/tmp/nac-native.JFEhBzyY/libNacMockVehicle.so
+libNacMockVehicle built: /tmp/nac-native.JFEhBzyY/libNacMockVehicle.so (56376 bytes)
+         U dbus_bus_add_match
+         U dbus_bus_get
+         U dbus_bus_get_unique_name
+         U dbus_bus_name_has_owner
+         U dbus_bus_release_name
+NAC_STOCK_VCAR overlay=/tmp/nac-native.JFEhBzyY/vcar.cpio.gz mock_vehicle=/tmp/nac-native.JFEhBzyY/libNacMockVehicle.so
+NAC_BUILD_CACHE name=jukebox-count result=hit key=33f1d7b4192b out=/tmp/nac-native.JFEhBzyY/nac-jukebox-count
+NAC_JUKEBOX_COUNT_BUILD out=/tmp/nac-native.JFEhBzyY/nac-jukebox-count bytes=6480
+NAC_JUKEBOX_COUNT path=/tmp/nac-native.JFEhBzyY/nac-jukebox-count source=built
+69 blocks
+NAC_NATIVE_JUKEBOX_OVERLAY cpio=/tmp/nac-native.JFEhBzyY/jukebox.cpio.gz
+NAC_VUC_PERSIST_IMAGE=/tmp/nac-native.JFEhBzyY/vuc-persist/mnt-wt.img
+NAC_VUC_PERSIST_CPIO=/tmp/nac-native.JFEhBzyY/vuc-persist/vuc-persist.cpio.gz
+NAC_VUC_PERSIST_DEVICE=label:persist
+NAC_VUC_PERSIST_NTW_SOURCE=image
+NAC_VUC_PERSIST_NTW_KO=/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/oip/ntw.ko
+NAC_STOCK_VUC_PERSIST hook=tools/native_vuc_persist_hook.sh cpio=/tmp/nac-native.JFEhBzyY/vuc-persist/vuc-persist.cpio.gz args=-drive file=/tmp/nac-native.JFEhBzyY/vuc-persist/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.1
+qemu-system-arm: warning: nic imx.enet.0 has no peer
+[    0.000000] Booting Linux on physical CPU 0x0
+[    0.000000] Initializing cgroup subsys cpuset
+[    0.000000] Initializing cgroup subsys cpu
+[    0.000000] Initializing cgroup subsys cpuacct
+[    0.000000] Linux version 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 (uidg6656@9ba17075213a) (gcc version 4.8.3 20140320 (prerelease) (Sourcery CodeBench 2014.05-80) ) #1 SMP PREEMPT Mon Aug 21 08:37:20 UTC 2023
+[    0.000000] CPU: ARMv7 Processor [410fc090] revision 0 (ARMv7), cr=10c53c7d
+[    0.000000] CPU: PIPT / VIPT nonaliasing data cache, VIPT nonaliasing instruction cache
+[    0.000000] Machine: Freescale i.MX6 Quad/DualLite (Device Tree), model: Continental Wave3 NAC Board
+[    0.000000] setup_dma: using dma zone size from DT = 1879048192
+[    0.000000] cma: CMA: reserved 192 MiB at 72000000
+[    0.000000] Memory policy: ECC disabled, Data cache writealloc
+[    0.000000] PERCPU: Embedded 7 pages/cpu @814e3000 s7872 r8192 d12608 u32768
+[    0.000000] Built 1 zonelists in Zone order, mobility grouping on.  Total pages: 520720
+[    0.000000] Kernel command line: console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=nac-full-os.target systemd.log_level=info systemd.log_target=console systemd.show_status=1 nac.core_null=1
+[    0.000000] PID hash table entries: 4096 (order: 2, 16384 bytes)
+[    0.000000] Dentry cache hash table entries: 262144 (order: 8, 1048576 bytes)
+[    0.000000] Inode-cache hash table entries: 131072 (order: 7, 524288 bytes)
+[    0.000000] Memory: 2048MB = 2048MB total
+[    0.000000] Virtual kernel memory layout:
+[    0.000000]     vector  : 0xffff0000 - 0xffff1000   (   4 kB)
+[    0.000000]     fixmap  : 0xfff00000 - 0xfffe0000   ( 896 kB)
+[    0.000000]     vmalloc : 0xf0000000 - 0xff000000   ( 240 MB)
+[    0.000000]     lowmem  : 0x80000000 - 0xef800000   (1784 MB)
+[    0.000000]     pkmap   : 0x7fe00000 - 0x80000000   (   2 MB)
+[    0.000000]     modules : 0x7f000000 - 0x7fe00000   (  14 MB)
+[    0.000000]       .text : 0x80008000 - 0x8042f7e8   (4254 kB)
+[    0.000000]       .init : 0x80430000 - 0x80460ec0   ( 196 kB)
+[    0.000000]       .data : 0x80462000 - 0x80487300   ( 149 kB)
+[    0.000000]        .bss : 0x80487300 - 0x804c32c4   ( 240 kB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] shm_early: toc_addr_dtb is NULL
+[    0.000000] Preemptible hierarchical RCU implementation.
+[    0.000000] NR_IRQS:16 nr_irqs:16 16
+[    0.000000] L310 cache controller enabled
+[    0.000000] l2x0: 8 ways, CACHE_ID 0x410000c8, AUX_CTRL 0x02020000, Cache size: 131072 B
+[    0.000000] GPT::CR/PR [real = 00000000/00000000 // expected = 00000349/00000000]
+[    0.000000]  -- adjusting timer --
+[    0.000000]  ??? [CR_CLKSRC = 0x00000000]
+[    0.000000] unsupported boot GPT-freq - cannot adjust timestamps
+[    0.000000] Division by zero in kernel.
+[    0.000000] CPU: 0 PID: 0 Comm: swapper/0 Not tainted 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[    0.000000] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[    0.000000] [<80010b90>] (show_stack+0x10/0x14) from [<80151c10>] (Ldiv0_64+0x8/0x18)
+[    0.000000] [<80151c10>] (Ldiv0_64+0x8/0x18) from [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c)
+[    0.000000] [<80062624>] (tk_setup_internals.constprop.10+0x60/0x10c) from [<80445640>] (timekeeping_init+0xd8/0x1dc)
+[    0.000000] [<80445640>] (timekeeping_init+0xd8/0x1dc) from [<80430a5c>] (start_kernel+0x358/0x4ec)
+[    0.000000] [<80430a5c>] (start_kernel+0x358/0x4ec) from [<10008070>] (0x10008070)
+[    0.000000] ccm: ldb_di_sel workaround only for top mux
+[    0.000000] sched_clock: 32 bits at 3000kHz, resolution 333ns, wraps every 1431655ms
+[    0.000000] CPU identified as i.MX6Q, silicon rev 1.0
+[    0.034683] Calibrating delay loop... 14813.18 BogoMIPS (lpj=14813184)
+[    1.520378] pid_max: default: 32768 minimum: 301
+[    1.527860] Mount-cache hash table entries: 512
+[    1.729657] Initializing cgroup subsys devices
+[    1.730197] Initializing cgroup subsys freezer
+[    1.730745] Initializing cgroup subsys blkio
+[    1.733952] CPU: Testing write buffer coherency: ok
+[    1.775272] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+[    1.781463] Setting up static identity map for 0x802fc980 - 0x802fc9d8
+[    1.838779] CPU1: Booted secondary processor
+[    1.882012] CPU1: thread -1, cpu 1, socket 0, mpidr 80000001
+[    1.906360] CPU2: Booted secondary processor
+[    1.947959] CPU2: thread -1, cpu 2, socket 0, mpidr 80000002
+[    1.960470] CPU3: Booted secondary processor
+[    2.001818] CPU3: thread -1, cpu 3, socket 0, mpidr 80000003
+[    2.006656] Brought up 4 CPUs
+[    2.007116] SMP: Total of 4 processors activated (21030.91 BogoMIPS).
+[    2.007271] CPU: All CPU(s) started in SVC mode.
+[    2.061662] devtmpfs: initialized
+[    2.181735] pinctrl core: initialized pinctrl subsystem
+[    2.228778] regulator-dummy: no parameters
+[    2.276820] NET: Registered protocol family 16
+[    2.407714] DMA: preallocated 256 KiB pool for atomic coherent allocations
+[    2.470300] Use WDOG1 as reset source
+[    2.791224] syscon 20c8000.anatop: regmap [mem 0x020c8000-0x020c8fff] registered
+[    2.809002] vdd1p1: 800 <--> 1375 mV at 1100 mV 
+[    2.821648] vdd3p0: 2625 <--> 3400 mV at 3000 mV 
+[    2.829121] vdd2p5: 2000 <--> 2750 mV at 2400 mV 
+[    2.842024] cpu: 725 <--> 1450 mV at 1100 mV 
+[    2.852417] vddpu: 725 <--> 1450 mV at 1100 mV 
+[    2.862274] vddsoc: 725 <--> 1450 mV at 1100 mV 
+[    2.871070] mxs_phy 20c9000.usbphy: on init write 0x100A0801 into register USBPHYx_TXn
+[    2.884275] mxs_phy 20ca000.usbphy: on init write 0x100C0800 into register USBPHYx_TXn
+[    2.923138] syscon 20e0000.iomuxc-gpr: regmap [mem 0x020e0000-0x020e0037] registered
+[    2.991271] imx_mmdc_probe: failed to enable automatic power saving
+[    3.001772] imx-mmdc: probe of 21b0000.mmdc failed with error -16
+[    3.012700] syscon 21bc000.ocotp-ctrl: regmap [mem 0x021bc000-0x021bffff] registered
+[    3.175574] hw-breakpoint: debug architecture 0x4 unsupported.
+[    3.190049] imx6q-pinctrl 20e0000.iomuxc: initialized IMX pinctrl driver
+[    3.438626] bio: create slab <bio-0> at 0
+[    3.484849] polling=1 (default setting)
+[    3.487825] stmp_reset_block(f0070000): module reset timeout
+[    3.491701] mxs-dma: probe of 110000.dma-apbh failed with error -110
+[    3.508887] 3P3V: 3300 mV 
+[    3.515052] usb_otg_vbus: 5000 mV 
+[    3.519060] usb_vbus: 5000 mV 
+[    3.558336] usbcore: registered new interface driver usbfs
+[    3.564065] usbcore: registered new interface driver hub
+[    3.571512] usbcore: registered new device driver usb
+[    3.607258] i2c i2c-0: No {get|set}_gpio() found, not using recovery
+[    3.608804] i2c i2c-0: determine iMX6Q, base address 021A0000
+[    3.609573] i2c i2c-0: determine sda.gpio = 92 iomux = 00C4 i2c = 0000 gpio = 0015
+[    3.609731] i2c i2c-0: determine scl.gpio = 85 iomux = 00A4 i2c = 0000 gpio = 0015
+[    3.612819] i2c i2c-0: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    3.613016] i2c i2c-0: bus clockfree enabled, mode 1
+[    3.613250] i2c i2c-0: bus clockfree after bus blocked detected disabled
+[    3.614469] i2c i2c-0: bus_clock_free start, mode 1
+[    3.615099] i2c i2c-0: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    3.620593] i2c i2c-0: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    3.620717] i2c i2c-0: bus_clock_free end
+[    3.621208] i2c i2c-0: minimum delay(0 us) between stop and start for slave 0xFF disabled
+[    3.621330] i2c i2c-0: IMX I2C adapter registered
+[    3.629032] i2c i2c-2: No {get|set}_gpio() found, not using recovery
+[    3.653141] i2c i2c-2: determine iMX6Q, base address 021A8000
+[    3.653646] i2c i2c-2: determine sda.gpio = 82 iomux = 0098 i2c = 0000 gpio = 0015
+[    3.653731] i2c i2c-2: determine scl.gpio = 81 iomux = 0094 i2c = 0000 gpio = 0015
+[    3.653828] i2c i2c-2: configuration key 'clock-free-mode' is missing using default value, mode 1
+[    3.653880] i2c i2c-2: bus clockfree enabled, mode 1
+[    3.653936] i2c i2c-2: bus clockfree after bus blocked detected disabled
+[    3.654023] i2c i2c-2: bus_clock_free start, mode 1
+[    3.654101] i2c i2c-2: bus_clock_free before I2C bus, SCL:0 & SDA:0
+[    3.656649] i2c i2c-2: bus_clock_free after I2C bus, SCL:0 & SDA:0
+[    3.656758] i2c i2c-2: bus_clock_free end
+[    3.656860] i2c i2c-2: minimum delay(500 us) between stop and start for slave 0x17 enabled
+[    3.656913] i2c i2c-2: IMX I2C adapter registered
+[    3.661651] Linux video capture interface: v2.00
+[    3.684827] pps_core: LinuxPPS API ver. 1 registered
+[    3.684938] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    3.687415] PTP clock support registered
+[    3.698449] MMC: reserving 4 slots for of aliases
+[    3.740893] Advanced Linux Sound Architecture Driver Initialized.
+[    3.814530] pureg-dummy: no parameters
+[    3.837383] Switching to clocksource mxc_timer1
+[    3.953125] NET: Registered protocol family 2
+[    3.977439] TCP established hash table entries: 16384 (order: 5, 131072 bytes)
+[    3.978370] TCP bind hash table entries: 16384 (order: 5, 131072 bytes)
+[    3.979583] TCP: Hash tables configured (established 16384 bind 16384)
+[    3.981184] TCP: reno registered
+[    3.981699] UDP hash table entries: 1024 (order: 3, 32768 bytes)
+[    3.982453] UDP-Lite hash table entries: 1024 (order: 3, 32768 bytes)
+[    3.990021] NET: Registered protocol family 1
+[    4.003951] Unpacking initramfs...
+[   19.041385] Freeing initrd memory: 48612K (88000000 - 8af79000)
+[   19.057167] hw perfevents: enabled with ARMv7 Cortex-A9 PMU driver, 7 counters available
+[   19.071519] Bus freq driver module loaded
+[   19.107187] futex hash table entries: 1024 (order: 4, 65536 bytes)
+[   19.151990] bounce pool size: 64 pages
+[   19.392556] VFS: Disk quotas dquot_6.5.2
+[   19.398667] Dquot-cache hash table entries: 1024 (order 0, 4096 bytes)
+[   19.406311] msgmni has been set to 3521
+[   19.434489] io scheduler noop registered
+[   19.434663] io scheduler deadline registered
+[   19.444519] io scheduler cfq registered (default)
+[   19.445275] trc: Inited dev node
+[   19.457673] trc: device node allocated successfully!
+[   19.457921] [SharedMemDriver]:driver init - toc virt add 0x  (null)
+[   19.458431] [SpyShm]:driver init
+[   19.461654] [SpyShm]:driver probe
+[   19.462099] [SpyShm]:phys addr start: 0x910000 region size: 0x8000
+[   19.479044] gpio-of-helper gpio_helper.27: Allocated GPIO id=0
+[   19.572640] hrtimer: interrupt took 10337000 ns
+[   19.606952] mxsfb 2400000.lcdif: failed to find mxc display driver 
+[   19.622800] mxsfb 2400000.lcdif: initialized
+[   19.639035] imx-sdma 20ec000.sdma: no iram assigned, using external mem
+[   19.670630] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[   19.670838] imx-sdma 20ec000.sdma: SDMA registers dump:
+[   19.671037] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[   19.671223] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[   19.671371] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[   19.671512] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[   19.671669] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[   19.671817] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[   19.671960] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[   19.672128] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[   19.673145] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[   19.673315] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[   19.673415] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[   19.673702] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[   19.674387] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[   19.674603] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[   19.675107] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[   19.675315] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[   19.675458] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[   19.675576] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[   19.675759] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[   19.676053] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[   19.676174] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[   19.676315] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[   19.676436] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[   19.679776] imx-sdma 20ec000.sdma: loaded firmware 1.1
+[   19.795891] imx-sdma 20ec000.sdma: initialized
+[   19.813746] Serial: IMX driver
+[   19.821002] 2020000.serial: ttymxc0 at MMIO 0x2020000 (irq = 58) is a IMX
+[   20.151688] console [ttymxc0] enabled
+[   20.158099] 21e8000.serial: ttymxc1 at MMIO 0x21e8000 (irq = 59) is a IMX
+[   20.168078] 21ec000.serial: ttymxc2 at MMIO 0x21ec000 (irq = 60) is a IMX
+[   20.176459] 21f0000.serial: ttymxc3 at MMIO 0x21f0000 (irq = 61) is a IMX
+[   20.185118] 21f4000.serial: ttymxc4 at MMIO 0x21f4000 (irq = 62) is a IMX
+[   20.201481] imx sema4 driver is registered.
+[   20.217403] libphy: Fixed MDIO Bus: probed
+[   20.218938] ehci_hcd: USB 2.0 'Enhanced' Host Controller (EHCI) Driver
+[   20.232787] NXPDBG hw_detect 0
+[   20.234183] Variant : HW2020 without USB HUB controller
+[   20.237516] NXPDBG en-usb4-gpios number 58 
+[   20.241015] NXPDBG: GPIO value 1 
+[   20.241819] ovipusbhubgpio registered
+[   20.254716] usb_diag: version 1.1.10
+[   20.272827] usbdiag:registered to usbmon successfully
+[   20.278754] usbcore: registered new interface driver usbdiag_conti
+[   20.282585] usbdiag:ready for ATB
+[   20.337331] mxs_phy 20c9000.usbphy: write 0x100A0801 into register USBPHYx_TXn
+[   20.359810] ci_hdrc ci_hdrc.0: doesn't support gadget
+[   20.377852] ci_hdrc ci_hdrc.0: EHCI Host Controller
+[   20.381453] ci_hdrc ci_hdrc.0: new USB bus registered, assigned bus number 1
+[   20.477848] ci_hdrc ci_hdrc.0: USB 2.0 started, EHCI 1.00
+[   20.502011] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002
+[   20.503845] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   20.505281] usb usb1: Product: EHCI Host Controller
+[   20.507106] usb usb1: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   20.509520] usb usb1: SerialNumber: ci_hdrc.0
+[   20.538368] hub 1-0:1.0: USB hub found
+[   20.543899] hub 1-0:1.0: 1 port detected
+[   20.573342] mxs_phy 20ca000.usbphy: write 0x100C0800 into register USBPHYx_TXn
+[   20.585963] ci_hdrc ci_hdrc.1: doesn't support gadget
+[   20.587394] ci_hdrc ci_hdrc.1: EHCI Host Controller
+[   20.589487] ci_hdrc ci_hdrc.1: new USB bus registered, assigned bus number 2
+[   20.633735] ci_hdrc ci_hdrc.1: USB 2.0 started, EHCI 1.00
+[   20.636609] usb usb2: New USB device found, idVendor=1d6b, idProduct=0002
+[   20.638166] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   20.639824] usb usb2: Product: EHCI Host Controller
+[   20.641451] usb usb2: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   20.645627] usb usb2: SerialNumber: ci_hdrc.1
+[   20.657599] hub 2-0:1.0: USB hub found
+[   20.659826] hub 2-0:1.0: 1 port detected
+[   20.681302] ci_hdrc ci_hdrc.2: doesn't support gadget
+[   20.685023] ci_hdrc ci_hdrc.2: EHCI Host Controller
+[   20.688716] ci_hdrc ci_hdrc.2: new USB bus registered, assigned bus number 3
+[   20.714434] ci_hdrc ci_hdrc.2: USB 2.0 started, EHCI 1.00
+[   20.718102] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002
+[   20.719489] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[   20.722024] usb usb3: Product: EHCI Host Controller
+[   20.723008] usb usb3: Manufacturer: Linux 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 ehci_hcd
+[   20.724761] usb usb3: SerialNumber: ci_hdrc.2
+[   20.744282] hub 3-0:1.0: USB hub found
+[   20.745367] hub 3-0:1.0: 1 port detected
+[   20.752962] i2c /dev entries driver
+[   20.807479] mxc_vdoa 21e4000.vdoa: i.MX Video Data Order Adapter(VDOA) driver probed
+[   20.817481] ci_hdrc ci_hdrc.1: GetStatus port:1 status 8001003 4  ACK POWER sig=se0 CSC CONNECT
+[   20.846286] ci_hdrc ci_hdrc.2: GetStatus port:1 status 8001003 4  ACK POWER sig=se0 CSC CONNECT
+[   20.865325] TCP: cubic registered
+[   20.866192] NET: Registered protocol family 17
+[   20.870157] Key type dns_resolver registered
+[   20.898074] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 0
+[   21.020573] ci_hdrc ci_hdrc.1: GetStatus port:1 status 8001005 4  ACK POWER sig=se0 PE CONNECT
+[   21.075564] usb 2-1: new high-speed USB device number 2 using ci_hdrc
+[   21.109314] registered taskstats version 1
+[   21.113744] regulator-dummy: disabling
+[   21.122241] imx mcc test is registered.
+[   21.134768] drivers/rtc/hctosys.c: unable to open rtc device (rtc0)
+[   21.145132] clk: Not disabling unused clocks
+[   21.147565] ALSA device list:
+[   21.148311]   No soundcards found.
+[   21.151477] ci_hdrc ci_hdrc.1: GetStatus port:1 status 8001005 4  ACK POWER sig=se0 PE CONNECT
+[   21.190605] Kernel initialized
+[   21.192329] Rootfs mounted
+[   21.281507] usb 2-1: New USB device found, idVendor=46f4, idProduct=0001
+[   21.283547] usb 2-1: New USB device strings: Mfr=1, Product=2, SerialNumber=3
+[   21.286492] usb 2-1: Product: QEMU USB HARDDRIVE
+[   21.287534] usb 2-1: Manufacturer: QEMU
+[   21.293728] usb 2-1: SerialNumber: 1-1
+[   21.401430] ci_hdrc ci_hdrc.2: GetStatus port:1 status 8001005 4  ACK POWER sig=se0 PE CONNECT
+[   21.413122] Freeing unused kernel memory: 192K (80430000 - 80460000)
+[   21.462758] usb 3-1: new high-speed USB device number 2 using ci_hdrc
+[   21.552363] ci_hdrc ci_hdrc.2: GetStatus port:1 status 8001005 4  ACK POWER sig=se0 PE CONNECT
+[   21.702486] usb 3-1: New USB device found, idVendor=0627, idProduct=0001
+[   21.703442] usb 3-1: New USB device strings: Mfr=1, Product=3, SerialNumber=10
+[   21.706176] usb 3-1: Product: QEMU USB Tablet
+[   21.708345] usb 3-1: Manufacturer: QEMU
+[   21.709223] usb 3-1: SerialNumber: 28754-1
+NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=1
+[   22.512824] [full-os] Starting initRamFS ...
+[   22.772524] sdhci: Secure Digital Host Controller Interface driver
+[   22.774741] sdhci: Copyright(c) Pierre Ossman
+[   22.798354] sdhci-pltfm: SDHCI platform and OF driver helper
+[   22.834605] sdhci-esdhc-imx 219c000.usdhc: could not get ultra high speed state, work on normal mode
+[   22.884439] mmc0: no vqmmc regulator found
+[   22.888550] mmc0: no vmmc regulator found
+[   23.015310] mmc0: SDHCI controller on 219c000.usdhc [219c000.usdhc] using ADMA
+[   23.129918] mmc0: req failed (CMD5): -110, retrying...
+[   23.135898] mmc0: req failed (CMD5): -110, retrying...
+[   23.137684] mmc0: req failed (CMD5): -110, retrying...
+[   23.139124] mmc_wait_for_cmd returned err:-110 loop: 100
+[   23.237808] mmc0: host does not support reading read-only switch. assuming write-enable.
+[   23.294589] mmc0: new high speed SD card at address 8fd0
+[   23.321857] mmc0: calculated max. discard sectors 10 for timeout 2581 ms
+[   23.343098] mmcblk3: mmc0:8fd0 QEMU! 1.00 GiB 
+[   23.488138]  mmcblk3: unknown partition table
+NAC_FULLOS_INITRD_ROOT root=mmcblk3 init=/sbin/init
+[   24.323861] EXT4-fs (mmcblk3): couldn't mount as ext3 due to feature incompatibilities
+[   24.352783] EXT4-fs (mmcblk3): couldn't mount as ext2 due to feature incompatibilities
+[   24.645704] EXT4-fs (mmcblk3): mounted filesystem with ordered data mode. Opts: (null)
+NAC_FULLOS_INITRD_ROOTFS mounted=1
+NAC_FULLOS_STAGE_BEGIN pid=548
+NAC_FULLOS_STAGE_ETC copy=1 entries=454
+NAC_FULLOS_STAGE_ETC src_root=55 src_unitd=zz-mesa-wayland.conf,zz-nac-qemu.conf,zz-tcg.conf,
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-core-ssw-display-config.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-core-ssw-display-manager.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-systemapp.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_GAL_SKIP file=ovip-sys-hmi-uifwksurfacemanager.service.d/zz-nac-qemu.conf
+NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=11
+NAC_FULLOS_STAGE_ETC overlay=1 dirs=147
+NAC_FULLOS_STAGE_ETC hmi_dropin=0
+NAC_FULLOS_STAGE_RECOVERY filtered=1
+NAC_FULLOS_STAGE_MASKS applied=1
+NAC_FULLOS_STAGE_CORE_POLICY core=null token=core_null
+NAC_FULLOS_STAGE_ETC bind=1 path=/mnt/root/etc/systemd/system
+NAC_FULLOS_STAGE_SCRIPTS installed=1
+NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac
+NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac
+NAC_FULLOS_STAGE_COMPOSE=stock-wayland gal=1 datetimedisp=1
+NAC_FULLOS_STAGE_READY
+NAC_FULLOS_STAGE_DONE
+[   67.532731] [early Audio] Switching root (init:/sbin/init)
+sh: /usr/bin/early-init.sh: not found
+[   72.461927] systemd[1]: kill_set_default_kill_signal_last_from_string , DefaultKillSignalLast: SIGABRT, value: 6
+[   72.803369] IIOV: version OIP_SSW 3.1.0
+[   74.690879] IIOV: can not determine DFT variant 0 0 0 FILE
+[1;31m/usr/lib/systemd/system-generators/oip-ssw-pers-variant.sh exited with exit status 1.[0m
+systemd 204 running in system mode. (-PAM -LIBWRAP -AUDIT -SELINUX -IMA -SYSVINIT -LIBCRYPTSETUP -GCRYPT +ACL -XZ)
+preload_units: unit_pack_file = /tmp/sys-uni
+No unit_pack_file available
+
+Welcome to [1mLinux[0m!
+
+Set hostname to <imx6x-std>.
+Initializing machine ID from random generator.
+Installed transient /etc/machine-id file.
+Inserted module 'autofs4'
+[   76.002132] NET: Registered protocol family 10
+Inserted module 'ipv6'
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND_eMMC to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_NAND-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-container-svc-daemon.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+[1;31mCannot add dependency vlow-check-flush-issues.service_eMMC-only to oip-cpi-mandatory.target, ignoring: Invalid argument[0m
+         Expecting device dev-ttymxc0.device...
+[[32m  OK  [0m] Reached target Paths.
+[[32m  OK  [0m] Reached target Timers.
+[[32m  OK  [0m] Listening on Journal Socket.
+         Mounting POSIX Message Queue File System...
+         Starting Create static device nodes in /dev...
+         Starting Apply Kernel Variables...
+         Starting NAC full-OS prepare (tmpfs data roots, stock D-Bus)...
+[[32m  OK  [0m] Listening on udev Kernel Socket.
+[[32m  OK  [0m] Listening on udev Control Socket.
+[[32m  OK  [0m] Reached target Sockets.
+         Starting udev Coldplug all Devices...
+         Starting Sync file for HMI panel caching...
+[[32m  OK  [0m] Reached target Local File Systems.
+NAC_FULLOS_PREPARE_BEGIN pid=788
+[[32m  OK  [0m] Started Sync file for HMI panel caching.
+[[32m  OK  [0m] Mounted POSIX Message Queue File System.
+[[32m  OK  [0m] Started Create static device nodes in /dev.
+NAC_CORE_POLICY core=null pattern=/dev/null
+[[32m  OK  [0m] Started Apply Kernel Variables.
+NAC_FULLOS_PREPARE_TMPFS path=/var state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/Data state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/media state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/opt state=mounted
+NAC_FULLOS_PREPARE_TMPFS path=/dev/shm state=already
+[[32m  OK  [0m] Started udev Coldplug all Devices.
+[[0m[31m*     [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[  [31m*[1;31m*[0m[31m* [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[   [31m*[1;31m*[0m[31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[     [31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[  [31m*[1;31m*[0m[31m* [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[0m[31m*     [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[31m*[1;31m*[0m[31m*   [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[  [31m*[1;31m*[0m[31m* [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[     [31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[    [31m*[1;31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[   [31m*[1;31m*[0m[31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[  [31m*[1;31m*[0m[31m* [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[0m[31m*     [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[1;31m*[0m[31m*    [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_PREPARE_TAR file=readwrite-data rc=0 scope=./var,./opt state=extracted
+[K[ [31m*[1;31m*[0m[31m*  [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[    [31m*[1;31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[     [31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[  [31m*[1;31m*[0m[31m* [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[31m*[1;31m*[0m[31m*   [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[1;31m*[0m[31m*    [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[0m[31m*     [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[  [31m*[1;31m*[0m[31m* [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[   [31m*[1;31m*[0m[31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[     [31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[   [31m*[1;31m*[0m[31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[  [31m*[1;31m*[0m[31m* [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[31m*[1;31m*[0m[31m*   [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[0m[31m*     [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[K[[1;31m*[0m[31m*    [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[[31m*[1;31m*[0m[31m*   [0m] (2 of 2) A start job is running for dev-ttymxc0.device[K[ [31m*[1;31m*[0m[31m*  [0m] (2 of 2) A start job is running for dev-ttymxc0.deviceNAC_FULLOS_PREPARE_TAR file=ui-app-data-resource rc=0
+NAC_FULLOS_PREPARE_LO rc=0
+[K[  [31m*[1;31m*[0m[31m* [0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[  163.590027] libphy: fec_enet_mii_bus: probed
+[  163.620969] fec 2188000.ethernet eth0: registered PHC device 0
+[K[   [31m*[1;31m*[0m[31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)[  163.733785] fec 2188000.ethernet eth0: Freescale FEC PHY driver [Generic PHY] (mii_bus:phy_addr=2188000.ethernet:06, irq=-1)
+[  163.743882] IPv6: ADDRCONF(NETDEV_UP): eth0: link is not ready
+NAC_FULLOS_PREPARE_NET eth0_rc=0 host=10.0.2.2
+NAC_FULLOS_DBUS_START addr=unix:path=/run/dbus/system_bus_socket
+NAC_FULLOS_DBUS_PID pid=1166
+[K[    [31m*[1;31m*[0m] (1 of 2) A start job is running for NAC full-OS prep...s, stock D-Bus)NAC_FULLOS_DBUS_SOCKET present=1 waited=1s
+[K[     [31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.device[  165.750797] libphy: 2188000.ethernet:06 - Link is Up - 100/Full
+NAC_FULLOS_DBUS_PIDFILE source=pidof pid=1166
+[  165.770910] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+[K[    [31m*[1;31m*[0m] (2 of 2) A start job is running for dev-ttymxc0.deviceNAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=0s
+NAC_FULLOS_SOFTWARE_COMPOSITOR=0 gal=1
+NAC_FULLOS_PREPARE_DONE
+[K[[32m  OK  [0m] Started NAC full-OS prepare (tmpfs data roots, stock D-Bus).
+         Starting NAC stock HMI/status-bar asset staging...
+         Starting NAC MT Touch uinput bridge (QEMU stock lane only)...
+         Starting nac-vuc-key.service...
+NAC_FULLOS_HMI_ASSETS_BEGIN
+         Starting GENIVI DLT logging daemon...
+NAC_FULLOS_HMI_ASSETS_OPT rc=0 state=reused source=nac-prepare.service
+[[32m  OK  [0m] Listening on D-Bus System Message Bus Socket.
+         Starting Persistence Administration Service...
+         Starting D-Bus System Message Bus...
+         Starting udev Kernel Device Manager...
+NAC_FULLOS_HMI_ASSETS_WELCOME staged=1
+         Starting Recreate Volatile Files and Directories...
+         Starting Journal Service...
+[  169.421039] systemd-udevd[1185]: starting version 204
+[[32m  OK  [0m] Started NAC MT Touch uinput bridge (QEMU stock lane only).
+[[32m  OK  [0m] Started udev Kernel Device Manager.
+NAC_MT_TOUCH_BEGIN pid=1198 path=/bin:/sbin:/usr/bin:/usr/sbin
+[[32m  OK  [0m] Started nac-vuc-key.service.
+NAC_MT_TOUCH active-marker path=/run/nac-input/mt-touch-active
+[[32m  OK  [0m] Started D-Bus System Message Bus.
+         Starting NAC mock radio/audio hook (W3)...
+[[32m  OK  [0m] Started NAC mock radio/audio hook (W3).
+         Starting NAC mock navigation hook (W4)...
+[[32m  OK  [0m] Started NAC mock navigation hook (W4).
+         Starting NAC mock network hook (W4)...
+[[32m  OK  [0m] Started NAC mock network hook (W4).
+         Starting NAC mock vehicle/status hook (W2)...
+[[32m  OK  [0m] Started NAC mock vehicle/status hook (W2).
+         Starting Sample guest vehicle clock, storage and unit health...
+[[32m  OK  [0m] Started Sample guest vehicle clock, storage and unit health.
+         Starting Node Startup Controller (NSC)...
+         Starting NodeStateManager (NSM)...
+         Starting NAC disposable VUC and persist device setup...
+         Starting NAC full-OS slirp network (eth0 10.0.2.15)...
+NAC_MT_TOUCH rules=installed path=/run/udev/rules.d/62-nac-mt-touch.rules
+NAC_MOCK_RADIO_SKIPPED reason=disabled
+NAC_MOCK_AUDIO_SKIPPED reason=disabled
+NAC_MT_TOUCH udevadm=present path=/usr/bin/udevadm
+Job dev-ttymxc0.device/start timed out.
+[[1;31m TIME [0m] Timed out waiting for device dev-ttymxc0.device.
+[[1;33mDEPEND[0m] Dependency failed for Serial Getty on ttymxc0.
+[[32m  OK  [0m] Reached target Login Prompts.
+[[32m  OK  [0m] Started Recreate Volatile Files and Directories.
+[  177.907829] systemd-journald[1191]: Failed to resolve 'systemd-journal' group: No such process
+NAC_VUC_PERSIST_BEGIN device=label:persist snapshot=on
+NAC_MOCK_NET_WORKER_PID=1263
+NAC_FULLOS_NET_BEGIN pid=1234
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+NAC_MT_TOUCH uinput-ko path=/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/drivers/input/misc/uinput.ko
+NAC_MT_TOUCH input-core=insmod path=/lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/drivers/input/input-core.ko
+[[32m  OK  [0m] Started Journal Service.
+NAC_MT_TOUCH uinput=try loader=input-core:/sbin/insmod
+         Starting Trigger Flushing of Journal to Persistent Storage...
+[[32m  OK  [0m] Reached target System Initialization.
+NAC_MOCK_NET_WORKER_PID=1303
+NAC_MOCK_NAV_NET_LOG=/tmp/nac-mock-nav-net.log
+[[32m  OK  [0m] Reached target Basic System.
+[[32m  OK  [0m] Reached target Multi-User System.
+[[32m  OK  [0m] Reached target NAC full-OS QEMU target (stock systemd + stock units).
+[  182.539668] ntw: rtp version: 1.1.16[  182.543957] Latency ringbuffer activated
+[  182.778758] circ: Max entry size = 256
+[  182.779650] circ: Total memory = 65536
+[  182.785378] circ: Using static memory
+[  183.786208] LVDS: Probe function called
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_STACK=begin[  183.849677] pps: probe called
+[  183.853707] pps: Successfull GPIO request.
+[  183.856784] pps: Successfull GPIO set as input request.
+[  183.947117] pps: Successfull GPIO export request.
+[  183.948388] pps: GPIO 95 mapped to IRQ 255
+[  184.006631] pps: success, Irq 255, gpio 95 obtained
+[  184.079706] pps: PPS GPS timestamping module completely loaded.
+[  184.108797] pps: PPS GPS timestamping module loading...
+[  184.380575] input: Continental Local Gestures as /devices/virtual/input/input0
+[  184.474715] input: Continental Global Gestures as /devices/virtual/input/input1
+[  184.573675] input: Continental Handwriting as /devices/virtual/input/input2
+[  184.686773] mxc_vpu 2040000.vpu: VPU initialized
+[  184.732560] LVDS: Installing Continental Display Driver
+[  184.859958] ntw: pers_vuc_init
+[  184.962622] spi_slave: delay_tx_us = 150
+[  185.129667] spi_slave: starting rtp_parser
+[  185.216886] ------------[ cut here ]------------
+[  185.225263] WARNING: at drivers/base/dd.c:286 driver_probe_device+0x5c/0x1fc()
+[  185.226800] Modules linked in: spi_imx(+) mxc_asrc(+) spi_bitbang snd_soc_fsl_spdif(+) mxc_vpu snd_imxesai_sdmamux(+) snd_soc_fsl_ssi pps_gpio_irq(O) lvds_ts(O) uio_of_genirq ntw(O+) snd_soc_imx_generic_codec uio_pdrv_genirq uio mxs_viim input_core fec ipv6 autofs4 vfat msdos fat ext4 jbd2 mbcache sdhci_esdhc_imx sdhci_pltfm sdhci led_class mmc_block
+[  185.297504] CPU: 1 PID: 1323 Comm: systemd-udevd Tainted: G           O 3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56 #1
+[  185.331946] [<80012a84>] (unwind_backtrace+0x0/0xe0) from [<80010b90>] (show_stack+0x10/0x14)
+[  185.333878] [<80010b90>] (show_stack+0x10/0x14) from [<80029ab4>] (warn_slowpath_common+0x4c/0x6c)
+[  185.358398] mxc_asrc 2034000.asrc: mxc_asrc registered
+[  185.371329] [<80029ab4>] (warn_slowpath_common+0x4c/0x6c) from [<80029b64>] (warn_slowpath_null+0x18/0x20)
+[  185.375470] [<80029b64>] (warn_slowpath_null+0x18/0x20) from [<801b2014>] (driver_probe_device+0x5c/0x1fc)
+[  185.390810] ntw: amp_vuc_init
+[  185.394007] [<801b2014>] (driver_probe_device+0x5c/0x1fc) from [<801b2270>] (__driver_attach+0x78/0xac)
+[  185.413536] [<801b2270>] (__driver_attach+0x78/0xac) from [<801b0788>] (bus_for_each_dev+0x70/0x84)
+[  185.416611] [<801b0788>] (bus_for_each_dev+0x70/0x84) from [<801b1810>] (bus_add_driver+0xd8/0x214)
+[  185.445591] [<801b1810>] (bus_add_driver+0xd8/0x214) from [<801b27ec>] (driver_register+0x9c/0xe4)
+[  185.493060] [<801b27ec>] (driver_register+0x9c/0xe4) from [<800085dc>] (do_one_initcall+0x8c/0x12c)
+[  185.496302] [<800085dc>] (do_one_initcall+0x8c/0x12c) from [<80072338>] (load_module+0x155c/0x1b6c)
+[  185.498795] [<80072338>] (load_module+0x155c/0x1b6c) from [<80072a08>] (SyS_init_module+0xc0/0xd8)
+[  185.518569] [<80072a08>] (SyS_init_module+0xc0/0xd8) from [<8000da00>] (ret_fast_syscall+0x0/0x30)
+[  185.551794] ---[ end trace 065c1883d7067378 ]---
+[  185.554691] spi_imx 2008000.ecspi: spi_imx_probe Test version with fix
+[  185.581717] spi_imx: probe of 2008000.ecspi failed with error -22
+[  185.593174] spi_imx 200c000.ecspi: spi_imx_probe Test version with fix
+[  185.636406] ntw: done init
+[  185.762105] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[  185.775495] imx-sdma 20ec000.sdma: SDMA registers dump:
+[  185.781570] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[  185.785090] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[  185.788043] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[  185.791415] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[  185.796394] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[  185.801799] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[  185.807222] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[  185.809876] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[  185.819411] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[  185.821544] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[  185.828812] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[  185.830571] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[  185.834289] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[  185.839960] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[  185.842929] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[  185.847318] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[  185.849232] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[  185.851184] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[  185.854358] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[  185.855725] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[  185.857179] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[  185.861480] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[  185.864234] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[  186.172709] spi_imx 200c000.ecspi: error in TX dma configuration.
+[  186.195702] spi_imx 200c000.ecspi: dma setup error,use pio instead
+
+NAC_MOCK_VEHICLE_STARTED pid=1306
+NAC_MOCK_STATUSLINE_HOOK started pid=1306
+[  187.647451] spi_imx 200c000.ecspi: probed
+NAC_MOCK_NET_HOOK=1
+NAC_MOCK_NAV_HOOK=1[  187.674114] spi_imx 2010000.ecspi: spi_imx_probe Test version with fix
+[  187.697497] spi_imx 2010000.ecspi: imx6 optimized driver used
+[  187.707235] spi_imx 2010000.ecspi: imx6 optimized irq
+[  187.739135] spi_imx 2010000.ecspi: dma setup, master is dma capable
+
+NAC_MOCK_NET_HELPER=/tmp/nac/services.d/libNacShmShow.so
+NAC_MOCK_NET_STACK=begin[  190.178329] spi_imx 2010000.ecspi: probed
+[  190.196360] spi_imx 2018000.ecspi: spi_imx_probe Test version with fix
+[  190.216200] of_dma_request_slave_channel: dma-names property missing or empty
+[  190.238764] spi_imx 2018000.ecspi: cannot get the TX DMA channel!
+[  190.241166] spi_imx 2018000.ecspi: dma setup error,use pio instead
+[  190.949918] spi_imx 2018000.ecspi: probed
+
+NAC_MOCK_NET_CONNMAN=skipped reason=already_ran marker=/tmp/nac-mock-nav-net/net-stack.ran[  191.762223] imx_thermal tempmon.11: no trip point specified, using default value 85000 in millicelsius
+[  191.764501] imx_thermal tempmon.11: invalid sensor calibration data
+[  191.799402] imx_thermal tempmon.11: failed to get sensor data
+[  191.800828] imx_thermal: probe of tempmon.11 failed with error -22
+[  192.286775] caam 2100000.caam: device ID = 0x00000000 (Era -524)
+[  192.288513] caam 2100000.caam: job rings = 2, qi = 0
+
+NAC_MOCK_NET_STACK=end
+NAC_MOCK_NET_TRIGGER=ready
+NAC_MOCK_NET_ENV_DISPLAY mode=stock-wayland xvfb=skipped reason=with-gal-shim
+NAC_GALCORE_STUB_BEGIN pid=1312
+NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=0s
+[  197.349814] imx-generic-ssi sound_bluetooth.21:  bluetooth <-> 2028000.ssi mapping ok
+Aborted (core dumped)
+[  198.843473] imx-spdif sound-spdif.26:  dit-hifi <-> 2004000.spdif mapping ok
+[  199.343318] imx-generic-ssi sound_texttospeech.23:  texttospeech <-> 202c000.ssi mapping ok
+[  200.414361] snd-soc-dummy snd-soc-dummy: ASoC: Failed to create platform debugfs directory
+[  200.775462] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+[  201.514702] imx-generic-ssi sound_soundgenerator_microphone.25:  snd-soc-dummy-dai <-> asrc_p2p.4 mapping ok
+[  201.616932] imx-generic-ssi sound_soundgenerator_microphone.25:  soundgenerator_microphone <-> 2030000.ssi mapping ok
+NAC_MT_TOUCH uinput=loader-failed loader=input-core:/sbin/insmod err=1 detail=Error: could not insert module /lib/modules/3.10.53.270d5480c20d4e6177e8a5b65b6e92b5d05fb7b5-rt56/kernel/drivers/input/input-core.ko: File exists
+NAC_MT_TOUCH uinput=try loader=/sbin/insmod
+VCAR_BEGIN epoch=189 uptime=200.29
+[  205.889740] mousedev: PS/2 mouse device common for all mice
+[  208.139223] ovip-sys-process-udev.sh: add 'EXCLUDED': rx-0 
+[  208.192326] ovip-sys-process-udev.sh: -> Ethernet adapter: : SubSystem: queues
+[  208.441603] ovip-sys-process-udev.sh: -> Device ignored
+[  208.493123] hidraw: raw HID events driver (C) Jiri Kosina
+NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s
+[  209.954099] usbcore: registered new interface driver usbhid
+[  209.961714] caam_jr 2101000.jr0: failed to flush job ring 0
+[  209.963020] caam_jr: probe of 2101000.jr0 failed with error -5
+[  209.969417] usbhid: USB HID core driver
+[  209.975319] caam_jr 2102000.jr1: failed to flush job ring 1
+[  209.978230] caam_jr: probe of 2102000.jr1 failed with error -5
+[  211.209204] SCSI subsystem initialized
+VCAR_MOUNT /Data/mnt-wt absent
+pas-daemon.service: main process exited, code=exited, status=1/FAILURE
+Unit pas-daemon.service entered failed state.
+Triggering OnFailure= dependencies of pas-daemon.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+[  212.142615] usb-storage 2-1:1.0: USB Mass Storage device detected
+[  212.202868] scsi0 : usb-storage 2-1:1.0
+[  212.342878] usbcore: registered new interface driver usb-storage
+[  212.390952] input: QEMU QEMU USB Tablet as /devices/soc0/soc.1/2100000.aips-bus/2184600.usb/ci_hdrc.2/usb3/3-1/3-1:1.0/input/input3
+[  212.532308] hid-generic 0003:0627:0001.0001: input,hidraw0: USB HID v0.01 Mouse [QEMU QEMU USB Tablet] on usb-ci_hdrc.2-1/input0
+[  213.702486] scsi 0:0:0:0: Direct-Access     QEMU     QEMU HARDDISK    2.5+ PQ: 0 ANSI: 5
+VCAR_MOUNT /media/nav/map absent
+VCAR_DEVICE /dev/vuc_can present
+VCAR_DEVICE /dev/fb0 present
+[  214.765367] sd 0:0:0:0: [sda] 16384 512-byte logical blocks: (8.38 MB/8.00 MiB)
+[  215.020455] sd 0:0:0:0: [sda] Write Protect is off
+[  215.061615] sd 0:0:0:0: [sda] Write cache: enabled, read cache: enabled, supports DPO and FUA
+NAC_GALCORE_STUB_NODE state=created major=1 minor=3 mode=0660
+[  215.662608]  sda: unknown partition table
+NAC_MOCK_VEHICLE_WATCH_ADD fd=3
+NAC_MOCK_VEHICLE_PEER_READY addr=unix:path=/tmp/nac-sensor-bus,guid=43bf02b3e066d5966455f44b000000d2
+[  216.248723] sd 0:0:0:0: [sda] Attached SCSI disk
+NAC_MT_TOUCH uinput=loaded loader=/sbin/insmod
+NAC_MT_TOUCH uinput=present path=/dev/uinput waited=0s[  216.695792] lvds_toucscreen open called
+
+[  213.161520]~DLT~ 1664~NOTICE   ~Starting DLT Daemon; DLT Package Version: 2.11.0 ALPHA, Package Revision: , build on Aug 18 2022 08:49:43
++SYSTEMD +SYSTEMD_WATCHDOG -TEST -SHM
+
+[  213.327996]~DLT~ 1664~INFO     ~System booted with systemd
+[  213.856560]~DLT~ 1664~WARNING  ~FIFO user /tmp/dlt error: 'No such file or directory'.  Re-create it.
+[  213.865726]~DLT~ 1664~INFO     ~Changed FIFO size of '/tmp/dlt' to 262144 bytes
+
+udevadm settle - timeout of 10 seconds reached, the event queue contains:
+  /sys/devices/soc0/soc.1/2100000.aips-bus/2184200.usb/ci_hdrc.1/usb2/2-1/2-1:1.0/host0/target0:0:0/0:0:0:0/block/sda (1009)
+crw-rw-r--    1 root     root        1,   3 Jan  1 02:33 /dev/galcore
+[1;31mpas-daemon.service[0m loaded [1;31mfailed failed[0m Persistence Administration Service
+NAC_GALCORE_STUB_DONE
+NAC_VUC_PERSIST_SETTLE state=timeout device=label:persist
+[  214.680878]~DLT~ 1664~INFO     ~dlt_daemon_socket_open: Socket created - socket_family:2, socket_type:1, protocol:6
+VCAR_END rc=0
+[  216.062506]~DLT~ 1664~INFO     ~dlt_daemon_socket_open: Listening on the default DLT port.
+[  216.381213]~DLT~ 1664~INFO     ~dlt_daemon_socket_open: Socket send queue size: 16384
+NAC_MOCK_CARINFO_SIGNAL_WATCH add_match_failed err=(none)
+[  216.480937]~DLT~ 1664~INFO     ~<Systemd watchdog> initialized with 900s timer
+[  216.634841]~DLT~ 1664~WARNING  ~DLT runtime-application load, cannot open file /tmp/dlt-runtime-application.cfg: No such file or directory
+[  216.680885]~DLT~ 1664~INFO     ~Runtime Option: LoggingMode=3
+[  216.842825]~DLT~ 1664~INFO     ~Ringbuffer configuration: 500000/10000000/500000
+NAC_MOCK_VEHICLE_NAME sensor rc=1
+NAC_MOCK_VEHICLE_NAME sensorserver rc=1
+NAC_MOCK_VEHICLE_READY interfaces=ISensorServer,ISensorConnection names=com.contiautomotive.sensor,com.contiautomotive.sensorserver peer=unix:path=/tmp/nac-sensor-bus,guid=43bf02b3e066d5966455f44b000000d2
+NAC_MOCK_NET_CONNMAN launch=connmand
+[  220.399726]~DLT~ 1664~NOTICE   ~Failed to open ECU Software version file.
+NAC_MOCK_VEHICLE_POWERTRAIN kind=auto ev=unknown hybrid_present=unknown electric_motor_present=unknown source=default
+NAC_MOCK_VEHICLE_VALUES powertrain:auto published=ext_temp:raw(id405),temp_unit:C(id576),clock:2026-11-24T09:41Z(ids735,737,738,739,740),driving_state:run intended=speed:0->60km/h,fuel:62%,range:380km,odometer:42123km,coolant:90C,doors:closed,climate:21C
+[  220.614552]~DLT~ 1664~INFO     ~<Timing packet> initialized with 1s timer
+NAC_GAL_BIND_BEGIN pid=1822
+[  221.434456]~DLT~ 1664~INFO     ~Switched to buffer state for socket connections.
+NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=121 tenths=205 source=NAC_MOCK_EXT_TEMP_RAW
+NAC_MOCK_VEHICLE_TELEMETRY ignition=1 engine=1 prnd=D speed_centi_kph=6000 odometer_tenths_km=421230 fuel_pct=62 range_km=380 ext_temp_raw=121 coolant_c=90 doors_closed=1 ice_mode=1 obc_inst_raw=72 obc_trip1=68/128/68 obc_trip2=64/46/64 stt=00:15 valid=1/1[  225.758259] ovip-sys-process-udev.sh: add 'USB':  QEMU_QEMU_HARDDISK_1-1-0:0
+[  225.776476] ovip-sys-process-udev.sh: - Serial: 1-1
+
+[  225.902098] ovip-sys-process-udev.sh: - Partition type: ext4
+[  225.909711] ovip-sys-process-udev.sh: -> Trigger luc@event-media.service
+NAC_MT_TOUCH source-resolved devnode=/dev/input/event3 via=sysfs waited=0s
+NAC_MT_TOUCH bridge=started pid=1864 source=/dev/input/event3 name=NAC MT Touch
+pas-daemon.service: main process exited, code=exited, status=1/FAILURE
+Unit pas-daemon.service entered failed state.
+Triggering OnFailure= dependencies of pas-daemon.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+[  228.670583] input: NAC MT Touch as /devices/virtual/input/input4
+NAC_MT_TOUCH device=created name=NAC MT Touch uinput=/dev/uinput source=/dev/input/event3
+NAC_MT_TOUCH map src_x=0,32767 src_y=0,32767 dst_x=32767 dst_y=32767
+[  225.261750]~DLT~ 1664~WARNING  ~open() failed to /tmp/dlt1824, errno=2 (No such file or directory)!
+NAC_VUC_PERSIST_DEVICE path=/dev/persist target=/dev/persist fs=ext4
+NAC_VUC_PERSIST_READY
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=0 prev=-1
+NAC_MOCK_BROKER_GATE master=0 broker=0 hmi=0 attempt=1 traffic=0
+[  233.462606] EXT4-fs (sda): mounted filesystem with ordered data mode. Opts: (null)
+NAC_VUC_PERSIST_MOUNT path=/Data/mnt-wt state=mounted
+NAC_STOCK_AUDIO_NULL_READY socket=/var/run/pulse/native sink=null driver=module-null-sink.c
+NAC_MOCK_VEHICLE_NAMES_WAIT sensor_owner=1 wait=1s
+NAC_GAL2D_UIO state=ready device=/dev/uio0 group=video
+NAC_VUC_PERSIST_MARKER path=/run/data_mnt_wt_mounted state=present
+NAC_VUC_PERSIST_NTW loaded=1 module=ntw.ko
+NAC_VUC_PERSIST_VUC key=/dev/vuc_key can=/dev/vuc_can state=ready
+NAC_MT_TOUCH node=/dev/input/nac-touch0 source=udev waited=1s
+NAC_GAL_BIND state=scoped shim=/tmp/nac/libGAL.so dir=/tmp/nac/gal-shim
+NAC_DATETIMEDISP_BEGIN app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 temp=1 rct=/tmp/nac/assets/rct-master-datetimedisp.itz
+NAC_DATETIMEDISP_TEMP_KEY key=ERG_OVIP_AD4_BTEL_T_EXT_000 value=01
+NAC_DATETIMEDISP_MNT_WT wait=0s writable=1
+NAC_MOCK_NET_CONNMAN=ready wait=1s
+NAC_MT_TOUCH_PROP DEVNAME=/dev/input/event4
+NAC_MT_TOUCH_PROP ID_INPUT=1
+NAC_MT_TOUCH_PROP ID_INPUT_ABS=1
+NAC_MT_TOUCH_PROP ID_INPUT_TOUCHSCREEN=1
+NAC_MT_TOUCH state=ready node=/dev/input/nac-touch0 bridge_pid=1864
+NAC_MT_TOUCH_SOURCE /dev/input/event3
+NAC_MT_TOUCH_DONE
+[  248.236226] imx-sdma 20ec000.sdma: Timeout waiting for CH0 ready
+[  248.242328] imx-sdma 20ec000.sdma: SDMA registers dump:
+[  248.243691] imx-sdma 20ec000.sdma: dump:         SDMA_H_C0PTR     0x00000000
+[  248.245238] imx-sdma 20ec000.sdma: dump:         SDMA_H_START     0x00000000
+[  248.248896] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTOVR     0x00000000
+[  248.255777] imx-sdma 20ec000.sdma: dump:        SDMA_H_DSPOVR     0x00000000
+[  248.257197] imx-sdma 20ec000.sdma: dump:       SDMA_H_HOSTOVR     0x00000000
+[  248.258768] imx-sdma 20ec000.sdma: dump:         SDMA_H_RESET     0x00000000
+[  248.260128] imx-sdma 20ec000.sdma: dump:        SDMA_H_EVTERR     0x00000000
+[  248.267132] imx-sdma 20ec000.sdma: dump:       SDMA_H_INTRMSK     0x00000000
+[  248.273555] imx-sdma 20ec000.sdma: dump:           SDMA_H_PSW     0x00000000
+[  248.277329] imx-sdma 20ec000.sdma: dump:     SDMA_H_EVTERRDBG     0x00000000
+[  248.281514] imx-sdma 20ec000.sdma: dump:        SDMA_H_CONFIG     0x00000000
+[  248.287844] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_ENB     0x00000000
+[  248.292508] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_DATA     0x00000000
+[  248.293740] imx-sdma 20ec000.sdma: dump:      SDMA_ONCE_INSTR     0x00000000
+[  248.298904] imx-sdma 20ec000.sdma: dump:       SDMA_ONCE_STAT     0x00000000
+[  248.302283] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_CMD     0x00000000
+[  248.305237] imx-sdma 20ec000.sdma: dump:      SDMA_EVT_MIRROR     0x00000000
+[  248.317765] imx-sdma 20ec000.sdma: dump:     SDMA_ILLINSTADDR     0x00000000
+[  248.319594] imx-sdma 20ec000.sdma: dump:        SDMA_CHN0ADDR     0x00000000
+[  248.329738] imx-sdma 20ec000.sdma: dump:        SDMA_ONCE_RTB     0x00000000
+[  248.335679] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF1     0x00000000
+[  248.377268] imx-sdma 20ec000.sdma: dump:     SDMA_XTRIG_CONF2     0x00000000
+[  248.388819] imx-sdma 20ec000.sdma: dump:        SDMA_CHNPRI_0     0x00000000
+[  249.025499] imx-uart 21f4000.serial: error in RX dma configuration.
+NAC_MOCK_NET_CONNMAN_AUTH launch=ConnmanAuthAgent
+NAC_MOCK_NET_STACK=end
+VCAR_BEGIN epoch=248 uptime=249.36
+NAC_MOCK_NET_TRIGGER=ready
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=43bf02b3e066d5966455f44b000000d2
+NAC_MOCK_VEHICLE_PEER_CONNECT
+VCAR_MOUNT /Data/mnt-wt ext4 rw,relatime,data=ordered
+NAC_MOCK_NET_ENV_DISPLAY mode=stock-wayland xvfb=skipped reason=with-gal-shim
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=404
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=1 ids=404
+sh[1934]: NAC_STOCK_AUDIO_RCT_STAGE scope=/ state=created
+VCAR_MOUNT /media/nav/map absent
+VCAR_DEVICE /dev/vuc_can present
+VCAR_DEVICE /dev/fb0 present
+NAC_MOCK_VEHICLE_REGISTER n=1 ids=480
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=1 total=2 ids=480
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=735,737,738,739,740,734,736
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=9 ids=735,737,738,739,740,734,736
+NAC_MOCK_VEHICLE_SOCKADDR addr=unix:path=/tmp/nac-sensor-bus,guid=43bf02b3e066d5966455f44b000000d2
+NAC_MOCK_VEHICLE_PEER_CONNECT
+NAC_MOCK_VEHICLE_REGISTER n=7 ids=473,475,480,478,477,479,472
+NAC_MOCK_VEHICLE_REGISTER peer=1 on=1 n=7 total=7 ids=473,475,480,478,477,479,472
+VCAR_END rc=0
+NAC_MOCK_NET_ENV_READY xvfb=n/a net=1 wait=0s
+NAC_MOCK_STATUSLINE_CARINFO_OWNER owner=1 prev=0
+NAC_MOCK_CARINFO_PUSH_PACED every_ms=45000 ids=734..740
+sh[1934]: NAC_STOCK_AUDIO_RCT_STAGE scope=/node state=created
+NAC_MOCK_CARINFO_SIGNAL member=TimeFormatUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+NAC_MOCK_CARINFO_SIGNAL member=DateTimeStatusUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+NAC_MOCK_CARINFO_SIGNAL member=DisplayTypeUpdated path=/com/contiautomotive/carinfo/DateTime sig=y
+Time has been changed
+NAC_MOCK_CARINFO_SIGNAL member=SystemTimeUpdated path=/com/contiautomotive/carinfo/DateTime sig=
+Time has been changed
+Time has been changed
+Time has been changed
+NAC_MOCK_VEHICLE_SET call=1 n=6 total=6
+sh[1934]: NAC_STOCK_AUDIO_RCT_STAGE scope=/defaultData state=created
+NAC_MOCK_VEHICLE_SET call=2 n=6 total=6
+Time has been changed
+NAC_DATETIMEDISP_RCT_STAGE app=ovip-sys-hmi-uifwkmasterprocess rct=/tmp/nac/assets/rct-master-datetimedisp.itz copies=15
+Time has been changed
+Time has been changed
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+sh[1934]: NAC_STOCK_AUDIO_RCT_STAGE scope=/user state=created
+NAC_FULLOS_HMI_ASSETS_AMBIANCE staged=18
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+sh[1934]: NAC_STOCK_AUDIO_RCT_STAGE scope=/user/1 state=created
+NAC_DATETIMEDISP_PAS wait=0s pid=1938 owned=1
+NAC_DATETIMEDISP_SEED_BEGIN file=/tmp/nac-datetimedisp-seed.txt
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+sh[1934]: NAC_STOCK_AUDIO_RCT_STAGE scope=/shared_public state=created
+sh[1934]: NAC_STOCK_AUDIO_RCT app=ovip-core-audio-system-adapter
+nac-gal-bind.service operation timed out. Aborting with crashDump.
+Unit nac-gal-bind.service entered failed state.
+NAC_FULLOS_HMI_ASSETS_WH_ART staged=12
+AudioSystemAdapter[2333]: NAC_STOCK_VUC_AUDIO_OFFLINE loaded=1
+[  281.020122] tun: Universal TUN/TAP device driver, 1.6
+[  281.023636] tun: (C) 1999-2004 Max Krasnyansky <maxk@qualcomm.com>
+NAC_INPUT_SEAT_BEGIN pid=2377
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libInternalApplicationGroupPlugin staged=1
+NAC_INPUT_SEAT rules=installed path=/run/udev/rules.d/61-nac-input-tablet.rules
+NAC_INPUT_SEAT udevadm=present path=/usr/bin/udevadm
+NAC_FULLOS_HMI_ASSETS_GROUP plugin=libGroupsPluginInterface staged=1
+NAC_FULLOS_HMI_ASSETS_GROUPS=internal-only
+NAC_FULLOS_HMI_ASSETS_DONE
+NAC_INPUT_SEAT node=/dev/input/nac-touch0 source=mt-bridge role=/dev/input/nac-touch0
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+NAC_INPUT_SEAT seat=1 device=/dev/input/nac-touch0 state=bound
+NAC_INPUT_SEAT config=/run/nac-input/compositor.conf plugin=ok
+NAC_INPUT_SEAT_SOURCE /etc/wayland/compositor.conf
+NAC_INPUT_SEAT_LINE 30:input[1] = /dev/input/nac-touch0
+NAC_INPUT_SEAT_LINE 31:input[2] = /dev/input/handwriting0
+NAC_INPUT_SEAT_DONE
+NAC_PCL_SEED_INIT app=ovip-sys-hmi-uifwkmasterprocess rc=0
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DSN_BTEL_DATE_TIME_DISP_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-uifwkmasterprocess key=ERG_OVIP_AD4_BTEL_T_EXT_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_AD4_BTEL_T_EXT_000 len=1 hex=01
+NAC_PCL_SEED_DONE app=ovip-sys-hmi-uifwkmasterprocess ok=2 fail=0
+[  273.518398]~DLT~ 2304~WARNING  ~No application registered while trying to register ContextID  PCL!
+[  273.545839]~DLT~ 2304~WARNING  ~No application registered while trying to register ContextID PCOM!
+[  276.960042]~DLT~ 2304~WARNING  ~No application registered while trying to register ContextID lldb!
+NAC_DATETIMEDISP_SEED_RC attempt=1 rc=0
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+NAC_DATETIMEDISP_DONE ok=1 app=ovip-sys-hmi-uifwkmasterprocess key=ERG_DSN_BTEL_DATE_TIME_DISP_000 value=01 temp=1 attempts=1
+connman.service holdoff time over, scheduling restart.
+VCAR_SEED app=ovip-sys-conn-internet-app
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+[  290.934118]~DLT~ 2551~WARNING  ~No application registered while trying to register ContextID  PCL!
+[  290.969154]~DLT~ 2551~WARNING  ~No application registered while trying to register ContextID PCOM!
+NAC_PCL_SEED_INIT app=ovip-sys-conn-internet-app rc=0
+[  292.173421]~DLT~ 2551~WARNING  ~No application registered while trying to register ContextID lldb!
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_DUU_BTEL_HW_WIFI_000 len=1 rc=1 ok
+bluetooth.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_READ key=ERG_DUU_BTEL_HW_WIFI_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_E2R_BTEL_OPTION_WIFI_000 len=1 rc=1 ok
+sh[2138]: NAC_NATIVE_JUKEBOX_MOUNT_FAIL device=/dev/sda
+NAC_PCL_SEED_READ key=ERG_E2R_BTEL_OPTION_WIFI_000 len=1 hex=01
+sh[2138]: NAC_NATIVE_JUKEBOX_NO_MP3
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_DTU_BTEL_CONNECT_WIFI_CLI_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DTU_BTEL_CONNECT_WIFI_CLI_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_DTW_BTEL_CONNECT_WIFI_AP_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DTW_BTEL_CONNECT_WIFI_AP_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_DUZ_BTEL_DIAG_ML_ON_OFF_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DUZ_BTEL_DIAG_ML_ON_OFF_000 len=1 hex=01
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_OVIP_BZ3_BTEL_ATT_DG_INTERNET_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_BZ3_BTEL_ATT_DG_INTERNET_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_OVIP_EHT_BTEL_CONF_WEB_PORTAL_001 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_EHT_BTEL_CONF_WEB_PORTAL_001 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_OVIP_D2E_BTEL_ATT_DG_CONF_INTERNET_001 len=2 rc=2 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_D2E_BTEL_ATT_DG_CONF_INTERNET_001 len=2 hex=0b01
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_OVIP_LOADING_SETUP_HWCONFIG len=3 rc=3 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_LOADING_SETUP_HWCONFIG len=3 hex=000001
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-conn-internet-app key=ERG_OVIP_EEN_BTEL_AAP_ON_OFF_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_EEN_BTEL_AAP_ON_OFF_000 len=1 hex=01
+NAC_PCL_SEED_DONE app=ovip-sys-conn-internet-app ok=11 fail=0
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+VCAR_SEED app=ovip-sys-hmi-settings-app
+Time has been changed
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+Time has been changed
+connman.service holdoff time over, scheduling restart.
+[  302.802044]~DLT~ 2717~WARNING  ~No application registered while trying to register ContextID  PCL!
+[  302.875972]~DLT~ 2717~WARNING  ~No application registered while trying to register ContextID PCOM!
+Time has been changed
+NAC_PCL_SEED_INIT app=ovip-sys-hmi-settings-app rc=0
+[  303.872579]~DLT~ 2717~WARNING  ~No application registered while trying to register ContextID lldb!
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-settings-app key=ERG_OVIP_PROFILE_NAME_1 len=4 rc=4 ok
+connman.service: main process exited, code=exited, status=1/FAILURE
+NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_1 len=4 hex=44656d6f
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-settings-app key=ERG_OVIP_PROFILE_NAME_2 len=9 rc=9 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_2 len=9 hex=50726f66696c652032
+NAC_PCL_SEED_WRITE app=ovip-sys-hmi-settings-app key=ERG_OVIP_PROFILE_NAME_3 len=9 rc=9 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_3 len=9 hex=50726f66696c652033
+NAC_PCL_SEED_DONE app=ovip-sys-hmi-settings-app ok=3 fail=0
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+connman.service: main process exited, code=exited, status=1/FAILURE
+VCAR_SEED app=ovip-sys-veh-climate
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+[  309.930281]~DLT~ 2820~WARNING  ~No application registered while trying to register ContextID  PCL!
+[  310.022538]~DLT~ 2820~WARNING  ~No application registered while trying to register ContextID PCOM!
+NAC_PCL_SEED_INIT app=ovip-sys-veh-climate rc=0
+[  311.348619]~DLT~ 2820~WARNING  ~No application registered while trying to register ContextID lldb!
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_DFQ_BTEL_AIRFLOW_BY_LEVEL_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DFQ_BTEL_AIRFLOW_BY_LEVEL_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_DFY_BTEL_CLIM_AUTO_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DFY_BTEL_CLIM_AUTO_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000 len=1 rc=1 ok
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+NAC_PCL_SEED_READ key=ERG_OVIP_D8Z_BTEL_ATT_DG_PRES_CLIM_AR_000 len=1 hex=01
+bluetooth.service holdoff time over, scheduling restart.
+VCAR_BEGIN epoch=1795513331 uptime=315.65
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+ovip-sys-hmi-uifwkmasterprocess.service: main process exited, code=exited, status=127/n/a
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_EO5_BTEL_CLIM_HEATED_SEAT_CFG_000_1 len=1 hex=01
+Triggering OnFailure= dependencies of ovip-sys-hmi-systemapp.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+Unit ovip-sys-hmi-uifwkmasterprocess.service entered failed state.
+Triggering OnFailure= dependencies of ovip-sys-hmi-uifwkmasterprocess.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+VCAR_MOUNT /Data/mnt-wt ext4 rw,relatime,data=ordered
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000 len=1 hex=01
+connman.service holdoff time over, scheduling restart.
+VCAR_MOUNT /media/nav/map absent
+VCAR_DEVICE /dev/vuc_can present
+VCAR_DEVICE /dev/fb0 present
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000 len=1 hex=01
+NAC_FULLOS_BROKER_BEGIN pid=2901
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000 len=1 rc=1 ok
+[1;31mnac-gal-bind.service         [0m loaded [1;31mfailed failed[0m NAC compositor-scoped softwar
+[1;31movip-sys-...erprocess.service[0m loaded [1;31mfailed failed[0m "SYS UIFramework Master Proce
+VCAR_END rc=0
+NAC_PCL_SEED_READ key=ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_D9Y_BTEL_ATT_DG_PRES_TYPAGE_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_D9Y_BTEL_ATT_DG_PRES_TYPAGE_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-climate key=ERG_OVIP_DBI_BTEL_ATT_DG_PRES_AC_MAX_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DBI_BTEL_ATT_DG_PRES_AC_MAX_000 len=1 hex=01
+NAC_PCL_SEED_DONE app=ovip-sys-veh-climate ok=12 fail=0
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+media-audiomanager.service operation timed out. Aborting with crashDump.
+Unit media-audiomanager.service entered failed state.
+media-audiomanager.service holdoff time over, scheduling restart.
+AudioSystemAdapter[3024]: NAC_STOCK_VUC_AUDIO_OFFLINE loaded=1
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+VCAR_SEED app=ovip-sys-veh-drive-app
+[  331.216977]~DLT~ 1664~WARNING  ~open() failed to /tmp/dlt2973, errno=2 (No such file or directory)!
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+bluetooth.service holdoff time over, scheduling restart.
+[  331.808734]~DLT~ 1664~WARNING  ~Can't send current log level as response to user message register context for (Audi;764)
+[  331.909865]~DLT~ 1664~WARNING  ~Can't send current log level as response to user message register context for (Audi;529)
+[  331.978222]~DLT~ 3047~WARNING  ~No application registered while trying to register ContextID  PCL!
+[  332.094132]~DLT~ 3047~WARNING  ~No application registered while trying to register ContextID PCOM!
+NAC_PCL_SEED_INIT app=ovip-sys-veh-drive-app rc=0
+[  335.811873]~DLT~ 3047~WARNING  ~No application registered while trying to register ContextID lldb!
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DUI_BTEL_OBC_STT_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DUI_BTEL_OBC_STT_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_BTEL_AUTO_HEADLIGHT_DIPPING_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_BTEL_AUTO_HEADLIGHT_DIPPING_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DRU_BTEL_FAMILY_NAME_1_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DRU_BTEL_FAMILY_NAME_1_000 len=1 hex=01
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DRV_BTEL_FAMILY_NAME_2_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DRV_BTEL_FAMILY_NAME_2_000 len=1 hex=02
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DRW_BTEL_FAMILY_NAME_3_000 len=1 rc=1 ok
+[  338.603988]~DLT~ 1664~WARNING  ~Duplicate registration of ApplicationID: 'Audi'; registering from PID 3022, existing from PID 2886
+[  338.646501]~DLT~ 1664~WARNING  ~close() failed to ÿÿÿÿ, errno=9 (Bad file descriptor)!
+NAC_PCL_SEED_READ key=ERG_DRW_BTEL_FAMILY_NAME_3_000 len=1 hex=03
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DRX_BTEL_FAMILY_NAME_4_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DRX_BTEL_FAMILY_NAME_4_000 len=1 hex=04
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DSA_BTEL_NOM_ITEM1_FAMILLE__1_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DSA_BTEL_NOM_ITEM1_FAMILLE__1_000 len=1 hex=0b
+[  339.506543]~DLT~ 1664~WARNING  ~Duplicate registration of ApplicationID: 'ASA'; registering from PID 3024, existing from PID 2333
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DSB_BTEL_NOM_ITEM2_FAMILLE__1_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DSB_BTEL_NOM_ITEM2_FAMILLE__1_000 len=1 hex=0e
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DSC_BTEL_NOM_ITEM3_FAMILLE__1_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DSC_BTEL_NOM_ITEM3_FAMILLE__1_000 len=1 hex=1c
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DY3_BTEL_NOM_ITEM4_FAMILLE__1_001 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DY3_BTEL_NOM_ITEM4_FAMILLE__1_001 len=1 hex=30
+connman.service: main process exited, code=exited, status=1/FAILURE
+Unit connman.service entered failed state.
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DZ6_BTEL_NOM_ITEM5_FAMILLE_1_000 len=1 rc=1 ok
+connman.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_READ key=ERG_OVIP_DZ6_BTEL_NOM_ITEM5_FAMILLE_1_000 len=1 hex=18
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS9_BTEL_NOM_ITEM1_FAMILLE__2_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS9_BTEL_NOM_ITEM1_FAMILLE__2_000 len=1 hex=02
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS8_BTEL_NOM_ITEM2_FAMILLE__2_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS8_BTEL_NOM_ITEM2_FAMILLE__2_000 len=1 hex=23
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS7_BTEL_NOM_ITEM3_FAMILLE__2_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS7_BTEL_NOM_ITEM3_FAMILLE__2_000 len=1 hex=26
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS6_BTEL_NOM_ITEM4_FAMILLE__2_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS6_BTEL_NOM_ITEM4_FAMILLE__2_000 len=1 hex=1a
+connman.service: main process exited, code=exited, status=1/FAILURE
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DZ0_BTEL_NOM_ITEM5_FAMILLE_2_000 len=1 rc=1 ok
+Unit connman.service entered failed state.
+connman.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_READ key=ERG_OVIP_DZ0_BTEL_NOM_ITEM5_FAMILLE_2_000 len=1 hex=1b
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS2_BTEL_NOM_ITEM1_FAMILLE__3_000 len=1 rc=1 ok
+bluetooth.service: main process exited, code=exited, status=1/FAILURE
+Unit bluetooth.service entered failed state.
+Triggering OnFailure= dependencies of bluetooth.service.
+[1;31mFailed to enqueue OnFailure= job: Cannot assign requested address[0m
+NAC_PCL_SEED_READ key=ERG_DS2_BTEL_NOM_ITEM1_FAMILLE__3_000 len=1 hex=0c
+bluetooth.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS3_BTEL_NOM_ITEM2_FAMILLE__3_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS3_BTEL_NOM_ITEM2_FAMILLE__3_000 len=1 hex=05
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS4_BTEL_NOM_ITEM3_FAMILLE__3_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS4_BTEL_NOM_ITEM3_FAMILLE__3_000 len=1 hex=0a
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS5_BTEL_NOM_ITEM4_FAMILLE__3_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS5_BTEL_NOM_ITEM4_FAMILLE__3_000 len=1 hex=01
+Time has been changed
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DZ7_BTEL_NOM_ITEM5_FAMILLE_3_000 len=1 rc=1 ok
+Time has been changed
+NAC_PCL_SEED_READ key=ERG_OVIP_DZ7_BTEL_NOM_ITEM5_FAMILLE_3_000 len=1 hex=1e
+Time has been changed
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS1_BTEL_NOM_ITEM1_FAMILLE__4_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS1_BTEL_NOM_ITEM1_FAMILLE__4_000 len=1 hex=03
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DS0_BTEL_NOM_ITEM2_FAMILLE__4_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_DS0_BTEL_NOM_ITEM2_FAMILLE__4_000 len=1 hex=0f
+connman.service: main process exited, code=exited, status=1/FAILURE
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DRZ_BTEL_NOM_ITEM3_FAMILLE__4_000 len=1 rc=1 ok
+Unit connman.service entered failed state.
+NAC_PCL_SEED_READ key=ERG_DRZ_BTEL_NOM_ITEM3_FAMILLE__4_000 len=1 hex=04
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_DRY_BTEL_NOM_ITEM4_FAMILLE__4_000 len=1 rc=1 ok
+connman.service holdoff time over, scheduling restart.
+NAC_PCL_SEED_READ key=ERG_DRY_BTEL_NOM_ITEM4_FAMILLE__4_000 len=1 hex=24
+NAC_PCL_SEED_WRITE app=ovip-sys-veh-drive-app key=ERG_OVIP_DYN_BTEL_NOM_ITEM5_FAMILLE_4_000 len=1 rc=1 ok
+NAC_PCL_SEED_READ key=ERG_OVIP_DYN_BTEL_NOM_ITEM5_FAMILLE_4_000 len=1 hex=19
+qemu-system-arm: terminating on signal 15 from pid 751886 (timeout)

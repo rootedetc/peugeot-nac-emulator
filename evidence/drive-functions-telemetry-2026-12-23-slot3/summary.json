@@ -1,0 +1,31 @@
+{
+  "slot": 3,
+  "cmd": "NAC_ASSETS=/home/mkojic/Downloads/peugeot-nac-emulator NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 timeout -s TERM 360 sh tools/qemu_gate.sh ./run-native-qemu.sh --vcar --headless",
+  "run_rc": 124,
+  "truncated_by_360s_timeout": true,
+  "rootfs_sha256_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_sha256_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_unchanged": true,
+  "slot3_lock_after": false,
+  "telemetry_marker": {
+    "ignition": 1,
+    "engine": 1,
+    "speed_centi_kph": 6000,
+    "odometer_tenths_km": 421230,
+    "fuel_pct": 62,
+    "range_km": 380,
+    "ext_temp_raw": 121,
+    "coolant_c": 90,
+    "doors_closed": 1,
+    "ice_mode": 1
+  },
+  "mock_vehicle_ready": true,
+  "vcar_seed_drive_begin": true,
+  "drive_pcl_seed_writes_ok_observed": 26,
+  "drive_pcl_seed_readbacks_observed": 54,
+  "drive_pcl_seed_done_observed": false,
+  "drive_app_service_ownership_observed": false,
+  "audit_done_observed": false,
+  "note": "Boot reached mock vehicle READY/telemetry and began Drive PCL calibration; 360 s timeout terminated QEMU after 26 successful Drive key writes/readbacks and before NAC_PCL_SEED_DONE. No retry attempted per task time cap. No app-start or bus-name claim is made from this truncated boot.",
+  "vcar_begin_samples": 3
+}
