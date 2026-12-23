@@ -148,21 +148,48 @@ SHIM_DROPIN = (
 # tools/check_gal_client_closure.py (297 gco* imports of the HMI's EGL/GLES
 # closure are absent from the shim; first-call candidates gcoSURF_ResolveRect,
 # gcoOS_GetDisplayByIndex, gcoOS_WaitSignal).
-GAL_DIAG_DROPIN = (
-    'nac-full/run/systemd/system/'
-    'ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-gal-diag.conf',
+GAL_DIAG_HMI_BODY = (
     b'# NAC_STOCK_GAL_DIAG=1 (opt-in, RAM-only): mirror the HMI unit stderr\n'
     b'# to the serial console so the first loader error under the software\n'
     b'# libGAL bind is captured; LD_DEBUG traces go to /tmp/nac files.\n'
+    b'# WAYLAND_DEBUG records the wl_registry globals (including wl_output)\n'
+    b'# the client sees, and libNacCrash reports the fault address/stack.\n'
     b'# Env/stdio only: no ExecStart/timeout/shipped-byte changes.\n'
     b'[Service]\n'
     b'Environment=LD_DEBUG=bindings\n'
     b'Environment=LD_DEBUG_OUTPUT=/tmp/nac/gal-diag-ld\n'
     b'Environment=QT_DEBUG_PLUGINS=1\n'
+    b'Environment=WAYLAND_DEBUG=1\n'
+    b'Environment=LD_PRELOAD=/tmp/nac/libNacQScreenProbe.so:'
+    b'/tmp/nac/libNacCrash.so:/tmp/nac/libNacWaylandEgl.so\n'
     b'StandardOutput=tty\n'
     b'StandardError=tty\n'
-    b'TTYPath=/dev/console\n',
+    b'TTYPath=/dev/console\n'
 )
+GAL_DIAG_UNITS = (
+    'ovip-sys-hmi-uifwkappprocess.service',
+    'ovip-sys-hmi-systemapp.service',
+    'ovip-sys-hmi-uifwkmasterprocess.service',
+)
+
+
+def gal_diag_dropins():
+    """Opt-in diagnostics for the HMI client units plus the compositor."""
+    members = []
+    for unit in GAL_DIAG_UNITS:
+        members.append((
+            f'nac-full/run/systemd/system/{unit}.d/zz-nac-gal-diag.conf',
+            GAL_DIAG_HMI_BODY,
+        ))
+    members.append((
+        'nac-full/run/systemd/system/wayland.service.d/zz-nac-gal-diag.conf',
+        b'# NAC_STOCK_GAL_DIAG=1: mirror the compositor output to the console.\n'
+        b'[Service]\n'
+        b'StandardOutput=tty\n'
+        b'StandardError=tty\n'
+        b'TTYPath=/dev/console\n'
+    ))
+    return members
 
 
 # Software EGL/GLES (Mesa 13.0.6 softpipe over wl_shm) drop-in for unmodified
@@ -242,25 +269,40 @@ MESA_WAYLAND_DROPIN_BODY = (
 )
 
 
-def build_settings_path_guard() -> bytes:
-    """Resolve dlsym and write from SettingsApp's existing libdl and libc."""
-    candidates = (Path(os.environ.get('NAC_ASSETS', ROOT)), ROOT,
-                  Path.home() / 'Documents/peugeot')
-    zig = os.environ.get('NAC_GAL_ZIG') or next(
-        (str(base / 'tools/zig/zig') for base in candidates
-         if (base / 'tools/zig/zig').is_file()), 'zig')
+def _build_guest_so(name: str, source: Path, zig: str) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / 'libNacSettingsPath.so'
-        obj = Path(tmp) / 'settings-path.o'
+        out = Path(tmp) / name
+        obj = Path(tmp) / (source.stem + '.o')
         subprocess.run([zig, 'cc', '-target', 'arm-linux.3.10.0-gnueabihf.2.18',
                         '-mcpu=cortex_a9', '-O2', '-fPIC', '-nostdlib',
                         '-fno-stack-protector', '-c', '-o', str(obj),
-                        str(SHIM_DIR / 'settings-path.c')], check=True)
+                        str(source)], check=True)
         # Avoid exporting Zig's compiler runtime into the preloaded process.
         subprocess.run([zig, 'ld.lld', '-m', 'armelf_linux_eabi', '-shared',
-                        '--hash-style=both', '-soname', out.name,
+                        '--hash-style=both', '-soname', name,
                         '-o', str(out), str(obj)], check=True)
         return out.read_bytes()
+
+
+def _zig_binary() -> str:
+    candidates = (Path(os.environ.get('NAC_ASSETS', ROOT)), ROOT,
+                  Path.home() / 'Documents/peugeot')
+    return os.environ.get('NAC_GAL_ZIG') or next(
+        (str(base / 'tools/zig/zig') for base in candidates
+         if (base / 'tools/zig/zig').is_file()), 'zig')
+
+
+def build_settings_path_guard() -> bytes:
+    """Resolve dlsym and write from SettingsApp's existing libdl and libc."""
+    return _build_guest_so('libNacSettingsPath.so',
+                           SHIM_DIR / 'settings-path.c', _zig_binary())
+
+
+def build_qscreen_probe() -> bytes:
+    """Diagnostic preload: log QGuiApplication::screens() and QScreen ptrs."""
+    return _build_guest_so(
+        'libNacQScreenProbe.so',
+        ROOT / 'emulator-rt/guest-src/nac_qscreen_probe.c', _zig_binary())
 
 
 def iter_all_members(data: bytes):
@@ -630,8 +672,11 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         summary['mask_src'] = mask_src
         summary['mask_removed'] = [line.strip() for line in removed]
         if diag:
-            members.append((GAL_DIAG_DROPIN[0], GAL_DIAG_DROPIN[1], 0o644))
-            summary['diag'] = 'gal-diag drop-in packed (HMI stderr to console)'
+            members.append(('nac-full/helpers/libNacQScreenProbe.so',
+                            build_qscreen_probe(), 0o755))
+            for name, body in gal_diag_dropins():
+                members.append((name, body, 0o644))
+            summary['diag'] = 'gal-diag drop-ins packed (HMI/wayland stderr to console)'
 
     for name, data, mode_bits in members:
         builder.add_file(name, data, mode_bits)

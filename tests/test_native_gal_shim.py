@@ -238,6 +238,33 @@ class GuestUnitsStatic(unittest.TestCase):
                          text)
         # Skip path when the shim is not staged (stub-only boots stay clean).
         self.assertIn('reason=shim-absent', text)
+        # The stock wayland.service runs as User=graphic (non-root): the
+        # scoped shim directory and preloaded helpers must be traversable and
+        # readable for that user.
+        self.assertIn('chmod 0755 /tmp/nac /tmp/nac/gal-shim', text)
+        self.assertIn('/tmp/nac/libNacGal2dMap.so', text)
+
+    def test_stage_normalizes_tmp_nac_permissions_and_launcher_umask(self):
+        launcher = LAUNCHER.read_text()
+        self.assertIn('\numask 022\n', launcher)
+        stage = (ROOT / 'emulator-rt/guest/stock-overlay/stage.sh').read_text()
+        self.assertGreaterEqual(stage.count('chmod 0755 /tmp/nac'), 2)
+        unit = (SHIM_DIR / 'nac-gal-bind.service').read_text()
+        self.assertIn('TimeoutStartSec=300', unit)
+
+    def test_diag_helpers_capture_wayland_globals_and_qscreen(self):
+        dropins = dict(build_gal_shim_overlay.gal_diag_dropins())
+        for unit in (
+            'ovip-sys-hmi-uifwkappprocess.service',
+            'ovip-sys-hmi-systemapp.service',
+            'ovip-sys-hmi-uifwkmasterprocess.service',
+        ):
+            body = dropins[f'nac-full/run/systemd/system/{unit}.d/zz-nac-gal-diag.conf']
+            self.assertIn(b'Environment=WAYLAND_DEBUG=1', body)
+            self.assertIn(b'libNacQScreenProbe.so', body)
+        self.assertIn(
+            'nac-full/run/systemd/system/wayland.service.d/zz-nac-gal-diag.conf',
+            dropins)
 
 
 class MaskFilterAndCpioAssembly(unittest.TestCase):
@@ -1019,10 +1046,16 @@ class LauncherAssembly(unittest.TestCase):
             self.assertEqual(with_diag.returncode, 0,
                              with_diag.stdout + with_diag.stderr)
             self.assertIn('diag=1', with_diag.stdout)
-            dropin = ('nac-full/run/systemd/system/'
-                      'ovip-sys-hmi-uifwkappprocess.service.d/'
-                      'zz-nac-gal-diag.conf')
-            self.assertIn(f'NAC_GAL_SHIM_MEMBER {dropin}', with_diag.stdout)
+            for unit in (
+                'ovip-sys-hmi-uifwkappprocess.service',
+                'ovip-sys-hmi-systemapp.service',
+                'ovip-sys-hmi-uifwkmasterprocess.service',
+                'wayland.service',
+            ):
+                dropin = f'nac-full/run/systemd/system/{unit}.d/zz-nac-gal-diag.conf'
+                self.assertIn(f'NAC_GAL_SHIM_MEMBER {dropin}', with_diag.stdout)
+            self.assertIn('NAC_GAL_SHIM_MEMBER nac-full/helpers/libNacQScreenProbe.so',
+                          with_diag.stdout)
             without = sh(str(LAUNCHER), '--stock-os', '--prepare-only',
                          env=common)
             self.assertEqual(without.returncode, 0, without.stderr)
