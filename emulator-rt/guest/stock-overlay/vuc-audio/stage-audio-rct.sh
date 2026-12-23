@@ -5,12 +5,20 @@ rct_src=${NAC_AUDIO_RCT_SOURCE:-/tmp/nac/audio-adapter.itz}
 owner=${NAC_AUDIO_RCT_OWNER:-stdOVIPuser:stdOVIP}
 rct=resource-table-cfg.itz
 
-# Never populate the underlying root filesystem if the persistence mount failed.
+# Never populate the underlying root filesystem if the persistence mount
+# failed. /Data itself is a RAM tmpfs in this lane (prepare.sh), so an absent
+# persist medium (for example the --usb-mp3 lane, which cannot attach a second
+# usb-storage device) may still hold the disposable table on that tmpfs.
 case $app in
     /Data/mnt-wt/*)
         if ! awk '$2 == "/Data/mnt-wt" { found=1 } END { exit !found }' /proc/mounts; then
-            echo 'NAC_STOCK_AUDIO_RCT error=persistence_mount_absent' >&2
-            exit 1
+            if awk '$2 == "/Data" && $3 == "tmpfs" { found=1 } END { exit !found }' /proc/mounts; then
+                echo 'NAC_STOCK_AUDIO_RCT_WARN persistence_mount_absent staging_on_tmpfs=1' >&2
+                mkdir -p /Data/mnt-wt
+            else
+                echo 'NAC_STOCK_AUDIO_RCT error=persistence_mount_absent' >&2
+                exit 1
+            fi
         fi
         ;;
 esac

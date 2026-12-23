@@ -22,7 +22,7 @@ StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/console
 ExecStart=/bin/sh /run/nac-full/gal-bind.sh
-TimeoutStartSec=60
+TimeoutStartSec=300
 
 [Install]
 WantedBy=nac-full-os.target

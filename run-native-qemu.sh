@@ -709,7 +709,7 @@ fi
 # Its shipped config fails at the physical ESAI sink on the virtual board.
 audio_null_default=0
 if [ "$stock_ui" = 1 ] && [ "$gal_shim" = 1 ] && [ "$audio_live" = 0 ] &&
-   [ -z "$usb_mp3" ] && [ -z "${NAC_AUDIO_SOCK:-}" ]; then
+   [ -z "${NAC_AUDIO_SOCK:-}" ]; then
     audio_null_default=1
 fi
 audio_null=${NAC_STOCK_AUDIO_NULL:-$audio_null_default}
@@ -769,7 +769,18 @@ fi
 #                  firmware image - so the snapshot-only rule still holds)
 vuc_persist_auto=0
 if [ -z "${NAC_STOCK_VUC_PERSIST:-}" ] && [ "$mode" = stock ]; then
-    NAC_STOCK_VUC_PERSIST=1
+    if [ -n "$usb_mp3" ]; then
+        # Both media attach as usb-storage on their controller's default port.
+        # QEMU 11.1.4 builds the USB device vmstate path from the controller
+        # path + port; the non-PCI i.MX controllers have no controller path,
+        # so a second usb-storage on port 1 trips the
+        # `vmstate_register_with_alias_id` assertion at machine realize. The
+        # stock USB-MP3 lane therefore keeps /Data/mnt-wt on the RAM tmpfs.
+        NAC_STOCK_VUC_PERSIST=0
+        echo 'NAC_STOCK_VUC_PERSIST auto=1 state=skipped reason=usb-mp3-usb-storage-port-conflict'
+    else
+        NAC_STOCK_VUC_PERSIST=1
+    fi
     export NAC_STOCK_VUC_PERSIST
     vuc_persist_auto=1
 fi
@@ -777,6 +788,10 @@ vuc_persist=${NAC_STOCK_VUC_PERSIST:-0}
 case $vuc_persist in 0|1) ;; *) echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got $vuc_persist)" >&2; exit 2 ;; esac
 if [ "$vuc_persist" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_VUC_PERSIST=1 requires --stock-os" >&2; exit 2
+fi
+if [ "$vuc_persist" = 1 ] && [ -n "$usb_mp3" ]; then
+    echo "run-native-qemu.sh: --usb-mp3 and NAC_STOCK_VUC_PERSIST=1 cannot both attach usb-storage on the i.MX controllers: QEMU 11.1.4 aborts in vmstate_register_with_alias_id. Keep NAC_STOCK_VUC_PERSIST=0 on the --usb-mp3 lane." >&2
+    exit 2
 fi
 vuc_hook=${NAC_STOCK_VUC_HOOK:-tools/native_vuc_persist_hook.sh}
 # ---- Virtual Bluetooth HCI hardware boundary (opt-in, --stock-os only) ------
@@ -1525,7 +1540,13 @@ EOF
             chmod 0755 "$na_dir/scripts/nac-mp3-decode"
             echo "NAC_NATIVE_MP3_DECODER path=$mp3_decoder source=$mp3_decoder_source"
         fi
-        cp "$na_src/pulseaudio.conf" "$na_units/pulseaudio.service.d/zz-nac-native.conf"
+        # Only the live/serial audio lanes need the native PulseAudio sink
+        # generator. A --usb-mp3-only stock boot keeps the proven stock null
+        # sink (audio-null overlay), so mms playback has a working sink instead
+        # of an ALSA sink bound to the unusable ESAI card.
+        if [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
+            cp "$na_src/pulseaudio.conf" "$na_units/pulseaudio.service.d/zz-nac-native.conf"
+        fi
         cp "$na_src/nac-full-os.conf" "$na_units/nac-full-os.target.d/zz-nac-native.conf"
         cp "$na_src/nac-native-audio.service" "$na_units/nac-native-audio.service"
         cp "$na_src/nac-native-jukebox.service" "$na_units/nac-native-jukebox.service"

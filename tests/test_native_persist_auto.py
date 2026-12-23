@@ -75,6 +75,24 @@ class AutoPersistLaneTests(unittest.TestCase):
         self.assertEqual('1', field(print_config(), 'vuc_persist'))
         self.assertEqual('1', field(print_config(), 'vcar'))
 
+    def test_usb_mp3_stock_lane_skips_the_second_usb_storage(self):
+        # QEMU 11.1.4 builds the USB vmstate path from controller path + port;
+        # two usb-storage devices on non-PCI i.MX controllers collide on port
+        # 1 and abort at realize. The --usb-mp3 stock boot therefore keeps
+        # /Data/mnt-wt on tmpfs automatically instead of attaching persist.
+        line = print_config('--stock-ui', '--usb-mp3', 'song.mp3')
+        self.assertEqual('0', field(line, 'vuc_persist'))
+        script = LAUNCHER.read_text()
+        self.assertIn('reason=usb-mp3-usb-storage-port-conflict', script)
+        # An explicit conflicting request must fail closed before boot.
+        res = subprocess.run(
+            ['sh', str(LAUNCHER), '--stock-ui', '--headless',
+             '--usb-mp3', 'song.mp3', '--print-config'],
+            cwd=str(REPO), env=dict(os.environ, NAC_STOCK_VUC_PERSIST='1'),
+            capture_output=True, text=True)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn('vmstate_register_with_alias_id', res.stderr)
+
     def test_launcher_treats_the_automatic_default_as_degradable(self):
         script = LAUNCHER.read_text()
         # The auto default is only taken when nothing was asked for, and its

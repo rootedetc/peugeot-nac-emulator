@@ -144,6 +144,8 @@ NAC_STAGE_OVERLAY
             /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d \
             /run/nac-etc-systemd/ovip-core-audio-system-adapter.service.d \
+            /run/nac-etc-systemd/ovip-core-audio-shm-updater.service.d \
+            /run/nac-etc-systemd/media-audiomanager.service.d \
             /run/nac-etc-systemd/brs-amfmcore.service.d \
             /run/nac-etc-systemd/ovip-sys-media-app.service.d \
             /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d \
@@ -187,6 +189,28 @@ EOF
         # aborted it (`brs-amfmcore.service operation timed out. Aborting with
         # crashDump.`, signal 6, Result=timeout). Move only the start deadline;
         # the stock binary still has to notify readiness.
+        # AudioManager (com.contiautomotive.Multimedia.AudioManager) is the
+        # stock audio-source / routing service MediaApp queries at launch. Its
+        # shipped unit is Type=dbus with a 15 s TimeoutSec and WatchdogSec=15,
+        # so under TCG it is SIGABRT-killed before owning the bus and the app
+        # sees no audio sources / playback stalls. Give it the same TCG budget
+        # and start the stock SHM updater first (the oip-cpi-mandatory.target
+        # ordering is not part of this lane's target).
+        $BB cat <<'EOF' > /run/nac-etc-systemd/media-audiomanager.service.d/zz-nac-stock-audiomanager.conf
+[Unit]
+Wants=ovip-core-audio-shm-updater.service
+After=ovip-core-audio-shm-updater.service
+[Service]
+WatchdogSec=0
+TimeoutStartSec=300
+TimeoutStopSec=600s
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-core-audio-shm-updater.service.d/zz-nac-stock-audio.conf
+[Service]
+WatchdogSec=0
+TimeoutStartSec=300
+TimeoutStopSec=600s
+EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/brs-amfmcore.service.d/zz-nac-stock-radio.conf
 [Service]
 TimeoutStartSec=600s
@@ -238,6 +262,9 @@ EOF
         # stock start timeout aborts them (`status=6/ABRT`) while Mesa softpipe
         # is still compiling shaders on the four TCG vCPUs.
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-media-app.service.d/zz-nac-stock-wayland.conf
+[Unit]
+Wants=media-audiomanager.service
+After=media-audiomanager.service
 [Service]
 WatchdogSec=0
 TimeoutStartSec=300

@@ -200,6 +200,33 @@ int main(void)
         self.assertIn('LD_PRELOAD=/tmp/nac/libNacVucAudioOffline.so', block)
         self.assertNotIn('Requires=nac-audio-rct.service', block)
 
+    def test_staging_allows_the_ram_tmpfs_data_root_without_persist(self):
+        script = (ROOT / 'emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh').read_text()
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            data = work / 'Data'
+            (data / 'mnt-wt').mkdir(parents=True)
+            mounts = work / 'mounts'
+            fixture = work / 'fixture.itz'
+            fixture.write_bytes(b'fixture')
+            bindir = work / 'bin'
+            bindir.mkdir()
+            chown = bindir / 'chown'
+            chown.write_text('#!/bin/sh\nexit 0\n')
+            chown.chmod(0o755)
+            script = script.replace('/Data/mnt-wt', str(data / 'mnt-wt'))
+            script = script.replace('"/Data"', '"%s"' % data)
+            script = script.replace('/proc/mounts', str(mounts))
+            script = script.replace('/tmp/nac/audio-adapter.itz', str(fixture))
+            env = dict(os.environ, PATH=str(bindir) + os.pathsep + os.environ['PATH'])
+            mounts.write_text('tmpfs %s tmpfs rw 0 0\n' % data)
+            result = subprocess.run(['sh', '-c', script], env=env,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('staging_on_tmpfs=1', result.stderr)
+            table = data / 'mnt-wt/ovip-core-audio-system-adapter/resource-table-cfg.itz'
+            self.assertEqual(table.read_bytes(), b'fixture')
+
     def test_staging_script_fills_every_scope_and_keeps_existing_tables(self):
         script = ROOT / 'emulator-rt/guest/stock-overlay/vuc-audio/stage-audio-rct.sh'
         with tempfile.TemporaryDirectory() as work:
@@ -330,7 +357,7 @@ class StockAudioNullTests(unittest.TestCase):
             (['--headless'], {}, 1),
             (['--stock-os'], {}, 0),
             (['--audio-live'], {}, 0),
-            (['--usb-mp3', 'song.mp3'], {}, 0),
+            (['--usb-mp3', 'song.mp3'], {}, 1),
             ([], {'NAC_AUDIO_SOCK': '/tmp/nac-audio.sock'}, 0),
             ([], {'NAC_STOCK_AUDIO_NULL': '0'}, 0),
         )
