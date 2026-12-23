@@ -919,6 +919,10 @@ int main(void) {
         settings_only = build_dropin({'NAC_STOCK_SETTINGS_START': '1'})
         self.assertIn(b'Environment=NAC_STOCK_SETTINGS_START=1\n', settings_only)
         self.assertNotIn(b'NAC_STOCK_NSM_ADVANCE', settings_only)
+        # Settings prestart waits for the HMI responsiveness retry loop too.
+        self.assertEqual(
+            re.findall(rb'^TimeoutStartSec=\d+s$', settings_only, re.M),
+            [b'TimeoutStartSec=600s'])
 
         nsm_only = build_dropin({'NAC_STOCK_NSM_ADVANCE': '1'})
         self.assertNotIn(b'NAC_STOCK_SETTINGS_START', nsm_only)

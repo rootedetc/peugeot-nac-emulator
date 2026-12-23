@@ -475,7 +475,9 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         # poll follow the master/HMI waits and status-line D-Bus probes.
         # Keep the short deadline for boots without the app queue.
         hmi_apps = os.environ.get('NAC_STOCK_HMI_APPS', '0')
-        broker_timeout = 600 if hmi_apps in ('1', 'all') else 120
+        settings_start = os.environ.get('NAC_STOCK_SETTINGS_START', '0')
+        broker_timeout = (600 if hmi_apps in ('1', 'all') or
+                          settings_start == '1' else 120)
         broker_dropin = (
             b'[Service]\n'
             b'Environment=NAC_FULLOS_BROKER_SECS=30\n'
