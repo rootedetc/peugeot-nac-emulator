@@ -63,12 +63,15 @@ ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 # same v11.1.4 source, so the header digest is shared while the binaries differ.
 QEMU_PINS = {
     'darwin': '02c462bfb28cd3a96df10380b0fa8557ef5418cae7a1434c92772d2893216af3',
-    # The current unified build carries all seven tools/patches (including
-    # qemu-snapshot-seed.patch), so the six-patch binary this used to name is
-    # no longer the installed QEMU. Re-pinned from the seven-patch build
-    # installed by tools/build_qemu_native.sh (it exports the NAC_SNAPSHOT
-    # symbols the seed patch adds).
-    'linux': 'd504a78b33e904cc3694fc2cdf581e9e36626c636362be6b265551cc00087fc7',
+    # The current unified build carries all nine tools/patches in
+    # tools/build_qemu_native.sh order (VUC sync with NAC_VUC_HOME_TRIGGER and
+    # RTP sequence stamping, I2C clean NACK, secure-CP15 migration, snapshot
+    # seed, GPT 3 MHz, LCDIF (+vsync), HS usb-audio, and nac-gal2d with the
+    # hardened RAM-only mapping from 2913f1d1). Re-pinned from the installed
+    # Dec-21 build (its nac_gal2d_map calls memory_region_from_host and rejects
+    # ROM/bounce mappings, confirming it includes the 2913f1d1 patch revision);
+    # the earlier d504a78b... was the pre-hardening nine-patch build.
+    'linux': '21ed7c969dbb45098730368a0f82a142dd2f72ab05443614bf8dfcee4b184877',
 }
 HEADER_PIN = '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9'
 HEADERS = {

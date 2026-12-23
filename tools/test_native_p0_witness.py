@@ -1498,6 +1498,7 @@ class LauncherWiring(unittest.TestCase):
         flat = ' '.join(re.sub(r'\\\n', ' ', text).split())
         self.assertIn(
             'cat "$base" ${native_cpio:+"$native_cpio"} '
+            '${mesa_cpio:+"$mesa_cpio"} '
             '${gal_cpio:+"$gal_cpio"} ${input_cpio:+"$input_cpio"} '
             '${aec_cpio:+"$aec_cpio"} ${audio_cpio:+"$audio_cpio"} '
             '${vuc_audio_cpio:+"$vuc_audio_cpio"} '
@@ -1510,6 +1511,7 @@ class LauncherWiring(unittest.TestCase):
         order = [flat.index(token) for token in (
             'cat "$base"',
             '${native_cpio:+"$native_cpio"}',
+            '${mesa_cpio:+"$mesa_cpio"}',
             '${gal_cpio:+"$gal_cpio"}',
             '${input_cpio:+"$input_cpio"}',
             '${aec_cpio:+"$aec_cpio"}',
