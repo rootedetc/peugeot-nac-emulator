@@ -76,6 +76,10 @@ DEFAULT_LANE_ENV = {
     'NAC_STOCK_HOME_SKIP': '1',
     'NAC_STOCK_HMI_APPS': '0',
     'NAC_STOCK_SETTINGS_START': '1',
+    # Complete the real NSC lifecycle advance so the HMI enters UserOn and
+    # shows the Settings fallback screen; HEADLESS FIFO HOME alone leaves NSM
+    # at BaseRunning and the centre surface dark.
+    'NAC_STOCK_NSM_ADVANCE': '1',
 }
 # Wait for the centre UI (a shipped app screen, not just the always-lit
 # sidebars) before sampling/clicking the save point.

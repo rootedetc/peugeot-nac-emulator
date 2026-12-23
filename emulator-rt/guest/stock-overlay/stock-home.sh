@@ -20,13 +20,8 @@ if [ "${1:-}" = observe ]; then
     exit 0
 fi
 
-# Opt-in save-point control: a snapshot witness needs the Settings screen to
-# stay foregrounded; skip the automatic HOME press without changing the
-# default broker ExecStartPost behaviour when the variable is unset/0.
-if [ "${NAC_STOCK_HOME_SKIP:-0}" = 1 ]; then
-    echo NAC_STOCK_HOME_SKIP=env
-    exit 0
-fi
+# (HOME_SKIP is checked below, after the optional NSM advance, so a snapshot
+# save point can reach UserOn/fallback UI without pressing HOME.)
 
 node=/dev/vuc_key
 master_reader() {
@@ -272,7 +267,16 @@ advance_node() {
 }
 if [ "${NAC_STOCK_NSM_ADVANCE:-0}" = 1 ]; then
     advance_node || echo NAC_STOCK_NSM_STOP=unconfirmed
-else
+fi
+# Opt-in save-point control: a snapshot witness needs the device/Settings
+# screen to stay foregrounded; skip the automatic HOME press (but keep the
+# lifecycle advance above) without changing the default ExecStartPost
+# behaviour when the variable is unset/0.
+if [ "${NAC_STOCK_HOME_SKIP:-0}" = 1 ]; then
+    echo NAC_STOCK_HOME_SKIP=env
+    exit 0
+fi
+if [ "${NAC_STOCK_NSM_ADVANCE:-0}" != 1 ]; then
     nsm_read GetApplicationMode || :
     nsm_read GetNodeState || :
     echo NAC_STOCK_NSM_ADVANCE=skipped
