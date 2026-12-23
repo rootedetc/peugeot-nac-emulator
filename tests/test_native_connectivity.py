@@ -1,0 +1,469 @@
+"""Offline tests for the native-stock connectivity mocks (Phone/BT + WiFi).
+
+No QEMU, no firmware write, no network. Tests cover:
+  * the saved phone-plugin and WiFi-manager provider sources and their hardware
+    build recipes (the host WiFi recorder test runs the shared translation
+    unit against the shipped contract; the phone provider contract is pinned
+    from the source + host syntax check);
+  * the opt-in connectivity overlay cpio: helpers, scripts, units/drop-ins,
+    generated EnvironmentFile values and the hardware-only mask override
+    (including preserving a gal-shim mask that unmasks wayland.service);
+  * the wrapper scripts' real launch/ready/re-own behaviour against stub
+    D-Bus/busybox commands;
+  * the report/probe wiring and the launcher knob.
+"""
+from __future__ import annotations
+
+import gzip
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+
+import native_connectivity_mocks as mocks  # noqa: E402
+import stock_full_boot as stock  # noqa: E402
+
+CONN = REPO / "emulator-rt/guest/stock-overlay/connectivity"
+SCRIPTS = CONN / "scripts"
+LAUNCHER = REPO / "run-native-qemu.sh"
+
+
+def _cpio_map(raw: bytes) -> dict[str, bytes]:
+    return {r["name"]: r["body"] for r in stock.cpio_parse(raw)
+            if r["name"] != "TRAILER!!!"}
+
+
+def _synthetic_mask_cpio(mask: str) -> bytes:
+    builder = stock.Builder()
+    builder.add_file("nac-full/mask.list", mask.encode(), 0o644)
+    return gzip.compress(builder.finish(), mtime=0)
+
+
+class OverlayContents(unittest.TestCase):
+    def test_overlay_packs_helpers_scripts_units_and_env(self):
+        env = {"NAC_STOCK_PHONE_MOCK_MODE": "no-phone"}
+        raw = mocks.overlay(b"PHONE", b"WIFI", env=env, base_mask="# base\n")
+        files = _cpio_map(raw)
+        for name in (
+            "nac-full/helpers/libNacPhoneMock.so",
+            "nac-full/helpers/libNacWifiMock.so",
+            "nac-full/scripts/nac-phone-mock.sh",
+            "nac-full/scripts/nac-wifi-mock.sh",
+            "nac-full/scripts/wait-phone-plugin.sh",
+            "nac-full/scripts/connectivity-probe.sh",
+            "nac-full/scripts/phone.env",
+            "nac-full/scripts/wifi.env",
+            "nac-full/scripts/with-connectivity-mocks",
+            "nac-full/run/systemd/system/nac-mock-phone.service",
+            "nac-full/run/systemd/system/nac-mock-wifi.service",
+            "nac-full/run/systemd/system/nac-connectivity-apps.service",
+            "nac-full/scripts/start-connectivity-apps.sh",
+            "nac-full/run/systemd/system/nac-full-os.target.d/zz-connectivity.conf",
+            "nac-full/run/systemd/system/ovip-sys-conn-phone-app.service.d/zz-nac-connectivity.conf",
+            "nac-full/run/systemd/system/ovip-sys-conn-internet-app.service.d/zz-nac-connectivity.conf",
+            "nac-full/run/systemd/system/oip-pi-telephonyservice.service.d/zz-nac-connectivity.conf",
+            "nac-full/run/systemd/system/hfc.service.d/zz-nac-connectivity.conf",
+            "nac-full/mask.list",
+        ):
+            self.assertIn(name, files, name)
+        self.assertEqual(files["nac-full/helpers/libNacPhoneMock.so"], b"PHONE")
+        self.assertEqual(files["nac-full/helpers/libNacWifiMock.so"], b"WIFI")
+        phone_env = files["nac-full/scripts/phone.env"].decode()
+        self.assertIn("NAC_PHONE_MOCK_MODE=no-phone\n", phone_env)
+        self.assertIn("NAC_PHONE_MOCK_SO=/tmp/nac/libNacPhoneMock.so\n", phone_env)
+        wifi_env = files["nac-full/scripts/wifi.env"].decode()
+        self.assertIn("NAC_WIFI_MOCK=1\n", wifi_env)
+        self.assertIn("NAC_WIFI_MOCK_REOWN=1\n", wifi_env)
+        self.assertIn(
+            "NAC_WIFI_MOCK_REOWN_APP_NAME=com.ovip.hmi.internet.InternetDataService\n",
+            wifi_env)
+
+    def test_env_knobs_are_validated_and_forwarded(self):
+        env = {
+            "NAC_STOCK_PHONE_MOCK_MODE": "paired",
+            "NAC_STOCK_PHONE_MOCK_NAME": "Fixture Phone",
+            "NAC_STOCK_PHONE_MOCK_DEVICE_CONNECTION": "2",
+            "NAC_STOCK_PHONE_MOCK_ACTIVATION": "1",
+            "NAC_STOCK_WIFI_MOCK_REOWN": "0",
+            "NAC_STOCK_WIFI_MOCK_READY_CODE": "24",
+        }
+        phone = mocks.phone_env(env).decode()
+        self.assertIn("NAC_PHONE_MOCK_NAME=Fixture Phone\n", phone)
+        self.assertIn("NAC_PHONE_MOCK_DEVICE_CONNECTION=2\n", phone)
+        self.assertIn("NAC_PHONE_MOCK_ACTIVATION=1\n", phone)
+        wifi = mocks.wifi_env(env).decode()
+        self.assertIn("NAC_WIFI_MOCK_REOWN=0\n", wifi)
+        self.assertIn("NAC_WIFI_MOCK_READY_CODE=24\n", wifi)
+        for bad in (
+            {"NAC_STOCK_PHONE_MOCK_MODE": "off"},
+            {"NAC_STOCK_PHONE_MOCK_WAIT": "0"},
+            {"NAC_STOCK_PHONE_MOCK_DEVICE_CONNECTION": "256"},
+            {"NAC_STOCK_WIFI_MOCK_REOWN": "yes"},
+            {"NAC_STOCK_WIFI_MOCK_WAIT": "1801"},
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(SystemExit):
+                    mocks.render_env(bad)
+
+    def test_hardware_only_masks_and_gal_shim_preservation(self):
+        base = mocks.base_mask_text([Path(
+            REPO / "emulator-rt/guest/stock-overlay/mask.list")])
+        self.assertIn("\nwayland.service\n", base + "\n")
+        # Synthetic gal-shim mask: wayland.service removed, as the real overlay
+        # does so winston can own /dev/fb0.
+        gal_mask = "\n".join(
+            line for line in base.splitlines()
+            if line.strip() != "wayland.service") + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            base_initrd = Path(tmp) / "base.cpio.gz"
+            gal_initrd = Path(tmp) / "gal.cpio.gz"
+            base_initrd.write_bytes(_synthetic_mask_cpio(base))
+            gal_initrd.write_bytes(_synthetic_mask_cpio(gal_mask))
+            text = mocks.mask_text([base_initrd, gal_initrd], env={})
+            units = {line.strip() for line in text.splitlines()
+                     if line.strip() and not line.startswith("#")}
+            self.assertNotIn("wayland.service", units)
+            for unit in ("connman.service", "wifi.service",
+                         "csr_powerup.service", "bluetooth.service",
+                         "conn_recovery@.service"):
+                self.assertIn(unit, units, unit)
+            self.assertEqual(text.count("\nconnman.service\n"), 1)
+            # A virtual HCI responder keeps the real BT unit unmasked.
+            bt_text = mocks.mask_text([base_initrd, gal_initrd],
+                                      env={"NAC_NATIVE_BT_HCI": "1"})
+            bt_units = {line.strip() for line in bt_text.splitlines()
+                        if line.strip() and not line.startswith("#")}
+            self.assertNotIn("bluetooth.service", bt_units)
+            self.assertIn("connman.service", bt_units)
+
+    def test_overlay_scripts_are_syntax_clean_and_dropins_have_no_execstart(self):
+        for script in sorted(SCRIPTS.glob("*.sh")):
+            proc = subprocess.run(["/bin/sh", "-n", str(script)],
+                                  capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, f"{script.name}: {proc.stderr}")
+        for conf in sorted((CONN / "run/systemd/system").rglob("*.conf")):
+            text = conf.read_text()
+            self.assertNotIn("ExecStart=", text, conf.name)
+            self.assertNotIn("User=", text, conf.name)
+        # Phone/internet app drop-ins order the mocks and relax only TCG limits.
+        phone = (CONN / "run/systemd/system/"
+                 "ovip-sys-conn-phone-app.service.d/zz-nac-connectivity.conf").read_text()
+        self.assertIn("Wants=nac-mock-phone.service oip-pi-telephonyservice.service", phone)
+        self.assertIn("After=nac-mock-phone.service oip-pi-telephonyservice.service", phone)
+        internet = (CONN / "run/systemd/system/"
+                    "ovip-sys-conn-internet-app.service.d/zz-nac-connectivity.conf").read_text()
+        self.assertIn("Wants=nac-mock-wifi.service", internet)
+        self.assertIn("After=nac-mock-wifi.service", internet)
+
+    def test_report_runs_the_probe_and_reports_names(self):
+        report = (REPO / "emulator-rt/guest/stock-overlay/report.sh").read_text()
+        self.assertIn("/run/nac-full/connectivity-probe.sh", report)
+        for name in ("com.contiautomotive.PhonePlugin_BT",
+                     "com.contiautomotive.TelephonyService",
+                     "com.ovip.hmi.PhoneService",
+                     "com.contiautomotive.WIFI.MgrService",
+                     "com.wifiapp.service.dbus"):
+            self.assertIn(f"bus_check {name}", report)
+        for unit in ("nac-mock-phone.service", "nac-mock-wifi.service",
+                     "ovip-sys-conn-phone-app.service",
+                     "ovip-sys-conn-internet-app.service",
+                     "oip-pi-telephonyservice.service"):
+            self.assertIn(unit, report)
+        # The launcher appends the connectivity overlay last so its mask.list
+        # wins over the persist cpio's mask.list copy (which otherwise removes
+        # the hardware-only masks again).
+        launcher = LAUNCHER.read_text()
+        self.assertIn('cat "$tmp/boot.img" "$connectivity_cpio"', launcher)
+        self.assertLess(launcher.index('if [ -n "$vuc_cpio" ]'),
+                        launcher.index('if [ -n "$connectivity_cpio" ]'))
+
+
+class ProviderSourceContract(unittest.TestCase):
+    def test_phone_provider_contract_pins(self):
+        src = (REPO / "emulator-rt/guest-src/nac_phone_mock.c").read_text()
+        for token in (
+            "#define PHONE_NAME \"com.contiautomotive.PhonePlugin_BT\"",
+            "#define PHONE_PATH \"/com/contiautomotive/PhonePlugin_BT/PPObject\"",
+            "com.contiautomotive.PhonePlugin.Plugin",
+            "com.contiautomotive.PhonePlugin.Phone",
+            "com.contiautomotive.PhonePlugin.Audio",
+            "com.contiautomotive.PhonePlugin.BasicCall",
+            "com.contiautomotive.PhonePlugin.ThreeWayCall",
+            "com.contiautomotive.PhonePlugin.Apple",
+            "NAC_PHONE_MOCK_NAME_OWNED",
+            "NAC_PHONE_MOCK_SET_ACTIVATION",
+        ):
+            self.assertIn(token, src)
+        for member in ("SetActivation", "GetActivation", "GetDeviceConnection",
+                       "GetPhoneName", "GetBattery", "GetSignalStrength",
+                       "GetOperatorName", "GetSubscriber", "GetAll"):
+            self.assertIn(f'cstreq(member, "{member}")', src, member)
+        self.assertIn('cstreq(mode, "paired")', src)
+        self.assertIn("g_paired = active ? 1 : 0;", src)
+        self.assertIn('emit_signal_int(conn, IFACE_PLUGIN, "ActivationChanged"', src)
+        code = src.split("*/", 1)[1]
+        for banned in ("PhoneApplication", "system(", "execv", "fork("):
+            self.assertNotIn(banned, code)
+
+    def test_wifi_provider_contract_pins(self):
+        src = (REPO / "emulator-rt/guest-src/nac_wifi_mock.c").read_text()
+        for token in (
+            "#define WIFI_NAME \"com.contiautomotive.WIFI.MgrService\"",
+            "#define WIFI_PATH \"/com/contiautomotive/WIFI/WIFIObject\"",
+            "#define WIFI_IFACE \"com.contiautomotive.WIFIManager\"",
+            "{ \"GetStatus\",",
+            "{ \"Enable\",",
+            "{ \"Disable\",",
+            "{ \"DiagnosticsRead\",",
+            "{ \"GetVersion\",",
+            "{ \"ApReadConfig\",",
+            "NAC_WIFI_MOCK_NAME_OWNED",
+        ):
+            self.assertIn(token, src)
+        code = src.split("*/", 1)[1]
+        for banned in ("InternetApplication", "system(", "execv", "fork("):
+            self.assertNotIn(banned, code)
+
+    def test_host_wifi_recorder_suite_passes(self):
+        proc = subprocess.run(["sh", str(REPO / "tests/test_wifi_mock.sh")],
+                              cwd=str(REPO), capture_output=True, text=True,
+                              timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("checks passed", proc.stdout)
+
+    def test_host_phone_recorder_suite_passes(self):
+        proc = subprocess.run(["sh", str(REPO / "tests/test_phone_mock.sh")],
+                              cwd=str(REPO), capture_output=True, text=True,
+                              timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("checks passed", proc.stdout)
+
+    def test_guest_sources_host_syntax_check(self):
+        for script in ("build_phone_mock.sh", "build_wifi_mock.sh"):
+            proc = subprocess.run(
+                ["sh", str(REPO / "emulator-rt/guest-src" / script), "hostcheck"],
+                cwd=str(REPO), capture_output=True, text=True, timeout=120)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("host syntax check OK", proc.stdout)
+
+
+class WrapperBehaviour(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.bin = self.dir / "bin"
+        self.bin.mkdir()
+
+    def _stub(self, name, body):
+        path = self.bin / name
+        path.write_text("#!/bin/sh\n" + body)
+        path.chmod(0o755)
+        return path
+
+    def _env(self, **extra):
+        env = dict(os.environ)
+        env["PATH"] = f"{self.bin}:/usr/bin:/bin"
+        env["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/run/dbus/system_bus_socket"
+        env.update(extra)
+        return env
+
+    def test_phone_wrapper_waits_for_name_and_reports_ready(self):
+        flag = self.dir / "started"
+        self._stub("dbus-send",
+                   f"if [ -e {flag} ]; then\n"
+                   "  echo 'method return'; echo ' boolean true'\n"
+                   "else\n"
+                   "  echo 'method return'; echo ' boolean false'\n"
+                   "fi\n")
+        self._stub("busybox", f": >{flag}\nsleep 0.2\nexit 0\n")
+        (self.dir / "phone.so").write_bytes(b"x")
+        proc = subprocess.run(
+            ["/bin/sh", str(SCRIPTS / "nac-phone-mock.sh")],
+            env=self._env(NAC_PHONE_MOCK_SO=str(self.dir / "phone.so"),
+                          NAC_PHONE_MOCK_BUSYBOX=str(self.bin / "busybox"),
+                          NAC_PHONE_MOCK_DBUSSEND=str(self.bin / "dbus-send"),
+                          NAC_PHONE_MOCK_WAIT="3", NAC_PHONE_MOCK_MODE="paired"),
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("NAC_MOCK_PHONE_START", proc.stdout)
+        self.assertIn("NAC_MOCK_PHONE_READY name=com.contiautomotive.PhonePlugin_BT",
+                      proc.stdout)
+
+    def test_phone_wrapper_stands_down_when_already_owned(self):
+        self._stub("dbus-send", "echo 'method return'\necho ' boolean true'\n")
+        (self.dir / "phone.so").write_bytes(b"x")
+        proc = subprocess.run(
+            ["/bin/sh", str(SCRIPTS / "nac-phone-mock.sh")],
+            env=self._env(NAC_PHONE_MOCK_SO=str(self.dir / "phone.so"),
+                          NAC_PHONE_MOCK_DBUSSEND=str(self.bin / "dbus-send")),
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("NAC_MOCK_PHONE=already_owned", proc.stdout)
+
+    def test_wifi_wrapper_reowns_after_app_name_owned(self):
+        flag = self.dir / "started"
+        self._stub("dbus-send",
+                   f"if [ -e {flag} ]; then\n"
+                   "  echo 'method return'; echo ' boolean true'\n"
+                   "else\n"
+                   "  echo 'method return'; echo ' boolean false'\n"
+                   "fi\n")
+        # First mock process touches the flag and stays alive until killed; the
+        # relaunched one exits quickly so the wrapper can finish the test.
+        count = self.dir / "busybox.calls"
+        self._stub("busybox",
+                   f"echo x >>{count}\n"
+                   f": >{flag}\n"
+                   f"n=$(wc -l <{count})\n"
+                   "if [ \"$n\" -lt 2 ]; then sleep 2; else sleep 0.2; fi\n"
+                   "exit 0\n")
+        (self.dir / "wifi.so").write_bytes(b"x")
+        proc = subprocess.run(
+            ["/bin/sh", str(SCRIPTS / "nac-wifi-mock.sh")],
+            env=self._env(NAC_WIFI_MOCK_SO=str(self.dir / "wifi.so"),
+                          NAC_WIFI_MOCK_BUSYBOX=str(self.bin / "busybox"),
+                          NAC_WIFI_MOCK_DBUSSEND=str(self.bin / "dbus-send"),
+                          NAC_WIFI_MOCK_WAIT="3", NAC_WIFI_MOCK_REOWN="1",
+                          NAC_WIFI_MOCK_REOWN_SETTLE="0"),
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("NAC_MOCK_WIFI_READY name=com.contiautomotive.WIFI.MgrService",
+                      proc.stdout)
+        self.assertIn("NAC_MOCK_WIFI_REOWN=done", proc.stdout)
+        self.assertEqual(proc.stdout.count("NAC_MOCK_WIFI_START"), 2, proc.stdout)
+        self.assertEqual(len(count.read_text().splitlines()), 2)
+
+    def test_wifi_wrapper_no_reown_control_and_no_binary(self):
+        self._stub("dbus-send", "echo 'method return'\necho ' boolean true'\n")
+        proc = subprocess.run(
+            ["/bin/sh", str(SCRIPTS / "nac-wifi-mock.sh")],
+            env=self._env(NAC_WIFI_MOCK_SO=str(self.dir / "missing.so")),
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("NAC_MOCK_WIFI=no_binary", proc.stdout)
+
+    def test_wait_phone_plugin_owner_true_false(self):
+        for rc, want in ((0, "owner=1"), (1, "owner=0")):
+            if rc == 0:
+                self._stub("dbus-send", "echo 'method return'\necho ' boolean true'\n")
+            else:
+                self._stub("dbus-send", "echo 'method return'\necho ' boolean false'\n")
+            proc = subprocess.run(
+                ["/bin/sh", str(SCRIPTS / "wait-phone-plugin.sh")],
+                env=self._env(NAC_PHONE_PLUGIN_DBUSSEND=str(self.bin / "dbus-send"),
+                              NAC_PHONE_PLUGIN_WAIT="1"),
+                capture_output=True, text=True, timeout=20)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn(want, proc.stdout)
+
+
+class WitnessParser(unittest.TestCase):
+    def _good_console(self):
+        lines = ["NAC_FULLOS_FAILED_COUNT n=0"]
+        for name in (
+            "com.contiautomotive.PhonePlugin_BT",
+            "com.contiautomotive.TelephonyService",
+            "com.ovip.hmi.PhoneService",
+            "com.contiautomotive.WIFI.MgrService",
+            "net.connman",
+            "com.ovip.hmi.internet.InternetDataService",
+            "com.ovip.carplay.CarPlayQtService",
+        ):
+            lines.append(f"NAC_FULLOS_NAME name={name} owner=1")
+        for unit in (
+            "ovip-sys-conn-phone-app.service",
+            "ovip-sys-conn-internet-app.service",
+            "ovip-sys-conn-carplayapplication.service",
+            "nac-mock-phone.service",
+            "nac-mock-wifi.service",
+        ):
+            lines.append(f"NAC_FULLOS_UNIT unit={unit} active=active sub=running")
+        lines += [
+            "NAC_PHONE_MOCK_NAME_OWNED name=com.contiautomotive.PhonePlugin_BT",
+            "NAC_PHONE_MOCK_MODE mode=paired",
+            "NAC_PHONE_MOCK_CALL n=1 iface=com.contiautomotive.PhonePlugin.Plugin member=GetPhoneName",
+            "NAC_PHONE_MOCK_REPLY n=1 member=GetPhoneName kind=string",
+            "NAC_WIFI_MOCK_NAME_OWNED name=com.contiautomotive.WIFI.MgrService",
+            "NAC_WIFI_MOCK_CALL n=1 member=GetStatus sig= args=- nargs=0",
+            "NAC_WIFI_MOCK_REPLY n=1 member=GetStatus out=a{sv}",
+            "NAC_MOCK_WIFI_REOWN=done",
+            "NAC_CONNECTIVITY_BEGIN",
+            "NAC_CONNECTIVITY_TELEPHONY_CALL method=GetPhoneDeviceList rc=0",
+            "NAC_CONNECTIVITY_WIFI_CALL method=GetStatus rc=0",
+            "NAC_CONNECTIVITY_END",
+            "NAC_FULLOS_REPORT_DONE",
+        ]
+        return "\n".join(lines) + "\n"
+
+    def test_analysis_pass_and_failure_discriminators(self):
+        import native_connectivity_witness as witness
+        good = witness.analyse(self._good_console())
+        self.assertTrue(good["pass"], good["problems"])
+        self.assertEqual(good["failed_count"], 0)
+        self.assertEqual(good["markers"]["phone_calls"], 1)
+        self.assertTrue(good["markers"]["wifi_get_status"])
+        # Each missing signal is a named problem, never a pass.
+        cases = {
+            "failed unit": self._good_console().replace(
+                "NAC_FULLOS_FAILED_COUNT n=0",
+                "NAC_FULLOS_FAILED unit=nac-broker.service load=loaded active=failed sub=failed\n"
+                "NAC_FULLOS_FAILED_COUNT n=1"),
+            "missing phone owner": self._good_console().replace(
+                "NAC_FULLOS_NAME name=com.ovip.hmi.PhoneService owner=1",
+                "NAC_FULLOS_NAME name=com.ovip.hmi.PhoneService owner=0"),
+            "missing app unit": self._good_console().replace(
+                "NAC_FULLOS_UNIT unit=ovip-sys-conn-internet-app.service active=active sub=running",
+                "NAC_FULLOS_UNIT unit=ovip-sys-conn-internet-app.service active=inactive sub=dead"),
+            "no GetStatus call": self._good_console().replace(
+                "member=GetStatus sig=", "member=Other sig="),
+            "no reown": self._good_console().replace(
+                "NAC_MOCK_WIFI_REOWN=done\n", ""),
+            "no report": self._good_console().replace(
+                "NAC_FULLOS_REPORT_DONE", ""),
+            "crash": self._good_console() + "NAC_FULLOS_CRASH_REPORT file=/tmp/crash.tar\n",
+        }
+        for label, text in cases.items():
+            with self.subTest(case=label):
+                got = witness.analyse(text)
+                self.assertFalse(got["pass"], label)
+                self.assertTrue(got["problems"], label)
+
+
+class LauncherKnob(unittest.TestCase):
+    def _config(self, env_extra=None):
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("NAC_NATIVE_", "NAC_STOCK_"))}
+        env["NAC_ASSETS"] = str(REPO)
+        if env_extra:
+            env.update(env_extra)
+        return subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-os", "--print-config"],
+            cwd=str(REPO), env=env, capture_output=True, text=True, timeout=120)
+
+    def test_print_config_reports_the_knob(self):
+        for value, want in (("0", "connectivity_mocks=0"),
+                            ("1", "connectivity_mocks=1")):
+            res = self._config({"NAC_STOCK_CONNECTIVITY_MOCKS": value})
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn(want, res.stdout)
+        res = self._config({"NAC_STOCK_CONNECTIVITY_MOCKS": "2"})
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("must be 0 or 1", res.stderr)
+
+    def test_default_is_inert(self):
+        res = self._config()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("connectivity_mocks=0", res.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

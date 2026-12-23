@@ -839,9 +839,17 @@ fi
 # the asset scan or a boot.
 # Optional stock overrides require explicit consent above. All boots use systemd.
 mode=stock
+# Opt-in Phone/Telephony/BT + WiFi/Connectivity mock overlay. Strict 0|1,
+# inert by default so every earlier lane's image and argv stay byte-identical.
+# 1 appends tools/native_connectivity_mocks.py's RAM-only cpio (mock
+# PhonePlugin_BT + typed WIFI.MgrService providers, app/unit drop-ins and the
+# hardware-only connman/bluetooth/wifi/csr_powerup mask override) after the
+# base archive.
+connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
+case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1422,6 +1430,27 @@ EOF
                 | sed 's/^/NAC_STOCK_VCAR_HELPER /'
         fi
     fi
+    connectivity_cpio=""
+    if [ "$connectivity_mocks" = 1 ]; then
+        connectivity_cpio="$tmp/connectivity.cpio.gz"
+        mask_initrds="--base-initrd $base"
+        if [ -n "$gal_cpio" ]; then
+            mask_initrds="$mask_initrds --base-initrd $gal_cpio"
+        fi
+        if [ -n "$mesa_cpio" ]; then
+            mask_initrds="$mask_initrds --base-initrd $mesa_cpio"
+        fi
+        # shellcheck disable=SC2086
+        NAC_ASSETS="$assets" python3 tools/native_connectivity_mocks.py \
+            --overlay-out "$connectivity_cpio" \
+            --assets "$assets" --zig "$zig" \
+            $mask_initrds
+        if [ "$prepare_only" = 1 ]; then
+            gzip -dc "$connectivity_cpio" | cpio -it 2>/dev/null \
+                | grep -E 'libNac(Phone|Wifi)Mock\.so|nac-mock-(phone|wifi)\.service' \
+                | sed 's/^/NAC_STOCK_CONNECTIVITY_MEMBER /'
+        fi
+    fi
     splash_cpio=""
     if [ "$boot_splash" = 1 ]; then
         # Interactive-lane only (boot_splash=1): pre-Wayland progress splash on
@@ -1642,6 +1671,13 @@ EOF
         cat "$tmp/overlay.img" "$vuc_cpio" > "$tmp/boot.img"
     else
         mv "$tmp/overlay.img" "$tmp/boot.img"
+    fi
+    if [ -n "$connectivity_cpio" ]; then
+        # Appended LAST so the connectivity overlay's mask.list (hardware-only
+        # stock units off, gal-shim's wayland unmask preserved) and its units
+        # win over the persist cpio's own mask.list copy.
+        cat "$tmp/boot.img" "$connectivity_cpio" > "$tmp/boot-conn.img"
+        mv "$tmp/boot-conn.img" "$tmp/boot.img"
     fi
     boot_initrd=$tmp/boot.img
 fi

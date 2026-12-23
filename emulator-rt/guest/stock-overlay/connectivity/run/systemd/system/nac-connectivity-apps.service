@@ -1,0 +1,20 @@
+# nac-connectivity-apps.service --- opt-in launcher for the two shipped
+# connectivity apps. Runs after the HMI master, wayland and the mock providers;
+# requests the stock units through systemctl (the same path broker.sh uses).
+[Unit]
+Description=NAC connectivity overlay app launcher
+DefaultDependencies=no
+ConditionPathExists=/run/nac-full/start-connectivity-apps.sh
+After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service nac-mock-phone.service nac-mock-wifi.service
+Wants=nac-mock-phone.service nac-mock-wifi.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+ExecStart=/bin/sh /run/nac-full/start-connectivity-apps.sh
+TimeoutStartSec=360

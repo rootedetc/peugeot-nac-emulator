@@ -1,0 +1,87 @@
+NAC_MOCK_PHONE_START mode=paired so=/tmp/nac/libNacPhoneMock.so
+NAC_MOCK_WIFI_START pid=1795 so=/tmp/nac/libNacWifiMock.so
+NAC_PHONE_MOCK_NAME_OWNED name=com.contiautomotive.PhonePlugin_BT path=/com/contiautomotive/PhonePlugin_BT/PPObject
+NAC_PHONE_MOCK_MODE mode=paired
+NAC_PHONE_MOCK_FIXTURE key=name value=NAC Phone Fixture
+NAC_PHONE_MOCK_FIXTURE key=model value=NAC Phone Fixture
+NAC_PHONE_MOCK_FIXTURE key=manufacturer value=OpenCode
+NAC_PHONE_MOCK_FIXTURE key=sw_version value=1.0-fixture
+NAC_PHONE_MOCK_FIXTURE key=imei value=000000000000000
+NAC_PHONE_MOCK_FIXTURE key=operator value=Fixture
+NAC_PHONE_MOCK_FIXTURE key=mac value=00:11:22:33:44:55
+NAC_PHONE_MOCK_FIXTURE key=device_connection value=2
+NAC_PHONE_MOCK_FIXTURE key=activation value=1
+NAC_PHONE_MOCK_FIXTURE key=supported_services value=1
+NAC_WIFI_MOCK_NAME_OWNED name=com.contiautomotive.WIFI.MgrService path=/com/contiautomotive/WIFI/WIFIObject iface=com.contiautomotive.WIFIManager members=33
+NAC_MOCK_PHONE_READY name=com.contiautomotive.PhonePlugin_BT pid=1616 wait=1s
+NAC_MOCK_WIFI_READY name=com.contiautomotive.WIFI.MgrService pid=1795 wait=1s
+NAC_PHONE_MOCK_CALL n=1 iface=org.freedesktop.DBus.Properties member=GetAll sig=s path=/com/contiautomotive/PhonePlugin_BT/PPObject
+NAC_PHONE_MOCK_REPLY n=1 member=GetAll kind=a{sv}
+NAC_CARPLAY_DIPO_DONE ok=1 app=ovip-sys-conn-carplay key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 value=01
+NAC_FULLOS_FAILED unit=nac-broker.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED unit=nac-gal-bind.service load=loaded active=failed sub=failed
+NAC_FULLOS_FAILED_COUNT n=2
+CPS3_PID main=2425 owner=0 mapped=0 iface=0
+CPS3_DIPO unit=oip-pi-dipo.service state=active sub=running
+CPS3_CEDC name=com.contiautomotive.cedc owner=1 unique=:1.28
+NAC_FULLOS_UNIT unit=ovip-sys-conn-carplayapplication.service active=active sub=running
+NAC_FULLOS_UNIT unit=ovip-sys-conn-phone-app.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=ovip-sys-conn-internet-app.service active=inactive sub=dead
+NAC_FULLOS_UNIT unit=nac-mock-phone.service active=active sub=running
+NAC_FULLOS_UNIT unit=nac-mock-wifi.service active=active sub=running
+NAC_FULLOS_UNIT unit=oip-pi-telephonyservice.service active=active sub=running
+NAC_FULLOS_UNIT unit=hfc.service active=active sub=running
+NAC_FULLOS_NAME name=org.freedesktop.DBus owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk owner=1
+NAC_FULLOS_NAME name=org.ovip.uifwk.hmilc owner=1
+NAC_FULLOS_NAME name=com.ovip.uifwk.internalApplicationService owner=1
+NAC_FULLOS_NAME name=org.genivi.NodeStateManager owner=1
+NAC_FULLOS_NAME name=org.freedesktop.systemd1 owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.InfrastructureServices.DateAndTime owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.carinfo owner=1
+NAC_FULLOS_NAME name=com.ovip.carplay.CarPlayQtService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayConfigurationService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.DisplayManager owner=1
+NAC_FULLOS_NAME name=com.ovip.afw.ApplicationExecutionControl owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensor owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.sensorserver owner=1
+NAC_FULLOS_NAME name=net.connman owner=1
+NAC_FULLOS_NAME name=com.ovip.hmi.internet.InternetDataService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.PhonePlugin_BT owner=1
+NAC_FULLOS_NAME name=com.contiautomotive.TelephonyService owner=1
+NAC_FULLOS_NAME name=com.ovip.hmi.PhoneService owner=0
+NAC_FULLOS_NAME name=com.contiautomotive.WIFI.MgrService owner=1
+NAC_FULLOS_NAME name=com.wifiapp.service.dbus owner=0
+NAC_CONNECTIVITY_BEGIN
+NAC_CONNECTIVITY_NAME name=com.contiautomotive.PhonePlugin_BT owner=1
+NAC_CONNECTIVITY_NAME name=com.contiautomotive.TelephonyService owner=1
+NAC_CONNECTIVITY_NAME name=com.ovip.hmi.PhoneService owner=0
+NAC_CONNECTIVITY_NAME name=com.contiautomotive.WIFI.MgrService owner=1
+NAC_CONNECTIVITY_NAME name=net.connman owner=1
+NAC_CONNECTIVITY_NAME name=com.wifiapp.service.dbus owner=0
+NAC_CONNECTIVITY_NAME name=com.ovip.hmi.internet.InternetDataService owner=0
+NAC_CONNECTIVITY_NAME name=com.ovip.carplay.CarPlayQtService owner=0
+NAC_CONNECTIVITY_TELEPHONY_CALL method=GetPhoneDeviceList rc=0
+NAC_CONNECTIVITY_TELEPHONY method return sender=:1.39 -> dest=:1.1271 reply_serial=2
+NAC_CONNECTIVITY_TELEPHONY    uint16 1
+NAC_CONNECTIVITY_TELEPHONY    array [
+NAC_CONNECTIVITY_TELEPHONY       struct {
+NAC_CONNECTIVITY_TELEPHONY          string "com.contiautomotive.PhonePlugin_BT"
+NAC_CONNECTIVITY_TELEPHONY          int32 0
+NAC_CONNECTIVITY_TELEPHONY          string ""
+NAC_CONNECTIVITY_TELEPHONY       }
+NAC_CONNECTIVITY_TELEPHONY    ]
+NAC_WIFI_MOCK_CALL n=1 member=GetStatus sig= args=- nargs=0
+NAC_WIFI_MOCK_REPLY n=1 member=GetStatus out=a{sv}
+NAC_WIFI_MOCK_SIGNAL n=1 name=Status value=24 why=GetStatus
+NAC_CONNECTIVITY_WIFI_CALL method=GetStatus rc=0
+NAC_CONNECTIVITY_WIFI method return sender=:1.16 -> dest=:1.1275 reply_serial=2
+NAC_CONNECTIVITY_WIFI    array [
+NAC_CONNECTIVITY_WIFI       dict entry(
+NAC_CONNECTIVITY_WIFI          string "Status"
+NAC_CONNECTIVITY_WIFI          variant             uint32 24
+NAC_CONNECTIVITY_WIFI       )
+NAC_CONNECTIVITY_WIFI    ]
+NAC_CONNECTIVITY_END
+NAC_FULLOS_READY verdict=no-systemd failed_units=2
+NAC_FULLOS_REPORT_DONE

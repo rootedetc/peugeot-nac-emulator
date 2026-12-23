@@ -1,0 +1,120 @@
+{
+  "pass": false,
+  "report_done": true,
+  "boot_rc": 0,
+  "elapsed_s": 1206.86,
+  "failed_count": 2,
+  "failed_units": [
+    "nac-broker.service",
+    "nac-gal-bind.service"
+  ],
+  "problems": [
+    "failed units: count=2 units=['nac-broker.service', 'nac-gal-bind.service']",
+    "D-Bus name not owned: com.ovip.hmi.PhoneService=0",
+    "D-Bus name not owned: com.ovip.hmi.internet.InternetDataService=0",
+    "D-Bus name not owned: com.ovip.carplay.CarPlayQtService=0",
+    "unit not active: ovip-sys-conn-phone-app.service active=inactive sub=dead",
+    "unit not active: ovip-sys-conn-internet-app.service active=inactive sub=dead",
+    "WiFi mock re-own transition did not complete"
+  ],
+  "rootfs_sha_before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_sha_after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "rootfs_sha_match": true,
+  "own_qemu_alive": false,
+  "gate_slot": "5",
+  "hmi_apps": "0",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "names": {
+    "org.freedesktop.DBus": "1",
+    "org.ovip.uifwk": "1",
+    "org.ovip.uifwk.hmilc": "1",
+    "com.ovip.uifwk.internalApplicationService": "1",
+    "org.genivi.NodeStateManager": "1",
+    "org.freedesktop.systemd1": "1",
+    "com.contiautomotive.InfrastructureServices.DateAndTime": "1",
+    "com.contiautomotive.carinfo": "1",
+    "com.ovip.carplay.CarPlayQtService": "0",
+    "com.contiautomotive.DisplayConfigurationService": "0",
+    "com.contiautomotive.DisplayManager": "1",
+    "com.ovip.afw.ApplicationExecutionControl": "1",
+    "com.contiautomotive.sensor": "1",
+    "com.contiautomotive.sensorserver": "1",
+    "net.connman": "1",
+    "com.ovip.hmi.internet.InternetDataService": "0",
+    "com.contiautomotive.PhonePlugin_BT": "1",
+    "com.contiautomotive.TelephonyService": "1",
+    "com.ovip.hmi.PhoneService": "0",
+    "com.contiautomotive.WIFI.MgrService": "1",
+    "com.wifiapp.service.dbus": "0"
+  },
+  "units": {
+    "nac-broker.service": {
+      "unit": "nac-broker.service",
+      "active": "failed",
+      "sub": "failed"
+    },
+    "ovip-sys-conn-carplayapplication.service": {
+      "unit": "ovip-sys-conn-carplayapplication.service",
+      "active": "active",
+      "sub": "running"
+    },
+    "ovip-sys-conn-phone-app.service": {
+      "unit": "ovip-sys-conn-phone-app.service",
+      "active": "inactive",
+      "sub": "dead"
+    },
+    "ovip-sys-conn-internet-app.service": {
+      "unit": "ovip-sys-conn-internet-app.service",
+      "active": "inactive",
+      "sub": "dead"
+    },
+    "nac-mock-phone.service": {
+      "unit": "nac-mock-phone.service",
+      "active": "active",
+      "sub": "running"
+    },
+    "nac-mock-wifi.service": {
+      "unit": "nac-mock-wifi.service",
+      "active": "active",
+      "sub": "running"
+    },
+    "oip-pi-telephonyservice.service": {
+      "unit": "oip-pi-telephonyservice.service",
+      "active": "active",
+      "sub": "running"
+    },
+    "hfc.service": {
+      "unit": "hfc.service",
+      "active": "active",
+      "sub": "running"
+    }
+  },
+  "markers": {
+    "phone_name_owned": true,
+    "phone_mode": "paired",
+    "phone_calls": 2047,
+    "phone_replies": 2045,
+    "phone_set_activation": false,
+    "wifi_name_owned": true,
+    "wifi_calls": 1,
+    "wifi_replies": 1,
+    "wifi_get_status": true,
+    "wifi_reown_done": false,
+    "connectivity_probe": true,
+    "connectivity_telephony_call": true,
+    "connectivity_wifi_call": true,
+    "connectivity_names": {
+      "com.contiautomotive.PhonePlugin_BT": "1",
+      "com.contiautomotive.TelephonyService": "1",
+      "com.ovip.hmi.PhoneService": "0",
+      "com.contiautomotive.WIFI.MgrService": "1",
+      "net.connman": "1",
+      "com.wifiapp.service.dbus": "0",
+      "com.ovip.hmi.internet.InternetDataService": "0",
+      "com.ovip.carplay.CarPlayQtService": "0"
+    }
+  },
+  "crashes": []
+}

@@ -1,0 +1,29 @@
+# nac-mock-wifi.service --- native-stock-lane typed WIFI.MgrService provider.
+#
+# Opt-in with the connectivity overlay (NAC_STOCK_CONNECTIVITY_MOCKS=1). The
+# shipped InternetApplication WiFi layer (libAfwWifiFrameworkService.so) reads
+# its presence/state from com.contiautomotive.WIFI.MgrService, normally owned
+# by the hardware-dependent /usr/sbin/wifimgr. This unit preloads the typed
+# libNacWifiMock.so into a sacrificial busybox sleep and owns that exact bus
+# triple, answering with the client-decoded shapes (a{sv} reads, empty acks,
+# WIFI_DBUS_T_* Status codes). The wrapper also performs the single re-own
+# transition the shipped Qt 5.5 QDBusServiceWatcher needs after the Internet
+# app has installed its export name. No pixels are drawn; nothing shipped is
+# edited.
+[Unit]
+Description=NAC mock WiFi manager (WIFI.MgrService provider)
+DefaultDependencies=no
+ConditionPathExists=/run/nac-full/nac-wifi-mock.sh
+After=nac-prepare.service dbus.service
+Before=ovip-sys-conn-internet-app.service
+
+[Service]
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Type=simple
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+EnvironmentFile=/run/nac-full/wifi.env
+ExecStart=/bin/sh /run/nac-full/nac-wifi-mock.sh
+Restart=no

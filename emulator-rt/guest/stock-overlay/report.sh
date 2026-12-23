@@ -156,7 +156,10 @@ ovip-sys-hmi-uifwksurfacemanager.service wayland.service
 ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service
 ovip-sys-hmi-systemapp.service ovip-core-ssw-carinfo.service
 date-and-time.service dlt.service nac-hmi-assets.service nac-broker.service
-ovip-sys-conn-carplayapplication.service"
+ovip-sys-conn-carplayapplication.service
+ovip-sys-conn-phone-app.service ovip-sys-conn-internet-app.service
+nac-mock-phone.service nac-mock-wifi.service
+oip-pi-telephonyservice.service hfc.service"
 # T-CARPLAY-2: the CarPlay unit is WantedBy=unfocussed.target, which this lane
 # does not pull, so without an explicit start it is merely "unknown". Start the
 # SHIPPED service (the offscreen QPA comes from the zz- drop-in) and report the
@@ -400,6 +403,13 @@ bus_check com.contiautomotive.sensorserver
 # "the app rejected an existing provider".
 bus_check net.connman
 bus_check com.ovip.hmi.internet.InternetDataService
+# Connectivity overlay (opt-in Phone/BT + WiFi mocks): report the shipped
+# service names they feed. A 0 is always the bus daemon's own answer.
+bus_check com.contiautomotive.PhonePlugin_BT
+bus_check com.contiautomotive.TelephonyService
+bus_check com.ovip.hmi.PhoneService
+bus_check com.contiautomotive.WIFI.MgrService
+bus_check com.wifiapp.service.dbus
 
 # Process facts (honest: a unit can be active without a live process only for
 # oneshot/RemainAfterExit units; these are the real binaries). /proc/<pid>/comm
@@ -676,6 +686,11 @@ if ! /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
         org.freedesktop.DBus.NameHasOwner string:org.ovip.uifwk 2>/dev/null |
         grep -q 'boolean true'; then
     verdict=no-master
+fi
+# Opt-in connectivity overlay probe: read-only D-Bus evidence for the mock
+# PhonePlugin_BT / WIFI.MgrService providers and their shipped consumers.
+if [ -x /run/nac-full/connectivity-probe.sh ]; then
+    /bin/sh /run/nac-full/connectivity-probe.sh
 fi
 echo "NAC_FULLOS_READY verdict=${verdict} failed_units=${failed_count}"
 

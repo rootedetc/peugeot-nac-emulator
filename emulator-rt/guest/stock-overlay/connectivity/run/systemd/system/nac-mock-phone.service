@@ -1,0 +1,29 @@
+# nac-mock-phone.service --- native-stock-lane mock telephony plugin provider.
+#
+# Opt-in with the connectivity overlay (NAC_STOCK_CONNECTIVITY_MOCKS=1). The
+# shipped TelephonyService aggregates its plugin list from the Bluetooth phone
+# plugin D-Bus name com.contiautomotive.PhonePlugin_BT; the real
+# PhonePluginBtWrapper needs the CSR hardware. This unit preloads the data-only
+# libNacPhoneMock.so into a sacrificial busybox sleep so that the REAL
+# TelephonyService and the REAL PhoneApplication render a paired fixture phone
+# (or the clean no-phone state with NAC_PHONE_MOCK_MODE=no-phone) through the
+# stock service interfaces. No pixels are drawn, no shipped byte is edited.
+#
+# It stands down when a real PhonePlugin_BT owner already holds the name.
+[Unit]
+Description=NAC mock telephony phone plugin (PhonePlugin_BT provider)
+DefaultDependencies=no
+ConditionPathExists=/run/nac-full/nac-phone-mock.sh
+After=nac-prepare.service dbus.service
+Before=oip-pi-telephonyservice.service ovip-sys-conn-phone-app.service
+
+[Service]
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+Type=simple
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+EnvironmentFile=/run/nac-full/phone.env
+ExecStart=/bin/sh /run/nac-full/nac-phone-mock.sh
+Restart=no
