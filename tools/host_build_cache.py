@@ -112,6 +112,33 @@ def file_fingerprint(path: Path, required: bool) -> str:
         return f"path={path} sha256=missing(errno={exc.errno})"
 
 
+def tree_fingerprint(path: Path) -> str:
+    """Fingerprint a directory tree: relative paths, modes, targets, bytes.
+
+    A missing tree changes the key rather than failing, matching
+    --key-file-optional semantics so a fallback asset root still caches.
+    """
+    try:
+        info = path.lstat()
+    except OSError as exc:
+        return f"path={path} missing(errno={exc.errno})"
+    if not path.is_dir() or path.is_symlink():
+        return f"path={path} not-a-dir mode={info.st_mode:x}"
+    digest = hashlib.sha256()
+    entries = sorted(path.rglob('*'), key=lambda p: p.relative_to(path).as_posix())
+    for entry in entries:
+        rel = entry.relative_to(path).as_posix()
+        st = entry.lstat()
+        if entry.is_symlink():
+            digest.update(f"L {rel} -> {os.readlink(entry)}\n".encode())
+        elif entry.is_dir():
+            digest.update(f"D {rel} {st.st_mode & 0o777:o}\n".encode())
+        elif entry.is_file():
+            digest.update(f"F {rel} {st.st_mode & 0o777:o} "
+                          f"{sha256_file(entry)}\n".encode())
+    return f"tree={path} sha256={digest.hexdigest()}"
+
+
 def compute_key(args) -> tuple[str, list[str]]:
     """Return (hex digest, material lines) for one build invocation."""
     material: list[str] = [f"format={KEY_FORMAT}", f"name={args.name}"]
@@ -126,6 +153,8 @@ def compute_key(args) -> tuple[str, list[str]]:
     for spec in args.key_file_optional or []:
         material.append("optional=" +
                         file_fingerprint(Path(spec), required=False))
+    for spec in args.key_tree or []:
+        material.append("tree=" + tree_fingerprint(Path(spec)))
     digest = hashlib.sha256("\n".join(material).encode() + b"\n").hexdigest()
     return digest, material
 
@@ -188,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="file whose content is part of the key (required)")
     parser.add_argument("--key-file-optional", action="append", default=[],
                         help="same, but a missing file only changes the key")
+    parser.add_argument("--key-tree", action="append", default=[],
+                        help="directory tree whose paths/modes/bytes are key material")
     parser.add_argument("--key-text", action="append", default=[],
                         help="extra literal key material, e.g. extra-libs=-lm")
     parser.add_argument("--key-env", action="append", default=[],

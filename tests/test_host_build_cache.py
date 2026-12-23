@@ -126,6 +126,30 @@ class HostBuildCacheTest(unittest.TestCase):
         self.assertEqual(self.runs(), 2)
         self.assertEqual(len(self.entries()), 2)
 
+    def test_key_tree_change_invalidates_the_entry(self):
+        tree = self.tmp / "assets"
+        (tree / "sub").mkdir(parents=True)
+        asset = tree / "sub" / "blob.bin"
+        asset.write_bytes(b"one")
+        first = self.run_helper(extra=["--key-tree", str(tree)])
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(self.runs(), 1)
+        # Content change -> new key, builder runs again.
+        asset.write_bytes(b"two")
+        second = self.run_helper(extra=["--key-tree", str(tree)])
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(self.runs(), 2)
+        # Unchanged tree -> cache hit.
+        third = self.run_helper(extra=["--key-tree", str(tree)])
+        self.assertEqual(third.returncode, 0, third.stderr)
+        self.assertEqual(self.runs(), 2)
+        self.assertIn("result=hit", third.stdout)
+        # Added file -> new key too.
+        (tree / "sub" / "extra.bin").write_bytes(b"three")
+        fourth = self.run_helper(extra=["--key-tree", str(tree)])
+        self.assertEqual(fourth.returncode, 0, fourth.stderr)
+        self.assertEqual(self.runs(), 3)
+
     def test_publish_is_atomic_and_leaves_no_temp_dirs(self):
         # --out-env points the builder at the private cache work path, never at
         # the caller's path, so a partial build can never be consumed.

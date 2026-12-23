@@ -1235,17 +1235,26 @@ EOF
         if python3 tools/build_mesa_display_overlay.py --check-base "$base"; then
             echo "NAC_STOCK_MESA_DISPLAY state=present-in-base"
         else
+            mesa_guest_root="$PWD/emulator-rt/guest"
+            [ -f "$mesa_guest_root/assets/readwrite-data.tar.gz" ] || \
+                mesa_guest_root="$assets/emulator-rt/guest"
             NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
                 --name mesa-display \
                 --out "$tmp/mesa-display.cpio.gz" \
                 --out-env NAC_MESA_DISPLAY_OUT \
                 --key-file tools/build_mesa_display_overlay.py \
+                --key-tree "$mesa_guest_root/assets" \
+                --key-file "$mesa_guest_root/datetimedisp-seed.sh" \
+                --key-file "$mesa_guest_root/libNacPclSeed.so" \
+                --key-file "$mesa_guest_root/libNacAfwInit.so" \
+                --key-file "$mesa_guest_root/libNacX11Grab.so" \
+                --key-file "$mesa_guest_root/libEmpty.so" \
                 --key-file-optional "$assets/emulator-rt/guest/mesa/dri/swrast_dri.so" \
                 --key-file-optional "$PWD/emulator-rt/guest/mesa/dri/swrast_dri.so" \
                 --key-file-optional "$assets/emulator-rt/guest/assets/pixel-whd/FOND_trame_whd.png" \
                 --key-file-optional "$assets/emulator-rt/guest/assets/ui-app-data-resource.tar.gz" \
                 -- python3 tools/build_mesa_display_overlay.py \
-                    --assets "$assets"
+                    --assets "$assets" --guest-root "$mesa_guest_root"
             mesa_cpio="$tmp/mesa-display.cpio.gz"
         fi
     fi
