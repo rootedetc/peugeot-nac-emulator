@@ -16,7 +16,7 @@
 # RAM-only and reversible; the stock rootfs is never written.
 set -u
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
-exec >/dev/console 2>&1
+( : >/dev/console ) 2>/dev/null && exec >/dev/console 2>&1
 
 echo "NAC_GAL_BIND_BEGIN pid=$$"
 

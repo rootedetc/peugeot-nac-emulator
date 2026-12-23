@@ -200,8 +200,9 @@ RestartSec=30s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d/zz-nac-stock-wayland.conf
 [Unit]
-After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service
+After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwksurfacemanager.service ovip-sys-hmi-uifwkmasterprocess.service
 [Service]
+ExecStartPre=/bin/sh /run/nac-full/wait-master-broker.sh
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:/usr/lib/ovip/AppFwk/Domains:/usr/lib/ovip/UIFramework
 Environment=HOME=/home/root

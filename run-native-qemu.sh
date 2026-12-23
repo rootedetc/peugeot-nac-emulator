@@ -1196,6 +1196,23 @@ EOF
             --out "$tmp/gal.cpio.gz" $diag $listing
         gal_cpio="$tmp/gal.cpio.gz"
     fi
+    mesa_cpio=""
+    if [ "$gal_shim" = 1 ]; then
+        if python3 tools/build_mesa_display_overlay.py --check-base "$base"; then
+            echo "NAC_STOCK_MESA_DISPLAY state=present-in-base"
+        else
+            NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+                --name mesa-display \
+                --out "$tmp/mesa-display.cpio.gz" \
+                --out-env NAC_MESA_DISPLAY_OUT \
+                --key-file tools/build_mesa_display_overlay.py \
+                --key-file-optional "$assets/emulator-rt/guest/mesa/dri/swrast_dri.so" \
+                --key-file-optional "$PWD/emulator-rt/guest/mesa/dri/swrast_dri.so" \
+                -- python3 tools/build_mesa_display_overlay.py \
+                    --assets "$assets"
+            mesa_cpio="$tmp/mesa-display.cpio.gz"
+        fi
+    fi
     if [ "$gal_shim" = 1 ] && [ "$input_fix" = 0 ]; then
         # Not an error: the verified rendering lane must stay byte-identical
         # until this lane has runtime evidence of its own.
@@ -1576,7 +1593,7 @@ EOF
             fi
         fi
     fi
-    cat "$base" ${native_cpio:+"$native_cpio"} ${gal_cpio:+"$gal_cpio"} \
+    cat "$base" ${native_cpio:+"$native_cpio"} ${mesa_cpio:+"$mesa_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
         ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
         ${splash_cpio:+"$splash_cpio"} > "$tmp/overlay.img"
