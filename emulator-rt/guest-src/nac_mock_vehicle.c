@@ -80,6 +80,11 @@
  *                              state -> status feedback model (default 1).
  *                              Stateful updates are logged as
  *                              NAC_MOCK_CLIMATE / NAC_MOCK_CLIMATE_STATUS.
+ *   NAC_MOCK_VEHICLE_DRIVE_STATE  0 disables the Drive telemetry and
+ *                              Driving-functions order -> status model
+ *                              (default 1). Baseline telemetry marker:
+ *                              NAC_MOCK_VEHICLE_TELEMETRY; toggles:
+ *                              NAC_MOCK_DRIVE / NAC_MOCK_DRIVE_STATUS.
  *
  * Markers: NAC_MOCK_VEHICLE_*, NAC_MOCK_STATUSLINE_* and
  * NAC_MOCK_CARINFO_SIGNAL* (watch on CarInfo's DateTime signals).
@@ -108,6 +113,7 @@ typedef unsigned long long uint64_t;
 typedef void *pointer;
 
 #include "nac_climate_state.h"
+#include "nac_drive_state.h"
 
 /* ---- libdbus-1.so.3 (1.8.13) ABI, no headers in the cross sysroot --------- */
 #define DBUS_BUS_SYSTEM 1
@@ -369,6 +375,7 @@ static int g_clock_kicks_max = 1;
  * historical neutral mock; "ice" is the owner's car: no EV/BEV/PHEV/HEV
  * powertrain is reported, so an EV-only consumer never gets an EV signal. */
 static const char *g_powertrain = "auto";
+static int powertrain_is_ev(void);
 
 struct timespec { long tv_sec; long tv_nsec; };
 extern int clock_gettime(int, struct timespec *);
@@ -426,6 +433,9 @@ static int g_default_signals;
 static int g_climate_enabled = 1;
 static int g_climate_ready;
 static struct nac_climate_state g_climate;
+static int g_drive_enabled = 1;
+static int g_drive_ready;
+static struct nac_drive_state g_drive;
 
 /* The 5-byte BSI clock frame: year-since-2000, month, day, hour, minute. That
  * is the order CarInfo's own SIG_ID_{ANNEE,MOIS,JOUR,HEURE,MINUTE}_HORLOGE_REP
@@ -558,6 +568,16 @@ static int signal_value_ex(int id, unsigned char *buf, int max)
     default: break;
     }
     (void)clock_ready;
+    if (g_drive_enabled) {
+        int dn;
+        if (!g_drive_ready) {
+            nac_drive_init(&g_drive, !powertrain_is_ev());
+            g_drive.exterior_temp_raw = ext_temp_raw();
+            g_drive_ready = 1;
+        }
+        dn = nac_drive_encode(&g_drive, id, buf, max);
+        if (dn > 0) return dn;
+    }
     if (g_default_signals) {
         /* Opt-in diagnostic default (NAC_MOCK_VEHICLE_DEFAULT=1): any
          * registered id the mock does not model returns a plausible byte.
@@ -1144,6 +1164,34 @@ static void climate_apply_order(int id, int had_previous, int previous,
             g_climate.temp_right);
 }
 
+/* Apply a Driving-function order write to the maintained push-LED state and
+ * publish the matching status byte on the sensor plane. */
+static void drive_apply_order(int id, int had_previous, int previous,
+                              int value, int *changed_out)
+{
+    struct nac_drive_signal out[4];
+    int n, i;
+    (void)had_previous;
+    (void)previous;
+    if (!g_drive_enabled) return;
+    if (!g_drive_ready) {
+        nac_drive_init(&g_drive, !powertrain_is_ev());
+        g_drive.exterior_temp_raw = ext_temp_raw();
+        g_drive_ready = 1;
+    }
+    n = nac_drive_apply_order(&g_drive, id, value, out, 4);
+    for (i = 0; i < n; i++) {
+        int changed = store_scalar_signal(out[i].id, out[i].value);
+        if (changed && changed_out) (*changed_out)++;
+        fprintf(stderr,
+                "NAC_MOCK_DRIVE_STATUS order=%d id=%d value=%d changed=%d\n",
+                id, out[i].id, out[i].value, changed);
+    }
+    if (n > 0)
+        fprintf(stderr, "NAC_MOCK_DRIVE order=%d value=%d changed=%d\n",
+                id, value, n);
+}
+
 /* setSignals(TSignalList): the same (iiay) structs the server sends in
  * newSignalNotification. Storing them makes a write visible to the next
  * getSignals/newSignalNotification instead of being dropped; the reply stays
@@ -1226,6 +1274,10 @@ static int store_signal_list(pointer call, int peer_pid, int call_no, int *chang
                                     has_value ? (int)value :
                                     (len > 0 ? (int)bytes[0] : 0),
                                     &changed);
+                drive_apply_order((int)id, had_previous, previous,
+                                  has_value ? (int)value :
+                                  (len > 0 ? (int)bytes[0] : 0),
+                                  &changed);
                 n++;
             }
         }
@@ -1568,7 +1620,8 @@ static int handle_method(pointer conn, pointer msg)
     }
     if (cstreq(member, "getDrivingState")) {
         nac_slot it;
-        uint8_t state = 1;
+        uint8_t state = (g_drive_ready && g_drive_enabled)
+                            ? (uint8_t)(g_drive.ignition ? 1 : 0) : 1;
         pointer ret = dbus_message_new_method_return(msg);
         if (!ret) return 0;
         dbus_message_iter_init_append(ret, &it);
@@ -2027,6 +2080,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
         g_climate_enabled = !(clim_env && clim_env[0] == '0');
     }
     {
+        const char *drv_env = getenv("NAC_MOCK_VEHICLE_DRIVE_STATE");
+        g_drive_enabled = !(drv_env && drv_env[0] == '0');
+    }
+    {
         const char *tag_env = getenv("NAC_MOCK_VEHICLE_TAGIDS");
         g_tagids = tag_env && tag_env[0] == '1';
     }
@@ -2147,6 +2204,10 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     if (g_broker_max_rounds < 0) g_broker_max_rounds = 0;
     if (g_broker_max_rounds > 5) g_broker_max_rounds = 5;
     g_t0_ms = mono_ms();
+    /* Baseline Drive/OBC telemetry and push-LED state (big-endian payloads). */
+    nac_drive_init(&g_drive, !powertrain_is_ev());
+    g_drive.exterior_temp_raw = ext_temp_raw();
+    g_drive_ready = 1;
 
     if (extra_env) {
         const char *p = extra_env;
@@ -2337,6 +2398,21 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
                 "NAC_MOCK_VEHICLE_EXT_TEMP id=405 raw=%d tenths=%d source=%s\n",
                 raw, tenths, source);
     }
+    fprintf(stderr,
+            "NAC_MOCK_VEHICLE_TELEMETRY ignition=%d engine=%d prnd=%c "
+            "speed_centi_kph=%d odometer_tenths_km=%d fuel_pct=%d range_km=%d "
+            "ext_temp_raw=%d coolant_c=%d doors_closed=%d ice_mode=%d "
+            "obc_inst_raw=%d obc_trip1=%d/%d/%d obc_trip2=%d/%d/%d "
+            "stt=%02d:%02d valid=%d/%d\n",
+            g_drive.ignition, g_drive.engine_running, g_drive.prnd,
+            g_drive.speed_centi_kph, g_drive.odometer_tenths_km,
+            g_drive.fuel_percent, g_drive.range_km, g_drive.exterior_temp_raw,
+            g_drive.coolant_temp_c, g_drive.doors_closed, g_drive.ice_mode,
+            g_drive.inst_consumption_raw, g_drive.trip1_cons_raw,
+            g_drive.trip1_dist_km, g_drive.trip1_vit_kph,
+            g_drive.trip2_cons_raw, g_drive.trip2_dist_km,
+            g_drive.trip2_vit_kph, g_drive.stt_hours, g_drive.stt_minutes,
+            g_drive.conso_valid, g_drive.auton_valid);
 
     start = mono_ms();
     g_last_clock_ms = 0;
