@@ -157,6 +157,25 @@ def _asset_error(path: Path, assets: Path, minimum: int, note: str) -> SystemExi
         '             python3 tools/check_assets.py lists every missing asset')
 
 
+def has_whd_fallback_assets(assets: Path) -> bool:
+    """True when committed Pixel/Pixel_hd assets can replace the HD archive.
+
+    Mirrors tools/native_vuc_whd.py's fallback: the genuine carousel and
+    sidebar PNGs must be present under the resolved asset root.
+    """
+    amb = assets / 'emulator-rt/guest/assets/pixel-ambiance'
+    whd = assets / 'emulator-rt/guest/assets/pixel-whd'
+    return ((amb / 'FOND_Utilitaires.png').is_file()
+            and (amb / 'COMMON_Apps.png').is_file()
+            and (whd / 'FOND_trame_whd.png').is_file())
+
+
+def whd_carousel_ready(console_text: str) -> bool:
+    """Carousel art readiness: 27 HD icons, or the 18-icon committed fallback."""
+    match = re.search(r'NAC_WHD_CAROUSEL icons=(\d+)', console_text)
+    return bool(match and int(match.group(1)) >= 18)
+
+
 def preflight(environ=None, root=None) -> dict:
     """Resolve and verify everything this lane opens, before any boot.
 
@@ -176,6 +195,8 @@ def preflight(environ=None, root=None) -> dict:
             note += '; selected by NAC_STOCK_INITRD'
         target = assets / path
         if not target.is_file() or target.stat().st_size < minimum:
+            if path == WHD_ARCHIVE and has_whd_fallback_assets(assets):
+                continue
             raise _asset_error(path, assets, minimum, note)
     return {'assets': assets, 'qemu': resolve_vuc_qemu(env), 'launcher': launcher}
 
@@ -572,7 +593,7 @@ def main():
                     ctext = console.read_text(errors="replace") if console.exists() else ""
                     ttext = trace.read_text(errors="replace") if trace.exists() else ""
                     if (
-                        "NAC_WHD_CAROUSEL icons=27" in ctext
+                        whd_carousel_ready(ctext)
                         and "NAC_FULLOS_REPORT_DONE" in ctext
                         and (
                             ("LcAppMger_UserOn" in ctext and "carousel event=runup" in ttext)

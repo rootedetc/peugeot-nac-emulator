@@ -576,6 +576,31 @@ class TestOfflinePrerequisites(unittest.TestCase):
             self.assertEqual(probe.preflight(env, root)["launcher"],
                              ["sh", str(root / "run-native-qemu.sh")])
 
+
+    def test_whd_fallback_assets_allow_preflight_without_archive(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            root = self.repo(d)
+            assets = self.assets(d, whd=False)
+            amb = assets / 'emulator-rt/guest/assets/pixel-ambiance'
+            whd = assets / 'emulator-rt/guest/assets/pixel-whd'
+            amb.mkdir(parents=True)
+            whd.mkdir(parents=True)
+            for name in ('FOND_Utilitaires.png', 'COMMON_Apps.png'):
+                (amb / name).write_bytes(b'\x89PNG\r\n\x1a\n' + name.encode())
+            (whd / 'FOND_trame_whd.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+            home = self.home_with(d, probe.QEMU_INSTALLS[1])
+            plan = probe.preflight({'HOME': str(home), 'NAC_ASSETS': str(assets)}, root)
+            self.assertEqual(plan['assets'], assets)
+            self.assertTrue(probe.has_whd_fallback_assets(assets))
+
+    def test_whd_carousel_readiness_marker(self):
+        self.assertTrue(probe.whd_carousel_ready('NAC_WHD_CAROUSEL icons=27\n'))
+        self.assertTrue(probe.whd_carousel_ready('NAC_WHD_CAROUSEL icons=18\n'))
+        self.assertFalse(probe.whd_carousel_ready('NAC_WHD_CAROUSEL icons=6\n'))
+        self.assertFalse(probe.whd_carousel_ready(''))
+
+
     def test_missing_whd_archive_fails_fast_with_the_hint(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
