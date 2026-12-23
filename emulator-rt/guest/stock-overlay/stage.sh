@@ -524,6 +524,9 @@ fi
 $BB mkdir -p /tmp/nac 2>/dev/null
 if $BB test -d /nac-full/helpers; then
     $BB cp -a /nac-full/helpers/. /tmp/nac/ 2>/dev/null
+    # The stock wayland.service runs as User=graphic; keep the staged helpers
+    # traversable/readable regardless of the source archive's directory mode.
+    $BB chmod 0755 /tmp/nac 2>/dev/null
     echo "NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac"
 else
     echo "NAC_FULLOS_STAGE_HELPERS installed=0 reason=no-/nac-full/helpers"
@@ -538,6 +541,7 @@ if $BB test -d /nac; then
         # Current W2-W4 helpers (and the current stream bridge) win over the
         # diagnostic /nac copies; /nac is the older prebuilt payload.
         $BB cp -a /nac-full/helpers/. /tmp/nac/ 2>/dev/null
+        $BB chmod 0755 /tmp/nac 2>/dev/null
         echo "NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac"
     else
         echo "NAC_FULLOS_STAGE_DISPLAY payload=0 reason=not-requested"

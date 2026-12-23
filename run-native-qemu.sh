@@ -187,6 +187,11 @@
 # populated main checkout when launching from an isolated worktree.
 # NAC_RT_SMP selects 1–4 vCPUs (default 4).
 set -eu
+# Host umask must not leak into appended RAM initramfs archives: the guest
+# wayland.service runs as User=graphic and must traverse /tmp/nac (helpers,
+# compositor-scoped libGAL shim). A restrictive host umask (e.g. 0007) otherwise
+# packs directories as 0770 root:root and silently forces stock libGAL.
+umask 022
 orig_pwd=$PWD
 cd "$(dirname "$0")"
 mode=default

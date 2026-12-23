@@ -22,6 +22,8 @@ StandardOutput=tty
 StandardError=tty
 TTYPath=/dev/console
 ExecStart=/bin/sh /run/nac-full/gal-bind.sh
+# Under TCG with several guests live, staging ~100 Mesa symlinks and the
+# world-readable chmod can take well over 60 s on the 4-vCPU guest.
 TimeoutStartSec=300
 
 [Install]

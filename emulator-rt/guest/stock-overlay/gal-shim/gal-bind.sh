@@ -70,6 +70,11 @@ if [ ! -e /tmp/nac/libGAL.so ]; then
 fi
 
 if mkdir -p /tmp/nac/gal-shim && ln -sf /tmp/nac/libGAL.so /tmp/nac/gal-shim/libGAL.so; then
+    # wayland.service runs as User=graphic (not root); it must traverse
+    # /tmp/nac and read/execute the shim and any preloaded helper.
+    chmod 0755 /tmp/nac /tmp/nac/gal-shim 2>/dev/null
+    chmod 0755 /tmp/nac/libGAL.so /tmp/nac/libNacGal2dMap.so \
+        /tmp/nac/libNacWaylandEgl.so 2>/dev/null
     echo "NAC_GAL_BIND state=scoped shim=/tmp/nac/libGAL.so dir=/tmp/nac/gal-shim"
 else
     echo "NAC_GAL_BIND state=FAILED reason=stage rc=$?"
@@ -81,6 +86,7 @@ fi
 # and stock Qt5. Mesa's C++ and unwind runtimes are included to satisfy LLVM's
 # GLIBCXX_3.4.20 requirement; stock rootfs only provides GLIBCXX_3.4.19.
 if [ -d /tmp/nac/mesa/lib ] && mkdir -p /tmp/nac-mesa-client; then
+    chmod 0755 /tmp/nac-mesa-client 2>/dev/null
     for library in /tmp/nac/mesa/lib/*; do
         [ -e "$library" ] || continue
         case "${library##*/}" in
