@@ -146,11 +146,11 @@ class ParallelHmiQueueTests(unittest.TestCase):
             hmi_apps_enabled=1
             hmi_app_specs="
 ovip-sys-hmi-settings.service:com.ovip.interHMI.Communication.SettingsHMI
-ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
 ovip-sys-media-app.service:com.ovip.interHMI.Communication.MediaHMI
 ovip-sys-veh-drive-app.service:com.ovip.hmi.DriveService
 ovip-sys-conn-phone-app.service:com.ovip.hmi.PhoneService
 ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
+ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
 "
             STUCK='{ " ".join(stuck) }'
             systemctl() {{
@@ -171,6 +171,7 @@ ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
                 case "$1" in master|legacy) return 0 ;; esac
                 [ -e "$ACT/$1" ]
             }}
+            stock_hmi_responsive() {{ return 0; }}
             sleep() {{ :; }}
         """) + self.queue
         full = dict(os.environ)
@@ -185,11 +186,11 @@ ovip-sys-conn-internet-app.service:com.ovip.hmi.internet.InternetDataService
         queued = [line.split()[-1] for line in lines if line.startswith("SYSTEMCTL ")]
         self.assertEqual(queued, [
             "ovip-sys-hmi-settings.service",
-            "ovip-sys-veh-climate.service",
             "ovip-sys-media-app.service",
             "ovip-sys-veh-drive-app.service",
             "ovip-sys-conn-phone-app.service",
             "ovip-sys-conn-internet-app.service",
+            "ovip-sys-veh-climate.service",
         ], lines)
         # Parallel queueing: all six --no-block starts precede the first wait,
         # so no app is queued behind another one's readiness.

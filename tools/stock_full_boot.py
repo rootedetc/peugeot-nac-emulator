@@ -55,6 +55,19 @@ ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 MARKER = re.compile(r'^(NAC_FULLOS_[A-Z0-9_]+)(?:\s+(.*))?$')
 
 
+def asset_path(relative: str) -> Path:
+    """Resolve an out-of-band asset in this worktree, then under NAC_ASSETS."""
+    local = ROOT / relative
+    if local.exists():
+        return local
+    assets = os.environ.get('NAC_ASSETS')
+    if assets:
+        candidate = Path(assets) / relative
+        if candidate.exists():
+            return candidate
+    return local
+
+
 # --------------------------------------------------------------------- cpio
 def cpio_record(name: str, data: bytes = b'', mode: int = 0o644, *,
                 ino: int = 0, uid: int = 0, gid: int = 0, nlink: int = 1,
@@ -216,7 +229,7 @@ def patched_xvfb() -> bytes:
     replacement /tmp/xbi lets xvfb.sh supply xkbcomp from the payload without
     writing the stock rootfs.
     """
-    source = ROOT / 'emulator-rt/guest/mesa/bin/Xvfb'
+    source = asset_path('emulator-rt/guest/mesa/bin/Xvfb')
     data = bytearray(source.read_bytes())
     offset = data.find(b'/usr/bin\0')
     if offset < 0:
@@ -568,9 +581,10 @@ def add_carplay_dipo(builder: Builder, env: dict = None,
 
 def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     """firmware initramfs + /nac (optional) + /nac-full/* + /init last."""
-    if not FW_INITRD.is_file():
-        raise SystemExit(f'{FW_INITRD} is missing')
-    original = FW_INITRD.read_bytes()
+    fw_initrd = asset_path(str(FW_INITRD.relative_to(ROOT)))
+    if not fw_initrd.is_file():
+        raise SystemExit(f'{FW_INITRD} is missing (set NAC_ASSETS to a populated checkout)')
+    original = fw_initrd.read_bytes()
     if b'TRAILER!!!' not in original:
         raise SystemExit('firmware initramfs has no TRAILER!!!')
 
@@ -579,12 +593,14 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     if with_display:
         guest = OVERLAY.parent
         builder.add_dir('nac')
-        builder.add_tree(guest / 'assets', 'nac/assets',
+        builder.add_tree(asset_path('emulator-rt/guest/assets'), 'nac/assets',
                          skip=('media-cas', 'media-jukebox', 'media-jukebox-alt'))
-        builder.add_tree(guest / 'mesa', 'nac/mesa')
+        builder.add_tree(asset_path('emulator-rt/guest/mesa'), 'nac/mesa')
         for helper in ('datetimedisp-seed.sh', 'libNacPclSeed.so',
                        'libNacAfwInit.so', 'libNacX11Grab.so', 'libEmpty.so'):
-            builder.add_file('nac/' + helper, (guest / helper).read_bytes(), 0o755)
+            builder.add_file('nac/' + helper,
+                             asset_path('emulator-rt/guest/' + helper).read_bytes(),
+                             0o755)
         builder.add_file('nac-full/with-display', b'1\n', 0o644)
     datetimedisp = datetimedisp_marker(os.environ)
     if datetimedisp:
@@ -1130,7 +1146,7 @@ def static_check() -> int:
 
     # 7. The built image has the required layout (if it exists).
     if IMAGE.is_file():
-        original = FW_INITRD.read_bytes()
+        original = asset_path(str(FW_INITRD.relative_to(ROOT))).read_bytes()
         packed = gzip.decompress(IMAGE.read_bytes())
         if not packed.startswith(original):
             fail('rt-stock-full.cpio.gz does not start with the firmware initramfs')

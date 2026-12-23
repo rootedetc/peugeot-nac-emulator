@@ -23,9 +23,11 @@ It drives the three real steps and records only what happened:
    frame, the guest console bytes that arrive *after* resume (guest liveness),
    QMP `query-status`, and post-resume frames.
 3. **touch** -- a QMP usb-tablet click at a requested target, with the same
-   controlled no-click comparison window the P0 witness uses. Only
-   `sustained_causal` can pass; a transient or localized reaction is recorded
-   as such and fails.
+   controlled no-click comparison window the P0 witness uses. A persistent
+   end-state repaint above the causal floor must survive the final post-click
+   frames (`sustained_tail_causal`); a transient or localized reaction is
+   recorded as such and fails. The delayed stock Qt transition is measured
+   (first_repaint_frame/first_repaint_s) rather than assumed synchronous.
 
 The rootfs SHA-256 is recorded before and after both lanes (the SD image is
 never written), QEMU is always killed on exit, and the run verifies that no
@@ -50,12 +52,14 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import native_snapshot  # noqa: E402
 from native_p0_witness import (  # noqa: E402
     CAUSAL_ANIM_FACTOR, CAUSAL_MIN_PX, Qmp, _find_rootfs_path, build_click,
-    classify_reaction, diff_pixels, record_hash, sustained_causal)
+    classify_reaction, diff_pixels, record_hash)
 from native_qemu_smoke import ppm_stats  # noqa: E402
 
 DEFAULT_READY = 'NAC_FULLOS_REPORT_DONE'
 FRAME_SIZE = (1920, 720)
-POST_FRAMES = 6
+POST_FRAMES = 10
+POST_FRAME_INTERVAL_S = 0.8
+SUSTAINED_TAIL_FRAMES = 2
 GUEST_UPTIME_RE = re.compile(r'NAC_STOCK_FB t=([0-9.]+)')
 MT_EMIT_RE = re.compile(r'NAC_MT_TOUCH_EMIT (press|release)')
 # The generated LCDIF sits at the unmodelled IPU1 address (fsl-imx6.c).
@@ -275,17 +279,33 @@ def lit_and_sized(rec):
 def scanout_reacted(post_px, anim_floor_px):
     """Did the panel react to a click at all?
 
-    The strict resume gate (`sustained_causal`) demands a change in every post
-    frame, which a real stock tap need not produce: the W70 "Profile 2" tap
-    painted 0 / 34144 / 61221 px and then settled. For the *pre-save* probe the
-    only question is whether the guest's HMI is live at the moment the snapshot
-    is taken, so any single visible repaint above the no-click floor counts.
-    A panel that ignores the click is a guest that is still loading, blanked or
-    dead (both observed on this lane), and saving it cannot tell a resume
-    defect apart from the lane's own state.
+    A real stock tap need not paint from the first post-click frame: the W70
+    "Profile 2" tap painted 0 / 34144 / 61221 px and then settled, and the
+    resumed Settings screen repainted ~4 s after the click. For the *pre-save*
+    probe the only question is whether the guest's HMI is live at the moment
+    the snapshot is taken, so any single visible repaint above the no-click
+    floor counts. A panel that ignores the click is a guest that is still
+    loading, blanked or dead (both observed on this lane), and saving it cannot
+    tell a resume defect apart from the lane's own state.
     """
     return bool(post_px) and max(post_px) > max(
         CAUSAL_MIN_PX, CAUSAL_ANIM_FACTOR * max(0, anim_floor_px or 0))
+
+
+def sustained_tail_causal(post_click_px, anim_floor_px,
+                          tail_frames=SUSTAINED_TAIL_FRAMES):
+    """Pure: did a visible click-caused repaint persist at the end of the window?
+
+    The P0 witness requires the change from the first post-click frame. A
+    stock Settings screen can take several seconds to transition after a tap
+    (the 2026-12-22 slot-1 resume repainted at post-5 and stayed changed), so
+    the snapshot witness checks the final `tail_frames` samples instead. A
+    one-frame transient that reverts still fails.
+    """
+    if len(post_click_px) < tail_frames:
+        return False
+    floor = max(CAUSAL_MIN_PX, CAUSAL_ANIM_FACTOR * max(0, anim_floor_px or 0))
+    return all(px > floor for px in post_click_px[-tail_frames:])
 
 
 def spawn_lane(console_path, env, extra):
@@ -554,7 +574,7 @@ def resume_lane(directory, env, out, ready, budget, frames_dir, click, lane,
             time.sleep(0.05)
         posts = []
         for i in range(1, POST_FRAMES + 1):
-            time.sleep(0.8)
+            time.sleep(POST_FRAME_INTERVAL_S)
             posts.append(frame(qmp, Path(frames_dir) / f'{tag}-post-{i}.ppm',
                                f'{tag}-post-{i}'))
         result['post_frames'] = posts
@@ -584,20 +604,30 @@ def resume_lane(directory, env, out, ready, budget, frames_dir, click, lane,
         if min(per_frame) < 0:
             return result, 'post-click frames are not comparable to the control'
         minimum = min(per_frame)
-        causal = sustained_causal(minimum, anim_floor)
+        maximum = max(per_frame)
+        causal = sustained_tail_causal(per_frame, anim_floor)
+        floor = max(CAUSAL_MIN_PX, CAUSAL_ANIM_FACTOR * max(0, anim_floor or 0))
+        first_repaint = next(
+            (i + 1 for i, px in enumerate(per_frame) if px > floor), None)
+        tail_px = per_frame[-SUSTAINED_TAIL_FRAMES:]
         # Layered input evidence (P0 convention): delivery is the guest-side
         # kernel/bridge markers, causality is the only pass gate.
         result['input_delivery'] = input_delivery(console_text(console))
         result['input_causality'] = {
             'target_px': [x, y], 'anim_floor_px': anim_floor,
-            'post_click_min_px': minimum, 'post_click_max_px': max(per_frame),
+            'post_click_min_px': minimum, 'post_click_max_px': maximum,
             'post_click_px': per_frame,
+            'sustained_tail_frames': SUSTAINED_TAIL_FRAMES,
+            'sustained_tail_px': min(tail_px) if tail_px else 0,
+            'first_repaint_frame': first_repaint,
+            'first_repaint_s': (round(first_repaint * POST_FRAME_INTERVAL_S, 1)
+                                if first_repaint else None),
             'reaction_class': classify_reaction(causal, minimum,
-                                                max(per_frame), anim_floor),
+                                                maximum, anim_floor),
             'causal': causal,
         }
         if not causal:
-            return result, 'no sustained causal scanout change after the click'
+            return result, 'no persistent causal scanout change after the click'
         result['phase'] = phase.replace('-boot', '-done')
         return result, None
     finally:

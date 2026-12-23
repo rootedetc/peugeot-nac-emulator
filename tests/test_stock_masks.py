@@ -1,5 +1,6 @@
 """Offline checks for the stock lane's build-time mask and environment knobs."""
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -29,6 +30,31 @@ class MaskTextTest(unittest.TestCase):
             base = [l for l in (sfb.OVERLAY / 'mask.list').read_text().splitlines()
                     if l.strip() and not l.startswith('#')]
             self.assertEqual(units[:len(base)], base)
+
+
+class AssetPathTest(unittest.TestCase):
+    """Worktree copy wins; missing out-of-band assets fall back to NAC_ASSETS."""
+
+    def test_local_then_nac_assets_then_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'worktree'
+            assets = Path(tmp) / 'assets'
+            (root / 'local').mkdir(parents=True)
+            (root / 'local' / 'file').write_text('local')
+            (root / 'local' / 'both').write_text('local')
+            (assets / 'local').mkdir(parents=True)
+            (assets / 'local' / 'both').write_text('assets')
+            (assets / 'local' / 'remote').write_text('assets')
+            with mock.patch.object(sfb, 'ROOT', root), \
+                    mock.patch.dict(os.environ, {'NAC_ASSETS': str(assets)}):
+                self.assertEqual(
+                    sfb.asset_path('local/file').read_text(), 'local')
+                self.assertEqual(
+                    sfb.asset_path('local/both').read_text(), 'local')
+                self.assertEqual(
+                    sfb.asset_path('local/remote').read_text(), 'assets')
+                self.assertEqual(sfb.asset_path('local/none'),
+                                 root / 'local' / 'none')
 
 
 if __name__ == '__main__':

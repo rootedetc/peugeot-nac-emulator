@@ -135,6 +135,28 @@ class PreSaveLivenessTest(unittest.TestCase):
         self.assertIn('refusing to save', source)
 
 
+class PostResumeCausalityTest(unittest.TestCase):
+    """Delayed end-state repaint passes; a transient frame or noise does not."""
+
+    def test_tail_repaint_must_persist(self):
+        self.assertFalse(w.sustained_tail_causal([], 0))
+        self.assertFalse(w.sustained_tail_causal([0, 0, 0], 0))
+        self.assertTrue(w.sustained_tail_causal([0, 0, 34144, 34144], 0))
+        # A change that reverts to the control is a transient, not a pass.
+        self.assertFalse(w.sustained_tail_causal([34144, 34144, 0, 0], 0))
+        self.assertFalse(w.sustained_tail_causal([34144], 0))
+
+    def test_tail_repaint_respects_the_animation_floor(self):
+        self.assertFalse(w.sustained_tail_causal([90000, 90000], 30000))
+        self.assertTrue(w.sustained_tail_causal([90001, 90001], 30000))
+
+    def test_post_click_window_covers_the_stock_transition_latency(self):
+        self.assertGreaterEqual(w.POST_FRAMES * w.POST_FRAME_INTERVAL_S, 8.0)
+        source = (ROOT / 'tools/native_snapshot_witness.py').read_text()
+        self.assertIn('sustained_tail_causal(per_frame, anim_floor)', source)
+        self.assertIn("'first_repaint_s'", source)
+
+
 class FrameBufferEvidenceTest(unittest.TestCase):
     def _ppm(self, directory, pixels, width):
         body = b''.join(bytes(px) for px in pixels)

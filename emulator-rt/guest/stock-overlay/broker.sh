@@ -61,8 +61,8 @@ proc_pid() {
     return 1
 }
 
-introspect_has() {   # path interface [destination] -> 0 on a matching reply
-    /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+introspect_has() {   # path interface [destination] [timeout_ms] -> 0 on reply
+    /usr/bin/dbus-send --system --print-reply --reply-timeout="${4:-3000}" \
         --dest="${3:-$DEST}" "$1" org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null |
         grep -q "interface name=\"$2\""
 }
@@ -70,7 +70,10 @@ introspect_has() {   # path interface [destination] -> 0 on a matching reply
 stock_hmi_responsive() {
     # UIAP can own its name while its Qt main thread is blocked. Starting
     # another HMI process at that point introduces another zone watchdog peer.
-    owned "$DEST" && owned "$IDEST" && introspect_has "$IPATH" "$IDEST" "$IDEST"
+    # Under ARM TCG the first Qt init can take >3 s to answer; a short probe
+    # falsely marked Settings unresponsive and left the boot on LOADING.
+    owned "$DEST" && owned "$IDEST" &&
+        introspect_has "$IPATH" "$IDEST" "$IDEST" "${NAC_STOCK_HMI_PROBE_MS:-15000}"
 }
 
 maps() {   # pid tag -> one line per matching library/qsf-db file
@@ -397,14 +400,19 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # Stagger knob, seconds between two app `--no-block` starts
         # (NAC_STOCK_HMI_STAGGER_SECS, default 30, 0 disables the pacing).
         # Stagger the start requests to spread the Qt and software graphics
-        # initialization load. This is pacing only: a previous unit may still
-        # be initializing when the next one is queued.
+        # initialization load. Each wait polls the previous Type=notify unit
+        # and continues early as soon as it reports active (or its bus name is
+        # owned); the full stagger is the upper bound, not a fixed sleep. That
+        # keeps the pacing that prevents TCG/Qt start storms without burning
+        # the remaining seconds after the previous app is already up.
         stagger=${NAC_STOCK_HMI_STAGGER_SECS:-30}
         case "$stagger" in
             ''|*[!0-9]*) stagger=30 ;;
         esac
         [ "$stagger" -gt 60 ] && stagger=60
         queued_n=0
+        prev_unit=""
+        prev_bus=""
         pending=""
         # Pass 1 -- queue the app units.  `--no-block` only enqueues a systemd
         # job, and the starts are paced by $stagger instead of one 15 s wait
@@ -423,8 +431,32 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 continue
             fi
             if [ "$queued_n" -gt 0 ] && [ "$stagger" -gt 0 ]; then
-                echo "NAC_STOCK_HMI_STAGGER unit=$unit sleep=${stagger}s after=$queued_n"
-                sleep "$stagger"
+                if ! stock_hmi_responsive; then
+                    echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=unresponsive_hmi"
+                    continue
+                fi
+                stagger_waited=0
+                prev_ready=0
+                while [ "$stagger_waited" -lt "$stagger" ] && [ "$prev_ready" = 0 ]; do
+                    prev_st=$(systemctl is-active "$prev_unit" 2>/dev/null || true)
+                    if [ "$prev_st" = "active" ] || owned "$prev_bus"; then
+                        prev_ready=1
+                    else
+                        sleep 2
+                        stagger_waited=$((stagger_waited + 2))
+                        if [ "$stagger_waited" -lt "$stagger" ] &&
+                           [ "$((stagger_waited % 6))" = 0 ] &&
+                           ! stock_hmi_responsive; then
+                            prev_ready=2
+                        fi
+                    fi
+                done
+                [ "$stagger_waited" -gt "$stagger" ] && stagger_waited=$stagger
+                echo "NAC_STOCK_HMI_STAGGER unit=$unit sleep=${stagger_waited}s budget=${stagger}s after=$queued_n prev=$prev_unit prev_ready=$prev_ready"
+                if [ "$prev_ready" = 2 ]; then
+                    echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=unresponsive_hmi"
+                    continue
+                fi
             fi
             if ! stock_hmi_responsive; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=unresponsive_hmi"
@@ -435,6 +467,8 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 continue
             fi
             queued_n=$((queued_n + 1))
+            prev_unit=$unit
+            prev_bus=$bus
             echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=queued active=${st:-unknown}"
             pending="$pending $spec"
         done

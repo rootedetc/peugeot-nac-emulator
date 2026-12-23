@@ -480,8 +480,8 @@ journalctl() { echo "ioctl failed"; }
                 members)
             stage = members['nac-full/stage.sh']['body'].decode()
             # Exercise the actual initramfs shell selection without mounting.
-            selection = stage[stage.index('        if $BB test "$stock_gal"'):
-                              stage.index('        overlay_dst=')]
+            selection = stage[stage.index('    if test "${stock_gal:-0}" = 1;'):
+                              stage.index('    overlay_dst=')]
             units = ['ovip-core-ssw-display-manager', 'ovip-core-ssw-display-config',
                      'ovip-sys-hmi-uifwksurfacemanager', 'ovip-sys-hmi-uifwkmasterprocess',
                      'ovip-sys-hmi-uifwkappprocess', 'ovip-sys-hmi-systemapp',
@@ -865,6 +865,7 @@ int main(void) {
                 clean = {k: v for k, v in os.environ.items()
                          if k not in ('NAC_STOCK_SETTINGS_START',
                                       'NAC_STOCK_NSM_ADVANCE',
+                                      'NAC_STOCK_HOME_SKIP',
                                       'NAC_STOCK_HMI_APPS')}
                 clean.update(env_overrides)
                 with mock.patch.dict(os.environ, clean, clear=True):
@@ -901,7 +902,12 @@ int main(void) {
         self.assertIn(b'Environment=NAC_STOCK_SETTINGS_START=1\n', both)
         self.assertIn(b'Environment=NAC_STOCK_NSM_ADVANCE=1\n', both)
 
-        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE'):
+        skip = build_dropin({'NAC_STOCK_HOME_SKIP': '1'})
+        self.assertIn(b'Environment=NAC_STOCK_HOME_SKIP=1\n', skip)
+        self.assertNotIn(b'NAC_STOCK_SETTINGS_START', skip)
+
+        for var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_NSM_ADVANCE',
+                    'NAC_STOCK_HOME_SKIP'):
             with self.subTest(invalid=var):
                 with self.assertRaises(SystemExit):
                     build_dropin({var: '2'})

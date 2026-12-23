@@ -161,6 +161,7 @@ systemctl() {
         launch) STATE=ready ;;
     esac
 }
+stock_hmi_responsive() { return 0; }
 sleep() { :; }
 broker_call() { echo "$*"; }
 """ + block.replace('/usr/bin/dbus-send', 'true')
@@ -320,6 +321,14 @@ bus() {
         self.assertLess(home.index('\npress_home\n'), home.index('sample_runup after'))
         self.assertIn('NAC_SHMSHOW_WAIT_SECS=0', home)
 
+    def test_home_skip_knob_exits_before_any_vuc_write(self):
+        home = STAGE_SH.parent / 'stock-home.sh'
+        out = subprocess.check_output(
+            ['sh', str(home)], text=True, timeout=5,
+            env=dict(os.environ, NAC_STOCK_HOME_SKIP='1'))
+        self.assertIn('NAC_STOCK_HOME_SKIP=env', out)
+        self.assertNotIn('NAC_STOCK_HOME_WRITE', out)
+
     def test_stock_net_wait_uses_screen_key_without_claiming_runup(self):
         g = STAGE_SH.parent
         def block(path):
@@ -437,6 +446,46 @@ bus() {
         text = BUILD_GAL_SHIM.read_text(encoding='utf-8')
         self.assertIn("('nac-full/stage.sh', 'stage.sh')", text)
         self.assertIn('def refreshed_script_members()', text)
+
+    def test_overlay_merge_copies_files_and_skips_gal_substitutions(self):
+        m = re.search(
+            r"\$BB sh <<'NAC_STAGE_OVERLAY'\n(.*?)\nNAC_STAGE_OVERLAY\n",
+            self.stage_text, re.S)
+        self.assertIsNotNone(m, 'missing NAC_STAGE_OVERLAY heredoc')
+        block = m.group(1).replace('$BB ', '')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / 'run/systemd/system'
+            dst = root / 'nac-etc-systemd'
+            (src / 'ovip-sys-hmi-uifwkmasterprocess.service.d').mkdir(parents=True)
+            (src / 'ovip-sys-hmi-uifwkmasterprocess.service').write_text('overlay-master\n')
+            (src / 'ovip-sys-hmi-uifwkmasterprocess.service.d' /
+             'zz-nac-qemu.conf').write_text('skip-me\n')
+            (src / 'some-other.service.d').mkdir()
+            (src / 'some-other.service.d' / 'zz-nac-stock-wayland.conf').write_text('keep\n')
+            (src / 'empty.service.d').mkdir()
+            dst.mkdir()
+            (dst / 'ovip-sys-hmi-uifwkmasterprocess.service').write_text('stock-master\n')
+            (dst / 'ovip-sys-hmi-uifwkmasterprocess.service.d').mkdir()
+            script = block.replace('/nac-full/run/systemd/system', str(src)) \
+                          .replace('/run/nac-etc-systemd', str(dst))
+            env = dict(os.environ, stock_gal='1')
+            env.pop('BB', None)
+            out = subprocess.check_output(['sh', '-c', script], text=True,
+                                          env=env, timeout=30)
+            self.assertIn('NAC_FULLOS_STAGE_GAL_SKIP '
+                          'file=ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-qemu.conf',
+                          out)
+            self.assertEqual(
+                (dst / 'ovip-sys-hmi-uifwkmasterprocess.service').read_text(),
+                'overlay-master\n')
+            self.assertFalse(
+                (dst / 'ovip-sys-hmi-uifwkmasterprocess.service.d' /
+                 'zz-nac-qemu.conf').exists())
+            self.assertEqual(
+                (dst / 'some-other.service.d' /
+                 'zz-nac-stock-wayland.conf').read_text(), 'keep\n')
+            self.assertFalse((dst / 'empty.service.d').exists())
 
 
 if __name__ == '__main__':

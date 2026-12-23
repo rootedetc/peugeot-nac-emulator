@@ -462,7 +462,7 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 0o644))
         for opt_var in ('NAC_STOCK_SETTINGS_START', 'NAC_STOCK_HMI_APPS',
                         'NAC_STOCK_NSM_ADVANCE', 'NAC_STOCK_HOME_RETRY',
-                        'NAC_STOCK_HOME_CALL'):
+                        'NAC_STOCK_HOME_CALL', 'NAC_STOCK_HOME_SKIP'):
             opt_val = os.environ.get(opt_var, '0')
             allowed = ('0', '1', 'all') if opt_var == 'NAC_STOCK_HMI_APPS' else ('0', '1')
             if opt_val not in allowed:

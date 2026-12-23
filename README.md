@@ -106,7 +106,7 @@ after changing the QEMU patch set (the vmstate layout is version-pinned).
 - Emulated software graphics (CPU-bound Mesa/GAL shim) and RAM-only overlays; no real vehicle CAN/VUC hardware or persistent NAND/eMMC writes.
 - Audio streams from guest PulseAudio over a secondary QEMU serial socket to the host sound server: macOS `AudioToolbox` CoreAudio (`tools/macos_coreaudio_stream.py`) or Linux `paplay`/`pw-cat`/`aplay` (`tools/linux_pcm_stream.py`), both zero third-party dependencies and sharing `tools/host_pcm.py`. `--audio-live` preflights the Linux player before the boot.
 - The stock rootfs has no MP3 decoder, so the launcher cross-builds `nac-mp3-decode` (vendored CC0 minimp3, `emulator-rt/guest-src/build_mp3_decode.sh`, pinned Zig) into the native-audio overlay; `--usb-mp3` needs no host-side decoder or prebuilt staging path. `NAC_MP3_DECODER=/path/to/arm-binary` overrides the build.
-- `--savevm`/`--loadvm` stay macOS-only: the snapshot staging is the `__APPLE__` block (`block.c` copyfile/link) of `tools/patches/qemu-arm-secure-cp15-migrate.patch`, so a Linux build fails closed with that reason.
+- `--savevm`/`--loadvm` are POSIX (macOS Cocoa or Linux headless): `tools/patches/qemu-snapshot-seed.patch` stages the disposable overlay with `read/write(2)` + `link(2)` in `block.c`, and both lanes expose the QMP socket for the save/resume witness. The patched binary is still required; an unpatched build fails closed.
 - Host checks verify the pinned SD image, native prerequisites, syntax, synthetic witness and unit suites. Offline tests alone cannot establish boot, touch, HOME or vehicle behavior.
 
 `vehicle_tested=false` · `installable=false` · `installability_verified=false`

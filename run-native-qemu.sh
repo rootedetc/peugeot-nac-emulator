@@ -1030,6 +1030,12 @@ if [ "$mode" = stock ]; then
     append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=$boot_log_level systemd.log_target=console systemd.show_status=$boot_show_status"
     if [ "$stock_ui" = 1 ] && [ "$display" != none ]; then
         append="$append nac.interactive=1"
+    elif [ "$stock_ui" = 1 ]; then
+        # Headless stock-UI keeps the stock unit set (no connman/bluetooth
+        # masks), but the stock crash-dump compressor is pure TCG overhead:
+        # sem_cfg / MediaApp cores each stalled the 2026-12-22 slot-1 boot by
+        # ~44 s. nac.core_null=1 only pins kernel.core_pattern=/dev/null.
+        append="$append nac.core_null=1"
     fi
     # Stock WHD needs the Climate, Phone and Nav group providers.
     columns_default=0
@@ -1586,6 +1592,11 @@ EOF
             vuc_cpio=""
             vuc_qemu_args=""
             if [ "$vuc_persist_auto" = 1 ]; then
+                # The auto default degraded to no persist medium; keep the
+                # resolved lane value in sync so snapshot prepare/validate
+                # never looks for a mnt-wt.img the hook did not stage.
+                vuc_persist=0
+                export NAC_STOCK_VUC_PERSIST=0
                 echo "NAC_STOCK_VUC_PERSIST auto=1 state=skipped rc=$vuc_rc reason=stage-failed" >&2
                 echo '  /Data/mnt-wt stays on the disposable tmpfs; stage the guest ntw.ko (NAC_ASSETS) and install e2fsprogs (mkfs.ext4), or set NAC_STOCK_VUC_PERSIST=0 to silence' >&2
             else

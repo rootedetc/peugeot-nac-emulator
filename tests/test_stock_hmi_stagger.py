@@ -55,7 +55,11 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         """) + self.specs + textwrap.dedent("""
             systemctl() {
                 if [ "$1" = is-active ]; then
-                    echo activating
+                    if [ "${PREV_ACTIVE:-0}" = 1 ] && [ -e "$ACT/$2" ]; then
+                        echo active
+                    else
+                        echo activating
+                    fi
                     return 0
                 fi
                 last=
@@ -103,9 +107,9 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         out, events = self._run()
         starts = [e[1] for e in events if e[0] == "START"]
         self.assertEqual(starts, DEFAULT_ORDER, out)
-        # Sleeps observed before each start: none before Settings, exactly one
-        # 30 s stagger before every following app (the 1 s readiness ticks of
-        # the deadline pass come after all starts).
+        # The stagger is an upper bound: each wait polls the previous Type=notify
+        # unit in 2 s ticks. With the stub always reporting `activating`, every
+        # following app waits the full 30 s (15 * 2 s).
         gaps, pending = [], []
         for event in events:
             if event[0] == "SLEEP":
@@ -116,27 +120,43 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         self.assertEqual(len(gaps), len(starts), events)
         self.assertEqual(gaps[0], [], events)
         for gap in gaps[1:]:
-            self.assertEqual(gap, ["30"], events)
+            self.assertEqual(gap, ["2"] * 15, events)
         markers = [line for line in out if line.startswith("NAC_STOCK_HMI_STAGGER ")]
         self.assertEqual(len(markers), len(starts) - 1, out)
+        for line in markers:
+            self.assertIn("sleep=30s", line)
+            self.assertIn("budget=30s", line)
         self.assertIn("NAC_STOCK_HMI_STAGGER_SECS:-30", BROKER.read_text())
 
-    def test_stagger_knob_is_env_tunable_and_clamped(self):
-        def stagger_sleeps(**env):
-            _, events = self._run(**env)
-            sleeps = [e[1] for e in events if e[0] == "SLEEP"]
-            return [s for s in sleeps if s != "1"]
+    def test_stagger_continues_early_when_previous_app_is_active(self):
+        out, events = self._run(PREV_ACTIVE="1")
+        starts = [e[1] for e in events if e[0] == "START"]
+        self.assertEqual(starts, DEFAULT_ORDER, out)
+        self.assertEqual([e for e in events if e[0] == "SLEEP"], [])
+        markers = [line for line in out if line.startswith("NAC_STOCK_HMI_STAGGER ")]
+        self.assertEqual(len(markers), len(starts) - 1, out)
+        for line in markers:
+            self.assertIn("sleep=0s", line)
+            self.assertIn("prev_ready=1", line)
 
-        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="20"),
-                         ["20"] * 5)
+    def test_stagger_knob_is_env_tunable_and_clamped(self):
+        def stagger_ticks(**env):
+            _, events = self._run(**env)
+            ticks = [int(e[1]) for e in events if e[0] == "SLEEP"]
+            return [t for t in ticks if t != 1]
+
+        self.assertEqual(len(stagger_ticks(NAC_STOCK_HMI_STAGGER_SECS="20")),
+                         5 * 10)
+        self.assertTrue(all(t == 2 for t in
+                            stagger_ticks(NAC_STOCK_HMI_STAGGER_SECS="20")))
         # 0 disables the pacing (old parallel behaviour, opt-in only).
-        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="0"), [])
+        self.assertEqual(stagger_ticks(NAC_STOCK_HMI_STAGGER_SECS="0"), [])
         # Junk falls back to the 30 s default, never to "no pacing".
-        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="later"),
-                         ["30"] * 5)
+        self.assertEqual(len(stagger_ticks(NAC_STOCK_HMI_STAGGER_SECS="later")),
+                         5 * 15)
         # A runaway value is clamped so a typo cannot stall the boot.
-        self.assertEqual(stagger_sleeps(NAC_STOCK_HMI_STAGGER_SECS="999"),
-                         ["60"] * 5)
+        self.assertEqual(len(stagger_ticks(NAC_STOCK_HMI_STAGGER_SECS="999")),
+                         5 * 30)
 
     def test_shared_readiness_deadline_is_untouched(self):
         """Pacing delays starts only; it never re-serialises readiness waits."""
@@ -151,6 +171,13 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         self.assertNotIn("break", "\n".join(
             line for line in self.queue.splitlines()
             if not line.lstrip().startswith("#")))
+
+    def test_responsiveness_probe_gets_a_bounded_tcg_grace(self):
+        text = BROKER.read_text()
+        self.assertIn('--reply-timeout="${4:-3000}"', text)
+        self.assertIn(
+            'introspect_has "$IPATH" "$IDEST" "$IDEST" "${NAC_STOCK_HMI_PROBE_MS:-15000}"',
+            text)
 
 
 class PostAbortRecoveryDropinTests(unittest.TestCase):
@@ -204,7 +231,8 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
             Path(os.environ.get("NAC_ASSETS", ROOT)) / "firmware/w4-44.07.33.32/"
             "unpacked/rootfs-nand/ubifs-root/etc/systemd/system")))
         fix = self.stage.split("    # Promote lower-priority stock definitions", 1)[1]
-        fix = fix[fix.index("    for vendor"):fix.index("    # Masks:")]
+        fix = fix[fix.index("    $BB sh <<'NAC_STAGE_FILTER'"):
+                  fix.index("    # Masks:")]
         with tempfile.TemporaryDirectory() as tmp:
             ram = Path(tmp) / "ram"
             if stock.is_dir():

@@ -20,6 +20,14 @@ if [ "${1:-}" = observe ]; then
     exit 0
 fi
 
+# Opt-in save-point control: a snapshot witness needs the Settings screen to
+# stay foregrounded; skip the automatic HOME press without changing the
+# default broker ExecStartPost behaviour when the variable is unset/0.
+if [ "${NAC_STOCK_HOME_SKIP:-0}" = 1 ]; then
+    echo NAC_STOCK_HOME_SKIP=env
+    exit 0
+fi
+
 node=/dev/vuc_key
 master_reader() {
     for proc in /proc/[0-9]*; do

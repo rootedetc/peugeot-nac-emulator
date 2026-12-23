@@ -23,9 +23,14 @@ _Static_assert(sizeof(struct nac_fb_fix_screeninfo) == 68, "ARM32 fixed record")
 
     def test_interactive_only(self):
         stage_src = (OVERLAY / 'stage.sh').read_text()
-        stage = stage_src.split("if $BB grep -qw 'nac[.]interactive=1'", 1)[1]
-        stage = ("if $BB grep -qw 'nac[.]interactive=1'" + stage).split(
-            '\n    fi', 1)[0] + '\n    fi\n'
+
+        def stage_block(marker):
+            start = stage_src.index(marker)
+            end = stage_src.index('\n    fi', start) + len('\n    fi\n')
+            return stage_src[start:end]
+
+        stage = (stage_block("if $BB grep -qw 'nac[.]interactive=1'")
+                 + stage_block("if $BB grep -qw 'nac[.]core_null=1'"))
         prepare = (OVERLAY / 'prepare.sh').read_text().split('# Interactive TCG only:')[1]
         prepare = prepare[prepare.index('if /bin/busybox'):].split('\nfi', 1)[0] + '\nfi\n'
         capture = (ROOT / 'tools/carplay-wireless-harness/guest-setup.sh').read_text()
@@ -50,46 +55,54 @@ _Static_assert(sizeof(struct nac_fb_fix_screeninfo) == 68, "ARM32 fixed record")
         # systemd-sysctl re-applied the stock core_pattern after prepare.sh.
         # Both need a unit mask / a sysctl.d file, headless keeps stock.
         cases = (
-            ('', False, False),
-            ('nac.interactive=0', False, False),
-            ('nac.interactive=1', True, False),
-            ('nac.interactive=1 nac.bt_hci=1', True, True),
+            ('', False, False, False),
+            ('nac.interactive=0', False, False, False),
+            ('nac.interactive=1', True, False, True),
+            ('nac.interactive=1 nac.bt_hci=1', True, True, True),
+            ('nac.core_null=1', False, False, True),
         )
-        for flag, enabled, bt_hci in cases:
+        for flag, masked, bt_hci, core in cases:
             with tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / 'cmdline').write_text('console=tty ' + flag + '\n')
                 out = subprocess.check_output(['sh', '-c', script], cwd=root, text=True)
-                self.assertEqual('note=interactive-boot' in out, enabled)
+                self.assertEqual('note=interactive-boot' in out, masked)
+                self.assertEqual('NAC_FULLOS_STAGE_CORE_POLICY' in out,
+                                 'nac.core_null=1' in flag)
                 # prepare.sh's direct write, and the sysctl.d file that survives
                 # the later systemd-sysctl ("Apply Kernel Variables") run.
-                self.assertEqual((root / 'pattern').exists(), enabled)
-                if enabled:
+                self.assertEqual((root / 'pattern').exists(), core)
+                if core:
                     self.assertEqual((root / 'pattern').read_text(), '/dev/null\n')
                 conf = root / 'sysctl.d/99-nac-interactive.conf'
-                self.assertEqual(conf.exists(), enabled)
-                if enabled:
+                self.assertEqual(conf.exists(), core)
+                if core:
                     self.assertEqual(conf.read_text(), 'kernel.core_pattern = /dev/null\n')
                 # wd_trigger@<pid>.service compresses a 68-100 MB core for every
                 # aborting process; interactive masks the template, headless
                 # keeps the stock crash-report path untouched.
                 mask = root / 'wd_trigger@.service'
-                self.assertEqual(mask.is_symlink(), enabled)
-                if enabled:
+                self.assertEqual(mask.is_symlink(), masked)
+                if masked:
                     self.assertEqual(os.readlink(mask), '/dev/null')
                 # connman.service is masked in the interactive lane because
                 # services.d/40-nav-internet.sh spawns connmand itself (asserted
                 # below), so masking only removes the 8x restart storm.
-                for unit, want in (('connman.service', enabled),
-                                   ('bluetooth.service', enabled and not bt_hci)):
+                for unit, want in (('connman.service', masked),
+                                   ('bluetooth.service', masked and not bt_hci)):
                     mask = root / unit
                     self.assertEqual(mask.is_symlink(), want, unit)
                     if want:
                         self.assertEqual(os.readlink(mask), '/dev/null', unit)
                 if bt_hci:
                     self.assertIn('bt=stock', out)
-                elif enabled:
+                elif masked:
                     self.assertIn('bt=masked', out)
+
+    def test_headless_stock_ui_sets_core_null(self):
+        run = (ROOT / 'run-native-qemu.sh').read_text()
+        self.assertIn('append="$append nac.core_null=1"', run)
+        self.assertIn('elif [ "$stock_ui" = 1 ]; then', run)
 
     def test_connmand_owner_survives_the_mask(self):
         """A masked connman.service must not remove the connection stack."""

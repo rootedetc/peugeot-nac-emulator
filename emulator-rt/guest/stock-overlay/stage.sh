@@ -35,6 +35,7 @@ export LANG=C LC_ALL=C
 # `/mnt/root/bin/busybox cp -r /nac ...` after the same mount. Use it for every
 # applet that the initramfs lacks.
 BB=/mnt/root/bin/busybox
+export BB
 if ! $BB true 2>/dev/null; then
     echo "NAC_FULLOS_STAGE_FAIL reason=no-rootfs-busybox"
     exit 1
@@ -68,6 +69,7 @@ stock_gal=0
 if $BB test -e /nac-full/scripts/with-gal-shim; then
     stock_gal=1
 fi
+export stock_gal
 
 if ! $BB test -d /mnt/root/etc/systemd/system; then
     echo "NAC_FULLOS_STAGE_FAIL reason=no-/mnt/root/etc/systemd/system"
@@ -101,29 +103,36 @@ else
     # "\\( -type f -o -type l \\)" in this initramfs and ash has no math, so
     # neither find nor $(( )) is usable; a copy failure is reported explicitly.
     echo "NAC_FULLOS_STAGE_ETC src_root=$($BB ls -1 /nac-full/run/systemd/system 2>/dev/null | $BB wc -l | $BB tr -d ' ') src_unitd=$($BB ls -1 /nac-full/run/systemd/system/ovip-sys-hmi-uifwkappprocess.service.d 2>/dev/null | $BB tr '\n' ',' )"
-    for overlay_src in /nac-full/run/systemd/system/* /nac-full/run/systemd/system/*/*; do
-        $BB test -e "$overlay_src" || continue
-        $BB test -d "$overlay_src" && continue
-        rel=${overlay_src#/nac-full/run/systemd/system/}
-        if $BB test "$stock_gal" = 1; then
-            # Skip only our W5 substitutions. Stock files and dependencies
-            # are already in the RAM tree. Both W5 display owners otherwise
-            # require X0 and reject the software-compose marker.
-            case "$rel" in
-                ovip-core-ssw-display-*.service.d/zz-nac-qemu.conf|\
-                ovip-sys-hmi-uifwk*.service.d/zz-nac-qemu.conf|\
-                ovip-sys-hmi-systemapp.service.d/zz-nac-qemu.conf)
-                    echo "NAC_FULLOS_STAGE_GAL_SKIP file=$rel"
-                    continue ;;
-            esac
-        fi
-        overlay_dst=/run/nac-etc-systemd/$rel
+    # One full-rootfs busybox shell keeps the per-entry test/mkdir decisions as
+    # shell builtins (the initramfs `[` applet is absent and each `$BB test`
+    # fork costs TCG time). Only the actual copy and a missing-directory mkdir
+    # remain separate processes.
+    $BB sh <<'NAC_STAGE_OVERLAY'
+for overlay_src in /nac-full/run/systemd/system/* /nac-full/run/systemd/system/*/*; do
+    test -e "$overlay_src" || continue
+    test -d "$overlay_src" && continue
+    rel=${overlay_src#/nac-full/run/systemd/system/}
+    if test "${stock_gal:-0}" = 1; then
+        # Skip only our W5 substitutions. Stock files and dependencies
+        # are already in the RAM tree. Both W5 display owners otherwise
+        # require X0 and reject the software-compose marker.
         case "$rel" in
-            */*) $BB mkdir -p "${overlay_dst%/*}" 2>/dev/null ;;
+            ovip-core-ssw-display-*.service.d/zz-nac-qemu.conf|\
+            ovip-sys-hmi-uifwk*.service.d/zz-nac-qemu.conf|\
+            ovip-sys-hmi-systemapp.service.d/zz-nac-qemu.conf)
+                echo "NAC_FULLOS_STAGE_GAL_SKIP file=$rel"
+                continue ;;
         esac
-        $BB cp -a "$overlay_src" "$overlay_dst" 2>/dev/null ||
-            echo "NAC_FULLOS_STAGE_OVERLAY_FAIL file=$rel"
-    done
+    fi
+    overlay_dst=/run/nac-etc-systemd/$rel
+    case "$rel" in
+        */*)
+            test -d "${overlay_dst%/*}" || $BB mkdir -p "${overlay_dst%/*}" 2>/dev/null ;;
+    esac
+    $BB cp -a "$overlay_src" "$overlay_dst" 2>/dev/null ||
+        echo "NAC_FULLOS_STAGE_OVERLAY_FAIL file=$rel"
+done
+NAC_STAGE_OVERLAY
     if $BB test "$stock_gal" = 1; then
         # Restore only the non-display virtualization-boundary ordering, bus,
         # QML import path, and TCG watchdog/timeout allowances that the skipped
@@ -298,53 +307,94 @@ EOF
 
     # Promote lower-priority stock definitions only when no /etc override of
     # the same name exists, so recovery in vendor-only units is filtered too.
-    for vendor in /mnt/root/usr/lib/systemd/system /mnt/root/lib/systemd/system; do
-        for source in "$vendor"/* "$vendor"/*.d/*.conf; do
-            $BB test -f "$source" || continue
-            $BB test -L "$source" && continue
-            $BB grep -q '^[[:space:]]*OnFailure[[:space:]]*=.*recovery@' "$source" || continue
-            relative=${source#"$vendor"/}
-            destination=/run/nac-etc-systemd/$relative
-            if ! $BB test -e "$destination" && ! $BB test -L "$destination"; then
-                $BB mkdir -p "${destination%/*}" || exit 1
-                $BB cp "$source" "$destination" || exit 1
-            fi
-        done
-    done
-
-    # systemd 204 does not reliably clear OnFailure via a drop-in. Filter
-    # unavailable recovery jobs from RAM unit files and their drop-ins before
-    # systemd loads them; keep unrelated handlers and all service failures.
-    for ram_unit in /run/nac-etc-systemd/* /run/nac-etc-systemd/*.d/*.conf; do
-        $BB test -f "$ram_unit" || continue
-        $BB test -L "$ram_unit" && continue
-        $BB grep -q '^[[:space:]]*OnFailure[[:space:]]*=.*recovery@' "$ram_unit" || continue
-        if $BB awk '
-            /^[[:space:]]*OnFailure[[:space:]]*=/ {
-                original = $0
-                sub(/^[^=]*=/, "", $0)
-                n = split($0, words, /[[:space:]]+/)
-                keep = ""; removed = 0
-                for (i = 1; i <= n; i++) {
-                    if (words[i] ~ /^(conn_)?recovery@[^[:space:]]*$/) removed = 1
-                    else if (words[i] != "") keep = keep " " words[i]
-                }
-                if (removed) {
-                    if (keep != "") print "OnFailure=" substr(keep, 2)
-                    next
-                }
-                $0 = original
-            }
-            { print }
-        ' "$ram_unit" > "$ram_unit.tmp" &&
-           $BB mv "$ram_unit.tmp" "$ram_unit"; then
-            :
-        else
-            $BB rm -f "$ram_unit.tmp"
-            echo "NAC_FULLOS_STAGE_RECOVERY_FAIL file=$ram_unit"
-            exit 1
+    #
+    # Speed: /usr/lib/systemd/system and /lib/systemd/system are symlinks to
+    # /etc/systemd/system (455 files), and the RAM copy carries the same 455
+    # units plus drop-ins. The original per-file `$BB test` / `$BB grep` /
+    # `$BB awk` loops spawned ~4,300 dynamically linked processes under ARM
+    # TCG (~45 s of every cold boot). Run the whole filter in ONE full-rootfs
+    # busybox shell: `[`/`test` are shell builtins, and one recursive grep +
+    # a single recursive grep over the RAM tree replace the per-file spawns.
+    $BB sh <<'NAC_STAGE_FILTER' || exit 1
+set -u
+BB=${BB:-}
+# 1. Promote recovery-carrying vendor-only units. Resolve each vendor path so
+#    the stock /lib and /usr/lib symlinks into /etc are scanned only once.
+seen=""
+for vendor in /mnt/root/usr/lib/systemd/system /mnt/root/lib/systemd/system; do
+    test -d "$vendor" || continue
+    real=$(cd "$vendor" 2>/dev/null && pwd -P) || continue
+    case " $seen " in *" $real "*) continue ;; esac
+    seen="$seen $real"
+    matches=$($BB grep -rl '^[[:space:]]*OnFailure[[:space:]]*=.*recovery@' "$real" 2>/dev/null) || matches=""
+    test -n "$matches" || continue
+    while IFS= read -r source; do
+        test -n "$source" || continue
+        test -f "$source" || continue
+        test -L "$source" && continue
+        case "$source" in
+            "$real"/*.d/*.conf) ;;
+            "$real"/*/*) continue ;;
+            "$real"/*) ;;
+            *) continue ;;
+        esac
+        relative=${source#"$real"/}
+        destination=/run/nac-etc-systemd/$relative
+        if test ! -e "$destination" && test ! -L "$destination"; then
+            $BB mkdir -p "${destination%/*}" || exit 1
+            $BB cp "$source" "$destination" || exit 1
         fi
-    done
+    done <<EOF
+$matches
+EOF
+done
+
+# 2. systemd 204 does not reliably clear OnFailure via a drop-in. Filter
+#    unavailable recovery jobs from RAM unit files and their drop-ins before
+#    systemd loads them; keep unrelated handlers and all service failures.
+stage_root=/run/nac-etc-systemd/
+matches=$($BB grep -rl '^[[:space:]]*OnFailure[[:space:]]*=.*recovery@' "${stage_root%/}" 2>/dev/null) || matches=""
+test -n "$matches" || exit 0
+while IFS= read -r candidate; do
+    test -n "$candidate" || continue
+    # Match the original glob scope: top-level units and *.d/*.conf drop-ins
+    # only (never cgroups/, .wants symlinks or other subdirectories).
+    case "$candidate" in
+        "$stage_root"*.d/*.conf) ;;
+        "$stage_root"*/*) continue ;;
+        "$stage_root"*) ;;
+        *) continue ;;
+    esac
+    ram_unit=$candidate
+    if $BB awk '
+        /^[[:space:]]*OnFailure[[:space:]]*=/ {
+            original = $0
+            sub(/^[^=]*=/, "", $0)
+            n = split($0, words, /[[:space:]]+/)
+            keep = ""; removed = 0
+            for (i = 1; i <= n; i++) {
+                if (words[i] ~ /^(conn_)?recovery@[^[:space:]]*$/) removed = 1
+                else if (words[i] != "") keep = keep " " words[i]
+            }
+            if (removed) {
+                if (keep != "") print "OnFailure=" substr(keep, 2)
+                next
+            }
+            $0 = original
+        }
+        { print }
+    ' "$ram_unit" > "$ram_unit.tmp" &&
+       $BB mv "$ram_unit.tmp" "$ram_unit"; then
+        :
+    else
+        $BB rm -f "$ram_unit.tmp"
+        echo "NAC_FULLOS_STAGE_RECOVERY_FAIL file=$ram_unit"
+        exit 1
+    fi
+done <<EOF
+$matches
+EOF
+NAC_STAGE_FILTER
     echo "NAC_FULLOS_STAGE_RECOVERY filtered=1"
 
     # Masks: replace the stock file with the systemd mask idiom. The list lives
@@ -412,6 +462,15 @@ EOF
         $BB mkdir -p /run/sysctl.d
         $BB printf 'kernel.core_pattern = /dev/null\n' > /run/sysctl.d/99-nac-interactive.conf
         echo "NAC_FULLOS_STAGE_INTERACTIVE masked=wd_trigger@.service,connman.service sysctl_core=$($BB cat /run/sysctl.d/99-nac-interactive.conf 2>/dev/null)"
+    fi
+
+    # Headless stock-UI: keep the stock unit set, but suppress the stock
+    # crash-dump compressor. sem_cfg and MediaApp SIGABRTs each spent ~44 s
+    # compressing a 34-170 MB core under TCG (2026-12-22 slot-1 logs).
+    if $BB grep -qw 'nac[.]core_null=1' /proc/cmdline; then
+        $BB mkdir -p /run/sysctl.d
+        $BB printf 'kernel.core_pattern = /dev/null\n' > /run/sysctl.d/99-nac-interactive.conf
+        echo "NAC_FULLOS_STAGE_CORE_POLICY core=null token=core_null"
     fi
 
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
