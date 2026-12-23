@@ -75,6 +75,89 @@ DRIVE_FAMILY_ITEM_ROWS = {
 }
 
 
+# Drive -> Driving functions tab (DRIVE_0001SkinLogic.qml / DriveApi.driveFunctionListModel).
+# The shipped CDriveDiagnosisServer reads one-byte PCL telecodes through
+# readSimpleOneByteParameter() for every push-LED entry; each visible entry has
+# a presence/config parameter (must be 1), a position parameter (nonzero so
+# fillLED() appends it and processList() sorts it) and a panel parameter
+# (PRIMARY=0 so updatePushLedVisibility() marks the function visible).  The
+# parameter -> key mapping was recovered from libDiagnosisService.so and the
+# getValue() call sites in DriveApplication (44.07.33.32).  Existing family /
+# item / vehicle-option keys stay untouched below.
+DRIVE_FUNCTION_ROWS = {
+    # CityPark (EPushLEDNames 1): params 13/14/15
+    "ERG_OVIP_D8Q_BTEL_ATT_DG_CITYPARK_PUSH_000": 1,
+    "ERG_OVIP_DMH_BTEL_DG_CPAS_PUSH_POS_000": 1,
+    "ERG_OVIP_DMH_BTEL_DG_CPAS_PUSH_PANEL_000": 0,
+    # Blind spot monitoring (SAM/BSM, 12): params 16/17/18
+    "ERG_D8P_BTEL_ATT_DG_SAM_PUSH_000": 1,
+    "ERG_DMG_BTEL_DG_SAM_PUSH_POS_000": 1,
+    "ERG_DMR_BTEL_DG_SAM_PUSH_PANEL_000": 0,
+    # Stop & Start (STT, 9): params 7/8/9
+    "ERG_D8T_BTEL_ATT_DG_STT_PUSH_000": 1,
+    "ERG_DMQ_BTEL_DG_STT_PUSH_LED_POS_000": 1,
+    "ERG_DN1_BTEL_DG_STT_PUSH_PANEL_000": 0,
+    # Indirect under-pressure tyre check (DSGI/DSG, 14): params 10/11/12
+    "ERG_OVIP_DRG_BTEL_INIT_DSGI_001": 1,
+    "ERG_OVIP_DMI_BTEL_DG_DGSI_PUSH_POS_000": 1,
+    "ERG_OVIP_DMT_BTEL_DG_DGSI_PUSH_PANEL_000": 0,
+    "ERG_DNF_BTEL_DAT_DG_TYRES_PRES_000": 1,
+    # Inter-vehicle time respect assistance (ARTIV/Ivtra, 19): params 22/23/24
+    "ERG_OVIP_D8M_BTEL_ATT_DG_ARTIV_PUSH_000": 1,
+    "ERG_OVIP_DMX_BTEL_DG_ARTIV_PUSH_POS_000": 1,
+    "ERG_OVIP_DMU_BTEL_DG_ARTIV_PUSH_PANEL_000": 0,
+    "ERG_OVIP_DOE_BTEL_DAT_DG_ARTIV_PUSHES_000": 1,
+    # Lane keeping / unwanted crossing alert (LKA/LPC/AFIL, 7/8): params 99-101, 29-31
+    "ERG_DM9_BTEL_DAT_DG_LKA_PUSH_LED_000": 1,
+    "ERG_DML_BTEL_DG_LKA_PUSH_POS_000": 1,
+    "ERG_DMW_BTEL_DG_LKA_PUSH_PANEL_000": 0,
+    "ERG_OVIP_D8N_BTEL_ATT_DG_AFIL_PUSH_000": 1,
+    "ERG_OVIP_DMK_BTEL_DG_AFIL_PUSH_POS_000": 1,
+    "ERG_OVIP_DMV_BTEL_DG_AFIL_PUSH_PANEL_000": 0,
+    # Parking assistance (AAS/PAS, 11): params 19/20/21
+    "ERG_OVIP_DUL_BTEL_AAS_PUSH_LED_000": 1,
+    "ERG_OVIP_DMM_BTEL_DG_AAS_PUSH_POS_000": 1,
+    "ERG_OVIP_DMX_BTEL_DG_AAS_PUSH_PANEL_000": 0,
+    # Speed regulation RLVV/RVV (10/17): params 0/1/2 (+ RVVI config 80)
+    "ERG_OVIP_E09_BTEL_RVV_RVVI_PUSH_LED_000": 1,
+    "ERG_OVIP_E4J_BTEL_RVV_RVVI_PUSH_LED_PO_000": 1,
+    "ERG_OVIP_E4I_BTEL_RVV_RVVI_PUSH_LED_PA_000": 0,
+    "ERG_DSV_BTEL_CONF_RVVI_000": 1,
+    # Smart beam / automatic high beam (SBM/CAFR, 2): params 25/26/27
+    "ERG_OVIP_D8L_BTEL_ATT_DG_CAFR_PUSH_000": 1,
+    "ERG_OVIP_DMO_BTEL_DG_CAFR_PUSH_POS_000": 1,
+    "ERG_OVIP_DMZ_BTEL_DG_CAFR_PUSH_PANEL_000": 0,
+    # Space measurement / MPD push LED (SAM): params 4/5/6
+    "ERG_OVIP_D8O_BTEL_ATT_DG_MPD_PUSH_POS_000": 1,
+    "ERG_OVIP_DMP_BTEL_DG_MPD_PUSH_POS_000": 1,
+    "ERG_OVIP_DN0_BTEL_DG_MPD_PUSH_PANEL_000": 0,
+    # Check push LED (16): param 28
+    "ERG_OVIP_DMB_BTEL_DAT_DG_CHECK_PUSH_000": 1,
+    # Traction control / ASR (13): params 96/97/98, ASR+ config 105
+    "ERG_OVIP_BTEL_ASR_PUSH_LED_000": 1,
+    "ERG_OVIP_BTEL_ASR_PUSH_LED_POS_000": 1,
+    "ERG_OVIP_BTEL_ASR_PUSH_LED_PANEL_000": 0,
+    "ERG_DNJ_BTEL_DAT_DG_DRIVE_ASRPLUS_000": 1,
+    # VisioPark camera (PVC/AVP/VP, 3/4): params 71/72/73 + menu/type gates
+    "ERG_OVIP_PVC_PUSH": 1,
+    "ERG_OVIP_PVC_PUSH_POS": 1,
+    "ERG_OVIP_PVC_PUSH_PANEL": 0,
+    "ERG_OVIP_PVC_MENU": 1,
+    "ERG_OVIP_PVC_TYPE": 1,
+    # Night vision (NV, 5): params 122/123/124
+    "ERG_OVIP_EO9_BTEL_NV_PUSH_LED_000_1": 1,
+    "ERG_OVIP_EO8_BTEL_NV_PUSH_LED_PANEL_000_1": 0,
+    "ERG_OVIP_EON_BTEL_NV_PUSH_LED_POS_000_1": 1,
+    # Forward collision warning (FCW, 18): params 112/113/114 (PN=panel, PO=pos)
+    "ERG_OVIP_IDVR_FCW_PUSH_LED": 1,
+    "ERG_OVIP_IDVR_FCW_PUSH_LED_PN": 0,
+    "ERG_OVIP_IDVR_FCW_PUSH_LED_PO": 1,
+    # Lane departure warning (LDW, 6): params 115/116/117 (PN=panel, PO=pos)
+    "ERG_OVIP_IDVR_LDW_PUSH_LED": 1,
+    "ERG_OVIP_IDVR_LDW_PUSH_LED_PN": 0,
+    "ERG_OVIP_IDVR_LDW_PUSH_LED_PO": 1,
+}
+
 def calibration(name):
     source = OVERLAY.parent / "assets" / f"pcl-{name}.txt"
     rows = {}
@@ -100,6 +183,8 @@ def calibration(name):
         for key, value in DRIVE_FAMILY_NAME_ROWS.items():
             rows[key] = bytes([value])
         for key, value in DRIVE_FAMILY_ITEM_ROWS.items():
+            rows[key] = bytes([value])
+        for key, value in DRIVE_FUNCTION_ROWS.items():
             rows[key] = bytes([value])
     return rows
 

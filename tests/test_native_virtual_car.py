@@ -147,6 +147,47 @@ class TestNativeVirtualCar(unittest.TestCase):
             line = f"{key}\t{value.hex()}\n".encode()
             self.assertIn(line, block)
 
+    def test_drive_function_push_keys(self):
+        """Drive -> Driving functions: verified push-LED PCL telecodes.
+
+        CDriveDiagnosisServer reads one byte per push-LED parameter:
+        presence/config=1 (otherwise the entry is skipped), position nonzero
+        (fillLED appends only when getValue(position) != 0), and panel=0
+        (PRIMARY; updatePushLedVisibility marks the entry visible only for
+        Config==1 && PanelNo==0).  Existing family/item/option keys stay.
+        """
+        rows = vcar.calibration("drive")
+        funcs = vcar.DRIVE_FUNCTION_ROWS
+        self.assertGreaterEqual(len(funcs), 45)
+        for key, code in funcs.items():
+            self.assertEqual(rows[key], bytes([code]), key)
+            self.assertIn(code, (0, 1), key)
+        # presence samples and panel samples
+        self.assertEqual(rows["ERG_D8T_BTEL_ATT_DG_STT_PUSH_000"], b"\x01")
+        self.assertEqual(rows["ERG_DN1_BTEL_DG_STT_PUSH_PANEL_000"], b"\x00")
+        self.assertEqual(rows["ERG_OVIP_D8Q_BTEL_ATT_DG_CITYPARK_PUSH_000"], b"\x01")
+        self.assertEqual(rows["ERG_OVIP_BTEL_ASR_PUSH_LED_000"], b"\x01")
+        self.assertEqual(rows["ERG_OVIP_D8L_BTEL_ATT_DG_CAFR_PUSH_000"], b"\x01")
+        # existing settings / options survive
+        for key in list(vcar.DRIVE_FAMILY_NAME_ROWS) + list(vcar.DRIVE_FAMILY_ITEM_ROWS):
+            self.assertIn(key, rows)
+        self.assertEqual(rows["ERG_OVIP_BTEL_AUTO_HEADLIGHT_DIPPING_000"], b"\x01")
+        # staged into the packed vcar drive fixture and RCT declaration
+        raw = vcar.overlay()
+        for key in list(funcs)[:8]:
+            self.assertIn(key.encode(), raw)
+        import tempfile
+        import make_rct_fixture
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp) / "drive.itz"
+            make_rct_fixture.build(table, vcar.APPS["drive"], resource_data=rows)
+            import sqlite3
+            con = sqlite3.connect(str(table))
+            declared = {r[0] for r in con.execute("SELECT ResourceID FROM LocalDB")}
+            con.close()
+        for key in funcs:
+            self.assertIn(key, declared)
+
     def test_climate_and_profile_calibration(self):
         self.assertTrue(vcar.calibration("climate"))
         self.assertTrue(vcar.calibration("settings-userprofile"))
