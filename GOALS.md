@@ -1,9 +1,9 @@
 # GOALS — canonical project goals, Definition of Done, and operating plan
 
-**2026-12-20 update** · [Current board](notes/STATUS-2026-12-20.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
+**2026-12-23 update** · [Current board](notes/STATUS-2026-12-20.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
 
 
-**Status:** plan of record · **last consolidated:** 2026-12-16 ·
+**Status:** plan of record · **last consolidated:** 2026-12-23 ·
 **Owner:** vehicle owner (`rootedetc`) · **repo:** private monorepo
 `https://github.com/rootedetc/peugeot-nac-emulator`
 
@@ -40,6 +40,23 @@ Both HOME rows reach the native broker and the filter accepts the event, but
 the visible six-tile return still needs the owner's WHD asset archive and a
 completed witness. The USB/PCM witness does not prove that the stock Media app
 can browse or play. See the [current board](notes/STATUS-2026-12-20.md).
+
+**Linux checkpoint (2026-12-23):** Fixed the `umask 0007` `/tmp/nac` traversal
+bug behind the `Qt5Gui QScreen::availableSize()` `SIGSEGV`, auto-packed the
+full Mesa/assets display fallback + bundled Pixel WHD art, and verified a
+**0-crash full-app native Linux boot with 6-tile HOME carousels on HOME 1 & 2**
+(`evidence/native-carousel-qscreen-fix-2026-12-23/`). Cold-boot optimizations
+cut the headless report span **9×** (349.6 s → 38.3 s, `FAILED_COUNT n=0`), and
+snapshot resume repainted 34,144 px on a post-resume tap (final save-point
+confirmation run queued). Wired 10 verified FMUX quick-button keys, stateful
+Climate & Drive telemetry/push-LED feedback in `libNacMockVehicle.so`, PCL
+telecodes for Vehicle Settings / Driving Functions / Connectivity, live-verified
+`PhonePlugin_BT` & `WIFI.MgrService` mocks (`evidence/slot5-connectivity-partial-2026-12-23/`),
+and live-verified `/usr/bin/mms` indexing of 3 MP3 tracks into `/var/lib/mms/jukebox.db`.
+Unified `dev` passes `sh tools/check_host.sh` (1,537 unit tests + 18 witness
+checks, 0 failures). Media UI browsing/playback, Radio presets, `CarPlayQtService`,
+Navigation map frames (needs owner `PSA.NKS`), and full post-seed Drive UI
+confirmation remain open. See the [current board](notes/STATUS-2026-12-20.md).
 
 | # | Capability | Est. % | Acceptance | Evidence / status |
 |---|---|---:|---|---|

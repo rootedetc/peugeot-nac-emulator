@@ -1,6 +1,6 @@
 # NOTES INDEX — which document is current vs historical
 
-**2026-12-20 update** · [Current board](STATUS-2026-12-20.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
+**2026-12-23 update** · [Current board](STATUS-2026-12-20.md). Only the gated native systemd workflow in README.md is supported. Earlier launch and harness instructions below are historical.
 
 
 Rule: **current truth lives in `GOALS.md` + `notes/STATUS-<date>.md`.** Every
@@ -37,7 +37,10 @@ at nac-exploit-lab.
 | File | What it is |
 |---|---|
 | `GOALS.md` (repo root) | Canonical goals; **§0 G-list is the 1:1 bar**; DoD, capability ladder, repo strategy, operating rules, lanes |
-| `notes/STATUS-2026-12-20.md` | **Current board.** Interactive Cocoa stock UI on macOS (one command), carousel/HOME, WHD sidebar graphics, Settings and Climate round trips, HVAC command path, crash attributions, plus carried-over snapshot/touch/USB/PCM evidence. Older boards were removed on 2026-12-20 and remain in git history. |
+| `notes/STATUS-2026-12-20.md` | **Current board** (updated through **2026-12-23**). Interactive macOS Cocoa + headless Linux native systemd stock UI, 0-crash full-app 6-tile HOME carousel (`QScreen` fix), cold-boot speedups & snapshot resume, 10 FMUX quick-button keys, stateful Climate & Drive telemetry + PCL telecodes, Phone/Wi-Fi mocks, `/usr/bin/mms` jukebox indexing, and `HOST CHECKS PASS` (1,537 tests). Older boards were removed on 2026-12-20 and remain in git history. |
+| `evidence/native-carousel-qscreen-fix-2026-12-23/` | **2026-12-23 Slot 2 full-app carousel witness:** 0 HMI crashes, retained HOME rows, 6-tile carousel on HOME 1 & 2 (`six_tiles_heuristic=true`, `filter_accepted=true`), 350,938 px Climate repaint after fixing `/tmp/nac` `umask 0007` traversal. |
+| `evidence/drive-functions-telemetry-2026-12-23-slot3/` | **2026-12-23 Slot 3 Drive telemetry witness + static RE pins:** `NAC_MOCK_VEHICLE_TELEMETRY` over `ISensorServer`, 26 PCL writes (truncated at 360 s), `CDriveDiagnosisServer` push-LED key table & sensor IDs. |
+| `evidence/slot5-connectivity-partial-2026-12-23/` | **2026-12-23 Slot 5 Phone/Wi-Fi connectivity partial witness:** live `TelephonyService` `count=1` on `PhonePlugin_BT` and `WIFI.MgrService` `Status=24` (`a{sv}`). |
 | `evidence/linux-x86-bringup-2026-12-16/README.md` | Linux reference captures and run limits: combined carousel, shipped Media screen, and native stock touch before/after. |
 | `notes/re/home-0x20-rootcause-2026-12-12.md` | **HOME/G2:** root cause of `hw_delta=0` for counted stock HOME on all five open tiles — master-side SSW filter veto of the force-input ingress; armed vehicle-frame discriminator and G8-compliant fix. |
 | `notes/re/media-mms-launch-2026-12-10.md` | **Media:** `mms.service` multi-user closure gap and Slot 8 `ListDevices`/ownership analysis. |
