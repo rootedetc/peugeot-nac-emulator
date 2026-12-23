@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import unittest
 
-from native_vuc_whd import ARCHIVE, carousel_members
+from native_vuc_whd import ARCHIVE, BUNDLED, carousel_members
 
 
 class WhdAssets(unittest.TestCase):
@@ -29,6 +29,31 @@ class WhdAssets(unittest.TestCase):
             data = images[f"PP_secondary/COMMON_{app}.png"]
             self.assertTrue(data.startswith(b"\x89PNG"))
             self.assertNotEqual(data, images[f"PP_secondary/COMMON_{app}_click.png"])
+
+    def test_bundled_fallback_when_archive_is_absent(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            (path, data, mode), = carousel_members(Path(tmp))
+            self.assertEqual((path, mode),
+                             ("nac-full/scripts/whd-ambiance.tar", 0o644))
+            with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                images = {m.name: archive.extractfile(m).read()
+                          for m in archive if m.isfile()}
+            self.assertEqual(
+                images["trameAbiance_MenuGeneral.png"],
+                (BUNDLED / "pixel-ambiance/FOND_Utilitaires.png").read_bytes())
+            for app in ("Media", "Nav", "Climate", "Settings", "Phone",
+                        "Apps", "Drive", "androidAuto", "carplay"):
+                self.assertEqual(
+                    images[f"PP_secondary/COMMON_{app}.png"],
+                    (BUNDLED / f"pixel-ambiance/COMMON_{app}.png").read_bytes())
+                self.assertEqual(
+                    images[f"PP_secondary/COMMON_{app}_click.png"],
+                    (BUNDLED / f"pixel-ambiance/COMMON_{app}_click.png").read_bytes())
+                # The unavailable disabled variant is never fabricated.
+                self.assertNotIn(f"PP_secondary/COMMON_{app}_disable.png", images)
+            for name, png in images.items():
+                self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"), name)
 
     def test_overlay_is_opt_in(self):
         import gzip
