@@ -76,6 +76,7 @@ class Environment(unittest.TestCase):
             self.assertEqual(env['NAC_VUC_HOME_TRIGGER_PATH'], str(d / 'home.count'))
             self.assertEqual(env['NAC_VUC_PERSIST_DIR'], str(d / 'persist'))
             self.assertEqual(env['NAC_RT_STREAM_PARK'], '0')
+            self.assertEqual(env['NAC_TCG_WAYLAND_GRACE'], '1')
 
 
 class Parsers(unittest.TestCase):
@@ -163,6 +164,18 @@ class Parsers(unittest.TestCase):
         self.assertEqual(markers['failed'], ['1'])
         self.assertEqual(markers['ready'], ['ok'])
         self.assertEqual(markers['vuc_inject_path'], ['/tmp/run/inject.hex'])
+        self.assertFalse(markers['broker_done'])
+        self.assertTrue(witness.marker_snapshot(
+            'NAC_FULLOS_BROKER_DONE\n')['broker_done'])
+        app_text = ('NAC_STOCK_HMI_APP unit=ovip-sys-hmi-settings.service '
+                    'bus=com.ovip.interHMI.Communication.SettingsHMI state=active\n')
+        self.assertEqual(witness.marker_snapshot(app_text)['hmi_apps'],
+                         [('ovip-sys-hmi-settings.service',
+                           'com.ovip.interHMI.Communication.SettingsHMI',
+                           'active')])
+        self.assertEqual(witness.marker_snapshot(
+            'ovip-sys-hmi-uifwkappprocess.service: main process exited, '
+            'code=killed, status=6/ABRT\n')['hmi_exits'], 1)
 
 
 class FrameMath(unittest.TestCase):

@@ -161,6 +161,9 @@ def build_witness_env(base_env, *, sock, queue, counter, persist,
     env['NAC_VUC_HOME_TRIGGER_PATH'] = str(counter)
     env['NAC_VUC_PERSIST_DIR'] = str(persist)
     env.setdefault('NAC_RT_STREAM_PARK', '0')
+    # The stock 10 s wayland watchdog can expire during slow TCG startup; the
+    # same 60 s grace the verified apps-on combined runs use.
+    env.setdefault('NAC_TCG_WAYLAND_GRACE', '1')
     return env
 
 
@@ -192,9 +195,15 @@ def marker_snapshot(text):
     return {
         'report_done': 'NAC_FULLOS_REPORT_DONE' in text,
         'report_begin': 'NAC_FULLOS_REPORT_BEGIN' in text,
+        'broker_done': 'NAC_FULLOS_BROKER_DONE' in text,
         'master_owner': bool(re.search(r'NAC_FULLOS_BROKER_MASTER owner=1\b', text)),
         'master_hmi': bool(re.search(
             r'NAC_FULLOS_HMIAFKW_PIDS master=[1-9][0-9]* hmi=[1-9][0-9]*', text)),
+        'hmi_apps': re.findall(
+            r'NAC_STOCK_HMI_APP unit=(\S+) bus=(\S+) state=(\S+)', text),
+        'hmi_exits': len(re.findall(
+            r'ovip-sys-hmi-uifwkappprocess\.service: main process exited',
+            text)),
         'carousel_assets': 'NAC_WHD_CAROUSEL icons=' in text,
         'failed': re.findall(r'NAC_FULLOS_FAILED_COUNT n=(\d+)', text),
         'ready': re.findall(r'NAC_FULLOS_READY verdict=(\S+)', text),
@@ -557,13 +566,17 @@ def main(argv=None):
                     start_new_session=True)
             result['pid'] = None
             ready_timeout = float(os.environ.get(
-                'NAC_QUICK_READY_TIMEOUT_S', '900'))
+                'NAC_QUICK_READY_TIMEOUT_S', '1200'))
             t_ready = time.monotonic()
             ready = None
             while proc.poll() is None and time.monotonic() - t_ready < ready_timeout:
                 text = read_text(console)
                 markers = marker_snapshot(text)
-                if markers['report_done'] and markers['master_owner']:
+                # Interact once the broker app queue has finished (well before
+                # the slow report unit finishes); fall back to report_done for
+                # lanes without the broker marker.
+                if (markers['master_owner'] and markers['master_hmi']
+                        and (markers['broker_done'] or markers['report_done'])):
                     ready = markers
                     break
                 time.sleep(1.0)
@@ -583,62 +596,88 @@ def main(argv=None):
             while not sock.exists() and time.monotonic() - t_qmp < 60:
                 time.sleep(0.5)
             qmp = Qmp(sock, timeout=30)
-            time.sleep(2.0)
+            time.sleep(3.0)
             cur = capture_frame(qmp, out / '00-initial')
             result['initial'] = {
                 'png': cur.name, 'ppm': cur.with_suffix('.ppm').name,
                 **frame_info(cur),
             }
 
-            climate_step, cur = run_quick_step(
-                qmp, console, out, cur, index=1,
+            # --- HOME quick button first: it proves the HMI is interactive and
+            # opens the stock carousel before the app keys are exercised. ---
+            index = 1
+            carousel_png = None
+            for attempt in range(1, 4):
+                name = f'home-attempt{attempt}'
+                home_step, home_png = run_quick_step(
+                    qmp, console, out, cur, index=index, name=name,
+                    label='HOME', command='home', timeout_s=30.0,
+                    accept='carousel', queue=queue, counter=counter)
+                add_step(home_step)
+                cur = home_png
+                index += 1
+                if has_six_carousel_tiles(cur):
+                    carousel_png = cur
+                    break
+
+            # --- Climate quick button -> Climate app ---
+            climate_step, climate_png = run_quick_step(
+                qmp, console, out, cur, index=index,
                 name='climate', label='Climate', command='fmux climate',
-                timeout_s=60.0, accept='climate', queue=queue,
+                timeout_s=90.0, accept='climate', queue=queue,
                 counter=counter)
             add_step(climate_step)
-
-            # --- Stateful Climate feedback ---
+            index += 1
+            cur = climate_png
             climate_visible = climate_controls_visible(cur)
             fallback = None
-            if not climate_visible:
-                # Fallback: HOME quick button -> carousel -> tap Climate tile.
-                home_step, carousel_png = run_quick_step(
-                    qmp, console, out, cur, index=2,
-                    name='home-fallback', label='HOME', command='home',
-                    timeout_s=12.0, accept='carousel', queue=queue,
-                    counter=counter)
-                add_step(home_step)
-                if has_six_carousel_tiles(carousel_png):
-                    for events in build_click(CAROUSEL_TAP[0], CAROUSEL_TAP[1],
-                                              FRAME_SIZE[0], FRAME_SIZE[1]):
-                        qmp.send(events)
-                        time.sleep(0.1)
-                    fallback_info, fallback_png = poll_transition(
-                        qmp, out, carousel_png, timeout_s=90.0,
-                        interval_s=2.0, accept='climate')
-                    fallback = {
-                        'home_step': home_step,
-                        'carousel_png': carousel_png.name,
-                        'tap_xy': list(CAROUSEL_TAP),
-                        'result': fallback_info,
-                        'png': fallback_png.name,
-                    }
-                    if fallback_info['climate_controls']:
-                        cur = fallback_png
-                        climate_visible = True
+            if not climate_visible and has_six_carousel_tiles(cur):
+                # Fallback: tap the Climate tile on the stock carousel.
+                tap_stem = out / f'{index:02d}-climate-tile-tap'
+                for events in build_click(CAROUSEL_TAP[0], CAROUSEL_TAP[1],
+                                          FRAME_SIZE[0], FRAME_SIZE[1]):
+                    qmp.send(events)
+                    time.sleep(0.1)
+                fallback_info, fallback_png = poll_transition(
+                    qmp, out, cur, timeout_s=120.0,
+                    interval_s=2.0, accept='climate')
+                settle_copy(out / '_poll', tap_stem)
+                fallback = {
+                    'tap_xy': list(CAROUSEL_TAP),
+                    'result': fallback_info,
+                    'png': tap_stem.with_suffix('.png').name,
+                    'ppm': tap_stem.with_suffix('.ppm').name,
+                }
+                add_step({
+                    'kind': 'tap',
+                    'name': 'climate-tile-tap',
+                    'command': 'tap_climate_tile',
+                    'tap_xy': list(CAROUSEL_TAP),
+                    'png': tap_stem.with_suffix('.png').name,
+                    'ppm': tap_stem.with_suffix('.ppm').name,
+                    **fallback_info,
+                })
+                index += 1
+                if fallback_info['climate_controls']:
+                    cur = fallback_png
+                    climate_visible = True
             result['climate_fallback'] = fallback
+
+            # --- Stateful Climate feedback ---
 
             ac_verified = False
             if climate_visible:
                 before_ac = cur
                 ac_on_step, after_on = run_tap_step(
-                    qmp, console, out, index=3, name='climate-ac-on',
+                    qmp, console, out, index=index, name='climate-ac-on',
                     command='tap_ac_on', xy=AC_TAP, base_png=before_ac,
                     timeout_s=8.0, region=AC_REGION)
+                index += 1
                 ac_off_step, after_off = run_tap_step(
-                    qmp, console, out, index=4, name='climate-ac-off',
+                    qmp, console, out, index=index, name='climate-ac-off',
                     command='tap_ac_off', xy=AC_TAP, base_png=after_on,
                     timeout_s=8.0, region=AC_REGION)
+                index += 1
                 feedback = climate_ac_feedback(
                     ac_on_step['climate']['orders']
                     + ac_off_step['climate']['orders'],
@@ -652,11 +691,12 @@ def main(argv=None):
                 # Best-effort second bottom-bar control (AUTO at 480,675).
                 if climate_controls_visible(cur):
                     left_step, after_left = run_tap_step(
-                        qmp, console, out, index=5,
+                        qmp, console, out, index=index,
                         name='climate-left-control',
                         command='tap_bottom_left_candidate',
                         xy=CLIMATE_LEFT_TAP, base_png=cur, timeout_s=8.0)
                     add_step(left_step)
+                    index += 1
                     cur = after_left
             else:
                 result['climate_feedback'] = {
@@ -665,8 +705,9 @@ def main(argv=None):
                 }
 
             # --- Remaining quick buttons ---
-            index = 6
             for name, label, command, timeout_s, accept in QUICK_STEPS[1:]:
+                if name == 'home':
+                    continue
                 step, cur_new = run_quick_step(
                     qmp, console, out, cur, index=index, name=name,
                     label=label, command=command, timeout_s=timeout_s,
@@ -674,6 +715,14 @@ def main(argv=None):
                 add_step(step)
                 cur = cur_new
                 index += 1
+
+            # A final HOME from the app/loading state proves the counter path
+            # still returns to the carousel after the app keys.
+            final_home_step, cur = run_quick_step(
+                qmp, console, out, cur, index=index, name='home',
+                label='HOME', command='home', timeout_s=30.0,
+                accept='carousel', queue=queue, counter=counter)
+            add_step(final_home_step)
 
             # Final frame for reference.
             final_png = capture_frame(qmp, out / '99-final')
