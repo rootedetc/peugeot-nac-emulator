@@ -187,7 +187,7 @@ class AudioRctUnitTest(unittest.TestCase):
         # writes, so it carries the same condition instead of starting (or
         # cascading a failure) on a lane with no persistence volume.
         self.assertIn(CONDITION, dropin)
-        self.assertIn('Requires=nac-audio-rct.service', dropin)
+        self.assertIn('Wants=nac-audio-rct.service', dropin)
         self.assertIn('Environment=LD_PRELOAD=/tmp/nac/libNacVucAudioOffline.so',
                       dropin)
         self.assertIn('nac-full/scripts/stage-audio-rct.sh', members)

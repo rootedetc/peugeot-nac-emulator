@@ -1073,9 +1073,9 @@ int main(void) {
              'NAC_STOCK_HMI_STAGGER_SECS': '30',
              'NAC_STOCK_HMI_QUEUE_SECS': '300',
              'NAC_STOCK_HMI_PRESTART_SECS': '120'})), 870)
-        # Without the app queue the short deadline is untouched.
+        # Without the app queue the non-queue deadline stays at the 300 s floor.
         self.assertEqual(timeout_of(build_dropin(
-            {'NAC_STOCK_HMI_QUEUE_SECS': '300'})), 120)
+            {'NAC_STOCK_HMI_QUEUE_SECS': '300'})), 300)
 
 
 class LauncherAssembly(unittest.TestCase):
