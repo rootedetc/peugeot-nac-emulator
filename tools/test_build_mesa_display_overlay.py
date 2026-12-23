@@ -26,12 +26,28 @@ class TestBuildMesaDisplayOverlay(unittest.TestCase):
         (mesa / 'lib/libaudit.so.1').write_bytes(b'UNRELATED')
         return mesa
 
+    def _make_fake_assets(self, root: Path) -> Path:
+        assets = root / 'emulator-rt/guest/assets'
+        (assets / 'pixel-ambiance').mkdir(parents=True)
+        (assets / 'pixel-whd/PICTOS_tactile').mkdir(parents=True)
+        (assets / 'pixel-ambiance/FOND_Utilitaires.png').write_bytes(b'PNG_FAKE')
+        (assets / 'pixel-ambiance/COMMON_Apps.png').write_bytes(b'PNG_FAKE')
+        (assets / 'pixel-whd/FOND_trame_whd.png').write_bytes(b'PNG_FAKE')
+        (assets / 'pixel-whd/PICTOS_tactile/0917_Notification_Tiny.png').write_bytes(b'PNG_FAKE')
+        (assets / 'readwrite-data.tar.gz').write_bytes(b'RW_FAKE')
+        (assets / 'ui-app-data-resource.tar.gz').write_bytes(b'UI_FAKE')
+        (assets / 'media-jukebox').mkdir()
+        (assets / 'media-jukebox/skip.bin').write_bytes(b'SKIP')
+        (assets / '._FOND_Utilitaires.png').write_bytes(b'APPLEDOUBLE')
+        return assets
+
     def test_build_and_detect_overlay(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             mesa = self._make_fake_mesa(root)
+            assets = self._make_fake_assets(root)
             out = root / 'mesa-display.cpio.gz'
-            info = mod.build_mesa_display_overlay(mesa, out)
+            info = mod.build_mesa_display_overlay(mesa, out, assets_root=assets)
             self.assertTrue(out.is_file())
             self.assertEqual(info['libs'], 2)
             self.assertTrue(mod.base_has_mesa_display(out))
@@ -42,6 +58,11 @@ class TestBuildMesaDisplayOverlay(unittest.TestCase):
             self.assertIn('nac/mesa/lib/libEGL.so.1.0.0', names)
             self.assertIn('nac/mesa/lib/libEGL.so.1', names)
             self.assertNotIn('nac/mesa/lib/libaudit.so.1', names)
+            self.assertIn('nac/assets/pixel-ambiance/FOND_Utilitaires.png', names)
+            self.assertIn('nac/assets/pixel-whd/FOND_trame_whd.png', names)
+            self.assertIn('nac/assets/ui-app-data-resource.tar.gz', names)
+            self.assertNotIn('nac/assets/media-jukebox/skip.bin', names)
+            self.assertNotIn('nac/assets/._FOND_Utilitaires.png', names)
 
     def test_base_missing_mesa_returns_false(self) -> None:
         with tempfile.TemporaryDirectory() as td:

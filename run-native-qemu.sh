@@ -1242,6 +1242,8 @@ EOF
                 --key-file tools/build_mesa_display_overlay.py \
                 --key-file-optional "$assets/emulator-rt/guest/mesa/dri/swrast_dri.so" \
                 --key-file-optional "$PWD/emulator-rt/guest/mesa/dri/swrast_dri.so" \
+                --key-file-optional "$assets/emulator-rt/guest/assets/pixel-whd/FOND_trame_whd.png" \
+                --key-file-optional "$assets/emulator-rt/guest/assets/ui-app-data-resource.tar.gz" \
                 -- python3 tools/build_mesa_display_overlay.py \
                     --assets "$assets"
             mesa_cpio="$tmp/mesa-display.cpio.gz"

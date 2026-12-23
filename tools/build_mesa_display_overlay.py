@@ -10,10 +10,16 @@ Why:
   reason=no-payload, gal-bind.sh skips /tmp/nac-mesa-client, and Qt5 Wayland
   clients crash (SIGSEGV in QScreen::availableSize() / Vivante libEGL).
 
-  This packer checks whether a base initrd already carries nac/mesa/dri/swrast_dri.so
-  and nac-full/with-display, and otherwise packs only the Mesa runtime libraries
-  gal-bind.sh links into /tmp/nac-mesa-client plus swrast_dri.so and the
-  nac-full/with-display marker. RAM-only; no shipped firmware bytes are modified.
+  The same base image can also lack the /nac/assets tree that stage.sh copies
+  to /tmp/nac: prepare.sh extracts the UI/datastore tarballs and
+  nac-hmi-assets.service (ConditionPathExists=/tmp/nac/assets/pixel-whd) stages
+  the Pixel/Pixel_hd art. Without it the stock HMI never gets WHD carousel art.
+
+  This packer checks whether a base initrd already carries the Mesa display
+  payload and the committed guest assets, and otherwise packs the Mesa runtime
+  libraries gal-bind.sh links into /tmp/nac-mesa-client, swrast_dri.so, the
+  nac-full/with-display marker and nac/assets/**. RAM-only; no shipped firmware
+  bytes are modified.
 """
 from __future__ import annotations
 
@@ -55,7 +61,14 @@ MESA_LIB_PATTERNS = (
 REQUIRED_BASE_MEMBERS = (
     'nac-full/with-display',
     'nac/mesa/dri/swrast_dri.so',
+    'nac/assets/pixel-ambiance/FOND_Utilitaires.png',
+    'nac/assets/pixel-whd/FOND_trame_whd.png',
+    'nac/assets/readwrite-data.tar.gz',
+    'nac/assets/ui-app-data-resource.tar.gz',
 )
+# Mirrors stock_full_boot.build_image's skip list (large media fixtures are
+# staged only by their dedicated lanes) and skips macOS AppleDouble files.
+ASSET_SKIP_DIRS = ('media-cas', 'media-jukebox', 'media-jukebox-alt')
 
 
 def _iter_cpio_names(raw: bytes):
@@ -105,6 +118,25 @@ def resolve_mesa_root(assets: Path | None = None) -> Path | None:
     return None
 
 
+def resolve_guest_assets_root(assets: Path | None = None) -> Path | None:
+    """Locate emulator-rt/guest/assets under assets, NAC_ASSETS, or ROOT."""
+    candidates: list[Path] = []
+    if assets is not None:
+        candidates.append(assets / 'emulator-rt/guest/assets')
+    env_assets = os.environ.get('NAC_ASSETS')
+    if env_assets:
+        candidates.append(Path(env_assets) / 'emulator-rt/guest/assets')
+    candidates.append(ROOT / 'emulator-rt/guest/assets')
+    required = ('pixel-ambiance/FOND_Utilitaires.png',
+                'pixel-whd/FOND_trame_whd.png',
+                'readwrite-data.tar.gz',
+                'ui-app-data-resource.tar.gz')
+    for cand in candidates:
+        if all((cand / rel).is_file() for rel in required):
+            return cand
+    return None
+
+
 def _cpio_entry(name: str, mode: int, data: bytes, ino: int) -> bytes:
     name_b = name.encode('utf-8') + b'\x00'
     hdr = (
@@ -131,8 +163,9 @@ def _matches_mesa_lib(name: str) -> bool:
     return any(fnmatch.fnmatch(name, pat) for pat in MESA_LIB_PATTERNS)
 
 
-def build_mesa_display_overlay(mesa_root: Path, out: Path) -> dict[str, int | str]:
-    """Pack nac-full/with-display + nac/mesa/{dri,lib} into a cpio.gz overlay."""
+def build_mesa_display_overlay(mesa_root: Path, out: Path,
+                               assets_root: Path | None = None) -> dict[str, int | str]:
+    """Pack nac-full/with-display, nac/mesa/{dri,lib} and nac/assets into a cpio.gz."""
     dri_src = mesa_root / 'dri/swrast_dri.so'
     lib_dir = mesa_root / 'lib'
     if not dri_src.is_file() or not lib_dir.is_dir():
@@ -140,7 +173,10 @@ def build_mesa_display_overlay(mesa_root: Path, out: Path) -> dict[str, int | st
 
     buf = bytearray()
     ino = 1
-    for d in ('nac-full', 'nac', 'nac/mesa', 'nac/mesa/dri', 'nac/mesa/lib'):
+    dirs = ['nac-full', 'nac', 'nac/mesa', 'nac/mesa/dri', 'nac/mesa/lib']
+    if assets_root is not None:
+        dirs.append('nac/assets')
+    for d in dirs:
         buf.extend(_cpio_entry(d, 0o040755, b'', ino))
         ino += 1
 
@@ -165,6 +201,44 @@ def build_mesa_display_overlay(mesa_root: Path, out: Path) -> dict[str, int | st
         ino += 1
         lib_count += 1
 
+    asset_count = 0
+    if assets_root is not None:
+        seen_dirs = set(dirs)
+
+        def add_dir(name: str):
+            nonlocal ino
+            if name in seen_dirs:
+                return
+            seen_dirs.add(name)
+            buf.extend(_cpio_entry(name, 0o040755, b'', ino))
+            ino += 1
+
+        def walk(path: Path, member: str):
+            nonlocal ino, asset_count
+            for entry in sorted(path.iterdir(), key=lambda p: p.name):
+                if entry.name.startswith('._') or entry.name in ('.DS_Store', '__pycache__'):
+                    continue
+                if path == assets_root and entry.is_dir() and entry.name in ASSET_SKIP_DIRS:
+                    continue
+                child = f'{member}/{entry.name}'
+                if entry.is_symlink():
+                    add_dir(member)
+                    buf.extend(_cpio_entry(child, 0o120777,
+                                           os.readlink(entry).encode('utf-8'), ino))
+                    ino += 1
+                elif entry.is_dir():
+                    add_dir(child)
+                    walk(entry, child)
+                elif entry.is_file():
+                    add_dir(member)
+                    mode = 0o755 if entry.stat().st_mode & 0o111 else 0o644
+                    buf.extend(_cpio_entry(child, 0o100000 | mode,
+                                           entry.read_bytes(), ino))
+                    ino += 1
+                    asset_count += 1
+
+        walk(assets_root, 'nac/assets')
+
     buf.extend(_cpio_entry('TRAILER!!!', 0, b'', 0))
     out.parent.mkdir(parents=True, exist_ok=True)
     compressed = gzip.compress(bytes(buf), compresslevel=1, mtime=0)
@@ -174,13 +248,16 @@ def build_mesa_display_overlay(mesa_root: Path, out: Path) -> dict[str, int | st
         'libs': lib_count,
         'bytes': len(compressed),
         'mesa_root': str(mesa_root),
+        'assets_root': str(assets_root) if assets_root is not None else None,
+        'assets': asset_count,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--check-base', type=Path, help='Exit 0 if base initrd has Mesa display payload')
-    ap.add_argument('--assets', type=Path, help='Asset root containing emulator-rt/guest/mesa')
+    ap.add_argument('--assets', type=Path,
+                    help='Asset root containing emulator-rt/guest/{mesa,assets}')
     ap.add_argument('--mesa-root', type=Path, help='Explicit emulator-rt/guest/mesa directory')
     ap.add_argument('--out', type=Path, help='Output cpio.gz path')
     args = ap.parse_args(argv)
@@ -202,10 +279,20 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    info = build_mesa_display_overlay(mesa_root, out_path)
+    assets_root = resolve_guest_assets_root(args.assets)
+    if assets_root is None:
+        sys.stderr.write(
+            'build_mesa_display_overlay.py: missing emulator-rt/guest/assets '
+            '(pixel-ambiance/pixel-whd + ui-app-data-resource.tar.gz); '
+            'set NAC_ASSETS to a populated checkout\n'
+        )
+        return 2
+
+    info = build_mesa_display_overlay(mesa_root, out_path,
+                                      assets_root=assets_root)
     print(
         f"NAC_MESA_DISPLAY_CPIO out={info['out']} libs={info['libs']} "
-        f"bytes={info['bytes']} src={info['mesa_root']}"
+        f"assets={info['assets']} bytes={info['bytes']} src={info['mesa_root']}"
     )
     return 0
 
