@@ -1059,10 +1059,11 @@ if [ "$mode" = stock ]; then
     if [ "$stock_ui" = 1 ] && [ "$display" != none ]; then
         append="$append nac.interactive=1"
     elif [ "$stock_ui" = 1 ]; then
-        # Headless stock-UI keeps the stock unit set (no connman/bluetooth
-        # masks), but the stock crash-dump compressor is pure TCG overhead:
-        # sem_cfg / MediaApp cores each stalled the 2026-12-22 slot-1 boot by
-        # ~44 s. nac.core_null=1 only pins kernel.core_pattern=/dev/null.
+        # Headless stock-UI: nac.core_null=1 pins kernel.core_pattern=/dev/null
+        # (sem_cfg / MediaApp 34-170 MB core compression stalled the 2026-12-22
+        # slot-1 boot by ~44 s) and stage.sh also masks the hardware-only
+        # connman/bluetooth units whose restart storm emitted ~1900 console
+        # lines per boot. The mock connection hook still owns net.connman.
         append="$append nac.core_null=1"
     fi
     # Stock WHD needs the Climate, Phone and Nav group providers.

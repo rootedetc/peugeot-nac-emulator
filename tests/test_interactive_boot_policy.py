@@ -80,23 +80,27 @@ _Static_assert(sizeof(struct nac_fb_fix_screeninfo) == 68, "ARM32 fixed record")
                     self.assertEqual(conf.read_text(), 'kernel.core_pattern = /dev/null\n')
                 # wd_trigger@<pid>.service compresses a 68-100 MB core for every
                 # aborting process; interactive masks the template, headless
-                # keeps the stock crash-report path untouched.
+                # keeps the stock template but core_pattern discards the core.
                 mask = root / 'wd_trigger@.service'
                 self.assertEqual(mask.is_symlink(), masked)
                 if masked:
                     self.assertEqual(os.readlink(mask), '/dev/null')
-                # connman.service is masked in the interactive lane because
-                # services.d/40-nav-internet.sh spawns connmand itself (asserted
-                # below), so masking only removes the 8x restart storm.
-                for unit, want in (('connman.service', masked),
-                                   ('bluetooth.service', masked and not bt_hci)):
+                # connman/bluetooth are masked in the interactive lane and in
+                # the headless stock-UI lane (nac.core_null=1): in both the
+                # mock connection hook owns net.connman and there is no HCI
+                # responder unless nac.bt_hci=1, and each stock restart printed
+                # ~10 console lines under TCG. wd_trigger@ is masked only in
+                # the interactive lane; core_null already discards cores.
+                masked_net = masked or 'nac.core_null=1' in flag
+                for unit, want in (('connman.service', masked_net),
+                                   ('bluetooth.service', masked_net and not bt_hci)):
                     mask = root / unit
                     self.assertEqual(mask.is_symlink(), want, unit)
                     if want:
                         self.assertEqual(os.readlink(mask), '/dev/null', unit)
                 if bt_hci:
                     self.assertIn('bt=stock', out)
-                elif masked:
+                elif masked_net:
                     self.assertIn('bt=masked', out)
 
     def test_headless_stock_ui_sets_core_null(self):

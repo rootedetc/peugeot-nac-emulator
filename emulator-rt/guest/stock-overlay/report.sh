@@ -275,12 +275,44 @@ if [ -n "$(command -v dbus-send 2>/dev/null || true)" ]; then
     echo "NAC_FULLOS_CARINFO_DT_XML_END"
 fi
 
-for unit in $watched; do
-    line=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
-    # systemd 204's systemctl has no --value; show prints Property=Value.
-    sub=$(systemctl show -p SubState "$unit" 2>/dev/null | sed -n 's/^SubState=//p' | head -n 1)
-    echo "NAC_FULLOS_UNIT unit=${unit} active=${line:-unknown} sub=${sub:-?}"
-done
+# Watched unit matrix. systemd 204's systemctl has no --value; a single
+# `show` call for all watched units replaces 2 x 21 forked systemctl runs
+# under TCG. If the multi-unit response is unusable (offline stub/old build),
+# fall back to the historical per-unit calls: same rows, same values.
+unit_props=/tmp/nac-fullos-unit-props.txt
+unit_states=/tmp/nac-fullos-unit-states.txt
+: >"$unit_props"
+: >"$unit_states"
+if systemctl show -p Id -p ActiveState -p SubState $watched >"$unit_props" 2>/dev/null &&
+   [ -s "$unit_props" ]; then
+    awk '
+        function flush() {
+            if (seen) print id " " (act == "" ? "unknown" : act) " " (subst == "" ? "?" : subst)
+        }
+        /^Id=/ { flush(); id=substr($0, 4); act="unknown"; subst="?"; seen=1; next }
+        /^ActiveState=/ { act=substr($0, 13); next }
+        /^SubState=/ { subst=substr($0, 10); next }
+        END { flush() }
+    ' "$unit_props" >"$unit_states"
+fi
+unit_batch_ok=$(awk -v watched="$watched" '
+    BEGIN { n=split(watched, a, /[ \n\t]+/); for (i=1; i<=n; i++) if (a[i] != "") want[a[i]]=1 }
+    { seen[$1]=1 }
+    END { for (u in want) if (!(u in seen)) { print 0; exit } print 1 }
+' "$unit_states")
+if [ "$unit_batch_ok" = 1 ]; then
+    while IFS=' ' read -r _unit _active _sub; do
+        [ -n "${_unit:-}" ] || continue
+        echo "NAC_FULLOS_UNIT unit=${_unit} active=${_active:-unknown} sub=${_sub:-?}"
+    done <"$unit_states"
+else
+    for unit in $watched; do
+        line=$(systemctl is-active "$unit" 2>/dev/null | head -n 1)
+        # systemd 204's systemctl has no --value; show prints Property=Value.
+        sub=$(systemctl show -p SubState "$unit" 2>/dev/null | sed -n 's/^SubState=//p' | head -n 1)
+        echo "NAC_FULLOS_UNIT unit=${unit} active=${line:-unknown} sub=${sub:-?}"
+    done
+fi
 
 # Effective startup-order contract. The host's `stock_full_boot.py --check`
 # validates the same list offline; this guest-side probe proves the overlay
@@ -304,33 +336,102 @@ order_has_dep() {
 }
 if [ -r "$order_file" ]; then
     echo "NAC_FULLOS_ORDER_CONTRACT path=${order_file} present=1 lane=${order_lane}"
-    while IFS= read -r _line; do
-        _line=${_line%%#*}
-        set -- $_line
-        [ "$#" -ge 3 ] || continue
-        _earlier=$1
-        _later=$2
-        _lane=$3
-        if [ "$_lane" = display ] && [ "$order_lane" != display ]; then
+    # One batched `systemctl show` for every unit named by the contract
+    # replaces up to 2 x 33 systemctl processes under TCG. On an unusable
+    # response (offline stub / old systemd), fall back to the per-edge
+    # order_has_dep path below, byte-identical rows.
+    order_units_file=/tmp/nac-fullos-order-units.txt
+    order_props=/tmp/nac-fullos-order-props.txt
+    order_table=/tmp/nac-fullos-order-table.txt
+    order_rows=/tmp/nac-fullos-order-rows.txt
+    awk '!/^[[:space:]]*#/ && NF >= 3 {print $1; print $2}' \
+        "$order_file" | sort -u >"$order_units_file"
+    order_units_list=$(tr '\n' ' ' <"$order_units_file")
+    : >"$order_props"
+    : >"$order_table"
+    if [ -n "$order_units_list" ] && \
+       systemctl show -p Id -p After -p Before $order_units_list >"$order_props" 2>/dev/null && \
+       [ -s "$order_props" ]; then
+        awk '
+            function flush() {
+                if (seen) print id "\t" after "\t" before
+            }
+            /^Id=/ { flush(); id=substr($0, 4); after=""; before=""; seen=1; next }
+            /^After=/ { after=substr($0, 7); next }
+            /^Before=/ { before=substr($0, 8); next }
+            END { flush() }
+        ' "$order_props" >"$order_table"
+    fi
+    order_batch_ok=$(awk -F'\t' 'NR == FNR { want[$1]=1; next }
+        { seen[$1]=1 }
+        END { for (u in want) if (!(u in seen)) { print 0; exit } print 1 }
+    ' "$order_units_file" "$order_table")
+    if [ "$order_batch_ok" = 1 ]; then
+        awk -v lane="$order_lane" '
+            function has(list, want,   n, i, a) {
+                n = split(list, a, /[[:space:]]+/)
+                for (i = 1; i <= n; i++) if (a[i] == want) return 1
+                return 0
+            }
+            FNR == NR {
+                split($0, a, "\t");
+                after[a[1]]=a[2]; before[a[1]]=a[3];
+                next
+            }
+            BEGIN { edges=0; missing=0 }
+            {
+                line=$0
+                sub(/#.*/, "", line)
+                sub(/^[[:space:]]+/, "", line)
+                n=split(line, f, /[[:space:]]+/)
+                if (n < 3) next
+                e=f[1]; l=f[2]; ln=f[3]
+                if (ln == "display" && lane != "display") {
+                    print "NAC_FULLOS_ORDER earlier=" e " later=" l " present=na lane=display"
+                    next
+                }
+                p = (has(after[l], e) || has(before[e], l)) ? 1 : 0
+                print "NAC_FULLOS_ORDER earlier=" e " later=" l " present=" p " lane=" ln
+                edges++
+                if (!p) missing++
+            }
+            END {
+                print "NAC_FULLOS_ORDER_COUNT edges=" edges " missing=" missing " lane=" lane
+            }
+        ' "$order_table" "$order_file" >"$order_rows"
+        cat "$order_rows"
+    else
+        order_edges=0
+        order_missing=0
+        while IFS= read -r _line; do
+            _line=${_line%%#*}
+            set -- $_line
+            [ "$#" -ge 3 ] || continue
+            _earlier=$1
+            _later=$2
+            _lane=$3
+            if [ "$_lane" = display ] && [ "$order_lane" != display ]; then
+                echo "NAC_FULLOS_ORDER earlier=${_earlier} later=${_later}" \
+                     "present=na lane=display"
+                continue
+            fi
+            _present=0
+            if order_has_dep After "$_later" "$_earlier" ||
+                order_has_dep Before "$_earlier" "$_later"; then
+                _present=1
+            fi
+            order_edges=$((order_edges + 1))
+            [ "$_present" = 1 ] || order_missing=$((order_missing + 1))
             echo "NAC_FULLOS_ORDER earlier=${_earlier} later=${_later}" \
-                 "present=na lane=display"
-            continue
-        fi
-        _present=0
-        if order_has_dep After "$_later" "$_earlier" ||
-            order_has_dep Before "$_earlier" "$_later"; then
-            _present=1
-        fi
-        order_edges=$((order_edges + 1))
-        [ "$_present" = 1 ] || order_missing=$((order_missing + 1))
-        echo "NAC_FULLOS_ORDER earlier=${_earlier} later=${_later}" \
-             "present=${_present} lane=${_lane}"
-    done <"$order_file"
+                 "present=${_present} lane=${_lane}"
+        done <"$order_file"
+        echo "NAC_FULLOS_ORDER_COUNT edges=${order_edges} missing=${order_missing}" \
+             "lane=${order_lane}"
+    fi
 else
     echo "NAC_FULLOS_ORDER_CONTRACT path=${order_file} present=0 lane=${order_lane}"
+    echo "NAC_FULLOS_ORDER_COUNT edges=0 missing=0 lane=${order_lane}"
 fi
-echo "NAC_FULLOS_ORDER_COUNT edges=${order_edges} missing=${order_missing}" \
-     "lane=${order_lane}"
 
 # Effective HMI app unit settings: B4 runs show no HMI output at all, so record
 # what systemd will actually execute (drop-ins and stock unit merged) before
@@ -368,10 +469,22 @@ if systemctl show -p ExecStart ovip-sys-hmi-uifwkappprocess.service >/dev/null 2
     fi
 fi
 
-# D-Bus names. These are the names W1-W4 and the W5 gate key on; a name is
-# only ever reported from the daemon's own NameHasOwner reply.
+# D-Bus names. These are the names W1-W4 and the W5 gate key on; every row
+# comes from the bus daemon's own reply. One ListNames query replaces 16
+# dbus-send processes under TCG; if it produces nothing, each row falls back
+# to the historical NameHasOwner call.
+bus_names=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
+    --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus.ListNames 2>/dev/null)
 bus_check() {
     name=$1
+    if [ -n "$bus_names" ]; then
+        case "$bus_names" in
+            *"\"$name\""*) echo "NAC_FULLOS_NAME name=${name} owner=1" ;;
+            *) echo "NAC_FULLOS_NAME name=${name} owner=0" ;;
+        esac
+        return
+    fi
     if /usr/bin/dbus-send --system --print-reply --reply-timeout=3000 \
             --dest=org.freedesktop.DBus /org/freedesktop/DBus \
             org.freedesktop.DBus.NameHasOwner "string:$name" 2>/dev/null |
@@ -655,6 +768,17 @@ if [ -x /run/nac-full/crash-extract.sh ]; then
 fi
 echo "NAC_FULLOS_DLT_BEGIN"
 ls -l /tmp/dltoffline 2>/dev/null | head -n 20
+# Bound the DLT evidence dump: every matching console line costs ~0.2 s on
+# the emulated UART, and three rotated 5 MB files used to emit ~1000 lines
+# (~200 s of the report). Keep the newest matching lines plus an honest
+# timeout marker if a conversion is cut short.
+dlt_timeout=${NAC_FULLOS_DLT_TIMEOUT_SECS:-15}
+case "$dlt_timeout" in ''|*[!0-9]*) dlt_timeout=15 ;; esac
+dlt_max=${NAC_FULLOS_DLT_LINES:-60}
+case "$dlt_max" in ''|*[!0-9]*|0) dlt_max=60 ;; esac
+dlt_tmp=/tmp/nac-fullos-dlt.txt
+dlt_rc=/tmp/nac-fullos-dlt.rc
+: >"$dlt_tmp"
 for f in /tmp/dltoffline/*.dlt; do
     [ -f "$f" ] || continue
     echo "NAC_FULLOS_DLT_FILE $f"
@@ -663,10 +787,19 @@ for f in /tmp/dltoffline/*.dlt; do
     # Surface those lines so the fail-closed statusline_acceptance readout can
     # see master consumption; the console is only a transport, the strings and
     # values are the stock processes' own. Keep the display filter too.
-    /usr/bin/dlt-convert -a "$f" 2>/dev/null |
-        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display|DateTimeDisp|isDateTimeDisp|ExtTemp|TemperatureGroup|CKey|mDateTimeDisp|STATE_EXT_TEMP|DAT_LI_EXT_TEMP|CExtTemperature|INFO_SET_EXT_TEMP' |
-        tail -n 120
+    : >"$dlt_rc"
+    ( /usr/bin/timeout -t "$dlt_timeout" /usr/bin/dlt-convert -a "$f" 2>/dev/null
+      echo $? >"$dlt_rc" ) |
+        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display|DateTimeDisp|isDateTimeDisp|ExtTemp|TemperatureGroup|CKey|mDateTimeDisp|STATE_EXT_TEMP|DAT_LI_EXT_TEMP|CExtTemperature|INFO_SET_EXT_TEMP' >>"$dlt_tmp"
+    dlt_file_rc=$(cat "$dlt_rc" 2>/dev/null)
+    case "$dlt_file_rc" in
+        124|137) echo "NAC_FULLOS_DLT_TIMEOUT file=$f seconds=$dlt_timeout" ;;
+    esac
 done
+dlt_total=$(wc -l <"$dlt_tmp" 2>/dev/null | tr -d ' ')
+tail -n "$dlt_max" "$dlt_tmp"
+if [ "${dlt_total:-0}" -gt "$dlt_max" ]; then dlt_shown=$dlt_max; else dlt_shown=${dlt_total:-0}; fi
+echo "NAC_FULLOS_DLT_LINES total=${dlt_total:-0} shown=${dlt_shown:-0}"
 echo "NAC_FULLOS_DLT_END"
 
 # Final verdict. The host requires multi-user + the bus + NSM + master.

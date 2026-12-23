@@ -149,7 +149,7 @@ class TestNativeMockNetStack(unittest.TestCase):
             "#!/bin/sh\n"
             "case \"$1\" in\n"
             "  is-active) echo active ;;\n"
-            "  show) echo loaded ;;\n"
+            "  show) echo LoadState=loaded ;;\n"
             "esac\n"
             "exit 0\n")
         stub.chmod(0o755)
@@ -158,6 +158,23 @@ class TestNativeMockNetStack(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("unit=connman.service launch=no", out)
         self.assertNotIn("NAC_MOCK_NET_CONNMAN launch=connmand", out)
+        # A masked/absent unit (LoadState != loaded) still gets the raw shipped
+        # connmand, which is what the headless stock-UI mask relies on.
+        stub.write_text(
+            "#!/bin/sh\n"
+            "case \"$1\" in\n"
+            "  is-active) echo inactive ;;\n"
+            "  show) echo LoadState=masked ;;\n"
+            "esac\n"
+            "exit 0\n")
+        (self.dir / "w4").mkdir(exist_ok=True)
+        ran = self.dir / "w4" / "net-stack.ran"
+        if ran.exists():
+            ran.unlink()
+        rc, out = self._source(NAC_MOCK_CONNMAN_BIN=str(fake),
+                               NAC_MOCK_NET_CONNMAN_WAIT="1")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("launch=connmand", out)
 
     def test_report_observes_the_connection_names(self):
         """A live run must be able to tell "no provider" from "app rejected it"."""

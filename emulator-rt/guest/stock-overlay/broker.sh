@@ -83,16 +83,17 @@ maps() {   # pid tag -> one line per matching library/qsf-db file
         echo "NAC_FULLOS_HMIAFKW_MAPS tag=$tag pid=$pid state=absent"
         return 0
     }
-    found=0
-    while read -r range perms offset dev inode path rest; do
-        case "$path" in
-            */libHmiAfwkService.so*|*/libQt5ServiceFramework.so*|*/libqsqlite.so*|*/libInternalApplicationGroupPlugin.so*|*/libInternalApplicationService.so*|*/libHmiCommon.so*|*/libAfwDateTimeService.so*|*/libHMIInternalApplication.so*|*/QtServiceFramework_5.5_system.db)
-                echo "NAC_FULLOS_HMIAFKW_MAP tag=$tag pid=$pid base=$range lib=${path##*/}"
-                found=$((found + 1))
-                ;;
-        esac
-    done <"/proc/$pid/maps"
-    echo "NAC_FULLOS_HMIAFKW_MAPS tag=$tag pid=$pid entries=$found"
+    # One grep+awk pass: the old per-line shell loop paid a TCG context
+    # switch per maps line (hundreds of lines) whenever the broker sampled
+    # the HMI/master.
+    grep -aE '/libHmiAfwkService\.so|/libQt5ServiceFramework\.so|/libqsqlite\.so|/libInternalApplicationGroupPlugin\.so|/libInternalApplicationService\.so|/libHmiCommon\.so|/libAfwDateTimeService\.so|/libHMIInternalApplication\.so|QtServiceFramework_5\.5_system\.db' \
+        "/proc/$pid/maps" 2>/dev/null |
+        awk -v tag="$tag" -v pid="$pid" '{
+            n++; path=$6; sub(/^.*\//, "", path);
+            print "NAC_FULLOS_HMIAFKW_MAP tag=" tag " pid=" pid " base=" $1 " lib=" path
+        } END {
+            print "NAC_FULLOS_HMIAFKW_MAPS tag=" tag " pid=" pid " entries=" n+0
+        }'
 }
 
 fd_check() {   # pid tag -> QSF sqlite DB fd (opened only during lookup)

@@ -158,11 +158,11 @@ nac_mock_w4_connman_unit() {
         active|activating|reloading|deactivating|failed) return 0 ;;
     esac
     # is-active says "inactive" for masked/absent units too; LoadState tells a
-    # real unit (loaded) from an unknown one (not-found).
-    # systemd 204 has no --value: `show -p` prints "LoadState=loaded". Accept
-    # both spellings so a real loaded unit is never mistaken for an absent one
-    # (which made the hook spawn a second connmand next to the unit).
-    _nac_cm_ld=$(systemctl show -p LoadState --value connman.service 2>/dev/null || true)
+    # real unit (loaded) from an unknown/masked one. systemd 204's systemctl
+    # has no --value option (it fails and returns nothing), so parse the
+    # Property=Value line directly.
+    _nac_cm_ld=$(systemctl show -p LoadState connman.service 2>/dev/null |
+        sed -n 's/^LoadState=//p' | head -n 1)
     case "$_nac_cm_ld" in
         loaded|LoadState=loaded) return 0 ;;
     esac

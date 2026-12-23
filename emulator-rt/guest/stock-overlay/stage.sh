@@ -495,12 +495,27 @@ NAC_STAGE_FILTER
         echo "NAC_FULLOS_STAGE_INTERACTIVE masked=wd_trigger@.service,connman.service sysctl_core=$($BB cat /run/sysctl.d/99-nac-interactive.conf 2>/dev/null)"
     fi
 
-    # Headless stock-UI: keep the stock unit set, but suppress the stock
-    # crash-dump compressor. sem_cfg and MediaApp SIGABRTs each spent ~44 s
-    # compressing a 34-170 MB core under TCG (2026-12-22 slot-1 logs).
+    # Headless stock-UI: suppress the stock crash-dump compressor (sem_cfg and
+    # MediaApp SIGABRTs each spent ~44 s compressing a 34-170 MB core under
+    # TCG, 2026-12-22 slot-1 logs). The hardware-only connman/bluetooth units
+    # also restart-storm forever in this lane: the mock connection hook owns
+    # net.connman (no stock connman hardware) and there is no HCI responder
+    # unless nac.bt_hci=1. Each restart printed ~10 console lines; 1881 such
+    # lines were measured in one Slot-1 boot (the serial console is the boot
+    # bottleneck under TCG). Mask them exactly like the interactive branch;
+    # wd_trigger@ stays stock because core_pattern already discards cores.
     if $BB grep -qw 'nac[.]core_null=1' /proc/cmdline; then
         $BB mkdir -p /run/sysctl.d
         $BB printf 'kernel.core_pattern = /dev/null\n' > /run/sysctl.d/99-nac-interactive.conf
+        $BB rm -f /run/nac-etc-systemd/connman.service
+        $BB ln -sfn /dev/null /run/nac-etc-systemd/connman.service
+        if $BB grep -qw 'nac[.]bt_hci=1' /proc/cmdline; then
+            echo 'NAC_FULLOS_STAGE_CORE_POLICY bt=stock reason=bt_hci-on-cmdline'
+        else
+            $BB rm -f /run/nac-etc-systemd/bluetooth.service
+            $BB ln -sfn /dev/null /run/nac-etc-systemd/bluetooth.service
+            echo 'NAC_FULLOS_STAGE_CORE_POLICY bt=masked reason=no-bt_hci'
+        fi
         echo "NAC_FULLOS_STAGE_CORE_POLICY core=null token=core_null"
     fi
 

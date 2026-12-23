@@ -211,5 +211,46 @@ class LivenessParsingTest(unittest.TestCase):
             self.assertIn(token, w.FAILURE_TOKENS)
 
 
+class LaneDefaultsTest(unittest.TestCase):
+    def test_default_lane_is_settings_prestart_without_auto_home(self):
+        env, applied = w.apply_lane_defaults({})
+        self.assertEqual(env['NAC_STOCK_HMI_APPS'], '0')
+        self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
+        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '1')
+        self.assertIn('NAC_STOCK_HOME_SKIP', applied)
+
+    def test_explicit_env_overrides_the_witness_defaults(self):
+        env, applied = w.apply_lane_defaults({
+            'NAC_STOCK_HMI_APPS': '1',
+            'NAC_STOCK_HOME_SKIP': '0',
+        })
+        self.assertEqual(env['NAC_STOCK_HMI_APPS'], '1')
+        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '0')
+        self.assertNotIn('NAC_STOCK_HMI_APPS', applied)
+        self.assertNotIn('NAC_STOCK_HOME_SKIP', applied)
+        # An unset knob still gets its deterministic default.
+        self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
+
+    def test_center_lit_ignores_the_sidebars(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'frame.ppm'
+            wpx, hpx = w.FRAME_SIZE
+            # 1x1 style would fail dimensions; use a small synthetic frame
+            # with only sidebar columns lit to prove the centre stays zero.
+            row = bytearray(wpx * 3)
+            for x in range(0, 320):
+                row[x * 3:x * 3 + 3] = b'\xff\xff\xff'
+            for x in range(1600, wpx):
+                row[x * 3:x * 3 + 3] = b'\xff\xff\xff'
+            body = bytes(row) * hpx
+            path.write_bytes(b'P6\n%d %d\n255\n' % (wpx, hpx) + body)
+            self.assertEqual(w.center_lit_px(path), 0)
+            row[600 * 3:600 * 3 + 3] = b'\x80\x80\x80'
+            body = bytes(row) * hpx
+            path.write_bytes(b'P6\n%d %d\n255\n' % (wpx, hpx) + body)
+            self.assertEqual(w.center_lit_px(path), hpx)
+
+
 if __name__ == '__main__':
     unittest.main()

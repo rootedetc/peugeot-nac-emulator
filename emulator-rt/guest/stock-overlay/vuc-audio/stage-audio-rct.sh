@@ -24,9 +24,13 @@ case $app in
 esac
 
 # Every scope gets the same table: the row's storage field decides which
-# table the client opens, so no scope may be a silent gap. Install with a hard
-# link so an existing file or symlink cannot be replaced, including one
-# created concurrently by the persistence client.
+# table the client opens, so no scope may be a silent gap. Create the first
+# missing entry once (copy + mode + owner), then hard-link the remaining
+# scopes to it: every scope is on the same mounted ext4 persistence medium and
+# the stock client only reads the table. This keeps the same inode-preserving
+# semantics (an existing file or symlink is never replaced) with a fraction of
+# the process spawns under ARM TCG (~2 s per scope before).
+created_src=
 for scope in "" /node /defaultData /user /user/1 /shared_public; do
     dir=$app$scope
     if [ ! -d "$dir" ]; then
@@ -37,6 +41,10 @@ for scope in "" /node /defaultData /user /user/1 /shared_public; do
         echo "NAC_STOCK_AUDIO_RCT_STAGE scope=${scope:-/} state=kept"
         continue
     fi
+    if [ -n "$created_src" ] && ln "$created_src" "$dir/$rct" 2>/dev/null; then
+        echo "NAC_STOCK_AUDIO_RCT_STAGE scope=${scope:-/} state=created"
+        continue
+    fi
     tmp=$(mktemp "$dir/.nac-audio-rct.XXXXXX")
     trap 'rm -f "$tmp"' EXIT HUP INT TERM
     cp "$rct_src" "$tmp"
@@ -45,6 +53,7 @@ for scope in "" /node /defaultData /user /user/1 /shared_public; do
     if ln "$tmp" "$dir/$rct"; then
         rm -f "$tmp"
         trap - EXIT HUP INT TERM
+        [ -n "$created_src" ] || created_src=$dir/$rct
         echo "NAC_STOCK_AUDIO_RCT_STAGE scope=${scope:-/} state=created"
     else
         rm -f "$tmp"

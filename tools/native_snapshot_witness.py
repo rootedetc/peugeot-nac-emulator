@@ -29,6 +29,14 @@ It drives the three real steps and records only what happened:
    recorded as such and fails. The delayed stock Qt transition is measured
    (first_repaint_frame/first_repaint_s) rather than assumed synchronous.
 
+The witness defaults the guest lane to the shipped Settings prestart
+(`NAC_STOCK_HMI_APPS=0`, `NAC_STOCK_SETTINGS_START=1`, `NAC_STOCK_HOME_SKIP=1`)
+so the save point is a deterministic interactive Settings screen rather than
+the 7 s auto-closing carousel popup or an all-apps startup storm; any explicit
+host env value overrides those defaults. When `--pre-save-click` is enabled it
+first waits (bounded) for a lit centre app surface beyond the always-lit
+sidebars, then gates on the guest's own reaction to the click.
+
 The rootfs SHA-256 is recorded before and after both lanes (the SD image is
 never written), QEMU is always killed on exit, and the run verifies that no
 QEMU process is left behind. Nothing here claims a vehicle or install test:
@@ -60,6 +68,20 @@ FRAME_SIZE = (1920, 720)
 POST_FRAMES = 10
 POST_FRAME_INTERVAL_S = 0.8
 SUSTAINED_TAIL_FRAMES = 2
+# Default witness lane: the shipped Settings prestart lane (fallback LUC
+# target) with the automatic broker HOME press disabled, so the save point is
+# a deterministic, interactive Settings screen instead of a 7 s carousel popup
+# or the all-apps startup storm. Explicit host env values still override.
+DEFAULT_LANE_ENV = {
+    'NAC_STOCK_HOME_SKIP': '1',
+    'NAC_STOCK_HMI_APPS': '0',
+    'NAC_STOCK_SETTINGS_START': '1',
+}
+# Wait for the centre UI (a shipped app screen, not just the always-lit
+# sidebars) before sampling/clicking the save point.
+UI_CENTER_MIN_PX = 500
+UI_READY_MAX_S = 300
+PRE_SAVE_FINAL_SETTLE_S = 2.0
 GUEST_UPTIME_RE = re.compile(r'NAC_STOCK_FB t=([0-9.]+)')
 MT_EMIT_RE = re.compile(r'NAC_MT_TOUCH_EMIT (press|release)')
 # The generated LCDIF sits at the unmodelled IPU1 address (fsl-imx6.c).
@@ -308,6 +330,50 @@ def sustained_tail_causal(post_click_px, anim_floor_px,
     return all(px > floor for px in post_click_px[-tail_frames:])
 
 
+def apply_lane_defaults(env):
+    """Fill the deterministic Settings-lane defaults without overriding env."""
+    out = dict(env)
+    applied = {}
+    for key, value in DEFAULT_LANE_ENV.items():
+        if not out.get(key):
+            out[key] = value
+            applied[key] = value
+    return out, applied
+
+
+def center_lit_px(path):
+    """Non-black pixels in the 1280x720 centre region of a P6 PPM.
+
+    The stock sidebars always light the outer 320 px columns, so total lit
+    pixels cannot distinguish a rendered app screen from sidebars-only.
+    """
+    try:
+        data = Path(path).read_bytes()
+    except OSError:
+        return None
+    parts = data.split(b'\n', 3)
+    if len(parts) < 4 or parts[0] != b'P6':
+        return None
+    try:
+        w, h = (int(v) for v in parts[1].split())
+    except ValueError:
+        return None
+    if (w, h) != FRAME_SIZE:
+        return None
+    body = parts[3]
+    stride = w * 3
+    x0, x1 = 320, 1600
+    count = 0
+    base = x0 * 3
+    end = x1 * 3
+    for y in range(h):
+        row = body[y * stride + base:y * stride + end]
+        for i in range(0, len(row), 3):
+            if row[i] or row[i + 1] or row[i + 2]:
+                count += 1
+    return count
+
+
 def spawn_lane(console_path, env, extra):
     """Start the launcher in its own session, serial console to a file."""
     log = Path(console_path).open('wb')
@@ -378,6 +444,28 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
             return result, 'save lane never reached ' + stage
         qmp, qmp_s = wait_for_qmp(directory / 'qmp', proc)
         result['qmp_wait_s'] = qmp_s
+        if pre_save_click is not None:
+            # Sidebars alone are lit even when no app screen is shown. Wait
+            # for a centre app surface before choosing the save point; bounded
+            # so a genuinely black-centre lane still records its evidence.
+            result['phase'] = 'save-ui-ready'
+            ui_tmp = Path(frames_dir) / 'save-ui-wait.ppm'
+            ui_start = time.monotonic()
+            ui_center = None
+            while time.monotonic() - ui_start < UI_READY_MAX_S:
+                rec = frame(qmp, ui_tmp, 'save-ui-wait')
+                if rec.get('w') == FRAME_SIZE[0] and rec.get('h') == FRAME_SIZE[1]:
+                    ui_center = center_lit_px(ui_tmp)
+                    if lit_and_sized(rec) and (ui_center or 0) >= UI_CENTER_MIN_PX:
+                        break
+                if proc.poll() is not None:
+                    break
+                time.sleep(2)
+            result['ui_center_lit_px'] = ui_center
+            result['ui_ready_wait_s'] = round(time.monotonic() - ui_start, 1)
+            if ui_tmp.exists():
+                ui_tmp.unlink()
+            result['phase'] = 'save-boot'
         time.sleep(settle)
         pre = [frame(qmp, Path(frames_dir) / f'save-pre-{i}.ppm',
                      f'save-pre-{i}') for i in (1, 2, 3)]
@@ -422,12 +510,23 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
             }
             result['pre_save_click'] = pre_save_touch_result
             if not pre_save_touch_result['reacted']:
+                if probe_fb and proc.poll() is None:
+                    result['display_probe'] = probe_stalled_display(
+                        qmp, frames_dir, 'save')
                 return result, ('pre-save scanout ignored the click (guest UI '
                                 'is loading/blank, not live); refusing to save '
                                 'a state whose resume could not be judged')
             if not lit_and_sized(probe[-1]):
                 return result, 'scanout went dark after the pre-save click'
             result['pre_save_frames'].extend(probe)
+            # Let the tap transition settle and keep that final frame as the
+            # pre-save scanout the resume first frame must match.
+            time.sleep(PRE_SAVE_FINAL_SETTLE_S)
+            final = frame(qmp, Path(frames_dir) / 'save-pre-final.ppm',
+                          'save-pre-final')
+            if not lit_and_sized(final):
+                return result, 'scanout went dark after the pre-save settle'
+            result['pre_save_frames'].append(final)
         result['phase'] = 'save-request'
         save_t0 = time.monotonic()
         native_snapshot.save(directory / 'qmp', client=qmp)
@@ -707,6 +806,8 @@ def main():
               'installable': False, 'installability_verified': False}
     before = record_hash(rootfs, 'before', errors)
     result['rootfs_sha256_before'] = before
+    env, lane_defaults = apply_lane_defaults(env)
+    result['lane_env_defaults'] = lane_defaults
     t0 = time.monotonic()
     failures = []
     try:
