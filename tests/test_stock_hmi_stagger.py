@@ -200,7 +200,7 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
         self.assertIn("RestartSec=30s", body)
         # The TCG watchdog/start/stop budget is preserved, ExecStart untouched.
         self.assertIn("WatchdogSec=0", body)
-        self.assertIn("TimeoutStartSec=300", body)
+        self.assertIn("TimeoutStartSec=900", body)
         self.assertIn("TimeoutStopSec=600s", body)
         self.assertNotIn("ExecStart=", body)
 
@@ -215,7 +215,7 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
         for unit in ("ovip-sys-media-app", "ovip-sys-veh-drive-app",
                      "ovip-sys-conn-phone-app", "ovip-sys-conn-internet-app"):
             body = self._body(unit)
-            for line in ("WatchdogSec=0", "TimeoutStartSec=300",
+            for line in ("WatchdogSec=0", "TimeoutStartSec=900",
                          "TimeoutStopSec=600s"):
                 self.assertIn(line, body, unit)
             self.assertNotIn("ExecStart=", body, unit)

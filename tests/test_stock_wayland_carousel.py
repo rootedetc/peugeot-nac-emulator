@@ -63,7 +63,7 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             self.assertIn('Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)
             if 'uifwkmasterprocess' in rel or 'uifwkappprocess' in rel:
                 self.assertIn('WatchdogSec=0', body)
-                self.assertIn('TimeoutStartSec=300', body)
+                self.assertIn('TimeoutStartSec=900', body)
             else:
                 self.assertIn('WatchdogSec=1800s', body)
 
@@ -93,7 +93,7 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         audio = m.group(1)
         self.assertIn('[Service]', audio)
         self.assertIn('WatchdogSec=0', audio)
-        self.assertIn('TimeoutStartSec=300', audio)
+        self.assertIn('TimeoutStartSec=900', audio)
         self.assertIn('TimeoutStopSec=600s', audio)
         self.assertNotIn('ExecStart=', audio)
 

@@ -164,7 +164,9 @@ Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=0
-TimeoutStartSec=300
+# Full HMI app queues + Wayland/asset staging under TCG can delay READY past
+# 300 s on a busy host; keep readiness mandatory with a wider start budget.
+TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
         # UIAP was blocked on a synchronous AudioConfig reply when the
@@ -180,7 +182,7 @@ EOF
 After=nac-prepare.service dbus.service node-state-manager.service ovip-core-ssw-application-framework.service
 [Service]
 WatchdogSec=0
-TimeoutStartSec=300
+TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
         # brsCore (brs-amfmcore.service) is Type=notify and inherits systemd's
@@ -225,7 +227,7 @@ Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=0
-TimeoutStartSec=300
+TimeoutStartSec=900
 TimeoutStopSec=600s
 # Cool down between HMI process restarts.
 Restart=on-failure
@@ -243,7 +245,8 @@ Environment=XDG_RUNTIME_DIR=/tmp
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=1800s
-TimeoutSec=600s
+TimeoutStartSec=900
+TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d/zz-nac-stock-wayland.conf
 [Unit]
@@ -256,7 +259,8 @@ Environment=XDG_RUNTIME_DIR=/tmp
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 WatchdogSec=1800s
-TimeoutStartSec=600s
+TimeoutStartSec=900
+TimeoutStopSec=600s
 EOF
         # Carousel apps get a TCG-sized watchdog/start/stop budget too: their
         # stock start timeout aborts them (`status=6/ABRT`) while Mesa softpipe
@@ -267,25 +271,25 @@ Wants=media-audiomanager.service
 After=media-audiomanager.service
 [Service]
 WatchdogSec=0
-TimeoutStartSec=300
+TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d/zz-nac-stock-wayland.conf
 [Service]
 WatchdogSec=0
-TimeoutStartSec=300
+TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d/zz-nac-stock-wayland.conf
 [Service]
 WatchdogSec=0
-TimeoutStartSec=300
+TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-internet-app.service.d/zz-nac-stock-wayland.conf
 [Service]
 WatchdogSec=0
-TimeoutStartSec=300
+TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-broker.service.d/zz-nac-stock-carousel.conf
