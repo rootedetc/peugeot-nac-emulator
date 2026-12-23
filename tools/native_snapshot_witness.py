@@ -30,12 +30,12 @@ It drives the three real steps and records only what happened:
    (first_repaint_frame/first_repaint_s) rather than assumed synchronous.
 
 The witness defaults the guest lane to the shipped Settings prestart
-(`NAC_STOCK_HMI_APPS=0`, `NAC_STOCK_SETTINGS_START=1`, `NAC_STOCK_HOME_SKIP=1`)
-so the save point is a deterministic interactive Settings screen rather than
-the 7 s auto-closing carousel popup or an all-apps startup storm; any explicit
-host env value overrides those defaults. When `--pre-save-click` is enabled it
-first waits (bounded) for a lit centre app surface beyond the always-lit
-sidebars, then gates on the guest's own reaction to the click.
+(`NAC_STOCK_HMI_APPS=0`, `NAC_STOCK_SETTINGS_START=1`,
+`NAC_STOCK_NSM_ADVANCE=1`) so the HMI reaches UserOn and the stock HOME popup
+falls back to Settings before the save point; any explicit host env value
+overrides those defaults. When `--pre-save-click` is enabled it first waits
+(bounded) for a lit centre app surface beyond the always-lit sidebars, then
+gates on the guest's own reaction to the click.
 
 The rootfs SHA-256 is recorded before and after both lanes (the SD image is
 never written), QEMU is always killed on exit, and the run verifies that no
@@ -69,16 +69,18 @@ POST_FRAMES = 10
 POST_FRAME_INTERVAL_S = 0.8
 SUSTAINED_TAIL_FRAMES = 2
 # Default witness lane: the shipped Settings prestart lane (fallback LUC
-# target) with the automatic broker HOME press disabled, so the save point is
-# a deterministic, interactive Settings screen instead of a 7 s carousel popup
-# or the all-apps startup storm. Explicit host env values still override.
+# target) with the guarded NSM advance enabled so the lifecycle reaches UserOn
+# before the automatic HOME press (the stock popup auto-closes back to
+# Settings); avoids the all-apps startup storm. Explicit host env overrides.
 DEFAULT_LANE_ENV = {
-    'NAC_STOCK_HOME_SKIP': '1',
     'NAC_STOCK_HMI_APPS': '0',
     'NAC_STOCK_SETTINGS_START': '1',
-    # Complete the real NSC lifecycle advance so the HMI enters UserOn and
-    # shows the Settings fallback screen; HEADLESS FIFO HOME alone leaves NSM
-    # at BaseRunning and the centre surface dark.
+    # Complete the real NSC lifecycle advance so the HMI reaches UserOn before
+    # the automatic HOME press; HEADLESS FIFO HOME alone leaves NSM at
+    # BaseRunning, the carousel handler ignores HOME and the centre is dark.
+    # The stock HOME popup auto-closes back to Settings after 7 s, well before
+    # the report + settle window ends. Suppress HOME only via an explicit
+    # NAC_STOCK_HOME_SKIP=1 override when a caller really wants that.
     'NAC_STOCK_NSM_ADVANCE': '1',
 }
 # Wait for the centre UI (a shipped app screen, not just the always-lit

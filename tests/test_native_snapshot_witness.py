@@ -212,12 +212,13 @@ class LivenessParsingTest(unittest.TestCase):
 
 
 class LaneDefaultsTest(unittest.TestCase):
-    def test_default_lane_is_settings_prestart_without_auto_home(self):
+    def test_default_lane_is_settings_prestart_with_lifecycle_advance(self):
         env, applied = w.apply_lane_defaults({})
         self.assertEqual(env['NAC_STOCK_HMI_APPS'], '0')
         self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
-        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '1')
-        self.assertIn('NAC_STOCK_HOME_SKIP', applied)
+        self.assertEqual(env['NAC_STOCK_NSM_ADVANCE'], '1')
+        self.assertNotIn('NAC_STOCK_HOME_SKIP', env)
+        self.assertIn('NAC_STOCK_NSM_ADVANCE', applied)
 
     def test_explicit_env_overrides_the_witness_defaults(self):
         env, applied = w.apply_lane_defaults({
@@ -230,6 +231,7 @@ class LaneDefaultsTest(unittest.TestCase):
         self.assertNotIn('NAC_STOCK_HOME_SKIP', applied)
         # An unset knob still gets its deterministic default.
         self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
+        self.assertEqual(env['NAC_STOCK_NSM_ADVANCE'], '1')
 
     def test_center_lit_ignores_the_sidebars(self):
         from tempfile import TemporaryDirectory
