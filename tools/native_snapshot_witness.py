@@ -91,7 +91,9 @@ HMP_WORD_RE = re.compile(r'0x([0-9a-fA-F]{8})')
 FAILURE_TOKENS = ('Kernel panic', 'Unable to mount root fs',
                   'NAC_FULLOS_RESCUE_SHELL', 'NAC_FULLOS_STAGE_FAIL',
                   'NAC_STOCK_SETTINGS=start_failed',
-                  'NAC_STOCK_SETTINGS=missing_hmi')
+                  'NAC_STOCK_SETTINGS=missing_hmi',
+                  'NAC_FULLOS_BROKER_MASTER owner=0',
+                  'NAC_FULLOS_BROKER_HMI hmi=0')
 
 
 def require_gate():
@@ -443,6 +445,16 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
         qmp, qmp_s = wait_for_qmp(directory / 'qmp', proc)
         result['qmp_wait_s'] = qmp_s
         if pre_save_click is not None:
+            # In the default Settings-only lane a prestart failure can never
+            # produce an interactive screen; fail fast instead of burning the
+            # centre wait.
+            ready_text = console_text(console)
+            if (env.get('NAC_STOCK_SETTINGS_START') == '1' and
+                    env.get('NAC_STOCK_HMI_APPS') == '0' and
+                    any(t in ready_text for t in (
+                        'NAC_STOCK_SETTINGS=unresponsive_hmi',
+                        'NAC_STOCK_SETTINGS=start_failed'))):
+                return result, 'Settings prestart failed in the save lane'
             # Sidebars alone are lit even when no app screen is shown. Wait
             # for a centre app surface before choosing the save point; bounded
             # so a genuinely black-centre lane still records its evidence.

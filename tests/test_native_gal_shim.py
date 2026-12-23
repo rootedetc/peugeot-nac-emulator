@@ -907,7 +907,9 @@ int main(void) {
         default_body = build_dropin({})
         self.assertNotIn(b'NAC_STOCK_SETTINGS_START', default_body)
         self.assertNotIn(b'NAC_STOCK_NSM_ADVANCE', default_body)
-        self.assertIn(b'TimeoutStartSec=120s\n', default_body)
+        self.assertIn(b'TimeoutStartSec=300s\n', default_body)
+        self.assertIn(b'NAC_FULLOS_BROKER_MASTER_SECS=120\n', default_body)
+        self.assertIn(b'NAC_FULLOS_BROKER_HMI_SECS=120\n', default_body)
 
         for mode in ('1', 'all'):
             with self.subTest(hmi_apps=mode):
