@@ -1490,11 +1490,12 @@ class LauncherWiring(unittest.TestCase):
                  / source).is_file(), source)
         # One cat builds the overlay: the packed base first, then each opt-in
         # RAM cpio in a fixed order (later initramfs members win). The input
-        # cpio is NOT last any more: the AEC watcher, the audio null sink and
-        # the boot-splash console (armed by default on headed stock-UI boots)
-        # all append after it, and the VUC hook is concatenated after this
-        # whole file. Assert the exact current order so a silent reorder or a
-        # dropped member fails here instead of at runtime.
+        # cpio is NOT last any more: the AEC watcher, the audio null sink, the
+        # shipped HMI language descriptor and the boot-splash console (armed by
+        # default on headed stock-UI boots) all append after it, and the VUC
+        # hook is concatenated after this whole file. Assert the exact current
+        # order so a silent reorder or a dropped member fails here instead of at
+        # runtime.
         flat = ' '.join(re.sub(r'\\\n', ' ', text).split())
         self.assertIn(
             'cat "$base" ${native_cpio:+"$native_cpio"} '
@@ -1502,12 +1503,15 @@ class LauncherWiring(unittest.TestCase):
             '${gal_cpio:+"$gal_cpio"} ${input_cpio:+"$input_cpio"} '
             '${aec_cpio:+"$aec_cpio"} ${audio_cpio:+"$audio_cpio"} '
             '${vuc_audio_cpio:+"$vuc_audio_cpio"} '
+            '${hmi_lang_cpio:+"$hmi_lang_cpio"} '
             '${vcar_cpio:+"$vcar_cpio"} ${splash_cpio:+"$splash_cpio"} '
             '> "$tmp/overlay.img"', flat)
         # The AEC watcher and the audio null sink must never precede input:
         # their members are only additive, and input's udev rules must stay a
         # later layer than the gal shim that changes what udev binds. The
-        # splash cpio closes the list so it can only ever add files.
+        # shipped HMI language descriptor is also additive-only (one .qm file
+        # under nac-full/scripts/lang), and the splash cpio closes the list so
+        # it can only ever add files.
         order = [flat.index(token) for token in (
             'cat "$base"',
             '${native_cpio:+"$native_cpio"}',
@@ -1517,6 +1521,7 @@ class LauncherWiring(unittest.TestCase):
             '${aec_cpio:+"$aec_cpio"}',
             '${audio_cpio:+"$audio_cpio"}',
             '${vuc_audio_cpio:+"$vuc_audio_cpio"}',
+            '${hmi_lang_cpio:+"$hmi_lang_cpio"}',
             '${vcar_cpio:+"$vcar_cpio"}',
             '${splash_cpio:+"$splash_cpio"}',
             '> "$tmp/overlay.img"')]

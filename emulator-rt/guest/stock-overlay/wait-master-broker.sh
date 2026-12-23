@@ -36,6 +36,7 @@ i=0
 while [ "$i" -lt "$WAIT_SECS" ]; do
     if broker_ready; then
         echo "NAC_FULLOS_MASTER_WAIT ready=1 wait=${i}s"
+        [ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/70-hmi-master 2>/dev/null
         exit 0
     fi
     i=$((i + 1))

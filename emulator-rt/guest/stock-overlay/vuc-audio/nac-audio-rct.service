@@ -2,7 +2,18 @@
 Description=NAC disposable AudioSystemAdapter persistence data
 DefaultDependencies=no
 Requires=nac-prepare.service
-After=nac-prepare.service Data-mnt-wt.service
+# Ordering: nac-vuc-persist.service is the unit that actually mounts the persist
+# medium at /Data/mnt-wt when the lane staged one (stock_persist_vuc.py). It is
+# a no-op name when that staging was skipped, exactly like the masked
+# Data-mnt-wt.service that the shipped tree uses for the same ordering.
+After=nac-prepare.service nac-vuc-persist.service Data-mnt-wt.service
+# The table may only be staged onto the persistence volume. A *condition*, not
+# an assert: when no medium was attached the unit is SKIPPED (not failed), so a
+# `Requires=nac-audio-rct.service` dependent - the offline audio adapter drop-in
+# - is not cascaded into "Dependency failed for AudioSystemAdapter". The
+# condition cannot fake the work: with no mount nothing is staged, and
+# stage-audio-rct.sh still refuses to write when it is run by hand.
+ConditionPathIsMountPoint=/Data/mnt-wt
 
 [Service]
 Type=oneshot

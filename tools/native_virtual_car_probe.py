@@ -217,6 +217,9 @@ def overlay(statusline=None, mock_vehicle=None):
                      (OVERLAY / "scripts/vcar-audit.sh").read_bytes(), 0o755)
     builder.add_file("nac-full/scripts/vcar-seed.sh",
                      (OVERLAY / "scripts/vcar-seed.sh").read_bytes(), 0o755)
+    # Calibration also runs on the minimal base, which has no display payload.
+    builder.add_file("nac-full/helpers/libNacPclSeed.so",
+                     (OVERLAY.parent / "libNacPclSeed.so").read_bytes(), 0o755)
     if statusline is not None:
         builder.add_file("nac-full/helpers/libNacStatuslineShm.so",
                          statusline.read_bytes(), 0o755)

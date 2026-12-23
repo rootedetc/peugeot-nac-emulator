@@ -524,6 +524,34 @@ static int rect_ok(const struct gcsRECT *r) {
 
 struct rgba { int r, g, b, a; };
 
+/* Unaligned pixel loads/stores without a libc call.  The guest build is
+ * -nostdlib -fno-builtin (and carries no libc headers), so `memcpy(&v, p, 4)`
+ * is NOT expanded inline there: it is a real PLT call into the guest's
+ * eglibc per pixel, on a path that runs once per composited pixel.  These
+ * helpers are plain byte operations, so the ARM target emits either one
+ * unaligned ldr/str (cortex_a9 allows it) or four ldrb/strb — never a call.
+ * Little endian, matching the descriptor/wire layout the formats document. */
+static gctUINT32 load_u32(const unsigned char *p) {
+    return (gctUINT32)p[0] | ((gctUINT32)p[1] << 8) |
+           ((gctUINT32)p[2] << 16) | ((gctUINT32)p[3] << 24);
+}
+
+static void store_u32(unsigned char *p, gctUINT32 v) {
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
+    p[2] = (unsigned char)(v >> 16);
+    p[3] = (unsigned char)(v >> 24);
+}
+
+static gctUINT16 load_u16(const unsigned char *p) {
+    return (gctUINT16)((gctUINT32)p[0] | ((gctUINT32)p[1] << 8));
+}
+
+static void store_u16(unsigned char *p, gctUINT16 v) {
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
+}
+
 static int fetch_px(const struct shim_surf *s, int x, int y, struct rgba *o) {
     const unsigned char *p;
     gctUINT32 v;
@@ -537,35 +565,35 @@ static int fetch_px(const struct shim_surf *s, int x, int y, struct rgba *o) {
     if (s->w > 0 && x >= s->w) return 0;
     switch (s->format) {
     case GAL_FMT_X8R8G8B8:                         /* 211: X,R,G,B          */
-        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        v = load_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4);
         o->r = (int)((v >> 16) & 0xff); o->g = (int)((v >> 8) & 0xff);
         o->b = (int)(v & 0xff);         o->a = 255;
         return 1;
     case GAL_FMT_A8R8G8B8:                         /* 212: A,R,G,B          */
-        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        v = load_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4);
         o->r = (int)((v >> 16) & 0xff); o->g = (int)((v >> 8) & 0xff);
         o->b = (int)(v & 0xff);         o->a = (int)((v >> 24) & 0xff);
         return 1;
     case GAL_FMT_R8G8B8A8:                         /* 213: b3=R b2=G b1=B b0=A */
-        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        v = load_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4);
         o->a = (int)(v & 0xff);         o->b = (int)((v >> 8) & 0xff);
         o->g = (int)((v >> 16) & 0xff); o->r = (int)((v >> 24) & 0xff);
         return 1;
     case 223:                                      /* R8G8B8X8: b3=R b2=G b1=B b0=X */
-        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        v = load_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4);
         o->r = (int)((v >> 24) & 0xff); o->g = (int)((v >> 16) & 0xff);
         o->b = (int)((v >> 8) & 0xff);  o->a = 255;
         return 1;
     case 305:                                      /* X8B8G8R8: b0=R        */
     case 306:                                      /* A8B8G8R8: b0=R b3=A   */
-        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        v = load_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4);
         o->r = (int)(v & 0xff);         o->g = (int)((v >> 8) & 0xff);
         o->b = (int)((v >> 16) & 0xff);
         o->a = (s->format == 306) ? (int)((v >> 24) & 0xff) : 255;
         return 1;
     case 315:                                      /* B8G8R8X8: b3=B        */
     case 316:                                      /* B8G8R8A8: b0=A b3=B   */
-        memcpy(&v, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, 4);
+        v = load_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4);
         o->b = (int)((v >> 24) & 0xff); o->g = (int)((v >> 16) & 0xff);
         o->r = (int)((v >> 8) & 0xff);
         o->a = (s->format == 316) ? (int)(v & 0xff) : 255;
@@ -587,7 +615,7 @@ static int fetch_px(const struct shim_surf *s, int x, int y, struct rgba *o) {
     case GAL_FMT_B5G6R5:                           /* 302                   */
     case 313: case 314: {                          /* 444/555, BGR order    */
         gctUINT16 t;
-        memcpy(&t, s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, 2);
+        t = load_u16(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2);
         switch (s->format) {
         case 209: o->r = (int)((t >> 11) & 31) * c5; o->g = (int)((t >> 5) & 63) * c6; o->b = (int)(t & 31) * c5; o->a = 255; break;
         case 302: o->b = (int)((t >> 11) & 31) * c5; o->g = (int)((t >> 5) & 63) * c6; o->r = (int)(t & 31) * c5; o->a = 255; break;
@@ -630,35 +658,35 @@ static void store_px(struct shim_surf *s, int x, int y, const struct rgba *i) {
     switch (s->format) {
     case GAL_FMT_X8R8G8B8:
         v = 0xff000000u | ((gctUINT32)i->r << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->b;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case GAL_FMT_A8R8G8B8:
         v = ((gctUINT32)i->a << 24) | ((gctUINT32)i->r << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->b;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case GAL_FMT_R8G8B8A8:
         v = ((gctUINT32)i->r << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->b << 8) | (gctUINT32)i->a;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case 223:
         v = ((gctUINT32)i->r << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->b << 8) | 0xffu;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case 305:
         v = 0xff000000u | ((gctUINT32)i->b << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->r;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case 306:
         v = ((gctUINT32)i->a << 24) | ((gctUINT32)i->b << 16) | ((gctUINT32)i->g << 8) | (gctUINT32)i->r;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case 315:
         v = ((gctUINT32)i->b << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->r << 8) | 0xffu;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case 316:
         v = ((gctUINT32)i->b << 24) | ((gctUINT32)i->g << 16) | ((gctUINT32)i->r << 8) | (gctUINT32)i->a;
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, &v, 4);
+        store_u32(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 4, v);
         return;
     case GAL_FMT_R8G8B8:
     case GAL_FMT_B8G8R8:
@@ -675,7 +703,7 @@ static void store_px(struct shim_surf *s, int x, int y, const struct rgba *i) {
             t = (gctUINT16)((((gctUINT32)i->r / 8u) << 11) | (((gctUINT32)i->g / 4u) << 5) | ((gctUINT32)i->b / 8u));
         else
             t = (gctUINT16)((((gctUINT32)i->b / 8u) << 11) | (((gctUINT32)i->g / 4u) << 5) | ((gctUINT32)i->r / 8u));
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, &t, 2);
+        store_u16(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, t);
         return;
     }
     case 203: case 204: case 205: case 300: case 313: {
@@ -686,7 +714,7 @@ static void store_px(struct shim_surf *s, int x, int y, const struct rgba *i) {
         else if (s->format == 205) t = (gctUINT16)((r4 << 12) | (g4 << 8) | (b4 << 4) | a4);
         else if (s->format == 300) t = (gctUINT16)((a4 << 12) | (b4 << 8) | (g4 << 4) | r4);
         else                       t = (gctUINT16)((b4 << 12) | (g4 << 8) | (r4 << 4) | a4);
-        memcpy(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, &t, 2);
+        store_u16(s->logical + (gctSIZE_T)y * s->stride + (gctSIZE_T)x * 2, t);
         return;
     }
     default:
@@ -874,6 +902,172 @@ static int filter_window(const struct shim_surf *dst,
     if (strict && g_2d.has_clip && !intersect_rect(&win, &g_2d.clip)) return 0;
     *out = win;
     return 1;
+}
+
+/* ------------------------------------------------------------------------ */
+/* 1:1 compositing fast paths.                                              */
+/*                                                                          */
+/* The rectangle the stock pipeline spends its time in is UNSCALED: the      */
+/* plugin composites the 1920x720 WHD surface 1:1 into the fb.  The generic  */
+/* sampler loop at the bottom of blit_region() is exact for every format     */
+/* and scale, but it pays, per pixel, two softdiv() calls (a 32-iteration    */
+/* shift/subtract division on a guest CPU with no divide instruction), two   */
+/* format switches (fetch_px + the one inside store_px) and a dst re-read.   */
+/*                                                                          */
+/* The paths below produce byte-identical output for the cases where that    */
+/* cost is pure overhead:                                                   */
+/*                                                                          */
+/*   - unscaled: the sampler's softdiv((a*sw), orig_dw) is the identity, so  */
+/*     the source/destination indices are plain offsets;                     */
+/*   - A8R8G8B8 / X8R8G8B8 (the only 32-bit pair the plugin hands over):     */
+/*     one 32-bit word per pixel, with the format switch resolved once per   */
+/*     row instead of once per pixel; and                                    */
+/*   - genuinely scaled rectangles: the horizontal index is walked          */
+/*     incrementally (floor(a*sw/span) advances by sw/span plus a carry)     */
+/*     instead of divided per pixel, with the same floor() result.           */
+/* ------------------------------------------------------------------------ */
+
+/* Incremental replacement for softdiv((base + x) * step, span): the exact
+ * floor() the sampler loop computes, without one division per column.
+ * q = step/span and r = step%span are fixed per blit; each column adds r to
+ * the running remainder and q (+1 on carry) to the index, so the sequence is
+ *   idx(x) = floor((base + x) * step / span)
+ * for every x (0 <= base, base*step < 2^31 — dr/rect coordinates are bounded
+ * by rect_ok()).  rem + r < 2*span, so one subtraction always suffices. */
+struct srcwalk {
+    gctUINT32 step, span, q, r, rem;
+    int idx;
+};
+
+static void srcwalk_init(struct srcwalk *w, int step, int span) {
+    w->step = (gctUINT32)step;
+    w->span = (gctUINT32)span;
+    w->q = softdiv(w->step, w->span);
+    w->r = w->step - w->q * w->span;
+    w->rem = 0;
+    w->idx = 0;
+}
+
+static void srcwalk_row(struct srcwalk *w, int base) {
+    gctUINT32 prod = (gctUINT32)base * w->step;
+    w->idx = (int)softdiv(prod, w->span);
+    w->rem = prod - (gctUINT32)w->idx * w->span;
+}
+
+/* Index for the current column, then advance one column. */
+static int srcwalk_take(struct srcwalk *w) {
+    int cur = w->idx;
+    w->rem += w->r;
+    w->idx += (int)w->q;
+    if (w->rem >= w->span) { w->rem -= w->span; w->idx++; }
+    return cur;
+}
+
+/* The two formats whose memory image is one 32-bit word in the same byte
+ * order (b3 = A or X, b2 = R, b1 = G, b0 = B).  212 carries a real alpha
+ * byte; 211 is opaque whatever its padding byte holds. */
+static int gal_word_argb(int fmt) {
+    return fmt == GAL_FMT_X8R8G8B8 || fmt == GAL_FMT_A8R8G8B8;
+}
+
+/* One source-over pixel of the A8R8G8B8/X8R8G8B8 pair.
+ *
+ * Arithmetic is blend_px() + store_px() with the format switches folded away:
+ *   - an opaque composite (X8R8G8B8 source, or blending disabled) stores the
+ *     source word with 0xff on top for an X8R8G8B8 destination (store_px)
+ *     and, for an A8R8G8B8 destination, with the fetched alpha on top — which
+ *     is the source's own byte when the source has one (keep_top) and 255
+ *     when the source is X8R8G8B8;
+ *   - alpha 0 leaves the destination untouched (blend_px returns early);
+ *   - alpha 255 stores the source word, whose top byte is already 255;
+ *   - otherwise straight / premultiplied source-over exactly as blend_px().
+ * keep_top is only set for an A8R8G8B8 destination fed by an A8R8G8B8
+ * source: every other combination writes 0xff in the top byte. */
+static void blend_word_argb(int src_real_alpha, int keep_top, int straight,
+                            const unsigned char *sp, unsigned char *dp) {
+    gctUINT32 sv, dv, out;
+    int a, r, g, b;
+    sv = load_u32(sp);
+    if (!src_real_alpha) {
+        store_u32(dp, keep_top ? sv : (sv | 0xff000000u));
+        return;
+    }
+    a = (int)(sv >> 24);
+    if (a >= 255) {
+        store_u32(dp, sv | 0xff000000u);      /* top byte is already 0xff */
+        return;
+    }
+    if (a <= 0) return;
+    dv = load_u32(dp);
+    r = (int)((dv >> 16) & 0xff);
+    g = (int)((dv >>  8) & 0xff);
+    b = (int)(dv & 0xff);
+    if (straight) {
+        int sr = (int)((sv >> 16) & 0xff);
+        int sg = (int)((sv >>  8) & 0xff);
+        int sb = (int)(sv & 0xff);
+        r = (sr * a + r * (255 - a)) / 255;
+        g = (sg * a + g * (255 - a)) / 255;
+        b = (sb * a + b * (255 - a)) / 255;
+    } else {
+        /* premultiplied: out = s + d*(1-a), source unscaled */
+        int sr = (int)((sv >> 16) & 0xff);
+        int sg = (int)((sv >>  8) & 0xff);
+        int sb = (int)(sv & 0xff);
+        r = sr + (r * (255 - a)) / 255;
+        g = sg + (g * (255 - a)) / 255;
+        b = sb + (b * (255 - a)) / 255;
+    }
+    out = 0xff000000u | ((gctUINT32)r << 16) |
+          ((gctUINT32)g << 8) | (gctUINT32)b;
+    store_u32(dp, out);
+}
+
+/* One 1:1 row band.  The caller has already proved the whole band is inside
+ * both registered widths, so store_px()'s column clamp cannot fire here. */
+static void blit_band_argb(struct shim_surf *src, struct shim_surf *dst,
+                           int sx0, int sy0, int dx0, int dy0, int dw, int dh) {
+    int src_a8 = (src->format == GAL_FMT_A8R8G8B8);
+    int src_alpha = src_a8 && g_2d.alpha_enable;
+    int keep_top = src_a8 && (dst->format == GAL_FMT_A8R8G8B8);
+    int straight = (g_2d.src_alpha_mode != 2);
+    int x, y;
+    for (y = 0; y < dh; y++) {
+        const unsigned char *sp = src->logical +
+            (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * 4;
+        unsigned char *dp = dst->logical +
+            (gctSIZE_T)(dy0 + y) * dst->stride + (gctSIZE_T)dx0 * 4;
+        for (x = 0; x < dw; x++, sp += 4, dp += 4)
+            blend_word_argb(src_alpha, keep_top, straight, sp, dp);
+    }
+}
+
+/* The same word pipeline for a scaled (nearest-neighbour) band: the source
+ * column comes from srcwalk, everything else is the 1:1 path. */
+static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
+                                  const struct gcsRECT *sr, const struct gcsRECT *dr,
+                                  int dw, int dh, int sw, int sh,
+                                  int orig_dw, int orig_dh,
+                                  const struct gcsRECT *dr_in) {
+    int src_a8 = (src->format == GAL_FMT_A8R8G8B8);
+    int src_alpha = src_a8 && g_2d.alpha_enable;
+    int keep_top = src_a8 && (dst->format == GAL_FMT_A8R8G8B8);
+    int straight = (g_2d.src_alpha_mode != 2);
+    struct srcwalk wx;
+    int x, y;
+    srcwalk_init(&wx, sw, orig_dw);
+    for (y = 0; y < dh; y++) {
+        int sy = sr->top + (int)softdiv((gctUINT32)((dr->top + y - dr_in->top) * sh),
+                                       (gctUINT32)orig_dh);
+        const unsigned char *srow = src->logical +
+            (gctSIZE_T)sy * src->stride + (gctSIZE_T)sr->left * 4;
+        unsigned char *dp = dst->logical +
+            (gctSIZE_T)(dr->top + y) * dst->stride + (gctSIZE_T)dr->left * 4;
+        srcwalk_row(&wx, dr->left - dr_in->left);
+        for (x = 0; x < dw; x++, dp += 4)
+            blend_word_argb(src_alpha, keep_top, straight,
+                            srow + (gctSIZE_T)srcwalk_take(&wx) * 4, dp);
+    }
 }
 
 /* Blit one source rect into one destination rect (scaled, clipped, blended).
@@ -1108,45 +1302,97 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     } else if (g_2d.has_clip && !intersect_rect(&dr, &g_2d.clip)) return;
     sw = sr.right - sr.left; sh = sr.bottom - sr.top;
     dw = dr.right - dr.left; dh = dr.bottom - dr.top;
-    /* fast path: 1:1, same format, no alpha, no scaling → row memcpy */
-    if (sw == orig_dw && sh == orig_dh && !g_2d.alpha_enable &&
-        src->format == dst->format && src->bpp == dst->bpp && src->bpp % 8 == 0) {
-        int bpp_bytes = src->bpp / 8;
-        int rowb = dw * bpp_bytes;
+    /* Unscaled (SrcRect extent == the caller's destination extent): the
+     * sampler's softdiv((a*sw), orig_dw) below is then the identity, so the
+     * band collapses to plain offsets and the whole-rect fast paths apply.
+     * A damage window or clip may still shrink dw/dh; dr.left/top only ever
+     * move right/down from dr_in, so the offsets stay non-negative. */
+    if (sw == orig_dw && sh == orig_dh) {
+        int bpp_bytes = (src->bpp % 8 == 0) ? src->bpp / 8 : 0;
         int sx0 = sr.left + (dr.left - dr_in->left);
         int sy0 = sr.top  + (dr.top  - dr_in->top);
-        /* host-side rectangle copy when the emulator's 2D device is up and
-         * both surfaces live in real guest memory (see gal2d_blit) */
-        if (gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
-                       GAL2D_CMD_BLIT_COPY))
+        /* fetch_px()/store_px() only clamp the column, and only when the view
+         * records a width.  Both in bounds ⇒ the word path below cannot be
+         * asked for a pixel either the sampler or the clamp would reject. */
+        int in_bounds = (src->w <= 0 || sx0 + dw <= src->w) &&
+                        (dst->w <= 0 || dr.left + dw <= dst->w);
+        /* fast path: 1:1, same format, no alpha, no scaling → row memcpy */
+        if (!g_2d.alpha_enable && bpp_bytes &&
+            src->format == dst->format && src->bpp == dst->bpp) {
+            int rowb = dw * bpp_bytes;
+            /* host-side rectangle copy when the emulator's 2D device is up and
+             * both surfaces live in real guest memory (see gal2d_blit) */
+            if (gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
+                           GAL2D_CMD_BLIT_COPY))
+                return;
+            for (y = 0; y < dh; y++) {
+                memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * bpp_bytes,
+                       src->logical + (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * bpp_bytes,
+                       (gctSIZE_T)rowb);
+            }
             return;
-        for (y = 0; y < dh; y++) {
-            memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * bpp_bytes,
-                   src->logical + (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * bpp_bytes,
-                   (gctSIZE_T)rowb);
         }
-        return;
+        /* host-side straight source-over for the unscaled, same-format case the
+         * pixel loop below would blend: A8R8G8B8 only. X8R8G8B8 is opaque
+         * regardless of its padding byte, which the device would read as alpha.
+         * Premultiplied blending also has no device equivalent. */
+        if (g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
+            src->format == dst->format &&
+            src->format == GAL_FMT_A8R8G8B8 &&
+            gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
+                       GAL2D_CMD_BLIT_BLEND))
+            return;
+        /* 32-bit ARGB/BGRX word band: covers the opaque A8↔X8 conversions and
+         * the straight/premultiplied source-over the pixel loop would run,
+         * one 32-bit word per pixel. */
+        if (bpp_bytes == 4 && in_bounds &&
+            gal_word_argb(src->format) && gal_word_argb(dst->format)) {
+            blit_band_argb(src, dst, sx0, sy0, dr.left, dr.top, dw, dh);
+            return;
+        }
+        /* 1:1 but not a word format: the same fetch/blend pipeline with the
+         * source index hoisted out of the softdiv() it would always win. */
+        if (in_bounds) {
+            for (y = 0; y < dh; y++) {
+                for (x = 0; x < dw; x++) {
+                    struct rgba px;
+                    if (!fetch_px(src, sx0 + x, sy0 + y, &px))
+                        return;                 /* unsupported format */
+                    blend_px(dst, dr.left + x, dr.top + y, &px);
+                }
+            }
+            return;
+        }
     }
-    /* host-side straight source-over for the unscaled, same-format case the
-     * pixel loop below would blend: A8R8G8B8 only. X8R8G8B8 is opaque
-     * regardless of its padding byte, which the device would read as alpha.
-     * Premultiplied blending also has no device equivalent.
-     * Coordinates match the loop exactly: 1:1 keeps
-     * sx = sr.left + x + (dr.left - dr_in->left). */
-    if (g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
-        sw == orig_dw && sh == orig_dh && src->format == dst->format &&
-        src->format == GAL_FMT_A8R8G8B8 &&
-        gal2d_blit(src, dst, sr.left + (dr.left - dr_in->left),
-                   sr.top + (dr.top - dr_in->top), dr.left, dr.top, dw, dh,
-                   GAL2D_CMD_BLIT_BLEND))
-        return;
-    for (y = 0; y < dh; y++) {
-        int sy = sr.top + (int)softdiv((gctUINT32)((dr.top + y - dr_in->top) * sh), (gctUINT32)orig_dh);
-        for (x = 0; x < dw; x++) {
-            int sx = sr.left + (int)softdiv((gctUINT32)((dr.left + x - dr_in->left) * sw), (gctUINT32)orig_dw);
-            struct rgba px;
-            if (!fetch_px(src, sx, sy, &px)) return;   /* unsupported format */
-            blend_px(dst, dr.left + x, dr.top + y, &px);
+    /* Scaled: vertical index is one softdiv() per row (cheap), the horizontal
+     * one is walked incrementally — same floor() result as the division. */
+    if (gal_word_argb(src->format) && gal_word_argb(dst->format)) {
+        /* 32-bit word pipeline for A8R8G8B8/X8R8G8B8: same bound rule as the
+         * 1:1 band, expressed through the sampler's own indices.  Sampled
+         * columns are bounded by sr (validated above), so only the sampled
+         * column extent needs the registered-width check. */
+        int maxsx = sr.left +
+            (int)softdiv((gctUINT32)((dr.left + dw - 1 - dr_in->left) * sw),
+                         (gctUINT32)orig_dw);
+        if ((src->w <= 0 || maxsx < src->w) &&
+            (dst->w <= 0 || dr.left + dw <= dst->w)) {
+            blit_band_argb_scaled(src, dst, &sr, &dr, dw, dh, sw, sh,
+                                   orig_dw, orig_dh, dr_in);
+            return;
+        }
+    }
+    {
+        struct srcwalk wx;
+        srcwalk_init(&wx, sw, orig_dw);
+        for (y = 0; y < dh; y++) {
+            int sy = sr.top + (int)softdiv((gctUINT32)((dr.top + y - dr_in->top) * sh), (gctUINT32)orig_dh);
+            srcwalk_row(&wx, dr.left - dr_in->left);
+            for (x = 0; x < dw; x++) {
+                int sx = sr.left + srcwalk_take(&wx);
+                struct rgba px;
+                if (!fetch_px(src, sx, sy, &px)) return;   /* unsupported format */
+                blend_px(dst, dr.left + x, dr.top + y, &px);
+            }
         }
     }
 }
@@ -1813,6 +2059,31 @@ gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
     if (Width > d->w - DstX) Width = d->w - DstX;
     if (h > s->h - SrcY) h = s->h - SrcY;
     if (h > d->h - DstY) h = d->h - DstY;
+    /* Fast path: both sides are the 32-bit A8R8G8B8/X8R8G8B8 word pair, so
+     * fetch_px()+store_px() collapse into one word move per pixel with the
+     * same conventions as store_px(): an X8R8G8B8 destination takes 0xff in
+     * its padding byte, an A8R8G8B8 destination fed by an A8R8G8B8 source
+     * keeps the fetched alpha byte (i.e. a byte-exact copy).  This is the
+     * plugin's per-buffer wl_shm import (@0xd4d0), a full-surface copy on
+     * every frame, so it is worth the whole-word loop. */
+    if (gal_word_argb(s->format) && gal_word_argb(d->format) &&
+        (s->w <= 0 || SrcX + Width <= s->w) &&
+        (d->w <= 0 || DstX + Width <= d->w)) {
+        int keep_top = (s->format == GAL_FMT_A8R8G8B8) &&
+                       (d->format == GAL_FMT_A8R8G8B8);
+        for (y = 0; y < h; y++) {
+            int dy = DstY + (Height < 0 ? h - 1 - y : y);
+            const unsigned char *sp = s->logical +
+                (gctSIZE_T)(SrcY + y) * s->stride + (gctSIZE_T)SrcX * 4;
+            unsigned char *dp = d->logical +
+                (gctSIZE_T)dy * d->stride + (gctSIZE_T)DstX * 4;
+            for (x = 0; x < Width; x++, sp += 4, dp += 4) {
+                gctUINT32 v = load_u32(sp);
+                store_u32(dp, keep_top ? v : (v | 0xff000000u));
+            }
+        }
+        return GCVSTATUS_OK;
+    }
     for (y = 0; y < h; y++) {
         int dy = DstY + (Height < 0 ? h - 1 - y : y);
         for (x = 0; x < Width; x++) {

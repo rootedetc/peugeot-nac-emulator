@@ -227,7 +227,29 @@ class GuestHelperTests(unittest.TestCase):
     def test_vcar_seed_accepts_any_persist_node_name(self):
         seed = VCAR_SEED.read_text()
         self.assertIn('VCAR_CALIBRATION_SKIPPED_no_snapshot_mount', seed)
-        self.assertIn('/^\\/dev\\/(persist|sd[a-z]+|mmcblk[0-9]+p4)$/', seed)
+        # The udev alias, the kernel name, a /dev/disk/by-* symlink and LABEL= are
+        # all names the mount table can carry for the same medium.
+        self.assertIn(
+            '^\\/dev\\/(persist|sd[a-z]+[0-9]*|mmcblk[0-9]+p[0-9]+|'
+            'disk\\/by-[^\\/]+\\/[^\\/]+)$', seed)
+        self.assertIn('$1 == "LABEL=persist"', seed)
+
+    def test_vcar_seed_waits_for_the_mount_instead_of_skipping_at_once(self):
+        seed = VCAR_SEED.read_text()
+        self.assertIn('NAC_VCAR_MNT_WAIT_S', seed)
+        self.assertIn('VCAR_MNT_WT_READY path=$MOUNT_POINT source=$mnt_src', seed)
+        self.assertIn('VCAR_MNT_WT_ABSENT path=$MOUNT_POINT mounts=$MOUNTS', seed)
+        # The bounded loop must poll; a bare single check is the bug this covers.
+        self.assertIn('while [ -z "$mnt_src" ] && [ "$waited" -lt "$WAIT" ]; do',
+                      seed)
+        self.assertLess(seed.index('waited=0'), seed.index('VCAR_MNT_WT_ABSENT'))
+        unit = (VCAR_SEED.parents[1] / 'run/systemd/system/'
+                'vcar-calibration.service').read_text()
+        self.assertIn('After=nac-prepare.service nac-datetimedisp.service '
+                      'nac-vuc-persist.service Data-mnt-wt.service', unit)
+        self.assertIn('Before=ovip-sys-veh-climate.service '
+                      'ovip-sys-veh-drive-app.service', unit)
+        self.assertIn('Environment=NAC_VCAR_MNT_WAIT_S=60', unit)
 
     def test_label_rule_is_what_the_hook_stages(self):
         if not shutil.which('mkfs.ext4') and not shutil.which('mke2fs'):

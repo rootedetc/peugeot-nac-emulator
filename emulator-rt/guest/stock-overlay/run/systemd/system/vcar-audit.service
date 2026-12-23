@@ -1,7 +1,8 @@
 [Unit]
 Description=Sample guest vehicle clock, storage and unit health
 DefaultDependencies=no
-After=nac-prepare.service nac-mock-vehicle.service
+# Ordered after the unit that mounts /Data/mnt-wt so the first sample can see it.
+After=nac-prepare.service nac-mock-vehicle.service nac-vuc-persist.service
 
 [Service]
 Type=simple

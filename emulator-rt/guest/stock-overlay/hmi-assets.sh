@@ -13,7 +13,7 @@ export LANG=C LC_ALL=C
 
 echo "NAC_FULLOS_HMI_ASSETS_BEGIN"
 # Boot-splash milestone (interactive lanes only; absent on headless runs).
-[ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/30-assets 2>/dev/null
+[ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/40-assets 2>/dev/null
 [ -d /tmp/nac/assets ] || { echo "NAC_FULLOS_HMI_ASSETS missing=/tmp/nac/assets"; exit 0; }
 
 # The welcome/ambiance images live under ./opt in the rw-data tarball.

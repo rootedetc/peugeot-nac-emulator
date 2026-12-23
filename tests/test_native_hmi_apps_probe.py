@@ -19,7 +19,8 @@ class HmiProbeTests(unittest.TestCase):
     def test_default_and_invalid(self):
         builder = Mock()
         probe.pack(builder, {})
-        for key in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE"):
+        for key in ("NAC_TCG_WATCHDOG", "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE",
+                    "NAC_TCG_RADIO_BUDGET"):
             with self.assertRaises(ValueError):
                 probe.pack(builder, {key: "yes"})
         builder.add_file.assert_not_called()
@@ -39,20 +40,23 @@ class HmiProbeTests(unittest.TestCase):
         for unit in ("ovip-sys-hmi-uifwkappprocess.service",
                      "ovip-sys-hmi-uifwksurfacemanager.service",
                      "ovip-core-audio-system-adapter.service",
-                     "ovip-core-ssw-display-manager.service"):
+                     "ovip-core-ssw-display-manager.service",
+                     # The two `NAC_STOCK_HMI_APPS=all` extra carousel entries.
+                     "ovip-sys-conn-carplayapplication.service",
+                     "navapp.service"):
             self.assertIn(f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf",
                           paths)
-        self.assertEqual(len(calls), 12)
-        self.assertEqual(len(paths), 12)
+        self.assertEqual(len(calls), 14)
+        self.assertEqual(len(paths), 14)
         for call in calls:
             path, data = call.args
             self.assertTrue(path.endswith(".service.d/zz-tcg.conf"))
             self.assertIn(b"WatchdogSec=0\n", data)
-        # Exactly one unit gets its own (fail-fast) budget; the other eleven keep
-        # the default TCG start budget.
-        self.assertEqual(len(probe.UNITS), 12)
+        # Exactly one unit gets its own (fail-fast) budget; the other thirteen
+        # keep the default TCG start budget.
+        self.assertEqual(len(probe.UNITS), 14)
         defaults = [c for c in calls if c.args[1] == probe.DEFAULT_DROPIN]
-        self.assertEqual(len(defaults), 11)
+        self.assertEqual(len(defaults), 13)
         self.assertEqual(probe.DEFAULT_DROPIN,
                          b"[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n")
 
@@ -89,6 +93,52 @@ class HmiProbeTests(unittest.TestCase):
                         if unit == probe.MASTER else probe.dropin_for(unit))
             self.assertEqual(conf[f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf"],
                              expected)
+
+    def test_radio_start_budget_is_opt_in(self):
+        """brsCore keeps the stock 90 s start deadline unless asked otherwise.
+
+        The shipped brs-amfmcore.service is Type=notify with no
+        TimeoutStartSec, so the radio core inherited systemd's 90 s default and
+        systemd aborted it under TCG (`operation timed out. Aborting with
+        crashDump.`, brsCore signal 6, Result=timeout). The drop-in moves only
+        the start deadline and stays independent of the HMI watchdog lane.
+        """
+        radio = ("nac-full/run/systemd/system/"
+                 "brs-amfmcore.service.d/zz-tcg-radio.conf")
+        builder = Mock()
+        probe.pack(builder, {})
+        builder.add_file.assert_not_called()
+        # The HMI watchdog lane alone must not extend the radio deadline.
+        probe.pack(builder, {"NAC_TCG_WATCHDOG": "1"})
+        paths = {c.args[0] for c in builder.add_file.call_args_list}
+        self.assertNotIn(radio, paths)
+        self.assertEqual(len(paths), len(probe.UNITS))
+
+        builder.reset_mock()
+        probe.pack(builder, {"NAC_TCG_RADIO_BUDGET": "1"})
+        builder.add_file.assert_called_once_with(
+            radio, b"[Service]\nTimeoutStartSec=600s\n")
+
+        builder.reset_mock()
+        probe.pack(builder, {"NAC_TCG_RADIO_BUDGET": "1",
+                             "NAC_TCG_WATCHDOG": "1"})
+        conf = {}
+        for call in builder.add_file.call_args_list:
+            self.assertNotIn(call.args[0], conf)
+            conf[call.args[0]] = call.args[1]
+        data = conf.pop(radio)
+        self.assertEqual(data, probe.RADIO_BUDGET_DROPIN)
+        self.assertIn(b"TimeoutStartSec=600s\n", data)
+        # The shipped unit arms no watchdog; do not arm, disable, mask, restart
+        # or pre-notify anything, and keep the stock unit itself untouched.
+        for directive in (b"WatchdogSec", b"Restart", b"ExecStart", b"Type=",
+                          b"Mask", b"NotifyAccess"):
+            self.assertNotIn(directive, data)
+        self.assertEqual(len(conf), len(probe.UNITS))
+        for unit in probe.UNITS:
+            self.assertEqual(
+                conf[f"nac-full/run/systemd/system/{unit}.d/zz-tcg.conf"],
+                probe.dropin_for(unit), unit)
 
     def test_diagnostics_independent(self):
         builder = Mock()
@@ -230,7 +280,7 @@ class HmiAppQueueTests(unittest.TestCase):
         full = dict(os.environ, NAC_STOCK_FOREGROUND="1", NAC_STOCK_HMI_APPS="1")
         full.update(env)
         proc = subprocess.run(["/bin/sh", "-c", script], capture_output=True,
-                              text=True, env=full, timeout=120)
+                              text=True, env=full, timeout=120, cwd=self.dir)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         return proc.stdout.splitlines()
 
@@ -265,7 +315,10 @@ class HmiAppQueueTests(unittest.TestCase):
     def test_one_shared_deadline_for_the_whole_queue(self):
         """No per-unit 15 s wait: unresolved units share one bounded budget."""
         lines = self._run()
-        waits = [l for l in lines if "waited=" in l]
+        # The pacing markers carry `waited=<n>s ready=..` too; only the
+        # readiness lines use the bare `waited=<n>s` suffix.
+        waits = [l for l in lines if "waited=" in l and l.rstrip().endswith("s")
+                 and "ready=" not in l]
         self.assertTrue(waits, lines)
         budget = 45
         for line in waits:

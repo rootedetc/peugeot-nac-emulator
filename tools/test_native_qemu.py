@@ -355,6 +355,29 @@ class StockUiErgonomics(unittest.TestCase):
         self.assertEqual(res.returncode, 2)
         self.assertIn('NAC_TCG_WATCHDOG must be 0 or 1', res.stderr)
 
+    def test_radio_start_budget_is_opt_in(self):
+        """brsCore keeps the shipped 90 s start deadline unless asked for more.
+
+        The shipped brs-amfmcore.service is Type=notify with no
+        TimeoutStartSec, so it inherits systemd's 90 s default; under TCG the
+        radio core was still activating when that expired and systemd aborted
+        it (`operation timed out. Aborting with crashDump.`, Result=timeout).
+        The launcher must not widen the deadline behind the operator's back:
+        the lane reports an inert default, an explicit 1 opts in, and a bad
+        value is rejected before any boot.
+        """
+        self.assertEqual(self.config('--stock-ui')['radio_budget'], '0')
+        self.assertEqual(self.config()['radio_budget'], '0')
+        self.assertEqual(self.config('--stock-os')['radio_budget'], '0')
+        self.assertEqual(self.config('--stock-ui',
+                                     **{'NAC_TCG_RADIO_BUDGET': '1'})['radio_budget'],
+                         '1')
+        res = subprocess.run([str(self.LAUNCHER), '--stock-ui', '--print-config'],
+                             env=self.clean_env(NAC_TCG_RADIO_BUDGET='yes'),
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn('NAC_TCG_RADIO_BUDGET must be 0 or 1', res.stderr)
+
     def test_stock_ui_needs_zero_env_vars(self):
         """`./run-native-qemu.sh --stock-ui` alone is a complete interactive VM."""
         cfg = self.config('--stock-ui')

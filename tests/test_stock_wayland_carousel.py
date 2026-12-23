@@ -164,6 +164,10 @@ systemctl() {
 stock_hmi_responsive() { return 0; }
 sleep() { :; }
 broker_call() { echo "$*"; }
+# The slice below starts at the Settings block, so the real gate (defined at
+# the top of broker.sh) is out of scope here; this test is about the Settings
+# prestart states, not about the responsiveness probe.
+stock_hmi_responsive() { return 0; }
 """ + block.replace('/usr/bin/dbus-send', 'true')
 
         def run(mode, state='launch', settings_start='0'):

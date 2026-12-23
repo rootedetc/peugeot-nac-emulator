@@ -270,6 +270,64 @@ class GuestUnitsStatic(unittest.TestCase):
 class MaskFilterAndCpioAssembly(unittest.TestCase):
     """Pure-python: mask filtering + member set, on synthetic inputs."""
 
+    def test_stock_ui_recovers_display_payload_missing_from_cached_base(self):
+        import gzip
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            guest = Path(tmp) / 'emulator-rt/guest'
+            payload = {
+                'mesa/lib/libEGL.so.1': b'egl',
+                'mesa/lib/libGLESv2.so.2': b'gles',
+                'mesa/dri/swrast_dri.so': b'dri',
+                'assets/readwrite-data.tar.gz': b'var and opt data',
+                'assets/ui-app-data-resource.tar.gz': b'media data',
+                'assets/pixel-ambiance/COMMON_Settings.png': b'carousel artwork',
+                'assets/pixel-whd/FOND_trame_whd.png': b'sidebar artwork',
+                'assets/pixel-whd/PICTOS_tactile/statusbar_WHD_click.png': b'icon',
+                'datetimedisp-seed.sh': b'DateTimeDisp seed script',
+                'libNacPclSeed.so': b'PCL seed helper',
+                'assets/rct-master-datetimedisp.itz': b'master data fixture',
+            }
+            for name, data in payload.items():
+                file = guest / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(data)
+            builder = stock_full_boot.Builder()
+            with patch.dict(os.environ, NAC_ASSETS=tmp):
+                build_gal_shim_overlay.add_stock_ui_payload(builder, base)
+            overlay = builder.finish()
+            files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(overlay)}
+            self.assertEqual(files['nac-full/with-display'], b'1\n')
+            for name, data in payload.items():
+                self.assertEqual(files[f'nac/{name}'], data)
+
+            # An older fallback may already have supplied Mesa and both tars
+            # while leaving the artwork and DateTimeDisp conditions unsatisfied.
+            cached = stock_full_boot.Builder()
+            cached.add_file('nac-full/with-display', b'1\n')
+            for name, data in payload.items():
+                if name.startswith('mesa/') or name.endswith('.tar.gz'):
+                    cached.add_file(f'nac/{name}', data)
+            base.write_bytes(gzip.compress(cached.finish()))
+            builder = stock_full_boot.Builder()
+            with patch.dict(os.environ, NAC_ASSETS=tmp):
+                build_gal_shim_overlay.add_stock_ui_payload(builder, base)
+            files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(builder.finish())}
+            self.assertEqual(files['nac/assets/pixel-whd/FOND_trame_whd.png'], b'sidebar artwork')
+            self.assertEqual(files['nac/datetimedisp-seed.sh'], b'DateTimeDisp seed script')
+            self.assertNotIn('nac/mesa/lib/libEGL.so.1', files)
+
+            # A complete cached initrd needs no recompression and no host tree.
+            base.write_bytes(gzip.compress(overlay))
+            builder = stock_full_boot.Builder()
+            with patch.dict(os.environ, NAC_ASSETS=str(Path(tmp) / 'absent')):
+                build_gal_shim_overlay.add_stock_ui_payload(builder, base)
+            self.assertEqual([entry['name'] for entry in
+                              stock_full_boot.cpio_parse(builder.finish())],
+                             ['TRAILER!!!'])
+
     def test_report_observer(self):
         import gzip
         from unittest.mock import patch
@@ -945,6 +1003,80 @@ int main(void) {
                 with self.assertRaises(SystemExit):
                     build_dropin({var: '2'})
 
+    def test_queue_pacing_knobs_are_validated_and_propagated(self):
+        """Tuning knobs reach the guest, and an invalid value never boots.
+
+        broker.sh owns the defaults; an explicit host value is range-checked
+        here and written into the same broker drop-in. Nothing is propagated
+        when unset, so the guest script stays the single source of truth.
+        """
+        import gzip
+        from unittest import mock
+        dropin = 'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf'
+        knobs = ('NAC_STOCK_HMI_STAGGER_SECS', 'NAC_STOCK_HMI_QUEUE_SECS',
+                 'NAC_STOCK_HMI_PRESTART_SECS', 'NAC_STOCK_HMI_PROBE_TRIES')
+
+        def build_dropin(env_overrides):
+            with tempfile.TemporaryDirectory() as tmp:
+                base = self._write_concatenated_base(tmp, b'wayland.service\n')
+                out = Path(tmp) / 'gal.cpio.gz'
+                clean = {k: v for k, v in os.environ.items() if k not in knobs}
+                clean.update(env_overrides)
+                with mock.patch.dict(os.environ, clean, clear=True):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        'shim', base, self._libgal(tmp), out)
+                for rec in stock_full_boot.cpio_parse(
+                        gzip.decompress(out.read_bytes())):
+                    if rec['name'] == dropin:
+                        return rec['body']
+                self.fail(f'{dropin} missing from shim overlay')
+
+        default_body = build_dropin({})
+        for knob in knobs:
+            self.assertNotIn(knob.encode(), default_body)
+
+        body = build_dropin({'NAC_STOCK_HMI_STAGGER_SECS': '4',
+                             'NAC_STOCK_HMI_QUEUE_SECS': '60',
+                             'NAC_STOCK_HMI_PRESTART_SECS': '0',
+                             'NAC_STOCK_HMI_PROBE_TRIES': '2'})
+        for line in (b'Environment=NAC_STOCK_HMI_STAGGER_SECS=4\n',
+                     b'Environment=NAC_STOCK_HMI_QUEUE_SECS=60\n',
+                     b'Environment=NAC_STOCK_HMI_PRESTART_SECS=0\n',
+                     b'Environment=NAC_STOCK_HMI_PROBE_TRIES=2\n'):
+            self.assertIn(line, body)
+
+        for knob, bad in (('NAC_STOCK_HMI_STAGGER_SECS', '31'),
+                          ('NAC_STOCK_HMI_STAGGER_SECS', '-1'),
+                          ('NAC_STOCK_HMI_STAGGER_SECS', 'later'),
+                          ('NAC_STOCK_HMI_QUEUE_SECS', '0'),
+                          ('NAC_STOCK_HMI_PRESTART_SECS', '121'),
+                          ('NAC_STOCK_HMI_PROBE_TRIES', '0'),
+                          ('NAC_STOCK_HMI_PROBE_TRIES', '7')):
+            with self.subTest(knob=knob, value=bad):
+                with self.assertRaises(SystemExit):
+                    build_dropin({knob: bad})
+
+        def timeout_of(body):
+            match = re.search(rb'^TimeoutStartSec=(\d+)s$', body, re.M)
+            return int(match.group(1))
+
+        # The queue must fit inside the oneshot deadline, so tuned pacing can
+        # never be cut off by systemd: 300 s base + barrier + 5 gaps + poll.
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_APPS': '1'})), 600)
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_APPS': '1',
+             'NAC_STOCK_HMI_STAGGER_SECS': '4',
+             'NAC_STOCK_HMI_QUEUE_SECS': '60'})), 600)
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_APPS': '1',
+             'NAC_STOCK_HMI_STAGGER_SECS': '30',
+             'NAC_STOCK_HMI_QUEUE_SECS': '300',
+             'NAC_STOCK_HMI_PRESTART_SECS': '120'})), 870)
+        # Without the app queue the short deadline is untouched.
+        self.assertEqual(timeout_of(build_dropin(
+            {'NAC_STOCK_HMI_QUEUE_SECS': '300'})), 120)
+
 
 class LauncherAssembly(unittest.TestCase):
     """End-to-end --prepare-only runs (zig + dtc + assets required)."""
@@ -1463,6 +1595,10 @@ class ReportLaneWaitBudget(unittest.TestCase):
 
 
 class MesaWaylandHardening(unittest.TestCase):
+    # Synthetic-base and fake-libGAL fixtures shared with the cpio assembly
+    # tests; overlay packing for the six HMI app units is asserted here too.
+    _write_synthetic_base = MaskFilterAndCpioAssembly._write_synthetic_base
+    _libgal = MaskFilterAndCpioAssembly._libgal
     """W66-U: 0x0 ABI, explicit Mesa staging, and general client coverage."""
 
     @staticmethod
@@ -1901,6 +2037,87 @@ class MesaWaylandHardening(unittest.TestCase):
         )
         self.assertNotIn(b'LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so', wl_text)
         self.assertNotIn(b'nac-mesa-client', wl_text)
+
+    def test_six_hmi_apps_always_get_mesa_dropins_without_unit_tree(self):
+        """The app units must not depend on discovery finding the unit files.
+
+        The live wave-3 run staged the Mesa/wayland drop-in only for settings +
+        the three uifwk units (5 members of the shipped overlay were missing),
+        because the asset checkout held a shallow rootfs (libs only, no
+        etc/systemd unit tree), so discovery silently fell back to the old
+        4-unit default. media/drive/phone/internet/climate then started with
+        stock EGL/GAL and SIGSEGV'd (status=11). The mandatory app set is now
+        static, so an asset rootfs WITHOUT any unit tree must still yield all
+        six drop-ins.
+        """
+        import gzip
+        from unittest.mock import patch
+
+        if not (os.environ.get('NAC_GAL_ZIG') or zig_path()):
+            self.skipTest('zig not available: the overlay packs the compiled '
+                          'libNacSettingsPath.so guard')
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_rootfs = Path(tmp) / 'shallow-rootfs'
+            empty_rootfs.mkdir()
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            wlegl = Path(tmp) / 'libNacWaylandEgl.so'
+            wlegl.write_bytes(b'\x7fELF-fake-wayland-egl')
+            out = Path(tmp) / 'gal.cpio.gz'
+            with patch.dict(os.environ, {'NAC_GAL_ROOTFS': str(empty_rootfs)}):
+                summary = build_gal_shim_overlay.build_overlay_cpio(
+                    'shim', base, self._libgal(tmp), out, wayland_egl=wlegl)
+            self.assertEqual(
+                [u for u in summary['mesa_wayland_client_units']
+                 if u in build_gal_shim_overlay.HMI_APP_UNITS],
+                sorted(build_gal_shim_overlay.HMI_APP_UNITS))
+            members = {rec['name']: rec for rec in
+                       stock_full_boot.cpio_parse(
+                           gzip.decompress(out.read_bytes()))}
+            for unit in ('ovip-sys-media-app.service',
+                         'ovip-sys-veh-drive-app.service',
+                         'ovip-sys-conn-phone-app.service',
+                         'ovip-sys-conn-internet-app.service',
+                         'ovip-sys-veh-climate.service'):
+                key = (f'nac-full/run/systemd/system/{unit}.d/'
+                       'zz-mesa-wayland.conf')
+                self.assertIn(key, members)
+                body = members[key]['body'].decode()
+                self.assertIn('Environment=EGL_PLATFORM=wayland', body)
+                self.assertIn('Environment=LIBGL_ALWAYS_SOFTWARE=1', body)
+                self.assertIn('Environment=GALLIUM_DRIVER=softpipe', body)
+                self.assertIn('Environment=LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri',
+                              body)
+                self.assertIn('Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client',
+                              body)
+                self.assertIn('Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so',
+                              body)
+                # Only Settings may carry the PCL path guard preload; adding it
+                # to every app would write a PCL path from the wrong process.
+                self.assertNotIn('libNacSettingsPath.so', body)
+
+    def test_discovery_unions_every_readable_rootfs(self):
+        """A populated sibling tree may only ADD units, never drop defaults."""
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            rootfs = Path(tmp) / 'rootfs'
+            unitd = rootfs / 'etc/systemd/system'
+            unitd.mkdir(parents=True)
+            (unitd / 'navapp.service').write_text(
+                '[Service]\nExecStart=/usr/bin/nav -platform wayland\n')
+            # A stock unit that must stay out (it IS the compositor).
+            (unitd / 'wayland.service').write_text(
+                '[Service]\nExecStart=/usr/bin/wayland-viv-compositor\n')
+            # No marker at all: not a Qt/Wayland client.
+            (unitd / 'ovip-core-ssw-display-manager.service').write_text(
+                '[Service]\nExecStart=/usr/bin/DispMgrDaemon\n')
+            with patch.dict(os.environ, {'NAC_GAL_ROOTFS': str(rootfs)}):
+                units = build_gal_shim_overlay.discover_mesa_wayland_client_units()
+            self.assertIn('navapp.service', units)
+            self.assertNotIn('wayland.service', units)
+            self.assertNotIn('ovip-core-ssw-display-manager.service', units)
+            for unit in build_gal_shim_overlay.MESA_WAYLAND_CLIENT_UNITS_DEFAULT:
+                self.assertIn(unit, units)
 
 
 if __name__ == '__main__':

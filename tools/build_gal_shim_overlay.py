@@ -42,6 +42,13 @@ disappear with the QEMU snapshot):
   started). Both observers are RAM-only, observation-only, and reversible
   by unsetting the flag (byte-identical default assembly).
 
+The Mesa/wayland client drop-ins (zz-mesa-wayland.conf) are packed for the
+STATIC MESA_WAYLAND_CLIENT_UNITS_DEFAULT (the six app units incl. settings,
+media, drive, phone, internet, climate, plus the three uifwk processes) UNION
+every stock unit discovery finds, so a shallow asset checkout without the
+etc/systemd unit tree cannot silently ship five of the six apps without their
+EGL/LD_LIBRARY_PATH/LD_PRELOAD environment.
+
 The mask.list is extracted from the BASE image when the base carries it (the
 authoritative packed copy, including the NAC_RT_DATETIME_DAEMON conditional);
 otherwise it falls back to the stock-overlay source with an explicit
@@ -199,12 +206,53 @@ def gal_diag_dropins():
 # wl_shm buffers which Winston's libwlxs-viv-output.so + nac_gal_soft2d.c blit
 # to /dev/fb0. Env-only: no ExecStart, timeout, or shipped-byte changes.
 SETTINGS_UNIT = 'ovip-sys-hmi-settings.service'
-MESA_WAYLAND_CLIENT_UNITS_DEFAULT = (
+# The six stock HMI app units that the app queue / carousel starts and that
+# every live run has seen SIGSEGV without the Mesa/EGL drop-in. They are a
+# STATIC default on purpose: discovery below reads the shipped unit files, and
+# the shallow decompressed rootfs an asset checkout ships may hold only the
+# loader libs (no etc/systemd unit tree at all). Discovery alone silently
+# dropped media/drive/phone/internet/climate in such a checkout, so those five
+# started without EGL_PLATFORM/LIBGL_ALWAYS_SOFTWARE/GALLIUM_DRIVER,
+# LD_LIBRARY_PATH=<mesa client> and the libNacWaylandEgl preload while the
+# uifwk processes had them. The uifwk trio and the app units are split so the
+# mandatory set is pinned by tests independently of what discovery finds.
+HMI_APP_UNITS = (
     SETTINGS_UNIT,
+    'ovip-sys-media-app.service',
+    'ovip-sys-veh-drive-app.service',
+    'ovip-sys-conn-phone-app.service',
+    'ovip-sys-conn-internet-app.service',
+    'ovip-sys-veh-climate.service',
+)
+UIFWK_UNITS = (
     'ovip-sys-hmi-uifwkappprocess.service',
     'ovip-sys-hmi-systemapp.service',
     'ovip-sys-hmi-uifwkmasterprocess.service',
 )
+MESA_WAYLAND_CLIENT_UNITS_DEFAULT = (*HMI_APP_UNITS, *UIFWK_UNITS)
+
+
+def stock_rootfs_candidates() -> tuple[Path, ...]:
+    """Rootfs locations to scan for stock units: sibling, this checkout, home.
+
+    The sibling firmware tree cannot be `require`d (it may be absent, and an
+    asset checkout the user passes with NAC_ASSETS need not be this worktree),
+    but when it IS present it is the authoritative unpacked tree.
+    """
+    rel = 'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'
+    candidates = []
+    try:
+        import firmware_assets
+    except ImportError:  # pragma: no cover - standalone copy
+        firmware_assets = None
+    if firmware_assets is not None:
+        candidates.append(Path(firmware_assets.fw_root()) / rel)
+    candidates.extend((ROOT / rel, Path.home() / 'Documents/peugeot' / rel))
+    seen: list[Path] = []
+    for candidate in candidates:
+        if candidate not in seen:
+            seen.append(candidate)
+    return tuple(seen)
 
 
 def discover_mesa_wayland_client_units() -> tuple[str, ...]:
@@ -213,22 +261,17 @@ def discover_mesa_wayland_client_units() -> tuple[str, ...]:
     Unit drop-ins are used instead of a manager-wide DefaultEnvironment:
     system.conf.d is absent from the shipped v219 rootfs, while systemd v219
     is already proven to load per-unit *.d/*.conf files by the stock units.
+
+    Discovery unions every readable stock unit tree (shallow asset checkouts
+    can hold units under a different prefix than a full unpack) on top of the
+    static MESA_WAYLAND_CLIENT_UNITS_DEFAULT, so it can only ever ADD units.
     """
-    rootfs = os.environ.get('NAC_GAL_ROOTFS')
-    if not rootfs:
-        rootfs = str(ROOT / 'firmware/w4-44.07.33.32/unpacked/'
-                     'rootfs-nand/ubifs-root')
-        try:
-            import firmware_assets
-        except ImportError:  # pragma: no cover - standalone copy
-            firmware_assets = None
-        if firmware_assets is not None:
-            rootfs = str(firmware_assets.require(
-                'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'))
-        elif not Path(rootfs).is_dir():
-            rootfs = str(Path.home() / 'Documents/peugeot/firmware/'
-                         'w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root')
-    root = Path(rootfs)
+    roots = []
+    explicit = os.environ.get('NAC_GAL_ROOTFS')
+    if explicit:
+        roots.append(Path(explicit))
+    else:
+        roots.extend(stock_rootfs_candidates())
     found = set(MESA_WAYLAND_CLIENT_UNITS_DEFAULT)
     markers = (
         b'-platform wayland',
@@ -236,23 +279,24 @@ def discover_mesa_wayland_client_units() -> tuple[str, ...]:
         b'QML2_IMPORT_PATH',
         b'libQt5Wayland',
     )
-    for directory in (
-        root / 'etc/systemd/system',
-        root / 'lib/systemd/system',
-        root / 'usr/lib/systemd/system',
-    ):
-        if not directory.is_dir():
-            continue
-        for path in directory.glob('*.service'):
-            name = path.name
-            if name == WAYLAND_UNIT:
+    for root in roots:
+        for directory in (
+            root / 'etc/systemd/system',
+            root / 'lib/systemd/system',
+            root / 'usr/lib/systemd/system',
+        ):
+            if not directory.is_dir():
                 continue
-            try:
-                body = path.read_bytes()
-            except OSError:
-                continue
-            if any(marker in body for marker in markers):
-                found.add(name)
+            for path in directory.glob('*.service'):
+                name = path.name
+                if name == WAYLAND_UNIT:
+                    continue
+                try:
+                    body = path.read_bytes()
+                except OSError:
+                    continue
+                if any(marker in body for marker in markers):
+                    found.add(name)
     return tuple(sorted(found))
 
 
@@ -408,10 +452,66 @@ def load_mask_text(base: Path) -> tuple[str, str]:
     return fallback, 'overlay-source'
 
 
+def add_stock_ui_payload(builder: Builder, base: Path) -> None:
+    """Supply the stock UI display payload when the cached initrd lacks it."""
+    mesa_files = ('mesa/lib/libEGL.so.1', 'mesa/lib/libGLESv2.so.2',
+                  'mesa/dri/swrast_dri.so')
+    data_files = ('assets/readwrite-data.tar.gz',
+                  'assets/ui-app-data-resource.tar.gz')
+    required = {f'nac/{name}' for name in (*mesa_files, *data_files)}
+    required.add('nac-full/with-display')
+    packed = {entry['name'] for entry in iter_all_members(gzip.decompress(base.read_bytes()))
+              if entry['body']}
+    missing = required - packed
+    guest = Path(os.environ.get('NAC_ASSETS') or ROOT) / 'emulator-rt/guest'
+    # The generic data tars have no Pixel universe artwork. Bundled pixel-whd
+    # also enables nac-hmi-assets.service via ConditionPathExists.
+    artwork = [name for name in ('assets/pixel-ambiance', 'assets/pixel-whd')
+               if (guest / name).is_dir()
+               and not any(path.startswith(f'nac/{name}/') for path in packed)]
+    # Keep the stock lane's DateTimeDisp fixture usable with a bare cache.
+    # Only supply the script when its local seed library and RCT are available.
+    clock_files = {'datetimedisp-seed.sh': 0o755,
+                   'libNacPclSeed.so': 0o755,
+                   'assets/rct-master-datetimedisp.itz': 0o644}
+    clock_missing = [name for name in clock_files if f'nac/{name}' not in packed]
+    if not all((guest / name).is_file() for name in clock_missing):
+        clock_missing = []
+    if not missing and not artwork and not clock_missing:
+        print('NAC_STOCK_UI_PAYLOAD source=base')
+        return
+
+    needs_mesa = any(f'nac/{name}' in missing for name in mesa_files)
+    host_files = mesa_files if needs_mesa else ()
+    host_files += tuple(name for name in data_files if f'nac/{name}' in missing)
+    absent = [str(guest / name) for name in host_files if not (guest / name).is_file()]
+    if absent:
+        print('NAC_STOCK_UI_PAYLOAD state=unavailable missing=' + ','.join(absent),
+              file=sys.stderr)
+        return
+
+    if needs_mesa:
+        builder.add_parents('nac/mesa/lib')
+        for directory in ('lib', 'dri'):
+            builder.add_tree(guest / 'mesa' / directory, f'nac/mesa/{directory}')
+    for name in data_files:
+        if f'nac/{name}' in missing:
+            builder.add_file(f'nac/{name}', (guest / name).read_bytes())
+    for name in artwork:
+        builder.add_parents(f'nac/{name}')
+        builder.add_tree(guest / name, f'nac/{name}')
+    for name in clock_missing:
+        builder.add_file(f'nac/{name}', (guest / name).read_bytes(), clock_files[name])
+    if 'nac-full/with-display' in missing:
+        builder.add_file('nac-full/with-display', b'1\n')
+    print('NAC_STOCK_UI_PAYLOAD source=overlay')
+
+
 def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                        out: Path, diag: bool = False,
                        wayland_egl: Path | None = None,
-                       gal2d_map: Path | None = None) -> dict:
+                       gal2d_map: Path | None = None,
+                       stock_ui: bool = False) -> dict:
     builder = Builder()
     members: list[tuple[str, bytes, int]] = []
 
@@ -432,6 +532,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             raise SystemExit('shim mode requires --libgal pointing at the '
                              'built libGAL.so '
                              '(emulator-rt/guest-src/build_gal_soft2d.sh)')
+        if stock_ui:
+            add_stock_ui_payload(builder, base)
         # Override cached W5 staging (stage.sh/prepare.sh/report.sh) and the
         # cached W2-W4 mock hooks even on a previously built base, so a
         # source-only fix lands without a full prepare_rt.py rebuild. The mock
@@ -470,16 +572,41 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         members.append((
             'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
             wayland_dropin, 0o644))
+        # Pacing/readiness knobs for the stock app queue. broker.sh owns the
+        # defaults (10 s readiness-bounded stagger, 45 s readiness deadline,
+        # 30 s compositor barrier, 3 responsiveness probe attempts); an
+        # explicit value is validated here and propagated so a slow host can
+        # be tuned without rebuilding the guest script. Unset keeps the guest
+        # default, so no value is duplicated.
+        queue_knobs = {}
+        for opt_var, low, high in (('NAC_STOCK_HMI_STAGGER_SECS', 0, 30),
+                                   ('NAC_STOCK_HMI_QUEUE_SECS', 1, 300),
+                                   ('NAC_STOCK_HMI_PRESTART_SECS', 0, 120),
+                                   ('NAC_STOCK_HMI_PROBE_TRIES', 1, 6)):
+            opt_val = os.environ.get(opt_var, '')
+            if opt_val == '':
+                continue
+            if not opt_val.isdigit() or not low <= int(opt_val) <= high:
+                raise SystemExit(
+                    f'{opt_var} must be an integer {low}..{high} '
+                    f'(got {opt_val!r})')
+            queue_knobs[opt_var] = int(opt_val)
         # The oneshot deadline also covers ExecStartPost (stock-home.sh).
-        # With app prestarts, up to seven 30 s gaps plus a 45 s readiness
-        # poll follow the master/HMI waits and status-line D-Bus probes.
-        # Master/HMI readiness waits tolerate heavily loaded TCG hosts (the
-        # stock lane measured 26 s on a quiet Mac and >45 s under contention);
-        # they remain bounded, so a broken boot still ends.
+        # With the app queue or Settings prestart enabled, the compositor
+        # barrier, readiness-bounded app starts (default 10 s upper bound per
+        # gap) and the 45 s readiness poll follow the master/HMI waits and
+        # status-line D-Bus probes. The 600 s budget stays a conservative upper
+        # bound for a stalled TCG host and widens with the knobs above.
         hmi_apps = os.environ.get('NAC_STOCK_HMI_APPS', '0')
         settings_start = os.environ.get('NAC_STOCK_SETTINGS_START', '0')
         broker_timeout = (600 if hmi_apps in ('1', 'all') or
                           settings_start == '1' else 300)
+        if hmi_apps in ('1', 'all'):
+            needed = (300
+                      + queue_knobs.get('NAC_STOCK_HMI_PRESTART_SECS', 30)
+                      + 5 * queue_knobs.get('NAC_STOCK_HMI_STAGGER_SECS', 10)
+                      + queue_knobs.get('NAC_STOCK_HMI_QUEUE_SECS', 45))
+            broker_timeout = max(broker_timeout, needed)
         broker_dropin = (
             b'[Service]\n'
             b'Environment=NAC_FULLOS_BROKER_SECS=30\n'
@@ -515,6 +642,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                 raise SystemExit(f'{opt_var} must be {"/".join(allowed)} (got {opt_val!r})')
             if opt_val != '0':
                 broker_dropin += f'Environment={opt_var}={opt_val}\n'.encode()
+        for opt_var, opt_value in queue_knobs.items():
+            broker_dropin += f'Environment={opt_var}={opt_value}\n'.encode()
         members.append((
             'nac-full/run/systemd/system/nac-broker.service.d/zz-gal-shim.conf',
             broker_dropin, 0o644))
@@ -713,6 +842,8 @@ def main() -> int:
     ap.add_argument('--diag', action='store_true',
                     help='pack the NAC_STOCK_GAL_DIAG HMI stderr->console '
                          'drop-in (shim mode only)')
+    ap.add_argument('--stock-ui', action='store_true',
+                    help='supply missing Mesa and shipped UI data for stock UI')
     ap.add_argument('--print-listing', action='store_true',
                     help='print the member list for --prepare-only runs')
     args = ap.parse_args()
@@ -724,7 +855,7 @@ def main() -> int:
 
     summary = build_overlay_cpio(args.mode, args.base, args.libgal, args.out,
                                  diag=args.diag, wayland_egl=args.wayland_egl,
-                                 gal2d_map=args.gal2d_map)
+                                 gal2d_map=args.gal2d_map, stock_ui=args.stock_ui)
     line = (f'NAC_GAL_SHIM_CPIO mode={summary["mode"]} out={summary["out"]} '
             f'members={len(summary["members"])} '
             f'mask_src={summary["mask_src"]} '

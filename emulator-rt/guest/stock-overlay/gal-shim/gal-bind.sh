@@ -21,8 +21,8 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 echo "NAC_GAL_BIND_BEGIN pid=$$"
 
 # Boot-splash milestone (interactive lanes only; absent on headless runs).
-# This unit is Before=wayland.service, so this is the "wayland" milestone.
-[ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/70-wayland 2>/dev/null
+# This unit is Before=wayland.service, so this is the "wayland" staging step.
+[ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/50-wayland 2>/dev/null
 
 # --- nac-gal2d UIO window ---------------------------------------------------
 # The host 2D blitter MMIO page (0x0204c000, see

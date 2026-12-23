@@ -15,6 +15,7 @@ import stat
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -30,6 +31,15 @@ FW_DTB = FW / 'emulator/images/board-rt.dtb'
 IMAGE = ROOT / 'emulator-rt/images/rt-stock-full.cpio.gz'
 OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
 STARTUP_ORDER = OVERLAY / 'scripts/startup-order.list'
+# Shipped HMI language descriptor. The master builds its language list by
+# scanning /media/datastore/ui/HMILanguages/ and hands the list plus the current
+# index to every client it registers; the launcher's namespace carries this one
+# file for lanes whose base image has no UI-data payload (see
+# add_hmi_language()). It is read out of the firmware asset archive, never
+# synthesised.
+LANG_TAR = ROOT / 'emulator-rt/guest/assets/ui-app-data-resource.tar.gz'
+LANG_TAR_MEMBER = './media/datastore/ui/HMILanguages/en-EN.qm'
+LANG_MEMBER = 'nac-full/scripts/lang/en-EN.qm'
 # Scripts that are always packed into /nac-full/scripts (stage.sh copies the
 # directory to /run/nac-full). startup-order.list is data, not a shell script,
 # but report.sh reads it from that runtime path.
@@ -352,6 +362,94 @@ def datetimedisp_marker(env):
     return b'1\n' if flag == '1' else None
 
 
+JUKEBOX_EXPORT_UNIT = 'nac-jukebox-export.service'
+JUKEBOX_EXPORT_SCRIPT = 'nac-full/scripts/jukebox-export.sh'
+JUKEBOX_EXPORT_MARKER = 'nac-full/scripts/with-jukebox-export'
+JUKEBOX_EXPORT_TARGET_DROPIN = \
+    'nac-full/run/systemd/system/nac-full-os.target.d/zz-jukebox-export.conf'
+
+
+def jukebox_export_armed(env: dict = None) -> bool:
+    """The opt-in guest jukebox.db export switch (NAC_NATIVE_JUKEBOX_EXPORT).
+
+    Strictly 0/1, like the other stock-lane knobs: unset, empty and '0' keep the
+    default image byte-identical (the unit is excluded from the tree walk and no
+    script/marker is packed); '1' arms it; anything else is a build failure.
+    """
+    env = os.environ if env is None else env
+    value = env.get('NAC_NATIVE_JUKEBOX_EXPORT')
+    if value in (None, '', '0'):
+        return False
+    if value != '1':
+        raise SystemExit(f'NAC_NATIVE_JUKEBOX_EXPORT must be 0 or 1 '
+                         f'(got {value!r})')
+    return True
+
+
+def add_jukebox_export(builder: Builder, env: dict = None):
+    """Pack the guest jukebox.db exporter into the RAM-only overlay (opt-in).
+
+    The script (`emulator-rt/guest/stock-overlay/jukebox-export.sh`) is the
+    guest half of `tools/native_jukebox_verify.py`: it waits for the shipped
+    indexer to stop holding /var/lib/mms/jukebox.db, prints the
+    NAC_MMS_INDEX_QUIESCENT observation and then the NAC_JUKEBOX_DB frame. The
+    stock lane has no guest command channel, so it is delivered at build time
+    like every other opt-in block: script + marker + the target drop-in that
+    Wants= the ConditionPathExists=-gated unit. The unit file itself lives in
+    the overlay tree and `overlay_unit_excludes` keeps it out unless armed.
+    """
+    env = os.environ if env is None else env
+    if not jukebox_export_armed(env):
+        return
+    source = OVERLAY / 'jukebox-export.sh'
+    if not source.is_file():
+        raise SystemExit(f'{source} is missing (the guest jukebox exporter)')
+    builder.add_file(JUKEBOX_EXPORT_SCRIPT, source.read_bytes(), 0o755)
+    builder.add_file(JUKEBOX_EXPORT_MARKER, b'1\n', 0o644)
+    builder.add_file(JUKEBOX_EXPORT_TARGET_DROPIN,
+                     b'[Unit]\nWants=' + JUKEBOX_EXPORT_UNIT.encode() + b'\n',
+                     0o644)
+
+
+def add_hmi_language(builder: Builder, artifact: Path = LANG_TAR):
+    """Pack the shipped en-EN HMI language descriptor into the RAM overlay.
+
+    Why: ``HMIMaster::addClient`` hands every newly registered client the master
+    language list plus the current index, and
+    ``Internationalization::CLanguageMaster::readLanguageList`` builds that list
+    by scanning ``/media/datastore/ui/HMILanguages/`` (decomp/hmimaster-full.c,
+    ``readLanguageList`` @ 0x37776448). The ``--with-display`` build extracts
+    that whole directory from ``ui-app-data-resource.tar.gz``. Without the
+    payload the directory is absent, and the index can stay ``0xFFFFFFFF``.
+    The 2026-12-21 slot-1 run sent this empty list even after en-EN.qm was
+    staged: the stock default.qm symlink, needed to resolve the fallback when
+    the configured language list is empty, was missing.
+
+    The member lands in ``nac-full/scripts/`` because stage.sh copies that tree
+    to ``/run/nac-full`` before systemd starts; nac-prepare.service installs it
+    and recreates the stock default.qm link under the /media tmpfs. The bytes
+    are the shipped catalogue: if the archive is absent, nothing is packed.
+    """
+    if not artifact.is_file():
+        print(f'  hmi language: {artifact} missing; no fallback catalogue was packed '
+              '(the stock master may send an empty language list)', file=sys.stderr)
+        return None
+    try:
+        with tarfile.open(artifact, 'r:gz') as archive:
+            handle = archive.extractfile(LANG_TAR_MEMBER)
+            if handle is None:
+                raise KeyError(LANG_TAR_MEMBER)
+            data = handle.read()
+    except (KeyError, tarfile.TarError) as exc:
+        raise SystemExit(f'{artifact}: cannot read {LANG_TAR_MEMBER}: {exc}')
+    if not data:
+        raise SystemExit(f'{artifact}: {LANG_TAR_MEMBER} is empty')
+    builder.add_file(LANG_MEMBER, data, 0o644)
+    print(f'  + HMI language descriptor {LANG_MEMBER} '
+          f'({len(data):,} bytes from {artifact.name})')
+    return len(data)
+
+
 def cps1_sweep_armed(env: dict = None) -> bool:
     """The opt-in W-CARPLAY-S1 sweep switch (NAC_FULLOS_CPS1_SWEEP=1)."""
     env = os.environ if env is None else env
@@ -437,14 +535,21 @@ def overlay_unit_excludes(env: dict = None) -> set:
 
     The opt-in units live in the overlay tree but must not change the default
     image: nac-app-watch.service (NAC_FULLOS_APP_WATCH), the CarPlay service
-    unit (NAC_FULLOS_CARPLAY_UNIT) and the S3 drop-in for the shipped Dipo
-    service (NAC_FULLOS_CARPLAY_S3) are excluded from the tree walk unless
-    their knob is set.
+    unit (NAC_FULLOS_CARPLAY_UNIT), the S3 drop-in for the shipped Dipo
+    service (NAC_FULLOS_CARPLAY_S3) and the guest jukebox.db exporter
+    (NAC_NATIVE_JUKEBOX_EXPORT) are excluded from the tree walk unless their
+    knob is set.
     """
     env = os.environ if env is None else env
     excludes = {'nac-app-watch.service'}
     if env.get('NAC_FULLOS_APP_WATCH') == '1':
         excludes.discard('nac-app-watch.service')
+    if not jukebox_export_armed(env):
+        # The guest jukebox.db exporter (guest half of
+        # tools/native_jukebox_verify.py) is packed only for
+        # NAC_NATIVE_JUKEBOX_EXPORT=1; its ConditionPathExists marker is packed
+        # by add_jukebox_export, so the excluded default image is unchanged.
+        excludes.add(JUKEBOX_EXPORT_UNIT)
     if not carplay_unit_armed(env):
         excludes.add(CARPLAY_UNIT)
     if not carplay_s3_armed(env):
@@ -613,6 +718,11 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         print('  + B3 DateTimeDisp PCL fixture marker')
     add_carplay_dipo(builder, os.environ, with_display=with_display)
     add_cps1_sweep(builder)
+    add_jukebox_export(builder, os.environ)
+    if not with_display:
+        # Headless lanes carry no UI-data payload, so give the stock master the
+        # one shipped language descriptor it needs (see add_hmi_language).
+        add_hmi_language(builder)
 
     # Guest scripts and unit tree. The opt-in app-watch diagnostic
     # (NAC_FULLOS_APP_WATCH=1) adds its unit + script; it is excluded from the
@@ -1762,7 +1872,7 @@ def main():
                  'NAC_RT_DATETIME_DISP', 'NAC_RT_AFW_NATIVE',
                  'NAC_RT_GRAB_STATUSLINE', 'NAC_FULLOS_CPS1_SWEEP',
                  'NAC_FULLOS_CARPLAY_UNIT', 'NAC_FULLOS_CARPLAY_S3',
-                 'NAC_FULLOS_CARPLAY_DIPO'):
+                 'NAC_FULLOS_CARPLAY_DIPO', 'NAC_NATIVE_JUKEBOX_EXPORT'):
         if os.environ.get(knob) not in (None, '', '0', '1'):
             ap.error(f'{knob} must be 0 or 1')
 

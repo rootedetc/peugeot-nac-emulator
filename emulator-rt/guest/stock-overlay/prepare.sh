@@ -116,6 +116,31 @@ else
     rm -f /run/nac-full/rw-data-tar.scope 2>/dev/null
 fi
 
+# HMI language catalogue. readLanguageList scans this directory for .qm files
+# (decomp/hmimaster-full.c @ 0x37776448); getFinalLanguageList @ 0x37775b90
+# asks getDefaultLanguage for a fallback when the vehicle list is empty.
+# getDefaultLanguage reads the default.qm link to determine the language name.
+# The stock archive has default.qm -> /media/datastore/ui/HMILanguages/en-EN.qm.
+# Staging en-EN.qm alone leaves that fallback empty. Preserve existing files and
+# links, and recreate the stock alias only when the English catalogue is present.
+if [ -s /run/nac-full/lang/en-EN.qm ] || [ -s /media/datastore/ui/HMILanguages/en-EN.qm ]; then
+    mkdir -p /media/datastore/ui/HMILanguages 2>/dev/null
+    if [ ! -e /media/datastore/ui/HMILanguages/en-EN.qm ] && [ ! -L /media/datastore/ui/HMILanguages/en-EN.qm ]; then
+        if cp /run/nac-full/lang/en-EN.qm /media/datastore/ui/HMILanguages/en-EN.qm 2>/dev/null; then
+            echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages file=en-EN.qm state=staged"
+        else
+            echo "NAC_FULLOS_PREPARE_LANG path=/media/datastore/ui/HMILanguages state=FAILED"
+        fi
+    fi
+    if [ -s /media/datastore/ui/HMILanguages/en-EN.qm ] && [ ! -e /media/datastore/ui/HMILanguages/default.qm ] && [ ! -L /media/datastore/ui/HMILanguages/default.qm ]; then
+        if ln -s /media/datastore/ui/HMILanguages/en-EN.qm /media/datastore/ui/HMILanguages/default.qm 2>/dev/null; then
+            echo "NAC_FULLOS_PREPARE_LANG_DEFAULT state=staged"
+        else
+            echo "NAC_FULLOS_PREPARE_LANG_DEFAULT state=FAILED"
+        fi
+    fi
+fi
+
 # Persistence write-through tree. Exact paths from notes/BOOT-LANE.md §1
 # (libpersistence_client_library / libpers_common / ovip-sys-rw-mount-points).
 mkdir -p /Data/mnt-wt /Data/mnt-rd 2>/dev/null
@@ -217,7 +242,7 @@ while [ "$i" -lt 30 ]; do
 done
 if [ "$bus_ok" = 1 ]; then
     echo "NAC_FULLOS_BUS_READY addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
-    nac_milestone 50-dbus
+    nac_milestone 30-dbus
 else
     echo "NAC_FULLOS_BUS_FAIL addr=unix:path=/run/dbus/system_bus_socket waited=${i}s"
     echo "NAC_FULLOS_DBUS_LOG_BEGIN"

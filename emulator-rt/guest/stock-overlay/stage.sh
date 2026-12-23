@@ -327,6 +327,23 @@ ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
         echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=11"
+        # Evidence line: which of the six app units actually have the
+        # Mesa/wayland client drop-in on the staged /etc overlay. A run log
+        # without them is the only way to tell an env regression apart from a
+        # genuine in-process SIGSEGV (see tools/build_gal_shim_overlay.py,
+        # HMI_APP_UNITS).
+        for app in ovip-sys-hmi-settings ovip-sys-media-app \
+                   ovip-sys-veh-drive-app ovip-sys-conn-phone-app \
+                   ovip-sys-conn-internet-app ovip-sys-veh-climate; do
+            rel=$app.service.d/zz-mesa-wayland.conf
+            if $BB test -f "/run/nac-etc-systemd/$rel"; then
+                echo "NAC_STOCK_MESA_DROPIN unit=$app.service present=1"
+            elif $BB test -f "/tmp/nac/$rel"; then
+                echo "NAC_STOCK_MESA_DROPIN unit=$app.service present=gal-shim-cpio"
+            else
+                echo "NAC_STOCK_MESA_DROPIN unit=$app.service present=0"
+            fi
+        done
     fi
 
     echo "NAC_FULLOS_STAGE_ETC overlay=1 dirs=$($BB ls -d /run/nac-etc-systemd/*.d 2>/dev/null | $BB wc -l | $BB tr -d ' ')"

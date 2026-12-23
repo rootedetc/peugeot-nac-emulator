@@ -37,6 +37,10 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 # launcher prints "NAC_VUC_HOME path=..."; from another terminal press HOME:
 python3 tools/native_vuc_rtp.py --home-counter <path> home
 # The stock popup closes itself after 7 s; touching it restarts the timer.
+# Or drive the same counter from the separate Tk quick-button window. HOME is
+# the only control with a captured VUC wire mapping (channel 5, 05 01 24 05 01);
+# every other button stays disabled and its tooltip names the missing evidence:
+python3 tools/nac_quick_buttons.py --home-counter <path>
 
 # Minimal lane instead (shipped systemd, no UI/virtual-car defaults)
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \

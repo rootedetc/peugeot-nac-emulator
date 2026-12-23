@@ -94,6 +94,13 @@
 #                         HMIInternalApplication/audio mid-session (a multi-100 MB
 #                         core dump that freezes the VM). Armed by default on the
 #                         --stock-ui lane; an explicit NAC_TCG_WATCHDOG=0 opts out.
+#   NAC_TCG_RADIO_BUDGET=1 extends only brs-amfmcore.service's start deadline to
+#                         600s in RAM (the shipped unit inherits systemd's 90s
+#                         default and systemd aborted brsCore with Result=timeout
+#                         under TCG). The unit arms no watchdog, so WatchdogUSec
+#                         stays 0 and brsCore must still notify readiness. Off
+#                         unless set: no radio readiness or timeout change is
+#                         claimed by the stock-UI lane.
 # and a window: -display cocoa on Darwin, and on Linux the SDL window whenever a
 # display server is reachable (DISPLAY or WAYLAND_DISPLAY set and the pinned
 # QEMU has the sdl backend), so `--stock-ui` alone opens the native window.
@@ -323,6 +330,17 @@ case $tcg_watchdog in
     *) echo "NAC_TCG_WATCHDOG must be 0 or 1 (got '$tcg_watchdog')" >&2; exit 2 ;;
 esac
 export NAC_TCG_WATCHDOG="$tcg_watchdog"
+# Radio start-budget opt-in: the shipped brs-amfmcore.service (Type=notify) has
+# no TimeoutStartSec of its own, so it inherits the 90 s default and systemd
+# aborted the TCG boot with Result=timeout. Strict 0|1 and inert by default, so
+# every earlier lane packs the stock unit bytes unchanged; 1 adds one RAM
+# drop-in that only moves the start deadline (WatchdogUSec stays 0).
+radio_budget=${NAC_TCG_RADIO_BUDGET:-0}
+case $radio_budget in
+    0|1) ;;
+    *) echo "NAC_TCG_RADIO_BUDGET must be 0 or 1 (got '$radio_budget')" >&2; exit 2 ;;
+esac
+export NAC_TCG_RADIO_BUDGET="$radio_budget"
 # ---- display / window (resolved early so --print-config can report it) ------
 # Precedence: explicit flag > NAC_NATIVE_DISPLAY > platform default.
 # Is this host's QEMU built with the SDL2 backend? Only asked for a real run
@@ -441,10 +459,12 @@ if [ "$print_config" = 0 ]; then
     esac
 fi
 # ---- interactive early-boot splash (boot_splash=0|1) ------------------------
-# Headed lanes only: a cold boot spends ~2 min before winston's first frame, so
-# an SDL/Cocoa window would show a black screen the whole time. When enabled, a
-# tiny pre-Wayland guest helper owns /dev/fb0, draws a progress bar plus the
-# latest real boot milestone, and exits the instant /tmp/wayland-0 appears.
+# Headed lanes only: a cold boot spends several minutes before the stock HMI
+# paints its first frame (winston starts partway through and flips /dev/fb0 to
+# black long before HMIInternalApplication renders). When enabled, a tiny guest
+# helper owns /dev/fb0, draws a scrolling boot console plus progress bar from
+# real milestones, follows winston's blank startup page, and exits cleanly the
+# instant the first real non-black HMI frame appears on /dev/fb0.
 #
 # HARD RULE (witness safety): every --headless / display=none lane stays
 # boot_splash=0 no matter what was asked for, so the P0 and snapshot witnesses
@@ -854,7 +874,7 @@ connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
 case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1224,10 +1244,12 @@ EOF
         if [ "$prepare_only" = 1 ]; then listing="--print-listing"; fi
         diag=""
         if [ "$gal_diag" = 1 ]; then diag="--diag"; fi
+        stock_ui_payload=""
+        if [ "$stock_ui" = 1 ]; then stock_ui_payload="--stock-ui"; fi
         # shellcheck disable=SC2086
         NAC_ASSETS="$assets" python3 tools/build_gal_shim_overlay.py \
             --mode "$gal_mode" --base "$base" $libgal_arg $wlegl_arg \
-            $gal2d_map_arg \
+            $gal2d_map_arg $stock_ui_payload \
             --out "$tmp/gal.cpio.gz" $diag $listing
         gal_cpio="$tmp/gal.cpio.gz"
     fi
@@ -1403,6 +1425,13 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
 [Unit]
 Wants=nac-audio-rct.service
 After=nac-audio-rct.service
+# nac-audio-rct.service is a *condition*-skipped unit when no persist medium is
+# attached, so its Requires= no longer blocks this adapter. The adapter's only
+# persistence input is the resource table that staging unit writes (the RCT
+# rows FILE_OVIP_LUC_AUDIO_SRC / ERG_OVIP_ENT_AM_AUDIO_SOURCE), so it is not
+# applicable without one either: carry the same condition instead of starting
+# the shipped adapter half-configured. With a staged medium both units start.
+ConditionPathIsMountPoint=/Data/mnt-wt
 [Service]
 StandardError=journal+console
 Environment=LD_PRELOAD=/tmp/nac/libNacVucAudioOffline.so
@@ -1411,6 +1440,36 @@ EOF
         vuc_audio_cpio="$tmp/vuc-audio.cpio.gz"
         gzip -c "$tmp/vuc-audio.cpio" > "$vuc_audio_cpio"
         echo "NAC_STOCK_VUC_AUDIO_OFFLINE overlay=$vuc_audio_cpio"
+    fi
+    hmi_lang_cpio=""
+    if [ "$stock_ui" = 1 ]; then
+    # Cached stock images can lack the UI-data payload. Pack the shipped English
+    # catalogue under nac-full/scripts/ so stage.sh copies it to /run/nac-full;
+    # nac-prepare installs it and the stock default.qm link under /media. The
+    # link is needed to resolve the fallback when the vehicle language list is
+    # empty; staging en-EN.qm alone still produced an empty initialization list
+    # in the 2026-12-21 slot-1 run. No shipped bytes are modified.
+    lang_tar=$assets/emulator-rt/guest/assets/ui-app-data-resource.tar.gz
+    lang_qm="$tmp/lang/nac-full/scripts/lang/en-EN.qm"
+    if [ -s "$lang_tar" ]; then
+        mkdir -p "${lang_qm%/*}"
+        if tar -xzf "$lang_tar" -O \
+                ./media/datastore/ui/HMILanguages/en-EN.qm > "$lang_qm" 2>/dev/null &&
+                [ -s "$lang_qm" ]; then
+            (cd "$tmp/lang" && find nac-full -print | sort | cpio -o -H newc > "$tmp/lang.cpio")
+            hmi_lang_cpio="$tmp/lang.cpio.gz"
+            gzip -c "$tmp/lang.cpio" > "$hmi_lang_cpio"
+            echo "NAC_STOCK_HMI_LANG source=${lang_tar##*/} file=en-EN.qm bytes=$(wc -c < "$lang_qm" | tr -d ' ')"
+            if [ "$prepare_only" = 1 ]; then
+                cpio -it < "$tmp/lang.cpio" | sed 's/^/NAC_STOCK_HMI_LANG_MEMBER /'
+            fi
+        else
+            rm -f "$lang_qm"
+            echo "NAC_STOCK_HMI_LANG state=absent reason=en-EN.qm-not-extracted" >&2
+        fi
+    else
+        echo "NAC_STOCK_HMI_LANG state=absent reason=no-${lang_tar##*/}" >&2
+    fi
     fi
     vcar_cpio=""
     if [ "$vcar" = 1 ]; then
@@ -1443,7 +1502,7 @@ EOF
         if [ "$prepare_only" = 1 ]; then
             # Proves the real archive carries the freshly built helpers.
             gzip -dc "$vcar_cpio" | cpio -it 2>/dev/null \
-                | grep -E 'libNacMockVehicle\.so|libNacStatuslineShm\.so' \
+                | grep -E 'libNac(MockVehicle|StatuslineShm|PclSeed)\.so' \
                 | sed 's/^/NAC_STOCK_VCAR_HELPER /'
         fi
     fi
@@ -1470,13 +1529,13 @@ EOF
     fi
     splash_cpio=""
     if [ "$boot_splash" = 1 ]; then
-        # Interactive-lane only (boot_splash=1): pre-Wayland progress splash on
+        # Interactive-lane only (boot_splash=1): boot progress splash on
         # /dev/fb0. A fourth RAM cpio carrying only NEW files: the static ARM
         # helper, its unit, and two wants links (sysinit.target = earliest start,
         # nac-full-os.target = the boot unit). Nothing shipped is replaced and no
-        # rootfs byte is written; the helper exits by itself the moment
-        # /tmp/wayland-0 appears, so winston always ends up owning the
-        # framebuffer. Built through the content-addressed host cache like every
+        # rootfs byte is written; the helper follows winston's blank startup page
+        # and exits cleanly the instant the first real non-black HMI frame lands
+        # on /dev/fb0. Built through the content-addressed host cache like every
         # other per-boot guest build (NAC_BUILD_CACHE=0 forces a rebuild).
         mkdir -p "$tmp/splash/nac-full/scripts" \
                  "$tmp/splash/nac-full/run/systemd/system/sysinit.target.wants" \
@@ -1673,7 +1732,8 @@ EOF
     fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${mesa_cpio:+"$mesa_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
-        ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
+        ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} \
+        ${hmi_lang_cpio:+"$hmi_lang_cpio"} ${vcar_cpio:+"$vcar_cpio"} \
         ${splash_cpio:+"$splash_cpio"} > "$tmp/overlay.img"
     if [ -n "$native_audio_cpio" ]; then
         cat "$native_audio_cpio" >> "$tmp/overlay.img"

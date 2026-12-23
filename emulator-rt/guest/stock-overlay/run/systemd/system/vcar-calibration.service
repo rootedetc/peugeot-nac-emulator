@@ -1,13 +1,22 @@
 [Unit]
 Description=Virtual car PCL calibration on snapshot storage
 DefaultDependencies=no
-After=nac-prepare.service nac-datetimedisp.service Data-mnt-wt.service
-Before=ovip-sys-veh-climate.service ovip-sys-conn-internet-app.service ovip-sys-hmi-settings-app.service
+# nac-vuc-persist.service is what mounts /dev/persist on /Data/mnt-wt in this
+# lane, and Data-mnt-wt.service waits for its /run marker. Both are ordering
+# only: the script also polls the mount table for a bounded time, so a slow or
+# degraded persist setup cannot turn calibration into a silent skip.
+After=nac-prepare.service nac-datetimedisp.service nac-vuc-persist.service Data-mnt-wt.service
+# Every namespace this script seeds has a consumer: climate, drive, internet and
+# settings-profile. Drive was missing here, so the drive app could start before
+# its resource table existed.
+Before=ovip-sys-veh-climate.service ovip-sys-veh-drive-app.service ovip-sys-conn-internet-app.service ovip-sys-hmi-settings.service
 ConditionPathExists=/run/nac-full/vcar
 
 [Service]
 Type=oneshot
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=NAC_VCAR_MNT_WAIT_S=60
+TimeoutStartSec=180
 ExecStart=/bin/sh /run/nac-full/vcar-seed.sh
 StandardOutput=tty
 StandardError=tty
