@@ -344,17 +344,35 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
             echo NAC_STOCK_SETTINGS=already_owned
         elif ! owned "$DEST" || ! owned "$IDEST"; then
             echo NAC_STOCK_SETTINGS=missing_hmi
-        elif ! stock_hmi_responsive; then
-            echo NAC_STOCK_SETTINGS=unresponsive_hmi
-        elif systemctl --no-block start ovip-sys-hmi-settings.service; then
-            tries=0
-            while [ "$tries" -lt 15 ] && ! owned "$settings_bus"; do
-                tries=$((tries + 1))
-                sleep 1
-            done
-            echo "NAC_STOCK_SETTINGS=queued owner=$(owned "$settings_bus" && echo 1 || echo 0) waits=$tries"
         else
-            echo NAC_STOCK_SETTINGS=start_failed
+            # HMIInternalApplication owns its name before its Qt main thread
+            # can answer introspection. A single probe that times out (e.g.
+            # under host contention) used to leave the Settings-only lane with
+            # no app at all; retry within a bounded guest-uptime budget.
+            hmi_deadline=${NAC_STOCK_HMI_READY_SECS:-90}
+            case "$hmi_deadline" in ''|*[!0-9]*) hmi_deadline=90 ;; esac
+            read -r hmi_start _rest < /proc/uptime || hmi_start=0
+            hmi_start=${hmi_start%.*}
+            hmi_responsive=0
+            while :; do
+                if stock_hmi_responsive; then hmi_responsive=1; break; fi
+                read -r hmi_now _rest < /proc/uptime || hmi_now=0
+                hmi_now=${hmi_now%.*}
+                [ $((hmi_now - hmi_start)) -lt "$hmi_deadline" ] || break
+                sleep 2
+            done
+            if [ "$hmi_responsive" != 1 ]; then
+                echo NAC_STOCK_SETTINGS=unresponsive_hmi
+            elif systemctl --no-block start ovip-sys-hmi-settings.service; then
+                tries=0
+                while [ "$tries" -lt 15 ] && ! owned "$settings_bus"; do
+                    tries=$((tries + 1))
+                    sleep 1
+                done
+                echo "NAC_STOCK_SETTINGS=queued owner=$(owned "$settings_bus" && echo 1 || echo 0) waits=$tries"
+            else
+                echo NAC_STOCK_SETTINGS=start_failed
+            fi
         fi
     fi
     if [ "$hmi_apps_enabled" = 1 ]; then

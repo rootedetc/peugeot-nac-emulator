@@ -79,7 +79,7 @@ DEFAULT_LANE_ENV = {
 }
 # Wait for the centre UI (a shipped app screen, not just the always-lit
 # sidebars) before sampling/clicking the save point.
-UI_CENTER_MIN_PX = 500
+UI_CENTER_MIN_PX = 300  # centre_px() samples a 4x4 grid (~16x fewer px)
 UI_READY_MAX_S = 300
 PRE_SAVE_FINAL_SETTLE_S = 2.0
 GUEST_UPTIME_RE = re.compile(r'NAC_STOCK_FB t=([0-9.]+)')
@@ -342,10 +342,11 @@ def apply_lane_defaults(env):
 
 
 def center_lit_px(path):
-    """Non-black pixels in the 1280x720 centre region of a P6 PPM.
+    """Sampled non-black pixels in the 1280x720 centre of a P6 PPM.
 
     The stock sidebars always light the outer 320 px columns, so total lit
-    pixels cannot distinguish a rendered app screen from sidebars-only.
+    pixels cannot distinguish a rendered app screen from sidebars-only. A 4x4
+    grid keeps the poll cheap on contended hosts; counts are ~1/16 of real.
     """
     try:
         data = Path(path).read_bytes()
@@ -362,13 +363,10 @@ def center_lit_px(path):
         return None
     body = parts[3]
     stride = w * 3
-    x0, x1 = 320, 1600
     count = 0
-    base = x0 * 3
-    end = x1 * 3
-    for y in range(h):
-        row = body[y * stride + base:y * stride + end]
-        for i in range(0, len(row), 3):
+    for y in range(0, h, 4):
+        row = body[y * stride + 320 * 3:y * stride + 1600 * 3]
+        for i in range(0, len(row), 12):
             if row[i] or row[i + 1] or row[i + 2]:
                 count += 1
     return count

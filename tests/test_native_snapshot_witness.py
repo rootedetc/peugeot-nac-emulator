@@ -249,7 +249,8 @@ class LaneDefaultsTest(unittest.TestCase):
             row[600 * 3:600 * 3 + 3] = b'\x80\x80\x80'
             body = bytes(row) * hpx
             path.write_bytes(b'P6\n%d %d\n255\n' % (wpx, hpx) + body)
-            self.assertEqual(w.center_lit_px(path), hpx)
+            # 4x4 sampled grid: one lit column at x=600 yields hpx/4 hits.
+            self.assertEqual(w.center_lit_px(path), len(range(0, hpx, 4)))
 
 
 if __name__ == '__main__':
