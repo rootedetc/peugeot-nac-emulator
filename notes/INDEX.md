@@ -234,3 +234,4 @@ Read-only inventory; detailed potential contributions and source notes are in [t
 | 16 | [`catplay-labs/catplay`](https://github.com/catplay-labs/catplay) | **No license file found upstream** (`/license` 404) | `f348f3d1ef` (v0.39.0, 2026-12-12) | 226★; 14 open | Rust CarPlay protocol implementation; reference for protocol/iAP2/RTSP only | Tip/release unchanged since 2026-12-13 check; newer issue activity |
 
 - `evidence/native-climate-mac-2026-12-24/`: gated Mac HOME/Climate witness; HOME returned, Climate foreground unverified, three failed units. See current board.
+- `evidence/native-climate-vcar-mac-2026-12-24/`: gated Mac virtual-car Climate frame and counted HOME return; see current board for limitations.
