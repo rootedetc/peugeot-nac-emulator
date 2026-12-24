@@ -44,7 +44,7 @@ can browse or play. See the [current board](notes/STATUS-2026-12-20.md).
 **Linux checkpoint (2026-12-23):** Fixed the `umask 0007` `/tmp/nac` traversal
 bug behind the `Qt5Gui QScreen::availableSize()` `SIGSEGV`, auto-packed the
 full Mesa/assets display fallback + bundled Pixel WHD art, and verified a
-**0-crash full-app native Linux boot with 6-tile HOME carousels on HOME 1 & 2**
+**full-app native Linux boot with 6-tile HOME carousels on HOME 1 & 2; a later HMI exception was logged**
 (`evidence/native-carousel-qscreen-fix-2026-12-23/`). Cold-boot optimizations
 cut the headless report span **9×** (349.6 s → 38.3 s, `FAILED_COUNT n=0`), and
 snapshot resume repainted 34,144 px on a post-resume tap (final save-point
