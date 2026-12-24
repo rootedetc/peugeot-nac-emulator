@@ -358,6 +358,101 @@ def poll_for_foreground(
             "timeline": timeline, **last_metrics}
 
 
+# Stock exceptionh.sh markers on the guest console. HMIInternalApplication is
+# the shipped HMI binary; the console can echo one occurrence twice (kernel
+# timestamped line then unprefixed line), so adjacent identical markers are
+# deduplicated. The marker PID is recorded as emitted; process identity across
+# the boot is not inferred from it.
+_REPORT_DONE_LINE = re.compile(r"^\s*NAC_FULLOS_REPORT_DONE\s*$")
+_HMI_OCCURRED = re.compile(
+    r"^(?:\[[^\]]*\]\s*)?Exception: Occurred for PID (?P<pid>\d+) "
+    r"\((?P<command>.+)\)\s*$")
+_HMI_WD_TRIGGER = re.compile(
+    r"^(?:\[[^\]]*\]\s*)?Exception: Starting "
+    r"wd_trigger@(?P<service_pid>\d+)\.service for PID: (?P<pid>\d+)\s*$")
+_HMI_PATH_COMPONENT = re.compile(
+    r"(?:^|/)HMIInternalApplication(?:[-/]|$)")
+
+
+def hmi_crash_accounting(console_text: str) -> dict:
+    """Account for stock HMI exception markers through the end of one run.
+
+    Scans the complete captured console text, not just up to the witness's
+    readiness check, so exceptions emitted after NAC_FULLOS_REPORT_DONE are
+    still recorded. Only the stock exceptionh.sh occurrence and wd_trigger
+    markers for HMIInternalApplication are matched. Marker PIDs are reported
+    verbatim without claiming PID continuity with the launched HMI process.
+    Pass raw console bytes decoded without newline translation so reported
+    line numbers match the captured console file.
+    """
+    # Split only on newlines to keep console line numbers stable: guest
+    # progress output also contains bare carriage returns.
+    lines = console_text.split("\n")
+    report_done_line = next(
+        (line_no for line_no, raw in enumerate(lines, 1)
+         if _REPORT_DONE_LINE.match(raw.rstrip("\r"))), None)
+    raw_markers = []
+    last_key = None
+    last_marker_line = None
+    for line_no, raw in enumerate(lines, 1):
+        raw = raw.rstrip("\r")
+        occurred = _HMI_OCCURRED.match(raw)
+        trigger = None if occurred else _HMI_WD_TRIGGER.match(raw)
+        if occurred:
+            marker = {
+                "kind": "occurred",
+                "line": line_no,
+                "pid": int(occurred.group("pid")),
+                "command": occurred.group("command"),
+            }
+            key = (marker["kind"], marker["pid"], marker["command"])
+        elif trigger:
+            marker = {
+                "kind": "wd_trigger",
+                "line": line_no,
+                "pid": int(trigger.group("pid")),
+                "service": f"wd_trigger@{trigger.group('service_pid')}.service",
+            }
+            key = (marker["kind"], marker["pid"], marker["service"])
+        else:
+            continue
+        if key == last_key and last_marker_line == line_no - 1:
+            last_marker_line = line_no
+            continue
+        last_key = key
+        last_marker_line = line_no
+        marker["after_report_done"] = (
+            None if report_done_line is None else line_no > report_done_line)
+        raw_markers.append(marker)
+
+    occurrences = [
+        m for m in raw_markers
+        if m["kind"] == "occurred"
+        and _HMI_PATH_COMPONENT.search(m["command"])
+    ]
+    hmi_pids = {m["pid"] for m in occurrences}
+    triggers = [
+        m for m in raw_markers
+        if m["kind"] == "wd_trigger" and m["pid"] in hmi_pids
+    ]
+    markers = sorted(occurrences + triggers, key=lambda m: m["line"])
+    post_report = [m for m in markers if m["after_report_done"] is True]
+    return {
+        "scope": "console_through_end_of_run",
+        "report_done_found": report_done_line is not None,
+        "report_done_line": report_done_line,
+        "markers": markers,
+        "post_report_markers": post_report,
+        "post_report_hmi_exception_observed": (
+            None if report_done_line is None else any(
+                m["kind"] == "occurred" for m in post_report)),
+        "post_report_hmi_wd_trigger_observed": (
+            None if report_done_line is None else any(
+                m["kind"] == "wd_trigger" for m in post_report)),
+        "pid_continuity": "unmeasured",
+    }
+
+
 def read_home_trace(trace_path: Path) -> bytes:
     try:
         return trace_path.read_bytes()
@@ -913,6 +1008,11 @@ def main():
                 result["after"] = sha256(root)
                 result["sha_match"] = result["before"] == result["after"]
                 result["cleanup"] = verify_run_cleanup(proc, sock, result if "pid" in result else None)
+                # Scan after the launcher has exited so a post-report HMI
+                # exception through the end of the run is not missed.
+                result["hmi_crash_accounting"] = hmi_crash_accounting(
+                    console.read_bytes().decode("utf-8", errors="replace")
+                    if console.exists() else "")
                 (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
                 print(json.dumps(result, indent=2))
                 if not result["sha_match"] or not result["cleanup"]["verified_no_descendants"]:

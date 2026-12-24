@@ -235,6 +235,81 @@ class TestW91CarouselProbe(unittest.TestCase):
             trace.write_text("filter seq=1 accepted=0\n")
             self.assertIsNone(probe.count_trace_events(trace, 0)["filter_accepted"])
 
+    def test_hmi_crash_accounting_captures_post_report_markers(self):
+        text = "\n".join([
+            "[    3.233683] imx_mmdc_probe: failed to enable automatic power saving",
+            "[  297.788299] Exception: Occurred for PID 2827 (/usr/bin/AudioManager-c/usr/lib/libpluginController.so-r/usr/lib/audiomanager/routing-l/usr/lib/audiomanager/command)",
+            "Exception: Occurred for PID 2827 (/usr/bin/AudioManager-c/usr/lib/libpluginController.so-r/usr/lib/audiomanager/routing-l/usr/lib/audiomanager/command)",
+            "[  299.791895] Exception: Starting wd_trigger@2827.service for PID: 2827",
+            "NAC_FULLOS_HMIAFKW_PIDS master=2822 hmi=4306",
+            "NAC_FULLOS_REPORT_SPAN begin=617.19 end=754.10 mode=shim journal_budget=4s crash_budget=2s",
+            "NAC_FULLOS_REPORT_DONE",
+            "Time has been changed\rNAC_VUC_HOME_TRIGGER seq=3 rtp_seq=3 ch=5 frame=0501240501",
+            "[  835.029625] Exception: Occurred for PID 4306 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)",
+            "Exception: Occurred for PID 4306 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)",
+            "1(systemd)---4306(HMIInternalAppl)",
+            "[  835.401650] Exception: Starting wd_trigger@4306.service for PID: 4306",
+            "qemu-system-arm: terminating on signal 15 from pid 760695 (python3)",
+        ]) + "\n"
+        acct = probe.hmi_crash_accounting(text)
+        self.assertEqual(acct["scope"], "console_through_end_of_run")
+        self.assertTrue(acct["report_done_found"])
+        self.assertEqual(acct["report_done_line"], 7)
+        # The duplicate unprefixed echo is one occurrence; non-HMI crashes and
+        # the systemd process-chain line are not HMI markers.
+        self.assertEqual([m["kind"] for m in acct["markers"]],
+                         ["occurred", "wd_trigger"])
+        self.assertEqual(acct["markers"][0]["line"], 9)
+        self.assertEqual(acct["markers"][0]["pid"], 4306)
+        self.assertEqual(
+            acct["markers"][0]["command"],
+            "/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland")
+        self.assertTrue(acct["markers"][0]["after_report_done"])
+        self.assertEqual(acct["markers"][1]["line"], 12)
+        self.assertEqual(acct["markers"][1]["pid"], 4306)
+        self.assertEqual(acct["markers"][1]["service"], "wd_trigger@4306.service")
+        self.assertTrue(acct["markers"][1]["after_report_done"])
+        self.assertEqual(acct["post_report_markers"], acct["markers"])
+        self.assertTrue(acct["post_report_hmi_exception_observed"])
+        self.assertTrue(acct["post_report_hmi_wd_trigger_observed"])
+        self.assertEqual(acct["pid_continuity"], "unmeasured")
+
+    def test_hmi_crash_accounting_separates_pre_and_post_report(self):
+        text = "\n".join([
+            "NAC_FULLOS_HMIAFKW_PIDS master=2822 hmi=4306",
+            "[  500.000000] Exception: Occurred for PID 4306 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)",
+            "Exception: Occurred for PID 4306 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)",
+            "1(systemd)---4306(HMIInternalAppl)",
+            "[  500.372000] Exception: Starting wd_trigger@4306.service for PID: 4306",
+            "NAC_FULLOS_REPORT_DONE",
+            "[  800.000000] Exception: Occurred for PID 1523 (/usr/bin/DispMgrDaemon)",
+            "Exception: Occurred for PID 1523 (/usr/bin/DispMgrDaemon)",
+            "[  800.372000] Exception: Starting wd_trigger@1523.service for PID: 1523",
+        ]) + "\n"
+        acct = probe.hmi_crash_accounting(text)
+        self.assertEqual(acct["report_done_line"], 6)
+        self.assertEqual(len(acct["markers"]), 2)
+        self.assertTrue(all(m["after_report_done"] is False
+                            for m in acct["markers"]))
+        self.assertEqual(acct["post_report_markers"], [])
+        self.assertFalse(acct["post_report_hmi_exception_observed"])
+        self.assertFalse(acct["post_report_hmi_wd_trigger_observed"])
+
+    def test_hmi_crash_accounting_without_report_done_does_not_claim_post_report(self):
+        text = "\n".join([
+            "[  835.029625] Exception: Occurred for PID 4306 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)",
+            "[  835.401650] Exception: Starting wd_trigger@4306.service for PID: 4306",
+        ]) + "\n"
+        acct = probe.hmi_crash_accounting(text)
+        self.assertFalse(acct["report_done_found"])
+        self.assertIsNone(acct["report_done_line"])
+        self.assertEqual(len(acct["markers"]), 2)
+        self.assertTrue(all(m["after_report_done"] is None
+                            for m in acct["markers"]))
+        self.assertEqual(acct["post_report_markers"], [])
+        self.assertIsNone(acct["post_report_hmi_exception_observed"])
+        self.assertIsNone(acct["post_report_hmi_wd_trigger_observed"])
+
     def test_registration_state_reports_numeric_prefix(self):
         with tempfile.TemporaryDirectory() as td:
             trace = Path(td) / "home-trace.local"
