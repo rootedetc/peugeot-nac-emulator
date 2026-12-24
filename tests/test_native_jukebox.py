@@ -51,6 +51,8 @@ def sqlite_lib():
         return override
     found = ctypes.util.find_library("sqlite3")
     if found:
+        if Path(found).is_file():
+            return found
         for directory in (
             Path("/usr/lib/x86_64-linux-gnu"),
             Path("/usr/lib/aarch64-linux-gnu"),
@@ -65,6 +67,11 @@ def sqlite_lib():
         matches = sorted(Path("/").glob(pattern.lstrip("/")))
         if matches:
             return str(matches[0])
+    # Darwin keeps system libraries in the dyld shared cache: find_library
+    # returns '/usr/lib/libsqlite3.dylib' (or a bare name) that dlopen resolves
+    # even though Path.is_file() and a Linux directory sweep find nothing.
+    if found:
+        return found
     return None
 
 
@@ -161,9 +168,11 @@ class JukeboxCountHelperTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", data, 18)[0], 40)  # ARM
         self.assertIn(b"/lib/ld-linux-armhf.so.3", data)
         self.assertIn(b"/usr/lib/libsqlite3.so.0", data)
-        needed = subprocess.run(
-            ["readelf", "-d", str(out)], capture_output=True, text=True)
-        if needed.returncode == 0:
+        needed = None
+        if shutil.which("readelf"):
+            needed = subprocess.run(
+                ["readelf", "-d", str(out)], capture_output=True, text=True)
+        if needed is not None and needed.returncode == 0:
             self.assertNotIn("libsqlite3", needed.stdout)
 
 

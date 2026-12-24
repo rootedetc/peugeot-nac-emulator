@@ -241,6 +241,18 @@ class FailPath(unittest.TestCase):
         self.assertEqual(report["verdict"], "FAIL")
         self.assertEqual(report["frame_error"]["reason"], "bad_base64")
 
+    def test_non_ascii_body_byte_fails_cleanly(self):
+        # The console is read with errors='replace', so a truncated UART byte
+        # arrives as U+FFFD: that is corrupt body evidence and must be a
+        # reasoned FAIL, not an uncaught UnicodeEncodeError.
+        data = make_db(rows=1)
+        lines = njv.encode_frame(data).split("\n")
+        lines[1] = lines[1] + "\ufffd"
+        report = njv.verify(text="\n".join(lines))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertEqual(report["frame_error"]["reason"], "bad_base64")
+        self.assertIn("ASCII base64", report["frame_error"]["detail"])
+
     def test_sha_mismatch_fails(self):
         data = make_db(rows=1)
         digest = hashlib.sha256(data).hexdigest()
@@ -658,6 +670,20 @@ class GuestExportScript(unittest.TestCase):
         self.assertFalse(report["quiescence"]["quiescent"])
         self.assertIsNone(report["db"])
 
+    def test_trailing_slash_proc_root_still_blocks_the_export(self):
+        # The pid is a prefix removal against "$proc"/; an unnormalized '//'
+        # used to leave an empty pid, which reads as "no writer" and would have
+        # exported a DB a live process still held.
+        db = self.dir / "jukebox.db"
+        db.write_bytes(make_db(rows=3))
+        self.hold_fd(db)
+        run = self.run_guest(db, proc=str(self.proc) + "/",
+                             NAC_NATIVE_JUKEBOX_EXPORT="1",
+                             NAC_JUKEBOX_EXPORT_WAIT="1")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertNotIn(njv.BEGIN, run.stdout)
+        self.assertIn("reason=writer_alive pid=%d" % self.HOLDER_PID, run.stdout)
+
     def test_journal_sidecar_holder_also_blocks_the_export(self):
         db = self.dir / "jukebox.db"
         db.write_bytes(make_db(rows=3))
@@ -689,6 +715,8 @@ class GuestExportScript(unittest.TestCase):
         # `subprocess` closes inherited fds, so the guest script can only see it
         # through the /proc scan it uses in the guest. WAIT=0 keeps the number of
         # full-host scans (and therefore the test's cost) to two.
+        if not Path("/proc").is_dir():
+            self.skipTest("this host has no /proc tree (non-Linux)")
         db = self.dir / "jukebox.db"
         db.write_bytes(make_db(rows=1))
         with open(db, "rb"):

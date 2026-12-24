@@ -51,6 +51,10 @@ scratch=/tmp/nac-jukebox-export.$$
 # the guest default is the real /proc, a fixture tree is used by the offline
 # test so a host with thousands of fds does not turn one scan into seconds.
 proc=${NAC_JUKEBOX_PROC_ROOT:-/proc}
+# Normalize a trailing slash: the pid split below is a prefix removal against
+# "$proc"/, and with '//' it would yield an empty pid and silently hide a live
+# writer (the half-write guard would then export a held DB).
+proc=${proc%/}
 max_bytes=${NAC_JUKEBOX_EXPORT_MAX_BYTES:-67108864}
 
 # Wait budget and sample spacing. Tests shorten the budget to keep the

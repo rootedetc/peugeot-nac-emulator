@@ -255,17 +255,20 @@ def extract_frame(text: str) -> dict:
         body.append((lineno, raw))
     declared_bytes = int(begin_fields["bytes"])
     declared_sha = begin_fields["sha256"].lower()
-    clear = "".join(chunk for _n, chunk in body).encode("ascii", "strict") \
-        if body else b""
     try:
+        # The ASCII encode is inside the guard: a UART-truncated byte can come
+        # back as U+FFFD (the console is read with errors='replace'), and that
+        # is corrupt body evidence, not a reason to crash the verifier.
+        clear = ("".join(chunk for _n, chunk in body).encode("ascii", "strict")
+                 if body else b"")
         # A guest `base64` variant that omits trailing '=' padding is tolerated
         # here: the padding is not information, the declared length is.
         decoded = base64.b64decode(clear + b"=" * (-len(clear) % 4),
                                    validate=True)
     except (binascii.Error, ValueError) as error:
-        raise FrameError("frame body line(s) are not strict base64 (%s); the "
-                         "console copy is truncated or corrupted" % error,
-                         "bad_base64") from None
+        raise FrameError("frame body line(s) are not strict ASCII base64 "
+                         "(%s); the console copy is truncated or corrupted" %
+                         error, "bad_base64") from None
     clear_sha = sha256_hex(clear)
     if len(decoded) != declared_bytes:
         raise FrameError("decoded %d bytes but the header declares %d: the "
@@ -676,7 +679,9 @@ def guest_export_script(path: str = DB_PATH) -> str:
         "while pidof media-player >/dev/null 2>&1; do sleep 1; done",
         'echo "%s path=$db reason=writer_exited pid=$(cat /tmp/jbx.pid 2>/dev/null)"'
         % QUIESCENT,
-        'bytes=$(wc -c < "$db") || exit 1',
+        # wc pads its count on some hosts (macOS: "   31744"), and a padded
+        # count turns the BEGIN header into `bytes=` plus a separate token.
+        'bytes=$(wc -c < "$db" | tr -d " ") || exit 1',
         'sum=$(sha256sum "$db" | cut -d" " -f1) || exit 1',
         'echo "%s path=$db bytes=$bytes sha256=$sum"' % BEGIN,
         'base64 "$db" 2>/dev/null || openssl base64 < "$db"',

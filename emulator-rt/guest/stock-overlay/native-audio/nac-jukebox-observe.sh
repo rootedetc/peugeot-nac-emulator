@@ -205,7 +205,10 @@ if [ "$export_db" = 1 ]; then
         copy_bytes=$(byte_count "$scratch")
         if [ "$copy_sum" = "$sum" ] && [ "$copy_bytes" = "$bytes" ]; then
             echo "NAC_JUKEBOX_DB_BEGIN path=$db bytes=$bytes sha256=$sum"
-            base64 "$scratch" 2>/dev/null
+            # Feed stdin: GNU/busybox base64 take a FILE argument, but macOS /
+            # BSD base64 only accepts stdin or -i FILE. The parser joins the
+            # body lines, so the encoder difference is transport-only.
+            base64 < "$scratch" 2>/dev/null || openssl base64 < "$scratch"
             echo "NAC_JUKEBOX_DB_END path=$db bytes=$bytes sha256=$sum"
         else
             echo "NAC_JUKEBOX_EXPORT state=race path=$db bytes=$copy_bytes sha256=${copy_sum:-none}"
