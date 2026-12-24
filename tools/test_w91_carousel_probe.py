@@ -770,6 +770,60 @@ HEADER = Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')
 
 
 @unittest.skipUnless(sys.platform == 'darwin' and HEADER.exists(), 'native QEMU headers')
+class RetainHmiExceptionTests(unittest.TestCase):
+    LOG = "[ 1.0] Exception: Occurred for PID 7 (/usr/bin/HMIInternalApplication)\n"
+
+    class Proc:
+        def __init__(self, alive=True):
+            self.alive = alive
+        def poll(self):
+            return None if self.alive else 0
+
+    def run_retain(self, text, proc, window):
+        now = [0.0]
+        with tempfile.TemporaryDirectory() as d:
+            c = Path(d) / "console.log"
+            c.write_text(text)
+            def sleep(s):
+                now[0] += s
+            r = probe.retain_console_after_hmi_exception(
+                c, proc, window, clock=lambda: now[0], sleep=sleep)
+        return r
+
+    def test_env_parsing_and_cap(self):
+        f = probe.retain_hmi_exception_seconds
+        self.assertEqual(f({}), 0.0)
+        self.assertEqual(f({probe.RETAIN_HMI_EXCEPTION_ENV: "x"}), 0.0)
+        self.assertEqual(f({probe.RETAIN_HMI_EXCEPTION_ENV: "-5"}), 0.0)
+        self.assertEqual(f({probe.RETAIN_HMI_EXCEPTION_ENV: "nan"}), 0.0)
+        self.assertEqual(f({probe.RETAIN_HMI_EXCEPTION_ENV: "30"}), 30.0)
+        self.assertEqual(f({probe.RETAIN_HMI_EXCEPTION_ENV: "9999"}), 150.0)
+
+    def test_disabled_does_not_wait(self):
+        r = self.run_retain(self.LOG, self.Proc(), 0)
+        self.assertFalse(r["triggered"])
+
+    def test_no_exception_does_not_wait(self):
+        r = self.run_retain("boot ok\n", self.Proc(), 150)
+        self.assertFalse(r["triggered"])
+        self.assertEqual(r["waited_s"], 0.0)
+
+    def test_exception_waits_bounded(self):
+        r = self.run_retain(self.LOG, self.Proc(), 150)
+        self.assertTrue(r["triggered"])
+        self.assertEqual(r["waited_s"], 150.0)
+
+    def test_exited_launcher_skips_wait(self):
+        r = self.run_retain(self.LOG, self.Proc(False), 150)
+        self.assertEqual(r["waited_s"], 0.0)
+
+    def test_errors_swallowed(self):
+        r = probe.retain_console_after_hmi_exception(
+            Path("/nonexistent/console.log"), self.Proc(), 10)
+        self.assertFalse(r["triggered"])
+        self.assertIn("error", r)
+
+
 class HomeTraceRam(unittest.TestCase):
     def test_guest_ram_bounds(self):
         source = r'''

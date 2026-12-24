@@ -453,6 +453,50 @@ def hmi_crash_accounting(console_text: str) -> dict:
     }
 
 
+RETAIN_HMI_EXCEPTION_ENV = "NAC_PROBE_RETAIN_HMI_EXCEPTION_S"
+RETAIN_HMI_EXCEPTION_MAX_S = 150.0
+
+
+def retain_hmi_exception_seconds(environ=None) -> float:
+    """Opt-in retention window; 0 (unset/invalid/negative) disables it."""
+    environ = os.environ if environ is None else environ
+    try:
+        value = float(environ.get(RETAIN_HMI_EXCEPTION_ENV, "0") or 0)
+    except ValueError:
+        return 0.0
+    if not value > 0:  # also rejects NaN
+        return 0.0
+    return min(value, RETAIN_HMI_EXCEPTION_MAX_S)
+
+
+def retain_console_after_hmi_exception(
+        console: Path, proc, window_s: float, *, clock=time.monotonic,
+        sleep=time.sleep, interval_s: float = 1.0) -> dict:
+    """Keep the guest running up to window_s after an HMI exception marker.
+
+    Diagnostic only: never raises, returns immediately when disabled, no
+    exception was seen, or the launcher already exited. Normal cleanup still
+    runs afterwards. The wait is bounded by window_s (<= 150 s).
+    """
+    info = {"requested_s": window_s, "triggered": False, "waited_s": 0.0}
+    if window_s <= 0:
+        return info
+    try:
+        text = console.read_bytes().decode("utf-8", errors="replace")
+        acct = hmi_crash_accounting(text)
+        if not any(m["kind"] == "occurred" for m in acct["markers"]):
+            return info
+        info["triggered"] = True
+        start = clock()
+        while proc.poll() is None and clock() - start < window_s:
+            sleep(min(interval_s, max(window_s - (clock() - start), 0)))
+        info["waited_s"] = round(clock() - start, 2)
+        info["launcher_exited_during_wait"] = proc.poll() is not None
+    except Exception as exc:  # diagnostics must not disturb cleanup
+        info["error"] = repr(exc)
+    return info
+
+
 def read_home_trace(trace_path: Path) -> bytes:
     try:
         return trace_path.read_bytes()
@@ -998,6 +1042,8 @@ def main():
                     })
                 qmp.close()
             finally:
+                result["hmi_exception_retention"] = retain_console_after_hmi_exception(
+                    console, proc, retain_hmi_exception_seconds())
                 if proc.poll() is None:
                     os.killpg(proc.pid, signal.SIGTERM)
                     try:
