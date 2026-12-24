@@ -56,10 +56,18 @@ def build_patch_list():
 def find_source():
     env = os.environ.get('QEMU_SRC')
     candidates = ([env] if env else []) + list(SRC_CANDIDATES)
-    for cand in candidates:
+    for i, cand in enumerate(candidates):
         p = Path(cand)
-        if (p / '.git').exists():
-            return p
+        if not (p / '.git').exists():
+            continue
+        # An explicit QEMU_SRC is honoured as given (a broken one must fail
+        # loudly).  Well-known /tmp locations may be stale or partial
+        # leftovers, so only accept a usable checkout with the EHCI source.
+        if not (env and i == 0):
+            if (git(['rev-parse', 'HEAD'], p).returncode != 0
+                    or not (p / 'hw' / 'usb' / 'hcd-ehci.c').is_file()):
+                continue
+        return p
     return None
 
 

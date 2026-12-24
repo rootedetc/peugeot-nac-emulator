@@ -343,6 +343,8 @@ class NativeAudioMp3Tests(unittest.TestCase):
         self.assertTrue((out / "audio-mp3-summary.json").is_file())
 
     def test_probe_prepare_live_stages_built_decoder(self):
+        if not have_encoder():
+            self.skipTest("no host MP3 encoder (lameenc or ffmpeg+libmp3lame)")
         for tool in ("cpio", "gzip"):
             if not shutil.which(tool):
                 self.skipTest(f"{tool} not installed")
