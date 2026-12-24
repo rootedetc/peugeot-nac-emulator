@@ -684,7 +684,7 @@ def guest_export_script(path: str = DB_PATH) -> str:
         'bytes=$(wc -c < "$db" | tr -d " ") || exit 1',
         'sum=$(sha256sum "$db" | cut -d" " -f1) || exit 1',
         'echo "%s path=$db bytes=$bytes sha256=$sum"' % BEGIN,
-        'base64 "$db" 2>/dev/null || openssl base64 < "$db"',
+        'base64 < "$db" 2>/dev/null || openssl base64 < "$db"',
         'echo "%s path=$db bytes=$bytes sha256=$sum"' % END,
     ])
 
