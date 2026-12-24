@@ -4,7 +4,9 @@
 Answers, from the guest console only (no QEMU): was the Climate screen
 requested and shown, did it gain foreground focus, were PCL/RCT reads for
 ovip-sys-veh-climate denied, and which units failed.  It proves log facts only;
-it never claims a rendered frame (see summary.json / PNG for that).
+it never claims a rendered frame (see summary.json / PNG for that). Repeated
+DLT snapshots can duplicate events; matches are not correlated to a tap and
+counts are occurrences in the log, not distinct requests or reads.
 """
 import json
 import re
