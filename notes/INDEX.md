@@ -235,3 +235,4 @@ Read-only inventory; detailed potential contributions and source notes are in [t
 
 - `evidence/native-climate-mac-2026-12-24/`: gated Mac HOME/Climate witness; HOME returned, Climate foreground unverified, three failed units. See current board.
 - `evidence/native-climate-vcar-mac-2026-12-24/`: gated Mac virtual-car Climate frame and counted HOME return; see current board for limitations.
+- `evidence/native-combined-vcar-mac-2026-12-24/`: gated combined repeat, black Climate and Settings centres with counted HOME returns; see current board.
