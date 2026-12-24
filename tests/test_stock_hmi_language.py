@@ -166,9 +166,8 @@ class PrepareStagingTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             staged = Path(tmp) / 'media/datastore/ui/HMILanguages/en-EN.qm'
             self.assertEqual(staged.read_bytes(), b'shipped-descriptor')
-            self.assertRegex(run.stdout,
-                             rf'{MARKER} path=/tmp/\S*/media/datastore/ui/'
-                             r'HMILanguages file=en-EN\.qm state=staged')
+            self.assertIn(f'{MARKER} path={Path(tmp) / "media/datastore/ui/HMILanguages"} '
+                          'file=en-EN.qm state=staged', run.stdout)
 
     def test_stages_the_stock_default_alias_for_empty_language_configuration(self):
         # getDefaultLanguage reads this alias to identify the fallback;
