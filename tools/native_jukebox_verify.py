@@ -681,7 +681,8 @@ def guest_export_script(path: str = DB_PATH) -> str:
         % QUIESCENT,
         # wc pads its count on some hosts (macOS: "   31744"), and a padded
         # count turns the BEGIN header into `bytes=` plus a separate token.
-        'bytes=$(wc -c < "$db" | tr -d " ") || exit 1',
+        'bytes=$(wc -c < "$db") || exit 1',
+        'bytes=$(printf "%s" "$bytes" | tr -d " ")',
         'sum=$(sha256sum "$db" | cut -d" " -f1) || exit 1',
         'echo "%s path=$db bytes=$bytes sha256=$sum"' % BEGIN,
         'base64 < "$db" 2>/dev/null || openssl base64 < "$db"',
