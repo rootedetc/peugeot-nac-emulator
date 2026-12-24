@@ -194,6 +194,21 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertEqual(info["settle_kind"], "stable_ui")
             self.assertEqual(info["diff_vs_prev"], 0)
 
+    def test_black_center_is_not_settled_ui(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            loading = _make_loading(d / "loading.png")
+            carousel = _make_carousel(d / "carousel.png")
+            black = _make_blank(d / "black.png")
+            info = probe.poll_for_foreground(
+                _FakeQmp([black, black]), d / "out.png", loading, carousel,
+                timeout_s=3.0, interval_s=0.01,
+            )
+            self.assertGreaterEqual(len(info["timeline"]), 2)
+            self.assertFalse(info["settled"])
+            self.assertIsNone(info["settle_kind"])
+            self.assertEqual(info["center_bright"], 0)
+
     def test_long_poll_continues_past_stable_loading_to_foreground(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)

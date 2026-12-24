@@ -328,6 +328,7 @@ def poll_for_foreground(
             ui_progress = (
                 stable
                 and not metrics["six_tiles"]
+                and metrics["center_bright"] > 0
                 and metrics["diff_vs_carousel"] >= 20000
                 and metrics["diff_vs_before"] >= 5000
             )
