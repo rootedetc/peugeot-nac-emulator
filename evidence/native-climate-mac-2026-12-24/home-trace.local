@@ -1,0 +1,57 @@
+armed api=7 sites=44
+carousel event=registration homes=0 cpu=3
+reg 1 1 request
+reg 2 1 ready
+reg 3 1 direct
+reg 4 1 provider
+reg 5 1 outbound
+reg 6 2 request
+reg 7 2 ready
+reg 8 2 direct
+reg 9 2 provider
+reg 10 2 outbound
+mapping site=31 code=master
+entry broker=1
+mapping site=24 code=master
+reg 11 1 broker
+reg 12 1 master
+reg 13 1 appended
+entry broker=2
+reg 14 2 broker
+reg 15 2 master
+reg 16 2 appended
+entry broker=3
+entry broker=4
+carousel event=started homes=0 cpu=0
+carousel event=user_on homes=0 cpu=0
+mapping site=31 code=screen
+carousel event=runup homes=0 cpu=2
+carousel event=runup homes=0 cpu=2
+begin seq=1 fd=22
+home seq=1 pid=2800 tid=2800 fd=22 count=5
+consumer seq=1
+hotkey seq=1 disabled=0
+guard seq=1 allowed=1
+reg 17 0 home1
+scan seq=1 rows=117 0 0 0 0 0 1 0 0 0 1 0 0
+filter seq=1 accepted=1
+done seq=1
+carousel event=handler homes=1 cpu=2
+carousel event=gate homes=1 cpu=2
+carousel event=pass_gate homes=1 cpu=2
+carousel event=show_call homes=1 cpu=2
+carousel event=return_path homes=1 cpu=3
+begin seq=2 fd=22
+home seq=2 pid=2800 tid=2800 fd=22 count=5
+consumer seq=2
+hotkey seq=2 disabled=0
+guard seq=2 allowed=1
+reg 18 0 home2
+scan seq=2 rows=117 0 0 0 0 0 1 0 0 0 1 0 0
+filter seq=2 accepted=1
+done seq=2
+carousel event=handler homes=2 cpu=2
+carousel event=gate homes=2 cpu=2
+carousel event=pass_gate homes=2 cpu=2
+carousel event=show_call homes=2 cpu=2
+carousel event=return_path homes=2 cpu=2

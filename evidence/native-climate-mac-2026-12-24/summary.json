@@ -1,0 +1,635 @@
+{
+  "before": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "gate_slot": "2",
+  "vehicle_tested": false,
+  "installable": false,
+  "installability_verified": false,
+  "steps": [
+    {
+      "name": "before_home",
+      "png": "01-before-home-trigger.png",
+      "t_s": 288.46
+    },
+    {
+      "name": "trigger_home_1",
+      "seq": 1,
+      "t_s": 288.46,
+      "trace": {
+        "observed_home_sequences": [
+          1
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    },
+    {
+      "name": "after_home_1",
+      "seq": 1,
+      "png": "02-after-home-carousel.png",
+      "t_s": 290.64,
+      "wait_s": 2.11,
+      "six_tiles_heuristic": true,
+      "diff_vs_before": 178349,
+      "trace": {
+        "observed_home_sequences": [
+          1
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    },
+    {
+      "name": "after_tile_foreground",
+      "tap_label": "climate",
+      "tap_xy": [
+        565,
+        600
+      ],
+      "png": "03-after-tile-foreground.png",
+      "t_s": 412.2,
+      "settled": true,
+      "settle_kind": "stable_ui",
+      "timeline": [
+        {
+          "poll": 1,
+          "elapsed_s": 2.21,
+          "six_tiles": true,
+          "diff_vs_before": 178349,
+          "diff_vs_carousel": 0,
+          "center_bright": 75708,
+          "diff_vs_prev": -1
+        },
+        {
+          "poll": 2,
+          "elapsed_s": 4.49,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 133530
+        },
+        {
+          "poll": 3,
+          "elapsed_s": 6.78,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 4,
+          "elapsed_s": 9.06,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 5,
+          "elapsed_s": 11.35,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 6,
+          "elapsed_s": 13.65,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 7,
+          "elapsed_s": 15.93,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 8,
+          "elapsed_s": 18.19,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 9,
+          "elapsed_s": 20.46,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 10,
+          "elapsed_s": 22.75,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 11,
+          "elapsed_s": 25.0,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 12,
+          "elapsed_s": 27.29,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 13,
+          "elapsed_s": 29.6,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 14,
+          "elapsed_s": 31.91,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 15,
+          "elapsed_s": 34.18,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 16,
+          "elapsed_s": 36.45,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 17,
+          "elapsed_s": 38.75,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 18,
+          "elapsed_s": 41.03,
+          "six_tiles": false,
+          "diff_vs_before": 46449,
+          "diff_vs_carousel": 133530,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 19,
+          "elapsed_s": 43.35,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 224
+        },
+        {
+          "poll": 20,
+          "elapsed_s": 45.66,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 21,
+          "elapsed_s": 47.93,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 22,
+          "elapsed_s": 50.19,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 23,
+          "elapsed_s": 52.46,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 24,
+          "elapsed_s": 54.74,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 25,
+          "elapsed_s": 57.01,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 26,
+          "elapsed_s": 59.32,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 27,
+          "elapsed_s": 61.63,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 28,
+          "elapsed_s": 63.92,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 29,
+          "elapsed_s": 66.21,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 30,
+          "elapsed_s": 68.51,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 31,
+          "elapsed_s": 70.81,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 32,
+          "elapsed_s": 73.12,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 33,
+          "elapsed_s": 75.42,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 34,
+          "elapsed_s": 77.7,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 35,
+          "elapsed_s": 79.96,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 36,
+          "elapsed_s": 82.27,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 37,
+          "elapsed_s": 84.58,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 38,
+          "elapsed_s": 86.89,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 39,
+          "elapsed_s": 89.18,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 40,
+          "elapsed_s": 91.47,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 41,
+          "elapsed_s": 93.77,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 42,
+          "elapsed_s": 96.05,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 43,
+          "elapsed_s": 98.35,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 44,
+          "elapsed_s": 100.67,
+          "six_tiles": false,
+          "diff_vs_before": 46673,
+          "diff_vs_carousel": 133754,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 45,
+          "elapsed_s": 102.94,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 502
+        },
+        {
+          "poll": 46,
+          "elapsed_s": 105.22,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 47,
+          "elapsed_s": 107.48,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 48,
+          "elapsed_s": 109.75,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 49,
+          "elapsed_s": 112.06,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 50,
+          "elapsed_s": 114.35,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 51,
+          "elapsed_s": 116.66,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 52,
+          "elapsed_s": 118.96,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        },
+        {
+          "poll": 53,
+          "elapsed_s": 121.25,
+          "six_tiles": false,
+          "diff_vs_before": 46897,
+          "diff_vs_carousel": 133978,
+          "center_bright": 0,
+          "diff_vs_prev": 0
+        }
+      ],
+      "six_tiles": false,
+      "diff_vs_before": 46897,
+      "diff_vs_carousel": 133978,
+      "center_bright": 0,
+      "diff_vs_prev": 0,
+      "poll": 53,
+      "elapsed_s": 121.25
+    },
+    {
+      "name": "trigger_home_return",
+      "seq": 2,
+      "t_s": 412.2,
+      "trace": {
+        "observed_home_sequences": [
+          2
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    },
+    {
+      "name": "after_home_return",
+      "seq": 2,
+      "png": "03-carousel-seq2.png",
+      "t_s": 414.95,
+      "wait_s": 2.61,
+      "six_tiles_heuristic": true,
+      "diff_vs_foreground": 138155,
+      "diff_vs_carousel": 251130,
+      "trace": {
+        "observed_home_sequences": [
+          2
+        ],
+        "filter_accepted": true,
+        "carousel_show_calls": 1,
+        "carousel_return_paths": 1
+      }
+    }
+  ],
+  "ready_at_s": 283.4,
+  "ready_reason": "whd+useron+runup+report_done",
+  "registration_before_home": {
+    "coverage": "complete",
+    "request": [
+      1,
+      2
+    ],
+    "outbound": [
+      1,
+      2
+    ],
+    "broker": [
+      1,
+      2
+    ],
+    "appended": [
+      1,
+      2
+    ],
+    "retained": [
+      1,
+      2
+    ],
+    "ready": true,
+    "waited_s": 0.0
+  },
+  "pid": 19878,
+  "drive": {
+    "observed": true,
+    "path": "/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img",
+    "path_match": true,
+    "id": "nacroot",
+    "format": "raw",
+    "snapshot": "on",
+    "snapshot_on": true,
+    "sd_device_attached": true,
+    "verified": true,
+    "matching_drive_count": 1
+  },
+  "hmi_exception_retention": {
+    "requested_s": 150.0,
+    "triggered": false,
+    "waited_s": 0.0
+  },
+  "after": "6c83c8b1ca8dcdb9a591ede1ee366a7ec4cfc0cd19dd6d9cd2c62288ad56387d",
+  "sha_match": true,
+  "cleanup": {
+    "verified_no_descendants": true,
+    "remaining_pids": [],
+    "detail": "launcher exited; no live process with run group, QMP argument or observed PID"
+  },
+  "hmi_crash_accounting": {
+    "scope": "console_through_end_of_run",
+    "report_done_found": true,
+    "report_done_line": 2295,
+    "markers": [],
+    "post_report_markers": [],
+    "post_report_hmi_exception_observed": false,
+    "post_report_hmi_wd_trigger_observed": false,
+    "pid_continuity": "unmeasured"
+  }
+}
