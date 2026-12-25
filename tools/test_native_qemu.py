@@ -36,8 +36,10 @@ class NativeQemu(unittest.TestCase):
         # guard tests/test_native_sdl_pointer_grab.py.
         for arg in ('-display "$display_arg"', 'nac_sdl_nograb',
                     'usb-tablet,bus=usb-bus.3', '-nic none',
-                    'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'systemd.unit='):
+                    'format=raw,snapshot=on', '-DNAC_NATIVE_FB', 'systemd.unit=',
+                    '-accel "$accel"', 'accel=tcg,thread=multi'):
             self.assertIn(arg, script)
+        self.assertNotIn('tb-size=512', script)
         persist_hook = (ROOT / 'tools/native_vuc_persist_hook.sh').read_text()
         # usb-bus.1 is the persist disk's own controller: usb-bus.0 carries the
         # --usb-mp3 medium (the guest's /dev/sda) and usb-bus.3 the tablet.
@@ -266,6 +268,7 @@ def clean_env(**extra):
                                 'NAC_TCG_'))}
     env.pop('NAC_QEMU_GATE_HELD', None)
     env.pop('NAC_ASSETS', None)
+    env.pop('NAC_RT_TB_SIZE', None)
     env.update(extra)
     return env
 
@@ -431,6 +434,24 @@ class StockUiErgonomics(unittest.TestCase):
             timeout=120)
         self.assertEqual(result.returncode, 2)
         self.assertIn('NAC_RT_SMP must be 1, 2, 3 or 4', result.stderr)
+
+    def test_native_tcg_keeps_mttcg_and_default_tb(self):
+        """MTTCG stays thread=multi; tb-size is opt-in after the 2026-11-28 audit."""
+        cfg = self.config('--stock-os')
+        self.assertEqual(cfg['smp'], '4')
+        self.assertEqual(cfg['tb_size'], 'default')
+        cfg = self.config('--stock-os', NAC_RT_TB_SIZE='512')
+        self.assertEqual(cfg['tb_size'], '512')
+        result = subprocess.run(
+            [str(self.LAUNCHER), '--stock-os', '--print-config'],
+            env=self.clean_env(NAC_RT_TB_SIZE='0'), capture_output=True, text=True,
+            timeout=120)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('NAC_RT_TB_SIZE must be an integer MiB value 1..4096',
+                      result.stderr)
+        launcher = (ROOT / 'run-native-qemu.sh').read_text()
+        self.assertIn('accel=tcg,thread=multi', launcher)
+        self.assertIn('-accel "$accel"', launcher)
 
     def test_stock_ui_arms_the_proven_lanes(self):
         cfg = self.config('--stock-ui')

@@ -327,6 +327,25 @@ case $smp in
     1|2|3|4) ;;
     *) echo "run-native-qemu.sh: NAC_RT_SMP must be 1, 2, 3 or 4 (got $smp)" >&2; exit 2 ;;
 esac
+# TCG translation-block cache. Default argv stays `-accel tcg,thread=multi`
+# (no tb-size): notes/boot-2026-11-28.md found TB_SIZE=512 noisy and not a
+# verified win, and notes/HANDOVER-DELTA-2026-11-28.md records 4-vCPU MTTCG
+# RCU stalls on Debian QEMU. Do not change thread=multi or the SMP default
+# here. NAC_RT_TB_SIZE=<MiB> is opt-in for a quiet-host remeasure only.
+tb_size=${NAC_RT_TB_SIZE:-}
+if [ -n "$tb_size" ]; then
+    case $tb_size in
+        ''|*[!0-9]*) echo "run-native-qemu.sh: NAC_RT_TB_SIZE must be an integer MiB value 1..4096 (got '$tb_size')" >&2; exit 2 ;;
+    esac
+    if [ "$tb_size" -lt 1 ] || [ "$tb_size" -gt 4096 ]; then
+        echo "run-native-qemu.sh: NAC_RT_TB_SIZE must be an integer MiB value 1..4096 (got '$tb_size')" >&2
+        exit 2
+    fi
+fi
+accel=tcg,thread=multi
+if [ -n "$tb_size" ]; then
+    accel=tcg,thread=multi,tb-size=$tb_size
+fi
 case $display_flag in
     ''|cocoa|sdl|none) ;;
     *) echo "run-native-qemu.sh: --display must be cocoa, sdl or none (got $display_flag)" >&2; exit 2 ;;
@@ -951,7 +970,7 @@ connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
 case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -2308,7 +2327,7 @@ full_screen_arg=
 if [ "$qemu_full_screen" = 1 ]; then
     full_screen_arg=-full-screen
 fi
-"$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m "$mem" \
+"$qemu" -M sabrelite -accel "$accel" -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
     -display "$display_arg" $full_screen_arg -monitor none -serial stdio $bt_qemu_args -nic "$net_nic_spec" "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \
