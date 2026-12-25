@@ -117,6 +117,10 @@ class S3(unittest.TestCase):
         conf = files[f'nac-full/run/systemd/system/{stock.CARPLAY_UNIT}.d/zz-s3.conf']
         self.assertIn(b'/usr/lib/ovip/AppFwk/Domains:', conf)
         self.assertIn(b'QML2_IMPORT_PATH=', conf)
+        self.assertIn(b'After=oip-pi-dipo.service nac-carplay-dipo.service '
+                      b'ovip-sys-hmi-uifwkmasterprocess.service '
+                      b'ovip-sys-hmi-uifwkappprocess.service '
+                      b'nac-broker.service\n', conf)
         self.assertNotIn(b'LD_PRELOAD=', conf)
         subprocess.run(['sh', '-n'], input=files['nac-full/scripts/carplay-s3.sh'], check=True)
 

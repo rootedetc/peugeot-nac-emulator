@@ -241,13 +241,19 @@ class StockLaneContract(unittest.TestCase):
                       'CarPlayApplication', text)
         self.assertIn('Type=notify', text)
         self.assertIn('After=nac-prepare.service dbus.service '
-                      'nac-carplay-dipo.service', text)
+                      'nac-carplay-dipo.service '
+                      'ovip-sys-hmi-uifwkmasterprocess.service '
+                      'ovip-sys-hmi-uifwkappprocess.service '
+                      'nac-broker.service', text)
         dropin = (REPO / 'emulator-rt' / 'guest' / 'stock-overlay' / 'run' /
                   'systemd' / 'system' /
                   'ovip-sys-conn-carplayapplication.service.d' /
                   'zz-nac-qemu.conf').read_text()
         self.assertIn('After=nac-prepare.service dbus.service '
-                      'nac-carplay-dipo.service', dropin)
+                      'nac-carplay-dipo.service '
+                      'ovip-sys-hmi-uifwkmasterprocess.service '
+                      'ovip-sys-hmi-uifwkappprocess.service '
+                      'nac-broker.service', dropin)
         self.assertNotIn('ExecStart=/bin/true', dropin)
 
 

@@ -606,7 +606,10 @@ def add_carplay_unit(builder: Builder, env: dict = None):
             b'[Unit]\nWants=' + CARPLAY_DIPO_SERVICE.encode() + b'\n'
             b'Wants=nac-carplay-dipo.service\n'
             b'After=' + CARPLAY_DIPO_SERVICE.encode()
-            + b' nac-carplay-dipo.service\n'
+            + b' nac-carplay-dipo.service'
+            b' ovip-sys-hmi-uifwkmasterprocess.service'
+            b' ovip-sys-hmi-uifwkappprocess.service'
+            b' nac-broker.service\n'
             b'[Service]\nEnvironment=QT_DEBUG_PLUGINS=1\n'
             b'Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1\n'
             b'Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:'

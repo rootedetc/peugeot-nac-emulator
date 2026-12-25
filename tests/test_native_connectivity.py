@@ -182,8 +182,16 @@ class OverlayContents(unittest.TestCase):
                    "zz-nac-connectivity.conf").read_text()
         self.assertIn("Wants=nac-carplay-dipo.service oip-pi-dipo.service",
                       carplay)
-        self.assertIn("After=nac-carplay-dipo.service oip-pi-dipo.service",
-                      carplay)
+        self.assertIn(
+            "After=nac-carplay-dipo.service oip-pi-dipo.service "
+            "ovip-sys-hmi-uifwkmasterprocess.service "
+            "ovip-sys-hmi-uifwkappprocess.service nac-broker.service",
+            carplay)
+        probe = (SCRIPTS / "connectivity-probe.sh").read_text()
+        self.assertIn("NAC_CONNECTIVITY_INTERNET ", probe)
+        self.assertIn("NAC_CONNECTIVITY_INTERNET_DLT ", probe)
+        self.assertIn("com.ovip.hmi.internet.InternetDataService", probe)
+        self.assertIn("com.wifiapp.service.dbus", probe)
         start = (SCRIPTS / "start-connectivity-apps.sh").read_text()
         self.assertIn("ovip-sys-conn-carplayapplication.service", start)
         self.assertIn("UIFWK_NAME=com.ovip.uifwk.internalApplicationService", start)
@@ -202,6 +210,98 @@ class OverlayContents(unittest.TestCase):
                           "ovip-sys-conn-carplayapplication.service",
                           "ovip-sys-conn-phone-app.service"):
             self.assertNotIn(forbidden, broker_unit)
+
+    def test_carplay_and_connectivity_ordering_has_no_cycles(self):
+        # Build directed edges (earlier -> later) from every relevant unit
+        # file and overlay drop-in (including the generated S3 drop-in).
+        overlay_sys = REPO / "emulator-rt/guest/stock-overlay/run/systemd/system"
+        conn_sys = CONN / "run/systemd/system"
+        unit_files = [
+            ("ovip-sys-conn-carplayapplication.service",
+             (overlay_sys / "ovip-sys-conn-carplayapplication.service").read_text()),
+            ("ovip-sys-conn-carplayapplication.service",
+             (overlay_sys / "ovip-sys-conn-carplayapplication.service.d/zz-nac-qemu.conf").read_text()),
+            ("ovip-sys-conn-carplayapplication.service",
+             (conn_sys / "ovip-sys-conn-carplayapplication.service.d/zz-nac-connectivity.conf").read_text()),
+            ("nac-carplay-dipo.service",
+             (overlay_sys / "nac-carplay-dipo.service").read_text()),
+            ("oip-pi-dipo.service",
+             (overlay_sys / "oip-pi-dipo.service.d/zz-nac-qemu.conf").read_text()),
+            ("nac-broker.service",
+             (overlay_sys / "nac-broker.service").read_text()),
+            ("nac-connectivity-apps.service",
+             (conn_sys / "nac-connectivity-apps.service").read_text()),
+            ("nac-report.service",
+             (overlay_sys / "nac-report.service").read_text()),
+            ("nac-mock-wifi.service",
+             (conn_sys / "nac-mock-wifi.service").read_text()),
+            ("ovip-sys-conn-internet-app.service",
+             (conn_sys / "ovip-sys-conn-internet-app.service.d/zz-nac-connectivity.conf").read_text()),
+        ]
+        # Include the generated zz-s3.conf bytes from stock_full_boot.
+        from unittest.mock import Mock
+        builder = Mock()
+        stock.add_carplay_unit(builder, {
+            "NAC_FULLOS_CARPLAY_UNIT": "1",
+            "NAC_FULLOS_CARPLAY_S3": "1",
+        })
+        for call in builder.add_file.call_args_list:
+            if call.args[0].endswith("zz-s3.conf"):
+                unit_files.append(("ovip-sys-conn-carplayapplication.service",
+                                   call.args[1].decode()))
+        for app_unit in ("ovip-sys-hmi-uifwkmasterprocess.service",
+                         "ovip-sys-hmi-uifwkappprocess.service"):
+            dropin = overlay_sys / f"{app_unit}.d/zz-nac-qemu.conf"
+            if dropin.is_file():
+                unit_files.append((app_unit, dropin.read_text()))
+
+        edges: dict[str, set[str]] = {}
+        for unit, text in unit_files:
+            section = ""
+            for raw in text.splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if line.startswith("[") and line.endswith("]"):
+                    section = line[1:-1]
+                    continue
+                if section != "Unit" or "=" not in line:
+                    continue
+                key, val = line.split("=", 1)
+                targets = val.split()
+                if key == "After":
+                    for earlier in targets:
+                        edges.setdefault(earlier, set()).add(unit)
+                elif key == "Before":
+                    for later in targets:
+                        edges.setdefault(unit, set()).add(later)
+
+        # CarPlay must depend on DIPO + master + UIAP + broker.
+        carplay_before = {u for u, later in edges.items()
+                          if "ovip-sys-conn-carplayapplication.service" in later}
+        for req in ("nac-carplay-dipo.service",
+                    "oip-pi-dipo.service",
+                    "ovip-sys-hmi-uifwkmasterprocess.service",
+                    "ovip-sys-hmi-uifwkappprocess.service",
+                    "nac-broker.service"):
+            self.assertIn(req, carplay_before)
+
+        # DFS cycle check across the entire collected graph.
+        state: dict[str, int] = {}
+
+        def dfs(node: str, trail: list[str]) -> None:
+            st = state.get(node, 0)
+            if st == 1:
+                self.fail(f"systemd ordering cycle: {' -> '.join(trail + [node])}")
+            if st == 2:
+                return
+            state[node] = 1
+            for nxt in sorted(edges.get(node, ())):
+                dfs(nxt, trail + [node])
+            state[node] = 2
+
+        for node in sorted(edges):
+            dfs(node, [])
 
     def test_report_runs_the_probe_and_reports_names(self):
         report = (REPO / "emulator-rt/guest/stock-overlay/report.sh").read_text()
