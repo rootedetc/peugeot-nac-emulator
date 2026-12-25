@@ -65,6 +65,12 @@ class RadioMockStockTests(unittest.TestCase):
         self.assertLess(idx_mock, idx_radio_app)
         self.assertLess(idx_radio_app, idx_diag_apps)
         self.assertIn("systemctl --no-block start ovip-sys-radio-app.service", text)
+        self.assertIn("NAC_STOCK_RADIO_APP_WAIT", text)
+        self.assertIn("ovip-sys-hmi-uifwkappprocess.service", text)
+        self.assertIn("nac-broker.service", text)
+        wait_at = text.index("NAC_STOCK_RADIO_APP_WAIT")
+        start_at = text.index("systemctl --no-block start ovip-sys-radio-app.service")
+        self.assertLess(wait_at, start_at)
 
     def test_radio_mock_markers_are_teed_to_console_not_log_only(self) -> None:
         text = RADIO_HOOK.read_text(encoding="utf-8")
@@ -92,6 +98,9 @@ class RadioMockStockTests(unittest.TestCase):
         self.assertIn("zz-radio-mock-journal.conf", launcher)
         self.assertIn("StandardOutput=journal+console", launcher)
         self.assertIn("StandardError=journal+console", launcher)
+        self.assertIn("NAC_FULLOS_RADIO_APP_JOURNAL_BEGIN", text)
+        self.assertIn("journalctl -u ovip-sys-radio-app.service", text)
+        self.assertIn("NAC_FULLOS_RADIO_APP unit=ovip-sys-radio-app.service", text)
 
     def test_mock_claims_all_seven_shipped_brscore_dbus_names(self) -> None:
         src = RADIO_SRC.read_text(encoding="utf-8")
@@ -422,6 +431,65 @@ int main(void) {
         launcher = LAUNCHER.read_text(encoding="utf-8")
         self.assertIn("ovip-sys-radio-app.service.d/zz-mesa-wayland.conf", launcher)
         self.assertIn("ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf", launcher)
+
+    def test_radio_app_dropin_waits_for_broker_uiap_and_sets_hmi_env(self) -> None:
+        stage = (ROOT / "emulator-rt/guest/stock-overlay/stage.sh").read_text(encoding="utf-8")
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        patterns = {
+            "stage.sh": (
+                r"ovip-sys-radio-app\.service\.d/zz-nac-stock-radio-tcg\.conf\n"
+                r"(.*?)\nEOF"
+            ),
+            "run-native-qemu.sh": (
+                r"ovip-sys-radio-app\.service\.d/zz-nac-stock-radio-tcg\.conf"
+                r"\" <<'EOF'\n(.*?)\nEOF"
+            ),
+        }
+        for label, text in (("stage.sh", stage), ("run-native-qemu.sh", launcher)):
+            m = re.search(patterns[label], text, re.S)
+            self.assertIsNotNone(m, f"missing radio-app TCG drop-in in {label}")
+            body = m.group(1)
+            self.assertIn(
+                "After=nac-mock-radio.service wayland.service "
+                "ovip-sys-hmi-uifwkmasterprocess.service "
+                "ovip-sys-hmi-uifwkappprocess.service nac-broker.service",
+                body,
+            )
+            self.assertIn("Wants=nac-mock-radio.service nac-broker.service ovip-sys-hmi-uifwkappprocess.service", body)
+            self.assertIn("Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1", body)
+            self.assertIn(
+                "Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket",
+                body,
+            )
+            self.assertIn("StandardOutput=journal+console", body)
+            self.assertIn("StandardError=journal+console", body)
+
+    def test_shipped_list_status_opcodes_match_mock_frames(self) -> None:
+        assets = _assets_root()
+        if assets is None:
+            self.skipTest("NAC_ASSETS firmware tree absent")
+        plugin = (
+            assets
+            / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+            / "usr/lib/ovip/AppFwk/Domains/libRadioServicesPlugin.so"
+        )
+        self.assertTrue(plugin.is_file(), plugin)
+        digest = __import__("hashlib").sha256(plugin.read_bytes()).hexdigest()
+        self.assertEqual(
+            digest,
+            "10932e64d58807c35faa292ea10c1fd68ecf62a4abd64e79f7c3beea90275ab8",
+        )
+        src = RADIO_SRC.read_text(encoding="utf-8")
+        # Status opcodes are request+1 and were recovered from
+        # CDBusSerializer::initDeserializeHash (0x29ae0):
+        #   0x22 tunerListBuildProgessIndication @ 0x22d9c
+        #   0x24 tunerStationListStatus          @ 0x2956c
+        #   0x25 tunerListInformation            @ 0x22e10
+        self.assertIn("put_header(f, cap, 0xE0, 0x22)", src)
+        self.assertIn("put_header(f, cap, 0xE0, 0x24)", src)
+        self.assertIn("put_header(f, cap, 0xE0, 0x25)", src)
+        self.assertIn("o = put_u8(f, o, cap, 100);", src)
+        self.assertIn("o = put_u8(f, o, cap, LIST_FM);", src)
 
 
 if __name__ == "__main__":

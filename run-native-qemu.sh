@@ -1772,12 +1772,17 @@ EOF
         : > "$rm_dir/with-radio-mock"
         cat > "$rm_dir/run/systemd/system/ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf" <<'EOF'
 [Unit]
-Wants=nac-mock-radio.service
-After=nac-mock-radio.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service
+Wants=nac-mock-radio.service nac-broker.service ovip-sys-hmi-uifwkappprocess.service
+After=nac-mock-radio.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service nac-broker.service
 [Service]
 WatchdogSec=0
 TimeoutStartSec=900
 TimeoutStopSec=600s
+Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+StandardOutput=journal+console
+StandardError=journal+console
 EOF
         cat > "$rm_dir/run/systemd/system/ovip-sys-radio-app.service.d/zz-mesa-wayland.conf" <<'EOF'
 [Unit]

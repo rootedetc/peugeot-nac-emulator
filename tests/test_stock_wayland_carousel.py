@@ -550,6 +550,15 @@ bus() {
         self.assertIn("ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf", self.stage_text)
         self.assertIn("ovip-sys-radio-app.service.d/zz-mesa-wayland.conf", self.stage_text)
         self.assertIn("TimeoutStartSec=900", self.stage_text)
+        radio_tcg = re.search(
+            r"ovip-sys-radio-app\.service\.d/zz-nac-stock-radio-tcg\.conf\n(.*?)\nEOF",
+            self.stage_text, re.S)
+        self.assertIsNotNone(radio_tcg, "missing radio-app TCG drop-in")
+        radio_body = radio_tcg.group(1)
+        self.assertIn("nac-broker.service", radio_body)
+        self.assertIn("ovip-sys-hmi-uifwkappprocess.service", radio_body)
+        self.assertIn("Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1", radio_body)
+        self.assertIn("StandardOutput=journal+console", radio_body)
 
 
 if __name__ == '__main__':

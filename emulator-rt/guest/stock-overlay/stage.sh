@@ -593,12 +593,17 @@ NAC_STAGE_FILTER
         $BB mkdir -p /run/nac-etc-systemd/ovip-sys-radio-app.service.d
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf
 [Unit]
-Wants=nac-mock-radio.service
-After=nac-mock-radio.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service
+Wants=nac-mock-radio.service nac-broker.service ovip-sys-hmi-uifwkappprocess.service
+After=nac-mock-radio.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service nac-broker.service
 [Service]
 WatchdogSec=0
 TimeoutStartSec=900
 TimeoutStopSec=600s
+Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+StandardOutput=journal+console
+StandardError=journal+console
 EOF
         if ! $BB test -f /run/nac-etc-systemd/ovip-sys-radio-app.service.d/zz-mesa-wayland.conf; then
             $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-radio-app.service.d/zz-mesa-wayland.conf

@@ -885,6 +885,29 @@ fi
 if [ -x /run/nac-full/connectivity-probe.sh ]; then
     /bin/sh /run/nac-full/connectivity-probe.sh
 fi
+# RadioApp is opt-in on the radio-mock lane. Capture its unit state and
+# journal so a startup SEGV or QML/HMI error is visible in the report even
+# when the serial console only shows systemd's "status=11/SEGV" line.
+if [ -e /run/nac-full/with-radio-mock ] || [ "${NAC_STOCK_RADIO_MOCK:-0}" = "1" ]; then
+    radio_active=$(systemctl is-active ovip-sys-radio-app.service 2>/dev/null | head -n 1)
+    echo "NAC_FULLOS_RADIO_APP unit=ovip-sys-radio-app.service active=${radio_active:-unknown}"
+    if systemctl show -p ExecStart ovip-sys-radio-app.service >/dev/null 2>&1; then
+        for _prop in ExecStart Environment User StandardError StandardOutput NotifyAccess ActiveState Result; do
+            _val=$(systemctl show -p "$_prop" ovip-sys-radio-app.service 2>/dev/null |
+                   sed -n "s/^${_prop}=//p" | head -n 1 | cut -c1-400)
+            echo "NAC_FULLOS_RADIO_APP prop=${_prop} value=${_val:-?}"
+        done
+    fi
+    echo "NAC_FULLOS_RADIO_APP_JOURNAL_BEGIN unit=ovip-sys-radio-app.service"
+    if [ -x /usr/bin/journalctl ]; then
+        /usr/bin/journalctl -u ovip-sys-radio-app.service --no-pager -n 80 2>/dev/null |
+            tail -n 40 |
+            while IFS= read -r line; do
+                echo "NAC_FULLOS_RADIO_APP_JOURNAL line=${line}"
+            done
+    fi
+    echo "NAC_FULLOS_RADIO_APP_JOURNAL_END"
+fi
 echo "NAC_FULLOS_READY verdict=${verdict} failed_units=${failed_count}"
 
 # W63: one row that makes the next run self-measuring instead of reconstructed.

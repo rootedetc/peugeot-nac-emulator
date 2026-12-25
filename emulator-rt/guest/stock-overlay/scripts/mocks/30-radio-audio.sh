@@ -194,10 +194,25 @@ fi
 
 if [ "$NAC_RADIO_MOCK_ONLY" = "1" ]; then
     # Optional shipped RadioApp start. Default non-mock boots never source
-    # this branch. --no-block: RadioApp Requires=wayland/master and may still
-    # be waiting on those units; the mock hook must return so its own unit
-    # stays active.
+    # this branch. The mock hook itself runs as soon as D-Bus is up, which is
+    # before nac-broker / UIAP. Starting RadioApp then applied the FM station
+    # list into an HMI that was not ready and the shipped process SEGV'd.
+    # Wait until broker + UIAP are active, then --no-block so this unit can
+    # stay alive. zz-nac-stock-radio-tcg.conf also After=/Wants= those units.
     if [ -x /usr/bin/systemctl ] || [ -x /bin/systemctl ]; then
+        radio_wait=0
+        radio_uiap=unknown
+        radio_broker=unknown
+        while [ "$radio_wait" -lt 600 ]; do
+            radio_uiap=$(systemctl is-active ovip-sys-hmi-uifwkappprocess.service 2>/dev/null || true)
+            radio_broker=$(systemctl is-active nac-broker.service 2>/dev/null || true)
+            if [ "$radio_uiap" = "active" ] && [ "$radio_broker" = "active" ]; then
+                break
+            fi
+            radio_wait=$((radio_wait + 1))
+            sleep 1
+        done
+        echo "NAC_STOCK_RADIO_APP_WAIT uiap=${radio_uiap:-unknown} broker=${radio_broker:-unknown} waited=${radio_wait}s"
         if systemctl --no-block start ovip-sys-radio-app.service >/dev/null 2>&1; then
             echo "NAC_STOCK_RADIO_APP_START unit=ovip-sys-radio-app.service mode=optional"
         else
