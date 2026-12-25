@@ -537,6 +537,18 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertEqual(env["NAC_VUC_HOME_TRIGGER_PATH"], str(d / "trig"))
             self.assertEqual(env["NAC_VUC_PERSIST_DIR"], str(d / "persist"))
             self.assertNotIn("NAC_STOCK_HMI_APPS", env)
+            self.assertNotIn("NAC_STOCK_GAL2D_WITNESS", env)
+
+    def test_build_probe_env_enables_gal2d_marker_for_combined_modes(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            for mode in ("1", "settings-first"):
+                with self.subTest(mode=mode):
+                    env = probe.build_probe_env(
+                        {"NAC_PROBE_COMBINED": mode},
+                        d / "mon", d / "trace", d / "trig", d / "persist",
+                        assets=d, qemu=d / "qemu")
+                    self.assertEqual(env["NAC_STOCK_GAL2D_WITNESS"], "1")
 
     def test_build_probe_env_defaults_to_the_installed_unified_qemu(self):
         # The unified seven-patch build carries qemu-vuc-sync.patch, so the

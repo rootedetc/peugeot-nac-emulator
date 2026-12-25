@@ -9,6 +9,7 @@ NAC_PROBE_CLIMATE_TIMEOUT_S isolates Climate instead. NAC_PROBE_COMBINED=1
 takes precedence with apps enabled and tries Climate, A/C, HOME, Settings,
 HOME. NAC_PROBE_COMBINED=settings-first reverses the app order. Set
 NAC_MOCK_VEHICLE_OBSERVE=1 with VCAR for sensor changes.
+The combined witness enables the GAL2D completion marker by default.
 
 Offline prerequisites are resolved once, before the boot, exactly the way
 run-native-qemu.sh resolves them: the asset root is NAC_ASSETS, else this
@@ -745,6 +746,8 @@ def build_probe_env(base_env, sock: Path, trace: Path, trig: Path, persist: Path
     env["NAC_VUC_QEMU"] = str(qemu_bin.absolute())
     env["NAC_QEMU"] = env["NAC_VUC_QEMU"]
     env["NAC_HOME_TRACE_CAROUSEL_ROUND_TRIPS"] = "1"
+    if env.get("NAC_PROBE_COMBINED") in ("1", "settings-first"):
+        env.setdefault("NAC_STOCK_GAL2D_WITNESS", "1")
     env["NAC_HOME_PLUGIN_OUT"] = str(trace)
     env["NAC_VUC_HOME_TRIGGER_PATH"] = str(trig)
     env["NAC_VUC_PERSIST_DIR"] = str(persist)
