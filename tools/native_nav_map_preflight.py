@@ -465,6 +465,110 @@ def _debugfs_binary(explicit: str | None) -> str | None:
     return find_e2fs_tool("debugfs")
 
 
+def _debugfs_text(debugfs: str, image: str, request: str,
+                  timeout: int = 30) -> str:
+    """Run one read-only debugfs request and return combined output."""
+    try:
+        proc = subprocess.run(
+            [debugfs, "-R", request, image],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=timeout, check=False, text=True)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return (proc.stdout or "") + (proc.stderr or "")
+
+
+def _debugfs_missing(text: str) -> bool:
+    lowered = text.lower()
+    return ("file not found" in lowered or
+            "not found by ext2_lookup" in lowered)
+
+
+def _guest_join(guest_dir: str, name: str) -> str:
+    if not guest_dir:
+        return "/" + name
+    return guest_dir.rstrip("/") + "/" + name
+
+
+def inspect_image_layout(debugfs: str, image: str, guest_dir: str) -> dict:
+    """Read-only layout facts for one guest map directory inside an image.
+
+    Image inspection dumps only the two required databases, so directory
+    checks on that temp tree would miss a real ``current`` symlink and
+    invent ``missing_current_dir``. Ask debugfs instead; never write.
+    """
+    listing = _debugfs_text(debugfs, image, "ls -l %s" % (guest_dir or "/"))
+    present = bool(listing) and not _debugfs_missing(listing)
+    entries = []
+    if present:
+        for line in listing.splitlines():
+            parts = line.split()
+            # debugfs prints a version banner, then inode/mode rows.
+            if len(parts) < 8 or not parts[0].isdigit():
+                continue
+            if parts[-1] not in (".", ".."):
+                entries.append(parts[-1])
+    current_path = _guest_join(guest_dir, "current")
+    current_stat = _debugfs_text(debugfs, image, "stat %s" % current_path)
+    current_kind = None
+    current_target = None
+    if current_stat and not _debugfs_missing(current_stat):
+        if "Type: symlink" in current_stat or "Fast link dest:" in current_stat:
+            current_kind = "symlink"
+            for line in current_stat.splitlines():
+                if "Fast link dest:" in line:
+                    current_target = line.split(":", 1)[1].strip().strip('"')
+                    break
+        elif "Type: directory" in current_stat:
+            current_kind = "directory"
+        else:
+            current_kind = "other"
+    pois_path = _guest_join(guest_dir, "current/POIs")
+    if current_kind == "symlink" and current_target and not os.path.isabs(
+            current_target):
+        pois_path = _guest_join(guest_dir, current_target.rstrip("/") + "/POIs")
+    pois_stat = _debugfs_text(debugfs, image, "stat %s" % pois_path)
+    pois_dir = bool(pois_stat) and not _debugfs_missing(pois_stat) and (
+        "Type: directory" in pois_stat)
+    return {
+        "guest_dir": guest_dir or "/",
+        "present": present,
+        "entries": entries[:50],
+        "current_kind": current_kind,
+        "current_target": current_target,
+        "pois_dir": pois_dir,
+        "partition_offset": 0,
+    }
+
+
+def apply_image_layout(dataset: dict, layout: dict) -> None:
+    """Replace temp-dump current/POI warnings with the image's real layout."""
+    dataset["image_layout"] = layout
+    warnings = [w for w in dataset.get("warnings", [])
+                if w not in ("missing_current_dir", "missing_current_pois_dir")]
+    reasons = list(dataset.get("reasons", []))
+    current_kind = layout.get("current_kind")
+    dataset["current_dir"] = current_kind in ("directory", "symlink")
+    dataset["pois_dir"] = bool(layout.get("pois_dir"))
+    dataset["current_symlink"] = layout.get("current_target")
+    if current_kind == "symlink":
+        target = layout.get("current_target") or ""
+        warnings.append("image_current_symlink:%s" % target)
+        if os.path.isabs(target):
+            reasons.append("symlink_not_relative")
+        elif ".." in Path(target).parts:
+            reasons.append("symlink_escapes_map_tree")
+    elif not dataset["current_dir"]:
+        warnings.append("missing_current_dir")
+    if not dataset["pois_dir"]:
+        warnings.append("missing_current_pois_dir")
+    if layout.get("entries"):
+        dataset["entry_names"] = list(layout["entries"])
+    dataset["warnings"] = warnings
+    dataset["reasons"] = reasons
+    dataset["ok"] = not reasons
+
+
 def inspect_image_dataset(image: str, debugfs: str | None,
                           warnings: list) -> dict:
     """Dump PSA.NKS/ROOT.NDS out of the image with debugfs (read-only)."""
@@ -480,6 +584,8 @@ def inspect_image_dataset(image: str, debugfs: str | None,
     candidates = (GUEST_MAP_ROOT, "/map", "")
     temporary = tempfile.mkdtemp(prefix="nac-nav-preflight-")
     try:
+        seen_map_dir = None
+        seen_layout = None
         for guest_dir in candidates:
             staged = os.path.join(temporary, "map")
             os.makedirs(staged, exist_ok=True)
@@ -496,11 +602,16 @@ def inspect_image_dataset(image: str, debugfs: str | None,
                     continue
                 if os.path.isfile(out) and os.path.getsize(out) > 0:
                     found += 1
+            layout = inspect_image_layout(debugfs, image, guest_dir)
+            if layout["present"] and seen_map_dir is None:
+                seen_map_dir = guest_dir or "/"
+                seen_layout = layout
             if found == 2:
                 dataset = inspect_directory_dataset(
                     staged, "image_map_dir" if guest_dir else "image_root")
                 dataset["image_guest_dir"] = guest_dir or "/"
                 dataset["inspection"] = "debugfs-dump"
+                apply_image_layout(dataset, layout)
                 return {"ok": dataset["ok"], "blocked": None,
                         "detail": None, "map_dir": dataset["root"],
                         "dataset": dataset}
@@ -509,18 +620,51 @@ def inspect_image_dataset(image: str, debugfs: str | None,
                     staged, "image_map_dir" if guest_dir else "image_root")
                 dataset["image_guest_dir"] = guest_dir or "/"
                 dataset["inspection"] = "debugfs-dump"
+                apply_image_layout(dataset, layout)
                 dataset.setdefault("warnings", []).append(
                     "image_incomplete_dataset")
+                missing = [name for name in (MAP_UPDATE_FILE, MAP_ROOT_DB)
+                           if not (dataset.get("files") or {}).get(
+                               name, {}).get("present")]
+                detail = "image holds only one of the two required files under %s" % (
+                    guest_dir or "/")
+                if missing:
+                    detail += " (missing %s)" % ", ".join(missing)
                 return {"ok": False, "blocked": None,
-                        "detail": "image holds only one of the two required "
-                                  "files under %s" % (guest_dir or "/"),
+                        "detail": detail,
                         "map_dir": dataset["root"], "dataset": dataset}
+        detail = "no %s under %s in the image" % (
+            MAP_UPDATE_FILE, ", ".join(c or "/" for c in candidates))
+        dataset = None
+        if seen_layout is not None:
+            extras = [name for name in seen_layout.get("entries") or ()
+                      if name not in (MAP_UPDATE_FILE, MAP_ROOT_DB, "current",
+                                      "DATA")]
+            detail = ("%s exists but holds neither %s nor %s"
+                      % (seen_map_dir, MAP_UPDATE_FILE, MAP_ROOT_DB))
+            if extras:
+                detail += " (saw %s)" % ", ".join(extras[:8])
+            dataset = {
+                "kind": "image_map_dir",
+                "root": None,
+                "image_guest_dir": seen_map_dir,
+                "inspection": "debugfs-layout",
+                "files": {},
+                "current_dir": seen_layout.get("current_kind") in (
+                    "directory", "symlink"),
+                "pois_dir": bool(seen_layout.get("pois_dir")),
+                "entry_names": list(seen_layout.get("entries") or ()),
+                "image_layout": seen_layout,
+                "reasons": ["image_missing_map_dir"],
+                "warnings": [],
+                "ok": False,
+            }
         return {
             "ok": False,
             "blocked": None,
-            "detail": "no %s under %s in the image" % (
-                MAP_UPDATE_FILE, ", ".join(c or "/" for c in candidates)),
+            "detail": detail,
             "map_dir": None,
+            "dataset": dataset,
         }
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
@@ -615,7 +759,7 @@ def preflight(map_path: str | None, *, drive_image: str | None = None,
             elif not dumped["ok"]:
                 if dataset is None:
                     reasons.append("image_missing_map_dir")
-                if dumped["detail"] and dataset is None:
+                if dumped["detail"]:
                     warnings.append(dumped["detail"])
             if dataset is not None:
                 reasons.extend(dataset.get("reasons", []))

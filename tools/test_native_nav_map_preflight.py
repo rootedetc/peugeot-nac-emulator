@@ -515,8 +515,9 @@ class ImageInspectionTests(FixtureCase):
         else:
             make_dataset(source / "media" / "nav")
         image = self.path("owner.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
         subprocess.run(
-            ["mke2fs", "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
              "^orphan_file", "-L", pfp.DEFAULT_LABEL, "-d", str(source),
              image, "8M"], check=True, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
@@ -559,8 +560,9 @@ class ImageInspectionTests(FixtureCase):
         source = Path(self.path("src", "map"))
         write_bytes(source / "PSA.NKS", placeholder_bytes())
         image = self.path("ph.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
         subprocess.run(
-            ["mke2fs", "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
              "^orphan_file", "-d", str(self.path("src")), image, "8M"],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         report = pfp.preflight(image)
@@ -572,13 +574,58 @@ class ImageInspectionTests(FixtureCase):
         source.mkdir()
         write_bytes(source / "unrelated.txt", b"x" * 4096)
         image = self.path("empty.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
         subprocess.run(
-            ["mke2fs", "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
              "^orphan_file", "-d", str(source), image, "8M"],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         report = pfp.preflight(image)
         self.assertEqual(report["verdict"], "FAIL")
         self.assertIn("image_missing_map_dir", report["reasons"])
+
+    def test_image_reports_current_symlink_instead_of_missing_dir(self):
+        source = Path(self.path("src"))
+        map_dir = make_dataset(source)
+        target = Path("DATA/00000028/00026918/00075636")
+        (map_dir / target).mkdir(parents=True)
+        shutil.rmtree(map_dir / "current")
+        (map_dir / "current").symlink_to(str(target))
+        image = self.path("symlink.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+             "^orphan_file", "-L", pfp.DEFAULT_LABEL, "-d", str(source),
+             image, "8M"], check=True, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+        report = pfp.preflight(image)
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertTrue(report["dataset"]["current_dir"])
+        self.assertEqual(report["dataset"]["current_symlink"], str(target))
+        self.assertFalse(any(w == "missing_current_dir" for w in report["warnings"]))
+        self.assertTrue(any(w.startswith("image_current_symlink:")
+                            for w in report["warnings"]))
+        self.assertTrue(any(w == "missing_current_pois_dir"
+                            for w in report["warnings"]))
+
+    def test_image_map_dir_without_required_files_names_the_layout(self):
+        source = Path(self.path("src", "map"))
+        source.mkdir(parents=True)
+        write_bytes(source / "PRODUCT.NDS", pfp.SQLITE_HEADER + b"\x11" * 1024)
+        image = self.path("product-only.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+             "^orphan_file", "-d", str(self.path("src")), image, "8M"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        report = pfp.preflight(image)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("image_missing_map_dir", report["reasons"])
+        self.assertTrue(any("PRODUCT.NDS" in warning
+                            for warning in report["warnings"]))
+        self.assertEqual(report["dataset"]["image_guest_dir"], "/map")
+        self.assertIn("PRODUCT.NDS", report["dataset"]["entry_names"])
+        self.assertFalse(any(name.startswith("(")
+                             for name in report["dataset"]["entry_names"]))
 
 
 class ImageInspectionUnavailableTests(FixtureCase):
