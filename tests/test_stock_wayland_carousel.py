@@ -72,8 +72,27 @@ class StockWaylandCarouselStaging(unittest.TestCase):
                     r'.*?WatchdogSec=1800s\nTimeoutStartSec=900',
                     self.stage_text, re.S)
                 self.assertIsNotNone(tcg, 'missing TCG watchdog loop for master/appprocess')
+                self.assertNotIn('WatchdogSec=', body)
             else:
                 self.assertIn('WatchdogSec=1800s', body)
+
+    def test_stock_wayland_dropin_count_matches_stage_marker(self) -> None:
+        self.assertIn(
+            'echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=22"',
+            self.stage_text)
+        begin = self.stage_text.index("        $BB mkdir -p", self.stage_text.index(
+            "# Restore only the non-display"))
+        end = self.stage_text.index("\nNAC_STAGE_STOCK_DROPINS", begin)
+        script = self.stage_text[begin:end] + "\nNAC_STAGE_STOCK_DROPINS\n"
+        script = script.replace("/run/nac-etc-systemd/", "./units/")
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["sh", "-ec", script], cwd=tmp, check=True,
+                           capture_output=True)
+            dropins = sorted(Path(tmp).glob("units/*.d/*.conf"))
+            self.assertEqual(
+                len(dropins), 22,
+                "staged drop-ins: " + ", ".join(
+                    str(p.relative_to(tmp)) for p in dropins))
 
     def test_master_before_hmi_and_datetimedisp_ordering(self) -> None:
         self.assertIn('nac-datetimedisp.service', self.stage_text)
