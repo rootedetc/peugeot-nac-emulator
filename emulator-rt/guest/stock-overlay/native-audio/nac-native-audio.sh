@@ -81,11 +81,18 @@ pick_card() {
         echo "$forced:${forced_pcm:-0}"
         return 0
     fi
-    # /proc/asound/cards lines are ` 0 [imxesai   ]: platform - ...`: field 1 is
-    # the card NUMBER and field 2 is the bracketed card ID ("[imxesai").
+    # /proc/asound/cards lines are ` 0 [imxesai   ]: platform - ...`: field 1
+    # is the card NUMBER, field 2 the bracketed card ID ("[imxesai"), and the
+    # driver follows "]:". Only a USB-Audio driver card is a genuine sink in
+    # this guest: gated evidence shows the imxesai/stub cards expose playback
+    # PCMs (pcmC0D0p ... in /dev/snd) but the ESAI has no usable DMA path in
+    # the emulator (the shipped ESAI sink watchdog-kills PulseAudio), and
+    # the serial witness lane needs the pipe sink when no USB card exists.
+    # So: cards file present -> USB-Audio cards only, in file order. Cards file
+    # unreadable: fall back to any card directory with playback evidence.
     candidates=
     if [ -r "$asound/cards" ]; then
-        candidates=$(awk '/^ *[0-9]+ +\[/{print $1}' "$asound/cards" 2>/dev/null) || candidates=
+        candidates=$(awk '/^ *[0-9]+ +\[/ && /\]: USB-Audio/{print $1}' "$asound/cards" 2>/dev/null) || candidates=
     else
         for dir in "$asound"/card[0-9]*; do
             [ -e "$dir" ] || continue
@@ -151,6 +158,28 @@ prepare)
     stock=${2:?}
     out=${3:?}
     picked=$(pick_card) || exit 2
+    # PulseAudio can start before udev coldplug has loaded snd-usb-audio and
+    # probed the card (gated runs: PA chose the pipe sink while the USB card
+    # appeared only later). Wait a bounded time for a USB playback card to
+    # appear instead of deciding the sink from that early snapshot; the
+    # drop-in raises TimeoutStartSec to 300 for this ExecStartPre. A forced
+    # card never waits (pick_card always returns non-empty for it), and
+    # NAC_NATIVE_AUDIO_CARD_WAIT=0 disables the wait.
+    card_wait=${NAC_NATIVE_AUDIO_CARD_WAIT:-120}
+    case $card_wait in ''|*[!0-9]*) card_wait=120 ;; esac
+    waited=0
+    while [ -z "$picked" ] && [ "$waited" -lt "$card_wait" ]; do
+        sleep 1
+        waited=$((waited + 1))
+        picked=$(pick_card) || exit 2
+    done
+    if [ "$waited" -gt 0 ]; then
+        if [ -n "$picked" ]; then
+            echo "NAC_NATIVE_AUDIO_CARD_WAIT waited=${waited}s found=1 picked=$picked"
+        else
+            echo "NAC_NATIVE_AUDIO_CARD_WAIT waited=${waited}s found=0"
+        fi
+    fi
     card=${picked%%:*}
     pcm=${picked#*:}
     if [ -z "$picked" ]; then card=; pcm=; fi

@@ -84,7 +84,11 @@ class NativeAudioPrepareTests(unittest.TestCase):
     def prepare(self, env=None):
         run_env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C",
                    "NAC_ASOUND_ROOT": str(self.asound),
-                   "NAC_NATIVE_SND_ROOT": str(self.snd)}
+                   "NAC_NATIVE_SND_ROOT": str(self.snd),
+                   # The guest prepare waits up to 120 s for a late-appearing
+                   # USB card; fixture tests pin that off except the one
+                   # delayed-appearance test that overrides it.
+                   "NAC_NATIVE_AUDIO_CARD_WAIT": "0"}
         if env:
             run_env.update(env)
         result = subprocess.run(
@@ -95,37 +99,47 @@ class NativeAudioPrepareTests(unittest.TestCase):
     def prepared_lines(self):
         return self.out.read_text().splitlines()
 
-    def test_first_card_number_drives_the_alsa_sink(self):
-        self.write_cards(HDA_FIRST_CARD)
+    def test_usb_card_wins_over_an_earlier_generic_card(self):
+        # Only a USB-Audio driver card is a genuine sink in this guest: the
+        # imxesai/stub cards expose playback PCMs but have no usable DMA
+        # path in the emulator, so an earlier generic card must not win.
+        self.write_cards(
+            " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n"
+            " 1 [Audio          ]: USB-Audio - QEMU USB Audio\n")
         self.add_card(0, playbacks=(0,), captures=(0,))
         self.add_card(1, playbacks=(3,), captures=(3,))
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.prepared_lines(), [
             ".fail",
-            ALSASINK % "0,0",
+            ALSASINK % "1,3",
             "set-default-sink nac_native_alsa",
             NATIVE_UNIX,
         ])
         self.assertEqual(
             result.stdout.strip(),
-            "NAC_NATIVE_AUDIO_PREPARE card=0 pcm=0 sink=module-alsa-sink")
+            "NAC_NATIVE_AUDIO_PREPARE card=1 pcm=3 sink=module-alsa-sink")
 
-    def test_card_id_is_never_used_as_the_device_number(self):
-        """Regression: awk $2 produced '[imxesai', so hw:[imxesai,0 was emitted."""
+    def test_imxesai_playback_alone_keeps_the_pipe_sink(self):
+        """Regression: awk $2 produced '[imxesai', so hw:[imxesai,0 was emitted.
+
+        And gated evidence shows imxesai playback evidence alone must NOT
+        become the ALSA sink (no usable ESAI DMA in the emulator).
+        """
         self.write_cards(IMX_SINGLE_CARD)
         self.add_card(0, playbacks=(0,), captures=(0,))
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         config = self.out.read_text()
-        self.assertIn(ALSASINK % "0,0", config)
+        self.assertIn(PIPE_LINE, config)
+        self.assertNotIn("module-alsa-sink", config)
         for bogus in ("[imxesai", "hw:imxesai", "hw:[", "card=[", "pcm= "):
             with self.subTest(bogus=bogus):
                 self.assertNotIn(bogus, config)
                 self.assertNotIn(bogus, result.stdout)
 
     def test_plain_unindented_card_line_still_matches(self):
-        self.write_cards("0 [Loopback ]: Loopback - Loopback\n"
+        self.write_cards("0 [Loopback ]: USB-Audio - Loopback\n"
                          "                      Loopback 1\n")
         self.add_card(0, playbacks=(0,), captures=(0,))
         result = self.prepare()
@@ -133,8 +147,8 @@ class NativeAudioPrepareTests(unittest.TestCase):
         self.assertEqual(self.prepared_lines()[1], ALSASINK % "0,0")
 
     def test_compact_card_line_without_padding_matches(self):
-        """Kernel pads ids to 16 columns, but `0 [imxesai]:` must also parse."""
-        self.write_cards(IMX_SINGLE_CARD_COMPACT)
+        """Kernel pads ids to 16 columns, but `0 [Audio]:` must also parse."""
+        self.write_cards(" 0 [Audio]: USB-Audio - QEMU USB Audio\n")
         self.add_card(0, playbacks=(0,), captures=(0,))
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -142,7 +156,7 @@ class NativeAudioPrepareTests(unittest.TestCase):
         self.assertIn("card=0 pcm=0", result.stdout)
 
     def test_padded_and_full_width_card_ids_both_parse(self):
-        for body in (IMX_SINGLE_CARD,
+        for body in (" 0 [Audio           ]: USB-Audio - QEMU USB Audio\n",
                      " 0 [0123456789abcdef]: USB-Audio - device\n"):
             with self.subTest(body=body):
                 self.write_cards(body)
@@ -152,7 +166,7 @@ class NativeAudioPrepareTests(unittest.TestCase):
                 self.assertEqual(self.prepared_lines()[1], ALSASINK % "0,0")
 
     def test_two_digit_card_number_is_kept_whole(self):
-        self.write_cards("12 [imxesai        ]: imx-audio - imx-audio-esai\n")
+        self.write_cards("12 [Audio          ]: USB-Audio - QEMU USB Audio\n")
         self.add_card(12, playbacks=(0,), captures=(0,))
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -167,7 +181,7 @@ class NativeAudioPrepareTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), PIPE_MARKER)
 
     def test_playback_pcm_index_is_carried_into_the_device_string(self):
-        self.write_cards(IMX_SINGLE_CARD)
+        self.write_cards(" 0 [Audio          ]: USB-Audio - QEMU USB Audio\n")
         self.add_card(0, playbacks=(2,), captures=(0,))
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -183,8 +197,10 @@ class NativeAudioPrepareTests(unittest.TestCase):
             ".fail", PIPE_LINE, "set-default-sink nac_native_pcm", NATIVE_UNIX])
         self.assertEqual(result.stdout.strip(), PIPE_MARKER)
 
-    def test_first_capture_only_card_does_not_hide_a_playback_card(self):
-        self.write_cards(TWO_IMX_CARDS)
+    def test_first_capture_only_card_does_not_hide_the_usb_card(self):
+        self.write_cards(
+            " 0 [imxspdif       ]: imx-spdif - imx-spdif\n"
+            " 1 [Audio          ]: USB-Audio - QEMU USB Audio\n")
         self.add_card(0, playbacks=(), captures=(0,))
         self.add_card(1, playbacks=(0,), captures=(0,))
         result = self.prepare()
@@ -280,6 +296,22 @@ class NativeAudioPrepareTests(unittest.TestCase):
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.prepared_lines()[1], PIPE_LINE)
+
+    def test_late_appearing_usb_card_is_picked_up_by_the_wait(self):
+        # PulseAudio can start before udev coldplug probes snd-usb-audio;
+        # prepare waits (bounded) for the USB playback evidence instead of
+        # deciding the sink from that early snapshot.
+        import threading
+        self.write_cards(IMX_SINGLE_CARD +
+                         " 5 [Audio           ]: USB-Audio - QEMU USB Audio\n")
+        self.add_card(0, playbacks=(0,), captures=(0,))
+        self.add_card(5, playbacks=(), captures=())
+        threading.Timer(2.0, lambda: (self.snd / "pcmC5D0p").touch()).start()
+        result = self.prepare(env={"NAC_NATIVE_AUDIO_CARD_WAIT": "10"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "5,0")
+        self.assertIn("NAC_NATIVE_AUDIO_CARD_WAIT waited=", result.stdout)
+        self.assertIn("found=1 picked=5:0", result.stdout)
 
     def test_generated_config_is_atomic(self):
         self.write_cards(IMX_SINGLE_CARD)

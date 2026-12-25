@@ -187,7 +187,8 @@ class GuestCardSelection(unittest.TestCase):
              str(out)],
             capture_output=True, text=True,
             env=dict(os.environ, NAC_NATIVE_ASOUND_ROOT=str(root),
-                     NAC_NATIVE_SND_ROOT=str(Path(root) / "snd-empty")))
+                     NAC_NATIVE_SND_ROOT=str(Path(root) / "snd-empty"),
+                     NAC_NATIVE_AUDIO_CARD_WAIT="0"))
         return res, (out.read_text() if out.exists() else "")
 
     def test_usb_card_with_pcm_is_selected_by_index(self):
