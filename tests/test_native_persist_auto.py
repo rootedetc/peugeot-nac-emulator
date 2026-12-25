@@ -245,8 +245,10 @@ class GuestHelperTests(unittest.TestCase):
         self.assertLess(seed.index('waited=0'), seed.index('VCAR_MNT_WT_ABSENT'))
         unit = (VCAR_SEED.parents[1] / 'run/systemd/system/'
                 'vcar-calibration.service').read_text()
-        self.assertIn('After=nac-prepare.service nac-datetimedisp.service '
-                      'nac-vuc-persist.service Data-mnt-wt.service', unit)
+        self.assertIn('Wants=pas-daemon.service', unit)
+        self.assertIn('After=pas-daemon.service nac-prepare.service '
+                      'nac-datetimedisp.service nac-vuc-persist.service '
+                      'Data-mnt-wt.service', unit)
         self.assertIn('Before=ovip-sys-veh-climate.service '
                       'ovip-sys-veh-drive-app.service', unit)
         self.assertIn('Environment=NAC_VCAR_MNT_WAIT_S=60', unit)
