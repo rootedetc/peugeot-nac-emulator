@@ -684,12 +684,18 @@ class Qmp:
         self.cmd({'execute': 'qmp_capabilities'})
 
     def cmd(self, obj):
-        self.f.write(json.dumps(obj).encode() + b'\n')
-        self.f.flush()
-        while True:
-            msg = json.loads(self.f.readline())
-            if 'return' in msg or 'error' in msg:
-                return msg
+        try:
+            self.f.write(json.dumps(obj).encode() + b'\n')
+            self.f.flush()
+            while True:
+                line = self.f.readline()
+                if not line:
+                    raise RuntimeError('QMP connection closed')
+                msg = json.loads(line)
+                if 'return' in msg or 'error' in msg:
+                    return msg
+        except (BrokenPipeError, ConnectionResetError) as exc:
+            raise RuntimeError('QMP connection closed') from exc
 
     def screendump(self, out_path):
         return self.cmd({'execute': 'screendump',

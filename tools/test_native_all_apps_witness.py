@@ -323,6 +323,75 @@ class ConsoleAccounting(unittest.TestCase):
         self.assertIsNone(witness.parse_failed_count("no markers"))
         self.assertFalse(witness.gal2d_blit_ok("NAC_GAL2D_BLIT status=fail"))
 
+    def test_parse_gal2d_stats_keeps_the_last_sample(self):
+        log = "\n".join([
+            "NAC_GAL2D_STATS hit=1 copy=1 blend=0 sw=2 premult=0 format-conv=0 "
+            "scale=0 overlap=0 gva-miss=1 status-err=0 dst-miss=0 mmio-absent=1 "
+            "mmio-cache-skip=0",
+            "NAC_GAL2D_STATS hit=9 copy=7 blend=2 sw=3 premult=1 format-conv=0 "
+            "scale=0 overlap=0 gva-miss=1 status-err=0 dst-miss=0 mmio-absent=1 "
+            "mmio-cache-skip=0",
+        ])
+        stats = witness.parse_gal2d_stats(log)
+        self.assertEqual(stats["hit"], 9)
+        self.assertEqual(stats["copy"], 7)
+        self.assertEqual(stats["blend"], 2)
+        self.assertEqual(stats["sw"], 3)
+        self.assertEqual(stats["gva_miss"], 1)
+        self.assertIsNone(witness.parse_gal2d_stats("no stats here"))
+
+    def test_build_witness_env_passes_launcher_flags_through(self):
+        sock = Path("/tmp/nac-all-apps-qmp-test")
+        env = witness.build_witness_env(
+            {
+                "NAC_GAL2D": "1",
+                "NAC_GAL2D_STATS": "1",
+                "NAC_GAL2D_WITNESS": "1",
+                "NAC_STOCK_VCAR": "1",
+                "NAC_STOCK_CONNECTIVITY_MOCKS": "1",
+                "NAC_STOCK_RADIO_MOCK": "1",
+                "NAC_STOCK_HMI_APPS": "1",
+            },
+            sock,
+            Path("/tmp/home-trace.local"),
+            Path("/tmp/vuc-home.trigger"),
+            Path("/tmp/vuc-persist"),
+            assets=Path("/tmp/assets"),
+            qemu=Path("/tmp/qemu-system-arm"),
+        )
+        self.assertEqual(env["NAC_GAL2D"], "1")
+        self.assertEqual(env["NAC_GAL2D_STATS"], "1")
+        self.assertEqual(env["NAC_GAL2D_WITNESS"], "1")
+        self.assertEqual(env["NAC_STOCK_GAL2D_WITNESS"], "1")
+        self.assertEqual(env["NAC_STOCK_VCAR"], "1")
+        self.assertEqual(env["NAC_STOCK_CONNECTIVITY_MOCKS"], "1")
+        self.assertEqual(env["NAC_STOCK_RADIO_MOCK"], "1")
+        self.assertEqual(env["NAC_STOCK_HMI_APPS"], "1")
+        self.assertEqual(env["NAC_RT_SMP"], "4")
+        self.assertEqual(env["NAC_NATIVE_QMP"], str(sock))
+
+    def test_qmp_closed_connection_is_a_runtime_error(self):
+        from native_p0_witness import Qmp
+        qmp = Qmp.__new__(Qmp)
+        sock_r, sock_w = __import__("socket").socketpair()
+        self.addCleanup(sock_r.close)
+        self.addCleanup(sock_w.close)
+        sock_r.settimeout(2.0)
+        qmp.sock = sock_r
+        qmp.f = sock_r.makefile("rwb")
+
+        def _close_qmp_file():
+            try:
+                qmp.f.close()
+            except OSError:
+                pass
+
+        self.addCleanup(_close_qmp_file)
+        sock_w.close()
+        with self.assertRaises(RuntimeError) as raised:
+            qmp.cmd({"execute": "query-status"})
+        self.assertIn("QMP connection closed", str(raised.exception))
+
     def test_honesty_flags_are_always_false(self):
         self.assertEqual(witness.HONESTY, {
             "vehicle_tested": False,

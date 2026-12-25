@@ -574,9 +574,19 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             members.append(('nac-full/helpers/libNacGal2dMap.so', body, 0o755))
             summary['gal2d_map_sha256'] = hashlib.sha256(body).hexdigest()
             wayland_dropin += (b'Environment=LD_PRELOAD=/tmp/nac/libNacGal2dMap.so\n')
-            if os.environ.get('NAC_STOCK_GAL2D_WITNESS') == '1':
-                wayland_dropin += (b'Environment=NAC_GAL2D_WITNESS=1\n'
-                                   b'StandardError=tty\nTTYPath=/dev/console\n')
+            # Host NAC_GAL2D_WITNESS=1 is the public witness flag; the older
+            # NAC_STOCK_GAL2D_WITNESS name still opts in. Stats stay off
+            # unless NAC_GAL2D_STATS=1, and either opt-in routes wayland
+            # stderr to the console so the markers are capturable.
+            witness = (os.environ.get('NAC_STOCK_GAL2D_WITNESS') == '1'
+                       or os.environ.get('NAC_GAL2D_WITNESS') == '1')
+            stats = os.environ.get('NAC_GAL2D_STATS') == '1'
+            if witness:
+                wayland_dropin += b'Environment=NAC_GAL2D_WITNESS=1\n'
+            if stats:
+                wayland_dropin += b'Environment=NAC_GAL2D_STATS=1\n'
+            if witness or stats:
+                wayland_dropin += b'StandardError=tty\nTTYPath=/dev/console\n'
         members.append((
             'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
             wayland_dropin, 0o644))

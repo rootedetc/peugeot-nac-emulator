@@ -454,6 +454,31 @@ journalctl() { echo "main process exited, status=127/NOTFOUND"; }
                 self.assertEqual(b'Environment=NAC_GAL2D_WITNESS=1\n' in files[name], enabled)
                 self.assertEqual(b'StandardError=tty\n' in files[name], enabled)
 
+    def test_gal2d_stats_and_public_witness_flag_pack_into_wayland(self):
+        import gzip
+        from unittest.mock import patch
+        name = 'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf'
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            mapper = Path(tmp) / 'libNacGal2dMap.so'
+            mapper.write_bytes(b'fake mapper for member packing')
+            out = Path(tmp) / 'gal.cpio.gz'
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ('NAC_STOCK_GAL2D_WITNESS', 'NAC_GAL2D_WITNESS',
+                                'NAC_GAL2D_STATS')}
+            with patch.dict(os.environ, env, clear=True):
+                os.environ['NAC_GAL2D_WITNESS'] = '1'
+                os.environ['NAC_GAL2D_STATS'] = '1'
+                build_gal_shim_overlay.build_overlay_cpio(
+                    'shim', base, self._libgal(tmp), out, gal2d_map=mapper)
+            files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                gzip.decompress(out.read_bytes()))}
+            dropin = files[name]
+            self.assertIn(b'Environment=NAC_GAL2D_WITNESS=1\n', dropin)
+            self.assertIn(b'Environment=NAC_GAL2D_STATS=1\n', dropin)
+            self.assertIn(b'StandardError=tty\n', dropin)
+            self.assertIn(b'TTYPath=/dev/console\n', dropin)
+
     def test_filter_damage_only_in_opted_in_shim(self):
         import gzip
         from unittest.mock import patch

@@ -131,6 +131,22 @@ MIN_DIFF_BEFORE = 25000
 MIN_DIFF_CAROUSEL = 20000
 FAILED_COUNT_RE = re.compile(r"NAC_FULLOS_FAILED_COUNT n=(\d+)")
 GAL2D_OK = "NAC_GAL2D_BLIT status=ok"
+GAL2D_STATS_RE = re.compile(
+    r"NAC_GAL2D_STATS hit=(\d+) copy=(\d+) blend=(\d+) sw=(\d+) "
+    r"premult=(\d+) format-conv=(\d+) scale=(\d+) overlap=(\d+) "
+    r"gva-miss=(\d+) status-err=(\d+) dst-miss=(\d+) mmio-absent=(\d+) "
+    r"mmio-cache-skip=(\d+)")
+# Host flags the live witness must hand unchanged to run-native-qemu.sh.
+LAUNCHER_PASSTHROUGH = (
+    "NAC_GAL2D",
+    "NAC_GAL2D_STATS",
+    "NAC_GAL2D_WITNESS",
+    "NAC_STOCK_VCAR",
+    "NAC_STOCK_CONNECTIVITY_MOCKS",
+    "NAC_STOCK_RADIO_MOCK",
+    "NAC_STOCK_HMI_APPS",
+    "NAC_STOCK_GAL2D_WITNESS",
+)
 _EXCEPTION_OCCURRED = re.compile(
     r"^(?:\[[^\]]*\]\s*)?Exception: Occurred for PID (?P<pid>\d+) "
     r"\((?P<command>.+)\)\s*$")
@@ -275,6 +291,16 @@ def build_witness_env(base_env, sock: Path, trace: Path, trig: Path, persist: Pa
     env.setdefault("NAC_STOCK_VUC_AUDIO_OFFLINE", "1")
     env.setdefault("NAC_RT_STREAM_PARK", "0")
     env.setdefault("NAC_TCG_WAYLAND_GRACE", "1")
+    # HOME-trace plugin is pinned to SMP=4; keep the live lane on that value
+    # unless the caller already chose an SMP.
+    env.setdefault("NAC_RT_SMP", "4")
+    for key in LAUNCHER_PASSTHROUGH:
+        if key in base_env:
+            env[key] = base_env[key]
+    # Overlay packing historically keyed off NAC_STOCK_GAL2D_WITNESS; the
+    # public witness flag is NAC_GAL2D_WITNESS. Either one arms the guest.
+    if env.get("NAC_GAL2D_WITNESS") == "1":
+        env["NAC_STOCK_GAL2D_WITNESS"] = "1"
     if env.get("NAC_STOCK_INITRD"):
         env["NAC_STOCK_INITRD"] = str(Path(env["NAC_STOCK_INITRD"]).absolute())
     return env
@@ -345,6 +371,29 @@ def parse_failed_count(console_text: str):
 
 def gal2d_blit_ok(console_text: str) -> bool:
     return GAL2D_OK in (console_text or "").splitlines()
+
+
+def parse_gal2d_stats(console_text: str) -> dict | None:
+    """Return the last NAC_GAL2D_STATS sample, or None if the guest was silent."""
+    last = None
+    for match in GAL2D_STATS_RE.finditer(console_text or ""):
+        last = {
+            "hit": int(match.group(1)),
+            "copy": int(match.group(2)),
+            "blend": int(match.group(3)),
+            "sw": int(match.group(4)),
+            "premult": int(match.group(5)),
+            "format_conv": int(match.group(6)),
+            "scale": int(match.group(7)),
+            "overlap": int(match.group(8)),
+            "gva_miss": int(match.group(9)),
+            "status_err": int(match.group(10)),
+            "dst_miss": int(match.group(11)),
+            "mmio_absent": int(match.group(12)),
+            "mmio_cache_skip": int(match.group(13)),
+            "line": match.group(0),
+        }
+    return last
 
 
 def classify_app_command(command: str) -> str | None:
@@ -745,7 +794,10 @@ def run_live(args, env=None) -> dict:
         console_text = _console_text(console)
         result["failed_count"] = parse_failed_count(console_text)
         result["gal2d_blit_ok"] = gal2d_blit_ok(console_text)
+        result["gal2d_stats"] = parse_gal2d_stats(console_text)
         result["exceptions"] = app_exception_accounting(console_text)
+        if proc is not None and proc.poll() is not None and result.get("error"):
+            result["qemu_launcher_rc"] = proc.returncode
         nav_match = True
         if result.get("nav_map"):
             nav_match = result["nav_map"].get("sha_match") is True
