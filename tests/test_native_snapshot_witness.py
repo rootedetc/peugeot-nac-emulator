@@ -211,6 +211,19 @@ class LivenessParsingTest(unittest.TestCase):
             self.assertIn(token, w.FAILURE_TOKENS)
 
 
+class PanelClickParseTest(unittest.TestCase):
+    def test_valid_clicks(self):
+        self.assertEqual(w.parse_panel_click('1810,142'), (1810, 142))
+        self.assertEqual(w.parse_panel_click('0,0'), (0, 0))
+        self.assertEqual(w.parse_panel_click('1919,719'), (1919, 719))
+
+    def test_malformed_and_off_panel_clicks_are_rejected(self):
+        for bad in ('1810', '1,2,3', 'a,b', '-1,5', '1920,5', '5,720', ''):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    w.parse_panel_click(bad)
+
+
 class LaneDefaultsTest(unittest.TestCase):
     def test_default_lane_is_settings_prestart_with_lifecycle_advance(self):
         env, applied = w.apply_lane_defaults({})

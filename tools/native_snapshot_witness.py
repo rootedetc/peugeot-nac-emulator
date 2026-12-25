@@ -131,12 +131,37 @@ def wait_for_marker(console, marker, proc, budget):
     return False, round(time.monotonic() - start, 1), 'timeout'
 
 
+def parse_panel_click(value):
+    """Parse an 'X,Y' panel-pixel click; ValueError if malformed or off-panel.
+
+    Both --click and --pre-save-click go through this: previously --click
+    was unpacked inline with no range check, so '99999,99999' silently
+    clamped to a corner tap in build_click/to_abs instead of failing fast.
+    """
+    parts = str(value).split(',')
+    if len(parts) != 2:
+        raise ValueError(f'expected X,Y in panel pixels (got {value!r})')
+    try:
+        x, y = int(parts[0]), int(parts[1])
+    except ValueError:
+        raise ValueError(
+            f'expected X,Y in panel pixels (got {value!r})') from None
+    if not (0 <= x < FRAME_SIZE[0] and 0 <= y < FRAME_SIZE[1]):
+        raise ValueError(
+            f'click {value!r} falls outside the panel '
+            f'{FRAME_SIZE[0]}x{FRAME_SIZE[1]}')
+    return x, y
+
+
 def wait_for_qmp(path, proc, budget=60):
     start = time.monotonic()
     while time.monotonic() - start < budget:
         if Path(path).exists():
             try:
-                return Qmp(path, timeout=30), round(time.monotonic() - start, 1)
+                # 120 s matches native_snapshot.save's own owned-client
+                # timeout: the HMP savevm reply only returns once migration
+                # completes, and a slow host must not abort the save at 30 s.
+                return Qmp(path, timeout=120), round(time.monotonic() - start, 1)
             except OSError:
                 pass
         if proc.poll() is not None:
@@ -794,14 +819,15 @@ def main():
     pre_save_click = None
     if args.pre_save_click is not None:
         try:
-            x, y = (int(v) for v in args.pre_save_click.split(','))
-        except ValueError:
-            ap.error('--pre-save-click must be X,Y in panel pixels')
-        if not (0 <= x < FRAME_SIZE[0] and 0 <= y < FRAME_SIZE[1]):
-            ap.error('--pre-save-click falls outside the panel')
+            pre_save_click = parse_panel_click(args.pre_save_click)
+        except ValueError as exc:
+            ap.error(f'--pre-save-click {exc}')
         if args.control or args.resume_only:
             ap.error('--pre-save-click requires a save lane')
-        pre_save_click = (x, y)
+    try:
+        click_xy = parse_panel_click(args.click)
+    except ValueError as exc:
+        ap.error(f'--click {exc}')
     require_gate()
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
@@ -809,7 +835,7 @@ def main():
     frames_dir.mkdir(exist_ok=True)
     directory = args.snapshot_dir or Path('/tmp/opencode/nac-snap-slot'
                                           + os.environ.get('NAC_QEMU_SLOT', '0'))
-    x, y = (int(v) for v in args.click.split(','))
+    x, y = click_xy
     lane = list(args.launcher_arg)
     rootfs = _find_rootfs_path()
     errors = {}

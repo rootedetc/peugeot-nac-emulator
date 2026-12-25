@@ -22,7 +22,6 @@ from native_p0_witness import Qmp
 MANIFEST_NAME = 'snapshot.json'
 MANIFEST_SCHEMA = 'nac-native-snapshot/1'
 
-
 class SnapshotError(ValueError):
     """Fail-closed snapshot directory, disk, or manifest problem."""
 
@@ -83,11 +82,12 @@ def read_manifest(directory):
 def prepare(directory, root, vuc, qemu=None):
     directory = Path(directory)
     qemu = Path(qemu) if qemu else default_qemu()
-    try:
-        directory.mkdir(mode=0o700)
-    except FileExistsError as error:
-        raise SnapshotError(
-            f'snapshot directory already exists: {directory}') from error
+    if directory.exists():
+        raise SnapshotError(f'snapshot directory already exists: {directory}')
+    # parents=True: the witness default (/tmp/opencode/nac-snap-slot<N>) has
+    # a parent that does not exist on a stock macOS host, so a leaf-only
+    # mkdir failed the save lane before QEMU ever started.
+    directory.mkdir(mode=0o700, parents=True)
     for name, base in [('root', root), ('vuc', vuc)]:
         if base:
             if name == 'vuc':

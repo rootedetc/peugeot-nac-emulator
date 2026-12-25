@@ -25,6 +25,17 @@ class NativeSnapshotTest(unittest.TestCase):
                 with self.assertRaises(snapshot.SnapshotError):
                     snapshot.prepare(directory, root, None)
 
+    def test_prepare_creates_missing_parents(self):
+        # The witness default snapshot dir is /tmp/opencode/nac-snap-slot<N>;
+        # /tmp/opencode does not exist on a stock macOS host, so prepare must
+        # create parents instead of failing before the save lane boots.
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / 'opencode' / 'nac-snap-slot3'
+            root = Path(tmp) / 'root.img'
+            with patch.object(subprocess, 'run'):
+                snapshot.prepare(directory, root, None)
+            self.assertTrue(directory.is_dir())
+
     def test_reject_incomplete_pair(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
@@ -61,7 +72,10 @@ class NativeSnapshotTest(unittest.TestCase):
             self.assertEqual([c.args[0]['execute'] for c in client.cmd.call_args_list],
                              ['human-monitor-command', 'quit'])
 
-    def test_save_error_keeps_guest_alive(self):
+    def test_vuc_sync_vmstate_fields(self):
+        # Renamed from a duplicate test_save_error_keeps_guest_alive: the
+        # second definition shadowed the QMP save-error test above, so it
+        # never ran.
         patch_text = (ROOT / 'tools/patches/qemu-vuc-sync.patch').read_text()
         for field in ('UINT32(vuc_home_seen', 'UINT8(vuc_rx_seq',
                       'TIMER_PTR(vuc_clock'):
