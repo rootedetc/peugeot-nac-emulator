@@ -536,5 +536,96 @@ class ReportProcLookupTest(unittest.TestCase):
         self.assertIn('if [ "${#want}" -gt 15 ]; then', block)
 
 
+class ReportProcStateTest(unittest.TestCase):
+    """report.sh's NAC_FULLOS_PROCSTATE block is builtins-only.
+
+    It used to fork echo|cut for the prefix plus sed/cat/head/tr per /proc
+    file for each of the 6 patterns, at the end of an already long report.
+    Run the real proc_state() + call list against a /proc-shaped fixture with
+    empty PATH to prove no external command is needed, and check that missing
+    files still degrade to the historical `?` placeholders without stderr.
+    """
+
+    START = 'proc_state() {'
+    END = 'proc_state date-and-time\n'
+
+    def _block(self, proc):
+        text = REPORT.read_text()
+        first = text.index(self.START)
+        last = text.index(self.END, first) + len(self.END)
+        return text[first:last].replace('/proc', str(proc))
+
+    @staticmethod
+    def _fields(row):
+        import re
+        return dict(re.findall(r'(\w+)=([^=]*?)(?= \w+=|$)', row))
+
+    def test_state_fields_and_builtins_only(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            proc = base / 'proc'
+            proc.mkdir()
+            # 0100: full data, 15-byte comm, tabs/spaces in State, 2-line
+            # stack. 0200: same comm prefix must lose to first-match order.
+            d = proc / '0100'
+            d.mkdir()
+            (d / 'comm').write_text('SurfaceManager\n')
+            (d / 'status').write_text('Name:\tSurfaceManager\n'
+                                      'State:\tS (sleeping)\n'
+                                      'Pid:\t256\n')
+            (d / 'wchan').write_text('futex_wait_queue_me\n')
+            (d / 'syscall').write_text('202 0 1 2 3 4 5 6 0x7f 0x7fff\n'
+                                       'second line ignored\n')
+            (d / 'stack').write_text('[<0>] futex\n[<1>] do_futex\n'
+                                     '[<2>] ignored\n')
+            d = proc / '0200'
+            d.mkdir()
+            (d / 'comm').write_text('SurfaceManager\n')
+            # 0500: HMIInternalApplication truncates to HMIInternalAppl.
+            d = proc / '0500'
+            d.mkdir()
+            (d / 'comm').write_text('HMIInternalAppl\n')
+            (d / 'status').write_text('State:   D (disk sleep)\n')
+            # 0600: missing status/wchan/syscall/stack -> ? placeholders.
+            d = proc / '0600'
+            d.mkdir()
+            (d / 'comm').write_text('DispMgrDaemon\n')
+            (proc / '0010').symlink_to('/nonexistent')
+            empty = base / 'empty'
+            empty.mkdir()
+            run = base / 'state.sh'
+            run.write_text('#!/bin/sh\nset -u\n' + self._block(proc))
+            env = {'PATH': str(empty), 'HOME': str(base), 'LANG': 'C',
+                   'LC_ALL': 'C'}
+            res = subprocess.run(['/bin/sh', str(run)], capture_output=True,
+                                 text=True, env=env, timeout=60)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(res.stderr, '')
+            rows = [self._fields(line) for line in res.stdout.splitlines()
+                    if line.startswith('NAC_FULLOS_PROCSTATE ')]
+            by = {row['pattern']: row for row in rows}
+            self.assertEqual(len(rows), 6)
+            self.assertEqual(by['SurfaceManager']['pid'], '0100')
+            self.assertEqual(by['SurfaceManager']['state'], 'S (sleeping)')
+            self.assertEqual(by['SurfaceManager']['wchan'], 'futex_wait_queue_me')
+            self.assertEqual(by['SurfaceManager']['syscall'],
+                             '202 0 1 2 3 4 5 6 0x7f 0x7fff')
+            self.assertEqual(by['SurfaceManager']['stack'],
+                             '[<0>] futex;[<1>] do_futex;')
+            self.assertEqual(by['HMIInternalApplication']['pid'], '0500')
+            self.assertEqual(by['HMIInternalApplication']['state'],
+                             'D (disk sleep)')
+            self.assertEqual(by['HMIInternalApplication']['wchan'], '?')
+            self.assertEqual(by['HMIInternalApplication']['syscall'], '?')
+            self.assertEqual(by['HMIInternalApplication']['stack'], '?')
+            self.assertEqual(by['DispMgrDaemon']['pid'], '0600')
+            self.assertEqual(by['DispMgrDaemon']['state'], '?')
+            self.assertEqual(by['DispMgrDaemon']['wchan'], '?')
+            self.assertEqual(by['DispMgrDaemon']['syscall'], '?')
+            self.assertEqual(by['DispMgrDaemon']['stack'], '?')
+            self.assertEqual(by['CarInfo']['pid'], '0')
+
+
 if __name__ == '__main__':
     unittest.main()

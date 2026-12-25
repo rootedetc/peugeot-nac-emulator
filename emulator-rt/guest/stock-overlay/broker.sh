@@ -42,18 +42,26 @@ IPATH=/com/ovip/uifwk/internalApplicationService
 SECS=${NAC_FULLOS_BROKER_SECS:-90}
 
 owned() {
-    /usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+    _owned_reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-        org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null |
-        grep -q 'boolean true'
+        org.freedesktop.DBus.NameHasOwner "string:$1" 2>/dev/null)
+    case "$_owned_reply" in
+        *'boolean true'*) return 0 ;;
+    esac
+    return 1
 }
 
 proc_pid() {
     want=$1
-    short=$(echo "$want" | cut -c1-15)
+    short=$want
+    if [ "${#want}" -gt 15 ]; then
+        _proc_tail=${want#???????????????}
+        short=${want%"$_proc_tail"}
+    fi
     for d in /proc/[0-9]*; do
         [ -r "$d/comm" ] || continue
-        comm=$(cat "$d/comm" 2>/dev/null)
+        comm=
+        IFS= read -r comm 2>/dev/null <"$d/comm" || continue
         case "$comm" in
             "$short"*) echo "${d#/proc/}"; return 0 ;;
         esac
@@ -62,9 +70,12 @@ proc_pid() {
 }
 
 introspect_has() {   # path interface [destination] [timeout_ms] -> 0 on reply
-    /usr/bin/dbus-send --system --print-reply --reply-timeout="${4:-3000}" \
-        --dest="${3:-$DEST}" "$1" org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null |
-        grep -q "interface name=\"$2\""
+    _intro_reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout="${4:-3000}" \
+        --dest="${3:-$DEST}" "$1" org.freedesktop.DBus.Introspectable.Introspect 2>/dev/null)
+    case "$_intro_reply" in
+        *"interface name=\"$2\""*) return 0 ;;
+    esac
+    return 1
 }
 
 # A single timed-out introspection is not proof that the HMI main thread is
@@ -391,11 +402,19 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
                 echo NAC_STOCK_SETTINGS=unresponsive_hmi
             elif systemctl --no-block start ovip-sys-hmi-settings.service; then
                 tries=0
-                while [ "$tries" -lt 15 ] && ! owned "$settings_bus"; do
+                settings_owner=0
+                while [ "$tries" -lt 15 ]; do
+                    if owned "$settings_bus"; then
+                        settings_owner=1
+                        break
+                    fi
                     tries=$((tries + 1))
                     sleep 1
                 done
-                echo "NAC_STOCK_SETTINGS=queued owner=$(owned "$settings_bus" && echo 1 || echo 0) waits=$tries"
+                if [ "$settings_owner" = 0 ] && owned "$settings_bus"; then
+                    settings_owner=1
+                fi
+                echo "NAC_STOCK_SETTINGS=queued owner=$settings_owner waits=$tries"
             else
                 echo NAC_STOCK_SETTINGS=start_failed
             fi
@@ -472,7 +491,8 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # longer than a 1 s tick, so the deadlines are real seconds; the tick
         # count stays a floor so the loops always terminate without /proc.
         uptime_now() {
-            t=$(cut -d' ' -f1 /proc/uptime 2>/dev/null || echo 0)
+            t=0
+            IFS=' ' read -r t _uptime_rest 2>/dev/null < /proc/uptime || t=0
             t=${t%%.*}
             case "$t" in ''|*[!0-9]*) t=0 ;; esac
             echo "$t"
@@ -518,8 +538,10 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             unit=${spec%%:*}
             bus=${spec#*:}
             st=$(systemctl is-active "$unit" 2>/dev/null || true)
-            if [ "$st" = "active" ] || owned "$bus"; then
-                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=already_active active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0)"
+            bus_owner=0
+            owned "$bus" && bus_owner=1
+            if [ "$st" = "active" ] || [ "$bus_owner" = 1 ]; then
+                echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=already_active active=${st:-unknown} owner=$bus_owner"
                 continue
             fi
             if ! owned "$DEST" || ! owned "$IDEST"; then
@@ -582,8 +604,10 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 unit=${spec%%:*}
                 bus=${spec#*:}
                 st=$(systemctl is-active "$unit" 2>/dev/null || true)
-                if [ "$st" = "active" ] || owned "$bus"; then
-                    echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=active active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waited=${spent}s"
+                bus_owner=0
+                owned "$bus" && bus_owner=1
+                if [ "$st" = "active" ] || [ "$bus_owner" = 1 ]; then
+                    echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=active active=${st:-unknown} owner=$bus_owner waited=${spent}s"
                 else
                     still="$still $spec"
                 fi
@@ -599,7 +623,9 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             unit=${spec%%:*}
             bus=${spec#*:}
             st=$(systemctl is-active "$unit" 2>/dev/null || true)
-            echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=deferred active=${st:-unknown} owner=$(owned "$bus" && echo 1 || echo 0) waited=${spent}s"
+            bus_owner=0
+            owned "$bus" && bus_owner=1
+            echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=deferred active=${st:-unknown} owner=$bus_owner waited=${spent}s"
             echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown} next=continue waited=${spent}s"
         done
     fi

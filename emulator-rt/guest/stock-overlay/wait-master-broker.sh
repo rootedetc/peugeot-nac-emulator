@@ -20,10 +20,13 @@ BPATH=/Public/Broker
 WAIT_SECS=${NAC_FULLOS_MASTER_WAIT_SECS:-120}
 
 owned() {
-    /usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
+    _master_reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
-        org.freedesktop.DBus.NameHasOwner "string:$DEST" 2>/dev/null |
-        grep -q 'boolean true'
+        org.freedesktop.DBus.NameHasOwner "string:$DEST" 2>/dev/null)
+    case "$_master_reply" in
+        *'boolean true'*) return 0 ;;
+    esac
+    return 1
 }
 
 broker_ready() {

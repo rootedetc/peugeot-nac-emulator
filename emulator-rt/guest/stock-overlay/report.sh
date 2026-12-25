@@ -23,7 +23,8 @@ export COLUMNS=1000
 
 exec >/dev/console 2>&1
 
-report_begin=$(cut -d' ' -f1 /proc/uptime)
+report_begin=0
+IFS=' ' read -r report_begin _uptime_rest 2>/dev/null < /proc/uptime || report_begin=0
 echo "NAC_FULLOS_REPORT_BEGIN pid=$$ uptime=$report_begin"
 echo "NAC_FULLOS_HOSTNAME name=$(hostname 2>/dev/null)"
 
@@ -644,19 +645,39 @@ if [ -x /usr/bin/journalctl ]; then
 # is the concrete "what is it blocked in" fact when a unit is activating/failed.
 proc_state() {
     name=$1
-    short=$(echo "$name" | cut -c1-15)
+    short=$name
+    if [ "${#name}" -gt 15 ]; then
+        _ps_tail=${name#???????????????}
+        short=${name%"$_ps_tail"}
+    fi
     for d in /proc/[0-9]*; do
         [ -r "$d/comm" ] || continue
-        comm=$(cat "$d/comm" 2>/dev/null)
+        comm=
+        IFS= read -r comm 2>/dev/null <"$d/comm" || continue
         case "$comm" in
             "$short"*) ;;
             *) continue ;;
         esac
         pid=${d#/proc/}
-        state=$(sed -n 's/^State:[[:space:]]*//p' "$d/status" 2>/dev/null | head -n 1)
-        wchan=$(cat "$d/wchan" 2>/dev/null)
-        syscall=$(cat "$d/syscall" 2>/dev/null | head -n 1)
-        stack=$(sed -n '1,2p' "$d/stack" 2>/dev/null | tr '\n' ';')
+        state=
+        while IFS= read -r _ps_line 2>/dev/null; do
+            case "$_ps_line" in
+                State:*)
+                    state=${_ps_line#State:}
+                    state=${state#"${state%%[! 	]*}"}
+                    break ;;
+            esac
+        done 2>/dev/null <"$d/status"
+        wchan=
+        IFS= read -r wchan 2>/dev/null <"$d/wchan" || wchan=
+        syscall=
+        IFS= read -r syscall 2>/dev/null <"$d/syscall" || syscall=
+        stack=
+        _ps_n=0
+        while [ "$_ps_n" -lt 2 ] && IFS= read -r _ps_line 2>/dev/null; do
+            stack="${stack}${_ps_line};"
+            _ps_n=$((_ps_n + 1))
+        done 2>/dev/null <"$d/stack"
         echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=${pid} state=${state:-?} wchan=${wchan:-?} syscall=${syscall:-?} stack=${stack:-?}"
         return 0
     done
@@ -831,7 +852,8 @@ echo "NAC_FULLOS_READY verdict=${verdict} failed_units=${failed_count}"
 # begin/end are /proc/uptime seconds, so report_span_s brackets everything above
 # (Slot 3 W62: begin=60.25 end=~236, ~176 s, dominated by the two 12 x 5 s
 # journal waits and the 20 x 1 s crash wait this revision bounds per lane).
-report_end=$(cut -d' ' -f1 /proc/uptime)
+report_end=0
+IFS=' ' read -r report_end _uptime_rest 2>/dev/null < /proc/uptime || report_end=0
 echo "NAC_FULLOS_REPORT_SPAN begin=${report_begin} end=${report_end}" \
      "mode=${report_mode} journal_budget=$((journal_iters * journal_step))s" \
      "crash_budget=${crash_wait}s"
