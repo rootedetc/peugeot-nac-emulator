@@ -7,8 +7,8 @@
  *   name   com.continental_corporation.DBus.radioservices.RadioMessageService
  *   path   /RadioServicesDBusServer
  *   iface  com.continental_corporation.DBus.RadioMessageInterface
- *   method radioMessage(ay)                    (Block; returns ay)
- *   signal onStatusReceived(ay)                (serialized status frames)
+ *   method radioCommand(ay)                    (NoReply)
+ *   signal radioMessage(ay)                    (serialized status frames)
  *
  *   name   ...radioservices.HwModule   path /ModuleHwInfo
  *   name   ...radioservices.TMCService path /TMCDBusServer
@@ -19,11 +19,41 @@
  * It is preloaded into a sacrificial busybox (same -nostdlib pattern as
  * libNacRegReply.so) and holds the names for the whole session.
  *
+ * Wire format pinned from libRadioServicesPlugin.so
+ * (SHA-256 10932e64d58807c35faa292ea10c1fd68ecf62a4abd64e79f7c3beea90275ab8):
+ *   - QDataStream::setByteOrder(QDataStream::BigEndian) (0x2af1c, 0x2bd3c)
+ *   - Status opcodes from CDBusSerializer::initDeserializeHash (0x29ae0) and
+ *     initDeserializeHashExtended (0x2afa0) are req_op + 1:
+ *       0x04 areaChanged                     0x06 availableBandStatus
+ *       0x09 AMMixedMode                     0x0b bandRangeChanged
+ *       0x0d tunerRDSModeStatus              0x0f tunerTunersCount
+ *       0x11/0x13/0xaa tunerTuneInformation  0x17 tunerSearchIndication
+ *       0x22 listBuildProgress               0x24 tunerStationListStatus
+ *       0x25 tunerListInformation            0x30/0x33 announcementInfo
+ *       0x43 tunerPresetListStatus           0x47 tunerPresetListInformation
+ *       0x55 userConfigurationChanged        0x57 restoreToFactoryStatus
+ *       0x61/0x62 tunerRadioTextStatus       0xa2/0xa3 tunerState
+ *       0xac tunerTuneInformationStatus      (0xE1 0x05) diagQualityStatus
+ *   - NameInfo (CDBusSerializer::nameDecode @ 0x247dc):
+ *       u16 flags (BE), u8 utf8_len, utf8_len raw UTF-8 bytes
+ *   - RT_DLSNameInfo (CDBusSerializer::decodeRadioTextName @ 0x24d7c):
+ *       u16 utf8_len (BE), utf8_len raw UTF-8 bytes
+ *   - RadioTuner::ITuner enums (staticMetaObject @ 0x53564):
+ *       EBandStatus: BAND_MW_ST=1, BAND_LW_ST=2, BAND_FM_ST=3
+ *       EBandCommand: BAND_MW_CMD=1, BAND_LW_CMD=2, BAND_FM_CMD=3
+ *       EListType: LIST_AM=0, LIST_FM=1, LIST_DAB=2, LIST_PRESETS=3
+ *       ETunerState: STATE_IDLE=0
+ *       ERadioTextSource: RADIOTEXT_RDS=0, ERadioTextState: RT_STATE_AVAILABLE=2
+ *       EAudioType: AUDIO_STEREO=1
+ *   - FM frequency units: kHz (e.g. 104300 = 104.30 MHz), matching QML
+ *     `station.frequencyOrChannel / 1000`.
+ *
  * Env:
  *   NAC_MOCK_RADIO_SECS   default 36000; <=0 disables
  *   NAC_MOCK_RADIO_DATA   0 = handshake only (no status frames); default 1
  *   NAC_MOCK_RADIO_TRACE  1 = print every received request (default 1)
  */
+#ifndef NAC_RADIO_MOCK_HOST_TEST
 extern int fprintf(void *, const char *, ...);
 extern char *getenv(const char *);
 extern long strtol(const char *, char **, int);
@@ -32,16 +62,558 @@ extern void *memset(void *, int, unsigned long);
 extern unsigned long strlen(const char *);
 typedef struct _IO_FILE FILE;
 extern FILE *stderr;
+#endif
+
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
 typedef unsigned long long uint64_t;
 typedef void *pointer;
 
+#define DBUS_BUS_SYSTEM 1
+#define DBUS_MESSAGE_TYPE_METHOD_CALL 1
+#define DBUS_TYPE_STRING 's'
+#define DBUS_TYPE_BYTE 'y'
+#define DBUS_TYPE_ARRAY ((int)'a')
+
+#define RADIO_NAME \
+    "com.continental_corporation.DBus.radioservices.RadioMessageService"
+#define RADIO_PATH "/RadioServicesDBusServer"
+#define RADIO_IFACE "com.continental_corporation.DBus.RadioMessageInterface"
+#define HW_NAME "com.continental_corporation.DBus.radioservices.HwModule"
+#define HW_PATH "/ModuleHwInfo"
+#define HW_IFACE "com.continental_corporation.DBus.RadioHwModule"
+#define TMC_NAME "com.continental_corporation.DBus.radioservices.TMCService"
+#define TMC_PATH "/TMCDBusServer"
+#define TMC_IFACE "com.continental_corporation.DBus.TMCMessageInterface"
+#define AUDIOSRC_NAME \
+    "com.continental_corporation.DBus.radioservices.AudioSource"
+#define LIFECYCLE_NAME \
+    "com.continental_corporation.DBus.radioservices.LifeCycleConsumer"
+#define MODLOADER_NAME \
+    "com.continental_corporation.DBus.radioservices.ModuleLoader"
+#define PROFMGR_NAME \
+    "com.continental_corporation.DBus.radioservices.ProfileManagerConsumer"
+
+#define BAND_FM_ST 3U
+#define LIST_FM 1U
+#define NUM_FM_STATIONS 6
+#define FM_MIN_KHZ 87500UL
+#define FM_MAX_KHZ 108000UL
+#define FM_STEP_KHZ 100U
+#define TUNE_FLAG_FREQ       0x00000004UL
+#define TUNE_FLAG_NAME       0x00000020UL
+#define TUNE_FLAG_PTY        0x00000040UL
+#define TUNE_FLAG_RDS        0x00000080UL
+#define TUNE_FLAG_AUDIO_ANN  0x00000100UL
+#define TUNE_FLAG_AUDIO_TYPE 0x00000200UL
+#define TUNE_FLAG_PRESET_IDX 0x00004000UL
+#define TUNE_FLAGS_BASE      (TUNE_FLAG_FREQ | TUNE_FLAG_NAME | TUNE_FLAG_PTY | \
+                              TUNE_FLAG_RDS | TUNE_FLAG_AUDIO_ANN | \
+                              TUNE_FLAG_AUDIO_TYPE)
+
+struct nac_fm_station {
+    uint16_t uid;
+    uint32_t freq_khz;
+    uint32_t pi;
+    uint8_t pty;
+    uint8_t rds_status;
+    const char *ps;
+    const char *rt;
+};
+
+/* Realistic mock European/French FM presets (data-only, G8-compliant). */
+static const struct nac_fm_station k_fm_stations[NUM_FM_STATIONS] = {
+    { 1,  87800UL, 0xF201UL,  1, 1, "F.INTER",  "France Inter 87.8 MHz" },
+    { 2, 100300UL, 0xF220UL, 10, 1, "NRJ",      "NRJ Hit Music Only" },
+    { 3, 104300UL, 0xF211UL,  1, 1, "RTL",      "RTL 104.3 MHz" },
+    { 4, 104700UL, 0xF213UL,  1, 1, "EUROPE 1", "Europe 1 104.7 MHz" },
+    { 5, 105100UL, 0xF204UL, 10, 1, "FIP",      "FIP 105.1 MHz" },
+    { 6, 105500UL, 0xF206UL,  1, 1, "F.INFO",   "France Info 105.5 MHz" },
+};
+
+static int g_cur_station = 0;
+static uint32_t g_cur_freq_khz = 0;
+static int g_cur_preset_idx = 0;
+static int g_preset_uids[NUM_FM_STATIONS] = { 1, 2, 3, 4, 5, 6 };
+
+static int put_u8(unsigned char *f, int o, int cap, unsigned int v)
+{
+    if (o < 0 || o + 1 > cap) return -1;
+    f[o++] = (unsigned char)v;
+    return o;
+}
+
+static int put_u16(unsigned char *f, int o, int cap, unsigned int v)
+{
+    if (o < 0 || o + 2 > cap) return -1;
+    f[o++] = (unsigned char)(v >> 8);
+    f[o++] = (unsigned char)v;
+    return o;
+}
+
+static int put_u32(unsigned char *f, int o, int cap, unsigned long v)
+{
+    if (o < 0 || o + 4 > cap) return -1;
+    f[o++] = (unsigned char)(v >> 24);
+    f[o++] = (unsigned char)(v >> 16);
+    f[o++] = (unsigned char)(v >> 8);
+    f[o++] = (unsigned char)v;
+    return o;
+}
+
+static int put_header(unsigned char *f, int cap, unsigned char hdr,
+                      unsigned char status_op)
+{
+    int o = 0;
+    o = put_u8(f, o, cap, hdr);
+    o = put_u8(f, o, cap, status_op);
+    o = put_u16(f, o, cap, 0);
+    return o;
+}
+
+/* CDBusSerializer::nameDecode (0x247dc):
+ *   u16 flags (BE), u8 len, len raw UTF-8 bytes. */
+static int put_name_info(unsigned char *f, int o, int cap, const char *s)
+{
+    int n = 0, i;
+    while (s && s[n]) n++;
+    if (n > 255) n = 255;
+    o = put_u16(f, o, cap, 0);
+    o = put_u8(f, o, cap, (unsigned int)n);
+    if (o < 0 || o + n > cap) return -1;
+    for (i = 0; i < n; i++) f[o++] = (unsigned char)s[i];
+    return o;
+}
+
+/* CDBusSerializer::decodeRadioTextName (0x24d7c):
+ *   u16 len (BE), len raw UTF-8 bytes. */
+static int put_rt_name(unsigned char *f, int o, int cap, const char *s)
+{
+    int n = 0, i;
+    while (s && s[n]) n++;
+    if (n > 255) n = 255;
+    o = put_u16(f, o, cap, (unsigned int)n);
+    if (o < 0 || o + n > cap) return -1;
+    for (i = 0; i < n; i++) f[o++] = (unsigned char)s[i];
+    return o;
+}
+
+static int station_index_for_uid(uint16_t uid)
+{
+    int i;
+    for (i = 0; i < NUM_FM_STATIONS; i++) {
+        if (k_fm_stations[i].uid == uid) return i;
+    }
+    return -1;
+}
+
+static int station_index_for_freq(uint32_t freq_khz)
+{
+    int i;
+    for (i = 0; i < NUM_FM_STATIONS; i++) {
+        if (k_fm_stations[i].freq_khz == freq_khz) return i;
+    }
+    return -1;
+}
+
+static int preset_slot_for_uid(uint16_t uid)
+{
+    int i;
+    for (i = 0; i < NUM_FM_STATIONS; i++) {
+        if (g_preset_uids[i] == (int)uid) return i;
+    }
+    return -1;
+}
+
+static void nac_radio_state_reset(void)
+{
+    int i;
+    g_cur_station = 0;
+    g_cur_freq_khz = 0;
+    g_cur_preset_idx = 0;
+    for (i = 0; i < NUM_FM_STATIONS; i++)
+        g_preset_uids[i] = (int)k_fm_stations[i].uid;
+}
+
+static int build_tuner_state(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0xA2);
+    o = put_u8(f, o, cap, 0); /* STATE_IDLE */
+    return o;
+}
+
+static int build_area(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x04);
+    o = put_u8(f, o, cap, 0); /* AT_AREA_WEUR */
+    o = put_u8(f, o, cap, 0); /* DT_AREA_EU */
+    return o;
+}
+
+static int build_available_bands(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x06);
+    o = put_u16(f, o, cap, 0x0001); /* FM available */
+    o = put_u8(f, o, cap, 0x00);    /* no DAB grid */
+    return o;
+}
+
+static int build_band_range(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x0B);
+    o = put_u16(f, o, cap, 0x0001);      /* BAND_FM_CMD = 3 */
+    o = put_u32(f, o, cap, FM_MIN_KHZ);  /* 87500 kHz */
+    o = put_u32(f, o, cap, FM_MAX_KHZ);  /* 108000 kHz */
+    o = put_u8(f, o, cap, FM_STEP_KHZ);  /* 100 kHz manual step */
+    o = put_u8(f, o, cap, FM_STEP_KHZ);  /* 100 kHz auto step */
+    return o;
+}
+
+static int build_rds_mode(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x0D);
+    o = put_u8(f, o, cap, 0x0A); /* bit 1 RDS + bit 3 RadioText available */
+    return o;
+}
+
+static int build_tuners_count(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x0F);
+    o = put_u8(f, o, cap, 0); /* TUNER_TYPE_AMFM */
+    o = put_u8(f, o, cap, 1); /* one tuner */
+    return o;
+}
+
+static int build_user_config(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x55);
+    o = put_u8(f, o, cap, 1);  /* AM/FM AF on */
+    o = put_u8(f, o, cap, 0);  /* skipped byte */
+    o = put_u16(f, o, cap, 0); /* ann mask */
+    o = put_u8(f, o, cap, 0);  /* autoswitch */
+    o = put_u8(f, o, cap, 0);  /* DAB AF */
+    o = put_u16(f, o, cap, 1); /* RadioText enabled */
+    return o;
+}
+
+/* CDBusSerializer::tunerTuneInformation (0x24f70), status ops 0x11/0x13/0xAA/0xAC. */
+static int build_tune_info(unsigned char *f, int cap, unsigned char status_op)
+{
+    const struct nac_fm_station *st = &k_fm_stations[g_cur_station];
+    uint32_t freq_khz = g_cur_freq_khz ? g_cur_freq_khz : st->freq_khz;
+    unsigned long flags = TUNE_FLAGS_BASE;
+    uint16_t preset_idx = 0;
+    const char *ps = st->ps;
+    int o;
+    if (g_cur_preset_idx >= 0) {
+        flags |= TUNE_FLAG_PRESET_IDX;
+        preset_idx = (uint16_t)g_cur_preset_idx;
+    }
+    if (g_cur_freq_khz && station_index_for_freq(g_cur_freq_khz) < 0)
+        ps = "";
+    o = put_header(f, cap, 0xE0, status_op);
+    o = put_u32(f, o, cap, flags);       /* update flags */
+    o = put_u16(f, o, cap, st->uid);     /* 0x60: uid */
+    o = put_u8(f, o, cap, BAND_FM_ST);   /* 0x55: BAND_FM_ST = 3 */
+    o = put_u32(f, o, cap, freq_khz);    /* 0x70: frequency in kHz */
+    o = put_u32(f, o, cap, st->pi);      /* 0x74: RDS PI code */
+    o = put_u8(f, o, cap, 0);            /* 0x56: DAB byte */
+    o = put_name_info(f, o, cap, ps);    /* 0x78: NameInfo #1 (station PS) */
+    o = put_u8(f, o, cap, st->pty);      /* 0x57: PTY */
+    o = put_u8(f, o, cap, 0);            /* 0x58 */
+    o = put_u8(f, o, cap, st->rds_status); /* 0x59: RDS status */
+    o = put_u8(f, o, cap, 1);            /* 0x5a: AUDIO_STEREO */
+    o = put_u8(f, o, cap, 80);           /* 0x5b: average signal quality */
+    o = put_u8(f, o, cap, 0);            /* 0x5c */
+    o = put_name_info(f, o, cap, "");    /* 0x80: NameInfo #2 */
+    o = put_u16(f, o, cap, 0);           /* 0x62: ann support mask */
+    o = put_u16(f, o, cap, preset_idx);  /* 0x64: 0-based preset index */
+    o = put_name_info(f, o, cap, "");    /* 0x88: NameInfo #3 */
+    o = put_u8(f, o, cap, 0);            /* 0x5d */
+    o = put_u8(f, o, cap, 0);            /* 0x5e */
+    o = put_u16(f, o, cap, 0);           /* 0x66 */
+    o = put_u8(f, o, cap, 0);            /* 0x5f */
+    o = put_u16(f, o, cap, 1);           /* 0x68: hasRadioText */
+    o = put_u16(f, o, cap, 0);           /* 0x6a: tail */
+    return o;
+}
+
+/* CDBusSerializer::deserializeListMessages (0x28d74) item encoding.
+ * Note: NameInfo #2 (0xa8/0xac) is the station PS name read by
+ * CStationStatusImpl; we write PS in both #1 and #2. */
+static int put_list_item(unsigned char *f, int o, int cap,
+                         uint16_t slot_index,
+                         const struct nac_fm_station *st)
+{
+    o = put_u16(f, o, cap, slot_index);    /* 0x86: preset index */
+    o = put_u16(f, o, cap, st->uid);       /* 0x88: uid */
+    o = put_u8(f, o, cap, BAND_FM_ST);     /* 0x79: BAND_FM_ST = 3 */
+    o = put_u32(f, o, cap, st->freq_khz);  /* 0x94: frequency in kHz */
+    o = put_u32(f, o, cap, st->pi);        /* 0x98: RDS PI */
+    o = put_u16(f, o, cap, 0);             /* 0x8a */
+    o = put_u8(f, o, cap, 0);              /* 0x7a */
+    o = put_name_info(f, o, cap, st->ps);  /* 0xa0: NameInfo #1 */
+    o = put_name_info(f, o, cap, st->ps);  /* 0xa8: NameInfo #2 (used!) */
+    o = put_u8(f, o, cap, st->pty);        /* 0x7b: PTY */
+    o = put_u8(f, o, cap, 0);              /* 0x7c: ann support type */
+    o = put_u8(f, o, cap, 0);              /* 0x7d */
+    o = put_u16(f, o, cap, 0x0002);        /* 0x8c: rds flags (bit 1 = RDS) */
+    o = put_u16(f, o, cap, 0);             /* 0x8e: ann mask */
+    return o;
+}
+
+/* CDBusSerializer::tunerStationListStatus (0x2956c -> 0x28d74, op 0x24). */
+static int build_station_list(unsigned char *f, int cap)
+{
+    int i, o = put_header(f, cap, 0xE0, 0x24);
+    o = put_u8(f, o, cap, LIST_FM);                 /* list_type = LIST_FM */
+    o = put_u16(f, o, cap, (uint16_t)g_cur_station); /* current station index */
+    o = put_u16(f, o, cap, 0);                      /* skipped 2 bytes */
+    o = put_u16(f, o, cap, NUM_FM_STATIONS);        /* item count */
+    for (i = 0; i < NUM_FM_STATIONS; i++)
+        o = put_list_item(f, o, cap, (uint16_t)i, &k_fm_stations[i]);
+    return o;
+}
+
+/* CDBusSerializer::tunerListBuildProgessIndication (0x22d9c, op 0x22). */
+static int build_list_progress(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x22);
+    o = put_u8(f, o, cap, 100);     /* 100% complete */
+    o = put_u8(f, o, cap, LIST_FM); /* LIST_FM */
+    return o;
+}
+
+/* CDBusSerializer::tunerListInformation (0x22e10, op 0x25). */
+static int build_list_info(unsigned char *f, int cap)
+{
+    int o = put_header(f, cap, 0xE0, 0x25);
+    o = put_u8(f, o, cap, LIST_FM);
+    o = put_u16(f, o, cap, 0);
+    o = put_u16(f, o, cap, NUM_FM_STATIONS - 1);
+    o = put_u8(f, o, cap, NUM_FM_STATIONS);
+    o = put_u8(f, o, cap, (unsigned int)g_cur_station);
+    o = put_u8(f, o, cap, 0); /* not dirty */
+    return o;
+}
+
+/* CDBusSerializer::tunerPresetListStatus (0x295b8 -> 0x28d74, op 0x43). */
+static int build_preset_list(unsigned char *f, int cap)
+{
+    int i, o = put_header(f, cap, 0xE0, 0x43);
+    o = put_u16(f, o, cap, 0);                 /* skipped 2 bytes */
+    o = put_u16(f, o, cap, NUM_FM_STATIONS);   /* item count */
+    o = put_u16(f, o, cap, 0);                 /* first index */
+    o = put_u16(f, o, cap, NUM_FM_STATIONS - 1); /* last index */
+    for (i = 0; i < NUM_FM_STATIONS; i++) {
+        int si = station_index_for_uid((uint16_t)g_preset_uids[i]);
+        if (si < 0) si = i;
+        o = put_list_item(f, o, cap, (uint16_t)i, &k_fm_stations[si]);
+    }
+    return o;
+}
+
+/* CDBusSerializer::tunerPresetListInformation (0x2307c, op 0x47). */
+static int build_preset_list_info(unsigned char *f, int cap)
+{
+    return put_header(f, cap, 0xE0, 0x47);
+}
+
+/* CDBusSerializer::tunerRadioTextStatus (0x29604, op 0x61). */
+static int build_radio_text(unsigned char *f, int cap)
+{
+    const struct nac_fm_station *st = &k_fm_stations[g_cur_station];
+    const char *rt = (g_cur_freq_khz && station_index_for_freq(g_cur_freq_khz) < 0)
+        ? "" : st->rt;
+    int o = put_header(f, cap, 0xE0, 0x61);
+    o = put_u8(f, o, cap, 0);  /* RADIOTEXT_RDS */
+    o = put_u8(f, o, cap, 2);  /* RT_STATE_AVAILABLE */
+    o = put_rt_name(f, o, cap, rt);
+    o = put_u16(f, o, cap, 0); /* skipped 2 bytes */
+    o = put_u16(f, o, cap, 0); /* extra item count */
+    return o;
+}
+
+static int build_diag_quality(unsigned char *f, int cap)
+{
+    int i;
+    if (cap < 24) return -1;
+    for (i = 0; i < 24; i++) f[i] = 0;
+    f[0] = 0xE1;
+    f[1] = 0x05; /* tunerDiagQualityStatus (0xD1 0x04 -> 0xE1 0x05) */
+    return 24;
+}
+
+static uint16_t rd_u16_be(const unsigned char *p)
+{
+    return (uint16_t)(((unsigned int)p[0] << 8) | p[1]);
+}
+
+static uint32_t rd_u32_be(const unsigned char *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+/* Parse a serialized command header: optional 4-byte LE length prefix
+ * followed by magic (0xD0/0xD1/0x50/0x10) and opcode. */
+static int unwrap_command(const unsigned char *arg, int n,
+                          unsigned char *hdr_out, unsigned char *op_out,
+                          const unsigned char **payload_out, int *plen_out)
+{
+    const unsigned char *cmd;
+    int clen = 0;
+    if (!arg || n < 2) return 0;
+    if (n >= 6 && (arg[4] == 0xD0 || arg[4] == 0xD1 ||
+                   arg[4] == 0x50 || arg[4] == 0x10)) {
+        cmd = arg + 4;
+        clen = n - 4;
+        if (arg[0] && ((int)arg[0] | ((int)arg[1] << 8)) <= clen)
+            clen = (int)arg[0] | ((int)arg[1] << 8);
+    } else if (arg[0] == 0xD0 || arg[0] == 0xD1 ||
+               arg[0] == 0x50 || arg[0] == 0x10) {
+        cmd = arg;
+        clen = n;
+    } else {
+        return 0;
+    }
+    if (clen < 2) return 0;
+    *hdr_out = cmd[0];
+    *op_out = cmd[1];
+    *payload_out = cmd + 2;
+    *plen_out = clen - 2;
+    return 1;
+}
+
+/* Build the matching status frame for one serialized radio command. */
+static int build_response(const unsigned char *arg, int n, unsigned char *f,
+                          int cap)
+{
+    const unsigned char *payload = 0;
+    int plen = 0, i;
+    unsigned char op = 0, reqhdr = 0;
+
+    if (!unwrap_command(arg, n, &reqhdr, &op, &payload, &plen))
+        return 0;
+
+    if (reqhdr != 0xD0) {
+        /* Extended/AR/DR commands use status header req+0x10 and op+1:
+         *   0xD1 0x04 -> 0xE1 0x05 (tunerDiagQualityStatus)
+         *   0xD1 0x11 -> 0xE1 0x12 (tunerDiagTunnelingChanged) */
+        if (reqhdr == 0xD1 && op == 0x04)
+            return build_diag_quality(f, cap);
+        if (cap < 40) return 0;
+        for (i = 0; i < 40; i++) f[i] = 0;
+        f[0] = (unsigned char)(reqhdr + 0x10);
+        f[1] = (unsigned char)(op + 1);
+        return 40;
+    }
+
+    switch (op) {
+    case 0x03:
+        return build_area(f, cap);
+    case 0x05:
+        return build_available_bands(f, cap);
+    case 0x08: {
+        int o = put_header(f, cap, 0xE0, 0x09);
+        return put_u8(f, o, cap, 0);
+    }
+    case 0x0A:
+        return build_band_range(f, cap);
+    case 0x0C:
+        return build_rds_mode(f, cap);
+    case 0x0E:
+        return build_tuners_count(f, cap);
+    case 0x10: /* switchBand -> tunerTuneInformation (0x11) */
+        g_cur_freq_khz = 0;
+        g_cur_preset_idx = preset_slot_for_uid(k_fm_stations[g_cur_station].uid);
+        return build_tune_info(f, cap, 0x11);
+    case 0x12: /* tuneFrequency(u32 freq_khz) -> tunerTuneInformation (0x13) */
+        if (plen >= 4) {
+            uint32_t freq = rd_u32_be(payload);
+            int idx = station_index_for_freq(freq);
+            if (idx >= 0) {
+                g_cur_station = idx;
+                g_cur_freq_khz = 0;
+                g_cur_preset_idx = preset_slot_for_uid(k_fm_stations[idx].uid);
+            } else if (freq >= FM_MIN_KHZ && freq <= FM_MAX_KHZ) {
+                g_cur_freq_khz = freq;
+                g_cur_preset_idx = -1;
+            }
+        }
+        return build_tune_info(f, cap, 0x13);
+    case 0x15: /* tuneUID(u16 uid, u8) -> tunerTuneInformation (0x13) */
+        if (plen >= 2) {
+            uint16_t uid = rd_u16_be(payload);
+            int idx = station_index_for_uid(uid);
+            if (idx >= 0) {
+                g_cur_station = idx;
+                g_cur_freq_khz = 0;
+                g_cur_preset_idx = preset_slot_for_uid(uid);
+            }
+        }
+        return build_tune_info(f, cap, 0x13);
+    case 0x20: /* manageStationList: BUILD */
+    case 0x21: /* manageStationList: CANCEL */
+    case 0x23: /* manageStationList: QUERY */
+        return build_station_list(f, cap);
+    case 0x40: /* managePresetList: RANGE_SELECT */
+    case 0x42: /* managePresetList: GET */
+        return build_preset_list(f, cap);
+    case 0x44: /* storePreset(u16 slot, u16 uid, ...) */
+        if (plen >= 4) {
+            uint16_t slot = rd_u16_be(payload);
+            uint16_t uid = rd_u16_be(payload + 2);
+            if (slot < NUM_FM_STATIONS && station_index_for_uid(uid) >= 0) {
+                g_preset_uids[slot] = (int)uid;
+                g_cur_preset_idx = (int)slot;
+            }
+        }
+        return build_preset_list(f, cap);
+    case 0x45: /* recallPreset(u16 slot, u8) */
+        if (plen >= 2) {
+            uint16_t slot = rd_u16_be(payload);
+            if (slot < NUM_FM_STATIONS) {
+                int si = station_index_for_uid((uint16_t)g_preset_uids[slot]);
+                if (si >= 0) {
+                    g_cur_station = si;
+                    g_cur_freq_khz = 0;
+                    g_cur_preset_idx = (int)slot;
+                }
+            }
+        }
+        return build_tune_info(f, cap, 0x13);
+    case 0x54:
+        return build_user_config(f, cap);
+    case 0x60:
+    case 0x61:
+        return build_radio_text(f, cap);
+    case 0xA1:
+    case 0xA2:
+        return build_tuner_state(f, cap);
+    case 0xA9:
+        return build_tune_info(f, cap, 0xAA);
+    case 0xAB:
+        return build_tune_info(f, cap, 0xAC);
+    case 0xB0:
+        return put_header(f, cap, 0xE0, 0xB0);
+    default: {
+        unsigned char resp = (unsigned char)(op + 1);
+        if (cap < 40) return 0;
+        for (i = 0; i < 40; i++) f[i] = 0;
+        f[0] = 0xE0;
+        f[1] = resp;
+        return 40;
+    }
+    }
+}
+
+#ifndef NAC_RADIO_MOCK_HOST_TEST
+
 /* real libdbus-1.so.3 (1.8.20) ABI */
 extern pointer dbus_bus_get(int, void *);
 extern int dbus_bus_request_name(pointer, const char *, unsigned int, void *);
-extern void dbus_bus_add_match(pointer, const char *, void *);
 extern void dbus_error_init(void *);
 extern int dbus_error_is_set(const void *);
 extern void dbus_error_free(void *);
@@ -65,33 +637,8 @@ extern int dbus_connection_send(pointer, pointer, unsigned int *);
 extern void dbus_connection_flush(pointer);
 extern void dbus_message_unref(pointer);
 
-#define DBUS_BUS_SYSTEM 1
-#define DBUS_MESSAGE_TYPE_METHOD_CALL 1
-#define DBUS_TYPE_STRING 's'
-#define DBUS_TYPE_BYTE 'y'
-#define DBUS_TYPE_ARRAY ((int)'a')
-
 typedef union { void *align[32]; unsigned char raw[256]; } nac_slot;
 struct nac_error_head { const char *name; const char *message; };
-
-#define RADIO_NAME \
-    "com.continental_corporation.DBus.radioservices.RadioMessageService"
-#define RADIO_PATH "/RadioServicesDBusServer"
-#define RADIO_IFACE "com.continental_corporation.DBus.RadioMessageInterface"
-#define HW_NAME "com.continental_corporation.DBus.radioservices.HwModule"
-#define HW_PATH "/ModuleHwInfo"
-#define HW_IFACE "com.continental_corporation.DBus.RadioHwModule"
-#define TMC_NAME "com.continental_corporation.DBus.radioservices.TMCService"
-#define TMC_PATH "/TMCDBusServer"
-#define TMC_IFACE "com.continental_corporation.DBus.TMCMessageInterface"
-#define AUDIOSRC_NAME \
-    "com.continental_corporation.DBus.radioservices.AudioSource"
-#define LIFECYCLE_NAME \
-    "com.continental_corporation.DBus.radioservices.LifeCycleConsumer"
-#define MODLOADER_NAME \
-    "com.continental_corporation.DBus.radioservices.ModuleLoader"
-#define PROFMGR_NAME \
-    "com.continental_corporation.DBus.radioservices.ProfileManagerConsumer"
 
 static int cstreq(const char *a, const char *b)
 {
@@ -127,43 +674,15 @@ static void send_empty_return(pointer conn, pointer msg)
     }
 }
 
-/* radioCommand/radioMessage are declared as returning ay. QtDBus reports an
- * "Unexpected reply signature" (and the client retries) if the return body is
- * absent, so always append an array of bytes. */
-static void send_ay_return(pointer conn, pointer msg,
-                           const unsigned char *data, int len)
-{
-    pointer ret = dbus_message_new_method_return(msg);
-    nac_slot it[2];
-    int i;
-    if (!ret) return;
-    dbus_message_iter_init_append(ret, &it[0]);
-    if (dbus_message_iter_open_container(&it[0], DBUS_TYPE_ARRAY, "y", &it[1])) {
-        for (i = 0; i < len; i++) {
-            uint8_t b = data[i];
-            dbus_message_iter_append_basic(&it[1], DBUS_TYPE_BYTE, &b);
-        }
-        dbus_message_iter_close_container(&it[0], &it[1]);
-        {
-            unsigned int out = 0;
-            if (dbus_connection_send(conn, ret, &out))
-                dbus_connection_flush(conn);
-        }
-    }
-    dbus_message_unref(ret);
-}
-
-/* Serialized BRS status frame: 0xE0, opcode, 2-byte (version/length), payload.
- * The exact field layouts are derived from CDBusSerializer::tunerTuneInformation
- * etc. in libRadioServicesPlugin.so; see notes/W3-RADIO-AUDIO.md. */
+/* brsCore's GDBus skeleton exports the status stream as the signal
+ * `radioMessage(ay)` on RadioMessageInterface; `onStatusReceived` is only
+ * the client-side C++ slot name connected to it. */
 static void emit_status(pointer conn, const unsigned char *body, int len)
 {
-    /* brsCore's GDBus skeleton exports the status stream as the signal
-     * `radioMessage(ay)` on RadioMessageInterface; `onStatusReceived` is only
-     * the client-side C++ slot name connected to it. */
-    pointer sig = dbus_message_new_signal(RADIO_PATH, RADIO_IFACE,
-                                          "radioMessage");
+    pointer sig;
     nac_slot it[2];
+    if (len <= 0) return;
+    sig = dbus_message_new_signal(RADIO_PATH, RADIO_IFACE, "radioMessage");
     if (!sig) return;
     dbus_message_iter_init_append(sig, &it[0]);
     if (dbus_message_iter_open_container(&it[0], DBUS_TYPE_ARRAY, "y", &it[1])) {
@@ -185,134 +704,71 @@ static void emit_status(pointer conn, const unsigned char *body, int len)
     dbus_message_unref(sig);
 }
 
-static int put_u8(unsigned char *f, int o, unsigned int v)
-{ f[o++] = (unsigned char)v; return o; }
-static int put_u16(unsigned char *f, int o, unsigned int v)
-{ f[o++] = (unsigned char)(v >> 8); f[o++] = (unsigned char)v; return o; }
-static int put_u32(unsigned char *f, int o, unsigned long v)
-{ f[o++] = (unsigned char)(v >> 24); f[o++] = (unsigned char)(v >> 16);
-  f[o++] = (unsigned char)(v >> 8); f[o++] = (unsigned char)v; return o; }
-static int put_qstring(unsigned char *f, int o, const char *s)
+static void emit_initial_fm_state(pointer conn)
 {
-    int n = 0, i;
-    while (s && s[n]) n++;
-    o = put_u32(f, o, (unsigned long)n);
-    for (i = 0; i < n; i++) o = put_u16(f, o, (unsigned char)s[i]);
-    return o;
+    unsigned char buf[512];
+    int len;
+    len = build_tuners_count(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_available_bands(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_band_range(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_rds_mode(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_tuner_state(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_preset_list(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_preset_list_info(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_list_progress(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_station_list(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_list_info(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_tune_info(buf, sizeof(buf), 0x13);
+    if (len > 0) emit_status(conn, buf, len);
+    len = build_radio_text(buf, sizeof(buf));
+    if (len > 0) emit_status(conn, buf, len);
+    fprintf(stderr, "NAC_MOCK_RADIO_PRESETS count=%d active_uid=%u freq_khz=%lu ps=%s\n",
+            NUM_FM_STATIONS, (unsigned int)k_fm_stations[g_cur_station].uid,
+            (unsigned long)(g_cur_freq_khz ? g_cur_freq_khz : k_fm_stations[g_cur_station].freq_khz),
+            k_fm_stations[g_cur_station].ps);
 }
 
-/* tunerTuneInformation (0x12/0x10/0xA9) field order follows
- * CDBusSerializer::tunerTuneInformation's QDataStream reads.  QStrings are
- * serialized as a 32-bit UTF-16 length + UTF-16BE code units. */
-static int build_tune_info(unsigned char *f, int cap)
+static int emit_command_followups(pointer conn, const unsigned char *arg, int n)
 {
-    int o = 4;
-    if (cap < 120) return 0;
-    o = put_u32(f, o, 0x00004000UL); /* frequency-valid flag */
-    o = put_u16(f, o, 0);            /* 0x60 */
-    o = put_u8(f, o, 1);             /* 0x55 EBandStatus: FM */
-    o = put_u32(f, o, 0);            /* 0x70 */
-    o = put_u32(f, o, 0);            /* 0x74 */
-    o = put_u8(f, o, 0);             /* 0x56 */
-    o = put_u16(f, o, 0);            /* 0x78 */
-    o = put_u8(f, o, 0);             /* 0x7a */
-    o = put_qstring(f, o, "RTL");    /* first program/station name */
-    o = put_u8(f, o, 0);             /* 0x57 */
-    o = put_u8(f, o, 0);             /* 0x58 */
-    o = put_u8(f, o, 0);             /* 0x59 */
-    o = put_u8(f, o, 0);             /* 0x5a */
-    o = put_u8(f, o, 0);             /* 0x5b */
-    o = put_u8(f, o, 0);             /* 0x5c */
-    o = put_u16(f, o, 0);            /* 0x80 */
-    o = put_u8(f, o, 0);             /* 0x82 */
-    o = put_qstring(f, o, "");       /* second string */
-    o = put_u16(f, o, 0);            /* 0x62 */
-    o = put_u16(f, o, 8760);         /* 0x64: 87.60 MHz in 10 kHz units */
-    o = put_u16(f, o, 0);            /* 0x88 */
-    o = put_u8(f, o, 0);             /* 0x8a */
-    o = put_qstring(f, o, "");       /* third string */
-    o = put_u8(f, o, 0);             /* 0x5d */
-    o = put_u8(f, o, 0);             /* 0x5e */
-    o = put_u16(f, o, 0);            /* 0x66 */
-    o = put_u8(f, o, 0);             /* 0x5f */
-    o = put_u16(f, o, 0);            /* 0x68 */
-    o = put_u16(f, o, 0);            /* 0x6a */
-    o = put_u16(f, o, 0);            /* tail */
-    return o;
-}
-
-/* Build the matching status frame for one serialized radio command.  The
- * command is a QDataStream blob prefixed by a 32-bit little-endian length:
- *   06 00 00 00 d0 b0 00 02 02 0e
- * The 0xD0 is CDBusSerializer::createHeader's magic; the opcode follows it.
- * Only status frames (0xE0) are parsed by CTunerImpl::onStatusReceived. */
-static int build_response(const unsigned char *arg, int n, unsigned char *f,
-                          int cap)
-{
-    const unsigned char *cmd;
-    int clen = 0, i;
-    unsigned char op, resp, reqhdr;
-    if (!arg || n < 2) return 0;
-    if (n >= 6 && (arg[4] == 0xD0 || arg[4] == 0xD1 ||
-                   arg[4] == 0x50 || arg[4] == 0x10)) {
-        cmd = arg + 4;
-        clen = n - 4;
-        /* Trust the little-endian length only when sane. */
-        if (arg[0] && (arg[0] | (arg[1] << 8)) <= clen)
-            clen = arg[0] | (arg[1] << 8);
-    } else if (arg[0] == 0xD0 || arg[0] == 0xD1 ||
-               arg[0] == 0x50 || arg[0] == 0x10) {
-        cmd = arg;
-        clen = n;
-    } else {
-        return 0;
+    unsigned char hdr = 0, op = 0;
+    const unsigned char *payload = 0;
+    int plen = 0;
+    unsigned char buf[512];
+    int len;
+    if (!unwrap_command(arg, n, &hdr, &op, &payload, &plen)) return 0;
+    if (hdr != 0xD0) return 0;
+    if (op == 0x20 || op == 0x23) {
+        len = build_list_progress(buf, sizeof(buf));
+        if (len > 0) emit_status(conn, buf, len);
+        len = build_list_info(buf, sizeof(buf));
+        if (len > 0) emit_status(conn, buf, len);
+        fprintf(stderr, "NAC_MOCK_RADIO_LIST kind=fm count=%d\n", NUM_FM_STATIONS);
+    } else if (op == 0x40 || op == 0x42 || op == 0x44) {
+        len = build_preset_list_info(buf, sizeof(buf));
+        if (len > 0) emit_status(conn, buf, len);
+        fprintf(stderr, "NAC_MOCK_RADIO_LIST kind=presets count=%d\n", NUM_FM_STATIONS);
+    } else if (op == 0x12 || op == 0x15 || op == 0x45) {
+        len = build_radio_text(buf, sizeof(buf));
+        if (len > 0) emit_status(conn, buf, len);
+        fprintf(stderr, "NAC_MOCK_RADIO_TUNE uid=%u freq_khz=%lu preset=%d ps=%s\n",
+                (unsigned int)k_fm_stations[g_cur_station].uid,
+                (unsigned long)(g_cur_freq_khz ? g_cur_freq_khz : k_fm_stations[g_cur_station].freq_khz),
+                g_cur_preset_idx, k_fm_stations[g_cur_station].ps);
+    } else if (op == 0xB0) {
+        emit_initial_fm_state(conn);
+        return 1;
     }
-    if (clen < 2) return 0;
-    reqhdr = cmd[0];
-    op = cmd[1];
-    if (reqhdr != 0xD0) {
-        /* Extended/AR/DR commands use their own status header, exactly
-         * request+0x10: 0xD1->0xE1, 0x50->0x60, 0x10->0x20. */
-        if (cap < 40) return 0;
-        for (i = 0; i < cap; i++) f[i] = 0;
-        f[0] = (unsigned char)(reqhdr + 0x10);
-        f[1] = op;
-        return 40;
-    }
-    resp = (unsigned char)(op + 1);
-    if (op == 0xA1) resp = 0xA2;      /* tuner state */
-    else if (op == 0xAB) resp = 0xAB;  /* tune information status */
-    else if (op == 0x12 || op == 0x10 || op == 0xA9) resp = 0x12;
-    else if (op == 0x60 || op == 0x61) resp = 0x60;
-    else if (op == 0xB0) resp = 0xB0;  /* interface version status */
-    else if (op == 0x23 || op == 0x42 || op == 0x0E || op == 0x05 ||
-             op == 0x0A || op == 0x16 || op == 0x32 || op == 0x54 ||
-             op == 0x08 || op == 0x03) resp = op;
-    if (cap < 40) return 0;
-    for (i = 0; i < cap; i++) f[i] = 0;
-    f[0] = 0xE0;
-    f[1] = resp;
-    f[2] = 0;
-    f[3] = 0;
-    if (op == 0x0E) { f[4] = 1; f[5] = 0; }   /* one tuner */
-    else if (op == 0x05) {
-        /* 16-bit availability mask with bit 0x20, then a band byte: bit 2
-         * selects the analog band group and bit 1 selects FM. */
-        f[4] = 0x00; f[5] = 0x20; f[6] = 0x03;
-    } else if (resp == 0xA2) { f[4] = 0x02; } /* tuner ready */
-    else if (op == 0x0A) {
-        /* tunerTuneConfBandRangeChanged: band command 0x0001 (FM), then
-         * min=87500, max=108000 kHz, manual step 1, automatic step 1. */
-        f[4] = 0x00; f[5] = 0x01;
-        f[6] = 0x00; f[7] = 0x01; f[8] = 0x55; f[9] = 0xcc;
-        f[10] = 0x00; f[11] = 0x01; f[12] = 0xa5; f[13] = 0xe0;
-        f[14] = 0x01; f[15] = 0x01;
-    } else if (resp == 0x12) {
-        int o = build_tune_info(f, cap);
-        f[0] = 0xE0; f[1] = 0x12; f[2] = 0; f[3] = 0;
-        return o;
-    }
-    return 40;
+    return 0;
 }
 
 __attribute__((constructor)) static void nac_radio_mock_ctor(void)
@@ -328,8 +784,10 @@ __attribute__((constructor)) static void nac_radio_mock_ctor(void)
     const char *ename;
     long ticks = 0;
     int seen = 0;
+    int seeded = 0;
 
     if (secs <= 0) return;
+    nac_radio_state_reset();
     dbus_error_init(&err);
     conn = dbus_bus_get(DBUS_BUS_SYSTEM, &err);
     if (dbus_error_is_set(&err) || !conn) {
@@ -386,8 +844,8 @@ __attribute__((constructor)) static void nac_radio_mock_ctor(void)
             }
         }
     }
-    fprintf(stderr, "NAC_MOCK_RADIO_SERVICE_READY name=%s path=%s data=%d\n",
-            RADIO_NAME, RADIO_PATH, with_data);
+    fprintf(stderr, "NAC_MOCK_RADIO_SERVICE_READY name=%s path=%s data=%d presets=%d\n",
+            RADIO_NAME, RADIO_PATH, with_data, NUM_FM_STATIONS);
 
     while (ticks < secs * 10) {
         pointer msg;
@@ -421,19 +879,15 @@ __attribute__((constructor)) static void nac_radio_mock_ctor(void)
                         else
                             fprintf(stderr, "NAC_MOCK_RADIO_CMD empty\n");
                     }
-                    /* The client uses a Blocking radioCommand; brsCore replies
-                     * with the serialized command result (ay). The
-                     * asynchronous state updates arrive as onStatusReceived
-                     * signals. */
                     {
-                        unsigned char out[160];
+                        unsigned char out[512];
                         int outlen = build_response(arg, n, out, sizeof(out));
-                        /* brsCore's radioCommand is annotated
-                         * org.freedesktop.DBus.Method.NoReply; the real server
-                         * sends no method_return. The state is delivered as the
-                         * radioMessage(ay) signal. */
+                        /* brsCore's radioCommand is annotated NoReply; send
+                         * status via the radioMessage(ay) signal only. */
                         if (outlen > 0)
                             emit_status(conn, out, outlen);
+                        if (with_data && emit_command_followups(conn, arg, n))
+                            seeded = 1;
                     }
                 } else {
                     send_empty_return(conn, msg);
@@ -441,22 +895,20 @@ __attribute__((constructor)) static void nac_radio_mock_ctor(void)
             }
             dbus_message_unref(msg);
         }
-        /* Periodic status burst once the app has started talking to us.
-         * 0xE0 = status header; 0xA2 = tunerState. CDBusSerializer::tunerState
-         * consumes one state byte (2 is remapped to 0 internally). 0xAB is
-         * tunerTuneInformationStatus, a short command acknowledgement. More
-         * frames (band/tune/list) are added after the field layout is
-         * confirmed from a request trace. */
-        if (with_data && seen >= 1 && (ticks % 50) == 0) {
-            unsigned char f[8];
-            f[0] = 0xE0; f[1] = 0xA2; f[2] = 0x00; f[3] = 0x00; f[4] = 0x02;
-            emit_status(conn, f, 5);
-            f[0] = 0xE0; f[1] = 0xAB; f[2] = 0x00; f[3] = 0x00;
-            f[4] = 0x00; f[5] = 0x00;
-            emit_status(conn, f, 6);
+        /* Push initial FM presets/station list/tuned station once after the
+         * first client message, then refresh tunerState periodically. */
+        if (with_data && seen >= 1 && !seeded) {
+            emit_initial_fm_state(conn);
+            seeded = 1;
+        } else if (with_data && seen >= 1 && (ticks % 50) == 0) {
+            unsigned char f[64];
+            int len = build_tuner_state(f, sizeof(f));
+            if (len > 0) emit_status(conn, f, len);
         }
     }
     fprintf(stderr, "NAC_MOCK_RADIO_DONE seen=%d ticks=%ld\n", seen, ticks);
     dbus_connection_flush(conn);
     _exit(0);
 }
+
+#endif /* !NAC_RADIO_MOCK_HOST_TEST */

@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -129,6 +130,164 @@ class RadioMockStockTests(unittest.TestCase):
                 ).stdout.decode("utf-8", "replace")
                 self.assertIn("nac-full/helpers/libNacRadioMock.so", listing)
                 self.assertIn("nac-full/with-radio-mock", listing)
+
+    def test_wire_protocol_frames_and_preset_state_machine(self) -> None:
+        cc = shutil.which("cc")
+        if not cc:
+            self.skipTest("host C compiler unavailable")
+        harness = r"""
+#include <stdio.h>
+#include <stdint.h>
+#define NAC_RADIO_MOCK_HOST_TEST 1
+#include "nac_radio_mock.c"
+
+static void dump(const char *tag, const unsigned char *buf, int len) {
+    int i;
+    printf("%s %d ", tag, len);
+    for (i = 0; i < len; i++) printf("%02x", buf[i]);
+    putchar('\n');
+}
+
+int main(void) {
+    unsigned char buf[512];
+    int n;
+    nac_radio_state_reset();
+
+    { unsigned char c[] = {0x06,0,0,0, 0xD0,0x0E,0,0,0,0}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("COUNT", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0x05}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("BANDS", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0x0A}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RANGE", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0x0C}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RDS", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0xA1}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("STATE", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD1,0x04}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("DIAGQ", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0xAB}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("TUNE_AB", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0x42}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("PRESETS", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0x23}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("STATIONS", buf, n); }
+    { unsigned char c[] = {0x02,0,0,0, 0xD0,0x60}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RT", buf, n); }
+    { unsigned char c[] = {0x05,0,0,0, 0xD0,0x45, 0x00,0x02, 0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RECALL2", buf, n); }
+    { unsigned char c[] = {0x06,0,0,0, 0xD0,0x12, 0x00,0x01,0x8B,0xCE}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("TUNE_CUSTOM", buf, n); }
+    { unsigned char c[] = {0x05,0,0,0, 0xD0,0x15, 0x00,0x04, 0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("TUNE_UID4", buf, n); }
+    { unsigned char c[] = {0x06,0,0,0, 0xD0,0x44, 0x00,0x00, 0x00,0x03}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("STORE0_UID3", buf, n); }
+    n = build_list_progress(buf, sizeof(buf)); dump("PROG", buf, n);
+    n = build_list_info(buf, sizeof(buf)); dump("LINFO", buf, n);
+    n = build_preset_list_info(buf, sizeof(buf)); dump("PLINFO", buf, n);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            driver = Path(tmp) / "harness.c"
+            exe = Path(tmp) / "harness"
+            driver.write_text(harness, encoding="utf-8")
+            comp = subprocess.run(
+                [cc, "-Wall", "-Wextra", "-I", str(RADIO_SRC.parent), str(driver), "-o", str(exe)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(comp.returncode, 0, comp.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
+            frames = {}
+            for line in run.stdout.strip().splitlines():
+                tag, length_s, hx = line.split()
+                raw = bytes.fromhex(hx)
+                self.assertEqual(len(raw), int(length_s), tag)
+                frames[tag] = raw
+
+        def read_name(buf: bytes, off: int) -> tuple[str, int]:
+            _flags, nlen = struct.unpack_from(">HB", buf, off)
+            off += 3
+            return buf[off : off + nlen].decode("utf-8"), off + nlen
+
+        def parse_tune(buf: bytes) -> dict:
+            hdr, op, pad, flags, uid, band, freq, pi, dab = struct.unpack_from(">BBHIHBIIB", buf, 0)
+            ps, off = read_name(buf, struct.calcsize(">BBHIHBIIB"))
+            pty, b58, rds, audio, sig, b5c = struct.unpack_from(">BBBBBB", buf, off)
+            off += 6
+            n2, off = read_name(buf, off)
+            ann, preset_idx = struct.unpack_from(">HH", buf, off)
+            off += 4
+            n3, off = read_name(buf, off)
+            b5d, b5e, u66, b5f, has_rt, u6a = struct.unpack_from(">BBHBHH", buf, off)
+            self.assertEqual(off + 9, len(buf))
+            return {
+                "hdr": hdr, "op": op, "flags": flags, "uid": uid, "band": band,
+                "freq": freq, "pi": pi, "ps": ps, "pty": pty, "rds": rds,
+                "audio": audio, "sig": sig, "preset_idx": preset_idx, "has_rt": has_rt,
+            }
+
+        def parse_list(buf: bytes, is_preset: bool) -> list[dict]:
+            hdr, op, _pad = struct.unpack_from(">BBH", buf, 0)
+            off = 4
+            if is_preset:
+                _skip, count, first, last = struct.unpack_from(">HHHH", buf, off)
+                off += 8
+                self.assertEqual((first, last), (0, count - 1))
+            else:
+                ltype, _cur, _skip, count = struct.unpack_from(">BHHH", buf, off)
+                off += 7
+                self.assertEqual(ltype, 1)  # LIST_FM
+            items = []
+            for _ in range(count):
+                slot, uid, band, freq, pi, _u8a, _b7a = struct.unpack_from(">HHBIIHB", buf, off)
+                off += 16
+                n1, off = read_name(buf, off)
+                n2, off = read_name(buf, off)
+                pty, _ann_t, _b7d, rds_flags, _ann_m = struct.unpack_from(">BBBHH", buf, off)
+                off += 7
+                items.append({
+                    "slot": slot, "uid": uid, "band": band, "freq": freq,
+                    "pi": pi, "n1": n1, "n2": n2, "pty": pty, "rds_flags": rds_flags,
+                })
+            self.assertEqual(off, len(buf))
+            return items
+
+        # Exact initDeserializeHash / initDeserializeHashExtended opcodes (req + 1)
+        self.assertEqual(frames["COUNT"][:6], bytes([0xE0, 0x0F, 0, 0, 0, 1]))
+        self.assertEqual(frames["BANDS"][:7], bytes([0xE0, 0x06, 0, 0, 0, 1, 0]))
+        self.assertEqual(frames["RDS"][:5], bytes([0xE0, 0x0D, 0, 0, 0x0A]))
+        self.assertEqual(frames["STATE"][:5], bytes([0xE0, 0xA2, 0, 0, 0]))
+        self.assertEqual(frames["DIAGQ"][:2], bytes([0xE1, 0x05]))
+        self.assertEqual(len(frames["DIAGQ"]), 24)
+        self.assertEqual(frames["PROG"], bytes([0xE0, 0x22, 0, 0, 100, 1]))
+        self.assertEqual(frames["LINFO"], bytes([0xE0, 0x25, 0, 0, 1, 0, 0, 0, 5, 6, 3, 0]))
+        self.assertEqual(frames["PLINFO"], bytes([0xE0, 0x47, 0, 0]))
+
+        # FM band range: 87500..108000 kHz, step 100
+        self.assertEqual(
+            struct.unpack(">BBHHIIBB", frames["RANGE"]),
+            (0xE0, 0x0B, 0, 0x0001, 87500, 108000, 100, 100),
+        )
+
+        # Tune info via 0xAB -> 0xAC (NameInfo UTF-8, BAND_FM_ST=3, freq in kHz)
+        t0 = parse_tune(frames["TUNE_AB"])
+        self.assertEqual((t0["hdr"], t0["op"], t0["band"]), (0xE0, 0xAC, 3))
+        self.assertEqual((t0["uid"], t0["freq"], t0["ps"], t0["preset_idx"]), (1, 87800, "F.INTER", 0))
+        self.assertTrue(t0["flags"] & 0x20)    # station PS valid
+        self.assertTrue(t0["flags"] & 0x4000)  # preset index valid
+
+        # RadioText (0xE0 0x61)
+        self.assertEqual(frames["RT"][:6], bytes([0xE0, 0x61, 0, 0, 0, 2]))
+        rt_len = struct.unpack_from(">H", frames["RT"], 6)[0]
+        self.assertEqual(frames["RT"][8 : 8 + rt_len].decode("utf-8"), "France Inter 87.8 MHz")
+
+        # Preset list (0xE0 0x43) and FM station list (0xE0 0x24)
+        presets = parse_list(frames["PRESETS"], is_preset=True)
+        stations = parse_list(frames["STATIONS"], is_preset=False)
+        self.assertEqual(frames["PRESETS"][:2], bytes([0xE0, 0x43]))
+        self.assertEqual(frames["STATIONS"][:2], bytes([0xE0, 0x24]))
+        self.assertEqual(len(presets), 6)
+        self.assertEqual(len(stations), 6)
+        self.assertEqual([p["n2"] for p in presets], ["F.INTER", "NRJ", "RTL", "EUROPE 1", "FIP", "F.INFO"])
+        self.assertEqual([p["freq"] for p in presets], [87800, 100300, 104300, 104700, 105100, 105500])
+        self.assertTrue(all(p["band"] == 3 and p["rds_flags"] == 0x0002 for p in presets))
+
+        # Stateful recall/tune/store
+        r2 = parse_tune(frames["RECALL2"])
+        self.assertEqual((r2["op"], r2["uid"], r2["freq"], r2["ps"], r2["preset_idx"]), (0x13, 3, 104300, "RTL", 2))
+        tc = parse_tune(frames["TUNE_CUSTOM"])
+        self.assertEqual((tc["op"], tc["freq"], tc["ps"]), (0x13, 101326, ""))
+        self.assertFalse(tc["flags"] & 0x4000)
+        tu = parse_tune(frames["TUNE_UID4"])
+        self.assertEqual((tu["op"], tu["uid"], tu["freq"], tu["ps"], tu["preset_idx"]), (0x13, 4, 104700, "EUROPE 1", 3))
+        stored = parse_list(frames["STORE0_UID3"], is_preset=True)
+        self.assertEqual((stored[0]["slot"], stored[0]["uid"], stored[0]["n2"]), (0, 3, "RTL"))
 
 
 if __name__ == "__main__":
