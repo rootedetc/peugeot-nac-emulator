@@ -529,6 +529,20 @@ class StockOverlayTests(unittest.TestCase):
             with self.subTest(script=script.name):
                 subprocess.run(['sh', '-n', str(script)], check=True)
 
+    def test_wait_default_is_90s_and_env_configurable(self):
+        helper = (OVERLAY / 'nac-vuc-persist.sh').read_text()
+        self.assertIn('WAIT=${NAC_VUC_PERSIST_WAIT:-90}', helper)
+        out_default = subprocess.run(
+            ['sh', '-c', 'WAIT=${NAC_VUC_PERSIST_WAIT:-90}; echo "$WAIT"'],
+            env={k: v for k, v in os.environ.items() if k != 'NAC_VUC_PERSIST_WAIT'},
+            capture_output=True, text=True, check=True)
+        self.assertEqual('90', out_default.stdout.strip())
+        out_override = subprocess.run(
+            ['sh', '-c', 'WAIT=${NAC_VUC_PERSIST_WAIT:-90}; echo "$WAIT"'],
+            env=dict(os.environ, NAC_VUC_PERSIST_WAIT='12'),
+            capture_output=True, text=True, check=True)
+        self.assertEqual('12', out_override.stdout.strip())
+
     def test_udevadm_settle_timeout_does_not_abort_before_wait_loop(self):
         import tempfile
         helper = (OVERLAY / 'nac-vuc-persist.sh').read_text()

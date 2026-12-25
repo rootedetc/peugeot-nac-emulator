@@ -8,7 +8,7 @@ fi
 
 DEVICE=${NAC_VUC_PERSIST_DEVICE:-}
 LABEL=${NAC_VUC_PERSIST_LABEL:-persist}
-WAIT=${NAC_VUC_PERSIST_WAIT:-30}
+WAIT=${NAC_VUC_PERSIST_WAIT:-90}
 DEVICE_PATH=
 if [ -n "$DEVICE" ]; then DEVICE_PATH=/dev/$DEVICE; fi
 RULE_SRC=/run/nac-full/nac-vuc-persist.rules
