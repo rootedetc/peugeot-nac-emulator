@@ -165,13 +165,7 @@ class NavMapCliConfigTests(unittest.TestCase):
                 self.assertEqual(res.returncode, 2)
                 self.assertIn("unsafe QEMU option character", res.stderr)
 
-    def test_nav_map_rejects_usb_audio_bus0_conflict(self):
-        res = subprocess.run(
-            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
-             "--audio-live", "--nav-map", "/abs/owner.ext4",
-             "--prepare-only"],
-            cwd=str(REPO), env=base_env(), capture_output=True, text=True)
-        # Fails either at missing assets or bus0 conflict; use fake assets to hit bus0 directly.
+    def test_nav_map_places_usb_audio_on_bus1_when_bus0_holds_storage(self):
         with tempfile.TemporaryDirectory() as tmp:
             assets, qemu = make_fake_assets(Path(tmp))
             res = subprocess.run(
@@ -179,7 +173,28 @@ class NavMapCliConfigTests(unittest.TestCase):
                  "--audio-live", "--nav-map", "/abs/owner.ext4",
                  "--prepare-only"],
                 cwd=str(REPO),
-                env=base_env(NAC_ASSETS=str(assets), NAC_QEMU=str(qemu)),
+                env=base_env(NAC_ASSETS=str(assets), NAC_QEMU=str(qemu),
+                             NAC_STOCK_VUC_PERSIST="0"),
+                capture_output=True, text=True)
+            # Auto bus placement happens before nav-map preflight; a missing
+            # owner image may still fail later, but the lane must not reject
+            # --audio-live merely because usb-bus.0 holds storage.
+            self.assertIn("bus=usb-bus.1 reason=usb-bus.0-holds-storage",
+                          res.stderr)
+            self.assertNotIn("conflicts with USB storage on usb-bus.0",
+                             res.stderr)
+
+    def test_nav_map_rejects_explicit_usb_audio_bus0_conflict(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            assets, qemu = make_fake_assets(Path(tmp))
+            res = subprocess.run(
+                ["sh", str(LAUNCHER), "--stock-os", "--headless",
+                 "--audio-live", "--nav-map", "/abs/owner.ext4",
+                 "--prepare-only"],
+                cwd=str(REPO),
+                env=base_env(NAC_ASSETS=str(assets), NAC_QEMU=str(qemu),
+                             NAC_AUDIO_USB_BUS="usb-bus.0",
+                             NAC_STOCK_VUC_PERSIST="0"),
                 capture_output=True, text=True)
             self.assertEqual(res.returncode, 2)
             self.assertIn("usb-bus.0", res.stderr)

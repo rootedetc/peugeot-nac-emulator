@@ -232,9 +232,10 @@ class ChipideaPortDisjointness(unittest.TestCase):
     sabrelite registers four single-port EHCI buses (usb-bus.0 .. usb-bus.3)
     and the guest-facing lanes pin one device each:
 
-    * usb-bus.0 -- guest usb 1-1 (ci_hdrc.0): free, or the ``--usb-mp3`` medium
-    * usb-bus.1 -- guest usb 2-1 (ci_hdrc.1): the disposable ``/dev/persist``
-      ext4 medium
+    * usb-bus.0 -- guest usb 1-1 (ci_hdrc.0): free, or USB storage
+      (``--usb-mp3`` / ``--nav-map`` / combined usb-bot LUNs)
+    * usb-bus.1 -- guest usb 2-1 (ci_hdrc.1): solo ``/dev/persist``, or
+      usb-audio when usb-bus.0 holds storage
     * usb-bus.2 -- *not in the shipped board.dtb*: QEMU realizes a device here
       and the guest never sees it (no snd-usb-audio, silent pipe-sink fallback)
     * usb-bus.3 -- guest usb 3-1 (ci_hdrc.2): the usb-tablet the input lane has
@@ -279,12 +280,15 @@ class ChipideaPortDisjointness(unittest.TestCase):
         # persist medium: the VUC hook is the only writer of that argv word.
         hook = (ROOT / 'tools/native_vuc_persist_hook.sh').read_text()
         self.assertIn('usb-storage,drive=nacvucpersist,bus=usb-bus.1', hook)
-        # mp3 medium: the jukebox stays on bus 0 so /dev/sda stays stable.
+        # mp3 medium: solo jukebox stays on bus 0; combined media share a
+        # usb-bot on that same port.
         self.assertIn('bus=usb-bus.0', launcher)
+        self.assertIn('usb-bot,id=nacusbstorage,bus=usb-bus.0', launcher)
         buses = {'audio': device.BUS, 'tablet': 'usb-bus.3',
                  'persist': 'usb-bus.1'}
         self.assertEqual(sorted(buses.values()), sorted(set(buses.values())),
                          'two lanes claim one single-port bus: %r' % buses)
+        self.assertIn('reason=usb-bus.0-holds-storage', launcher)
 
     def test_override_keeps_the_contract(self):
         argv = device.audio_argv("none", "usb-bus.1")

@@ -10,9 +10,9 @@ What is pinned here:
   still opts out,
 * the medium is served with ``snapshot=on`` from a throwaway image and never
   touches ``rootfs-sd.img`` (the shipped rootfs stays ``snapshot=on``),
-* it does not conflict with ``--usb-mp3``: the mp3 stick keeps usb-bus.0
-  (``/dev/sda`` in the guest) and the persist disk takes its own controller,
-  identified by ext4 label instead of a kernel name,
+* it does not conflict with ``--usb-mp3``: combined media share one usb-bot
+  controller on usb-bus.0 (scsi-hd LUNs). Solo persist still takes usb-bus.1
+  and is identified by ext4 label instead of a kernel name,
 * the guest helper resolves the medium by label and mounts it read-write.
 """
 import os
@@ -75,23 +75,22 @@ class AutoPersistLaneTests(unittest.TestCase):
         self.assertEqual('1', field(print_config(), 'vuc_persist'))
         self.assertEqual('1', field(print_config(), 'vcar'))
 
-    def test_usb_mp3_stock_lane_skips_the_second_usb_storage(self):
-        # QEMU 11.1.4 builds the USB vmstate path from controller path + port;
-        # two usb-storage devices on non-PCI i.MX controllers collide on port
-        # 1 and abort at realize. The --usb-mp3 stock boot therefore keeps
-        # /Data/mnt-wt on tmpfs automatically instead of attaching persist.
+    def test_usb_mp3_stock_lane_keeps_persist_via_usb_bot(self):
+        # Combined USB media share one usb-bot controller, so --usb-mp3 no
+        # longer forces persist off to dodge the QEMU 11.1.4
+        # vmstate_register_with_alias_id collision of two usb-storage devices.
         line = print_config('--stock-ui', '--usb-mp3', 'song.mp3')
-        self.assertEqual('0', field(line, 'vuc_persist'))
+        self.assertEqual('1', field(line, 'vuc_persist'))
         script = LAUNCHER.read_text()
-        self.assertIn('reason=usb-mp3-usb-storage-port-conflict', script)
-        # An explicit conflicting request must fail closed before boot.
+        self.assertNotIn('reason=usb-mp3-usb-storage-port-conflict', script)
+        self.assertIn('usb-bot,id=nacusbstorage,bus=usb-bus.0', script)
         res = subprocess.run(
             ['sh', str(LAUNCHER), '--stock-ui', '--headless',
              '--usb-mp3', 'song.mp3', '--print-config'],
             cwd=str(REPO), env=dict(os.environ, NAC_STOCK_VUC_PERSIST='1'),
             capture_output=True, text=True)
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn('vmstate_register_with_alias_id', res.stderr)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual('1', field(res.stdout, 'vuc_persist'))
 
     def test_launcher_treats_the_automatic_default_as_degradable(self):
         script = LAUNCHER.read_text()
