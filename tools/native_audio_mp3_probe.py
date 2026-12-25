@@ -117,13 +117,61 @@ def count_mpeg_sync_frames(data: bytes) -> int:
     return count
 
 
-def _make_83_name(path: Path, index: int) -> bytes:
-    stem = "".join(ch for ch in path.stem.upper() if ch.isalnum() or ch in "_-")
+AUDIO_SUFFIXES = {".mp3", ".wav"}
+
+
+def _make_83_name(path: Path, index: int, *, directory: bool = False) -> bytes:
+    raw_stem = path.name if directory else path.stem
+    stem = "".join(ch for ch in raw_stem.upper() if ch.isalnum() or ch in "_-")
     if not stem:
-        stem = f"TRACK{index:02d}"
+        stem = f"{'DIR' if directory else 'TRACK'}{index:02d}"
     stem = stem[:8].ljust(8)
-    ext = (path.suffix.lstrip(".").upper() or "MP3")[:3].ljust(3)
+    if directory:
+        ext = "   "
+    else:
+        ext = (path.suffix.lstrip(".").upper() or "MP3")[:3].ljust(3)
     return (stem + ext).encode("ascii")
+
+
+def _unique_83_name(path: Path, index: int, used: set, *, directory: bool = False) -> bytes:
+    """Deterministic 8.3 name, with ~N suffixes on collision inside one directory."""
+    candidate = _make_83_name(path, index, directory=directory)
+    if candidate not in used:
+        used.add(candidate)
+        return candidate
+    raw_stem = path.name if directory else path.stem
+    stem = "".join(ch for ch in raw_stem.upper() if ch.isalnum() or ch in "_-")
+    if not stem:
+        stem = f"{'DIR' if directory else 'TRACK'}{index:02d}"
+    ext = b"   " if directory else candidate[8:11]
+    for n in range(1, 100):
+        suffix = f"~{n}"
+        fitted = (stem[: max(1, 8 - len(suffix))] + suffix)[:8].ljust(8)
+        candidate = fitted.encode("ascii") + ext
+        if candidate not in used:
+            used.add(candidate)
+            return candidate
+    raise RuntimeError(f"could not allocate a unique 8.3 name for {path}")
+
+
+def collect_audio_files(root: Path) -> list:
+    """Audio files under root, including nested artist/album directories.
+
+    The shipped jukebox indexer (`media-player` as `jukebox-player`) walks
+    `jukebox_path` with opendir/readdir_r up to `max_folder_depth=7`, so nested
+    trees are the layout it scans cleanly. Top-level-only listing dropped those
+    tracks.
+    """
+    files = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        for name in sorted(filenames):
+            if name.startswith("."):
+                continue
+            path = Path(dirpath) / name
+            if path.is_file() and path.suffix.lower() in AUDIO_SUFFIXES:
+                files.append(path)
+    return files
 
 
 SECTOR_SIZE = 512
@@ -230,12 +278,56 @@ def fsck_fat(image: Path) -> dict:
     }
 
 
+def _cluster_offset(geometry: dict, cluster: int) -> int:
+    return (geometry["data_start"] + (cluster - 2) * geometry["sectors_per_cluster"]) * SECTOR_SIZE
+
+
+def _alloc_chain(fat: bytearray, next_cluster: int, count: int, clusters: int) -> tuple:
+    if count < 1:
+        count = 1
+    if next_cluster + count - 1 >= clusters:
+        raise RuntimeError("MP3 set is too large for virtual FAT32 image")
+    first = next_cluster
+    for i in range(count):
+        value = 0x0fffffff if i == count - 1 else first + i + 1
+        struct.pack_into("<I", fat, (first + i) * 4, value)
+    return first, next_cluster + count
+
+
+def _dir_entry(name83: bytes, attr: int, cluster: int, size: int) -> bytes:
+    entry = bytearray(32)
+    entry[0:11] = name83
+    entry[11] = attr
+    struct.pack_into("<H", entry, 20, (cluster >> 16) & 0xffff)
+    struct.pack_into("<H", entry, 26, cluster & 0xffff)
+    struct.pack_into("<I", entry, 28, size)
+    return bytes(entry)
+
+
+def _write_dir_chain(image_data: bytearray, fat: bytearray, geometry: dict,
+                     first_cluster: int, entries: list) -> None:
+    cluster_bytes = geometry["cluster_bytes"]
+    blob = b"".join(entries)
+    needed = max(1, (len(blob) + cluster_bytes - 1) // cluster_bytes)
+    cluster = first_cluster
+    offset = 0
+    for i in range(needed):
+        chunk = blob[offset:offset + cluster_bytes]
+        start = _cluster_offset(geometry, cluster)
+        image_data[start:start + len(chunk)] = chunk
+        offset += cluster_bytes
+        if i != needed - 1:
+            nxt = struct.unpack_from("<I", fat, cluster * 4)[0] & 0x0fffffff
+            if nxt >= 0x0ffffff8:
+                raise RuntimeError("directory cluster chain is shorter than its entries")
+            cluster = nxt
+
+
 def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
+    source_root = None
     if mp3.is_dir():
-        mp3_files = sorted(
-            p for p in mp3.iterdir()
-            if p.is_file() and p.suffix.lower() in (".mp3", ".wav")
-        )
+        source_root = mp3
+        mp3_files = collect_audio_files(mp3)
         if not mp3_files:
             raise RuntimeError(f"no .mp3/.wav files found in directory: {mp3}")
     else:
@@ -244,12 +336,24 @@ def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
         mp3_files = [mp3]
 
     payloads = [(p, p.read_bytes()) for p in mp3_files]
-    geometry = fat32_geometry(size_mb, sum(len(data) for _p, data in payloads))
+    # Nested directories each consume at least one cluster; keep slack so the
+    # geometry still holds the tree after 8.3 entries are written.
+    dir_count = 1
+    if source_root is not None:
+        parents = {p.parent for p in mp3_files}
+        extra = set()
+        for parent in parents:
+            current = parent
+            while True:
+                extra.add(current)
+                if current == source_root:
+                    break
+                current = current.parent
+        dir_count = max(1, len(extra))
+    payload_bytes = sum(len(data) for _p, data in payloads) + dir_count * 4096
+    geometry = fat32_geometry(size_mb, payload_bytes)
     size = geometry["size_mb"] * 1024 * 1024
-    sectors = geometry["sectors"]
-    spc = geometry["sectors_per_cluster"]
     fat_sectors = geometry["fat_sectors"]
-    data_start_sector = geometry["data_start"]
     clusters = geometry["clusters"]
     cluster_bytes = geometry["cluster_bytes"]
 
@@ -261,45 +365,110 @@ def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
     struct.pack_into("<I", fat, 4, 0x0fffffff)
     struct.pack_into("<I", fat, ROOT_CLUSTER * 4, 0x0fffffff)  # root dir: EOC
 
-    root_offset = (data_start_sector + (ROOT_CLUSTER - 2) * spc) * SECTOR_SIZE
     next_cluster = ROOT_CLUSTER + 1
     names = []
-    used_names = set()
-    max_root_entries = spc * SECTOR_SIZE // 32
-    # dosfstools requires a volume label in the root directory when the boot
-    # sector carries one, so write both (label entry first, as mkfs.fat does).
-    label_entry = bytearray(32)
-    label_entry[0:11] = VOLUME_LABEL
-    label_entry[11] = 0x08  # ATTR_VOLUME_ID
-    image_data[root_offset:root_offset + 32] = label_entry
-    for idx, (src_mp3, mp3_bytes) in enumerate(payloads[:max_root_entries - 1], start=1):
-        needed_clusters = max(1, (len(mp3_bytes) + cluster_bytes - 1) // cluster_bytes)
-        if next_cluster + needed_clusters >= clusters:
-            raise RuntimeError("MP3 set is too large for virtual FAT32 image")
-        first_cluster = next_cluster
-        for i in range(needed_clusters):
-            value = 0x0fffffff if i == needed_clusters - 1 else first_cluster + i + 1
-            struct.pack_into("<I", fat, (first_cluster + i) * 4, value)
-        next_cluster += needed_clusters
+    dirs_83 = []
 
-        name83 = b"NACTONE MP3" if len(mp3_files) == 1 and src_mp3.name == "nac-tone-440.mp3" else _make_83_name(src_mp3, idx)
-        if name83 in used_names:
-            ext = (src_mp3.suffix.lstrip(".").upper() or "MP3")[:3].ljust(3)
-            name83 = f"TRACK{idx:03d}{ext}".encode("ascii")
-        used_names.add(name83)
-        names.append(f"{name83[:8].decode().strip()}.{name83[8:11].decode().strip()}")
+    # Build a nested node tree keyed by relative POSIX path.
+    root_node = {"name83": None, "dirs": {}, "files": [], "cluster": ROOT_CLUSTER,
+                 "parent": None, "used": set()}
 
-        entry = bytearray(32)
-        entry[0:11] = name83
-        entry[11] = 0x20
-        struct.pack_into("<H", entry, 20, (first_cluster >> 16) & 0xffff)
-        struct.pack_into("<H", entry, 26, first_cluster & 0xffff)
-        struct.pack_into("<I", entry, 28, len(mp3_bytes))
-        entry_off = root_offset + idx * 32
-        image_data[entry_off:entry_off + 32] = entry
+    def ensure_dir(rel_parts: tuple) -> dict:
+        node = root_node
+        walked = []
+        for part in rel_parts:
+            walked.append(part)
+            child = node["dirs"].get(part)
+            if child is None:
+                child = {"name83": None, "dirs": {}, "files": [], "cluster": 0,
+                         "parent": node, "used": set(), "host_name": part,
+                         "rel": "/".join(walked)}
+                node["dirs"][part] = child
+            node = child
+        return node
 
-        data_offset = (data_start_sector + (first_cluster - 2) * spc) * SECTOR_SIZE
-        image_data[data_offset:data_offset + len(mp3_bytes)] = mp3_bytes
+    for idx, (src, data) in enumerate(payloads, start=1):
+        if source_root is None:
+            parent = root_node
+            rel_file = src.name
+        else:
+            rel = src.relative_to(source_root)
+            parent = ensure_dir(rel.parts[:-1]) if len(rel.parts) > 1 else root_node
+            rel_file = rel.as_posix()
+        parent["files"].append({"src": src, "data": data, "index": idx,
+                                "rel": rel_file, "name83": None, "cluster": 0})
+
+    def assign_names(node: dict, depth: int = 0) -> None:
+        dir_index = 1
+        for part in sorted(node["dirs"]):
+            child = node["dirs"][part]
+            child["name83"] = _unique_83_name(
+                Path(part), dir_index, node["used"], directory=True)
+            dir_index += 1
+            assign_names(child, depth + 1)
+        for item in node["files"]:
+            src = item["src"]
+            if (source_root is None and len(payloads) == 1
+                    and src.name == "nac-tone-440.mp3"):
+                name83 = b"NACTONE MP3"
+                node["used"].add(name83)
+            else:
+                name83 = _unique_83_name(src, item["index"], node["used"])
+            item["name83"] = name83
+
+    assign_names(root_node)
+
+    def alloc_dirs(node: dict, is_root: bool) -> None:
+        nonlocal next_cluster
+        entries = 1 if is_root else 2  # volume label, or '.' and '..'
+        entries += len(node["dirs"]) + len(node["files"])
+        needed = max(1, (entries * 32 + cluster_bytes - 1) // cluster_bytes)
+        if is_root:
+            first = ROOT_CLUSTER
+            if needed > 1:
+                extra_first, next_cluster = _alloc_chain(
+                    fat, next_cluster, needed - 1, clusters)
+                struct.pack_into("<I", fat, ROOT_CLUSTER * 4, extra_first)
+        else:
+            first, next_cluster = _alloc_chain(fat, next_cluster, needed, clusters)
+            node["cluster"] = first
+        for part in sorted(node["dirs"]):
+            alloc_dirs(node["dirs"][part], False)
+        for item in node["files"]:
+            needed_clusters = max(1, (len(item["data"]) + cluster_bytes - 1) // cluster_bytes)
+            first_cluster, next_cluster = _alloc_chain(
+                fat, next_cluster, needed_clusters, clusters)
+            item["cluster"] = first_cluster
+            data_offset = _cluster_offset(geometry, first_cluster)
+            image_data[data_offset:data_offset + len(item["data"])] = item["data"]
+
+    alloc_dirs(root_node, True)
+
+    def emit_dir(node: dict, is_root: bool, prefix: str) -> None:
+        entries = []
+        if is_root:
+            label_entry = bytearray(32)
+            label_entry[0:11] = VOLUME_LABEL
+            label_entry[11] = 0x08  # ATTR_VOLUME_ID
+            entries.append(bytes(label_entry))
+        else:
+            entries.append(_dir_entry(b".          ", 0x10, node["cluster"], 0))
+            parent_cluster = 0 if node["parent"]["cluster"] == ROOT_CLUSTER else node["parent"]["cluster"]
+            entries.append(_dir_entry(b"..         ", 0x10, parent_cluster, 0))
+        for part in sorted(node["dirs"]):
+            child = node["dirs"][part]
+            entries.append(_dir_entry(child["name83"], 0x10, child["cluster"], 0))
+            child_prefix = child["name83"][:8].decode().strip()
+            dirs_83.append(f"{prefix}{child_prefix}" if not prefix else f"{prefix}/{child_prefix}")
+            emit_dir(child, False, f"{prefix}{child_prefix}" if not prefix else f"{prefix}/{child_prefix}")
+        for item in node["files"]:
+            name83 = item["name83"]
+            entries.append(_dir_entry(name83, 0x20, item["cluster"], len(item["data"])))
+            pretty = f"{name83[:8].decode().strip()}.{name83[8:11].decode().strip()}"
+            names.append(pretty if not prefix else f"{prefix}/{pretty}")
+        _write_dir_chain(image_data, fat, geometry, node["cluster"], entries)
+
+    emit_dir(root_node, True, "")
 
     # Mirror the FAT to every FAT copy, then finish the FSINFO/backup sectors.
     for copy in range(FAT_COUNT):
@@ -319,6 +488,8 @@ def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
         "sha256": hashlib.sha256(image_data).hexdigest(),
         "file": names[0],
         "files": names,
+        "directories": dirs_83,
+        "layout": "nested" if dirs_83 else "flat",
         "partitions": "fat32",
         "geometry": geometry,
     }

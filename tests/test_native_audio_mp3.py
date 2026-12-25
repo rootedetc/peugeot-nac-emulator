@@ -371,6 +371,98 @@ class NativeAudioMp3Tests(unittest.TestCase):
         self.assertEqual(meta["files"], ["01-ONE.WAV", "02-TWO.WAV", "03-THREE.WAV"])
         self.assertTrue(img.is_file())
 
+    def _fat_dir_entries(self, image: bytes, geo: dict, cluster: int) -> list:
+        """Return (name83, attr, first_cluster, size) for one directory chain."""
+        entries = []
+        seen = set()
+        while cluster >= 2 and cluster < 0x0ffffff8 and cluster not in seen:
+            seen.add(cluster)
+            offset = (geo["data_start"] + (cluster - 2) * geo["sectors_per_cluster"]) * 512
+            blob = image[offset:offset + geo["cluster_bytes"]]
+            for i in range(0, len(blob), 32):
+                raw = blob[i:i + 32]
+                if not raw or raw[0] == 0x00:
+                    return entries
+                if raw[0] == 0xe5:
+                    continue
+                attr = raw[11]
+                if attr == 0x0f:
+                    continue
+                first = (struct.unpack_from("<H", raw, 20)[0] << 16) | struct.unpack_from("<H", raw, 26)[0]
+                size = struct.unpack_from("<I", raw, 28)[0]
+                entries.append((raw[0:11], attr, first, size))
+            fat_off = 32 * 512 + cluster * 4
+            cluster = struct.unpack_from("<I", image, fat_off)[0] & 0x0fffffff
+        return entries
+
+    def test_nested_artist_album_tree_is_preserved_on_fat32(self):
+        tree = self.out / "media-jukebox"
+        artist_a = tree / "01-fixture-artist"
+        artist_b = tree / "02-fixture-artist"
+        artist_a.mkdir(parents=True)
+        artist_b.mkdir()
+        (artist_a / "01-fixture-track-one.wav").write_bytes(b"RIFF" + b"\x01" * 64)
+        (artist_a / "02-fixture-track-two.wav").write_bytes(b"RIFF" + b"\x02" * 64)
+        (artist_b / "03-fixture-track-three.wav").write_bytes(b"RIFF" + b"\x03" * 64)
+        img = self.out / "nested.img"
+        meta = probe.generate_fat32_image(img, tree)
+        self.assertEqual(meta["layout"], "nested")
+        self.assertEqual(
+            meta["files"],
+            [
+                "01-FIXTU/01-FIXTU.WAV",
+                "01-FIXTU/02-FIXTU.WAV",
+                "02-FIXTU/03-FIXTU.WAV",
+            ],
+        )
+        data = img.read_bytes()
+        geo = meta["geometry"]
+        root = self._fat_dir_entries(data, geo, 2)
+        names = {entry[0]: entry for entry in root}
+        self.assertIn(b"01-FIXTU   ", names)
+        self.assertIn(b"02-FIXTU   ", names)
+        self.assertEqual(names[b"01-FIXTU   "][1] & 0x10, 0x10)
+        artist = self._fat_dir_entries(data, geo, names[b"01-FIXTU   "][2])
+        artist_names = [entry[0] for entry in artist]
+        self.assertEqual(artist_names[0], b".          ")
+        self.assertEqual(artist_names[1], b"..         ")
+        self.assertIn(b"01-FIXTUWAV", artist_names)
+        self.assertIn(b"02-FIXTUWAV", artist_names)
+        if meta["fsck"]["checked"]:
+            self.assertTrue(meta["fsck"]["clean"], meta["fsck"]["defects"])
+
+    def test_nested_media_jukebox_fixture_tree_builds(self):
+        fixture = ROOT / "emulator-rt/guest/assets/media-jukebox"
+        if not fixture.is_dir():
+            self.skipTest("media-jukebox fixture tree absent")
+        img = self.out / "fixture.img"
+        meta = probe.generate_fat32_image(img, fixture)
+        self.assertEqual(len(meta["files"]), 3)
+        self.assertTrue(all("/" in name for name in meta["files"]))
+        self.assertEqual(meta["layout"], "nested")
+        if meta["fsck"]["checked"]:
+            self.assertTrue(meta["fsck"]["clean"], meta["fsck"]["defects"])
+
+    def test_flat_83_collisions_get_deterministic_tilde_suffix(self):
+        tracks = self.out / "collide"
+        tracks.mkdir()
+        (tracks / "same-name-one.wav").write_bytes(b"RIFF" + b"\x11" * 32)
+        (tracks / "same-name-two.wav").write_bytes(b"RIFF" + b"\x22" * 32)
+        meta = probe.generate_fat32_image(self.out / "collide.img", tracks)
+        self.assertEqual(meta["files"], ["SAME-NAM.WAV", "SAME-N~1.WAV"])
+        if meta["fsck"]["checked"]:
+            self.assertTrue(meta["fsck"]["clean"], meta["fsck"]["defects"])
+
+    def test_collect_audio_files_walks_nested_directories(self):
+        tree = self.out / "walk"
+        nested = tree / "artist" / "album"
+        nested.mkdir(parents=True)
+        (tree / "root.mp3").write_bytes(b"\xff\xfb" + b"\x00" * 8)
+        (nested / "deep.wav").write_bytes(b"RIFF" + b"\x00" * 8)
+        (nested / "skip.txt").write_bytes(b"not audio")
+        found = [p.relative_to(tree).as_posix() for p in probe.collect_audio_files(tree)]
+        self.assertEqual(found, ["root.mp3", "artist/album/deep.wav"])
+
 
 if __name__ == "__main__":
     unittest.main()
