@@ -526,6 +526,12 @@ bus_check com.ovip.hmi.PhoneService
 bus_check com.ovip.hmi.DriveService
 bus_check com.contiautomotive.WIFI.MgrService
 bus_check com.wifiapp.service.dbus
+if [ -e /run/nac-full/with-nav-start ]; then
+    bus_check org.genivi.navigationcore.MapMatchedPosition
+    bus_check com.tomtom.mapupdate.MapUpdate
+    bus_check org.genivi.positioning.EnhancedPosition
+    bus_check com.ovip.NavigationApplicationService.INavigation
+fi
 
 # Process facts (honest: a unit can be active without a live process only for
 # oneshot/RemainAfterExit units; these are the real binaries). /proc/<pid>/comm
@@ -568,6 +574,27 @@ for pat in NodeStateManager node-startup-controller ApplicationFwkCore \
         echo "NAC_FULLOS_PROC pattern=${pat} pid=0 comm=-"
     fi
 done
+if [ -e /run/nac-full/with-nav-start ]; then
+    for pat in NavKitApp GenKit PositioningApp NavigationApp; do
+        pid=$(proc_pid "$pat")
+        if [ -n "$pid" ]; then
+            comm=$(cat "/proc/$pid/comm" 2>/dev/null)
+            echo "NAC_FULLOS_PROC pattern=${pat} pid=${pid} comm=${comm:-?}"
+        else
+            echo "NAC_FULLOS_PROC pattern=${pat} pid=0 comm=-"
+        fi
+    done
+    for u in nac-nav-map.service navkit.service genkit.service positioning-app.service navapp.service; do
+        st=$(systemctl is-active "$u" 2>/dev/null || true)
+        echo "NAC_FULLOS_NAV_UNIT unit=${u} active=${st:-unknown}"
+    done
+    if command -v journalctl >/dev/null 2>&1; then
+        echo "NAC_FULLOS_NAV_JOURNAL_BEGIN"
+        journalctl -u nac-nav-map.service -u navkit.service -u genkit.service \
+            -u positioning-app.service -u navapp.service --no-pager -n 40 2>/dev/null || true
+        echo "NAC_FULLOS_NAV_JOURNAL_END"
+    fi
+fi
 
 # Display-stack provenance (witness review 2026-12-12): which display path is
 # live, and whether the native-fb bridge is mapped anywhere. Exact owners:
