@@ -648,6 +648,14 @@ if [ -x /usr/bin/journalctl ]; then
         marker=$2
         line=$(/usr/bin/journalctl -u "$unit" --no-pager -n 400 2>/dev/null |
                grep -a "$marker" | tail -n 1)
+        # Radio mock markers used to live only in radio-mock.log because the
+        # helper's stderr was redirected away from the unit. Fall back to that
+        # log so MOCK_READY still captures line= when the journal is empty.
+        if [ -z "$line" ] && [ "$unit" = "nac-mock-radio.service" ] && \
+           [ -f /tmp/nac-radio-audio/radio-mock.log ]; then
+            line=$(grep -a "$marker" /tmp/nac-radio-audio/radio-mock.log 2>/dev/null |
+                   tail -n 1)
+        fi
         if [ -n "$line" ]; then
             echo "NAC_FULLOS_MOCK_READY unit=${unit} marker=${marker} line=${line}"
         else
@@ -656,6 +664,8 @@ if [ -x /usr/bin/journalctl ]; then
     }
     mock_line nac-mock-vehicle.service NAC_MOCK_VEHICLE_READY
     mock_line nac-mock-radio.service NAC_MOCK_RADIO_SERVICE_READY
+    mock_line nac-mock-radio.service NAC_MOCK_RADIO_PRESETS
+    mock_line nac-mock-radio.service NAC_MOCK_RADIO_CMD
     mock_line nac-mock-nav.service NAC_MOCK_NAV_HOOK
     mock_line nac-mock-net.service NAC_MOCK_NET_HOOK
     mock_line nac-mock-net.service NAC_MOCK_NET_CONNMAN

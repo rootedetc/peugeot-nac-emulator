@@ -1731,8 +1731,18 @@ EOF
     radio_mock_cpio=""
     if [ "$radio_mock" = 1 ]; then
         rm_dir="$tmp/radio-mock/nac-full"
-        mkdir -p "$rm_dir/helpers"
+        mkdir -p "$rm_dir/helpers" \
+                 "$rm_dir/run/systemd/system/nac-mock-radio.service.d"
         : > "$rm_dir/with-radio-mock"
+        # systemd 204 journalctl -u only sees unit stdout when it is connected
+        # to the journal. Default mock units use tty, so report.sh previously
+        # printed line=- even after the helper became ready. Pack this drop-in
+        # only on the opt-in radio-mock overlay so default boots stay identical.
+        cat > "$rm_dir/run/systemd/system/nac-mock-radio.service.d/zz-radio-mock-journal.conf" <<'EOF'
+[Service]
+StandardOutput=journal+console
+StandardError=journal+console
+EOF
         if NAC_ASSETS="$assets" NAC_ZIG="$zig" python3 tools/host_build_cache.py \
                 --name radio-mock --out "$rm_dir/helpers/libNacRadioMock.so" \
                 --key-file emulator-rt/guest-src/build_nac_radio_mock.sh \

@@ -15,6 +15,8 @@ RADIO_HOOK = ROOT / "emulator-rt/guest/stock-overlay/scripts/mocks/30-radio-audi
 RADIO_SRC = ROOT / "emulator-rt/guest-src/nac_radio_mock.c"
 RADIO_BUILD = ROOT / "emulator-rt/guest-src/build_nac_radio_mock.sh"
 LAUNCHER = ROOT / "run-native-qemu.sh"
+REPORT = ROOT / "emulator-rt/guest/stock-overlay/report.sh"
+RADIO_UNIT = ROOT / "emulator-rt/guest/stock-overlay/run/systemd/system/nac-mock-radio.service"
 
 
 def _assets_root() -> Path | None:
@@ -29,7 +31,7 @@ def _assets_root() -> Path | None:
 
 class RadioMockStockTests(unittest.TestCase):
     def test_shell_syntax(self) -> None:
-        for script in (RADIO_HOOK, RADIO_BUILD, LAUNCHER):
+        for script in (RADIO_HOOK, RADIO_BUILD, LAUNCHER, REPORT):
             res = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"{script}: {res.stderr}")
 
@@ -58,6 +60,33 @@ class RadioMockStockTests(unittest.TestCase):
         self.assertLess(idx_skip, idx_pa)
         self.assertLess(idx_pa, idx_mock)
         self.assertLess(idx_mock, idx_ret)
+
+    def test_radio_mock_markers_are_teed_to_console_not_log_only(self) -> None:
+        text = RADIO_HOOK.read_text(encoding="utf-8")
+        self.assertNotIn(
+            'sleep 100000 >"$NAC_RA_WORK/radio-mock.log" 2>&1',
+            text,
+            "radio mock stderr must not be hidden solely in radio-mock.log",
+        )
+        self.assertIn('| /bin/busybox tee "$radio_log"', text)
+        self.assertIn("nac_radio_publish_markers", text)
+        self.assertIn("NAC_MOCK_RADIO_SERVICE_READY", text)
+        self.assertIn("NAC_MOCK_RADIO_PRESETS", text)
+        self.assertIn("NAC_MOCK_RADIO_CMD", text)
+        self.assertIn("NAC_MOCK_RADIO_MARKERS_VISIBLE", text)
+
+    def test_report_captures_radio_ready_presets_and_cmd_lines(self) -> None:
+        text = REPORT.read_text(encoding="utf-8")
+        self.assertIn("mock_line nac-mock-radio.service NAC_MOCK_RADIO_SERVICE_READY", text)
+        self.assertIn("mock_line nac-mock-radio.service NAC_MOCK_RADIO_PRESETS", text)
+        self.assertIn("mock_line nac-mock-radio.service NAC_MOCK_RADIO_CMD", text)
+        self.assertIn("/tmp/nac-radio-audio/radio-mock.log", text)
+        unit = RADIO_UNIT.read_text(encoding="utf-8")
+        self.assertIn("StandardOutput=tty", unit)
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        self.assertIn("zz-radio-mock-journal.conf", launcher)
+        self.assertIn("StandardOutput=journal+console", launcher)
+        self.assertIn("StandardError=journal+console", launcher)
 
     def test_mock_claims_all_seven_shipped_brscore_dbus_names(self) -> None:
         src = RADIO_SRC.read_text(encoding="utf-8")
@@ -130,6 +159,11 @@ class RadioMockStockTests(unittest.TestCase):
                 ).stdout.decode("utf-8", "replace")
                 self.assertIn("nac-full/helpers/libNacRadioMock.so", listing)
                 self.assertIn("nac-full/with-radio-mock", listing)
+                self.assertIn(
+                    "nac-full/run/systemd/system/nac-mock-radio.service.d/"
+                    "zz-radio-mock-journal.conf",
+                    listing,
+                )
 
     def test_wire_protocol_frames_and_preset_state_machine(self) -> None:
         cc = shutil.which("cc")

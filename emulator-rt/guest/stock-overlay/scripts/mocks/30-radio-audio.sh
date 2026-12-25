@@ -138,16 +138,44 @@ fi
 fi
 
 # ---- Mock tuner/radio middleware (real brsCore names + wire format) --------
+# libNacRadioMock.so writes NAC_MOCK_RADIO_* to stderr. Keep a copy in
+# radio-mock.log, but tee onto the unit stdout/stderr so the markers reach
+# the console and (with the radio-mock journal drop-in) the systemd journal.
+# report.sh greps journalctl -u nac-mock-radio.service for those lines.
+nac_radio_publish_markers() {
+    log="$NAC_RA_WORK/radio-mock.log"
+    i=0
+    while [ "$i" -lt 20 ]; do
+        if [ -f "$log" ] && grep -q 'NAC_MOCK_RADIO_SERVICE_READY' "$log" 2>/dev/null; then
+            break
+        fi
+        i=$((i + 1))
+        sleep 1
+    done
+    if [ -f "$log" ]; then
+        grep -a 'NAC_MOCK_RADIO_SERVICE_READY' "$log" 2>/dev/null | tail -n 1
+        grep -a 'NAC_MOCK_RADIO_PRESETS' "$log" 2>/dev/null | tail -n 1
+        grep -a 'NAC_MOCK_RADIO_CMD' "$log" 2>/dev/null | tail -n 3
+        if grep -q 'NAC_MOCK_RADIO_SERVICE_READY' "$log" 2>/dev/null; then
+            echo "NAC_MOCK_RADIO_MARKERS_VISIBLE source=journal+console+log"
+        else
+            echo "NAC_MOCK_RADIO_MARKERS_PENDING log=$log"
+        fi
+    fi
+}
+
 if [ -e /tmp/nac/libNacRadioMock.so ] && \
    ! { [ -s "$NAC_RA_WORK/radio-mock.pid" ] && \
        kill -0 "$(cat "$NAC_RA_WORK/radio-mock.pid" 2>/dev/null)" 2>/dev/null; }; then
+    radio_log="$NAC_RA_WORK/radio-mock.log"
+    : > "$radio_log"
     /bin/busybox env -i \
         PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root XDG_RUNTIME_DIR=/tmp \
         DBUS_SYSTEM_BUS_ADDRESS="$NAC_BUS" DBUS_SESSION_BUS_ADDRESS="$NAC_BUS" \
         NAC_MOCK_RADIO_SECS="${NAC_MOCK_RADIO_SECS:-36000}" \
         NAC_MOCK_RADIO_DATA="${NAC_MOCK_RADIO_DATA:-1}" \
         LD_PRELOAD=/tmp/nac/libNacRadioMock.so \
-        /bin/busybox sleep 100000 >"$NAC_RA_WORK/radio-mock.log" 2>&1 &
+        /bin/busybox sleep 100000 2>&1 | /bin/busybox tee "$radio_log" &
     radio_pid=$!
     echo "$radio_pid" >"$NAC_RA_WORK/radio-mock.pid"
     if [ "$NAC_RADIO_MOCK_ONLY" = "1" ]; then
@@ -155,9 +183,11 @@ if [ -e /tmp/nac/libNacRadioMock.so ] && \
     else
         echo "NAC_MOCK_RADIO_START pid=$radio_pid service=RadioMessageService"
     fi
+    nac_radio_publish_markers
 elif [ -s "$NAC_RA_WORK/radio-mock.pid" ] && \
      kill -0 "$(cat "$NAC_RA_WORK/radio-mock.pid" 2>/dev/null)" 2>/dev/null; then
     echo "NAC_MOCK_RADIO_ALREADY_RUNNING pid=$(cat "$NAC_RA_WORK/radio-mock.pid")"
+    nac_radio_publish_markers
 else
     echo "NAC_MOCK_RADIO_MISSING path=/tmp/nac/libNacRadioMock.so"
 fi
