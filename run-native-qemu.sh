@@ -108,6 +108,12 @@
 #                         stays 0 and brsCore must still notify readiness. Off
 #                         unless set: no radio readiness or timeout change is
 #                         claimed by the stock-UI lane.
+#   NAC_STOCK_RADIO_MOCK=1 (--stock-os only): enables standalone libNacRadioMock.so
+#                         via nac-mock-radio.service (without duplicating stock
+#                         PulseAudio/AudioManager/AudioSystemAdapter) and masks
+#                         the hardware-only brs-amfmcore.service in RAM so it
+#                         cannot D-Bus-activate and stall without Dirana3/TEF
+#                         tuner hardware. Off by default.
 # and a window: -display cocoa on Darwin, and on Linux the SDL window whenever a
 # display server is reachable (DISPLAY or WAYLAND_DISPLAY set and the pinned
 # QEMU has the sdl backend), so `--stock-ui` alone opens the native window.
@@ -379,6 +385,12 @@ case $radio_budget in
     *) echo "NAC_TCG_RADIO_BUDGET must be 0 or 1 (got '$radio_budget')" >&2; exit 2 ;;
 esac
 export NAC_TCG_RADIO_BUDGET="$radio_budget"
+radio_mock=${NAC_STOCK_RADIO_MOCK:-0}
+case $radio_mock in
+    0|1) ;;
+    *) echo "NAC_STOCK_RADIO_MOCK must be 0 or 1 (got '$radio_mock')" >&2; exit 2 ;;
+esac
+export NAC_STOCK_RADIO_MOCK="$radio_mock"
 # ---- display / window (resolved early so --print-config can report it) ------
 # Precedence: explicit flag > NAC_NATIVE_DISPLAY > platform default.
 # Is this host's QEMU built with the SDL2 backend? Only asked for a real run
@@ -1253,6 +1265,9 @@ if [ "$mode" = stock ]; then
     if [ "${NAC_RT_STATUSBAR_COLUMNS:-$columns_default}" = 1 ]; then
         append="$append nac.statusbar_columns=1"
     fi
+    if [ "$radio_mock" = 1 ]; then
+        append="$append nac.radio_mock=1"
+    fi
     # Tell the guest initramfs that this boot has a real HCI responder on the
     # second serial port. stage.sh keeps the stock bluetooth.service (Continental
     # CSR Synergy over ttymxc1) only for `nac.bt_hci=1`, and masks it otherwise
@@ -1689,6 +1704,26 @@ EOF
                 | sed 's/^/NAC_STOCK_CONNECTIVITY_MEMBER /'
         fi
     fi
+    radio_mock_cpio=""
+    if [ "$radio_mock" = 1 ]; then
+        rm_dir="$tmp/radio-mock/nac-full"
+        mkdir -p "$rm_dir/helpers"
+        : > "$rm_dir/with-radio-mock"
+        if NAC_ASSETS="$assets" NAC_ZIG="$zig" python3 tools/host_build_cache.py \
+                --name radio-mock --out "$rm_dir/helpers/libNacRadioMock.so" \
+                --key-file emulator-rt/guest-src/build_nac_radio_mock.sh \
+                --key-file emulator-rt/guest-src/nac_radio_mock.c \
+                --tool "$zig" \
+                -- sh emulator-rt/guest-src/build_nac_radio_mock.sh {out} >&2; then
+            (cd "$tmp/radio-mock" && find nac-full -print | sort | cpio -o -H newc > "$tmp/radio-mock.cpio")
+            radio_mock_cpio="$tmp/radio-mock.cpio.gz"
+            gzip -c "$tmp/radio-mock.cpio" > "$radio_mock_cpio"
+            echo "NAC_STOCK_RADIO_MOCK_OVERLAY cpio=$radio_mock_cpio"
+        else
+            echo "run-native-qemu.sh: NAC_STOCK_RADIO_MOCK=1 failed to build libNacRadioMock.so" >&2
+            exit 1
+        fi
+    fi
     splash_cpio=""
     if [ "$boot_splash" = 1 ]; then
         # Interactive-lane only (boot_splash=1): boot progress splash on
@@ -1931,6 +1966,9 @@ EOF
     fi
     if [ -n "$jukebox_cpio" ]; then
         cat "$jukebox_cpio" >> "$tmp/overlay.img"
+    fi
+    if [ -n "$radio_mock_cpio" ]; then
+        cat "$radio_mock_cpio" >> "$tmp/overlay.img"
     fi
     if [ -n "$vuc_cpio" ]; then
         # Appended LAST so the hook's own files win over every earlier member;

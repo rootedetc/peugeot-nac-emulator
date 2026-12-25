@@ -283,8 +283,8 @@ EOF
         # is still compiling shaders on the four TCG vCPUs.
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-media-app.service.d/zz-nac-stock-wayland.conf
 [Unit]
-Wants=media-audiomanager.service
-After=media-audiomanager.service
+Wants=media-audiomanager.service mms.service nac-native-jukebox.service
+After=media-audiomanager.service mms.service
 [Service]
 WatchdogSec=0
 TimeoutStartSec=900
@@ -559,6 +559,19 @@ NAC_STAGE_FILTER
             echo 'NAC_FULLOS_STAGE_CORE_POLICY bt=masked reason=no-bt_hci'
         fi
         echo "NAC_FULLOS_STAGE_CORE_POLICY core=null token=core_null"
+    fi
+
+    # Opt-in radio D-Bus mock: brsCore (brs-amfmcore.service) requires
+    # avDiranaBoot.exe pipes (/run/audio/dirana_boot*.pipe), Dirana3/TEF tuner
+    # I2C/SPI (/run/audio/avI2cD3Hs, /dev/spidev2.1) and never calls
+    # sd_notify("READY=1") in CLifeCycleMgr::transitionFinished without them.
+    # Mask the hardware-only unit only when the mock owns its D-Bus names.
+    if $BB grep -qw 'nac[.]radio_mock=1' /proc/cmdline || $BB test -e /nac-full/with-radio-mock; then
+        $BB mkdir -p /run/nac-full 2>/dev/null
+        : > /run/nac-full/with-radio-mock
+        $BB rm -f /run/nac-etc-systemd/brs-amfmcore.service
+        $BB ln -sfn /dev/null /run/nac-etc-systemd/brs-amfmcore.service
+        echo "NAC_FULLOS_STAGE_RADIO_MOCK enabled=1 brs_amfmcore=masked"
     fi
 
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then

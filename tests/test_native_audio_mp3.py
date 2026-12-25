@@ -361,6 +361,16 @@ class NativeAudioMp3Tests(unittest.TestCase):
                                      capture_output=True, text=True, timeout=60)
         self.assertIn("nac-full/scripts/nac-mp3-decode", listing.stdout)
 
+    def test_generate_fat32_image_accepts_directory_of_wav_tracks(self):
+        wav_dir = self.out / "tracks"
+        wav_dir.mkdir()
+        for name in ("01-one.wav", "02-two.wav", "03-three.wav"):
+            (wav_dir / name).write_bytes(b"RIFF" + b"\x00" * 64)
+        img = self.out / "jukebox.img"
+        meta = probe.generate_fat32_image(img, wav_dir)
+        self.assertEqual(meta["files"], ["01-ONE.WAV", "02-TWO.WAV", "03-THREE.WAV"])
+        self.assertTrue(img.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

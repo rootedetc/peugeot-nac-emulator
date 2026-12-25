@@ -26,6 +26,10 @@ bin_dir=${NAC_NATIVE_BIN:-/usr/bin}
 busybox_bin=${NAC_NATIVE_BUSYBOX:-/bin/busybox}
 mount_bin=${NAC_NATIVE_MOUNT:-mount}
 pidof_bin=${NAC_NATIVE_PIDOF:-pidof}
+chown_bin=${NAC_NATIVE_CHOWN:-chown}
+chmod_bin=${NAC_NATIVE_CHMOD:-chmod}
+su_bin=${NAC_NATIVE_SU:-/bin/su}
+id_bin=${NAC_NATIVE_ID:-id}
 
 pick_card() {
     forced=${NAC_NATIVE_AUDIO_CARD:-}
@@ -84,6 +88,15 @@ jukebox_seeded_dir() {
         return 0
     fi
     return 1
+}
+
+device_mounted_non_media() {
+    dev=$1
+    awk -v d="$dev" -v mr="$media_root" '
+        ($1 == d || (index($1, d) == 1 && substr($1, length(d) + 1) ~ /^[0-9]+$/)) &&
+        ($2 != mr && index($2, mr "/") != 1) { found=1; exit }
+        END { exit !found }
+    ' "$proc_root/mounts" 2>/dev/null
 }
 
 jukebox_mms_owned() {
@@ -151,10 +164,19 @@ ready)
     ;;
 jukebox)
     mkdir -p "$media_root/nac-jukebox" "$media_root/datastore_rw/jukebox" \
-             "$var_lib/mms" "$tmp_dir/mms" "$tmp_dir/nac" 2>/dev/null
+             "$var_lib/mms" "$tmp_dir/mms" "$tmp_dir/oip-media" "$tmp_dir/nac" 2>/dev/null
+    has_media_user=0
+    if "$id_bin" media >/dev/null 2>&1; then
+        has_media_user=1
+        "$chown_bin" media:media "$var_lib/mms" "$tmp_dir/mms" "$tmp_dir/oip-media" 2>/dev/null || true
+    fi
+    "$chmod_bin" 0770 "$var_lib/mms" 2>/dev/null || true
+    "$chmod_bin" 2770 "$tmp_dir/mms" "$tmp_dir/oip-media" 2>/dev/null || true
+    "$chmod_bin" 0755 "$tmp_dir/nac" 2>/dev/null || true
     mount_dir=
     source_kind=
     seen_sda=0
+    skipped_non_media=0
     jukebox_wait=${NAC_NATIVE_JUKEBOX_WAIT:-30}
     case $jukebox_wait in ''|*[!0-9]*) jukebox_wait=30 ;; esac
     i=0
@@ -165,7 +187,7 @@ jukebox)
             echo "NAC_NATIVE_JUKEBOX_MOUNT device=/dev/sda mount=$mount_dir fs=vfat source=stock-udev"
             break
         fi
-        if [ -e /dev/sda ]; then
+        if [ -e /dev/sda ] && ! device_mounted_non_media /dev/sda; then
             # Leave stock udev time to finish 50-mount-usb.rules (it uses
             # /media/<ID_FS_UUID>) before falling back to a private mount.
             seen_sda=$((seen_sda + 1))
@@ -179,8 +201,12 @@ jukebox)
         for sys in /sys/block/sd? /sys/block/sd??; do
             [ -e "$sys" ] || continue
             name=${sys##*/}
-            [ "$name" = "sda" ] || continue
             [ -e "/dev/$name" ] || continue
+            if device_mounted_non_media "/dev/$name"; then
+                echo "NAC_NATIVE_JUKEBOX_SKIP_DEVICE device=/dev/$name reason=mounted-non-media"
+                skipped_non_media=1
+                continue
+            fi
             device="/dev/$name"
             break
         done
@@ -212,7 +238,7 @@ jukebox)
         fi
     fi
     if [ -z "$mount_dir" ]; then
-        if [ ! -e /dev/sda ]; then
+        if [ ! -e /dev/sda ] || [ "$skipped_non_media" = 1 ]; then
             echo 'NAC_NATIVE_JUKEBOX_NO_USB reason=no-sd-device'
         else
             echo 'NAC_NATIVE_JUKEBOX_NO_MP3'
@@ -289,16 +315,34 @@ jukebox)
     fi
     log="$tmp_dir/nac-jukebox-player.log"
     : > "$log"
-    "$busybox_bin" env -i \
-        PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
-        DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
-        DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
-        PULSE_RUNTIME_PATH=/var/run/pulse \
-        "$alias" -u jukebox >"$log" 2>&1 &
+    if [ "$has_media_user" = 1 ]; then
+        "$chown_bin" media:media "$log" 2>/dev/null || true
+        "$chmod_bin" 0664 "$log" 2>/dev/null || true
+        for existing_db in "$var_lib/mms"/jukebox.db*; do
+            [ -e "$existing_db" ] || continue
+            "$chown_bin" media:media "$existing_db" 2>/dev/null || true
+            "$chmod_bin" 0660 "$existing_db" 2>/dev/null || true
+        done
+    fi
+    if [ "$has_media_user" = 1 ] && [ -x "$su_bin" ]; then
+        jukebox_user=media
+        "$su_bin" -s /bin/sh media -c \
+            "umask 007; exec '$busybox_bin' env -i PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME='$var_lib/mms' DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket PULSE_RUNTIME_PATH=/var/run/pulse '$alias' -u jukebox" \
+            >"$log" 2>&1 &
+    else
+        jukebox_user=root
+        "$busybox_bin" env -i \
+            PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/home/root \
+            DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket \
+            PULSE_RUNTIME_PATH=/var/run/pulse \
+            "$alias" -u jukebox >"$log" 2>&1 &
+    fi
     idx=$!
     echo "$idx" > "$tmp_dir/nac-jukebox-player.pid"
     mkdir -p "$run_dir/nac-full" 2>/dev/null
     : > "$run_dir/nac-full/jukebox-armed"
+    echo "NAC_MMS_JUKEBOX_USER user=$jukebox_user"
     echo "NAC_MMS_JUKEBOX_START pid=$idx alias=jukebox-player uuid=jukebox bin=$bin_dir/media-player args=-u jukebox root=$media_root/datastore_rw/jukebox s1_gap=no_shipped_starter_in_image"
     sleep 1
     if kill -0 "$idx" 2>/dev/null; then
@@ -329,6 +373,13 @@ jukebox)
             /\}/ { if (inside && matched) found=1; inside=matched=0 }
             END { exit !found }'; then
             echo "NAC_MMS_JUKEBOX_LISTED pid=$idx attempt=$attempt"
+            if [ "$has_media_user" = 1 ]; then
+                for existing_db in "$var_lib/mms"/jukebox.db*; do
+                    [ -e "$existing_db" ] || continue
+                    "$chown_bin" media:media "$existing_db" 2>/dev/null || true
+                    "$chmod_bin" 0660 "$existing_db" 2>/dev/null || true
+                done
+            fi
             printf '%s\n' "$reply" | sed 's/^/NAC_MMS_JUKEBOX_REPLY /'
             exit 0
         fi

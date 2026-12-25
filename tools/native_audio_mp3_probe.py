@@ -233,10 +233,11 @@ def fsck_fat(image: Path) -> dict:
 def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
     if mp3.is_dir():
         mp3_files = sorted(
-            p for p in mp3.iterdir() if p.is_file() and p.suffix.lower() == ".mp3"
+            p for p in mp3.iterdir()
+            if p.is_file() and p.suffix.lower() in (".mp3", ".wav")
         )
         if not mp3_files:
-            raise RuntimeError(f"no .mp3 files found in directory: {mp3}")
+            raise RuntimeError(f"no .mp3/.wav files found in directory: {mp3}")
     else:
         if not mp3.is_file():
             raise RuntimeError(f"MP3 path not found: {mp3}")
@@ -283,7 +284,8 @@ def generate_fat32_image(image: Path, mp3: Path, size_mb: int = 32) -> dict:
 
         name83 = b"NACTONE MP3" if len(mp3_files) == 1 and src_mp3.name == "nac-tone-440.mp3" else _make_83_name(src_mp3, idx)
         if name83 in used_names:
-            name83 = f"TRACK{idx:03d}MP3".encode("ascii")
+            ext = (src_mp3.suffix.lstrip(".").upper() or "MP3")[:3].ljust(3)
+            name83 = f"TRACK{idx:03d}{ext}".encode("ascii")
         used_names.add(name83)
         names.append(f"{name83[:8].decode().strip()}.{name83[8:11].decode().strip()}")
 

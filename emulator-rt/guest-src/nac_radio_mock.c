@@ -84,6 +84,14 @@ struct nac_error_head { const char *name; const char *message; };
 #define TMC_NAME "com.continental_corporation.DBus.radioservices.TMCService"
 #define TMC_PATH "/TMCDBusServer"
 #define TMC_IFACE "com.continental_corporation.DBus.TMCMessageInterface"
+#define AUDIOSRC_NAME \
+    "com.continental_corporation.DBus.radioservices.AudioSource"
+#define LIFECYCLE_NAME \
+    "com.continental_corporation.DBus.radioservices.LifeCycleConsumer"
+#define MODLOADER_NAME \
+    "com.continental_corporation.DBus.radioservices.ModuleLoader"
+#define PROFMGR_NAME \
+    "com.continental_corporation.DBus.radioservices.ProfileManagerConsumer"
 
 static int cstreq(const char *a, const char *b)
 {
@@ -357,6 +365,25 @@ __attribute__((constructor)) static void nac_radio_mock_ctor(void)
             dbus_error_free(&err);
         } else {
             fprintf(stderr, "NAC_MOCK_RADIO_NAME_OWNED name=%s rc=%d\n", TMC_NAME, rc);
+        }
+        {
+            static const char *const extra_names[] = {
+                AUDIOSRC_NAME, LIFECYCLE_NAME, MODLOADER_NAME, PROFMGR_NAME
+            };
+            int k;
+            for (k = 0; k < 4; k++) {
+                dbus_error_init(&err);
+                rc = dbus_bus_request_name(conn, extra_names[k], 0, &err);
+                if (dbus_error_is_set(&err)) {
+                    ename = ((struct nac_error_head *)&err)->name;
+                    fprintf(stderr, "NAC_MOCK_RADIO_NAME_FAIL name=%s err=%s\n",
+                            extra_names[k], ename ? ename : "(null)");
+                    dbus_error_free(&err);
+                } else {
+                    fprintf(stderr, "NAC_MOCK_RADIO_NAME_OWNED name=%s rc=%d\n",
+                            extra_names[k], rc);
+                }
+            }
         }
     }
     fprintf(stderr, "NAC_MOCK_RADIO_SERVICE_READY name=%s path=%s data=%d\n",

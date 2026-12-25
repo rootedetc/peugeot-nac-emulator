@@ -27,12 +27,15 @@
 
 # Opt-in: other workstreams' witnesses share this initrd and should not pay for
 # the audio/radio services unless they are the subject of the run.
-#   NAC_RT_RADIO_AUDIO=1 is the clean knob (needs qemu_rt3 forwarding; see the
-#   W3 note). Until that one-line wiring lands, the already-forwarded
-#   NAC_RT_TILE_WAIT_SECS=4242 sentinel also enables the hook, so a W3 run can
-#   opt in without touching shared startup. NAC_RT_TILE_MAX_APPS=4243
-#   additionally launches RadioApp/AudioApp (combined lane).
-if [ "${NAC_RT_RADIO_AUDIO:-0}" = "1" ] || \
+#   NAC_STOCK_RADIO_MOCK=1 or /run/nac-full/with-radio-mock starts ONLY
+#   libNacRadioMock.so (stock systemd already owns PulseAudio, AudioManager,
+#   and AudioSystemAdapter in --stock-os).
+#   NAC_RT_RADIO_AUDIO=1 (or the legacy NAC_RT_TILE_WAIT_SECS=4242 sentinel)
+#   additionally starts the diagnostic PulseAudio/AudioManager helper stack.
+NAC_RADIO_MOCK_ONLY=0
+if [ "${NAC_STOCK_RADIO_MOCK:-0}" = "1" ] || [ -e /run/nac-full/with-radio-mock ]; then
+    NAC_RADIO_MOCK_ONLY=1
+elif [ "${NAC_RT_RADIO_AUDIO:-0}" = "1" ] || \
    [ "${NAC_RT_TILE_WAIT_SECS:-}" = "4242" ]; then
     :
 else
@@ -51,6 +54,10 @@ NAC_RA_WORK=/tmp/nac-radio-audio
 mkdir -p "$NAC_RA_WORK" /var/volatile/run/pulse /run/pulse \
     /var/lib/pulse /tmp/home/pulse 2>/dev/null
 [ -e /var/run ] || ln -s volatile/run /var/run 2>/dev/null
+
+if [ "$NAC_RADIO_MOCK_ONLY" = "1" ]; then
+    echo NAC_MOCK_AUDIO_SKIPPED reason=stock-systemd-owned
+else
 
 nac_ra_env() {
     # Common service environment: private bus + stock audio paths.
@@ -128,6 +135,7 @@ if [ -x /usr/bin/ovip/Audio/AudioSystemAdapter ] && \
 else
     echo "NAC_MOCK_AUDIO_SYSTEM_ADAPTER_SKIPPED"
 fi
+fi
 
 # ---- Mock tuner/radio middleware (real brsCore names + wire format) --------
 if [ -e /tmp/nac/libNacRadioMock.so ] && \
@@ -140,10 +148,22 @@ if [ -e /tmp/nac/libNacRadioMock.so ] && \
         NAC_MOCK_RADIO_DATA="${NAC_MOCK_RADIO_DATA:-1}" \
         LD_PRELOAD=/tmp/nac/libNacRadioMock.so \
         /bin/busybox sleep 100000 >"$NAC_RA_WORK/radio-mock.log" 2>&1 &
-    echo $! >"$NAC_RA_WORK/radio-mock.pid"
-    echo "NAC_MOCK_RADIO_START pid=$! service=RadioMessageService"
+    radio_pid=$!
+    echo "$radio_pid" >"$NAC_RA_WORK/radio-mock.pid"
+    if [ "$NAC_RADIO_MOCK_ONLY" = "1" ]; then
+        echo "NAC_MOCK_RADIO_START pid=$radio_pid service=RadioMessageService mode=stock-only"
+    else
+        echo "NAC_MOCK_RADIO_START pid=$radio_pid service=RadioMessageService"
+    fi
+elif [ -s "$NAC_RA_WORK/radio-mock.pid" ] && \
+     kill -0 "$(cat "$NAC_RA_WORK/radio-mock.pid" 2>/dev/null)" 2>/dev/null; then
+    echo "NAC_MOCK_RADIO_ALREADY_RUNNING pid=$(cat "$NAC_RA_WORK/radio-mock.pid")"
 else
     echo "NAC_MOCK_RADIO_MISSING path=/tmp/nac/libNacRadioMock.so"
+fi
+
+if [ "$NAC_RADIO_MOCK_ONLY" = "1" ]; then
+    return 0
 fi
 
 # ---- Optional real app launch (dedicated stream ports) --------------------

@@ -491,6 +491,21 @@ bus() {
                  'zz-nac-stock-wayland.conf').read_text(), 'keep\n')
             self.assertFalse((dst / 'empty.service.d').exists())
 
+    def test_media_app_orders_after_mms_and_radio_mock_masks_brscore_optin(self) -> None:
+        m_media = re.search(
+            r'ovip-sys-media-app\.service\.d/zz-nac-stock-wayland\.conf\n'
+            r'(.*?)\nEOF', self.stage_text, re.S)
+        self.assertIsNotNone(m_media, 'missing media-app stock-wayland drop-in')
+        media = m_media.group(1)
+        self.assertIn('Wants=media-audiomanager.service mms.service nac-native-jukebox.service', media)
+        self.assertIn('After=media-audiomanager.service mms.service', media)
+
+        self.assertIn("nac[.]radio_mock=1", self.stage_text)
+        self.assertIn("/nac-full/with-radio-mock", self.stage_text)
+        self.assertIn("/run/nac-full/with-radio-mock", self.stage_text)
+        self.assertIn("ln -sfn /dev/null /run/nac-etc-systemd/brs-amfmcore.service", self.stage_text)
+        self.assertIn("NAC_FULLOS_STAGE_RADIO_MOCK enabled=1 brs_amfmcore=masked", self.stage_text)
+
 
 if __name__ == '__main__':
     unittest.main()

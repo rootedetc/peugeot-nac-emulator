@@ -485,6 +485,65 @@ class JukeboxGuestStagingTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("NAC_MMS_JUKEBOX_UNCONFIRMED", result.stdout)
 
+    def test_skips_non_media_mounted_block_device(self):
+        self.install_stubs()
+        self.proc.mkdir(exist_ok=True)
+        (self.proc / "mounts").write_text(
+            "/dev/sda /Data/mnt-wt ext4 rw,relatime 0 0\n")
+        # Simulate the real helper check directly (host /sys/block has no sda).
+        script = (
+            "media_root=" + str(self.media) + "\n"
+            "proc_root=" + str(self.proc) + "\n"
+            + GUEST.read_text()[
+                GUEST.read_text().index("device_mounted_non_media() {"):
+                GUEST.read_text().index("\njukebox_mms_owned()")
+            ]
+            + "\ndevice_mounted_non_media /dev/sda && echo SKIP_SDA || echo MOUNT_SDA\n"
+            + "device_mounted_non_media /dev/sdb && echo SKIP_SDB || echo MOUNT_SDB\n"
+        )
+        res = subprocess.run(["sh", "-c", script], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.stdout.splitlines(), ["SKIP_SDA", "MOUNT_SDB"])
+
+    def test_prepares_mms_dirs_and_runs_indexer_as_media_when_available(self):
+        self.install_stubs()
+        chown_log = self.tmp / "chown.log"
+        chmod_log = self.tmp / "chmod.log"
+        su_log = self.tmp / "su.log"
+        self.write_stub("id", 'test "$1" = media && exit 0; exit 1\n')
+        self.write_stub("chown", f'echo "$*" >> "{chown_log}"\nexit 0\n')
+        self.write_stub("chmod", f'echo "$*" >> "{chmod_log}"\nexit 0\n')
+        self.write_stub(
+            "su",
+            f'echo "$*" >> "{su_log}"\n'
+            'while [ "$#" -gt 0 ]; do\n'
+            '  if [ "$1" = "-c" ]; then exec /bin/sh -c "$2"; fi\n'
+            '  shift\n'
+            'done\n'
+            'exit 1\n',
+        )
+        seeded = self.media / "datastore_rw/jukebox/artist"
+        seeded.mkdir(parents=True)
+        (seeded / "track.mp3").write_bytes(b"\xff\xfb" + b"0" * 100)
+        existing_db = self.tmp / "var/lib/mms/jukebox.db"
+        existing_db.parent.mkdir(parents=True, exist_ok=True)
+        existing_db.write_bytes(b"SQLite format 3\x00")
+        result = self.run_jukebox(
+            NAC_NATIVE_ID=str(self.bin / "id"),
+            NAC_NATIVE_CHOWN=str(self.bin / "chown"),
+            NAC_NATIVE_CHMOD=str(self.bin / "chmod"),
+            NAC_NATIVE_SU=str(self.bin / "su"),
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("NAC_MMS_JUKEBOX_USER user=media", result.stdout)
+        self.assertIn("umask 007;", su_log.read_text())
+        self.assertIn("-s /bin/sh media -c", su_log.read_text())
+        self.assertIn("media:media", chown_log.read_text())
+        self.assertIn(str(existing_db), chown_log.read_text())
+        self.assertIn("0770 " + str(self.tmp / "var/lib/mms"), chmod_log.read_text())
+        self.assertIn("2770 " + str(self.tmpdir / "mms"), chmod_log.read_text())
+        self.assertIn("0660 " + str(existing_db), chmod_log.read_text())
+
 
 class JukeboxUnitAndLauncherTests(unittest.TestCase):
     def test_units_wire_the_observer_and_mms_env(self):
@@ -500,6 +559,10 @@ class JukeboxUnitAndLauncherTests(unittest.TestCase):
         self.assertIn("Wants=mms.service", jukebox_unit)
         self.assertIn("TimeoutStartSec=300s", jukebox_unit)
         mms = (NATIVE_DIR / "mms.conf").read_text()
+        self.assertIn("PermissionsStartOnly=true", mms)
+        self.assertIn("chown media:media /var/lib/mms /tmp/mms /tmp/oip-media", mms)
+        self.assertIn("chmod 0770 /var/lib/mms", mms)
+        self.assertIn("chmod 2770 /tmp/mms /tmp/oip-media", mms)
         self.assertIn("WatchdogSec=0", mms)
         self.assertIn("DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket", mms)
         target = (NATIVE_DIR / "nac-full-os.conf").read_text()

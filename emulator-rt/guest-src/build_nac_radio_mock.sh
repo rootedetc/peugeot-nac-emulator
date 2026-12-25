@@ -6,14 +6,18 @@
 # source implements (it is packed into rt.cpio.gz by the normal guest walk).
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-FW="$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+ASSETS=${NAC_ASSETS:-$ROOT}
+FW="$ASSETS/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+[ -d "$FW" ] || FW="$ROOT/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
 [ -d "$FW" ] || FW=/Users/marko/Documents/peugeot/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root
-ZIG="$ROOT/tools/zig/zig"
+ZIG="${NAC_ZIG:-$ASSETS/tools/zig/zig}"
+[ -x "$ZIG" ] || ZIG="$ROOT/tools/zig/zig"
 [ -x "$ZIG" ] || ZIG=/Users/marko/Documents/peugeot/tools/zig/zig
-OBJ="$ROOT/emulator-rt/build/radio_mock.o"
-OUT="$ROOT/emulator-rt/guest/libNacRadioMock.so"
-export ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR=/tmp
-mkdir -p "$ROOT/emulator-rt/build"
+OUT="${1:-${NAC_RADIO_MOCK_OUT:-$ROOT/emulator-rt/guest/libNacRadioMock.so}}"
+OBJ=$(mktemp "${TMPDIR:-/tmp}/nac-radio-mock.XXXXXXXX.o")
+trap 'rm -f "$OBJ"' EXIT
+export ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR="${TMPDIR:-/tmp}"
+mkdir -p "$(dirname "$OUT")"
 "$ZIG" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
     -fno-stack-protector -nostdlib -fno-unwind-tables \
     -fno-asynchronous-unwind-tables -fPIC \
