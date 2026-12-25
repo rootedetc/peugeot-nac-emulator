@@ -802,7 +802,13 @@ if [ "$nsm_advance" = 1 ]; then
     if [ "$mode" != stock ]; then echo "NAC_STOCK_NSM_ADVANCE=1 requires --stock-os" >&2; exit 2; fi
     if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_NSM_ADVANCE=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
 fi
-export NAC_STOCK_SETTINGS_START="$settings_start" NAC_STOCK_HMI_APPS="$hmi_apps" NAC_STOCK_NSM_ADVANCE="$nsm_advance"
+home_skip=${NAC_STOCK_HOME_SKIP:-0}
+case $home_skip in 0|1) ;; *) echo "NAC_STOCK_HOME_SKIP must be 0 or 1 (got $home_skip)" >&2; exit 2 ;; esac
+if [ "$home_skip" = 1 ]; then
+    if [ "$mode" != stock ]; then echo "NAC_STOCK_HOME_SKIP=1 requires --stock-os" >&2; exit 2; fi
+    if [ "$gal_shim" != 1 ]; then echo "NAC_STOCK_HOME_SKIP=1 requires NAC_STOCK_GAL_SHIM=1" >&2; exit 2; fi
+fi
+export NAC_STOCK_SETTINGS_START="$settings_start" NAC_STOCK_HMI_APPS="$hmi_apps" NAC_STOCK_NSM_ADVANCE="$nsm_advance" NAC_STOCK_HOME_SKIP="$home_skip"
 aec_watch=${NAC_STOCK_AEC_WATCH:-0}
 case $aec_watch in 0|1) ;; *) echo "NAC_STOCK_AEC_WATCH must be 0 or 1" >&2; exit 2 ;; esac
 if [ "$aec_watch" = 1 ] && [ "$mode" != stock ]; then

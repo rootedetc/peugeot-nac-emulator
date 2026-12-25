@@ -31,11 +31,11 @@ It drives the three real steps and records only what happened:
 
 The witness defaults the guest lane to the shipped Settings prestart
 (`NAC_STOCK_HMI_APPS=0`, `NAC_STOCK_SETTINGS_START=1`,
-`NAC_STOCK_NSM_ADVANCE=1`) so the HMI reaches UserOn and the stock HOME popup
-falls back to Settings before the save point; any explicit host env value
-overrides those defaults. When `--pre-save-click` is enabled it first waits
-(bounded) for a lit centre app surface beyond the always-lit sidebars, then
-gates on the guest's own reaction to the click.
+`NAC_STOCK_NSM_ADVANCE=1`, `NAC_STOCK_HOME_SKIP=1`) so the HMI reaches UserOn
+and the Settings fallback screen stays foregrounded at the save point; any
+explicit host env value overrides those defaults. When `--pre-save-click` is
+enabled it first waits (bounded) for a lit centre app surface beyond the
+always-lit sidebars, then gates on the guest's own reaction to the click.
 
 The rootfs SHA-256 is recorded before and after both lanes (the SD image is
 never written), QEMU is always killed on exit, and the run verifies that no
@@ -69,19 +69,19 @@ POST_FRAMES = 10
 POST_FRAME_INTERVAL_S = 0.8
 SUSTAINED_TAIL_FRAMES = 2
 # Default witness lane: the shipped Settings prestart lane (fallback LUC
-# target) with the guarded NSM advance enabled so the lifecycle reaches UserOn
-# before the automatic HOME press (the stock popup auto-closes back to
-# Settings); avoids the all-apps startup storm. Explicit host env overrides.
+# target) with the guarded NSM advance enabled so the lifecycle reaches UserOn,
+# then skip the automatic HOME press so Settings stays foregrounded. Slot 3
+# evidence (/tmp/nac-w4-snap-slot3): HOME ran with runup absent and carousel
+# slots=0, Settings never owned its bus within 15 s, and the centre stayed
+# dark through a delivered gear click. Explicit host env overrides.
 DEFAULT_LANE_ENV = {
     'NAC_STOCK_HMI_APPS': '0',
     'NAC_STOCK_SETTINGS_START': '1',
-    # Complete the real NSC lifecycle advance so the HMI reaches UserOn before
-    # the automatic HOME press; HEADLESS FIFO HOME alone leaves NSM at
-    # BaseRunning, the carousel handler ignores HOME and the centre is dark.
-    # The stock HOME popup auto-closes back to Settings after 7 s, well before
-    # the report + settle window ends. Suppress HOME only via an explicit
-    # NAC_STOCK_HOME_SKIP=1 override when a caller really wants that.
+    # Complete the real NSC lifecycle advance so the HMI enters UserOn and
+    # can show the Settings fallback screen; HEADLESS FIFO HOME alone leaves
+    # NSM at BaseRunning and the centre surface dark.
     'NAC_STOCK_NSM_ADVANCE': '1',
+    'NAC_STOCK_HOME_SKIP': '1',
 }
 # Wait for the centre UI (a shipped app screen, not just the always-lit
 # sidebars) before sampling/clicking the save point.
@@ -484,7 +484,9 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
                     env.get('NAC_STOCK_HMI_APPS') == '0' and
                     any(t in ready_text for t in (
                         'NAC_STOCK_SETTINGS=unresponsive_hmi',
-                        'NAC_STOCK_SETTINGS=start_failed'))):
+                        'NAC_STOCK_SETTINGS=start_failed',
+                        'NAC_STOCK_SETTINGS=missing_hmi',
+                        'NAC_STOCK_SETTINGS=queued owner=0'))):
                 return result, 'Settings prestart failed in the save lane'
             # Sidebars alone are lit even when no app screen is shown. Wait
             # for a centre app surface before choosing the save point; bounded

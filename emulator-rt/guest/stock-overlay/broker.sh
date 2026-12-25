@@ -401,9 +401,15 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
             if [ "$hmi_responsive" != 1 ]; then
                 echo NAC_STOCK_SETTINGS=unresponsive_hmi
             elif systemctl --no-block start ovip-sys-hmi-settings.service; then
+                # Successful Mac boots own SettingsHMI in ~2 s, but a contended
+                # TCG host can still be inside SettingsHMILib language init at
+                # 15 s (Slot 3 snapshot: queued owner=0 waits=15, then the
+                # centre stayed dark). Keep the early-exit; raise the bound.
+                settings_waits=${NAC_STOCK_SETTINGS_WAITS:-90}
+                case "$settings_waits" in ''|*[!0-9]*) settings_waits=90 ;; esac
                 tries=0
                 settings_owner=0
-                while [ "$tries" -lt 15 ]; do
+                while [ "$tries" -lt "$settings_waits" ]; do
                     if owned "$settings_bus"; then
                         settings_owner=1
                         break

@@ -240,12 +240,13 @@ ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
                               if line.startswith("SYSTEMCTL ")]), 6, lines)
 
     def test_settings_still_reported_separately(self):
-        """The NAC_STOCK_SETTINGS contract (15-tick bound) is untouched."""
+        """The NAC_STOCK_SETTINGS contract (bounded owner wait) is untouched."""
         text = BROKER.read_text()
         self.assertIn("NAC_STOCK_SETTINGS=queued owner=", text)
-        self.assertIn('while [ "$tries" -lt 15 ]', text)
+        self.assertIn('while [ "$tries" -lt "$settings_waits" ]', text)
+        self.assertIn('settings_waits=${NAC_STOCK_SETTINGS_WAITS:-90}', text)
         # ...and it is not part of the app-queue budget section.
-        self.assertNotIn('while [ "$tries" -lt 15 ]',
+        self.assertNotIn('while [ "$tries" -lt "$settings_waits" ]',
                          text[text.index("queue_budget="):])
 
 

@@ -209,7 +209,7 @@ stock_hmi_responsive() { return 0; }
             'missing': ['NAC_STOCK_SETTINGS=missing_hmi'],
             'failure': [start, 'NAC_STOCK_SETTINGS=start_failed'],
             'launch': [start, 'NAC_STOCK_SETTINGS=queued owner=1 waits=0'],
-            'timeout': [start, 'NAC_STOCK_SETTINGS=queued owner=0 waits=15'],
+            'timeout': [start, 'NAC_STOCK_SETTINGS=queued owner=0 waits=90'],
         }.items():
             with self.subTest(state=state):
                 self.assertEqual(run('1', state, '1'), common + [

@@ -230,8 +230,9 @@ class LaneDefaultsTest(unittest.TestCase):
         self.assertEqual(env['NAC_STOCK_HMI_APPS'], '0')
         self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
         self.assertEqual(env['NAC_STOCK_NSM_ADVANCE'], '1')
-        self.assertNotIn('NAC_STOCK_HOME_SKIP', env)
+        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '1')
         self.assertIn('NAC_STOCK_NSM_ADVANCE', applied)
+        self.assertIn('NAC_STOCK_HOME_SKIP', applied)
 
     def test_explicit_env_overrides_the_witness_defaults(self):
         env, applied = w.apply_lane_defaults({
@@ -245,6 +246,7 @@ class LaneDefaultsTest(unittest.TestCase):
         # An unset knob still gets its deterministic default.
         self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
         self.assertEqual(env['NAC_STOCK_NSM_ADVANCE'], '1')
+        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '0')
 
     def test_center_lit_ignores_the_sidebars(self):
         from tempfile import TemporaryDirectory
