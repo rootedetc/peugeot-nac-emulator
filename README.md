@@ -6,7 +6,7 @@ Current verified state and open limits: [notes/STATUS-2026-12-20.md](notes/STATU
 
 ## Build and run
 
-Use an owner Mac with the pinned firmware bundle under `firmware/w4-44.07.33.32`, the staged Mesa and UI assets under `emulator-rt/guest`, Zig under `tools/zig`, dtc, cpio and the QEMU build dependencies. The builder expects a dedicated Git checkout of QEMU at tag `v11.1.4` and applies nine patches there (ECSPI1 VUC sync, clean I2C NACK, ARM secure CP15 migration, POSIX snapshot seed, 3 MHz GPT, LCDIF + VSYNC, high-speed USB audio, and `nac-gal2d`). Linux x86_64 is supported for the headless lanes: `tools/build_qemu_native.sh` configures arm-softmmu without a display backend (the launcher then keeps `display=none`), and an isolated worktree can point `NAC_ASSETS` at the populated checkout that holds the firmware, images, Zig and boot initramfs.
+Use an owner Mac with the pinned firmware bundle under `firmware/w4-44.07.33.32`, the staged Mesa and UI assets under `emulator-rt/guest`, Zig under `tools/zig`, dtc, cpio and the QEMU build dependencies. The builder expects a dedicated Git checkout of QEMU at tag `v11.1.4` and applies nine patches there (ECSPI1 VUC sync, clean I2C NACK, ARM secure CP15 migration, POSIX snapshot seed, 3 MHz GPT, LCDIF + VSYNC, high-speed USB audio, and `nac-gal2d`). Linux x86_64 is supported for both headed SDL2 and headless lanes: `tools/build_qemu_native.sh` enables SDL when `pkg-config sdl2` succeeds (otherwise it builds headless and the launcher keeps `display=none`). An isolated worktree can point `NAC_ASSETS` at the populated checkout that holds the firmware, images, Zig and boot initramfs. On macOS, `brew install e2fsprogs` is enough: the launcher and nav-map preflight search the keg-only Homebrew sbin directories for `mkfs.ext4` and `debugfs`.
 
 ```sh
 export QEMU_SRC=/tmp/nac-native-11.1.4
@@ -44,6 +44,7 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 python3 tools/native_vuc_rtp.py --home-counter <path> home
 # The stock popup closes itself after 7 s; touching it restarts the timer.
 # Or drive the quick buttons from the separate Tk window:
+# macOS: /usr/bin/python3 has Tk; Linux: install python3-tk
 python3 tools/nac_quick_buttons.py --home-counter <path> --queue <inject-path>
 
 # Minimal lane instead (shipped systemd, no UI/virtual-car defaults)
@@ -56,9 +57,9 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 # Once ready, in another terminal: python3 tools/native_snapshot.py save /tmp/nac-snap/qmp
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --stock-ui --loadvm /tmp/nac-snap
-# Linux runs the same two lanes headless (no cocoa backend):
+# Linux runs the same two lanes headed (SDL2) or with --headless:
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 sh tools/qemu_gate.sh \
-  ./run-native-qemu.sh --stock-ui --headless --loadvm /tmp/nac-snap
+  ./run-native-qemu.sh --stock-ui --loadvm /tmp/nac-snap
 # Runtime witness (gated, save + resume + frames + touch, writes result.json):
 NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=3 sh tools/qemu_gate.sh \
   python3 tools/native_snapshot_witness.py --out /tmp/nac-snap-witness
@@ -111,9 +112,10 @@ reports `boot_splash=0|1` and `boot_splash_source=default|env|headless`.
 
 `--savevm`/`--loadvm` are POSIX: the patched QEMU stages the disposable overlay
 (`tools/patches/qemu-snapshot-seed.patch`) and the launcher keeps QEMU's temp
-child inside the private snapshot directory. Linux requires `--headless`. A
-snapshot directory is host-local scratch: never commit it, and recreate it
-after changing the QEMU patch set (the vmstate layout is version-pinned).
+child inside the private snapshot directory. Linux accepts `--headless` or
+`--display sdl`. A snapshot directory is host-local scratch: never commit it,
+and recreate it after changing the QEMU patch set (the vmstate layout is
+version-pinned).
 
 ### Current limitations
 

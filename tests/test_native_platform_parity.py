@@ -1,0 +1,97 @@
+"""Offline Mac Cocoa / Linux SDL headed parity for the native launcher.
+
+No QEMU boot: `--print-config` resolves defaults, and the launcher source is
+checked for the headed VUC-sync auto-arm and Homebrew e2fsprogs PATH search.
+"""
+import os
+import subprocess
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+LAUNCHER = REPO / "run-native-qemu.sh"
+BUILD = REPO / "tools/build_qemu_native.sh"
+
+
+def clean_env(**extra):
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("NAC_STOCK_", "NAC_NATIVE_", "NAC_GAL2D"))}
+    env.pop("NAC_QEMU_GATE_HELD", None)
+    env.update(extra)
+    return env
+
+
+def config(*args, **extra):
+    res = subprocess.run(["sh", str(LAUNCHER), *args, "--print-config"],
+                         cwd=str(REPO), env=clean_env(**extra),
+                         capture_output=True, text=True, timeout=120)
+    if res.returncode != 0:
+        raise AssertionError("rc=%s stderr=%s" % (res.returncode, res.stderr))
+    line = [ln for ln in res.stdout.splitlines()
+            if ln.startswith("NAC_NATIVE_CONFIG ")]
+    if len(line) != 1:
+        raise AssertionError(res.stdout)
+    return dict(part.split("=", 1) for part in line[0].split()[1:]), res.stdout
+
+
+class HeadedInteractiveParityTests(unittest.TestCase):
+    def test_sdl_headed_matches_cocoa_interactive_defaults(self):
+        cocoa, _ = config("--stock-ui", "--display", "cocoa")
+        sdl, sdl_out = config("--stock-ui", "--display", "sdl")
+        for key in ("gal_shim", "gal2d", "vcar", "hmi_apps", "vuc_inject",
+                    "vuc_persist", "boot_splash", "net", "net_auto",
+                    "audio_null", "tcg_watchdog"):
+            self.assertEqual(cocoa[key], sdl[key], key)
+        self.assertEqual(sdl["display"], "sdl")
+        self.assertEqual(sdl["gal2d"], "1")
+        self.assertEqual(sdl["boot_splash"], "1")
+        self.assertEqual(sdl["net_auto"], "1")
+        self.assertEqual(sdl["vuc_inject"], "1")
+        self.assertIn("NAC_VUC_INJECT path=per-run", sdl_out)
+        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on", sdl_out)
+
+    def test_headless_keeps_witness_safe_defaults(self):
+        cfg, out = config("--stock-ui", "--headless")
+        self.assertEqual(cfg["display"], "none")
+        self.assertEqual(cfg["boot_splash"], "0")
+        self.assertEqual(cfg["net"], "0")
+        self.assertEqual(cfg["net_auto"], "0")
+        self.assertEqual(cfg["fullscreen"], "0")
+        self.assertNotIn("NAC_NATIVE_NET ", out)
+
+    def test_sdl_scale_fits_the_panel_without_renaming_the_backend(self):
+        cfg, _ = config("--stock-ui", "--display", "sdl", "--scale", "2")
+        self.assertEqual(cfg["display"], "sdl")
+        self.assertEqual(cfg["scale"], "2")
+        self.assertEqual(cfg["fullscreen"], "1")
+        cfg, _ = config("--stock-ui", "--display", "sdl", "--scale", "2",
+                        "--no-zoom-to-fit")
+        self.assertEqual(cfg["fullscreen"], "0")
+        cfg, _ = config("--stock-ui", "--display", "sdl")
+        self.assertEqual(cfg["scale"], "1")
+        self.assertEqual(cfg["fullscreen"], "0")
+
+    def test_cocoa_scale_still_uses_zoom_to_fit(self):
+        cfg, _ = config("--stock-ui", "--display", "cocoa", "--scale", "2")
+        self.assertEqual(cfg["display"], "cocoa,zoom-to-fit=on")
+        self.assertEqual(cfg["fullscreen"], "0")
+
+    def test_launcher_auto_arms_vuc_sync_on_headed_cocoa_and_sdl(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("cocoa|cocoa,*|sdl|sdl,*) headed_interactive=1", text)
+        self.assertIn('echo "NAC_NATIVE_VUC_SYNC=1 source=$vuc_sync_source"',
+                      text)
+        self.assertNotIn('[ "$display" = cocoa ] && [ "$gal_shim" = 1 ]', text)
+        self.assertIn("/opt/homebrew/opt/e2fsprogs/sbin", text)
+        self.assertIn("/usr/local/opt/e2fsprogs/sbin", text)
+        self.assertIn("-full-screen", text)
+
+    def test_linux_build_prefers_sdl_when_available(self):
+        text = BUILD.read_text()
+        self.assertIn("--enable-sdl", text)
+        self.assertIn("pkg-config --exists sdl2", text)
+        self.assertIn("NAC_QEMU_HEADLESS_BUILD", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -508,6 +508,17 @@ class StockUiErgonomics(unittest.TestCase):
         self.assertEqual(self.config('--stock-ui', '--scale', '2',
                                      '--headless')['display'], 'none')
 
+    def test_sdl_scale_sets_fullscreen_and_keeps_the_backend_name(self):
+        cfg = self.config('--stock-ui', '--display', 'sdl', '--scale', '2')
+        self.assertEqual(cfg['display'], 'sdl')
+        self.assertEqual(cfg['scale'], '2')
+        self.assertEqual(cfg['fullscreen'], '1')
+        self.assertEqual(self.config('--stock-ui', '--display', 'sdl',
+                                     '--zoom-to-fit')['fullscreen'], '1')
+        self.assertEqual(self.config('--stock-ui', '--display', 'sdl',
+                                     '--scale', '2',
+                                     '--no-zoom-to-fit')['fullscreen'], '0')
+
     def test_bad_scale_is_rejected(self):
         for value in ('0', 'x', '', '-1'):
             res = subprocess.run([str(self.LAUNCHER), '--scale', value,

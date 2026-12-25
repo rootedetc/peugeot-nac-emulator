@@ -1,5 +1,6 @@
 #!/bin/sh
-# arm-softmmu: Cocoa on macOS, headless on Linux.
+# arm-softmmu: Cocoa on macOS; SDL2 headed on Linux when libsdl2 is present,
+# otherwise headless. NAC_QEMU_HEADLESS_BUILD=1 forces a Linux headless build.
 set -eu
 here=$(CDPATH='' cd "$(dirname "$0")" && pwd)
 src=${QEMU_SRC:-/tmp/nac-native-11.1.4}
@@ -13,6 +14,9 @@ case $(uname -s) in
         if [ "${NAC_QEMU_HEADLESS_BUILD:-0}" != 1 ] && pkg-config --exists sdl2 2>/dev/null; then
             set -- --disable-cocoa --disable-gtk --enable-sdl --disable-vnc
         else
+            if [ "${NAC_QEMU_HEADLESS_BUILD:-0}" != 1 ]; then
+                echo 'tools/build_qemu_native.sh: SDL2 not found (pkg-config sdl2); building a headless Linux binary. Install libsdl2-dev for a headed window.' >&2
+            fi
             set -- --disable-cocoa --disable-gtk --disable-sdl --disable-vnc
         fi
         jobs=${QEMU_JOBS:-$(getconf _NPROCESSORS_ONLN)}

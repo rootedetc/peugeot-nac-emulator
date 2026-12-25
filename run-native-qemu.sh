@@ -113,11 +113,14 @@
 # segfaults on this QEMU build; the explicit wayland driver does not.
 #
 # --scale <n> mirrors run-real.sh's window scale (2 = half size). The LCDIF
-# panel is a fixed 1920x720 device (tools/native-lcdif.dtsi) and QEMU's Cocoa
+# panel is a fixed 1920x720 device (tools/native-lcdif.dtsi). QEMU's Cocoa
 # backend has no numeric scale, so n=1 keeps 1:1 pixels (plain "-display
 # cocoa", byte-identical argv to the earlier lanes) and n>1 turns on the
-# backend's zoom-to-fit (frame fitted to the screen). --zoom-to-fit and
-# --no-zoom-to-fit set that suboption explicitly.
+# backend's zoom-to-fit (frame fitted to the screen). QEMU 11.1.4 SDL has no
+# zoom-to-fit suboption, so an SDL headed lane maps the same --scale n>1 /
+# --zoom-to-fit request onto -full-screen (the 1920x720 panel fitted to the
+# host display). --zoom-to-fit and --no-zoom-to-fit set that choice
+# explicitly on both backends.
 #
 # --print-config resolves every flag/env default, prints one line and exits:
 # no gate, no asset scan, no boot (used by tools/test_native_qemu.py).
@@ -175,7 +178,8 @@
 # controller (usb-bus.1) so --usb-mp3 keeps /dev/sda and the persist disk is
 # identified by filesystem label, never by its sdX letter. A host without
 # mkfs.ext4 degrades to the tmpfs /Data with a warning instead of failing the
-# boot; NAC_STOCK_VUC_PERSIST=0 opts out.
+# boot; NAC_STOCK_VUC_PERSIST=0 opts out. On macOS the keg-only Homebrew
+# e2fsprogs sbin dirs are searched as well as PATH.
 #
 # NAC_VUC_INJECT_PATH (host-only, exported, never an argv word) names the queue
 # of complete RTP frames the opt-in VUC-synced QEMU clocks to the guest's
@@ -199,6 +203,19 @@ set -eu
 # compositor-scoped libGAL shim). A restrictive host umask (e.g. 0007) otherwise
 # packs directories as 0770 root:root and silently forces stock libGAL.
 umask 022
+# Homebrew e2fsprogs is keg-only on macOS: mkfs.ext4/debugfs live under
+# opt/e2fsprogs/sbin and are otherwise invisible to PATH lookups. Prepend
+# those dirs when they exist so persist staging and nav-map debugfs dumps
+# keep working; a host without them still degrades the same way as before.
+if [ "$(uname -s)" = Darwin ]; then
+    for _e2fs_sbin in /opt/homebrew/opt/e2fsprogs/sbin /usr/local/opt/e2fsprogs/sbin; do
+        if [ -d "$_e2fs_sbin" ]; then
+            PATH="$_e2fs_sbin:$PATH"
+        fi
+    done
+    export PATH
+    unset _e2fs_sbin
+fi
 orig_pwd=$PWD
 cd "$(dirname "$0")"
 mode=default
@@ -377,11 +394,21 @@ esac
 # argv at the default 1:1 pixels (byte-identical to every earlier lane) and
 # translate an explicit --scale/--zoom-to-fit into the backend's zoom-to-fit
 # suboption. Headless (none) has no window, so both are inert there.
+# SDL2 on QEMU 11.1.4 has no zoom-to-fit: the same request becomes -full-screen
+# so a Linux headed lane can still fit the 1920x720 panel to the host display.
+qemu_full_screen=0
 if [ "$display" = cocoa ]; then
     want_zoom=$zoom_to_fit
     if [ -z "$want_zoom" ] && [ "$scale" -gt 1 ]; then want_zoom=on; fi
     if [ -n "$want_zoom" ]; then display="cocoa,zoom-to-fit=$want_zoom"; fi
 fi
+case $display in
+    sdl|sdl,*)
+        want_zoom=$zoom_to_fit
+        if [ -z "$want_zoom" ] && [ "$scale" -gt 1 ]; then want_zoom=on; fi
+        if [ "$want_zoom" = on ]; then qemu_full_screen=1; fi
+        ;;
+esac
 # SDL2 on Linux under a Wayland session defaults to the x11/XWayland driver,
 # which segfaults on this QEMU build; pin the wayland driver instead whenever
 # the session advertises it and the caller did not choose a driver itself.
@@ -874,7 +901,7 @@ connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
 case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -913,14 +940,25 @@ if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
     qemu=${NAC_VUC_QEMU:-$HOME/nac-qemu-native-vuc/qemu-system-arm}
     [ -s "$qemu" ] || { echo "NAC_NATIVE_VUC_SYNC=1 needs the VUC-synced QEMU: set NAC_VUC_QEMU or build it with QEMU_DEST=\$HOME/nac-qemu-native-vuc sh tools/build_qemu_native.sh" >&2; exit 2; }
 fi
-# Cocoa exposes the HOME queue. On a patched build with the stock carousel
-# assets, clock the peer on the already selected binary. Explicit 0 opts out.
-if [ "$stock_ui" = 1 ] && [ "$display" = cocoa ] && [ "$gal_shim" = 1 ] &&
+# Headed Cocoa and SDL expose the HOME queue. Match cocoa/sdl even after
+# --scale rewrites the backend to cocoa,zoom-to-fit=... or sdl,... .
+# Headless (display=none) stays opt-in so witness argv is unchanged.
+# On a patched build with the stock carousel assets, clock the peer on the
+# already selected binary. Explicit 0 opts out.
+headed_interactive=0
+case $display in
+    cocoa|cocoa,*|sdl|sdl,*) headed_interactive=1 ;;
+esac
+if [ "$stock_ui" = 1 ] && [ "$headed_interactive" = 1 ] && [ "$gal_shim" = 1 ] &&
    [ -z "${NAC_NATIVE_VUC_SYNC:-}" ] && [ -x "$qemu" ] &&
    [ -s "$assets/firmware/w4-44.07.33.32/extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-pixel-hd.tar.gz" ] &&
    LC_ALL=C grep -aq NAC_NATIVE_VUC_SYNC "$qemu"; then
     export NAC_NATIVE_VUC_SYNC=1
-    echo "NAC_NATIVE_VUC_SYNC=1 source=cocoa" >&2
+    case $display in
+        sdl|sdl,*) vuc_sync_source=sdl ;;
+        *) vuc_sync_source=cocoa ;;
+    esac
+    echo "NAC_NATIVE_VUC_SYNC=1 source=$vuc_sync_source" >&2
 fi
 for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qemu"; do
     [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }
@@ -1727,7 +1765,7 @@ EOF
                 vuc_persist=0
                 export NAC_STOCK_VUC_PERSIST=0
                 echo "NAC_STOCK_VUC_PERSIST auto=1 state=skipped rc=$vuc_rc reason=stage-failed" >&2
-                echo '  /Data/mnt-wt stays on the disposable tmpfs; stage the guest ntw.ko (NAC_ASSETS) and install e2fsprogs (mkfs.ext4), or set NAC_STOCK_VUC_PERSIST=0 to silence' >&2
+                echo '  /Data/mnt-wt stays on the disposable tmpfs; stage the guest ntw.ko (NAC_ASSETS) and install e2fsprogs (mkfs.ext4; macOS: brew install e2fsprogs), or set NAC_STOCK_VUC_PERSIST=0 to silence' >&2
             else
                 exit 2
             fi
@@ -1964,6 +2002,9 @@ if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
     # The display is part of the fixed command line, not of "$@", so it gets
     # its own witness line: -display sdl and -display cocoa lanes carry show-cursor=on.
     echo "NAC_NATIVE_ARGV_DISPLAY -display $display_arg"
+    if [ "$qemu_full_screen" = 1 ]; then
+        echo "NAC_NATIVE_ARGV_FULLSCREEN -full-screen"
+    fi
     echo "NAC_NATIVE_ARGV_POINTER show_cursor=$sdl_pointer cursor_arg=$cursor_arg nograb=$sdl_nograb"
     for a in "$@"; do
         echo "NAC_NATIVE_ARGV $a"
@@ -1999,9 +2040,13 @@ if [ "$sdl_nograb" = 1 ]; then
         export LD_PRELOAD
     fi
 fi
+full_screen_arg=
+if [ "$qemu_full_screen" = 1 ]; then
+    full_screen_arg=-full-screen
+fi
 "$qemu" -M sabrelite -accel tcg,thread=multi -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \
-    -display "$display_arg" -monitor none -serial stdio $bt_qemu_args -nic "$net_nic_spec" "$@" \
+    -display "$display_arg" $full_screen_arg -monitor none -serial stdio $bt_qemu_args -nic "$net_nic_spec" "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \
     -append "$append" \
     -drive "file=$img/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on" \
