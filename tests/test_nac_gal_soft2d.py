@@ -158,6 +158,7 @@ class TestHostBehaviour(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             for trace in ("", "1"):
                 env = dict(os.environ, NAC_GAL_SOFT2D_TRACE=trace)
+                env.pop("NAC_GAL2D_STATS", None)
                 if not trace:
                     env.pop("NAC_GAL_SOFT2D_TRACE")
                 run = subprocess.run([str(exe)], env=env, capture_output=True, text=True)
@@ -217,7 +218,7 @@ class TestGal2dGvaSource(unittest.TestCase):
                          self.text)
         # the destination keeps the rule: the device cannot write a client
         # surface through the page tables
-        self.assertIn("if (!dst->physical || dst->phys_size) return 0;",
+        self.assertIn("if (!dst->physical || dst->phys_size)",
                       self.text)
 
     def test_gva_is_gated_on_the_device_version(self):
@@ -241,6 +242,8 @@ class TestGal2dGvaSource(unittest.TestCase):
         cmd = self.text.index("g_gal2d[GAL2D_R_CMD / 4]        = cmd;")
         self.assertLess(span, touch)
         self.assertLess(touch, cmd, "the command must be last")
+        self.assertIn('getenv("NAC_GAL2D_STATS")', self.text)
+        self.assertIn("spans_overlap", self.text)
 
     def test_no_new_device_syscall_is_imported(self):
         # the fault-touch is a plain load: the ABI test above stays valid

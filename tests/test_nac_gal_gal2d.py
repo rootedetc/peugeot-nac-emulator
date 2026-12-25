@@ -74,7 +74,10 @@ class GuestHardness(unittest.TestCase):
                                 "-o", str(exe), str(HARNESS)],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            run = subprocess.run([str(exe)], capture_output=True, text=True)
+            quiet_env = {k: v for k, v in os.environ.items()
+                         if k != "NAC_GAL2D_STATS"}
+            run = subprocess.run([str(exe)], capture_output=True, text=True,
+                                 env=quiet_env)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("0 failures", run.stdout)
             # every case must have run, and the offload must have been
@@ -82,18 +85,40 @@ class GuestHardness(unittest.TestCase):
             for case in ("ok copy", "ok alpha", "ok alpha-a8-to-x8",
                          "ok premultiplied", "ok premultiplied-a8-to-x8",
                          "ok bad-magic", "ok refused", "ok xrgb-zero-padding",
-                         "ok panned-damage", "ok mmio-cache"):
+                         "ok panned-damage", "ok mmio-cache", "ok overlap",
+                         "ok scale", "ok stats"):
                 self.assertIn(case, run.stdout)
             self.assertIn("1 device command(s)", run.stdout)
             self.assertIn("0 device command(s)", run.stdout)
             self.assertIn("ok mmio-cache: repeat command wrote 1 MMIO",
                           run.stdout)
             self.assertNotIn("NAC_GAL2D_BLIT", run.stderr)
+            self.assertNotIn("NAC_GAL2D_STATS", run.stderr)
             witnessed = subprocess.run(
                 [str(exe)], capture_output=True, text=True, check=True,
-                env={**os.environ, "NAC_GAL2D_WITNESS": "1"},
+                env={**quiet_env, "NAC_GAL2D_WITNESS": "1"},
             )
             self.assertEqual(witnessed.stderr.count("NAC_GAL2D_BLIT status=ok\n"), 1)
+            stats_env = {k: v for k, v in os.environ.items()
+                         if k != "NAC_GAL2D_STATS"}
+            silent = subprocess.run(
+                [str(exe)], capture_output=True, text=True, check=True,
+                env=stats_env,
+            )
+            self.assertNotIn("NAC_GAL2D_STATS", silent.stderr)
+            stats_env["NAC_GAL2D_STATS"] = "1"
+            stats = subprocess.run(
+                [str(exe)], capture_output=True, text=True, check=True,
+                env=stats_env,
+            )
+            self.assertIn("NAC_GAL2D_STATS hit=", stats.stderr)
+            self.assertIn("premult=", stats.stderr)
+            self.assertIn("format-conv=", stats.stderr)
+            self.assertIn("scale=", stats.stderr)
+            self.assertIn("overlap=", stats.stderr)
+            self.assertIn("gva-miss=", stats.stderr)
+            self.assertIn("status-err=", stats.stderr)
+            self.assertIn("mmio-cache-skip=", stats.stderr)
 
 
 class DeviceContract(unittest.TestCase):
@@ -229,7 +254,7 @@ class DeviceContract(unittest.TestCase):
         self.assertIn("(gal_uintptr)src->logical", guest)
         self.assertIn("g_gal2d_version < GAL2D_VERSION_GVA", guest)
         # the destination still has to be real bus memory
-        self.assertIn("if (!dst->physical || dst->phys_size) return 0;", guest)
+        self.assertIn("if (!dst->physical || dst->phys_size)", guest)
         # demand-paged PTEs are faulted in one byte per 4 KiB source page
         self.assertIn("gal2d_touch_pages", guest)
         self.assertIn("#define GAL2D_PAGE_BYTES     4096u", guest)
@@ -310,6 +335,8 @@ class DeviceContract(unittest.TestCase):
         # open/ioctl/mmap/close: the offload only reads an address from the
         # environment and dereferences it
         self.assertIn('getenv("NAC_GAL2D_MMIO")', self.guest)
+        self.assertIn('getenv("NAC_GAL2D_STATS")', self.guest)
+        self.assertIn("spans_overlap", self.guest)
         for forbidden in ("open(", "ioctl(", "mmap(", "munmap(", "close("):
             self.assertNotIn(forbidden, self.guest,
                              "the shim must not gain %s: it would break the "

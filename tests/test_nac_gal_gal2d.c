@@ -702,6 +702,167 @@ static void mmio_cache_case(void) {
     munmap(srcmem, CSTRIDE * (CH + 8));
 }
 
+/* Overlapping same-surface copy: the device memcpy is not overlap-safe, so
+ * the library must keep the software path and still match it byte-for-byte. */
+static void overlap_case(void) {
+    gcoSURF fb = 0;
+    gco2D eng = 0;
+    unsigned char *off_fb = dev_alloc(CSTRIDE * (CH + 8));
+    unsigned char *soft_fb = dev_alloc(CSTRIDE * (CH + 8));
+    struct gcsRECT srect = { 0, 0, CW, CH };
+    struct gcsRECT drect = { 0, 1, CW, 1 + CH };
+    char envbuf[32];
+    uint32_t i;
+    int cmds;
+
+    CHECK(off_fb != 0 && soft_fb != 0);
+    if (!off_fb || !soft_fb) return;
+    for (i = 0; i < (gctUINT32)CSTRIDE * (CH + 8); i++)
+        off_fb[i] = (unsigned char)(0x20 + (i % 200));
+    memcpy(soft_fb, off_fb, (size_t)CSTRIDE * (CH + 8));
+
+    nac_gal_soft2d_test_reset();
+    dev_remove();
+    CHECK(dev_install(envbuf, sizeof(envbuf)));
+    setenv("NAC_GAL2D_MMIO", envbuf, 1);
+    dev_register((gctUINT32)(uintptr_t)off_fb, CSTRIDE * (CH + 8), off_fb);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, off_fb,
+                            (gctUINT32)(uintptr_t)off_fb) == 0);
+    /* Second bind of the same surface records it as the blit source. */
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, off_fb,
+                            (gctUINT32)(uintptr_t)off_fb) == 0);
+    CHECK(gcoSURF_SetWindow(fb, 0, 0, CW, CH + 8) == 0);
+    CHECK(gco2D_SetSource(eng, &srect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &drect, 204, 204, 212) == 0);
+    cmds = dcmds;
+    checks++;
+    if (cmds != 0) {
+        failures++;
+        printf("FAIL overlap: %d device command(s), expected 0\n", cmds);
+    } else {
+        printf("ok overlap: refused before the device, 0 device command(s)\n");
+    }
+    dev_remove();
+
+    nac_gal_soft2d_test_reset();
+    unsetenv("NAC_GAL2D_MMIO");
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, soft_fb,
+                            (gctUINT32)(uintptr_t)soft_fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, soft_fb,
+                            (gctUINT32)(uintptr_t)soft_fb) == 0);
+    CHECK(gcoSURF_SetWindow(fb, 0, 0, CW, CH + 8) == 0);
+    CHECK(gco2D_SetSource(eng, &srect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &drect, 204, 204, 212) == 0);
+    CHECK(dcmds == 0);
+    checks++;
+    if (memcmp(off_fb, soft_fb, (size_t)CSTRIDE * (CH + 8)) != 0) {
+        failures++;
+        printf("FAIL overlap: framebuffer differs from software\n");
+    } else {
+        printf("ok overlap: identical to software\n");
+    }
+    munmap(off_fb, CSTRIDE * (CH + 8));
+    munmap(soft_fb, CSTRIDE * (CH + 8));
+}
+
+/* Scaled blit has no device command: software path, 0 device commands. */
+static void scale_case(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *off_fb = dev_alloc(CSTRIDE * (CH + 8));
+    unsigned char *soft_fb = dev_alloc(CSTRIDE * (CH + 8));
+    unsigned char *srcmem = dev_alloc(CSTRIDE * CH);
+    struct gcsRECT srect = { 0, 0, CW / 2, CH / 2 };
+    struct gcsRECT drect = { 0, 0, CW, CH };
+    char envbuf[32];
+    uint32_t i;
+    int cmds;
+
+    CHECK(off_fb && soft_fb && srcmem);
+    if (!off_fb || !soft_fb || !srcmem) return;
+    for (i = 0; i < (gctUINT32)CW * CH; i++) {
+        unsigned char *px = srcmem + (size_t)i * 4;
+        px[0] = (unsigned char)(i * 7);
+        px[1] = (unsigned char)(i * 3);
+        px[2] = (unsigned char)(i * 11);
+        px[3] = 255;
+    }
+    memset(off_fb, 0x11, (size_t)CSTRIDE * (CH + 8));
+    memset(soft_fb, 0x11, (size_t)CSTRIDE * (CH + 8));
+
+    nac_gal_soft2d_test_reset();
+    dev_remove();
+    CHECK(dev_install(envbuf, sizeof(envbuf)));
+    setenv("NAC_GAL2D_MMIO", envbuf, 1);
+    dev_register((gctUINT32)(uintptr_t)srcmem, CSTRIDE * CH, srcmem);
+    dev_register((gctUINT32)(uintptr_t)off_fb, CSTRIDE * (CH + 8), off_fb);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, off_fb,
+                            (gctUINT32)(uintptr_t)off_fb) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, CSTRIDE, srcmem,
+                            (gctUINT32)(uintptr_t)srcmem) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
+    CHECK(gco2D_SetSource(eng, &srect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &drect, 204, 204, 212) == 0);
+    cmds = dcmds;
+    checks++;
+    if (cmds != 0) {
+        failures++;
+        printf("FAIL scale: %d device command(s), expected 0\n", cmds);
+    } else {
+        printf("ok scale: software path, 0 device command(s)\n");
+    }
+    CHECK(off_fb[0] != 0x11);
+    dev_remove();
+
+    nac_gal_soft2d_test_reset();
+    unsetenv("NAC_GAL2D_MMIO");
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, soft_fb,
+                            (gctUINT32)(uintptr_t)soft_fb) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, CSTRIDE, srcmem,
+                            (gctUINT32)(uintptr_t)srcmem) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
+    CHECK(gco2D_SetSource(eng, &srect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &drect, 204, 204, 212) == 0);
+    CHECK(dcmds == 0);
+    checks++;
+    if (memcmp(off_fb, soft_fb, (size_t)CSTRIDE * (CH + 8)) != 0) {
+        failures++;
+        printf("FAIL scale: framebuffer differs from software\n");
+    } else {
+        printf("ok scale: identical to software\n");
+    }
+    munmap(off_fb, CSTRIDE * (CH + 8));
+    munmap(soft_fb, CSTRIDE * (CH + 8));
+    munmap(srcmem, CSTRIDE * CH);
+}
+
+static void stats_case(void) {
+    struct case_out off;
+    /* Honour the process environment: the Python wrapper runs this binary
+     * twice (unset, then NAC_GAL2D_STATS=1) and checks stderr. */
+    run_case(0, DEV_OK, 212, 212, 0, &off);
+    CHECK(dcmds == 1);
+    printf("ok stats: copy still offloads with NAC_GAL2D_STATS=%s\n",
+           getenv("NAC_GAL2D_STATS") ? getenv("NAC_GAL2D_STATS") : "unset");
+    munmap(off.fb, CSTRIDE * (CH + 8));
+    dev_remove();
+    nac_gal_soft2d_test_reset();
+}
+
 int main(void) {
     /* 1 + 2. opaque copy and straight alpha blend offload, byte-identical */
     compare_case("copy", 0, DEV_OK, 1, 212, 212, 0);
@@ -727,6 +888,15 @@ int main(void) {
     /* 5c. unchanged parameter registers are not rewritten (only CMD lands),
      *     and changing the rectangle still updates the device registers */
     mmio_cache_case();
+
+    /* 5d. overlapping same-surface copy stays on the software path */
+    overlap_case();
+
+    /* 5e. scaled blit has no device equivalent */
+    scale_case();
+
+    /* 5f. opt-in stats stay silent unless NAC_GAL2D_STATS=1 */
+    stats_case();
 
     /* 6. the probe is lazy and cached, and a malformed window address is
      *    never dereferenced */

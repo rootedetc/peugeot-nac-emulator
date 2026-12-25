@@ -553,6 +553,16 @@ static int span_disjoint(const unsigned char *a, const unsigned char *b,
     return pa + n <= pb || pb + n <= pa;
 }
 
+/* True when [a, a+na) and [b, b+nb) share any byte.  Used to keep the host
+ * 2D offload off overlapping source/destination spans: the device copies
+ * rows top-to-bottom with memcpy, which is not overlap-safe. */
+static int spans_overlap(const unsigned char *a, gctSIZE_T na,
+                         const unsigned char *b, gctSIZE_T nb) {
+    gal_uintptr pa = (gal_uintptr)a, pb = (gal_uintptr)b;
+    if (!na || !nb) return 0;
+    return !(pa + na <= pb || pb + nb <= pa);
+}
+
 static gctUINT16 load_u16(const unsigned char *p) {
     return (gctUINT16)((gctUINT32)p[0] | ((gctUINT32)p[1] << 8));
 }
@@ -1259,6 +1269,96 @@ static struct {
 } g_gal2d_cregs;
 static int g_gal2d_cache_valid;
 
+/* Opt-in hit-rate telemetry: NAC_GAL2D_STATS=1.  Unset (the default) costs
+ * one cached getenv on the first classified blit and then a single flag
+ * test; no counters, no writes.  Live runs use the periodic line to see
+ * which remaining rectangles still fall back to the TCG software loop. */
+#define GAL2D_STATS_PERIOD  256u
+#define GAL2D_STATS_MAXLOG  32u
+static int g_gal2d_stats = -1;           /* -1 unprobed, 0 off, 1 on */
+static gctUINT32 g_gal2d_st_hit, g_gal2d_st_copy, g_gal2d_st_blend;
+static gctUINT32 g_gal2d_st_sw, g_gal2d_st_premult, g_gal2d_st_fmt;
+static gctUINT32 g_gal2d_st_scale, g_gal2d_st_overlap, g_gal2d_st_gva;
+static gctUINT32 g_gal2d_st_status, g_gal2d_st_cache, g_gal2d_st_dst;
+static gctUINT32 g_gal2d_st_mmio, g_gal2d_st_ops, g_gal2d_st_logs;
+
+static int gal2d_stats_on(void) {
+    const char *env;
+    if (g_gal2d_stats >= 0) return g_gal2d_stats;
+    env = getenv("NAC_GAL2D_STATS");
+    g_gal2d_stats = (env && env[0] == '1' && env[1] == '\0') ? 1 : 0;
+    return g_gal2d_stats;
+}
+
+static void gal2d_stats_put_u32(char *buf, int *p, gctUINT32 v) {
+    char tmp[10];
+    int n = 0;
+    if (!v) {
+        buf[(*p)++] = '0';
+        return;
+    }
+    while (v) {
+        gctUINT32 q = softdiv(v, 10u);
+        tmp[n++] = (char)('0' + (int)(v - q * 10u));
+        v = q;
+    }
+    while (n) buf[(*p)++] = tmp[--n];
+}
+
+static void gal2d_stats_put_kv(char *buf, int *p, const char *key, gctUINT32 v) {
+    while (*key) buf[(*p)++] = *key++;
+    buf[(*p)++] = '=';
+    gal2d_stats_put_u32(buf, p, v);
+    buf[(*p)++] = ' ';
+}
+
+static void gal2d_stats_emit(void) {
+    char buf[256];
+    int p = 0;
+    const char *hdr = "NAC_GAL2D_STATS ";
+    if (g_gal2d_st_logs >= GAL2D_STATS_MAXLOG) return;
+    while (*hdr) buf[p++] = *hdr++;
+    gal2d_stats_put_kv(buf, &p, "hit", g_gal2d_st_hit);
+    gal2d_stats_put_kv(buf, &p, "copy", g_gal2d_st_copy);
+    gal2d_stats_put_kv(buf, &p, "blend", g_gal2d_st_blend);
+    gal2d_stats_put_kv(buf, &p, "sw", g_gal2d_st_sw);
+    gal2d_stats_put_kv(buf, &p, "premult", g_gal2d_st_premult);
+    gal2d_stats_put_kv(buf, &p, "format-conv", g_gal2d_st_fmt);
+    gal2d_stats_put_kv(buf, &p, "scale", g_gal2d_st_scale);
+    gal2d_stats_put_kv(buf, &p, "overlap", g_gal2d_st_overlap);
+    gal2d_stats_put_kv(buf, &p, "gva-miss", g_gal2d_st_gva);
+    gal2d_stats_put_kv(buf, &p, "status-err", g_gal2d_st_status);
+    gal2d_stats_put_kv(buf, &p, "dst-miss", g_gal2d_st_dst);
+    gal2d_stats_put_kv(buf, &p, "mmio-absent", g_gal2d_st_mmio);
+    gal2d_stats_put_kv(buf, &p, "mmio-cache-skip", g_gal2d_st_cache);
+    buf[p - 1] = '\n';
+    write(2, buf, (unsigned)p);
+    g_gal2d_st_logs++;
+}
+
+static void gal2d_stats_tick(void) {
+    if (!gal2d_stats_on()) return;
+    g_gal2d_st_ops++;
+    if (g_gal2d_st_ops == 1u ||
+        (g_gal2d_st_ops % GAL2D_STATS_PERIOD) == 0u)
+        gal2d_stats_emit();
+}
+
+static void gal2d_stats_hit(gctUINT32 cmd) {
+    if (!gal2d_stats_on()) return;
+    g_gal2d_st_hit++;
+    if (cmd == GAL2D_CMD_BLIT_BLEND) g_gal2d_st_blend++;
+    else g_gal2d_st_copy++;
+    gal2d_stats_tick();
+}
+
+static void gal2d_stats_miss(gctUINT32 *bucket) {
+    if (!gal2d_stats_on()) return;
+    g_gal2d_st_sw++;
+    if (bucket) (*bucket)++;
+    gal2d_stats_tick();
+}
+
 /* Hex parser for the environment value (no strtoul import). */
 static int gal2d_parse_hex(const char *s, gctUINT32 *out) {
     gctUINT32 v = 0;
@@ -1328,26 +1428,56 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     int bpp_bytes, src_gva = 0;
     gctUINT32 status, pixels, span;
 
-    if (!gal2d_usable()) return 0;
-    if (!src || !dst || !src->logical || !dst->logical) return 0;
+    if (!gal2d_usable()) {
+        gal2d_stats_miss(&g_gal2d_st_mmio);
+        return 0;
+    }
+    if (!src || !dst || !src->logical || !dst->logical) {
+        gal2d_stats_miss(0);
+        return 0;
+    }
     /* Destination must be real bus memory: phys_size != 0 is the synthetic
      * shim space (nothing exists there) or a client surface, which the device
      * cannot write through its page tables. */
-    if (!dst->physical || dst->phys_size) return 0;
+    if (!dst->physical || dst->phys_size) {
+        gal2d_stats_miss(&g_gal2d_st_dst);
+        return 0;
+    }
     /* Source: a real bus address, or - VERSION 2 - the LOGICAL address of a
      * wl_shm client surface, which the device translates through the vCPU
      * page tables (see gal2d_touch_pages). */
     if (!src->physical || src->phys_size) {
-        if (g_gal2d_version < GAL2D_VERSION_GVA) return 0;
+        if (g_gal2d_version < GAL2D_VERSION_GVA) {
+            gal2d_stats_miss(&g_gal2d_st_gva);
+            return 0;
+        }
         src_gva = 1;
     }
-    if (sx < 0 || sy < 0 || dx < 0 || dy < 0 || w <= 0 || h <= 0) return 0;
-    if (src->stride <= 0 || dst->stride <= 0) return 0;
-    if (src->w > 0 && sx + w > src->w) return 0;
-    if (dst->w > 0 && dx + w > dst->w) return 0;
+    if (sx < 0 || sy < 0 || dx < 0 || dy < 0 || w <= 0 || h <= 0) {
+        gal2d_stats_miss(0);
+        return 0;
+    }
+    if (src->stride <= 0 || dst->stride <= 0) {
+        gal2d_stats_miss(0);
+        return 0;
+    }
+    if (src->w > 0 && sx + w > src->w) {
+        gal2d_stats_miss(0);
+        return 0;
+    }
+    if (dst->w > 0 && dx + w > dst->w) {
+        gal2d_stats_miss(0);
+        return 0;
+    }
     bpp_bytes = dst->bpp / 8;
-    if (bpp_bytes < 1 || bpp_bytes > 4 || src->bpp != dst->bpp) return 0;
-    if (cmd == GAL2D_CMD_BLIT_BLEND && bpp_bytes != 4) return 0;
+    if (bpp_bytes < 1 || bpp_bytes > 4 || src->bpp != dst->bpp) {
+        gal2d_stats_miss(&g_gal2d_st_fmt);
+        return 0;
+    }
+    if (cmd == GAL2D_CMD_BLIT_BLEND && bpp_bytes != 4) {
+        gal2d_stats_miss(&g_gal2d_st_fmt);
+        return 0;
+    }
     if (src_gva) {
         saddr = (unsigned long long)(gal_uintptr)src->logical
                 + (unsigned long long)sy * (unsigned long long)src->stride
@@ -1365,56 +1495,102 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
      * harness translates its low 32 bits back; every physical source must
      * still fit, or the truncated address could name unrelated memory. */
 #ifdef NAC_GAL2D_HOST_TEST
-    if ((!src_gva && saddr > 0xFFFFFFFFull) || daddr > 0xFFFFFFFFull) return 0;
+    if ((!src_gva && saddr > 0xFFFFFFFFull) || daddr > 0xFFFFFFFFull) {
+        gal2d_stats_miss(0);
+        return 0;
+    }
 #else
-    if (saddr > 0xFFFFFFFFull || daddr > 0xFFFFFFFFull) return 0;
+    if (saddr > 0xFFFFFFFFull || daddr > 0xFFFFFFFFull) {
+        gal2d_stats_miss(0);
+        return 0;
+    }
 #endif
     span = (gctUINT32)((unsigned long long)(h - 1) *
                        (unsigned long long)src->stride +
                        (unsigned long long)w * (unsigned long long)bpp_bytes);
-    if (span < (gctUINT32)(w * bpp_bytes)) return 0;   /* overflow */
+    if (span < (gctUINT32)(w * bpp_bytes)) {
+        gal2d_stats_miss(0);
+        return 0;   /* overflow */
+    }
+    /* Device copy is a forward row memcpy.  Overlapping source/destination
+     * spans stay on the software path so a same-surface blit cannot tear. */
+    {
+        gctUINT32 dspan = (gctUINT32)((unsigned long long)(h - 1) *
+                                      (unsigned long long)dst->stride +
+                                      (unsigned long long)w *
+                                      (unsigned long long)bpp_bytes);
+        const unsigned char *sbase = src->logical +
+            (gctSIZE_T)sy * (gctSIZE_T)src->stride +
+            (gctSIZE_T)sx * (gctSIZE_T)bpp_bytes;
+        const unsigned char *dbase = dst->logical +
+            (gctSIZE_T)dy * (gctSIZE_T)dst->stride +
+            (gctSIZE_T)dx * (gctSIZE_T)bpp_bytes;
+        if (dspan < (gctUINT32)(w * bpp_bytes) ||
+            spans_overlap(sbase, span, dbase, dspan)) {
+            gal2d_stats_miss(&g_gal2d_st_overlap);
+            return 0;
+        }
+    }
     if (src_gva)
         gal2d_touch_pages((const unsigned char *)(gal_uintptr)saddr, span);
 
     if (!g_gal2d_cache_valid || g_gal2d_cregs.width != (gctUINT32)w) {
         g_gal2d[GAL2D_R_WIDTH / 4]      = (gctUINT32)w;
         g_gal2d_cregs.width = (gctUINT32)w;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid || g_gal2d_cregs.height != (gctUINT32)h) {
         g_gal2d[GAL2D_R_HEIGHT / 4]     = (gctUINT32)h;
         g_gal2d_cregs.height = (gctUINT32)h;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid || g_gal2d_cregs.bpp != (gctUINT32)bpp_bytes) {
         g_gal2d[GAL2D_R_BPP / 4]        = (gctUINT32)bpp_bytes;
         g_gal2d_cregs.bpp = (gctUINT32)bpp_bytes;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid || g_gal2d_cregs.dst_addr != (gctUINT32)daddr) {
         g_gal2d[GAL2D_R_DST_ADDR / 4]   = (gctUINT32)daddr;
         g_gal2d_cregs.dst_addr = (gctUINT32)daddr;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid ||
         g_gal2d_cregs.dst_stride != (gctUINT32)dst->stride) {
         g_gal2d[GAL2D_R_DST_STRIDE / 4] = (gctUINT32)dst->stride;
         g_gal2d_cregs.dst_stride = (gctUINT32)dst->stride;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid || g_gal2d_cregs.src_addr != (gctUINT32)saddr) {
         g_gal2d[GAL2D_R_SRC_ADDR / 4]   = (gctUINT32)saddr;
         g_gal2d_cregs.src_addr = (gctUINT32)saddr;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid ||
         g_gal2d_cregs.src_stride != (gctUINT32)src->stride) {
         g_gal2d[GAL2D_R_SRC_STRIDE / 4] = (gctUINT32)src->stride;
         g_gal2d_cregs.src_stride = (gctUINT32)src->stride;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid || g_gal2d_cregs.src_alpha != 255u) {
         g_gal2d[GAL2D_R_SRC_ALPHA / 4]  = 255u;   /* the software path has none */
         g_gal2d_cregs.src_alpha = 255u;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     if (!g_gal2d_cache_valid ||
         g_gal2d_cregs.flags != (src_gva ? GAL2D_FLAG_SRC_GVA : 0u)) {
         if (g_gal2d_version >= GAL2D_VERSION_GVA)
         g_gal2d[GAL2D_R_FLAGS / 4]  = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
         g_gal2d_cregs.flags = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
+    } else if (gal2d_stats_on()) {
+        g_gal2d_st_cache++;
     }
     g_gal2d_cache_valid = 1;
     g_gal2d[GAL2D_R_CMD / 4]        = cmd;    /* triggers the device      */
@@ -1422,6 +1598,7 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     pixels = g_gal2d[GAL2D_R_PIXELS / 4];
     if (status != GAL2D_STATUS_OK || pixels != (gctUINT32)(w * h)) {
         trace_once("gal: gal2d refused, software path\n");
+        gal2d_stats_miss(&g_gal2d_st_status);
         return 0;
     }
     if (!g_gal2d_reported) {
@@ -1432,6 +1609,7 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
             write(2, marker, sizeof(marker) - 1);
     }
     trace_once("gal: gal2d blit\n");
+    gal2d_stats_hit(cmd);
     return 1;
 }
 
@@ -1482,6 +1660,7 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
             if (gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
                            GAL2D_CMD_BLIT_COPY))
                 return;
+            /* gal2d_blit already classified the miss when stats are on. */
             /* Full-width rows with no horizontal offset are one contiguous
              * span in both surfaces: a single memcpy replaces the per-row
              * loop.  Any gap (stride wider than the row, or an x offset)
@@ -1517,6 +1696,16 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
             gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
                        GAL2D_CMD_BLIT_BLEND))
             return;
+        if (gal2d_stats_on() && g_2d.alpha_enable && g_2d.src_alpha_mode == 2)
+            gal2d_stats_miss(&g_gal2d_st_premult);
+        else if (gal2d_stats_on() &&
+                 !(g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
+                   src->format == GAL_FMT_A8R8G8B8 &&
+                   (dst->format == GAL_FMT_A8R8G8B8 ||
+                    dst->format == GAL_FMT_X8R8G8B8)) &&
+                 !(!g_2d.alpha_enable && src->format == dst->format &&
+                   src->bpp == dst->bpp))
+            gal2d_stats_miss(&g_gal2d_st_fmt);
         /* 32-bit ARGB/BGRX word band: covers the opaque A8↔X8 conversions and
          * the straight/premultiplied source-over the pixel loop would run,
          * one 32-bit word per pixel. */
@@ -1541,6 +1730,7 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     }
     /* Scaled: vertical index is one softdiv() per row (cheap), the horizontal
      * one is walked incrementally — same floor() result as the division. */
+    gal2d_stats_miss(&g_gal2d_st_scale);
     if (gal_word_argb(src->format) && gal_word_argb(dst->format)) {
         /* 32-bit word pipeline for A8R8G8B8/X8R8G8B8: same bound rule as the
          * 1:1 band, expressed through the sampler's own indices.  Sampled
@@ -2234,6 +2424,22 @@ gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
     if (Width > d->w - DstX) Width = d->w - DstX;
     if (h > s->h - SrcY) h = s->h - SrcY;
     if (h > d->h - DstY) h = d->h - DstY;
+    /* Unflipped same-format copies can ride the host 2D device when both
+     * surfaces carry real addresses.  A negative height is a vertical flip
+     * the device cannot express; format conversion stays on the word path
+     * because the device copy is a raw byte move (X8 padding would not be
+     * forced to 0xff). */
+    if (Height > 0 && s->format == d->format && s->bpp == d->bpp) {
+        eng_lock();
+        if (gal2d_blit(s, d, SrcX, SrcY, DstX, DstY, Width, h,
+                       GAL2D_CMD_BLIT_COPY)) {
+            eng_unlock();
+            return GCVSTATUS_OK;
+        }
+        eng_unlock();
+    } else if (gal2d_stats_on()) {
+        gal2d_stats_miss(Height < 0 ? &g_gal2d_st_scale : &g_gal2d_st_fmt);
+    }
     /* Fast path: both sides are the 32-bit A8R8G8B8/X8R8G8B8 word pair, so
      * fetch_px()+store_px() collapse into one word move per pixel with the
      * same conventions as store_px(): an X8R8G8B8 destination takes 0xff in
@@ -2595,5 +2801,11 @@ void nac_gal_soft2d_test_reset(void) {
     g_gal2d_state = -1;
     g_gal2d_cache_valid = 0;
     memset(&g_gal2d_cregs, 0, sizeof(g_gal2d_cregs));
+    g_gal2d_stats = -1;
+    g_gal2d_st_hit = g_gal2d_st_copy = g_gal2d_st_blend = 0;
+    g_gal2d_st_sw = g_gal2d_st_premult = g_gal2d_st_fmt = 0;
+    g_gal2d_st_scale = g_gal2d_st_overlap = g_gal2d_st_gva = 0;
+    g_gal2d_st_status = g_gal2d_st_cache = g_gal2d_st_dst = 0;
+    g_gal2d_st_mmio = g_gal2d_st_ops = g_gal2d_st_logs = 0;
     eng_unlock();
 }
