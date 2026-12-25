@@ -50,14 +50,14 @@ ext4_label() {
 #   1. the udev alias /dev/persist (what the shipped mount unit consumes),
 #   2. the ext4 label over the block devices this lane can see,
 #   3. the explicit kernel name (NAC_VUC_PERSIST_DEVICE).
-# Step 2 is what makes the lane independent of the sdX letter: --usb-mp3 owns
-# /dev/sda, and the persist disk may enumerate as sdb.
+# Step 2 is what makes the lane independent of the sdX letter: combined USB
+# storage LUNs may place persist on sda, sdb, or sdc depending on attach order.
 resolve_device() {
     if [ -b /dev/persist ]; then
         DEVICE_PATH=/dev/persist
         return 0
     fi
-    for _dev in /dev/sd? /dev/mmcblk?p?; do
+    for _dev in /dev/sd? /dev/sd?? /dev/mmcblk?p?; do
         [ -b "$_dev" ] || continue
         [ "$(ext4_label "$_dev")" = "$LABEL" ] || continue
         DEVICE_PATH=$_dev

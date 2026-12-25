@@ -18,6 +18,8 @@ export DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/sy
 # Path/bin seams keep the jukebox staging logic testable on the host; every
 # default is the real guest path.
 proc_root=${NAC_NATIVE_PROC_ROOT:-/proc}
+sys_block=${NAC_NATIVE_SYS_BLOCK:-/sys/block}
+dev_root=${NAC_NATIVE_DEV_ROOT:-/dev}
 media_root=${NAC_NATIVE_MEDIA_ROOT:-/media}
 var_lib=${NAC_NATIVE_VAR_LIB:-/var/lib}
 tmp_dir=${NAC_NATIVE_TMP:-/tmp}
@@ -155,6 +157,57 @@ device_is_ext4() {
     [ "$_die_magic" = "53ef" ]
 }
 
+device_read_hex() {
+    _drh_dev=$1
+    _drh_skip=$2
+    _drh_count=$3
+    if command -v hexdump >/dev/null 2>&1; then
+        dd if="$_drh_dev" bs=1 skip="$_drh_skip" count="$_drh_count" 2>/dev/null \
+            | hexdump -ve '1/1 "%02x"' 2>/dev/null
+    elif command -v od >/dev/null 2>&1; then
+        dd if="$_drh_dev" bs=1 skip="$_drh_skip" count="$_drh_count" 2>/dev/null \
+            | od -An -tx1 2>/dev/null | tr -d ' \n'
+    fi
+}
+
+device_is_vfat() {
+    # Positive FAT identification: boot signature 0x55AA at +510, and the
+    # OEM/FS type "FAT" at +54 (FAT12/16) or +82 (FAT32). Combined USB LUNs
+    # may place the MP3 stick on sda, sdb, or sdc; letter order is not used.
+    _div_dev=$1
+    [ -r "$_div_dev" ] || return 1
+    _div_sig=$(device_read_hex "$_div_dev" 510 2)
+    [ "$_div_sig" = "55aa" ] || return 1
+    _div_fat16=$(dd if="$_div_dev" bs=1 skip=54 count=3 2>/dev/null || true)
+    _div_fat32=$(dd if="$_div_dev" bs=1 skip=82 count=3 2>/dev/null || true)
+    [ "$_div_fat16" = "FAT" ] || [ "$_div_fat32" = "FAT" ]
+}
+
+pick_vfat_lun() {
+    # First vfat whole-disk or first-partition LUN among sd* devices.
+    for _pvl_sys in "$sys_block"/sd? "$sys_block"/sd??; do
+        [ -e "$_pvl_sys" ] || continue
+        _pvl_name=${_pvl_sys##*/}
+        _pvl_dev="$dev_root/$_pvl_name"
+        [ -e "$_pvl_dev" ] || continue
+        if device_mounted_non_media "$_pvl_dev"; then
+            continue
+        fi
+        if device_is_ext4 "$_pvl_dev"; then
+            continue
+        fi
+        if device_is_vfat "$_pvl_dev"; then
+            echo "$_pvl_dev"
+            return 0
+        fi
+        if [ -e "${_pvl_dev}1" ] && device_is_vfat "${_pvl_dev}1"; then
+            echo "${_pvl_dev}1"
+            return 0
+        fi
+    done
+    return 1
+}
+
 device_mounted_non_media() {
     dev=$1
     awk -v d="$dev" -v mr="$media_root" '
@@ -275,7 +328,7 @@ jukebox)
     "$chmod_bin" 0755 "$tmp_dir/nac" 2>/dev/null || true
     mount_dir=
     source_kind=
-    seen_sda=0
+    seen_vfat=0
     skipped_non_media=0
     jukebox_wait=${NAC_NATIVE_JUKEBOX_WAIT:-30}
     case $jukebox_wait in ''|*[!0-9]*) jukebox_wait=30 ;; esac
@@ -284,55 +337,43 @@ jukebox)
         mount_dir=$(jukebox_mounted_dir 2>/dev/null || true)
         if [ -n "$mount_dir" ]; then
             source_kind=stock-udev
-            echo "NAC_NATIVE_JUKEBOX_MOUNT device=/dev/sda mount=$mount_dir fs=vfat source=stock-udev"
+            mount_src=$(awk -v mp="$mount_dir" '$2 == mp { print $1; exit }' \
+                "$proc_root/mounts" 2>/dev/null || true)
+            echo "NAC_NATIVE_JUKEBOX_MOUNT device=${mount_src:-vfat} mount=$mount_dir fs=vfat source=stock-udev"
             break
         fi
-        if [ -e /dev/sda ] && ! device_mounted_non_media /dev/sda; then
+        if pick_vfat_lun >/dev/null 2>&1; then
             # Leave stock udev time to finish 50-mount-usb.rules (it uses
             # /media/<ID_FS_UUID>) before falling back to a private mount.
-            seen_sda=$((seen_sda + 1))
-            [ "$seen_sda" -ge 12 ] && break
+            seen_vfat=$((seen_vfat + 1))
+            [ "$seen_vfat" -ge 12 ] && break
         fi
         i=$((i+1))
         sleep 1
     done
     if [ -z "$mount_dir" ]; then
-        device=
-        for sys in /sys/block/sd? /sys/block/sd??; do
+        for sys in "$sys_block"/sd? "$sys_block"/sd??; do
             [ -e "$sys" ] || continue
             name=${sys##*/}
-            [ -e "/dev/$name" ] || continue
-            if device_mounted_non_media "/dev/$name"; then
-                echo "NAC_NATIVE_JUKEBOX_SKIP_DEVICE device=/dev/$name reason=mounted-non-media"
+            [ -e "$dev_root/$name" ] || continue
+            if device_mounted_non_media "$dev_root/$name"; then
+                echo "NAC_NATIVE_JUKEBOX_SKIP_DEVICE device=$dev_root/$name reason=mounted-non-media"
                 skipped_non_media=1
                 continue
             fi
-            if device_is_ext4 "/dev/$name"; then
-                echo "NAC_NATIVE_JUKEBOX_SKIP_DEVICE device=/dev/$name reason=ext4-non-media"
+            if device_is_ext4 "$dev_root/$name"; then
+                echo "NAC_NATIVE_JUKEBOX_SKIP_DEVICE device=$dev_root/$name reason=ext4-non-media"
                 skipped_non_media=1
-                continue
             fi
-            device="/dev/$name"
-            break
         done
+        device=$(pick_vfat_lun 2>/dev/null || true)
         if [ -n "$device" ]; then
-            partition="${device}1"
-            if [ -e "$partition" ]; then
-                if "$mount_bin" -t vfat -o ro "$partition" "$media_root/nac-jukebox" 2>/dev/null; then
-                    mount_dir="$media_root/nac-jukebox"
-                    source_kind=fallback
-                    echo "NAC_NATIVE_JUKEBOX_MOUNT device=$partition mount=$mount_dir fs=vfat source=fallback"
-                else
-                    echo "NAC_NATIVE_JUKEBOX_MOUNT_FAIL device=$partition"
-                fi
+            if "$mount_bin" -t vfat -o ro "$device" "$media_root/nac-jukebox" 2>/dev/null; then
+                mount_dir="$media_root/nac-jukebox"
+                source_kind=fallback
+                echo "NAC_NATIVE_JUKEBOX_MOUNT device=$device mount=$mount_dir fs=vfat source=fallback"
             else
-                if "$mount_bin" -t vfat -o ro "$device" "$media_root/nac-jukebox" 2>/dev/null; then
-                    mount_dir="$media_root/nac-jukebox"
-                    source_kind=fallback
-                    echo "NAC_NATIVE_JUKEBOX_MOUNT device=$device mount=$mount_dir fs=vfat source=fallback"
-                else
-                    echo "NAC_NATIVE_JUKEBOX_MOUNT_FAIL device=$device"
-                fi
+                echo "NAC_NATIVE_JUKEBOX_MOUNT_FAIL device=$device"
             fi
         fi
     fi
@@ -343,7 +384,13 @@ jukebox)
         fi
     fi
     if [ -z "$mount_dir" ]; then
-        if [ ! -e /dev/sda ] || [ "$skipped_non_media" = 1 ]; then
+        _have_sd=0
+        for sys in "$sys_block"/sd? "$sys_block"/sd??; do
+            [ -e "$sys" ] || continue
+            _have_sd=1
+            break
+        done
+        if [ "$_have_sd" = 0 ] || [ "$skipped_non_media" = 1 ]; then
             echo 'NAC_NATIVE_JUKEBOX_NO_USB reason=no-sd-device'
         else
             echo 'NAC_NATIVE_JUKEBOX_NO_MP3'

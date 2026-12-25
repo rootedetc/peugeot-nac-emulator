@@ -7,8 +7,8 @@ rct=resource-table-cfg.itz
 
 # Never populate the underlying root filesystem if the persistence mount
 # failed. /Data itself is a RAM tmpfs in this lane (prepare.sh), so an absent
-# persist medium (for example the --usb-mp3 lane, which cannot attach a second
-# usb-storage device) may still hold the disposable table on that tmpfs.
+# persist medium (NAC_STOCK_VUC_PERSIST=0, or persist staging skipped) may
+# still hold the disposable table on that tmpfs.
 case $app in
     /Data/mnt-wt/*)
         if ! awk '$2 == "/Data/mnt-wt" { found=1 } END { exit !found }' /proc/mounts; then

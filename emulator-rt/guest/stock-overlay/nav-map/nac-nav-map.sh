@@ -50,7 +50,7 @@ resolve_device() {
             return 0
         fi
     fi
-    for _dev in /dev/sd? /dev/mmcblk?p?; do
+    for _dev in /dev/sd? /dev/sd?? /dev/mmcblk?p?; do
         [ -b "$_dev" ] || continue
         if [ "$(ext4_label "$_dev" 2>/dev/null || true)" = "$LABEL" ]; then
             DEV_PATH=$_dev
@@ -99,7 +99,7 @@ while ! resolve_device; do
     i=$((i + 1))
 done
 if [ -z "${DEV_PATH:-}" ] || [ ! -b "$DEV_PATH" ]; then
-    _seen=$(ls /dev/sd? /dev/mmcblk?p? 2>/dev/null | tr '\n' ',' || true)
+    _seen=$(ls /dev/sd? /dev/sd?? /dev/mmcblk?p? 2>/dev/null | tr '\n' ',' || true)
     echo "NAC_OWNER_MAP_DIAG waited=${i}s devs=${_seen:-none}"
     fail missing_device
 fi

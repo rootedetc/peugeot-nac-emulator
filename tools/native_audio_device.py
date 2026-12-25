@@ -32,21 +32,21 @@ DEVICE_ID = "nac-usb-audio"
 # (verified: they enumerate as usb 1-1, 2-1 and 3-1 = ci_hdrc.0/.1/.2). A device
 # on usb-bus.2 is realized by QEMU and then never seen by Linux -- no USB bus, no
 # snd-usb-audio, silent fallback to the pipe sink. The launcher pins
-# usb-bus.1 to the /dev/persist medium and usb-bus.3 to the usb-tablet, so
-# usb-bus.0 is the one free guest-visible port (and the --usb-mp3 medium's, which
-# is why the launcher rejects arming both).
+# usb-bus.3 to the usb-tablet. Solo persist takes usb-bus.1; --usb-mp3 and
+# --nav-map take usb-bus.0 (combined media share one usb-bot there, which
+# frees usb-bus.1). usb-bus.0 is the default card port when it is free.
 BUS = "usb-bus.0"
-# Buses a usb-audio card may take in the stock lane. usb-bus.1 is the
-# /dev/persist medium's port and is only free when persist is off (the
-# --usb-mp3 + --audio-live combination); the launcher owns that occupancy
-# check. Everything else can never work here: usb-bus.3 is the usb-tablet's
-# single root port (a second device there fails realize), usb-bus.2 is
-# absent from the shipped board.dtb (QEMU realizes a card there but the
-# guest never enumerates it -- the silent pipe-sink fallback), and any
-# other string is not a sabrelite ChipIdea bus at all (a comma in it would
-# also inject extra QEMU device properties). Reject them before boot
-# instead of letting the probe report "supported" for a bus the real
-# command line cannot use.
+# Buses a usb-audio card may take in the stock lane. usb-bus.1 is free when
+# persist is off, or when persist shares the usb-bot on usb-bus.0 with
+# --usb-mp3/--nav-map; the launcher owns that occupancy check and auto-places
+# the card on usb-bus.1 when usb-bus.0 holds storage. Everything else can
+# never work here: usb-bus.3 is the usb-tablet's single root port (a second
+# device there fails realize), usb-bus.2 is absent from the shipped
+# board.dtb (QEMU realizes a card there but the guest never enumerates it --
+# the silent pipe-sink fallback), and any other string is not a sabrelite
+# ChipIdea bus at all (a comma in it would also inject extra QEMU device
+# properties). Reject them before boot instead of letting the probe report
+# "supported" for a bus the real command line cannot use.
 FREE_BUSES = ("usb-bus.0", "usb-bus.1")
 
 BACKENDS = ("none", "wav", "coreaudio", "pa", "pipewire", "alsa", "sdl", "oss",

@@ -32,8 +32,8 @@
 #                                                    (--vcar is the default)
 #   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
 #                                                    USB MP3 + live host audio
-#                                                    (genuine QEMU usb-audio
-#                                                     on the ChipIdea bus)
+#                                                    (storage on usb-bus.0;
+#                                                     usb-audio on usb-bus.1)
 #   ./run-native-qemu.sh --stock-ui --nav-map IMG    attach owner Navigation map
 #                                                    image strictly readonly=on
 #                                                    (also NAC_NAV_MAP_IMG;
@@ -187,12 +187,14 @@
 # disposable 8 MiB ext4 image (snapshot=on, discarded on exit) whose medium
 # the RAM-only guest shim aliases to /dev/persist. /Data/mnt-wt then mounts
 # read-write out of the box and vcar-seed.sh stops reporting
-# VCAR_CALIBRATION_SKIPPED_no_snapshot_mount. The medium sits on its own USB
-# controller (usb-bus.1) so --usb-mp3 keeps /dev/sda and the persist disk is
-# identified by filesystem label, never by its sdX letter. A host without
-# mkfs.ext4 degrades to the tmpfs /Data with a warning instead of failing the
-# boot; NAC_STOCK_VUC_PERSIST=0 opts out. On macOS the keg-only Homebrew
-# e2fsprogs sbin dirs are searched as well as PATH.
+# VCAR_CALIBRATION_SKIPPED_no_snapshot_mount. Solo persist sits on usb-bus.1.
+# When --usb-mp3 and/or --nav-map also attach USB storage, every medium shares
+# one usb-bot controller on usb-bus.0 (scsi-hd LUNs) so QEMU 11.1.4 does not
+# abort in vmstate_register_with_alias_id. The persist disk is identified by
+# filesystem label, never by its sdX letter. A host without mkfs.ext4 degrades
+# to the tmpfs /Data with a warning instead of failing the boot;
+# NAC_STOCK_VUC_PERSIST=0 opts out. On macOS the keg-only Homebrew e2fsprogs
+# sbin dirs are searched as well as PATH.
 #
 # NAC_VUC_INJECT_PATH (host-only, exported, never an argv word) names the queue
 # of complete RTP frames the opt-in VUC-synced QEMU clocks to the guest's
@@ -906,20 +908,10 @@ else
 fi
 vuc_persist_auto=0
 if [ -z "${NAC_STOCK_VUC_PERSIST:-}" ] && [ "$mode" = stock ]; then
-    if [ -n "$usb_mp3" ] && [ "$nav_map_flag" = 0 ]; then
-        # Both media attach as usb-storage on their controller's default port.
-        # QEMU 11.1.4 builds the USB device vmstate path from the controller
-        # path + port; the non-PCI i.MX controllers have no controller path,
-        # so a second usb-storage on port 1 trips the
-        # `vmstate_register_with_alias_id` assertion at machine realize. The
-        # stock USB-MP3 lane therefore keeps /Data/mnt-wt on the RAM tmpfs.
-        # (With --nav-map, combined media share one usb-bot controller via
-        # distinct scsi-hd LUNs, so persist stays enabled safely.)
-        NAC_STOCK_VUC_PERSIST=0
-        echo 'NAC_STOCK_VUC_PERSIST auto=1 state=skipped reason=usb-mp3-usb-storage-port-conflict'
-    else
-        NAC_STOCK_VUC_PERSIST=1
-    fi
+    # Combined USB media share one usb-bot controller (scsi-hd LUNs), so
+    # --usb-mp3 no longer forces persist off to dodge the QEMU 11.1.4
+    # vmstate_register_with_alias_id collision of two usb-storage devices.
+    NAC_STOCK_VUC_PERSIST=1
     export NAC_STOCK_VUC_PERSIST
     vuc_persist_auto=1
 fi
@@ -927,10 +919,6 @@ vuc_persist=${NAC_STOCK_VUC_PERSIST:-0}
 case $vuc_persist in 0|1) ;; *) echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got $vuc_persist)" >&2; exit 2 ;; esac
 if [ "$vuc_persist" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_VUC_PERSIST=1 requires --stock-os" >&2; exit 2
-fi
-if [ "$vuc_persist" = 1 ] && [ -n "$usb_mp3" ] && [ "$nav_map_flag" = 0 ]; then
-    echo "run-native-qemu.sh: --usb-mp3 and NAC_STOCK_VUC_PERSIST=1 cannot both attach usb-storage on the i.MX controllers: QEMU 11.1.4 aborts in vmstate_register_with_alias_id. Keep NAC_STOCK_VUC_PERSIST=0 on the --usb-mp3 lane." >&2
-    exit 2
 fi
 vuc_hook=${NAC_STOCK_VUC_HOOK:-tools/native_vuc_persist_hook.sh}
 # ---- Virtual Bluetooth HCI hardware boundary (opt-in, --stock-os only) ------
@@ -1112,29 +1100,40 @@ if [ "$audio_device" = usb ]; then
     # bus kills the realize: "tried to attach usb device ... to a bus with no
     # free ports". The shipped board.dtb exposes three of the four controllers
     # the machine builds, and they are the only ones that can reach the guest:
-    #   usb-bus.0 -> usb 1-1 (ci_hdrc.0)   free, or the --usb-mp3 medium
-    #   usb-bus.1 -> usb 2-1 (ci_hdrc.1)   /dev/persist medium
+    #   usb-bus.0 -> usb 1-1 (ci_hdrc.0)   free, or USB storage (--usb-mp3 /
+    #                                    --nav-map / combined usb-bot LUNs)
+    #   usb-bus.1 -> usb 2-1 (ci_hdrc.1)   solo /dev/persist, or usb-audio when
+    #                                    usb-bus.0 holds storage
     #   usb-bus.3 -> usb 3-1 (ci_hdrc.2)   usb-tablet
     # usb-bus.2 realizes in QEMU but is absent from the DTB: a card attached
     # there is never enumerated by Linux (no snd-usb-audio, silent pipe-sink
-    # fallback), which is why the card takes usb-bus.0.
+    # fallback), which is why the card takes usb-bus.0 when that port is free.
     # tools/native_audio_device.py carries the same default; NAC_AUDIO_USB_BUS
-    # overrides both.
+    # overrides both. Combined storage moves persist onto the usb-bot on
+    # usb-bus.0, which frees usb-bus.1 for --audio-live.
     audio_usb_bus=${NAC_AUDIO_USB_BUS:-usb-bus.0}
     case $audio_usb_bus in
         usb-bus.0|usb-bus.1) ;;
         *) echo "NAC_AUDIO_USB_BUS must be usb-bus.0 or usb-bus.1 (got '$audio_usb_bus'): usb-bus.3 is the usb-tablet's single root port in this lane and usb-bus.2 is absent from the shipped board.dtb (QEMU realizes a device there but the guest never enumerates it)" >&2; exit 2 ;;
     esac
-    if [ "$audio_usb_bus" = usb-bus.0 ] && { [ "$usb_mp3_flag" = 1 ] || [ "$nav_map_flag" = 1 ]; }; then
-        cat >&2 <<'NAC_ERR'
-run-native-qemu.sh: --audio-live and --usb-mp3/--nav-map both need the one free
-  guest USB port (usb-bus.0): the shipped board.dtb exposes three single-port
-  ChipIdea controllers and /dev/persist (usb-bus.1) plus the usb-tablet
-  (usb-bus.3) already own the other two. Two devices cannot share a root port
-  ("tried to attach usb device ... to a bus with no free ports").
-  Use --audio-serial for the witness lane, drop --usb-mp3/--nav-map, or set
-  NAC_STOCK_VUC_PERSIST=0 and NAC_AUDIO_USB_BUS=usb-bus.1 to free a port.
-NAC_ERR
+    usb_storage_on_bus0=0
+    if [ "$usb_mp3_flag" = 1 ] || [ "$nav_map_flag" = 1 ]; then
+        usb_storage_on_bus0=1
+    fi
+    persist_on_bus1=0
+    if [ "$vuc_persist" = 1 ] && [ "$usb_storage_on_bus0" = 0 ]; then
+        persist_on_bus1=1
+    fi
+    if [ -z "${NAC_AUDIO_USB_BUS:-}" ] && [ "$usb_storage_on_bus0" = 1 ]; then
+        audio_usb_bus=usb-bus.1
+        echo "NAC_NATIVE_AUDIO_USB bus=usb-bus.1 reason=usb-bus.0-holds-storage" >&2
+    fi
+    if [ "$audio_usb_bus" = usb-bus.0 ] && [ "$usb_storage_on_bus0" = 1 ]; then
+        echo "run-native-qemu.sh: NAC_AUDIO_USB_BUS=usb-bus.0 conflicts with USB storage on usb-bus.0 (--usb-mp3/--nav-map). Leave NAC_AUDIO_USB_BUS unset to place usb-audio on usb-bus.1, or use --audio-serial." >&2
+        exit 2
+    fi
+    if [ "$audio_usb_bus" = usb-bus.1 ] && [ "$persist_on_bus1" = 1 ]; then
+        echo "run-native-qemu.sh: NAC_AUDIO_USB_BUS=usb-bus.1 conflicts with the /dev/persist medium on usb-bus.1. Leave persist on its own controller and keep usb-audio on usb-bus.0, or combine persist with --usb-mp3/--nav-map so storage shares usb-bus.0." >&2
         exit 2
     fi
     usb_probe=${NAC_AUDIO_USB_PROBE:-auto}
@@ -2153,7 +2152,7 @@ fi
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
 fi
-if [ "$nav_map_flag" = 0 ] && [ -n "${usb_mp3_img:-}" ]; then
+if [ "$nav_map_flag" = 0 ] && [ -n "${usb_mp3_img:-}" ] && [ -z "${vuc_qemu_args:-}" ]; then
     set -- "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on" \
         -device "usb-storage,drive=nacjukebox,bus=usb-bus.0" "$@"
 fi
@@ -2272,6 +2271,20 @@ if [ "$nav_map_flag" = 1 ]; then
         fi
         echo "NAC_NAV_MAP_USB mode=usb-bot-multilun bus=usb-bus.0 readonly=on $_desc" >&2
     fi
+elif [ -n "${usb_mp3_img:-}" ] && [ -n "${vuc_qemu_args:-}" ]; then
+    # --usb-mp3 + persist without --nav-map: one usb-bot, two scsi-hd LUNs.
+    # Two usb-storage devices on the non-PCI i.MX controllers collide on
+    # vmstate path "1/usb-storage".
+    persist_img=$(printf '%s\n' "$vuc_qemu_args" | sed -n 's/.*file=\([^, ]*\).*/\1/p' | head -n 1)
+    [ -n "$persist_img" ] || { echo "run-native-qemu.sh: persist hook did not name a drive image for the usb-bot LUN" >&2; exit 2; }
+    vuc_qemu_args=""
+    set -- -device "usb-bot,id=nacusbstorage,bus=usb-bus.0" \
+        "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on" \
+        -device "scsi-hd,drive=nacjukebox,id=nacjukebox-hd,bus=nacusbstorage.0,scsi-id=0,lun=0" \
+        "-drive" "file=$persist_img,if=none,id=nacvucpersist,format=raw,snapshot=on" \
+        -device "scsi-hd,drive=nacvucpersist,id=nacvucpersist-hd,bus=nacusbstorage.0,scsi-id=0,lun=1" \
+        "$@"
+    echo "NAC_USB_STORAGE mode=usb-bot-multilun bus=usb-bus.0 lun0=nacjukebox,lun1=nacvucpersist" >&2
 elif [ -n "${vuc_qemu_args:-}" ]; then
     # shellcheck disable=SC2086
     set -- $vuc_qemu_args "$@"

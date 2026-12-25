@@ -88,11 +88,11 @@ case $nac_vuc_persist in
                 python3 "$repo_root/tools/stock_persist_vuc.py" "$@"
         ) || return $?
         NAC_VUC_PERSIST_CPIO=$persist_dir/vuc-persist.cpio.gz
-        # Bus 3 is reserved by run-native-qemu.sh for usb-tablet and bus 0 is
-        # the --usb-mp3 medium, which the stock guest expects as /dev/sda. The
-        # persist disk therefore takes its own controller (bus 1): with both
-        # media attached the mp3 stick keeps sda, and the persist disk is
-        # aliased to /dev/persist by its ext4 label, not by its sdX letter.
+        # Bus 3 is reserved by run-native-qemu.sh for usb-tablet. Solo persist
+        # takes usb-bus.1. When --usb-mp3 and/or --nav-map also attach storage,
+        # the launcher rewrites this argv onto one usb-bot on usb-bus.0 with
+        # scsi-hd LUNs. The persist disk is aliased to /dev/persist by its
+        # ext4 label, not by its sdX letter.
         NAC_VUC_PERSIST_QEMU_ARGS="-drive file=$persist_dir/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.1"
         ;;
     *)
