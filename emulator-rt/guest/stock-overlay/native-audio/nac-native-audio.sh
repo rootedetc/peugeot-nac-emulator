@@ -30,24 +30,55 @@ chown_bin=${NAC_NATIVE_CHOWN:-chown}
 chmod_bin=${NAC_NATIVE_CHMOD:-chmod}
 su_bin=${NAC_NATIVE_SU:-/bin/su}
 id_bin=${NAC_NATIVE_ID:-id}
+snd_root=${NAC_NATIVE_SND_ROOT:-/dev/snd}
+
+# First playback PCM index of card $1, or nothing. Three evidences, in order:
+# the /proc/asound/cardN/pcm<p>p dirs, the /dev/snd/pcmCN<D>p device nodes
+# PulseAudio actually opens, and the flat /proc/asound/pcm list
+# ("05-00: QEMU USB Audio : ... : playback 1 : capture 0"). The proc-dir
+# shape alone is NOT sufficient on the stock 3.10 guest: gated Slot-3 runs
+# (9-patch QEMU, usb-audio on usb-bus.1) register card 5 "Audio" (USB-Audio,
+# high speed) with no cardN/pcm*p node for any card, so a dir-only probe
+# always fell back to module-pipe-sink even though the card was present.
+card_playback_pcm() {
+    _cbp_card=$1
+    for node in "$asound/card$_cbp_card"/pcm*p; do
+        [ -e "$node" ] || [ -L "$node" ] || continue
+        _cbp_name=${node##*/pcm}
+        _cbp_index=${_cbp_name%p}
+        case "$_cbp_index" in ''|*[!0-9]*) continue ;; esac
+        echo "$_cbp_index"
+        return 0
+    done
+    for node in "$snd_root/pcmC${_cbp_card}D"*p; do
+        [ -e "$node" ] || [ -L "$node" ] || continue
+        _cbp_name=${node##*/pcmC${_cbp_card}D}
+        _cbp_index=${_cbp_name%p}
+        case "$_cbp_index" in ''|*[!0-9]*) continue ;; esac
+        echo "$_cbp_index"
+        return 0
+    done
+    if [ -r "$asound/pcm" ]; then
+        awk -v card="$_cbp_card" '
+            /^ *[0-9]+-[0-9]+:/ {
+                split($1, cd, "-"); gsub(/:/, "", cd[2])
+                if ((cd[1] + 0) == (card + 0) && $0 ~ /playback [1-9]/) {
+                    print cd[2] + 0; exit
+                }
+            }' "$asound/pcm" 2>/dev/null || true
+    fi
+    return 0
+}
 
 pick_card() {
     forced=${NAC_NATIVE_AUDIO_CARD:-}
     if [ -n "$forced" ]; then
         case $forced in ''|*[!0-9]*) echo "NAC_NATIVE_AUDIO_CARD must be a card index (got '$forced')" >&2; return 2 ;; esac
-        # Name the forced card's first real playback PCM, not always pcm0p:
-        # a card whose only playback node is pcm2p must not be probed as
-        # hw:N,0. With no playback node at all, fall back to :0 here and let
-        # prepare's pcm-node guard keep the pipe sink (see below).
-        for node in "$asound/card$forced"/pcm*p; do
-            [ -e "$node" ] || [ -L "$node" ] || continue
-            name=${node##*/pcm}
-            pcm_index=${name%p}
-            case "$pcm_index" in ''|*[!0-9]*) continue ;; esac
-            echo "$forced:$pcm_index"
-            return 0
-        done
-        echo "$forced:0"
+        # Name the forced card's first real playback PCM, not always pcm0p.
+        # With no playback evidence at all, fall back to :0 here and let
+        # prepare's guard keep the pipe sink (see below).
+        forced_pcm=$(card_playback_pcm "$forced")
+        echo "$forced:${forced_pcm:-0}"
         return 0
     fi
     # /proc/asound/cards lines are ` 0 [imxesai   ]: platform - ...`: field 1 is
@@ -65,14 +96,11 @@ pick_card() {
     fi
     for candidate in $candidates; do
         case "$candidate" in ''|*[!0-9]*) continue ;; esac
-        for node in "$asound/card$candidate"/pcm*p; do
-            [ -e "$node" ] || [ -L "$node" ] || continue
-            name=${node##*/pcm}
-            pcm_index=${name%p}
-            case "$pcm_index" in ''|*[!0-9]*) continue ;; esac
-            echo "$candidate:$pcm_index"
+        candidate_pcm=$(card_playback_pcm "$candidate")
+        if [ -n "$candidate_pcm" ]; then
+            echo "$candidate:$candidate_pcm"
             return 0
-        done
+        fi
     done
     return 0
 }
@@ -126,13 +154,18 @@ prepare)
     card=${picked%%:*}
     pcm=${picked#*:}
     if [ -z "$picked" ]; then card=; pcm=; fi
-    # The ALSA sink is generated only when the picked playback node really
-    # exists. A forced card that is capture-only (or has no pcm node) used
-    # to emit hw:N,0 anyway, and the leading .fail then aborted
-    # PulseAudio startup instead of keeping the proven pipe-sink fallback.
+    # The ALSA sink is generated only when the picked card really has a
+    # playback PCM (any of the card_playback_pcm evidences). A forced card
+    # that is capture-only used to emit hw:N,0 anyway, and the leading
+    # .fail then aborted PulseAudio startup instead of keeping the proven
+    # pipe-sink fallback.
     use_alsa=0
-    if [ -n "$card" ] && { [ -e "$asound/card$card/pcm${pcm}p" ] || [ -L "$asound/card$card/pcm${pcm}p" ]; }; then
-        use_alsa=1
+    if [ -n "$card" ]; then
+        playback_pcm=$(card_playback_pcm "$card")
+        if [ -n "$playback_pcm" ]; then
+            use_alsa=1
+            pcm=$playback_pcm
+        fi
     fi
     tmp=$(mktemp "$out.XXXXXX")
     trap 'rm -f "$tmp"' EXIT
@@ -424,9 +457,12 @@ audit)
         id=$(cat "$dir/id" 2>/dev/null || echo none)
         pcm=0
         [ -e "$dir/pcm0p" ] && pcm=1
-        echo "NAC_NATIVE_ALSA_CARD index=$n id=$id pcm0p=$pcm"
+        playback_pcm=$(card_playback_pcm "$n")
+        echo "NAC_NATIVE_ALSA_CARD index=$n id=$id pcm0p=$pcm playback=${playback_pcm:-none}"
     done
     echo "NAC_NATIVE_ALSA_SINK_CARD=$(pick_card 2>/dev/null || true)"
+    echo "NAC_NATIVE_SND_DEVICES=$(ls "$snd_root" 2>/dev/null | tr '\n' ',' || true)"
+    echo "NAC_NATIVE_ASOUND_PCM=$(tr '\n' ';' <"$asound/pcm" 2>/dev/null || echo none)"
     echo "NAC_NATIVE_USB_AUDIT ci_hdrc=$(grep -q ci_hdrc /proc/modules 2>/dev/null && echo 1 || echo 0)"
     echo "NAC_NATIVE_STORAGE_AUDIT usb_storage=$(grep -q usb_storage /proc/modules 2>/dev/null && echo 1 || echo 0)"
     echo "NAC_NATIVE_VFAT_AUDIT vfat=$(grep -q vfat /proc/filesystems 2>/dev/null && echo 1 || echo 0)"

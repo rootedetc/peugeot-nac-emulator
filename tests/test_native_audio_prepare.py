@@ -62,6 +62,11 @@ class NativeAudioPrepareTests(unittest.TestCase):
         self.work = Path(tmp.name)
         self.asound = self.work / "asound"
         self.asound.mkdir()
+        # Isolate the /dev/snd evidence from the host's own sound devices:
+        # without this seam a Linux test host's pcmC0D0p would leak into
+        # card_playback_pcm() and flip capture-only fixtures to ALSA.
+        self.snd = self.work / "snd"
+        self.snd.mkdir()
         self.out = self.work / "pulse-native.pa"
 
     def write_cards(self, text):
@@ -78,7 +83,8 @@ class NativeAudioPrepareTests(unittest.TestCase):
 
     def prepare(self, env=None):
         run_env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C",
-                   "NAC_ASOUND_ROOT": str(self.asound)}
+                   "NAC_ASOUND_ROOT": str(self.asound),
+                   "NAC_NATIVE_SND_ROOT": str(self.snd)}
         if env:
             run_env.update(env)
         result = subprocess.run(
@@ -238,6 +244,42 @@ class NativeAudioPrepareTests(unittest.TestCase):
         result = self.prepare(env={"NAC_NATIVE_AUDIO_CARD": "1"})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.prepared_lines()[1], ALSASINK % "1,2")
+
+    def test_usb_card_seen_only_via_snd_device_node_drives_the_sink(self):
+        # Gated Slot-3 evidence (9-patch QEMU): the stock 3.10 guest registers
+        # the USB card (5 [Audio]: USB-Audio) with NO cardN/pcm*p proc node
+        # for any card, so a proc-dir-only probe always chose the pipe sink.
+        # The /dev/snd playback node PulseAudio opens must count as evidence.
+        self.write_cards(IMX_SINGLE_CARD +
+                         " 5 [Audio           ]: USB-Audio - QEMU USB Audio\n")
+        self.add_card(0, playbacks=(), captures=(0,))
+        self.add_card(5, playbacks=(), captures=())
+        (self.snd / "pcmC5D0p").touch()
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "5,0")
+        self.assertIn("card=5 pcm=0 sink=module-alsa-sink", result.stdout)
+
+    def test_usb_card_seen_only_in_asound_pcm_file_drives_the_sink(self):
+        self.write_cards(IMX_SINGLE_CARD +
+                         " 5 [Audio           ]: USB-Audio - QEMU USB Audio\n")
+        self.add_card(0, playbacks=(), captures=(0,))
+        self.add_card(5, playbacks=(), captures=())
+        (self.asound / "pcm").write_text(
+            "00-00: imxesai : imxesai : playback 0 : capture 0\n"
+            "05-00: QEMU USB Audio : QEMU USB Audio : playback 1 : capture 0\n")
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "5,0")
+
+    def test_capture_only_asound_pcm_line_keeps_the_pipe_sink(self):
+        self.write_cards(IMX_SINGLE_CARD)
+        self.add_card(0, playbacks=(), captures=(0,))
+        (self.asound / "pcm").write_text(
+            "00-00: imxesai : imxesai : playback 0 : capture 1\n")
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], PIPE_LINE)
 
     def test_generated_config_is_atomic(self):
         self.write_cards(IMX_SINGLE_CARD)
