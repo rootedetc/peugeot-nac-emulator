@@ -136,3 +136,19 @@ class QuickButtonsTest(unittest.TestCase):
             self.assertIn("/usr/bin/python3", hint)
         else:
             self.assertIn("python3-tk", hint)
+
+    def test_headless_linux_refuses_before_importing_tk(self):
+        from unittest.mock import patch
+        import nac_quick_buttons as qb
+        with tempfile.TemporaryDirectory() as directory:
+            counter = Path(directory) / "nac-vuc-home.count"
+            counter.write_text("0\n")
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+            fake = os.uname_result(("Linux", "host", "0", "0", "x86_64"))
+            with patch.object(qb.os, "uname", return_value=fake), \
+                    patch.dict(os.environ, env, clear=True), \
+                    patch("sys.stderr"):
+                with self.assertRaises(SystemExit) as raised:
+                    qb.main(["--home-counter", str(counter)])
+            self.assertNotEqual(raised.exception.code, 0)

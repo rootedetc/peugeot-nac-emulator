@@ -25,6 +25,18 @@ class HostE2fsprogsTests(unittest.TestCase):
             e2fs.HOMEBREW_E2FSPROGS_SBIN,
             ("/opt/homebrew/opt/e2fsprogs/sbin",
              "/usr/local/opt/e2fsprogs/sbin"))
+        self.assertEqual(
+            e2fs.LINUX_E2FSPROGS_SBIN,
+            ("/usr/sbin", "/sbin", "/usr/local/sbin"))
+
+    def test_linux_sbin_fallback_finds_tools_when_path_misses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            installed = _install(directory, "mkfs.ext4")
+            with patch.object(e2fs.shutil, "which", return_value=None), \
+                    patch.object(e2fs, "HOMEBREW_E2FSPROGS_SBIN", ()), \
+                    patch.object(e2fs, "LINUX_E2FSPROGS_SBIN", (directory,)):
+                found = e2fs.find_e2fs_tool("mkfs.ext4")
+            self.assertEqual(found, installed)
 
     def test_finds_a_tool_in_an_injected_sbin_dir_when_path_misses(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -41,6 +53,7 @@ class HostE2fsprogsTests(unittest.TestCase):
                if k != "NAC_E2FSPROGS_SBIN"}
         with patch.object(e2fs.shutil, "which", return_value=None), \
                 patch.object(e2fs, "HOMEBREW_E2FSPROGS_SBIN", ()), \
+                patch.object(e2fs, "LINUX_E2FSPROGS_SBIN", ()), \
                 patch.dict(os.environ, env, clear=True):
             self.assertIsNone(
                 e2fs.find_e2fs_tool("mkfs.ext4", extra_dirs=["/no/such/sbin"]))

@@ -91,6 +91,40 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         self.assertIn("--enable-sdl", text)
         self.assertIn("pkg-config --exists sdl2", text)
         self.assertIn("NAC_QEMU_HEADLESS_BUILD", text)
+        self.assertIn("--enable-pa", text)
+        self.assertIn("pkg-config --exists libpulse", text)
+        self.assertIn("libpulse-dev", text)
+        self.assertIn("libsdl2-dev", text)
+
+    def test_macos_build_requires_cocoa_and_coreaudio(self):
+        text = BUILD.read_text()
+        self.assertIn("--enable-cocoa --enable-coreaudio", text)
+        self.assertIn("CONFIG_AUDIO_COREAUDIO", text)
+        self.assertIn("CONFIG_COCOA", text)
+
+    def test_build_names_missing_meson_ninja_and_glib(self):
+        text = BUILD.read_text()
+        self.assertIn("missing build tool", text)
+        self.assertIn("need meson", text)
+        self.assertIn("need ninja", text)
+        self.assertIn("pkg-config glib-2.0", text)
+        self.assertIn("libglib2.0-dev", text)
+
+    def test_radio_mock_cli_alias_matches_env(self):
+        env_cfg, _ = config("--stock-ui", "--headless",
+                            NAC_STOCK_RADIO_MOCK="1")
+        flag_cfg, _ = config("--stock-ui", "--headless", "--radio-mock")
+        self.assertEqual(env_cfg["radio_mock"], "1")
+        self.assertEqual(flag_cfg["radio_mock"], "1")
+        default, _ = config("--stock-ui", "--headless")
+        self.assertEqual(default["radio_mock"], "0")
+
+    def test_linux_and_macos_search_e2fsprogs_off_path(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("/usr/sbin:/sbin:/usr/local/sbin", text)
+        check = (REPO / "tools/check_host.sh").read_text()
+        self.assertIn("/usr/sbin:/sbin:/usr/local/sbin", check)
+        self.assertIn("/opt/homebrew/opt/e2fsprogs/sbin", check)
 
 
 if __name__ == "__main__":

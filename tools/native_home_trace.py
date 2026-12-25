@@ -75,24 +75,63 @@ QEMU_PINS = {
     # RTP sequence stamping, I2C clean NACK, secure-CP15 migration, snapshot
     # seed, GPT 3 MHz, LCDIF (+vsync), HS usb-audio, and nac-gal2d with the
     # hardened RAM-only mapping from 2913f1d1). Re-pinned from the installed
-    # Dec-21 build (its nac_gal2d_map calls memory_region_from_host and rejects
-    # ROM/bounce mappings, confirming it includes the 2913f1d1 patch revision);
-    # the earlier d504a78b... was the pre-hardening nine-patch build.
+    # Dec-21 x86_64 build (its nac_gal2d_map calls memory_region_from_host and
+    # rejects ROM/bounce mappings, confirming it includes the 2913f1d1 patch
+    # revision); the earlier d504a78b... was the pre-hardening nine-patch build.
+    # Linux aarch64 has no installed pin yet: qemu_pin() returns None there so
+    # the plugin still builds against a matching qemu-plugin.h and API symbols.
     'linux': '21ed7c969dbb45098730368a0f82a142dd2f72ab05443614bf8dfcee4b184877',
 }
 HEADER_PIN = '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9'
+
+
+def _qemu_src_header():
+    return (Path(os.environ.get('QEMU_SRC', '/tmp/nac-native-11.1.4')) /
+            'include/plugins/qemu-plugin.h')
+
+
 HEADERS = {
-    # build_qemu_native.sh installs the pinned header beside the binary; the
-    # QEMU_SRC default is the v11.1.4 checkout that build was made from.
-    # Homebrew qemu is 11.2.0 and will drift past v11.1.4, so it is last.
+    # Search order is the same on both hosts: the header installed beside the
+    # native binary, then the v11.1.4 source tree, then an OS fallback that
+    # still has to match HEADER_PIN. Homebrew qemu is 11.2.0 and will drift
+    # past v11.1.4, so it is last on Darwin. Distro qemu headers are last on
+    # Linux for the same reason.
     'darwin': (Path.home() / 'nac-qemu-native/include/qemu-plugin.h',
-               Path(os.environ.get('QEMU_SRC', '/tmp/nac-native-11.1.4')) /
-               'include/plugins/qemu-plugin.h',
-               Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')),
+               _qemu_src_header(),
+               Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h'),
+               Path('/usr/local/opt/qemu/include/qemu-plugin.h')),
     'linux': (Path.home() / 'nac-qemu-native/include/qemu-plugin.h',
-              Path(os.environ.get('QEMU_SRC', '/tmp/nac-native-11.1.4')) /
-              'include/plugins/qemu-plugin.h'),
+              _qemu_src_header(),
+              Path('/usr/include/qemu-plugin.h'),
+              Path('/usr/include/qemu/qemu-plugin.h')),
 }
+
+
+def host_machine():
+    try:
+        return os.uname().machine
+    except AttributeError:
+        return ''
+
+
+def qemu_pin_key():
+    """Host key for QEMU_PINS. Linux x86_64 keeps the historic 'linux' pin."""
+    if sys.platform == 'darwin':
+        return 'darwin'
+    if sys.platform == 'linux':
+        machine = host_machine().lower()
+        if machine in ('x86_64', 'amd64'):
+            return 'linux'
+        if machine in ('aarch64', 'arm64'):
+            return 'linux-aarch64'
+        return 'linux'
+    return sys.platform
+
+
+def qemu_pin():
+    return QEMU_PINS.get(qemu_pin_key())
+
+
 PINS = {
     'kernel': '6b20aa706a3d155c95b538c8e9d58c6b178ff6819c8b7db995c706612648c852',
     # W87 AEC page hashes pin the executable and both relocated libraries.
@@ -119,9 +158,13 @@ PINS = {
 }
 
 
+def header_candidates():
+    return HEADERS.get(sys.platform, ())
+
+
 def _pinned_header():
     """First header on this host whose bytes match the pinned digest."""
-    candidates = HEADERS.get(sys.platform, ())
+    candidates = header_candidates()
     for path in candidates:
         if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == HEADER_PIN:
             return path
@@ -132,18 +175,51 @@ def _pinned_header():
 HEADER = _pinned_header()
 
 
+def _glib_flags():
+    try:
+        return subprocess.check_output(
+            ['pkg-config', '--cflags', '--libs', 'glib-2.0'],
+            text=True, stderr=subprocess.PIPE).split()
+    except FileNotFoundError:
+        raise SystemExit(
+            'HOME trace needs pkg-config and GLib development files '
+            '(macOS: brew install pkg-config glib; '
+            'Debian/Ubuntu: apt install pkg-config libglib2.0-dev)')
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or '').strip()
+        raise SystemExit(
+            'HOME trace needs GLib development files (pkg-config glib-2.0 failed)'
+            + (': ' + detail if detail else '')
+            + '. macOS: brew install glib; Debian/Ubuntu: apt install libglib2.0-dev')
+
+
 def build(qemu, firmware, output):
     root = firmware / 'unpacked/rootfs-nand/ubifs-root'
-    if sys.platform not in QEMU_PINS:
+    if sys.platform not in HEADERS:
         raise SystemExit(f'HOME trace unsupported platform: {sys.platform}')
-    pins = {'qemu': QEMU_PINS[sys.platform], 'header': HEADER_PIN, **PINS}
+    expected_qemu = qemu_pin()
+    pins = {'header': HEADER_PIN, **PINS}
+    if expected_qemu:
+        pins = {'qemu': expected_qemu, **pins}
     paths = {'qemu': qemu, 'header': HEADER, 'kernel': firmware / 'emulator/images/zImage'}
     for name, expected in pins.items():
         path = paths.get(name, root / name)
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            if name == 'header':
+                searched = ', '.join(str(p) for p in header_candidates())
+                raise SystemExit(
+                    'HOME trace unsupported build: header '
+                    f'(searched {searched}; need qemu-plugin.h from the '
+                    'v11.1.4 native build)')
+            if name == 'qemu':
+                raise SystemExit(
+                    'HOME trace unsupported build: qemu '
+                    f'(host={sys.platform}/{host_machine()} pin={qemu_pin_key()} '
+                    f'path={path})')
             raise SystemExit(f'HOME trace unsupported build: {name}')
-    flags = subprocess.check_output(['pkg-config', '--cflags', '--libs', 'glib-2.0'],
-                                    text=True).split()
+    if not qemu.is_file():
+        raise SystemExit(f'HOME trace unsupported build: qemu (missing {qemu})')
+    flags = _glib_flags()
     if sys.platform == 'darwin':
         link = ['-bundle', '-Wl,-undefined,dynamic_lookup']
         qemu_nm = ['nm', '-gU', qemu]
@@ -152,10 +228,17 @@ def build(qemu, firmware, output):
         link = ['-shared', '-fPIC']
         qemu_nm = ['nm', '-D', '--defined-only', qemu]
         module_nm = ['nm', '-u', output]
-    subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
-                    *link, '-fvisibility=hidden',
-                    '-I' + str(HEADER.parent), str(SOURCE), *flags, '-o', str(output)],
-                   check=True)
+    try:
+        subprocess.run(['cc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+                        *link, '-fvisibility=hidden',
+                        '-I' + str(HEADER.parent), str(SOURCE), *flags, '-o', str(output)],
+                       check=True)
+    except FileNotFoundError:
+        raise SystemExit(
+            'HOME trace needs a C compiler (cc). '
+            'macOS: xcode-select --install; Debian/Ubuntu: apt install build-essential')
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f'HOME trace compile failed (cc exit {error.returncode})')
 
     def plugin_symbols(command):
         # macOS nm prefixes C symbols with '_'; the plugin API is the same.
@@ -166,7 +249,8 @@ def build(qemu, firmware, output):
     required = plugin_symbols(module_nm)
     if not required or not required <= plugin_symbols(qemu_nm):
         raise SystemExit('HOME trace QEMU API mismatch')
-    print('NAC_HOME_TRACE_BUILD pinned=1 api=7')
+    pinned = 1 if expected_qemu else 0
+    print(f'NAC_HOME_TRACE_BUILD pinned={pinned} api=7 host={sys.platform}/{host_machine()}')
 
 
 def parse_scan(line, seq, accepted):

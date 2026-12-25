@@ -123,6 +123,17 @@ class RadioMockStockTests(unittest.TestCase):
                         shipped.add(m.group(1).strip())
             self.assertEqual(shipped, expected)
 
+    def test_radio_mock_cli_alias_sets_the_env_flag(self) -> None:
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--radio-mock",
+             "--print-config"],
+            capture_output=True, text=True,
+            env={k: v for k, v in os.environ.items()
+                 if k != "NAC_STOCK_RADIO_MOCK"},
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("radio_mock=1", res.stdout)
+
     def test_launcher_rejects_bad_radio_mock_value(self) -> None:
         res = subprocess.run(
             ["sh", str(LAUNCHER), "--stock-os", "--headless", "--print-config"],

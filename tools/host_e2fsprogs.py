@@ -17,6 +17,14 @@ HOMEBREW_E2FSPROGS_SBIN = (
     "/opt/homebrew/opt/e2fsprogs/sbin",
     "/usr/local/opt/e2fsprogs/sbin",
 )
+# Debian/Ubuntu install mkfs.ext4/debugfs in /usr/sbin (and /sbin on older
+# layouts). A non-root PATH often omits those directories, so shutil.which
+# misses a package that is actually installed.
+LINUX_E2FSPROGS_SBIN = (
+    "/usr/sbin",
+    "/sbin",
+    "/usr/local/sbin",
+)
 
 
 def _is_executable(path: str) -> bool:
@@ -32,6 +40,7 @@ def search_dirs(extra_dirs=None) -> tuple:
     if extra_dirs:
         dirs.extend(extra_dirs)
     dirs.extend(HOMEBREW_E2FSPROGS_SBIN)
+    dirs.extend(LINUX_E2FSPROGS_SBIN)
     seen = set()
     ordered = []
     for directory in dirs:

@@ -34,6 +34,8 @@
 #                                                    USB MP3 + live host audio
 #                                                    (storage on usb-bus.0;
 #                                                     usb-audio on usb-bus.1)
+#   ./run-native-qemu.sh --stock-ui --radio-mock     opt-in libNacRadioMock.so
+#                                                    (same as NAC_STOCK_RADIO_MOCK=1)
 #   ./run-native-qemu.sh --stock-ui --nav-map IMG    attach owner Navigation map
 #                                                    image strictly readonly=on
 #                                                    (also NAC_NAV_MAP_IMG;
@@ -108,7 +110,7 @@
 #                         stays 0 and brsCore must still notify readiness. Off
 #                         unless set: no radio readiness or timeout change is
 #                         claimed by the stock-UI lane.
-#   NAC_STOCK_RADIO_MOCK=1 (--stock-os only): enables standalone libNacRadioMock.so
+#   --radio-mock / NAC_STOCK_RADIO_MOCK=1: enables standalone libNacRadioMock.so
 #                         via nac-mock-radio.service (without duplicating stock
 #                         PulseAudio/AudioManager/AudioSystemAdapter) and masks
 #                         the hardware-only brs-amfmcore.service in RAM so it
@@ -194,7 +196,8 @@
 # filesystem label, never by its sdX letter. A host without mkfs.ext4 degrades
 # to the tmpfs /Data with a warning instead of failing the boot;
 # NAC_STOCK_VUC_PERSIST=0 opts out. On macOS the keg-only Homebrew e2fsprogs
-# sbin dirs are searched as well as PATH.
+# sbin dirs are searched as well as PATH; on Linux /usr/sbin and /sbin are
+# searched when a non-root PATH omits them.
 #
 # NAC_VUC_INJECT_PATH (host-only, exported, never an argv word) names the queue
 # of complete RTP frames the opt-in VUC-synced QEMU clocks to the guest's
@@ -230,6 +233,9 @@ if [ "$(uname -s)" = Darwin ]; then
     done
     export PATH
     unset _e2fs_sbin
+elif [ "$(uname -s)" = Linux ]; then
+    PATH="/usr/sbin:/sbin:/usr/local/sbin:$PATH"
+    export PATH
 fi
 orig_pwd=$PWD
 cd "$(dirname "$0")"
@@ -295,6 +301,7 @@ while [ "$#" -gt 0 ]; do
             shift ;;
         --audio-live) audio_live=1; shift ;;
         --audio-serial) audio_serial=1; shift ;;
+        --radio-mock) NAC_STOCK_RADIO_MOCK=1; export NAC_STOCK_RADIO_MOCK; shift ;;
         --vcar) vcar_flag=1; shift ;;
         --no-vcar) NAC_STOCK_VCAR=0; export NAC_STOCK_VCAR; shift ;;
         --net) net_flag=1; shift ;;
@@ -976,7 +983,7 @@ connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
 case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -2109,19 +2116,24 @@ if [ -n "$snapshot_mode" ]; then
     if [ "$vuc_persist" = 1 ]; then
         export NAC_SNAPSHOT_VUC="$persist_dir/mnt-wt.img"
     fi
+    snapshot_topology_args="--gal2d $gal2d --audio-live $audio_live --audio-device $audio_device --nav-map $nav_map_flag --usb-mp3 $usb_mp3_flag --radio-mock $radio_mock --mem $mem --smp $smp"
     if [ "$snapshot_mode" = --savevm ]; then
+        # shellcheck disable=SC2086
         python3 tools/native_snapshot.py prepare "$snapshot_dir" --root "$NAC_SNAPSHOT_ROOT" \
-            --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} || {
+            --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} \
+            $snapshot_topology_args || {
             echo "run-native-qemu.sh: --savevm prepare failed for $snapshot_dir" >&2
             exit 2
         }
         echo "NAC_SNAPSHOT_SAVE dir=$snapshot_dir" >&2
-        echo "  once ready: python3 tools/native_snapshot.py save $snapshot_dir/qmp" >&2
+        echo "  once ready: python3 tools/native_snapshot.py save $snapshot_dir/qmp --qemu $qemu $snapshot_topology_args" >&2
         export NAC_SNAPSHOT_CAPTURE=1
     else
+        # shellcheck disable=SC2086
         python3 tools/native_snapshot.py validate "$snapshot_dir" \
-            --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} || {
-            echo "run-native-qemu.sh: --loadvm refused $snapshot_dir (missing, corrupt, or unsaved snapshot)" >&2
+            --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} \
+            $snapshot_topology_args || {
+            echo "run-native-qemu.sh: --loadvm refused $snapshot_dir (missing, corrupt, unsaved, or incompatible snapshot)" >&2
             exit 2
         }
         if [ "$vuc_persist" = 1 ]; then
@@ -2149,7 +2161,22 @@ if [ -n "$snapshot_mode" ]; then
     TMPDIR=$snapshot_dir
     export TMPDIR
 fi
+# AF_UNIX sun_path is 104 bytes on macOS and 108 on Linux, including the NUL.
+# A long --savevm/--loadvm directory makes $DIR/qmp fail at bind() with a
+# cryptic QEMU error; refuse it here with the path and the host limit.
+unix_socket_limit=107
+if [ "$(uname -s)" = Darwin ]; then unix_socket_limit=103; fi
+check_unix_socket_path() {
+    _sock=$1
+    _sock_len=$(printf '%s' "$_sock" | wc -c | tr -d ' ')
+    if [ "$_sock_len" -gt "$unix_socket_limit" ]; then
+        echo "run-native-qemu.sh: Unix socket path is $_sock_len bytes; $(uname -s) allows $unix_socket_limit: $_sock" >&2
+        echo '  use a shorter --savevm/--loadvm directory, NAC_NATIVE_QMP, or NAC_AUDIO_SOCK' >&2
+        exit 2
+    fi
+}
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
+    check_unix_socket_path "$NAC_NATIVE_QMP"
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
 fi
 if [ "$nav_map_flag" = 0 ] && [ -n "${usb_mp3_img:-}" ] && [ -z "${vuc_qemu_args:-}" ]; then
@@ -2159,6 +2186,7 @@ fi
 audio_sock=""
 if [ "$audio_device" = serial ] || [ -n "${NAC_AUDIO_SOCK:-}" ]; then
     audio_sock=${NAC_AUDIO_SOCK:-$tmp/nac-audio.sock}
+    check_unix_socket_path "$audio_sock"
     rm -f "$audio_sock"
     set -- -serial "unix:$audio_sock,server=on,wait=off" "$@"
     if [ "$audio_device" = serial ]; then
@@ -2305,6 +2333,7 @@ fi
 bt_qemu_args=
 if [ "$bt_hci" = 1 ]; then
     bt_sock=${NAC_BT_HCI_SOCK:-$tmp/nac-bt-hci.sock}
+    check_unix_socket_path "$bt_sock"
     rm -f "$bt_sock"
     bt_args="--socket $bt_sock --trace"
     if [ -n "${NAC_BT_HCI_BD_ADDR:-}" ]; then bt_args="$bt_args --bd-addr $NAC_BT_HCI_BD_ADDR"; fi

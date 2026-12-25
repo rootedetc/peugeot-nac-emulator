@@ -1,23 +1,60 @@
 #!/bin/sh
-# arm-softmmu: Cocoa on macOS; SDL2 headed on Linux when libsdl2 is present,
-# otherwise headless. NAC_QEMU_HEADLESS_BUILD=1 forces a Linux headless build.
+# arm-softmmu: Cocoa + CoreAudio on macOS; SDL2 + PulseAudio headed on Linux
+# when those libraries are present, otherwise a documented fallback.
+# NAC_QEMU_HEADLESS_BUILD=1 forces a Linux headless build.
 set -eu
 here=$(CDPATH='' cd "$(dirname "$0")" && pwd)
 src=${QEMU_SRC:-/tmp/nac-native-11.1.4}
 dest=${QEMU_DEST:-$HOME/nac-qemu-native}
+
+need() {
+    cmd=$1
+    hint=$2
+    if command -v "$cmd" >/dev/null 2>&1; then
+        return 0
+    fi
+    echo "tools/build_qemu_native.sh: missing build tool '$cmd' — $hint" >&2
+    exit 1
+}
+
+need git 'install git'
+need python3 'install python3'
+need make 'install make (Xcode CLT on macOS, build-essential on Debian/Ubuntu)'
+need meson 'install meson (brew install meson | apt install meson ninja-build)'
+need ninja 'install ninja (brew install ninja | apt install ninja-build)'
+need pkg-config 'install pkg-config (brew install pkg-config | apt install pkg-config)'
+if ! command -v cc >/dev/null 2>&1 && ! command -v gcc >/dev/null 2>&1 && \
+   ! command -v clang >/dev/null 2>&1; then
+    echo "tools/build_qemu_native.sh: missing C compiler — install Xcode CLT (macOS) or build-essential (Debian/Ubuntu)" >&2
+    exit 1
+fi
+if ! pkg-config --exists glib-2.0; then
+    echo "tools/build_qemu_native.sh: GLib development files not found (pkg-config glib-2.0)." >&2
+    echo "  macOS: brew install glib" >&2
+    echo "  Debian/Ubuntu: apt install libglib2.0-dev" >&2
+    exit 1
+fi
+
 case $(uname -s) in
     Darwin)
-        set -- --enable-cocoa
+        set -- --enable-cocoa --enable-coreaudio
         jobs=${QEMU_JOBS:-$(sysctl -n hw.ncpu)}
         ;;
     Linux)
+        linux_audio=--enable-pa
+        if ! pkg-config --exists libpulse 2>/dev/null; then
+            echo 'tools/build_qemu_native.sh: PulseAudio development files not found (pkg-config libpulse).' >&2
+            echo '  --audio-live on Linux needs the pa audiodev. Install libpulse-dev (Debian/Ubuntu) or pulseaudio-libs-devel, then rebuild.' >&2
+            echo '  Continuing without PulseAudio; headed SDL and headless/null-audio lanes still build.' >&2
+            linux_audio=--disable-pa
+        fi
         if [ "${NAC_QEMU_HEADLESS_BUILD:-0}" != 1 ] && pkg-config --exists sdl2 2>/dev/null; then
-            set -- --disable-cocoa --disable-gtk --enable-sdl --disable-vnc
+            set -- --disable-cocoa --disable-gtk --enable-sdl --disable-vnc "$linux_audio"
         else
             if [ "${NAC_QEMU_HEADLESS_BUILD:-0}" != 1 ]; then
                 echo 'tools/build_qemu_native.sh: SDL2 not found (pkg-config sdl2); building a headless Linux binary. Install libsdl2-dev for a headed window.' >&2
             fi
-            set -- --disable-cocoa --disable-gtk --disable-sdl --disable-vnc
+            set -- --disable-cocoa --disable-gtk --disable-sdl --disable-vnc "$linux_audio"
         fi
         jobs=${QEMU_JOBS:-$(getconf _NPROCESSORS_ONLN)}
         ;;
@@ -71,8 +108,33 @@ if [ ! -f build.ninja ]; then
     ../configure --target-list=arm-softmmu "$@"
 fi
 make -j"$jobs" qemu-system-arm
-if [ "$1" = --enable-cocoa ]; then
-    grep '^#define CONFIG_COCOA' config-host.h
+if [ "$(uname -s)" = Darwin ]; then
+    grep -q '^#define CONFIG_COCOA' config-host.h || {
+        echo 'tools/build_qemu_native.sh: Cocoa backend missing after configure. Install Xcode command-line tools and rebuild with a clean build-arm.' >&2
+        exit 1
+    }
+    grep -q '^#define CONFIG_AUDIO_COREAUDIO' config-host.h || {
+        echo 'tools/build_qemu_native.sh: CoreAudio backend missing after configure. --audio-live on macOS needs CoreAudio; rebuild with a clean build-arm.' >&2
+        exit 1
+    }
+fi
+if [ "$(uname -s)" = Linux ]; then
+    case " $* " in
+        *' --enable-sdl '*)
+            grep -q '^#define CONFIG_SDL' config-host.h || {
+                echo 'tools/build_qemu_native.sh: SDL2 backend missing after configure. Install libsdl2-dev and rebuild with a clean build-arm.' >&2
+                exit 1
+            }
+            ;;
+    esac
+    case " $* " in
+        *' --enable-pa '*)
+            grep -q '^#define CONFIG_AUDIO_PA' config-host.h || {
+                echo 'tools/build_qemu_native.sh: PulseAudio backend missing after configure. Install libpulse-dev and rebuild with a clean build-arm.' >&2
+                exit 1
+            }
+            ;;
+    esac
 fi
 mkdir -p "$dest"
 rm -f "$dest/qemu-system-arm"

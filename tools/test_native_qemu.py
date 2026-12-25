@@ -556,6 +556,8 @@ class StockUiErgonomics(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         for token in ('sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui',
                       '--stock-ui', '--scale', '--headless', '--print-config',
+                      '--radio-mock', '--audio-live', '--usb-mp3', '--nav-map',
+                      '--savevm', '--loadvm',
                       'NAC_STOCK_VUC_PERSIST', 'vehicle_tested=false',
                       'installable=false'):
             self.assertIn(token, res.stdout)

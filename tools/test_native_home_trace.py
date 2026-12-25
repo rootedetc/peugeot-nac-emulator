@@ -386,9 +386,10 @@ def pinned_installed_qemu():
     they skip instead of reporting its absence as a fixture failure.
     """
     qemu = Path.home() / 'nac-qemu-native/qemu-system-arm'
-    if sys.platform not in h.QEMU_PINS or not qemu.is_file():
+    pin = h.qemu_pin()
+    if sys.platform not in h.HEADERS or not qemu.is_file():
         return None
-    if hashlib.sha256(qemu.read_bytes()).hexdigest() != h.QEMU_PINS[sys.platform]:
+    if pin and hashlib.sha256(qemu.read_bytes()).hexdigest() != pin:
         return None
     return qemu
 
@@ -398,11 +399,31 @@ class Provenance(unittest.TestCase):
         self.assertEqual(set(h.QEMU_PINS), {'darwin', 'linux'})
         self.assertEqual(set(h.HEADERS), {'darwin', 'linux'})
         self.assertNotEqual(h.QEMU_PINS['darwin'], h.QEMU_PINS['linux'])
+        self.assertEqual(h.HEADERS['darwin'][0],
+                         Path.home() / 'nac-qemu-native/include/qemu-plugin.h')
+        self.assertEqual(h.HEADERS['linux'][0],
+                         Path.home() / 'nac-qemu-native/include/qemu-plugin.h')
+        self.assertTrue(str(h.HEADERS['darwin'][1]).endswith(
+            'include/plugins/qemu-plugin.h'))
+        self.assertTrue(str(h.HEADERS['linux'][1]).endswith(
+            'include/plugins/qemu-plugin.h'))
+        self.assertEqual(h.HEADERS['linux'][-1],
+                         Path('/usr/include/qemu/qemu-plugin.h'))
         for digest in (*h.QEMU_PINS.values(), h.HEADER_PIN):
             self.assertRegex(digest, r'\A[0-9a-f]{64}\Z')
         # QEMU and header stay out of the firmware-asset registry.
         self.assertNotIn('qemu', h.PINS)
         self.assertNotIn('header', h.PINS)
+
+    def test_linux_aarch64_does_not_reuse_the_x86_64_qemu_pin(self):
+        with patch.object(h.sys, 'platform', 'linux'), \
+                patch.object(h, 'host_machine', return_value='aarch64'):
+            self.assertEqual(h.qemu_pin_key(), 'linux-aarch64')
+            self.assertIsNone(h.qemu_pin())
+        with patch.object(h.sys, 'platform', 'linux'), \
+                patch.object(h, 'host_machine', return_value='x86_64'):
+            self.assertEqual(h.qemu_pin_key(), 'linux')
+            self.assertEqual(h.qemu_pin(), h.QEMU_PINS['linux'])
 
     def test_installed_host_artifacts_match_pins(self):
         if sys.platform not in h.QEMU_PINS:
@@ -410,8 +431,9 @@ class Provenance(unittest.TestCase):
         qemu = Path.home() / 'nac-qemu-native/qemu-system-arm'
         if not qemu.is_file():
             self.skipTest('no installed native QEMU binary')
-        self.assertEqual(hashlib.sha256(qemu.read_bytes()).hexdigest(),
-                         h.QEMU_PINS[sys.platform])
+        pin = h.qemu_pin()
+        if pin:
+            self.assertEqual(hashlib.sha256(qemu.read_bytes()).hexdigest(), pin)
         if h.HEADER.is_file():
             self.assertEqual(hashlib.sha256(h.HEADER.read_bytes()).hexdigest(),
                              h.HEADER_PIN)
