@@ -585,7 +585,38 @@ NAC_STAGE_FILTER
         : > /run/nac-full/with-radio-mock
         $BB rm -f /run/nac-etc-systemd/brs-amfmcore.service
         $BB ln -sfn /dev/null /run/nac-etc-systemd/brs-amfmcore.service
-        echo "NAC_FULLOS_STAGE_RADIO_MOCK enabled=1 brs_amfmcore=masked"
+        # Optional RadioApp: shipped unit is Type=notify, WatchdogSec=120s,
+        # TimeoutSec=120s, ExecStart=RadioApp -platform wayland. Give it the
+        # same Mesa/Wayland client env and TCG start budget as the carousel
+        # apps, and order it after the mock owns the brsCore D-Bus names.
+        # Default non-mock boots never enter this block.
+        $BB mkdir -p /run/nac-etc-systemd/ovip-sys-radio-app.service.d
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf
+[Unit]
+Wants=nac-mock-radio.service
+After=nac-mock-radio.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service
+[Service]
+WatchdogSec=0
+TimeoutStartSec=900
+TimeoutStopSec=600s
+EOF
+        if ! $BB test -f /run/nac-etc-systemd/ovip-sys-radio-app.service.d/zz-mesa-wayland.conf; then
+            $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-radio-app.service.d/zz-mesa-wayland.conf
+[Unit]
+Wants=ovip-sys-hmi-uifwksurfacemanager.service
+After=wayland.service ovip-sys-hmi-uifwksurfacemanager.service
+[Service]
+Environment=EGL_PLATFORM=wayland
+Environment=LIBGL_ALWAYS_SOFTWARE=1
+Environment=GALLIUM_DRIVER=softpipe
+Environment=LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri
+Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client
+Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so
+Environment=QSG_RENDER_LOOP=basic
+Environment=LP_NUM_THREADS=1
+EOF
+        fi
+        echo "NAC_FULLOS_STAGE_RADIO_MOCK enabled=1 brs_amfmcore=masked radio_app=optional"
     fi
 
     # Navigation stack activation (default on when --nav-map is attached, or

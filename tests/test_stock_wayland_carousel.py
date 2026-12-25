@@ -62,8 +62,16 @@ class StockWaylandCarouselStaging(unittest.TestCase):
             self.assertIn('Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)
             self.assertIn('Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket', body)
             if 'uifwkmasterprocess' in rel or 'uifwkappprocess' in rel:
-                self.assertIn('WatchdogSec=0', body)
-                self.assertIn('TimeoutStartSec=900', body)
+                # Watchdog/start budgets live in zz-z-nac-stock-tcg.conf, which
+                # sorts after zz-tcg.conf. The wayland drop-in only restores
+                # ordering, QML import path and bus addresses.
+                tcg = re.search(
+                    r'for unit in wayland ovip-core-ssw-display-manager '
+                    r'node-health-monitor \\\n'
+                    r'\s+ovip-sys-hmi-uifwkmasterprocess ovip-sys-hmi-uifwkappprocess \\\n'
+                    r'.*?WatchdogSec=1800s\nTimeoutStartSec=900',
+                    self.stage_text, re.S)
+                self.assertIsNotNone(tcg, 'missing TCG watchdog loop for master/appprocess')
             else:
                 self.assertIn('WatchdogSec=1800s', body)
 
@@ -519,7 +527,10 @@ bus() {
         self.assertIn("/nac-full/with-radio-mock", self.stage_text)
         self.assertIn("/run/nac-full/with-radio-mock", self.stage_text)
         self.assertIn("ln -sfn /dev/null /run/nac-etc-systemd/brs-amfmcore.service", self.stage_text)
-        self.assertIn("NAC_FULLOS_STAGE_RADIO_MOCK enabled=1 brs_amfmcore=masked", self.stage_text)
+        self.assertIn("NAC_FULLOS_STAGE_RADIO_MOCK enabled=1 brs_amfmcore=masked radio_app=optional", self.stage_text)
+        self.assertIn("ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf", self.stage_text)
+        self.assertIn("ovip-sys-radio-app.service.d/zz-mesa-wayland.conf", self.stage_text)
+        self.assertIn("TimeoutStartSec=900", self.stage_text)
 
 
 if __name__ == '__main__':

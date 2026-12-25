@@ -193,6 +193,19 @@ else
 fi
 
 if [ "$NAC_RADIO_MOCK_ONLY" = "1" ]; then
+    # Optional shipped RadioApp start. Default non-mock boots never source
+    # this branch. --no-block: RadioApp Requires=wayland/master and may still
+    # be waiting on those units; the mock hook must return so its own unit
+    # stays active.
+    if [ -x /usr/bin/systemctl ] || [ -x /bin/systemctl ]; then
+        if systemctl --no-block start ovip-sys-radio-app.service >/dev/null 2>&1; then
+            echo "NAC_STOCK_RADIO_APP_START unit=ovip-sys-radio-app.service mode=optional"
+        else
+            echo "NAC_STOCK_RADIO_APP_START_PENDING unit=ovip-sys-radio-app.service"
+        fi
+    else
+        echo "NAC_STOCK_RADIO_APP_START_SKIPPED reason=no-systemctl"
+    fi
     return 0
 fi
 

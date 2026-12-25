@@ -1732,8 +1732,32 @@ EOF
     if [ "$radio_mock" = 1 ]; then
         rm_dir="$tmp/radio-mock/nac-full"
         mkdir -p "$rm_dir/helpers" \
-                 "$rm_dir/run/systemd/system/nac-mock-radio.service.d"
+                 "$rm_dir/run/systemd/system/nac-mock-radio.service.d" \
+                 "$rm_dir/run/systemd/system/ovip-sys-radio-app.service.d"
         : > "$rm_dir/with-radio-mock"
+        cat > "$rm_dir/run/systemd/system/ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf" <<'EOF'
+[Unit]
+Wants=nac-mock-radio.service
+After=nac-mock-radio.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service
+[Service]
+WatchdogSec=0
+TimeoutStartSec=900
+TimeoutStopSec=600s
+EOF
+        cat > "$rm_dir/run/systemd/system/ovip-sys-radio-app.service.d/zz-mesa-wayland.conf" <<'EOF'
+[Unit]
+Wants=ovip-sys-hmi-uifwksurfacemanager.service
+After=wayland.service ovip-sys-hmi-uifwksurfacemanager.service
+[Service]
+Environment=EGL_PLATFORM=wayland
+Environment=LIBGL_ALWAYS_SOFTWARE=1
+Environment=GALLIUM_DRIVER=softpipe
+Environment=LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri
+Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client
+Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so
+Environment=QSG_RENDER_LOOP=basic
+Environment=LP_NUM_THREADS=1
+EOF
         # systemd 204 journalctl -u only sees unit stdout when it is connected
         # to the journal. Default mock units use tty, so report.sh previously
         # printed line=- even after the helper became ready. Pack this drop-in

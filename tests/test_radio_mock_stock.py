@@ -51,15 +51,20 @@ class RadioMockStockTests(unittest.TestCase):
         self.assertIn('[ "${NAC_STOCK_RADIO_MOCK:-0}" = "1" ] || [ -e /run/nac-full/with-radio-mock ]', text)
         self.assertIn('echo NAC_MOCK_AUDIO_SKIPPED reason=stock-systemd-owned', text)
         self.assertIn('mode=stock-only', text)
-        # Ensure stock-only mode returns right after starting libNacRadioMock.so
-        # (never falls through to launching RadioApp/AudioApp).
+        # Stock-only mode starts libNacRadioMock.so, optionally starts the
+        # shipped RadioApp unit, then returns before the diagnostic
+        # RadioApp/AudioApp stream-port launch.
         idx_skip = text.index('echo NAC_MOCK_AUDIO_SKIPPED reason=stock-systemd-owned')
         idx_pa = text.index('NAC_MOCK_AUDIO_PULSE_START')
         idx_mock = text.index('NAC_MOCK_RADIO_START pid=$radio_pid')
-        idx_ret = text.index('if [ "$NAC_RADIO_MOCK_ONLY" = "1" ]; then\n    return 0')
+        idx_radio_app = text.index(
+            'NAC_STOCK_RADIO_APP_START unit=ovip-sys-radio-app.service mode=optional')
+        idx_diag_apps = text.index('NAC_MOCK_RADIO_AUDIO_APPS_OFF')
         self.assertLess(idx_skip, idx_pa)
         self.assertLess(idx_pa, idx_mock)
-        self.assertLess(idx_mock, idx_ret)
+        self.assertLess(idx_mock, idx_radio_app)
+        self.assertLess(idx_radio_app, idx_diag_apps)
+        self.assertIn("systemctl --no-block start ovip-sys-radio-app.service", text)
 
     def test_radio_mock_markers_are_teed_to_console_not_log_only(self) -> None:
         text = RADIO_HOOK.read_text(encoding="utf-8")
@@ -162,6 +167,16 @@ class RadioMockStockTests(unittest.TestCase):
                 self.assertIn(
                     "nac-full/run/systemd/system/nac-mock-radio.service.d/"
                     "zz-radio-mock-journal.conf",
+                    listing,
+                )
+                self.assertIn(
+                    "nac-full/run/systemd/system/ovip-sys-radio-app.service.d/"
+                    "zz-nac-stock-radio-tcg.conf",
+                    listing,
+                )
+                self.assertIn(
+                    "nac-full/run/systemd/system/ovip-sys-radio-app.service.d/"
+                    "zz-mesa-wayland.conf",
                     listing,
                 )
 
@@ -322,6 +337,80 @@ int main(void) {
         self.assertEqual((tu["op"], tu["uid"], tu["freq"], tu["ps"], tu["preset_idx"]), (0x13, 4, 104700, "EUROPE 1", 3))
         stored = parse_list(frames["STORE0_UID3"], is_preset=True)
         self.assertEqual((stored[0]["slot"], stored[0]["uid"], stored[0]["n2"]), (0, 3, "RTL"))
+
+    def test_shipped_radio_app_unit_is_wayland_notify_with_120s_watchdog(self) -> None:
+        assets = _assets_root()
+        if assets is None:
+            self.skipTest("NAC_ASSETS firmware tree absent")
+        unit = (
+            assets
+            / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+            / "lib/systemd/system/ovip-sys-radio-app.service"
+        )
+        self.assertTrue(unit.is_file(), unit)
+        text = unit.read_text(encoding="utf-8", errors="replace")
+        self.assertIn("ExecStart=/usr/bin/ovip/Radio/RadioApp -platform wayland", text)
+        self.assertIn("Type=notify", text)
+        self.assertIn("WatchdogSec=120s", text)
+        self.assertIn("TimeoutSec=120s", text)
+        self.assertIn("Requires=wayland.service ovip-sys-hmi-uifwkmasterprocess.service", text)
+
+    def test_radio_app_dropins_are_opt_in_and_default_stage_stays_clean(self) -> None:
+        stage = (ROOT / "emulator-rt/guest/stock-overlay/stage.sh").read_text(encoding="utf-8")
+        mock_at = stage.index("NAC_FULLOS_STAGE_RADIO_MOCK enabled=1")
+        tcg_at = stage.index("ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf")
+        self.assertLess(stage.index("with-radio-mock"), tcg_at)
+        self.assertLess(tcg_at, mock_at)
+        # The six carousel apps keep their own drop-in loop; RadioApp is extra.
+        self.assertNotIn(
+            "ovip-sys-radio-app ovip-sys-hmi-settings",
+            stage,
+        )
+        gal = (ROOT / "tools/build_gal_shim_overlay.py").read_text(encoding="utf-8")
+        self.assertIn("RADIO_APP_UNIT = 'ovip-sys-radio-app.service'", gal)
+        self.assertIn("radio_mock = os.environ.get('NAC_STOCK_RADIO_MOCK') == '1'", gal)
+        self.assertNotIn("RADIO_APP_UNIT", gal.split("HMI_APP_UNITS = (", 1)[1].split(")", 1)[0])
+
+    def test_gal_overlay_adds_radio_app_mesa_only_when_mock_enabled(self) -> None:
+        sys_path_tools = str(ROOT / "tools")
+        if sys_path_tools not in __import__("sys").path:
+            __import__("sys").path.insert(0, sys_path_tools)
+        import build_gal_shim_overlay as gal  # noqa: WPS433
+
+        self.assertNotIn(gal.RADIO_APP_UNIT, gal.HMI_APP_UNITS)
+        env_off = dict(os.environ)
+        env_off.pop("NAC_STOCK_RADIO_MOCK", None)
+        env_on = dict(os.environ, NAC_STOCK_RADIO_MOCK="1")
+        # Discovery unions firmware units when present; the static default set
+        # itself must stay the six carousel apps so a shallow checkout without
+        # NAC_STOCK_RADIO_MOCK=1 cannot grow a RadioApp drop-in.
+        self.assertEqual(
+            gal.HMI_APP_UNITS,
+            (
+                gal.SETTINGS_UNIT,
+                "ovip-sys-media-app.service",
+                "ovip-sys-veh-drive-app.service",
+                "ovip-sys-conn-phone-app.service",
+                "ovip-sys-conn-internet-app.service",
+                "ovip-sys-veh-climate.service",
+            ),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "empty-rootfs"
+            empty.mkdir()
+            from unittest.mock import patch
+            with patch.dict(os.environ, {"NAC_GAL_ROOTFS": str(empty), **{k: env_off[k] for k in env_off if k != "NAC_GAL_ROOTFS"}}, clear=False):
+                os.environ.pop("NAC_STOCK_RADIO_MOCK", None)
+                discovered = gal.discover_mesa_wayland_client_units()
+            self.assertNotIn(gal.RADIO_APP_UNIT, discovered)
+            with patch.dict(os.environ, {"NAC_GAL_ROOTFS": str(empty), "NAC_STOCK_RADIO_MOCK": "1"}):
+                discovered_on = gal.discover_mesa_wayland_client_units()
+            # Discovery itself stays independent of the mock flag; packing adds
+            # RadioApp only when NAC_STOCK_RADIO_MOCK=1.
+            self.assertNotIn(gal.RADIO_APP_UNIT, discovered_on)
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        self.assertIn("ovip-sys-radio-app.service.d/zz-mesa-wayland.conf", launcher)
+        self.assertIn("ovip-sys-radio-app.service.d/zz-nac-stock-radio-tcg.conf", launcher)
 
 
 if __name__ == "__main__":

@@ -206,6 +206,7 @@ def gal_diag_dropins():
 # wl_shm buffers which Winston's libwlxs-viv-output.so + nac_gal_soft2d.c blit
 # to /dev/fb0. Env-only: no ExecStart, timeout, or shipped-byte changes.
 SETTINGS_UNIT = 'ovip-sys-hmi-settings.service'
+RADIO_APP_UNIT = 'ovip-sys-radio-app.service'
 # The six stock HMI app units that the app queue / carousel starts and that
 # every live run has seen SIGSEGV without the Mesa/EGL drop-in. They are a
 # STATIC default on purpose: discovery below reads the shipped unit files, and
@@ -789,11 +790,20 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             summary['wayland_egl_sha256'] = hashlib.sha256(
                 wlegl_bytes).hexdigest()
         mesa_wayland_units = discover_mesa_wayland_client_units()
+        # RadioApp is a shipped Wayland client, but it is not one of the six
+        # carousel tiles. Pack its Mesa drop-in only on the opt-in radio-mock
+        # lane so default non-mock boots stay byte-identical when discovery
+        # cannot see the unit tree.
+        radio_mock = os.environ.get('NAC_STOCK_RADIO_MOCK') == '1'
+        if radio_mock and RADIO_APP_UNIT not in mesa_wayland_units:
+            mesa_wayland_units = tuple(sorted((*mesa_wayland_units, RADIO_APP_UNIT)))
         members.append(('nac-full/helpers/libNacSettingsPath.so',
                         build_settings_path_guard(), 0o755))
         for unit in mesa_wayland_units:
             body = MESA_WAYLAND_DROPIN_BODY
-            if unit in HMI_APP_UNITS:
+            order_as_hmi_app = unit in HMI_APP_UNITS or (
+                radio_mock and unit == RADIO_APP_UNIT)
+            if order_as_hmi_app:
                 # The early Settings start and stock D-Bus activation can
                 # bypass the broker queue's compositor poll. Order the units
                 # themselves, including activations started outside the queue.
