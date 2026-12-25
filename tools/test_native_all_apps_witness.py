@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+"""Offline unit tests for tools/native_all_apps_witness.py."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import native_all_apps_witness as witness
+import w91_carousel_probe as probe
+
+
+def _make_blank(path: Path) -> Path:
+    Image.new("RGB", (1920, 720), (0, 0, 0)).save(path)
+    return path
+
+
+def _make_loading(path: Path) -> Path:
+    """Stock module-loading panel: blue header divider + sparse dark body."""
+    im = Image.new("RGB", (1920, 720), (0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((480, 150, 1439, 157), fill=(20, 120, 210))
+    im.save(path)
+    return path
+
+
+def _make_carousel(path: Path) -> Path:
+    im = Image.new("RGB", (1920, 720), (0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    for x in (565, 1355):
+        for y in (120, 360, 600):
+            draw.rectangle((x - 60, y - 40, x + 60, y + 40), fill=(220, 220, 220))
+    im.save(path)
+    return path
+
+
+def _make_foreground(path: Path, accent=(60, 140, 200)) -> Path:
+    im = Image.new("RGB", (1920, 720), (10, 20, 30))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((500, 160, 1420, 560), fill=accent)
+    im.save(path)
+    return path
+
+
+def _passing_open():
+    return {
+        "open": True,
+        "reasons": [],
+        "loading_panel": False,
+        "six_tiles": False,
+        "center_bright": 20000,
+        "diff_vs_before": 30000,
+        "diff_vs_carousel": 25000,
+    }
+
+
+def _passing_home(seq=2):
+    return {
+        "six_tiles_heuristic": True,
+        "trace": {
+            "observed_home_sequences": [seq],
+            "filter_accepted": True,
+            "carousel_show_calls": 1,
+            "carousel_return_paths": 1,
+        },
+    }
+
+
+def _tile_record(name, *, open_info=None, home_info=None):
+    return {
+        "name": name,
+        "open": open_info or _passing_open(),
+        "home": home_info or _passing_home(),
+    }
+
+
+class GateAndCli(unittest.TestCase):
+    def test_gate_slot_requires_held_slot(self):
+        self.assertEqual(witness.gate_slot({
+            "NAC_QEMU_GATE_HELD": "1", "NAC_QEMU_SLOT": "4"}), "4")
+        for env in ({}, {"NAC_QEMU_GATE_HELD": "1"},
+                    {"NAC_QEMU_GATE_HELD": "1", "NAC_QEMU_SLOT": "x"},
+                    {"NAC_QEMU_GATE_HELD": "1", "NAC_QEMU_SLOT": "0"},
+                    {"NAC_QEMU_GATE_HELD": "0", "NAC_QEMU_SLOT": "1"}):
+            with self.subTest(env=env), self.assertRaises(SystemExit):
+                witness.gate_slot(env)
+
+    def test_live_main_refuses_without_gate(self):
+        with mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(witness, "run_live") as live:
+            with self.assertRaises(SystemExit) as raised:
+                witness.main(["--out", "/tmp/nac-all-apps-should-not-run"])
+            self.assertIn("gate", str(raised.exception).lower())
+            live.assert_not_called()
+
+    def test_list_tiles_and_dry_run_do_not_need_gate_or_qemu(self):
+        env = {k: v for k, v in os.environ.items() if k != "NAC_QEMU_GATE_HELD"}
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(witness, "run_live") as live, \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(witness.main(["--list-tiles"]), 0)
+            listed = json.loads(stdout.getvalue())
+            names = [row["name"] for row in listed["tiles"]]
+            self.assertEqual(names, list(witness.ALL_TILE_NAMES))
+            self.assertFalse(listed["vehicle_tested"])
+            live.assert_not_called()
+
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(witness, "run_live") as live, \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            self.assertEqual(witness.main(["--dry-run", "--tiles", "media,settings"]), 0)
+            plan = json.loads(stdout.getvalue())
+            self.assertEqual([row["name"] for row in plan["tiles"]],
+                             ["media", "settings"])
+            self.assertEqual(plan["tiles"][0]["xy"], [565, 120])
+            self.assertEqual(plan["tiles"][1]["xy"], [1810, 142])
+            self.assertFalse(plan["installable"])
+            live.assert_not_called()
+
+
+class TileSelection(unittest.TestCase):
+    def test_default_all_is_six_carousel_tiles(self):
+        self.assertEqual(witness.parse_tiles("all"), witness.CAROUSEL_TILES)
+        self.assertEqual(witness.parse_tiles(None), witness.CAROUSEL_TILES)
+        self.assertEqual(len(witness.CAROUSEL_TILES), 6)
+
+    def test_subset_aliases_and_settings(self):
+        self.assertEqual(witness.parse_tiles("media,nav,gear"),
+                         ("media", "navigation", "settings"))
+        self.assertEqual(witness.parse_tiles("all-with-settings"),
+                         witness.ALL_TILE_NAMES)
+        self.assertEqual(witness.parse_tiles("phone,phone,climate"),
+                         ("phone", "climate"))
+
+    def test_unknown_or_empty_selection_fails_closed(self):
+        with self.assertRaises(ValueError):
+            witness.parse_tiles("radio")
+        with self.assertRaises(ValueError):
+            witness.parse_tiles(",")
+        with self.assertRaises(SystemExit):
+            witness.main(["--dry-run", "--tiles", "radio"])
+
+    def test_verified_coordinates(self):
+        expected = {
+            "media": (565, 120),
+            "climate": (565, 600),
+            "navigation": (565, 360),
+            "drive": (1355, 600),
+            "phone": (1355, 120),
+            "apps": (1355, 360),
+            "settings": (1810, 142),
+        }
+        for name, xy in expected.items():
+            self.assertEqual(witness.TILES[name]["xy"], xy)
+
+    def test_launcher_is_headless_stock_ui_on_this_host(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "run-native-qemu.sh").write_text("#!/bin/sh\n")
+            self.assertEqual(
+                witness.launcher_command(root),
+                ["sh", str(root / "run-native-qemu.sh"), "--stock-ui", "--headless"])
+            nav = root / "map.img"
+            nav.write_bytes(b"map")
+            cmd = witness.launcher_command(root, nav_map=nav)
+            self.assertEqual(cmd[-2:], ["--nav-map", str(nav.absolute())])
+
+
+class PixelGates(unittest.TestCase):
+    def test_black_centre_is_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            blank = _make_blank(d / "blank.png")
+            info = witness.classify_open_frame(blank, before, carousel)
+            self.assertFalse(info["open"])
+            self.assertIn("black_or_dim_centre", info["reasons"])
+            self.assertEqual(probe.center_bright_pixels(blank), 0)
+
+    def test_loading_panel_is_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            loading = _make_loading(d / "loading.png")
+            self.assertTrue(probe.has_module_loading_panel(loading))
+            info = witness.classify_open_frame(loading, before, carousel)
+            self.assertFalse(info["open"])
+            self.assertTrue(info["loading_panel"])
+            self.assertIn("loading_panel", info["reasons"])
+
+    def test_genuine_foreground_is_accepted(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            fg = _make_foreground(d / "fg.png")
+            info = witness.classify_open_frame(fg, before, carousel)
+            self.assertTrue(info["open"], info)
+            self.assertGreaterEqual(info["center_bright"], witness.MIN_CENTER_BRIGHT)
+            self.assertFalse(info["loading_panel"])
+            self.assertFalse(info["six_tiles"])
+
+    def test_carousel_frame_is_not_an_app_open(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            info = witness.classify_open_frame(carousel, before, carousel)
+            self.assertFalse(info["open"])
+            self.assertIn("carousel_still_visible", info["reasons"])
+
+
+class HomeAndVerdict(unittest.TestCase):
+    def test_missing_counted_home_is_rejected(self):
+        ok, reasons = witness.counted_home_ok(
+            {"observed_home_sequences": [2], "filter_accepted": True,
+             "carousel_show_calls": 0},
+            True)
+        self.assertFalse(ok)
+        self.assertIn("missing_counted_show_call", reasons)
+
+        ok, reasons = witness.counted_home_ok(
+            {"observed_home_sequences": [], "filter_accepted": None,
+             "carousel_show_calls": 1},
+            True)
+        self.assertFalse(ok)
+        self.assertIn("missing_counted_home_sequence", reasons)
+        self.assertIn("home_filter_not_accepted", reasons)
+
+        ok, reasons = witness.counted_home_ok(_passing_home()["trace"], False)
+        self.assertFalse(ok)
+        self.assertIn("six_tile_heuristic_failed", reasons)
+
+        ok, reasons = witness.counted_home_ok(_passing_home()["trace"], True)
+        self.assertTrue(ok)
+        self.assertEqual(reasons, [])
+
+    def test_partial_subset_pass_and_fail(self):
+        requested = witness.parse_tiles("media,phone")
+        passing = [
+            _tile_record("media"),
+            _tile_record("phone"),
+        ]
+        verdict = witness.overall_verdict(
+            requested, passing, sha_match=True, cleanup_ok=True)
+        self.assertTrue(verdict["pass"], verdict)
+        self.assertEqual(verdict["failed"], [])
+
+        failing = [
+            _tile_record("media"),
+            _tile_record("phone", home_info={
+                "six_tiles_heuristic": True,
+                "trace": {"observed_home_sequences": [3],
+                          "filter_accepted": False,
+                          "carousel_show_calls": 1},
+            }),
+        ]
+        verdict = witness.overall_verdict(
+            requested, failing, sha_match=True, cleanup_ok=True)
+        self.assertFalse(verdict["pass"])
+        self.assertEqual(verdict["failed"], ["phone"])
+
+        missing = [_tile_record("media")]
+        verdict = witness.overall_verdict(
+            requested, missing, sha_match=True, cleanup_ok=True)
+        self.assertFalse(verdict["pass"])
+        self.assertEqual(verdict["missing"], ["phone"])
+
+    def test_rootfs_hash_mismatch_fails_even_when_tiles_pass(self):
+        requested = witness.parse_tiles("climate")
+        verdict = witness.overall_verdict(
+            requested, [_tile_record("climate")],
+            sha_match=False, cleanup_ok=True)
+        self.assertFalse(verdict["pass"])
+        self.assertIn("rootfs_sha_mismatch", verdict["reasons"])
+
+        verdict = witness.overall_verdict(
+            requested, [_tile_record("climate")],
+            sha_match=True, cleanup_ok=True, nav_sha_match=False)
+        self.assertFalse(verdict["pass"])
+        self.assertIn("nav_map_sha_mismatch", verdict["reasons"])
+
+    def test_cleanup_failure_blocks_pass(self):
+        verdict = witness.overall_verdict(
+            ("media",), [_tile_record("media")],
+            sha_match=True, cleanup_ok=False)
+        self.assertFalse(verdict["pass"])
+        self.assertIn("cleanup_not_verified", verdict["reasons"])
+
+
+class ConsoleAccounting(unittest.TestCase):
+    def test_exception_accounting_classifies_apps_and_deduplicates(self):
+        log = "\n".join([
+            "NAC_FULLOS_REPORT_DONE",
+            "[  10.0] Exception: Occurred for PID 11 (/usr/bin/MediaApplication)",
+            "Exception: Occurred for PID 11 (/usr/bin/MediaApplication)",
+            "Exception: Starting wd_trigger@11.service for PID: 11",
+            "[  20.0] Exception: Occurred for PID 22 (/usr/bin/ovip/HMIInternalApplication/HMIInternalApplication-platformwayland)",
+            "Exception: Occurred for PID 33 (/usr/bin/DriveApplication)",
+            "Exception: Occurred for PID 44 (/usr/bin/DispMgrDaemon)",
+            "NAC_GAL2D_BLIT status=ok",
+            "NAC_FULLOS_FAILED_COUNT n=2",
+        ])
+        acct = witness.app_exception_accounting(log)
+        self.assertEqual(acct["per_app"]["media"]["occurred"], 1)
+        self.assertEqual(acct["per_app"]["media"]["wd_trigger"], 1)
+        self.assertEqual(acct["per_app"]["hmi"]["occurred"], 1)
+        self.assertEqual(acct["per_app"]["drive"]["occurred"], 1)
+        self.assertEqual(acct["per_app"]["other"]["occurred"], 1)
+        self.assertEqual(acct["occurred_count"], 4)
+        self.assertEqual(witness.parse_failed_count(log), 2)
+        self.assertTrue(witness.gal2d_blit_ok(log))
+        self.assertIsNone(witness.parse_failed_count("no markers"))
+        self.assertFalse(witness.gal2d_blit_ok("NAC_GAL2D_BLIT status=fail"))
+
+    def test_honesty_flags_are_always_false(self):
+        self.assertEqual(witness.HONESTY, {
+            "vehicle_tested": False,
+            "installable": False,
+            "installability_verified": False,
+        })
+
+
+if __name__ == "__main__":
+    unittest.main()
