@@ -62,7 +62,14 @@ ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 # exact QEMU binary and qemu-plugin.h it is loaded into. Both hosts build the
 # same v11.1.4 source, so the header digest is shared while the binaries differ.
 QEMU_PINS = {
-    'darwin': '02c462bfb28cd3a96df10380b0fa8557ef5418cae7a1434c92772d2893216af3',
+    # The current unified Cocoa build carries all nine tools/patches in
+    # tools/build_qemu_native.sh order (VUC sync with NAC_VUC_HOME_TRIGGER and
+    # RTP sequence stamping, I2C clean NACK, secure-CP15 migration, snapshot
+    # seed, GPT 3 MHz, LCDIF (+vsync), HS usb-audio, and nac-gal2d with the
+    # hardened RAM-only mapping from 2913f1d1). Re-pinned from the installed
+    # Dec-25 macOS build; the earlier 02c462bf... was the seven-patch Cocoa
+    # binary.
+    'darwin': 'c2caf83783dc4c417555da71ad93e241b3908050b126360148562a28d4587f9f',
     # The current unified build carries all nine tools/patches in
     # tools/build_qemu_native.sh order (VUC sync with NAC_VUC_HOME_TRIGGER and
     # RTP sequence stamping, I2C clean NACK, secure-CP15 migration, snapshot
@@ -75,9 +82,13 @@ QEMU_PINS = {
 }
 HEADER_PIN = '335d4e472067e914add598b60d1f7cf0dc029cd48f62f66656d6a88c54d8d9f9'
 HEADERS = {
-    'darwin': (Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h'),),
     # build_qemu_native.sh installs the pinned header beside the binary; the
     # QEMU_SRC default is the v11.1.4 checkout that build was made from.
+    # Homebrew qemu is 11.2.0 and will drift past v11.1.4, so it is last.
+    'darwin': (Path.home() / 'nac-qemu-native/include/qemu-plugin.h',
+               Path(os.environ.get('QEMU_SRC', '/tmp/nac-native-11.1.4')) /
+               'include/plugins/qemu-plugin.h',
+               Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')),
     'linux': (Path.home() / 'nac-qemu-native/include/qemu-plugin.h',
               Path(os.environ.get('QEMU_SRC', '/tmp/nac-native-11.1.4')) /
               'include/plugins/qemu-plugin.h'),
