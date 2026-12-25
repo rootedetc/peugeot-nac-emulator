@@ -37,6 +37,11 @@ BUTTON_COMMANDS = {
     "Next track": None,
 }
 UNKNOWN_MAPPING = "No verified VUC key frame for this control."
+QUEUE_REQUIRED = "Provide the running VM's VUC queue path for non-HOME keys."
+FMUX_BUTTONS = tuple(
+    label for label, command in BUTTON_COMMANDS.items() if command is not None
+)
+POLL_MS = 500
 
 
 def tip_for(label):
@@ -52,6 +57,52 @@ def tip_for(label):
         fmux_key_payload(name).hex(" "), flux)
 
 
+def button_enabled(label, *, path=None, home_counter=None):
+    """Whether the Tk control can send this label with the given paths."""
+    command = BUTTON_COMMANDS.get(label)
+    if command is None:
+        return False
+    if command == "home":
+        return home_counter is not None or path is not None
+    return path is not None
+
+
+def read_home_counter(home_counter):
+    if home_counter is None:
+        return None
+    try:
+        return int(Path(home_counter).read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def queue_bytes(path):
+    if path is None:
+        return None
+    try:
+        return Path(path).stat().st_size if Path(path).exists() else 0
+    except OSError:
+        return None
+
+
+def lane_feedback(path=None, home_counter=None):
+    """Live HOME-counter and inject-queue sizes for the status line."""
+    parts = []
+    if home_counter is not None:
+        count = read_home_counter(home_counter)
+        if count is None:
+            parts.append("HOME counter unavailable")
+        else:
+            parts.append("HOME counter %d" % count)
+    if path is not None:
+        size = queue_bytes(path)
+        if size is None:
+            parts.append("queue unavailable")
+        else:
+            parts.append("queue %d B" % size)
+    return " · ".join(parts) if parts else "Ready"
+
+
 def send_button(path, label, *, home_counter=None, dry_run=False):
     command = BUTTON_COMMANDS[label]
     if command is None:
@@ -61,18 +112,27 @@ def send_button(path, label, *, home_counter=None, dry_run=False):
     if path is None and not dry_run:
         if command == "home":
             raise ValueError("Provide the VM HOME counter or VUC queue path.")
-        raise ValueError("Provide the running VM's VUC queue path for non-HOME keys.")
+        raise ValueError(QUEUE_REQUIRED)
     if not dry_run and (not path.parent.is_dir()
                         or (path.exists() and not path.is_file())):
         raise ValueError("The VM queue directory or file is unavailable.")
     return queue_command(path, command, dry_run=dry_run)
 
 
+def tk_unavailable_hint():
+    if os.uname().sysname == "Darwin":
+        return ("Tk is unavailable. On macOS, try /usr/bin/python3 "
+                "(Homebrew python3 often lacks _tkinter).")
+    return ("Tk is unavailable. On Linux, install python3-tk "
+            "(Debian/Ubuntu) or python3-tkinter.")
+
+
 def show_window(tk, root, path, home_counter=None):
     root.title("NAC quick buttons")
+    root.minsize(720, 220)
     panel = tk.Frame(root, padx=10, pady=10)
-    panel.pack()
-    status = tk.StringVar(value="Ready")
+    panel.pack(fill="both", expand=True)
+    status = tk.StringVar(value=lane_feedback(path, home_counter))
     tooltip = None
 
     def hide_tip(_event=None):
@@ -87,29 +147,54 @@ def show_window(tk, root, path, home_counter=None):
         tooltip = tk.Toplevel(root)
         tooltip.overrideredirect(True)
         tooltip.geometry(f"+{event.x_root + 10}+{event.y_root + 16}")
-        tk.Label(tooltip, text=tip_for(label), relief="solid",
+        text = tip_for(label)
+        if not button_enabled(label, path=path, home_counter=home_counter):
+            if BUTTON_COMMANDS.get(label) not in (None, "home"):
+                text = QUEUE_REQUIRED
+        tk.Label(tooltip, text=text, relief="solid",
                  borderwidth=1, padx=5, pady=3).pack()
+
+    def refresh_status(prefix=None):
+        live = lane_feedback(path, home_counter)
+        status.set("%s — %s" % (prefix, live) if prefix else live)
+
+    def poll_lane():
+        current = status.get()
+        # Keep a just-reported send/error prefix until the next press; the
+        # live suffix still tracks the counter and queue.
+        prefix = None
+        if " — " in current:
+            prefix = current.split(" — ", 1)[0]
+        refresh_status(prefix)
+        root.after(POLL_MS, poll_lane)
 
     def press(label):
         try:
             send_button(path, label, home_counter=home_counter)
         except (OSError, ValueError) as exc:
-            status.set(f"Queue error: {exc}")
+            refresh_status("Queue error: %s" % exc)
         else:
-            status.set(f"{label} queued")
+            refresh_status("%s queued" % label)
 
+    last_row = 0
     for index, (label, command) in enumerate(BUTTON_COMMANDS.items()):
         row, column = divmod(index, 7)
-        button = tk.Button(panel, text=label, command=partial(press, label))
+        last_row = row
+        button = tk.Button(panel, text=label, command=partial(press, label),
+                           width=16)
         button.grid(row=row, column=column, padx=2, pady=2, sticky="ew")
         button.bind("<Enter>", partial(show_tip, label))
         button.bind("<Leave>", hide_tip)
-        if command is None:
+        if not button_enabled(label, path=path, home_counter=home_counter):
             button.configure(state=tk.DISABLED)
+        panel.grid_columnconfigure(column, weight=1)
 
-    tk.Label(panel, textvariable=status, anchor="w", wraplength=430).grid(
-        row=row + 1, column=0, columnspan=7, sticky="ew", pady=(8, 0)
+    tk.Label(panel, textvariable=status, anchor="w", wraplength=680,
+             justify="left").grid(
+        row=last_row + 1, column=0, columnspan=7, sticky="ew", pady=(8, 0)
     )
+    root.protocol("WM_DELETE_WINDOW", root.destroy)
+    root.after(POLL_MS, poll_lane)
     root.mainloop()
 
 
@@ -131,10 +216,14 @@ def main(argv=None):
     if path is not None and (not path.parent.is_dir()
                              or (path.exists() and not path.is_file())):
         parser.error("the VM queue directory or file is unavailable")
+    if os.uname().sysname == "Linux" and not (
+            os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        parser.error("no DISPLAY or WAYLAND_DISPLAY: the Tk window needs a "
+                     "Linux graphical session")
     try:
         import tkinter as tk
     except ImportError:
-        parser.error("Tk is unavailable. On macOS, try /usr/bin/python3.")
+        parser.error(tk_unavailable_hint())
     try:
         root = tk.Tk()
     except tk.TclError as exc:

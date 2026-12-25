@@ -1,9 +1,11 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from nac_quick_buttons import (BUTTON_COMMANDS, UNKNOWN_MAPPING, send_button,
-                               tip_for)
+from nac_quick_buttons import (BUTTON_COMMANDS, FMUX_BUTTONS, QUEUE_REQUIRED,
+                               UNKNOWN_MAPPING, button_enabled, lane_feedback,
+                               send_button, tip_for, tk_unavailable_hint)
 from native_vuc_rtp import (VUC_FMUX_KEYS, encode_command, fmux_key_frame,
                             home_key_frame, queue_text)
 
@@ -87,3 +89,50 @@ class QuickButtonsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 send_button(path, "HOME")
             self.assertFalse(path.parent.exists())
+
+    def test_ten_verified_fmux_buttons_are_enabled_with_a_queue(self):
+        self.assertEqual(len(FMUX_BUTTONS), 10)
+        self.assertEqual(
+            FMUX_BUTTONS,
+            ("Media", "Climate", "Navigation", "Driving functions", "Phone",
+             "Applications", "Settings", "HOME", "Volume up", "Volume down"))
+        with tempfile.TemporaryDirectory() as directory:
+            queue = Path(directory) / "nac-vuc-inject.hex"
+            counter = Path(directory) / "nac-vuc-home.count"
+            counter.write_text("0\n")
+            for label in FMUX_BUTTONS:
+                with self.subTest(label=label):
+                    self.assertTrue(button_enabled(
+                        label, path=queue, home_counter=counter))
+            self.assertFalse(button_enabled("Back", path=queue,
+                                            home_counter=counter))
+
+    def test_home_only_session_disables_non_home_fmux(self):
+        with tempfile.TemporaryDirectory() as directory:
+            counter = Path(directory) / "nac-vuc-home.count"
+            counter.write_text("0\n")
+            self.assertTrue(button_enabled("HOME", home_counter=counter))
+            self.assertFalse(button_enabled("Media", home_counter=counter))
+            self.assertIn("queue path", QUEUE_REQUIRED)
+
+    def test_live_counter_and_queue_feedback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            queue = Path(directory) / "nac-vuc-inject.hex"
+            counter = Path(directory) / "nac-vuc-home.count"
+            counter.write_text("3\n")
+            queue.write_text("aaaa\n")
+            text = lane_feedback(queue, counter)
+            self.assertIn("HOME counter 3", text)
+            self.assertIn("queue 5 B", text)
+            send_button(queue, "HOME", home_counter=counter)
+            self.assertIn("HOME counter 4", lane_feedback(queue, counter))
+            send_button(queue, "Media")
+            self.assertGreater(queue.stat().st_size, 5)
+            self.assertIn("queue ", lane_feedback(queue, counter))
+
+    def test_tk_hint_covers_macos_and_linux(self):
+        hint = tk_unavailable_hint()
+        if os.uname().sysname == "Darwin":
+            self.assertIn("/usr/bin/python3", hint)
+        else:
+            self.assertIn("python3-tk", hint)
