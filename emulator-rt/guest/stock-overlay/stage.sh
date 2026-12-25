@@ -151,6 +151,7 @@ NAC_STAGE_OVERLAY
             /run/nac-etc-systemd/ovip-core-audio-shm-updater.service.d \
             /run/nac-etc-systemd/media-audiomanager.service.d \
             /run/nac-etc-systemd/brs-amfmcore.service.d \
+            /run/nac-etc-systemd/pulseaudio.service.d \
             /run/nac-etc-systemd/ovip-sys-media-app.service.d \
             /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d \
             /run/nac-etc-systemd/ovip-sys-veh-climate.service.d \
@@ -247,6 +248,16 @@ EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/brs-amfmcore.service.d/zz-nac-stock-radio.conf
 [Service]
 TimeoutStartSec=600s
+EOF
+        # pulseaudio.service is Type=notify and the shipped unit sets no
+        # TimeoutStartSec, so it inherits systemd's 90 s default. Under TCG
+        # the first start expired (`pulseaudio.service operation timed out.
+        # Aborting with crashDump.`) before the null-sink READY edge; Restart=
+        # later brought the socket up. Move only the start deadline.
+        $BB cat <<'EOF' > /run/nac-etc-systemd/pulseaudio.service.d/zz-nac-stock-pulse.conf
+[Service]
+TimeoutStartSec=300
+TimeoutStopSec=600s
 EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
@@ -353,7 +364,7 @@ Type=simple
 ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
-        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=21"
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=22"
         # Evidence line: which of the six app units actually have the
         # Mesa/wayland client drop-in on the staged /etc overlay. A run log
         # without them is the only way to tell an env regression apart from a

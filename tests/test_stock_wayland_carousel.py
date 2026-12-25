@@ -112,6 +112,21 @@ class StockWaylandCarouselStaging(unittest.TestCase):
         self.assertIn('/run/nac-etc-systemd/brs-amfmcore.service.d \\\n',
                       self.stage_text)
 
+        # pulseaudio.service is Type=notify with no TimeoutStartSec, so it
+        # inherits systemd's 90 s default and timed out under TCG. Move only
+        # the start deadline; the stock unit arms no watchdog.
+        m = re.search(
+            r'pulseaudio\.service\.d/zz-nac-stock-pulse\.conf\n'
+            r'(.*?)\nEOF', self.stage_text, re.S)
+        self.assertIsNotNone(m, 'missing pulseaudio start-budget drop-in')
+        pulse = m.group(1)
+        self.assertIn('[Service]', pulse)
+        self.assertIn('TimeoutStartSec=300', pulse)
+        self.assertNotIn('WatchdogSec', pulse)
+        self.assertNotIn('ExecStart=', pulse)
+        self.assertIn('/run/nac-etc-systemd/pulseaudio.service.d \\\n',
+                      self.stage_text)
+
     def test_broker_stock_carousel_home_trigger_uses_stock_dbus_methods(self) -> None:
         m = re.search(
             r'nac-broker\.service\.d/zz-nac-stock-carousel\.conf\n(.*?)\nEOF',
