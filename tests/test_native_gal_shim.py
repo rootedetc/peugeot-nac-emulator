@@ -476,6 +476,7 @@ journalctl() { echo "main process exited, status=127/NOTFOUND"; }
             dropin = files[name]
             self.assertIn(b'Environment=NAC_GAL2D_WITNESS=1\n', dropin)
             self.assertIn(b'Environment=NAC_GAL2D_STATS=1\n', dropin)
+            self.assertIn(b'Environment=NAC_GAL2D_MAP_TRACE=1\n', dropin)
             self.assertIn(b'StandardError=tty\n', dropin)
             self.assertIn(b'TTYPath=/dev/console\n', dropin)
 

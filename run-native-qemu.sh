@@ -1015,12 +1015,41 @@ zig=$assets/tools/zig/zig
 qemu=${NAC_QEMU:-$HOME/nac-qemu-native/qemu-system-arm}
 if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
     # Opt-in ECSPI1 VUC peer (tools/patches/qemu-vuc-sync.patch): only a QEMU
-    # built with that patch clocks the peer, so default to the dedicated build
-    # destination instead of silently running the unpatched stock binary.
+    # built with that patch clocks the peer, so default to a VUC-synced build
+    # instead of silently running the unpatched stock binary.
     # Reproduce from the repo:
+    #   sh tools/build_qemu_native.sh
     #   QEMU_DEST=$HOME/nac-qemu-native-vuc sh tools/build_qemu_native.sh
-    qemu=${NAC_VUC_QEMU:-$HOME/nac-qemu-native-vuc/qemu-system-arm}
-    [ -s "$qemu" ] || { echo "NAC_NATIVE_VUC_SYNC=1 needs the VUC-synced QEMU: set NAC_VUC_QEMU or build it with QEMU_DEST=\$HOME/nac-qemu-native-vuc sh tools/build_qemu_native.sh" >&2; exit 2; }
+    # The dedicated VUC destination may still be a pre-gal2d build. While
+    # GAL2D is on (the default), skip a real binary that lacks nac-gal2d:
+    # the DTB still enumerates /dev/uio0, MAGIC never appears, and libGAL
+    # reports mmio-absent for every eligible blit.
+    if [ -n "${NAC_VUC_QEMU:-}" ]; then
+        qemu=$NAC_VUC_QEMU
+    else
+        qemu=
+        for candidate in "$HOME/nac-qemu-native-vuc/qemu-system-arm" \
+                         "$HOME/nac-qemu-native/qemu-system-arm"; do
+            [ -s "$candidate" ] || continue
+            if [ "$gal_shim" = 1 ] && [ "$gal2d" = 1 ] &&
+               ! LC_ALL=C grep -aq nac-gal2d "$candidate"; then
+                continue
+            fi
+            qemu=$candidate
+            break
+        done
+        if [ -z "$qemu" ] && { [ "$gal_shim" != 1 ] || [ "$gal2d" != 1 ]; }; then
+            qemu=${NAC_VUC_QEMU:-$HOME/nac-qemu-native-vuc/qemu-system-arm}
+            [ -s "$qemu" ] || qemu=$HOME/nac-qemu-native/qemu-system-arm
+        fi
+    fi
+    [ -n "$qemu" ] && [ -s "$qemu" ] || { echo "NAC_NATIVE_VUC_SYNC=1 needs the VUC-synced QEMU: set NAC_VUC_QEMU or build it with sh tools/build_qemu_native.sh" >&2; exit 2; }
+fi
+if [ "$gal_shim" = 1 ] && [ "$gal2d" = 1 ] && [ -n "${qemu:-}" ] && [ -s "$qemu" ]; then
+    if ! LC_ALL=C grep -aq nac-gal2d "$qemu"; then
+        echo "NAC_GAL2D=1 needs a QEMU built with nac-gal2d (nine-patch unified install at \$HOME/nac-qemu-native). Selected binary $qemu lacks the device; a stale VUC-only build maps /dev/uio0 without MAGIC and libGAL reports mmio-absent." >&2
+        exit 2
+    fi
 fi
 # Headed Cocoa and SDL expose the HOME queue. Match cocoa/sdl even after
 # --scale rewrites the backend to cocoa,zoom-to-fit=... or sdl,... .

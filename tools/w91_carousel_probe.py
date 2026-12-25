@@ -54,9 +54,15 @@ ROOTFS_MIN_BYTES = 900 * 1024 * 1024  # tools/check_assets.py REQUIRED entry
 STOCK_INITRD = Path('emulator-rt/images/rt-stock-full.cpio.gz')
 WHD_MIN_BYTES = 100 * 1024 * 1024  # tools/check_assets.py REQUIRED entry
 # run-native-qemu.sh precedence for NAC_NATIVE_VUC_SYNC=1: the dedicated VUC
-# destination it names first, then the ordinary unified seven-patch install.
+# destination it names first, then the ordinary unified install. A real
+# binary that lacks nac-gal2d is skipped while GAL2D is on (the default):
+# the DTB still enumerates /dev/uio0, but MAGIC never appears and libGAL
+# reports mmio-absent for every eligible blit.
 QEMU_INSTALLS = ('nac-qemu-native-vuc/qemu-system-arm',
                  'nac-qemu-native/qemu-system-arm')
+GAL2D_MARKER = b'nac-gal2d'
+# Unit-test stand-ins are a few bytes; real qemu-system-arm builds are tens of MiB.
+QEMU_STUB_MAX_BYTES = 1_000_000
 REQUIRED_ASSETS = (
     (ROOTFS_IMAGE, ROOTFS_MIN_BYTES, 'boot SD rootfs, mounted snapshot=on'),
     (STOCK_INITRD, 1, 'stock initramfs the launcher appends to'),
@@ -94,16 +100,42 @@ def qemu_candidates(environ=None) -> list[Path]:
     return [home / relative for relative in QEMU_INSTALLS]
 
 
+def gal2d_required(environ=None) -> bool:
+    """GAL2D is on unless the caller explicitly opted out with NAC_GAL2D=0."""
+    env = os.environ if environ is None else environ
+    return env.get('NAC_GAL2D', '1') != '0'
+
+
+def qemu_has_gal2d(path: Path) -> bool:
+    """True for a unit-test stub or a real QEMU that carries nac-gal2d."""
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return False
+    if size < QEMU_STUB_MAX_BYTES:
+        return True
+    try:
+        return GAL2D_MARKER in path.read_bytes()
+    except OSError:
+        return False
+
+
 def resolve_vuc_qemu(environ=None) -> Path:
     """Resolve the VUC-capable QEMU binary or fail fast with the build hint.
 
-    The lane needs the ECSPI1 VUC peer clock, which the unified seven-patch
+    The lane needs the ECSPI1 VUC peer clock, which the unified nine-patch
     build already carries, so the ordinary install is a supported default. An
     explicit NAC_VUC_QEMU is used when it exists and rejected when it does not;
-    it is never silently replaced by a different binary.
+    it is never silently replaced by a different binary. While GAL2D is on, a
+    real binary without nac-gal2d is skipped (automatic selection) or rejected
+    (explicit override): mapping the UIO node of a QEMU that never realized
+    the MMIO device leaves MAGIC absent and every eligible blit on mmio-absent.
     """
     env = os.environ if environ is None else environ
     candidates = qemu_candidates(env)
+    skipped_no_gal2d = []
+    require_gal2d = gal2d_required(env)
+    explicit = env.get('NAC_VUC_QEMU')
     for candidate in candidates:
         if candidate.is_file() and candidate.stat().st_size > 0:
             if not os.access(candidate, os.X_OK):
@@ -111,16 +143,31 @@ def resolve_vuc_qemu(environ=None) -> Path:
                     f'QEMU binary is not executable: {candidate}\n'
                     '  hint     : chmod +x it, or set NAC_VUC_QEMU '
                     'to another build')
+            if require_gal2d and not qemu_has_gal2d(candidate):
+                skipped_no_gal2d.append(candidate)
+                if explicit:
+                    raise SystemExit(
+                        f'NAC_VUC_QEMU={candidate} lacks nac-gal2d\n'
+                        '  hint     : GAL2D needs the nine-patch unified QEMU '
+                        'at $HOME/nac-qemu-native/qemu-system-arm '
+                        '(sh tools/build_qemu_native.sh), or set NAC_GAL2D=0')
+                continue
             return candidate
-    explicit = env.get('NAC_VUC_QEMU')
     head = (f'NAC_VUC_QEMU={explicit} is not a usable QEMU binary'
             if explicit else
             'No VUC-synced QEMU build found for the native stock HOME lane')
     tried = ' | '.join(str(candidate) for candidate in candidates)
+    extra = ''
+    if skipped_no_gal2d:
+        skipped = ' | '.join(str(candidate) for candidate in skipped_no_gal2d)
+        extra = (f'\n  skipped  : {skipped} (no nac-gal2d; GAL2D would stay '
+                 'mmio-absent)')
+        head = ('No GAL2D-capable VUC QEMU build found for the native stock '
+                'HOME lane')
     raise SystemExit(
         f'{head}\n'
-        f'  tried    : {tried}\n'
-        '  hint     : build the unified seven-patch QEMU with\n'
+        f'  tried    : {tried}{extra}\n'
+        '  hint     : build the unified nine-patch QEMU with\n'
         '               sh tools/build_qemu_native.sh\n'
         '             (dedicated VUC destination:\n'
         '               QEMU_DEST=$HOME/nac-qemu-native-vuc sh '

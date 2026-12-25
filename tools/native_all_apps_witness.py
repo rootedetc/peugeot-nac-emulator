@@ -717,14 +717,21 @@ def run_live(args, env=None) -> dict:
                 raise RuntimeError("Initial counted HOME carousel was not observed")
 
             current_carousel = carousel_png
+            continue_on_fail = bool(getattr(args, "continue_on_fail", False))
             for index, name in enumerate(requested, 1):
                 info = TILES[name]
                 tx, ty = info["xy"]
+                # Compare the open against the frame immediately before this
+                # tap. The boot capture (01-before-home.png) is often already
+                # Settings, so a Settings-first gear tap would otherwise score
+                # Settings-vs-Settings and fail insufficient_diff_vs_before.
+                pretap_png = out / f"{index + 2:02d}-{name}-pretap.png"
+                capture_png(qmp, pretap_png)
                 app_png = out / f"{index + 2:02d}-{name}-app.png"
                 tap_t0 = time.monotonic()
                 tap_point(qmp, tx, ty)
                 fg = poll_for_foreground(
-                    qmp, app_png, before_png, current_carousel,
+                    qmp, app_png, pretap_png, pretap_png,
                     timeout_s=float(args.open_timeout),
                     interval_s=2.0,
                     wait_past_stable_ui=True,
@@ -732,7 +739,7 @@ def run_live(args, env=None) -> dict:
                 # Pixel helpers are the pass gate: loading, black centre, or a
                 # remaining carousel never count as an open, including a
                 # stable_ui settle that never reached a genuine app frame.
-                open_info = classify_open_frame(app_png, before_png, current_carousel)
+                open_info = classify_open_frame(app_png, pretap_png, pretap_png)
                 open_s = round(time.monotonic() - tap_t0, 2)
 
                 home_seq += 1
@@ -753,6 +760,7 @@ def run_live(args, env=None) -> dict:
                 record = evaluate_tile_record({
                     "name": name,
                     "tap_xy": [tx, ty],
+                    "pretap_png": pretap_png.name,
                     "open_png": app_png.name,
                     "home_png": home_png.name,
                     "open_s": open_s,
@@ -764,10 +772,12 @@ def run_live(args, env=None) -> dict:
                 result["tiles"].append(record)
                 result["steps"].append(record)
                 atomic_write_json(out / "summary.json", result)
+                if home_ok_heuristic:
+                    current_carousel = home_png
                 if not record["pass"]:
                     result["stop_reason"] = f"tile_failed:{name}"
-                    break
-                current_carousel = home_png
+                    if not continue_on_fail:
+                        break
             qmp.close()
             qmp = None
     except Exception as exc:
@@ -828,6 +838,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ready-timeout", type=float, default=900.0)
     parser.add_argument("--open-timeout", type=float, default=120.0)
     parser.add_argument("--home-timeout", type=float, default=25.0)
+    parser.add_argument("--continue-on-fail", action="store_true", default=False,
+                        help="keep tapping remaining tiles after a failure; "
+                             "exit remains non-zero if any tile fails")
     return parser
 
 

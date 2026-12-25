@@ -586,6 +586,9 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             if stats:
                 wayland_dropin += b'Environment=NAC_GAL2D_STATS=1\n'
             if witness or stats:
+                # Surface the otherwise-silent UIO/MAGIC probe on the console
+                # so a missing window is attributable (open/mmap/magic).
+                wayland_dropin += b'Environment=NAC_GAL2D_MAP_TRACE=1\n'
                 wayland_dropin += b'StandardError=tty\nTTYPath=/dev/console\n'
         members.append((
             'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',

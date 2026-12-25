@@ -219,6 +219,28 @@ class PixelGates(unittest.TestCase):
             self.assertFalse(info["open"])
             self.assertIn("carousel_still_visible", info["reasons"])
 
+    def test_settings_first_prehome_does_not_mask_a_genuine_open(self):
+        """01-before-home can already be Settings; compare against pretap carousel."""
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            prehome = _make_foreground(d / "01-before-home.png", accent=(60, 140, 200))
+            carousel = _make_carousel(d / "02-carousel.png")
+            settings = _make_foreground(d / "03-settings-app.png", accent=(60, 140, 200))
+            against_prehome = witness.classify_open_frame(settings, prehome, carousel)
+            self.assertFalse(against_prehome["open"])
+            self.assertIn("insufficient_diff_vs_before", against_prehome["reasons"])
+            self.assertLess(against_prehome["diff_vs_before"], witness.MIN_DIFF_BEFORE)
+            self.assertGreaterEqual(against_prehome["diff_vs_carousel"],
+                                    witness.MIN_DIFF_CAROUSEL)
+            against_pretap = witness.classify_open_frame(settings, carousel, carousel)
+            self.assertTrue(against_pretap["open"], against_pretap)
+            self.assertGreaterEqual(against_pretap["diff_vs_before"],
+                                    witness.MIN_DIFF_BEFORE)
+            self.assertGreaterEqual(against_pretap["center_bright"],
+                                    witness.MIN_CENTER_BRIGHT)
+            self.assertFalse(against_pretap["loading_panel"])
+            self.assertFalse(against_pretap["six_tiles"])
+
 
 class HomeAndVerdict(unittest.TestCase):
     def test_missing_counted_home_is_rejected(self):
@@ -398,6 +420,28 @@ class ConsoleAccounting(unittest.TestCase):
             "installable": False,
             "installability_verified": False,
         })
+
+    def test_continue_on_fail_defaults_off_and_fail_closed_exit(self):
+        parser = witness.build_parser()
+        defaults = parser.parse_args(["--out", "/tmp/nac-all-apps"])
+        self.assertFalse(defaults.continue_on_fail)
+        enabled = parser.parse_args(["--out", "/tmp/nac-all-apps",
+                                     "--continue-on-fail"])
+        self.assertTrue(enabled.continue_on_fail)
+        requested = witness.parse_tiles("settings,climate")
+        verdict = witness.overall_verdict(
+            requested,
+            [_tile_record("settings", open_info={
+                "open": False,
+                "reasons": ["insufficient_diff_vs_before"],
+                "loading_panel": False,
+                "six_tiles": False,
+                "center_bright": 20000,
+            }),
+             _tile_record("climate")],
+            sha_match=True, cleanup_ok=True)
+        self.assertFalse(verdict["pass"])
+        self.assertEqual(verdict["failed"], ["settings"])
 
 
 if __name__ == "__main__":

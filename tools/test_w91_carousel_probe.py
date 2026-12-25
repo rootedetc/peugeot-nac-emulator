@@ -731,6 +731,27 @@ class TestOfflinePrerequisites(unittest.TestCase):
             self.assertEqual(probe.resolve_vuc_qemu({'HOME': str(home)}),
                              home / probe.QEMU_INSTALLS[0])
 
+    def test_vuc_qemu_skips_a_real_binary_without_nac_gal2d(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            home = d / 'home'
+            stale = home / probe.QEMU_INSTALLS[0]
+            unified = home / probe.QEMU_INSTALLS[1]
+            stale.parent.mkdir(parents=True)
+            unified.parent.mkdir(parents=True)
+            stale.write_bytes(b'\0' * probe.QEMU_STUB_MAX_BYTES)
+            stale.chmod(0o755)
+            unified.write_bytes(b'nac-gal2d' + b'\0' * probe.QEMU_STUB_MAX_BYTES)
+            unified.chmod(0o755)
+            self.assertEqual(probe.resolve_vuc_qemu({'HOME': str(home)}), unified)
+            with self.assertRaises(SystemExit) as caught:
+                probe.resolve_vuc_qemu({'HOME': str(home),
+                                        'NAC_VUC_QEMU': str(stale)})
+            self.assertIn('lacks nac-gal2d', str(caught.exception))
+            self.assertEqual(
+                probe.resolve_vuc_qemu({'HOME': str(home), 'NAC_GAL2D': '0'}),
+                stale)
+
     def test_qemu_override_wins_and_is_never_replaced(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
