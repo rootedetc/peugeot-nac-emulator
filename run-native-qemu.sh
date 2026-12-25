@@ -23,10 +23,11 @@
 #   ./run-native-qemu.sh --stock-os                  minimal lane (no UI/vcar)
 #   ./run-native-qemu.sh --stock-ui                  alias of the bare default
 #   --savevm DIR  Start with a new private snapshot directory (POSIX host;
-#                 Linux runs headless). Once ready, run
+#                 Linux uses --headless or --display sdl). Once ready, run
 #                 python3 tools/native_snapshot.py save DIR/qmp
 #   --loadvm DIR  Resume nac-ready with identical hardware and overlay options.
 #                 Requires the patched binary and qemu-img. Keep DIR private.
+#                 Prints NAC_VUC_HOME / quick-button paths again after resume.
 #   ./run-native-qemu.sh --stock-ui --no-vcar        Stock OS UI, no virtual car
 #                                                    (--vcar is the default)
 #   ./run-native-qemu.sh --stock-ui --usb-mp3 song.mp3 --audio-live
@@ -1821,9 +1822,9 @@ fi
 unset NAC_SNAPSHOT_CAPTURE NAC_SNAPSHOT_WORK NAC_SNAPSHOT_ROOT NAC_SNAPSHOT_VUC
 if [ -n "$snapshot_mode" ]; then
     # Every supported host runs the same QEMU patches; only the window differs
-    # (Darwin cocoa, Linux headless). The snapshot mechanism itself is POSIX:
-    # tools/patches/qemu-snapshot-seed.patch stages the private overlay with
-    # read/write(2) + link(2), not macOS copyfile(3).
+    # (Darwin Cocoa, Linux SDL2 or headless). The snapshot mechanism itself is
+    # POSIX: tools/patches/qemu-snapshot-seed.patch stages the private overlay
+    # with read/write(2) + link(2), not macOS copyfile(3).
     case $(uname -s) in
         Darwin) ;;
         Linux)
@@ -1843,12 +1844,31 @@ if [ -n "$snapshot_mode" ]; then
         export NAC_SNAPSHOT_VUC="$persist_dir/mnt-wt.img"
     fi
     if [ "$snapshot_mode" = --savevm ]; then
-        python3 tools/native_snapshot.py prepare "$snapshot_dir" --root "$NAC_SNAPSHOT_ROOT"             ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"}
+        python3 tools/native_snapshot.py prepare "$snapshot_dir" --root "$NAC_SNAPSHOT_ROOT" \
+            --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} || {
+            echo "run-native-qemu.sh: --savevm prepare failed for $snapshot_dir" >&2
+            exit 2
+        }
+        echo "NAC_SNAPSHOT_SAVE dir=$snapshot_dir" >&2
+        echo "  once ready: python3 tools/native_snapshot.py save $snapshot_dir/qmp" >&2
         export NAC_SNAPSHOT_CAPTURE=1
     else
-        python3 tools/native_snapshot.py validate "$snapshot_dir"             ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"}
+        python3 tools/native_snapshot.py validate "$snapshot_dir" \
+            --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} || {
+            echo "run-native-qemu.sh: --loadvm refused $snapshot_dir (missing, corrupt, or unsaved snapshot)" >&2
+            exit 2
+        }
         if [ "$vuc_persist" = 1 ]; then
             cp "$snapshot_dir/mnt-wt.img" "$NAC_SNAPSHOT_VUC"
+        fi
+        echo "NAC_SNAPSHOT_LOAD dir=$snapshot_dir" >&2
+        if [ -n "${NAC_VUC_HOME_TRIGGER_PATH:-}" ]; then
+            echo "NAC_VUC_HOME path=$NAC_VUC_HOME_TRIGGER_PATH" >&2
+            echo "  resume HOME: python3 tools/native_vuc_rtp.py --home-counter $NAC_VUC_HOME_TRIGGER_PATH home" >&2
+        fi
+        if [ "$vuc_inject" = 1 ] && [ -n "${NAC_VUC_INJECT_PATH:-}" ]; then
+            echo "NAC_VUC_INJECT path=$NAC_VUC_INJECT_PATH" >&2
+            echo "  quick buttons: python3 tools/nac_quick_buttons.py --home-counter ${NAC_VUC_HOME_TRIGGER_PATH:-} --queue $NAC_VUC_INJECT_PATH" >&2
         fi
         set -- -loadvm nac-ready "$@"
     fi

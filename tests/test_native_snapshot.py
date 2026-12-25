@@ -22,15 +22,17 @@ class NativeSnapshotTest(unittest.TestCase):
                 run.assert_called_once_with(
                     ['qemu-img', 'create', '-f', 'qcow2', '-b', str(root),
                      '-F', 'raw', directory / 'root.qcow2'], check=True)
-                with self.assertRaises(FileExistsError):
+                with self.assertRaises(snapshot.SnapshotError):
                     snapshot.prepare(directory, root, None)
 
     def test_reject_incomplete_pair(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / 'mnt-wt.img').touch()
+            (directory / 'root.saved').touch()
             with self.assertRaises(ValueError):
                 snapshot.validate(directory, None)
+            (directory / 'vuc.saved').touch()
             info = {'format': 'qcow2', 'snapshots': [{'name': 'nac-ready'}]}
             with patch.object(subprocess, 'check_output', side_effect=[
                     json.dumps(info), '{"format":"qcow2"}']):
@@ -104,6 +106,84 @@ class NativeSnapshotTest(unittest.TestCase):
         # the socket default must not sit only in the --savevm branch
         save_branch = block.split('else', 1)[0]
         self.assertNotIn('NAC_NATIVE_QMP', save_branch)
+        self.assertIn('NAC_SNAPSHOT_LOAD dir=$snapshot_dir', block)
+        self.assertIn('NAC_VUC_HOME path=$NAC_VUC_HOME_TRIGGER_PATH', block)
+        self.assertIn('--loadvm refused', block)
+        self.assertIn('--qemu "$qemu"', block)
+
+    def test_validate_missing_directory_fails_closed(self):
+        missing = Path(tempfile.mkdtemp()) / 'no-such-snap'
+        with self.assertRaises(snapshot.SnapshotError) as raised:
+            snapshot.validate(missing, None)
+        self.assertIn('snapshot directory missing', str(raised.exception))
+        run = subprocess.run(
+            [sys.executable, str(ROOT / 'tools/native_snapshot.py'),
+             'validate', str(missing)],
+            capture_output=True, text=True)
+        self.assertEqual(run.returncode, 2)
+        self.assertIn('snapshot directory missing', run.stderr)
+        self.assertNotIn('Traceback', run.stderr)
+
+    def test_validate_prepared_but_unsaved_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'root.qcow2').touch()
+            with self.assertRaises(snapshot.SnapshotError) as raised:
+                snapshot.validate(directory, None)
+            self.assertIn('prepared but never saved', str(raised.exception))
+
+    def test_validate_corrupt_disk_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'root.saved').write_bytes(b'not-a-qcow2')
+            with self.assertRaises(snapshot.SnapshotError) as raised:
+                snapshot.validate(directory, None)
+            self.assertIn('corrupt snapshot disk', str(raised.exception))
+            self.assertIn('expected qcow2', str(raised.exception))
+
+    def test_validate_warns_on_qemu_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'root.saved').touch()
+            snapshot.write_manifest(
+                directory, state='saved', qemu_sha256='a' * 64)
+            info = {'format': 'qcow2', 'snapshots': [{'name': 'nac-ready'}]}
+            qemu = Path(tmp) / 'qemu-system-arm'
+            qemu.write_bytes(b'current-qemu')
+            with patch.object(subprocess, 'check_output',
+                              return_value=json.dumps(info)):
+                report = snapshot.validate(directory, None, qemu=qemu)
+            self.assertTrue(any(w.startswith('snapshot_qemu_hash_mismatch')
+                                for w in report['warnings']))
+
+    def test_gal2d_patch_migrates_register_state(self):
+        text = (ROOT / 'tools/patches/qemu-11.1.4-nac-gal2d.patch').read_text()
+        self.assertIn('VMStateDescription vmstate_nac_gal2d', text)
+        self.assertIn('VMSTATE_UINT32_ARRAY(regs, NacGal2DState, 0x40 / 4)', text)
+        self.assertIn('VMSTATE_UINT32(status, NacGal2DState)', text)
+        self.assertIn('VMSTATE_UINT32(pixels, NacGal2DState)', text)
+        self.assertIn('dc->vmsd = &vmstate_nac_gal2d', text)
+        # CMD write runs the blit to completion before the vCPU continues, so
+        # savevm cannot observe a half-finished rectangle.
+        self.assertIn('nac_gal2d_set_status(s, nac_gal2d_exec(s, (uint32_t)value))',
+                      text)
+
+    def test_save_marks_manifest_saved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            sock = directory / 'qmp'
+            qemu = directory / 'qemu-system-arm'
+            qemu.write_bytes(b'qemu')
+            with patch.object(snapshot, 'Qmp') as connect:
+                client = connect.return_value
+                client.cmd.side_effect = [{'return': ''}, {'return': {}}]
+                snapshot.save(sock, qemu=qemu)
+            manifest = json.loads((directory / 'snapshot.json').read_text())
+            self.assertEqual(manifest['state'], 'saved')
+            self.assertEqual(manifest['qemu_sha256'],
+                             snapshot.qemu_sha256(qemu))
+            self.assertFalse(manifest['vehicle_tested'])
+            self.assertFalse(manifest['installable'])
 
     def test_witness_refuses_to_run_outside_the_gate(self):
         env = {k: v for k, v in os.environ.items() if k != 'NAC_QEMU_GATE_HELD'}
