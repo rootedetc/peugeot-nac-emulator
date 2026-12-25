@@ -40,7 +40,8 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
 # the saved state off macOS). qemu-11.1.4-usb-audio-hs.patch is the only
 # patch that touches hw/usb/dev-audio.c: it adds a USB 2.0 high-speed
 # descriptor set (bcdUSB 0x0200, isochronous bInterval 4 = 1 ms) so
-# `-device usb-audio` realizes on the sabrelite ChipIdea EHCI (usb-bus.3),
+# `-device usb-audio` realizes on a sabrelite ChipIdea EHCI (usb-bus.0 by
+# default, usb-bus.1 when --usb-mp3 owns .0; usb-bus.3 is the tablet's port),
 # whose ports advertise USB_SPEED_MASK_HIGH with no full-speed companion.
 # Descriptors alone are not enough there: the guest reports an embedded
 # transaction translator (hcd->has_tt), so Linux ehci_port_speed() decodes

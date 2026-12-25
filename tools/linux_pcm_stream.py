@@ -194,6 +194,9 @@ class PipePlayer:
             self._note_gone(type(exc).__name__)
 
     def close(self, *, wait: float = 2.0) -> None:
+        # Idempotent (like CoreAudioPlayer.close): main() closes the player
+        # to read its real exit status for the marker, and its finally
+        # closes again. A second close must keep exit_status, not crash.
         if self.proc is None:
             return
         proc = self.proc
@@ -314,6 +317,12 @@ def main(argv: Optional[list[str]] = None) -> int:
             max_bytes=args.max_bytes,
             idle_timeout=args.idle_timeout,
         )
+        # Close before reading exit_status: it is only set by close(), so
+        # reporting from here previously always printed player_exit=None
+        # on the success path (the real close happened in finally, after
+        # this marker). close() is idempotent, so finally can re-close.
+        if player is not None:
+            player.close()
         exit_note = "none" if player is None else (
             "gone" if player.broken_pipe else str(player.exit_status))
         print(

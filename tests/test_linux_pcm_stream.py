@@ -155,6 +155,19 @@ class PipePlayerSink(unittest.TestCase):
         self.assertEqual(player.exit_status, 0)
         self.assertEqual(self.out.read_bytes(), payload)
 
+    def test_close_is_idempotent_and_keeps_exit_status(self):
+        payload = pcm_bytes(16)
+        with mock.patch.dict(os.environ, {"NAC_FAKE_PCM_OUT": str(self.out)}):
+            player = streamer.PipePlayer(
+                streamer.player_argv(str(self.player))).start()
+            player.write(payload)
+            player.close()
+            self.assertEqual(player.exit_status, 0)
+            player.close()  # second close: no raise, status preserved
+            self.assertEqual(player.exit_status, 0)
+            self.assertIsNone(player.proc)
+        self.assertEqual(self.out.read_bytes(), payload)
+
     def test_a_dead_player_never_blocks_the_stream(self):
         dead = self.tmp / "dead"
         dead.write_text("#!/bin/sh\nexit 3\n")
@@ -238,6 +251,9 @@ class StdinLanes(unittest.TestCase):
             self.assertEqual(out.read_bytes(), payload)
             self.assertIn("NAC_PCM_STREAM", stderr.getvalue())
             self.assertIn(f"player={player}", stderr.getvalue())
+            # The marker must carry the player's real exit status, not the
+            # pre-close None (exit_status is only set by close()).
+            self.assertIn("player_exit=0", stderr.getvalue())
 
     def test_unix_socket_lane_matches_the_macos_contract(self):
         payload = pcm_bytes(200)

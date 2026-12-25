@@ -36,6 +36,18 @@ DEVICE_ID = "nac-usb-audio"
 # usb-bus.0 is the one free guest-visible port (and the --usb-mp3 medium's, which
 # is why the launcher rejects arming both).
 BUS = "usb-bus.0"
+# Buses a usb-audio card may take in the stock lane. usb-bus.1 is the
+# /dev/persist medium's port and is only free when persist is off (the
+# --usb-mp3 + --audio-live combination); the launcher owns that occupancy
+# check. Everything else can never work here: usb-bus.3 is the usb-tablet's
+# single root port (a second device there fails realize), usb-bus.2 is
+# absent from the shipped board.dtb (QEMU realizes a card there but the
+# guest never enumerates it -- the silent pipe-sink fallback), and any
+# other string is not a sabrelite ChipIdea bus at all (a comma in it would
+# also inject extra QEMU device properties). Reject them before boot
+# instead of letting the probe report "supported" for a bus the real
+# command line cannot use.
+FREE_BUSES = ("usb-bus.0", "usb-bus.1")
 
 BACKENDS = ("none", "wav", "coreaudio", "pa", "pipewire", "alsa", "sdl", "oss",
             "jack", "dsound", "spice")
@@ -87,9 +99,13 @@ def resolve_backend(live: bool, headless: bool, backend: str | None,
 def audio_argv(spec: str, bus: str | None = None) -> list[str]:
     """QEMU argv for the genuine USB-audio device."""
     bus = bus or guest_bus_default()
-    for value in (spec, bus):
-        if any(ch.isspace() for ch in value):
-            raise ValueError(f"audio path/bus must not contain whitespace: {value!r}")
+    if any(ch.isspace() for ch in spec):
+        raise ValueError(f"audio path must not contain whitespace: {spec!r}")
+    if bus not in FREE_BUSES:
+        raise ValueError(
+            f"usb-audio bus must be one of {', '.join(FREE_BUSES)} "
+            f"(got {bus!r}): usb-bus.3 is reserved for the usb-tablet and "
+            f"usb-bus.2 is absent from the shipped board.dtb")
     return [
         "-audiodev", f"{spec},id={AUDIODEV_ID}",
         "-device", f"usb-audio,audiodev={AUDIODEV_ID},bus={bus},id={DEVICE_ID}",

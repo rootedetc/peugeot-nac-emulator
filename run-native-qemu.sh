@@ -1084,6 +1084,10 @@ if [ "$audio_device" = usb ]; then
     # tools/native_audio_device.py carries the same default; NAC_AUDIO_USB_BUS
     # overrides both.
     audio_usb_bus=${NAC_AUDIO_USB_BUS:-usb-bus.0}
+    case $audio_usb_bus in
+        usb-bus.0|usb-bus.1) ;;
+        *) echo "NAC_AUDIO_USB_BUS must be usb-bus.0 or usb-bus.1 (got '$audio_usb_bus'): usb-bus.3 is the usb-tablet's single root port in this lane and usb-bus.2 is absent from the shipped board.dtb (QEMU realizes a device there but the guest never enumerates it)" >&2; exit 2 ;;
+    esac
     if [ "$audio_usb_bus" = usb-bus.0 ] && { [ "$usb_mp3_flag" = 1 ] || [ "$nav_map_flag" = 1 ]; }; then
         cat >&2 <<'NAC_ERR'
 run-native-qemu.sh: --audio-live and --usb-mp3/--nav-map both need the one free

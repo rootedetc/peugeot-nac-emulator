@@ -290,6 +290,22 @@ class ChipideaPortDisjointness(unittest.TestCase):
         with self.assertRaises(ValueError):
             device.audio_argv("none", "usb bus 3")
 
+    def test_unusable_buses_are_rejected_before_boot(self):
+        # usb-bus.2 realizes in QEMU but is absent from the shipped DTB, so
+        # the guest never enumerates the card (silent pipe-sink fallback);
+        # usb-bus.3 is the tablet's single port, so the probe alone passing
+        # proves nothing about the real command line. Malformed strings
+        # must not reach QEMU device-property parsing either.
+        for bus in ("usb-bus.2", "usb-bus.3", "usb-bus.99",
+                    "usb-bus.0,id=evil", "usb-bus.0 ", ""):
+            with self.subTest(bus=bus):
+                with self.assertRaises(ValueError):
+                    device.audio_argv("none", bus or "usb-bus.2")
+        # The launcher validates NAC_AUDIO_USB_BUS the same way, before its
+        # probe can print a "supported" verdict for an unusable bus.
+        self.assertIn("NAC_AUDIO_USB_BUS must be usb-bus.0 or usb-bus.1",
+                      LAUNCHER.read_text())
+
 
 
 if __name__ == "__main__":

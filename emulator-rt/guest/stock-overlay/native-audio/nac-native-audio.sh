@@ -35,6 +35,18 @@ pick_card() {
     forced=${NAC_NATIVE_AUDIO_CARD:-}
     if [ -n "$forced" ]; then
         case $forced in ''|*[!0-9]*) echo "NAC_NATIVE_AUDIO_CARD must be a card index (got '$forced')" >&2; return 2 ;; esac
+        # Name the forced card's first real playback PCM, not always pcm0p:
+        # a card whose only playback node is pcm2p must not be probed as
+        # hw:N,0. With no playback node at all, fall back to :0 here and let
+        # prepare's pcm-node guard keep the pipe sink (see below).
+        for node in "$asound/card$forced"/pcm*p; do
+            [ -e "$node" ] || [ -L "$node" ] || continue
+            name=${node##*/pcm}
+            pcm_index=${name%p}
+            case "$pcm_index" in ''|*[!0-9]*) continue ;; esac
+            echo "$forced:$pcm_index"
+            return 0
+        done
         echo "$forced:0"
         return 0
     fi
@@ -114,11 +126,19 @@ prepare)
     card=${picked%%:*}
     pcm=${picked#*:}
     if [ -z "$picked" ]; then card=; pcm=; fi
+    # The ALSA sink is generated only when the picked playback node really
+    # exists. A forced card that is capture-only (or has no pcm node) used
+    # to emit hw:N,0 anyway, and the leading .fail then aborted
+    # PulseAudio startup instead of keeping the proven pipe-sink fallback.
+    use_alsa=0
+    if [ -n "$card" ] && { [ -e "$asound/card$card/pcm${pcm}p" ] || [ -L "$asound/card$card/pcm${pcm}p" ]; }; then
+        use_alsa=1
+    fi
     tmp=$(mktemp "$out.XXXXXX")
     trap 'rm -f "$tmp"' EXIT
     {
         echo '.fail'
-        if [ -n "$card" ] && [ -e "$asound/card$card" ]; then
+        if [ "$use_alsa" = 1 ]; then
                 echo "load-module module-alsa-sink sink_name=nac_native_alsa device=hw:$card,$pcm ignore_dB=1 tsched=0"
                 echo 'set-default-sink nac_native_alsa'
         else
@@ -128,7 +148,7 @@ prepare)
         echo 'load-module module-native-protocol-unix'
     } >"$tmp"
     mv -f "$tmp" "$out"
-    if [ -n "$card" ] && [ -e "$asound/card$card" ]; then
+    if [ "$use_alsa" = 1 ]; then
         echo "NAC_NATIVE_AUDIO_PREPARE card=$card pcm=$pcm sink=module-alsa-sink"
     else
         echo 'NAC_NATIVE_AUDIO_PREPARE card=none sink=module-pipe-sink pcm=/tmp/nac-native-audio.pcm'

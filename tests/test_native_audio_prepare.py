@@ -219,6 +219,26 @@ class NativeAudioPrepareTests(unittest.TestCase):
         self.assertEqual(self.prepared_lines()[1], PIPE_LINE)
         self.assertEqual(result.stdout.strip(), PIPE_MARKER)
 
+    def test_forced_capture_only_card_keeps_the_pipe_sink(self):
+        # A forced card with no playback node must not emit hw:N,0: the
+        # generated config starts with .fail, so a bogus ALSA sink aborts
+        # PulseAudio instead of falling back to the pipe sink.
+        self.write_cards(TWO_IMX_CARDS)
+        self.add_card(0, playbacks=(), captures=(0,))
+        self.add_card(1, playbacks=(), captures=(0,))
+        result = self.prepare(env={"NAC_NATIVE_AUDIO_CARD": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], PIPE_LINE)
+        self.assertEqual(result.stdout.strip(), PIPE_MARKER)
+
+    def test_forced_card_uses_its_first_playback_pcm_index(self):
+        self.write_cards(TWO_IMX_CARDS)
+        self.add_card(0, playbacks=(), captures=(0,))
+        self.add_card(1, playbacks=(2,), captures=(0,))
+        result = self.prepare(env={"NAC_NATIVE_AUDIO_CARD": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_lines()[1], ALSASINK % "1,2")
+
     def test_generated_config_is_atomic(self):
         self.write_cards(IMX_SINGLE_CARD)
         self.add_card(0, playbacks=(0,), captures=(0,))
