@@ -187,8 +187,116 @@ class NavMapCliConfigTests(unittest.TestCase):
     def test_systemd_unit_ordering(self):
         text = UNIT.read_text()
         self.assertIn("After=systemd-udevd.service nac-prepare.service", text)
-        self.assertIn("Before=nac-mock-nav.service nac-mock-net.service navkit.service genkit.service", text)
+        self.assertIn("Before=nac-mock-nav.service nac-mock-net.service navkit.service genkit.service positioning-app.service navapp.service", text)
         self.assertIn("ExecStart=/bin/sh /run/nac-full/nac-nav-map.sh", text)
+
+    def test_print_config_nav_start_default_and_override(self):
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--print-config"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True, check=True)
+        self.assertEqual("0", field(res.stdout, "nav_start"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+             "--nav-map", "/abs/owner.ext4", "--print-config"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True, check=True)
+        self.assertEqual("1", field(res.stdout, "nav_start"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+             "--nav-map", "/abs/owner.ext4", "--print-config"],
+            cwd=str(REPO), env=base_env(NAC_STOCK_NAV_START="0"),
+            capture_output=True, text=True, check=True)
+        self.assertEqual("0", field(res.stdout, "nav_start"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--print-config"],
+            cwd=str(REPO), env=base_env(NAC_STOCK_NAV_START="1"),
+            capture_output=True, text=True, check=True)
+        self.assertEqual("1", field(res.stdout, "nav_start"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--print-config"],
+            cwd=str(REPO), env=base_env(NAC_STOCK_NAV_START="yes"),
+            capture_output=True, text=True)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("NAC_STOCK_NAV_START must be 0 or 1", res.stderr)
+
+    def test_audio_skips_ext4_magic_device(self):
+        audio = REPO / "emulator-rt/guest/stock-overlay/native-audio/nac-native-audio.sh"
+        src = audio.read_text()
+        subprocess.run(["sh", "-n", str(audio)], check=True)
+        fn = src[src.index("device_is_ext4() {"):src.index("device_mounted_non_media() {")]
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            ext4_img = make_ext4_magic_file(tmp / "persist.img", label="PERSIST")
+            vfat_img = tmp / "usb.img"
+            vfat_img.write_bytes(b"\x00" * 4096)
+            script = (
+                fn
+                + f'\ndevice_is_ext4 "{ext4_img}" && echo EXT4_YES || echo EXT4_NO\n'
+                + f'device_is_ext4 "{vfat_img}" && echo VFAT_YES || echo VFAT_NO\n'
+                + f'device_is_ext4 "{tmp / "missing"}" && echo MISS_YES || echo MISS_NO\n'
+            )
+            res = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=True)
+            self.assertEqual(res.stdout.splitlines(), ["EXT4_YES", "VFAT_NO", "MISS_NO"])
+
+    def test_nav_hook_stages_positioning_dirs_and_prefers_systemd(self):
+        hook = REPO / "emulator-rt/guest/stock-overlay/scripts/mocks/40-nav-internet.sh"
+        subprocess.run(["sh", "-n", str(hook)], check=True)
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            bindir = tmp / "bin"
+            bindir.mkdir()
+            calls = tmp / "calls.log"
+            (bindir / "systemctl").write_text(
+                f'#!/bin/sh\n'
+                f'echo "systemctl $*" >> "{calls}"\n'
+                f'if [ "$1" = show ]; then echo "LoadState=loaded"; fi\n'
+                f'exit 0\n'
+            )
+            (bindir / "dbus-send").write_text("#!/bin/sh\necho 'boolean false'\nexit 0\n")
+            (bindir / "pidof").write_text("#!/bin/sh\nexit 1\n")
+            for p in bindir.iterdir():
+                p.chmod(0o755)
+            etc_src = tmp / "etc-navkit"
+            etc_src.mkdir()
+            (etc_src / "deauville-genkit-config.xml").write_text("<config/>\n")
+            nav_data = tmp / "navengine"
+            nav_map = tmp / "map"
+            nav_map.mkdir()
+            (nav_map / "ROOT.NDS").write_bytes(b"root")
+            env = dict(
+                os.environ,
+                PATH=f"{bindir}:{os.environ['PATH']}",
+                NAC_MOCK_NAV_NET_WORKER="0",
+                NAC_MOCK_NAV_DATA=str(nav_data),
+                NAC_MOCK_NAV_MAP=str(nav_map),
+                NAC_MOCK_NAV_ETC_SRC=str(etc_src),
+                NAC_MOCK_W4_DIR=str(tmp / "w4"),
+                NAC_MOCK_W4_LOG=str(tmp / "w4.log"),
+                NAC_MOCK_W4_NAV_MARKER=str(tmp / "no-marker"),
+                NAC_STOCK_NAV_START="1",
+            )
+            res = subprocess.run(
+                ["sh", "-c", f'. "{hook}"; nac_mock_w4_nav_stack'],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertIn("NAC_MOCK_NAV_MAP=present", res.stdout)
+            self.assertNotIn("mkdir", res.stdout)
+            self.assertFalse((nav_map / "current").exists())
+            self.assertTrue((nav_data / "etc/deauville-genkit-config.xml").is_file())
+            self.assertTrue((nav_data / "etc/positioning/settings").is_dir())
+            self.assertTrue((nav_data / "etc/positioning/logs").is_dir())
+            self.assertIn("NAC_MOCK_NAV_STACK mode=systemd unit=navkit.service state=queued", res.stdout)
+            self.assertIn("NAC_MOCK_NAV_STACK mode=systemd unit=genkit.service state=queued", res.stdout)
+            self.assertIn("NAC_MOCK_NAV_STACK mode=systemd unit=positioning-app.service state=queued", res.stdout)
+            self.assertIn("NAC_MOCK_NAV_BUS name=org.genivi.navigationcore.MapMatchedPosition owner=0", res.stdout)
+            self.assertIn("NAC_MOCK_NAV_BUS name=com.tomtom.mapupdate.MapUpdate owner=0", res.stdout)
+            log_text = calls.read_text()
+            self.assertIn("systemctl --no-block start positioning-app.service", log_text)
+            self.assertIn("systemctl --no-block start navkit.service", log_text)
+            self.assertIn("systemctl --no-block start genkit.service", log_text)
 
 
 @unittest.skipUnless(shutil.which("dtc") and shutil.which("cpio") and shutil.which("gzip"),
@@ -328,8 +436,17 @@ class NavMapLauncherArgvTests(unittest.TestCase):
                 "NAC_NAV_MAP_MEMBER nac-full/scripts/nac-nav-map.sh",
                 "NAC_NAV_MAP_MEMBER nac-full/run/systemd/system/nac-nav-map.service",
                 "NAC_NAV_MAP_MEMBER nac-full/run/systemd/system/nac-full-os.target.wants/nac-nav-map.service",
+                "NAC_NAV_MAP_MEMBER nac-full/with-nav-start",
             ):
                 self.assertIn(member, res.stdout)
+
+    def test_prepare_only_nav_start_opt_out_omits_marker(self):
+        with tempfile.TemporaryDirectory() as t:
+            res, _ = self._run_argv(
+                Path(t), extra_args=("--prepare-only",),
+                extra_env={"NAC_NATIVE_PRINT_ARGV": "0", "NAC_STOCK_NAV_START": "0"})
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertNotIn("NAC_NAV_MAP_MEMBER nac-full/with-nav-start", res.stdout)
 
 
 class GuestNavMapScriptTests(unittest.TestCase):

@@ -64,6 +64,7 @@ NAC_MOCK_NAV_NET_AUTOSHOW=${NAC_MOCK_NAV_NET_AUTOSHOW:-0}
 # fact; the two paths are overridable for tests only.
 NAC_MOCK_NAV_NET_XVFB=${NAC_MOCK_NAV_NET_XVFB:-auto}
 NAC_MOCK_W4_SHIM_MARKER=${NAC_MOCK_W4_SHIM_MARKER:-/run/nac-full/with-gal-shim}
+NAC_MOCK_W4_NAV_MARKER=${NAC_MOCK_W4_NAV_MARKER:-/run/nac-full/with-nav-start}
 NAC_MOCK_W4_X11_SOCKET=${NAC_MOCK_W4_X11_SOCKET:-/tmp/.X11-unix/X0}
 # Connection stack (see nac_mock_w4_net_stack). Defaults are the guest's own
 # paths; the overrides exist so the offline tests can exercise the markers.
@@ -280,19 +281,83 @@ nac_mock_w4_seen() {   # tile
     [ -f "$f" ] && cat "$f" || echo 0
 }
 
-nac_mock_w4_nav_stack() {
-    # Navigation support stack (stock layout from the systemd units). Started
-    # lazily: boot stays as fast as before, and the stack is brought up when a
-    # nav show is requested (or at boot when NAC_MOCK_NAV_AUTOSTART=1).
-    [ "$NAC_MOCK_NAV_STACK" = 1 ] || return 0
+nac_mock_w4_nav_start_enabled() {
+    [ "${NAC_STOCK_NAV_START:-0}" = 1 ] || [ -e "$NAC_MOCK_W4_NAV_MARKER" ]
+}
+
+nac_mock_w4_nav_unit_loaded() {
+    command -v systemctl >/dev/null 2>&1 || return 1
+    _nac_nu_ld=$(systemctl show -p LoadState "$1" 2>/dev/null |
+        sed -n 's/^LoadState=//p' | head -n 1)
+    case "$_nac_nu_ld" in
+        loaded|LoadState=loaded) return 0 ;;
+    esac
+    return 1
+}
+
+nac_mock_w4_stage_nav_data() {
+    # Shipped positioning.xml writes under .../navengine/etc/positioning/, and
+    # navkit/genkit/positioning-app run as User=stdOVIPuser.
     mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
-             "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
-    cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
+             "$NAC_MOCK_NAV_DATA/positioning/logs" \
+             "$NAC_MOCK_NAV_DATA/etc/positioning/settings" \
+             "$NAC_MOCK_NAV_DATA/etc/positioning/logs" 2>/dev/null
+    if [ -d "${NAC_MOCK_NAV_ETC_SRC:-/etc/navkit}" ] && \
+       [ ! -f "$NAC_MOCK_NAV_DATA/etc/deauville-genkit-config.xml" ]; then
+        cp -a "${NAC_MOCK_NAV_ETC_SRC:-/etc/navkit}/." "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
+    fi
+    if command -v id >/dev/null 2>&1 && id stdOVIPuser >/dev/null 2>&1; then
+        chown -R stdOVIPuser:stdOVIP "$NAC_MOCK_NAV_DATA" 2>/dev/null || true
+    fi
+    echo "NAC_MOCK_NAV_STAGE dir=$NAC_MOCK_NAV_DATA/etc"
     if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ] || [ -f "$NAC_MOCK_NAV_MAP/ROOT.NDS" ]; then
         echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
     else
         echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"
         mkdir -p "$NAC_MOCK_NAV_MAP/current" 2>/dev/null
+    fi
+}
+
+nac_mock_w4_nav_status() {
+    for _nac_ns_name in \
+        org.genivi.navigationcore.MapMatchedPosition \
+        com.tomtom.mapupdate.MapUpdate \
+        org.genivi.positioning.EnhancedPosition \
+        com.ovip.NavigationApplicationService.INavigation; do
+        if nac_mock_w4_owned "$_nac_ns_name"; then
+            echo "NAC_MOCK_NAV_BUS name=$_nac_ns_name owner=1"
+        else
+            echo "NAC_MOCK_NAV_BUS name=$_nac_ns_name owner=0"
+        fi
+    done
+    if command -v pidof >/dev/null 2>&1; then
+        echo "NAC_MOCK_NAV_PIDS navkit=$(pidof NavKitApp 2>/dev/null || echo 0) genkit=$(pidof GenKit 2>/dev/null || echo 0) positioning=$(pidof PositioningApp 2>/dev/null || echo 0) navapp=$(pidof NavigationApp 2>/dev/null || echo 0)"
+    fi
+}
+
+nac_mock_w4_nav_stack() {
+    # Navigation support stack (stock layout from the systemd units). Started
+    # lazily on non---nav-map boots; when --nav-map / NAC_STOCK_NAV_START=1 is
+    # active, prefer the shipped systemd units so User=stdOVIPuser, Type=notify
+    # and Restrict/TCG drop-ins are respected instead of spawning duplicate root
+    # processes alongside systemd.
+    [ "$NAC_MOCK_NAV_STACK" = 1 ] || return 0
+    nac_mock_w4_stage_nav_data
+    if nac_mock_w4_nav_start_enabled && nac_mock_w4_nav_unit_loaded navkit.service; then
+        for _nac_nu in positioning-app.service navkit.service genkit.service; do
+            if systemctl --no-block start "$_nac_nu" 2>/dev/null; then
+                echo "NAC_MOCK_NAV_STACK mode=systemd unit=$_nac_nu state=queued"
+            else
+                echo "NAC_MOCK_NAV_STACK mode=systemd unit=$_nac_nu state=start_failed"
+            fi
+        done
+        nac_mock_w4_nav_status
+        if nac_mock_w4_owned org.genivi.navigationcore.MapMatchedPosition; then
+            echo "NAC_MOCK_NAV_STACK ready=MapMatchedPosition"
+        else
+            echo "NAC_MOCK_NAV_STACK pending=MapMatchedPosition"
+        fi
+        return 0
     fi
     if [ -x /usr/bin/NavKitApp ] && ! pidof NavKitApp >/dev/null 2>&1; then
         ( cd "$NAC_MOCK_NAV_DATA" && \
@@ -339,6 +404,8 @@ nac_mock_w4_trigger_loop() {
                     dump) NAC_MOCK_NAV_NET_DUMP=1 nac_mock_w4_shm dump '' '' 0 ;;
                     id) nac_mock_w4_show_id "$pattern" ;;
                     nav) nac_mock_w4_nav_stack; nac_mock_w4_show nav "${pattern:-NAVIGATION_}" "${prefer:-0001}" NavigationApp ;;
+                    navstack) nac_mock_w4_nav_stack ;;
+                    navstatus) nac_mock_w4_nav_status ;;
                     *) echo "NAC_MOCK_TRIGGER_UNKNOWN tile=$tile" ;;
                 esac
             done <"$NAC_MOCK_W4_DIR/trigger"
@@ -415,6 +482,13 @@ nac_mock_w4_worker() {
     nac_mock_w4_net_stack
     echo "NAC_MOCK_NET_STACK=end"
 
+    # When --nav-map / NAC_STOCK_NAV_START=1 is active, stage navengine before
+    # env/HMI waits so ConditionPathExists=/media/datastore_rw/nav/navengine
+    # is already satisfied when systemd queues navkit/genkit/positioning-app.
+    if [ "$NAC_MOCK_NAV_STACK" = 1 ] && nac_mock_w4_nav_start_enabled; then
+        nac_mock_w4_stage_nav_data
+    fi
+
     # Start the on-demand triggers first: a carousel click can arrive while the
     # HMI/first-swap wait below is still running.
     nac_mock_w4_trigger_loop &
@@ -464,15 +538,10 @@ nac_mock_w4_worker() {
     #    nac_mock_w4_nav_stack (on a nav show/autostart) so a boot that never
     #    touches Nav stays as fast as before.
     if [ "$NAC_MOCK_NAV_STACK" = 1 ]; then
-        mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
-                 "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
-        cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
-        echo "NAC_MOCK_NAV_STAGE dir=$NAC_MOCK_NAV_DATA/etc"
-        if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ] || [ -f "$NAC_MOCK_NAV_MAP/ROOT.NDS" ]; then
-            echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
+        if ! nac_mock_w4_nav_start_enabled; then
+            nac_mock_w4_stage_nav_data
         else
-            echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"
-            mkdir -p "$NAC_MOCK_NAV_MAP/current" 2>/dev/null
+            nac_mock_w4_nav_status
         fi
     else
         echo "NAC_MOCK_NAV_STACK=skipped"

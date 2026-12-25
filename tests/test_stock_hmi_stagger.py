@@ -446,6 +446,36 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
                                if not line.lstrip().startswith("#"))
         self.assertNotIn("$((", executable)
 
+    def test_nav_start_dropins_are_gated_and_give_tcg_budgets(self):
+        self.assertIn(
+            "if $BB grep -qw 'nac[.]nav_start=1' /proc/cmdline || $BB test -e /nac-full/with-nav-start; then",
+            self.stage,
+        )
+        for unit in ("navkit", "genkit", "positioning-app", "navapp"):
+            self.assertIn(f"/run/nac-etc-systemd/{unit}.service.d", self.stage)
+            m = re.search(
+                r"\$BB cat <<'EOF' > /run/nac-etc-systemd/"
+                + re.escape(unit) + r"\.service\.d/zz-nac-stock-nav\.conf\n(.*?)\nEOF",
+                self.stage, re.S,
+            )
+            self.assertIsNotNone(m, f"missing zz-nac-stock-nav.conf for {unit}")
+            body = m.group(1)
+            for expected in ("WatchdogSec=0", "TimeoutStartSec=900", "TimeoutStopSec=600s"):
+                self.assertIn(expected, body, unit)
+            self.assertNotIn("ExecStart=", body, unit)
+            if unit == "genkit":
+                self.assertIn("TimeoutSec=900s", body)
+
+    def test_broker_queues_nav_stack_only_when_nav_start_enabled(self):
+        broker = BROKER.read_text()
+        self.assertIn('if [ "$nav_start_enabled" = 1 ]; then', broker)
+        self.assertIn("positioning-app.service:org.genivi.positioning.EnhancedPosition", broker)
+        self.assertIn("genkit.service:org.genivi.navigationcore.MapMatchedPosition", broker)
+        self.assertIn("navkit.service:", broker)
+        self.assertIn('elif [ "$nav_start_enabled" = 1 ]; then', broker)
+        # Non---nav-map path skips nav units and never duplicates navapp under all.
+        self.assertIn('if [ "${NAC_STOCK_HMI_APPS:-0}" != "all" ]; then', broker)
+
 
 if __name__ == "__main__":
     unittest.main()

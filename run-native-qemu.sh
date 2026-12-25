@@ -892,6 +892,18 @@ if [ -n "$nav_map_dir" ]; then
 fi
 nav_map_flag=0
 if [ -n "$nav_map" ]; then nav_map_flag=1; fi
+# Default-enable Navigation stack startup (navkit/genkit/positioning-app/navapp)
+# when --nav-map is attached; explicit NAC_STOCK_NAV_START=0|1 overrides it.
+if [ -n "${NAC_STOCK_NAV_START+x}" ]; then
+    case "$NAC_STOCK_NAV_START" in
+        0|1) nav_start=$NAC_STOCK_NAV_START ;;
+        *) echo "run-native-qemu.sh: NAC_STOCK_NAV_START must be 0 or 1 (got '$NAC_STOCK_NAV_START')" >&2; exit 2 ;;
+    esac
+elif [ "$nav_map_flag" = 1 ]; then
+    nav_start=1
+else
+    nav_start=0
+fi
 vuc_persist_auto=0
 if [ -z "${NAC_STOCK_VUC_PERSIST:-}" ] && [ "$mode" = stock ]; then
     if [ -n "$usb_mp3" ] && [ "$nav_map_flag" = 0 ]; then
@@ -976,7 +988,7 @@ connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
 case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1296,6 +1308,9 @@ if [ "$mode" = stock ]; then
     fi
     if [ "$radio_mock" = 1 ]; then
         append="$append nac.radio_mock=1"
+    fi
+    if [ "$nav_start" = 1 ]; then
+        append="$append nac.nav_start=1"
     fi
     # Tell the guest initramfs that this boot has a real HCI responder on the
     # second serial port. stage.sh keeps the stock bluetooth.service (Continental
@@ -1947,6 +1962,9 @@ EOF
         cp "$nm_src/nac-nav-map.service" "$nm_units/nac-nav-map.service"
         ln -sf ../nac-nav-map.service \
             "$nm_units/nac-full-os.target.wants/nac-nav-map.service"
+        if [ "$nav_start" = 1 ]; then
+            : > "$nm_dir/with-nav-start"
+        fi
         if [ "$nav_map_label" != NAC_OWNER_NAV ] || [ -n "$nav_map_manifest" ]; then
             mkdir -p "$nm_units/nac-nav-map.service.d"
             {

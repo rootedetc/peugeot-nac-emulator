@@ -373,6 +373,10 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
     case "${NAC_STOCK_HMI_APPS:-0}" in
         1|all) hmi_apps_enabled=1 ;;
     esac
+    nav_start_enabled=0
+    if [ "${NAC_STOCK_NAV_START:-0}" = 1 ] || [ -e "${NAC_STOCK_NAV_MARKER:-/run/nac-full/with-nav-start}" ]; then
+        nav_start_enabled=1
+    fi
     if [ "${NAC_STOCK_SETTINGS_START:-0}" != 1 ] && [ "$hmi_apps_enabled" != 1 ]; then
         echo NAC_STOCK_SETTINGS=skipped
     else
@@ -460,6 +464,23 @@ ovip-sys-conn-carplayapplication.service:com.ovip.carplay.CarPlayQtService
 navapp.service:com.ovip.NavigationApplicationService.INavigation
 "
         fi
+        # When --nav-map (or NAC_STOCK_NAV_START=1) is active, queue the
+        # shipped Navigation stack after the six fast core apps so it never
+        # starves Settings/Media/Drive/Phone/Internet/Climate during bring-up.
+        # Non---nav-map boots leave /run/nac-full/with-nav-start absent and
+        # skip this block entirely.
+        if [ "$nav_start_enabled" = 1 ]; then
+            hmi_app_specs="$hmi_app_specs
+positioning-app.service:org.genivi.positioning.EnhancedPosition
+navkit.service:
+genkit.service:org.genivi.navigationcore.MapMatchedPosition
+"
+            if [ "${NAC_STOCK_HMI_APPS:-0}" != "all" ]; then
+                hmi_app_specs="$hmi_app_specs
+navapp.service:com.ovip.NavigationApplicationService.INavigation
+"
+            fi
+        fi
         # One shared deadline for the WHOLE queue phase (seconds), measured on
         # the guest clock from the first start request.  The old loop slept up
         # to 15 s per unit *sequentially* (90 s of pure waiting for the six
@@ -545,7 +566,7 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             bus=${spec#*:}
             st=$(systemctl is-active "$unit" 2>/dev/null || true)
             bus_owner=0
-            owned "$bus" && bus_owner=1
+            [ -n "$bus" ] && owned "$bus" && bus_owner=1
             if [ "$st" = "active" ] || [ "$bus_owner" = 1 ]; then
                 echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=already_active active=${st:-unknown} owner=$bus_owner"
                 continue
@@ -560,7 +581,7 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 waited=0
                 pace_start=$(uptime_now)
                 while [ "$waited" -lt "$stagger" ]; do
-                    if owned "$prev_bus"; then
+                    if [ -n "$prev_bus" ] && owned "$prev_bus"; then
                         prev_ready=1
                         break
                     fi
@@ -611,7 +632,7 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 bus=${spec#*:}
                 st=$(systemctl is-active "$unit" 2>/dev/null || true)
                 bus_owner=0
-                owned "$bus" && bus_owner=1
+                [ -n "$bus" ] && owned "$bus" && bus_owner=1
                 if [ "$st" = "active" ] || [ "$bus_owner" = 1 ]; then
                     echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=active active=${st:-unknown} owner=$bus_owner waited=${spent}s"
                 else
@@ -630,9 +651,17 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             bus=${spec#*:}
             st=$(systemctl is-active "$unit" 2>/dev/null || true)
             bus_owner=0
-            owned "$bus" && bus_owner=1
+            [ -n "$bus" ] && owned "$bus" && bus_owner=1
             echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=deferred active=${st:-unknown} owner=$bus_owner waited=${spent}s"
             echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown} next=continue waited=${spent}s"
+        done
+    elif [ "$nav_start_enabled" = 1 ]; then
+        for unit in positioning-app.service navkit.service genkit.service navapp.service; do
+            if systemctl --no-block start "$unit" 2>/dev/null; then
+                echo "NAC_STOCK_NAV_START unit=$unit state=queued"
+            else
+                echo "NAC_STOCK_NAV_START unit=$unit state=start_failed"
+            fi
         done
     fi
 fi

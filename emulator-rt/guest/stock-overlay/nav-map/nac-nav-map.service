@@ -3,7 +3,7 @@ Description=NAC read-only owner navigation map mount
 DefaultDependencies=no
 Wants=systemd-udevd.service nac-prepare.service
 After=systemd-udevd.service nac-prepare.service
-Before=nac-mock-nav.service nac-mock-net.service navkit.service genkit.service
+Before=nac-mock-nav.service nac-mock-net.service navkit.service genkit.service positioning-app.service navapp.service
 
 [Service]
 Type=oneshot

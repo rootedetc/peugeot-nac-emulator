@@ -588,6 +588,79 @@ NAC_STAGE_FILTER
         echo "NAC_FULLOS_STAGE_RADIO_MOCK enabled=1 brs_amfmcore=masked"
     fi
 
+    # Navigation stack activation (default on when --nav-map is attached, or
+    # explicitly via NAC_STOCK_NAV_START=1). Give the four shipped units
+    # TCG-sized startup/watchdog budgets and order them after nac-nav-map and
+    # nac-mock-nav without editing any shipped unit, ExecStart or binary bytes.
+    if $BB grep -qw 'nac[.]nav_start=1' /proc/cmdline || $BB test -e /nac-full/with-nav-start; then
+        $BB mkdir -p /run/nac-full 2>/dev/null
+        : > /run/nac-full/with-nav-start
+        $BB mkdir -p \
+            /run/nac-etc-systemd/navkit.service.d \
+            /run/nac-etc-systemd/genkit.service.d \
+            /run/nac-etc-systemd/positioning-app.service.d \
+            /run/nac-etc-systemd/navapp.service.d 2>/dev/null
+        $BB sh <<'NAC_STAGE_NAV_START'
+BB=
+cat() {
+    while IFS= read -r _cat_line; do
+        echo "$_cat_line"
+    done
+    return 0
+}
+        $BB cat <<'EOF' > /run/nac-etc-systemd/navkit.service.d/zz-nac-stock-nav.conf
+[Unit]
+Wants=nac-nav-map.service nac-mock-nav.service
+After=nac-prepare.service dbus.service nac-nav-map.service nac-mock-nav.service
+[Service]
+WatchdogSec=0
+TimeoutStartSec=900
+TimeoutStopSec=600s
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/genkit.service.d/zz-nac-stock-nav.conf
+[Unit]
+Wants=nac-nav-map.service nac-mock-nav.service navkit.service
+After=nac-prepare.service dbus.service nac-nav-map.service nac-mock-nav.service navkit.service
+[Service]
+WatchdogSec=0
+TimeoutSec=900s
+TimeoutStartSec=900
+TimeoutStopSec=600s
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/positioning-app.service.d/zz-nac-stock-nav.conf
+[Unit]
+Wants=nac-nav-map.service nac-mock-nav.service
+After=nac-prepare.service dbus.service nac-nav-map.service nac-mock-nav.service
+[Service]
+WatchdogSec=0
+TimeoutStartSec=900
+TimeoutStopSec=600s
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+EOF
+        $BB cat <<'EOF' > /run/nac-etc-systemd/navapp.service.d/zz-nac-stock-nav.conf
+[Unit]
+Wants=nac-nav-map.service nac-mock-nav.service
+After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwksurfacemanager.service nac-nav-map.service nac-mock-nav.service genkit.service
+[Service]
+WatchdogSec=0
+TimeoutStartSec=900
+TimeoutStopSec=600s
+RestartSec=10s
+StandardOutput=journal
+StandardError=journal
+EOF
+NAC_STAGE_NAV_START
+        echo "NAC_FULLOS_STAGE_NAV_START enabled=1 dropins=4"
+    fi
+
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
         echo "NAC_FULLOS_STAGE_FAIL reason=bind-/etc/systemd/system"
         exit 1
