@@ -543,6 +543,16 @@ static void store_u32(unsigned char *p, gctUINT32 v) {
     p[3] = (unsigned char)(v >> 24);
 }
 
+/* True when [a, a+n) and [b, b+n) cannot overlap, so a span memcpy is a
+ * byte-exact replacement for the per-pixel forward loop even if two surface
+ * views alias the same memory.  Addresses are compared as integers because
+ * the spans may come from different allocations. */
+static int span_disjoint(const unsigned char *a, const unsigned char *b,
+                         gctSIZE_T n) {
+    gal_uintptr pa = (gal_uintptr)a, pb = (gal_uintptr)b;
+    return pa + n <= pb || pb + n <= pa;
+}
+
 static gctUINT16 load_u16(const unsigned char *p) {
     return (gctUINT16)((gctUINT32)p[0] | ((gctUINT32)p[1] << 8));
 }
@@ -1024,7 +1034,12 @@ static void blend_word_argb(int src_real_alpha, int keep_top, int straight,
 }
 
 /* One 1:1 row band.  The caller has already proved the whole band is inside
- * both registered widths, so store_px()'s column clamp cannot fire here. */
+ * both registered widths, so store_px()'s column clamp cannot fire here.
+ * The per-pixel alpha/blend-mode switches are hoisted out of the loops: each
+ * row runs one specialized loop with the same arithmetic as blend_px() /
+ * store_px() (including the straight formula / 255 and the 255 - a inverse
+ * factor).  The 1:1 compositor band is the hottest TCG loop, so avoiding the
+ * per-pixel format branches there is worth the extra code. */
 static void blit_band_argb(struct shim_surf *src, struct shim_surf *dst,
                            int sx0, int sy0, int dx0, int dy0, int dw, int dh) {
     int src_a8 = (src->format == GAL_FMT_A8R8G8B8);
@@ -1032,13 +1047,84 @@ static void blit_band_argb(struct shim_surf *src, struct shim_surf *dst,
     int keep_top = src_a8 && (dst->format == GAL_FMT_A8R8G8B8);
     int straight = (g_2d.src_alpha_mode != 2);
     int x, y;
-    for (y = 0; y < dh; y++) {
-        const unsigned char *sp = src->logical +
-            (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * 4;
-        unsigned char *dp = dst->logical +
-            (gctSIZE_T)(dy0 + y) * dst->stride + (gctSIZE_T)dx0 * 4;
-        for (x = 0; x < dw; x++, sp += 4, dp += 4)
-            blend_word_argb(src_alpha, keep_top, straight, sp, dp);
+    if (!src_alpha) {
+        /* Opaque composite: copy every source word, forcing the top byte for
+         * an X8R8G8B8 destination (and X8 sources), exactly store_px(). */
+        for (y = 0; y < dh; y++) {
+            const unsigned char *sp = src->logical +
+                (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * 4;
+            unsigned char *dp = dst->logical +
+                (gctSIZE_T)(dy0 + y) * dst->stride + (gctSIZE_T)dx0 * 4;
+            if (keep_top && src != dst &&
+                span_disjoint(dp, sp, (gctSIZE_T)dw * 4)) {
+                memcpy(dp, sp, (gctSIZE_T)dw * 4);
+            } else if (keep_top) {
+                for (x = 0; x < dw; x++, sp += 4, dp += 4)
+                    store_u32(dp, load_u32(sp));
+            } else {
+                for (x = 0; x < dw; x++, sp += 4, dp += 4)
+                    store_u32(dp, load_u32(sp) | 0xff000000u);
+            }
+        }
+        return;
+    }
+    if (straight) {
+        /* A8 source, straight source-over: alpha 0 leaves dst untouched,
+         * alpha 255 stores source RGB with top 0xff, otherwise
+         * (s * a + d * (255 - a)) / 255 with output alpha 255. */
+        for (y = 0; y < dh; y++) {
+            const unsigned char *sp = src->logical +
+                (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * 4;
+            unsigned char *dp = dst->logical +
+                (gctSIZE_T)(dy0 + y) * dst->stride + (gctSIZE_T)dx0 * 4;
+            for (x = 0; x < dw; x++, sp += 4, dp += 4) {
+                gctUINT32 sv = load_u32(sp), dv, out;
+                int a = (int)(sv >> 24), inv, r, g, b;
+                if (a >= 255) {
+                    store_u32(dp, sv | 0xff000000u);
+                    continue;
+                }
+                if (a <= 0) continue;
+                dv = load_u32(dp);
+                inv = 255 - a;
+                r = ((int)((sv >> 16) & 0xff) * a +
+                     (int)((dv >> 16) & 0xff) * inv) / 255;
+                g = ((int)((sv >>  8) & 0xff) * a +
+                     (int)((dv >>  8) & 0xff) * inv) / 255;
+                b = ((int)(sv & 0xff) * a +
+                     (int)(dv & 0xff) * inv) / 255;
+                out = 0xff000000u | ((gctUINT32)r << 16) |
+                      ((gctUINT32)g << 8) | (gctUINT32)b;
+                store_u32(dp, out);
+            }
+        }
+    } else {
+        /* Premultiplied source: out = s + d * (255 - a) / 255. */
+        for (y = 0; y < dh; y++) {
+            const unsigned char *sp = src->logical +
+                (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * 4;
+            unsigned char *dp = dst->logical +
+                (gctSIZE_T)(dy0 + y) * dst->stride + (gctSIZE_T)dx0 * 4;
+            for (x = 0; x < dw; x++, sp += 4, dp += 4) {
+                gctUINT32 sv = load_u32(sp), dv, out;
+                int a = (int)(sv >> 24), inv, r, g, b;
+                if (a >= 255) {
+                    store_u32(dp, sv | 0xff000000u);
+                    continue;
+                }
+                if (a <= 0) continue;
+                dv = load_u32(dp);
+                inv = 255 - a;
+                r = (int)((sv >> 16) & 0xff) +
+                    ((int)((dv >> 16) & 0xff) * inv) / 255;
+                g = (int)((sv >>  8) & 0xff) +
+                    ((int)((dv >>  8) & 0xff) * inv) / 255;
+                b = (int)(sv & 0xff) + ((int)(dv & 0xff) * inv) / 255;
+                out = 0xff000000u | ((gctUINT32)r << 16) |
+                      ((gctUINT32)g << 8) | (gctUINT32)b;
+                store_u32(dp, out);
+            }
+        }
     }
 }
 
@@ -1159,6 +1245,19 @@ static volatile gctUINT32 *g_gal2d;      /* register window, or 0          */
 static int g_gal2d_state = -1;           /* -1 unprobed, 0 absent, 1 usable */
 static gctUINT32 g_gal2d_version;        /* R_VERSION read at probe time   */
 
+/* Shadow of the last value written to each parameter register.  The device
+ * keeps register state across commands, so a rectangle that repeats a width,
+ * stride, format or flag does not need to rewrite those MMIO words under TCG;
+ * only a changed field is stored, and CMD is always written last to trigger
+ * the command.  The status/pixels registers are never cached. */
+static struct {
+    gctUINT32 width, height, bpp;
+    gctUINT32 dst_addr, dst_stride;
+    gctUINT32 src_addr, src_stride;
+    gctUINT32 src_alpha, flags;
+} g_gal2d_cregs;
+static int g_gal2d_cache_valid;
+
 /* Hex parser for the environment value (no strtoul import). */
 static int gal2d_parse_hex(const char *s, gctUINT32 *out) {
     gctUINT32 v = 0;
@@ -1196,6 +1295,7 @@ static int gal2d_usable(void) {
     g_gal2d_version = g_gal2d[GAL2D_R_VERSION / 4];
     if (g_gal2d_version >= GAL2D_VERSION_GVA)
         trace_once("gal: gal2d v2 gva source\n");
+    g_gal2d_cache_valid = 0;
     g_gal2d_state = 1;
     trace_once("gal: gal2d offload active\n");
     return 1;
@@ -1275,16 +1375,47 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     if (src_gva)
         gal2d_touch_pages((const unsigned char *)(gal_uintptr)saddr, span);
 
-    g_gal2d[GAL2D_R_WIDTH / 4]      = (gctUINT32)w;
-    g_gal2d[GAL2D_R_HEIGHT / 4]     = (gctUINT32)h;
-    g_gal2d[GAL2D_R_BPP / 4]        = (gctUINT32)bpp_bytes;
-    g_gal2d[GAL2D_R_DST_ADDR / 4]   = (gctUINT32)daddr;
-    g_gal2d[GAL2D_R_DST_STRIDE / 4] = (gctUINT32)dst->stride;
-    g_gal2d[GAL2D_R_SRC_ADDR / 4]   = (gctUINT32)saddr;
-    g_gal2d[GAL2D_R_SRC_STRIDE / 4] = (gctUINT32)src->stride;
-    g_gal2d[GAL2D_R_SRC_ALPHA / 4]  = 255u;   /* the software path has none */
-    if (g_gal2d_version >= GAL2D_VERSION_GVA)
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.width != (gctUINT32)w) {
+        g_gal2d[GAL2D_R_WIDTH / 4]      = (gctUINT32)w;
+        g_gal2d_cregs.width = (gctUINT32)w;
+    }
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.height != (gctUINT32)h) {
+        g_gal2d[GAL2D_R_HEIGHT / 4]     = (gctUINT32)h;
+        g_gal2d_cregs.height = (gctUINT32)h;
+    }
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.bpp != (gctUINT32)bpp_bytes) {
+        g_gal2d[GAL2D_R_BPP / 4]        = (gctUINT32)bpp_bytes;
+        g_gal2d_cregs.bpp = (gctUINT32)bpp_bytes;
+    }
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.dst_addr != (gctUINT32)daddr) {
+        g_gal2d[GAL2D_R_DST_ADDR / 4]   = (gctUINT32)daddr;
+        g_gal2d_cregs.dst_addr = (gctUINT32)daddr;
+    }
+    if (!g_gal2d_cache_valid ||
+        g_gal2d_cregs.dst_stride != (gctUINT32)dst->stride) {
+        g_gal2d[GAL2D_R_DST_STRIDE / 4] = (gctUINT32)dst->stride;
+        g_gal2d_cregs.dst_stride = (gctUINT32)dst->stride;
+    }
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.src_addr != (gctUINT32)saddr) {
+        g_gal2d[GAL2D_R_SRC_ADDR / 4]   = (gctUINT32)saddr;
+        g_gal2d_cregs.src_addr = (gctUINT32)saddr;
+    }
+    if (!g_gal2d_cache_valid ||
+        g_gal2d_cregs.src_stride != (gctUINT32)src->stride) {
+        g_gal2d[GAL2D_R_SRC_STRIDE / 4] = (gctUINT32)src->stride;
+        g_gal2d_cregs.src_stride = (gctUINT32)src->stride;
+    }
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.src_alpha != 255u) {
+        g_gal2d[GAL2D_R_SRC_ALPHA / 4]  = 255u;   /* the software path has none */
+        g_gal2d_cregs.src_alpha = 255u;
+    }
+    if (!g_gal2d_cache_valid ||
+        g_gal2d_cregs.flags != (src_gva ? GAL2D_FLAG_SRC_GVA : 0u)) {
+        if (g_gal2d_version >= GAL2D_VERSION_GVA)
         g_gal2d[GAL2D_R_FLAGS / 4]  = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
+        g_gal2d_cregs.flags = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
+    }
+    g_gal2d_cache_valid = 1;
     g_gal2d[GAL2D_R_CMD / 4]        = cmd;    /* triggers the device      */
     status = g_gal2d[GAL2D_R_STATUS / 4];
     pixels = g_gal2d[GAL2D_R_PIXELS / 4];
@@ -1343,20 +1474,38 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
             if (gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
                            GAL2D_CMD_BLIT_COPY))
                 return;
-            for (y = 0; y < dh; y++) {
-                memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * bpp_bytes,
-                       src->logical + (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * bpp_bytes,
-                       (gctSIZE_T)rowb);
+            /* Full-width rows with no horizontal offset are one contiguous
+             * span in both surfaces: a single memcpy replaces the per-row
+             * loop.  Any gap (stride wider than the row, or an x offset)
+             * would make the copy overwrite pixels outside the rectangle. */
+            if (sx0 == 0 && dr.left == 0 && rowb == src->stride &&
+                src->stride == dst->stride &&
+                span_disjoint(dst->logical + (gctSIZE_T)dr.top * dst->stride,
+                              src->logical + (gctSIZE_T)sy0 * src->stride,
+                              (gctSIZE_T)dh * (gctSIZE_T)rowb)) {
+                memcpy(dst->logical + (gctSIZE_T)dr.top * dst->stride,
+                       src->logical + (gctSIZE_T)sy0 * src->stride,
+                       (gctSIZE_T)dh * (gctSIZE_T)rowb);
+            } else {
+                for (y = 0; y < dh; y++) {
+                    memcpy(dst->logical + (gctSIZE_T)(dr.top + y) * dst->stride + (gctSIZE_T)dr.left * bpp_bytes,
+                           src->logical + (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * bpp_bytes,
+                           (gctSIZE_T)rowb);
+                }
             }
             return;
         }
-        /* host-side straight source-over for the unscaled, same-format case the
-         * pixel loop below would blend: A8R8G8B8 only. X8R8G8B8 is opaque
-         * regardless of its padding byte, which the device would read as alpha.
-         * Premultiplied blending also has no device equivalent. */
+        /* host-side straight source-over for the unscaled case the pixel loop
+         * below would blend: an A8R8G8B8 source with a real alpha byte into an
+         * A8R8G8B8 or X8R8G8B8 destination.  Both destinations take the same
+         * 0xff000000 | rgb output from the straight blend (X8 just discards
+         * alpha), while an X8R8G8B8 source is opaque regardless of its padding
+         * byte, which the device would read as alpha.  Premultiplied blending
+         * also has no device equivalent. */
         if (g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
-            src->format == dst->format &&
             src->format == GAL_FMT_A8R8G8B8 &&
+            (dst->format == GAL_FMT_A8R8G8B8 ||
+             dst->format == GAL_FMT_X8R8G8B8) &&
             gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
                        GAL2D_CMD_BLIT_BLEND))
             return;
@@ -2089,6 +2238,38 @@ gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
         (d->w <= 0 || DstX + Width <= d->w)) {
         int keep_top = (s->format == GAL_FMT_A8R8G8B8) &&
                        (d->format == GAL_FMT_A8R8G8B8);
+        /* A8R8G8B8 -> A8R8G8B8 is a byte-exact copy, so a row is one
+         * memcpy (and the whole surface is one memcpy when the rows are
+         * contiguous and unflipped).  X8 destinations still force 0xff in
+         * the padding byte per word. */
+        if (keep_top && s != d) {
+            gctSIZE_T rowb = (gctSIZE_T)Width * 4;
+            if (Height > 0 && SrcX == 0 && DstX == 0 &&
+                (int)rowb == s->stride && s->stride == d->stride &&
+                span_disjoint(d->logical + (gctSIZE_T)DstY * d->stride,
+                              s->logical + (gctSIZE_T)SrcY * s->stride,
+                              (gctSIZE_T)h * (gctSIZE_T)rowb)) {
+                memcpy(d->logical + (gctSIZE_T)DstY * d->stride,
+                       s->logical + (gctSIZE_T)SrcY * s->stride,
+                       (gctSIZE_T)h * (gctSIZE_T)rowb);
+                return GCVSTATUS_OK;
+            }
+            for (y = 0; y < h; y++) {
+                int dy = DstY + (Height < 0 ? h - 1 - y : y);
+                const unsigned char *sp = s->logical +
+                    (gctSIZE_T)(SrcY + y) * s->stride +
+                    (gctSIZE_T)SrcX * 4;
+                unsigned char *dp = d->logical +
+                    (gctSIZE_T)dy * d->stride + (gctSIZE_T)DstX * 4;
+                if (span_disjoint(dp, sp, rowb)) {
+                    memcpy(dp, sp, rowb);
+                } else {
+                    for (x = 0; x < Width; x++, sp += 4, dp += 4)
+                        store_u32(dp, load_u32(sp));
+                }
+            }
+            return GCVSTATUS_OK;
+        }
         for (y = 0; y < h; y++) {
             int dy = DstY + (Height < 0 ? h - 1 - y : y);
             const unsigned char *sp = s->logical +
@@ -2404,5 +2585,7 @@ void nac_gal_soft2d_test_reset(void) {
      * process that changed NAC_GAL2D_MMIO) starts from a clean slate */
     g_gal2d = 0;
     g_gal2d_state = -1;
+    g_gal2d_cache_valid = 0;
+    memset(&g_gal2d_cregs, 0, sizeof(g_gal2d_cregs));
     eng_unlock();
 }

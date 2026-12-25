@@ -1826,6 +1826,55 @@ static void test_copy_pixels_word_path(void) {
     CHECK(gcoSURF_CopyPixels(src, dst, 0, 0, 0, 0, W, -H) == 0);
     CHECK(memcmp(dmem, smem + (size_t)(H - 1) * st, (size_t)st) == 0);
     CHECK(memcmp(dmem + (size_t)(H - 1) * st, smem, (size_t)st) == 0);
+
+    /* A8R8G8B8 -> A8R8G8B8 with a stride wider than the row: each row is a
+     * byte-exact copy of Width words and the padding bytes stay untouched. */
+    {
+        const int W2 = 3, H2 = 2, st2 = 16;
+        unsigned char *s2 = calloc((size_t)st2, (size_t)H2);
+        unsigned char *d2 = calloc((size_t)st2, (size_t)H2);
+        gcoSURF src2 = 0, dst2 = 0;
+        int y;
+        CHECK(s2 != 0 && d2 != 0);
+        if (s2 && d2) {
+            memset(s2, 0x33, (size_t)st2 * H2);
+            memset(d2, 0x5a, (size_t)st2 * H2);
+            CHECK(gcoSURF_Construct(0, W2, H2, 1, 6, 212, 8, &src2) == 0);
+            CHECK(gcoSURF_SetBuffer(src2, 6, 212, st2, s2, 0x71000000u) == 0);
+            CHECK(gcoSURF_Construct(0, W2, H2, 1, 6, 212, 8, &dst2) == 0);
+            CHECK(gcoSURF_SetBuffer(dst2, 6, 212, st2, d2, 0x41000000u) == 0);
+            CHECK(gcoSURF_CopyPixels(src2, dst2, 0, 0, 0, 0, W2, H2) == 0);
+            for (y = 0; y < H2; y++) {
+                CHECK(memcmp(d2 + (size_t)y * st2, s2 + (size_t)y * st2,
+                             (size_t)W2 * 4) == 0);
+                CHECK(d2[(size_t)y * st2 + W2 * 4] == 0x5a);
+            }
+        }
+        free(s2);
+        free(d2);
+    }
+
+    /* Positive-height contiguous full-width copy uses the single-span
+     * fast path and is byte-identical. */
+    {
+        const int W3 = 2, H3 = 3, st3 = W3 * 4;
+        unsigned char *s3 = calloc((size_t)st3, (size_t)H3);
+        unsigned char *d3 = calloc((size_t)st3, (size_t)H3);
+        gcoSURF src3 = 0, dst3 = 0;
+        CHECK(s3 != 0 && d3 != 0);
+        if (s3 && d3) {
+            seed_word_src(s3, W3 * H3);
+            memset(d3, 0x5a, (size_t)st3 * H3);
+            CHECK(gcoSURF_Construct(0, W3, H3, 1, 6, 212, 8, &src3) == 0);
+            CHECK(gcoSURF_SetBuffer(src3, 6, 212, st3, s3, 0x72000000u) == 0);
+            CHECK(gcoSURF_Construct(0, W3, H3, 1, 6, 212, 8, &dst3) == 0);
+            CHECK(gcoSURF_SetBuffer(dst3, 6, 212, st3, d3, 0x42000000u) == 0);
+            CHECK(gcoSURF_CopyPixels(src3, dst3, 0, 0, 0, 0, W3, H3) == 0);
+            CHECK(memcmp(d3, s3, (size_t)st3 * H3) == 0);
+        }
+        free(s3);
+        free(d3);
+    }
     free(smem);
     free(dmem);
 }

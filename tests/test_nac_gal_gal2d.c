@@ -94,6 +94,7 @@ static unsigned char *dwin;              /* the register page            */
 static uint32_t dshadow[0x3c / 4];       /* last observed register state */
 static int dactive;                      /* window installed?            */
 static int dcmds;                        /* commands the device executed */
+static int dwrites;                      /* guest MMIO stores observed    */
 static int dlast_status;                 /* status of the last command   */
 
 struct dev_surf { uint32_t pa, size; unsigned char *host; };
@@ -322,6 +323,7 @@ static void on_fault(int sig, siginfo_t *si, void *uc_) {
     ucontext_t *uc = (ucontext_t *)uc_;
     uintptr_t a = (uintptr_t)si->si_addr;
     if (dactive && a >= (uintptr_t)dwin && a < (uintptr_t)dwin + DWIN_SIZE) {
+        dwrites++;
 #if HOST_AARCH64
         uint32_t off, val;
         if (!arm64_store(uc, &off, &val)) {
@@ -404,6 +406,7 @@ static void dev_remove(void) {
         dwin = 0;
     }
     dcmds = 0;
+    dwrites = 0;
     dlast_status = 0;
     dmap_n = 0;
 }
@@ -448,7 +451,8 @@ struct case_out {
 /* blend 0 = opaque 1:1 copy (DisableAlphaBlend), 1 = straight source-over,
  * 2 = premultiplied source-over.  DEV_REFUSE registers no destination, so the
  * device refuses the rectangle with ERR_BOUNDS. */
-static void run_case(int blend, int dev, int format, int pan, struct case_out *out) {
+static void run_case(int blend, int dev, int format, int dst_format, int pan,
+                     struct case_out *out) {
     gcoSURF fb = 0, client = 0;
     gco2D eng = 0;
     unsigned char *srcmem;
@@ -488,8 +492,8 @@ static void run_case(int blend, int dev, int format, int pan, struct case_out *o
         dev_register((gctUINT32)(uintptr_t)out->fb, CSTRIDE * (CH + 8), out->fb);
 
     CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
-    CHECK(gcoSURF_Construct(0, pan ? CW : CW + 16, CH + 8, 1, 6, format, 8, &fb) == 0);
-    CHECK(gcoSURF_SetBuffer(fb, 6, format, CSTRIDE, out->fb,
+    CHECK(gcoSURF_Construct(0, pan ? CW : CW + 16, CH + 8, 1, 6, dst_format, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, dst_format, CSTRIDE, out->fb,
                             (gctUINT32)(uintptr_t)out->fb) == 0);
     CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
     CHECK(gcoSURF_SetBuffer(client, 6, format, CSTRIDE, srcmem,
@@ -510,20 +514,20 @@ static void run_case(int blend, int dev, int format, int pan, struct case_out *o
         unsetenv("NAC_GAL_FILTER_DAMAGE");
         CHECK(gco2D_FilterBlitEx2(eng, &src, 1, NULL, 0, 0, format, 0,
                                  CW, CH, &rect, &dst, 1, NULL, 0, 0,
-                                 format, 0, CW, CH, &dstrect, &rect) == 0);
+                                 dst_format, 0, CW, CH, &dstrect, &rect) == 0);
     } else {
-        CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, format) == 0);
+        CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, dst_format) == 0);
     }
 }
 
 /* The framebuffer must be BYTE-IDENTICAL with and without the device. */
 static void compare_case(const char *name, int blend, int dev, int expect_cmds,
-                         int format, int pan) {
+                         int format, int dst_format, int pan) {
     struct case_out off, soft;
     int same, cmds;
     static unsigned char snapshot[(size_t)CSTRIDE * (CH + 8)];
 
-    run_case(blend, dev, format, pan, &off);
+    run_case(blend, dev, format, dst_format, pan, &off);
     cmds = dcmds;
     checks++;
     if (expect_cmds ? (cmds == 0) : (cmds != 0)) {
@@ -535,7 +539,7 @@ static void compare_case(const char *name, int blend, int dev, int expect_cmds,
     memcpy(snapshot, off.fb, sizeof(snapshot));
     dev_remove();
 
-    run_case(blend, DEV_NONE, format, pan, &soft);
+    run_case(blend, DEV_NONE, format, dst_format, pan, &soft);
     CHECK(dcmds == 0);
     same = memcmp(snapshot, soft.fb, sizeof(snapshot)) == 0;
     checks++;
@@ -634,25 +638,95 @@ static void overflow_case(void) {
     munmap(srcmem, CSTRIDE * (CH + 8));
 }
 
+/* Unchanged parameter registers stay cached: a second identical command
+ * writes only CMD, and a changed rectangle rewrites the fields that
+ * changed and still paints through the device. */
+static void mmio_cache_case(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *fbuf = dev_alloc(CSTRIDE * (CH + 8));
+    unsigned char *srcmem = dev_alloc(CSTRIDE * (CH + 8));
+    struct gcsRECT rect = { 0, 0, CW, CH };
+    struct gcsRECT small = { 0, 0, CW - 8, CH - 4 };
+    struct gcsRECT dstrect = { 3, 2, 3 + CW, 2 + CH };
+    struct gcsRECT dstsmall = { 2, 1, 2 + CW - 8, 1 + CH - 4 };
+    char envbuf[32];
+    uint32_t i;
+    int w1, w2;
+
+    CHECK(fbuf != 0 && srcmem != 0);
+    if (!fbuf || !srcmem) { free(fbuf); free(srcmem); return; }
+    for (i = 0; i < (gctUINT32)CW * CH; i++) {
+        unsigned char *px = srcmem + (size_t)i * 4;
+        px[0] = (unsigned char)(i * 7);
+        px[1] = (unsigned char)(i * 3);
+        px[2] = (unsigned char)(i * 11);
+        px[3] = 0xff;
+    }
+    memset(fbuf, 0x11, (size_t)CSTRIDE * (CH + 8));
+    nac_gal_soft2d_test_reset();
+    dev_remove();
+    CHECK(dev_install(envbuf, sizeof(envbuf)));
+    setenv("NAC_GAL2D_MMIO", envbuf, 1);
+    dev_register((gctUINT32)(uintptr_t)srcmem, CSTRIDE * (CH + 8), srcmem);
+    dev_register((gctUINT32)(uintptr_t)fbuf, CSTRIDE * (CH + 8), fbuf);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, fbuf,
+                            (gctUINT32)(uintptr_t)fbuf) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, CSTRIDE, srcmem,
+                            (gctUINT32)(uintptr_t)srcmem) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+
+    CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, 212) == 0);
+    CHECK(dcmds == 1);
+    CHECK(dwrites > 1);
+    w1 = dwrites;
+    CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, 212) == 0);
+    w2 = dwrites;
+    CHECK(dcmds == 2);
+    CHECK(w2 - w1 == 1);
+    printf("ok mmio-cache: repeat command wrote %d MMIO register(s)\n",
+           w2 - w1);
+
+    CHECK(gco2D_SetSource(eng, &small) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dstsmall, 204, 204, 212) == 0);
+    CHECK(dcmds == 3);
+    CHECK(fbuf[(size_t)1 * CSTRIDE + 2 * 4] != 0x11);
+    dev_remove();
+    unsetenv("NAC_GAL2D_MMIO");
+    munmap(fbuf, CSTRIDE * (CH + 8));
+    munmap(srcmem, CSTRIDE * (CH + 8));
+}
+
 int main(void) {
     /* 1 + 2. opaque copy and straight alpha blend offload, byte-identical */
-    compare_case("copy", 0, DEV_OK, 1, 212, 0);
-    compare_case("alpha", 1, DEV_OK, 1, 212, 0);
-    compare_case("xrgb-zero-padding", 1, DEV_OK, 0, 211, 0);
-    compare_case("panned-damage", 0, DEV_OK, 1, 212, 1);
+    compare_case("copy", 0, DEV_OK, 1, 212, 212, 0);
+    compare_case("alpha", 1, DEV_OK, 1, 212, 212, 0);
+    compare_case("alpha-a8-to-x8", 1, DEV_OK, 1, 212, 211, 0);
+    compare_case("xrgb-zero-padding", 1, DEV_OK, 0, 211, 211, 0);
+    compare_case("panned-damage", 0, DEV_OK, 1, 212, 212, 1);
 
     /* 3. premultiplied mode has no device equivalent: never offloaded */
-    compare_case("premultiplied", 2, DEV_OK, 0, 212, 0);
+    compare_case("premultiplied", 2, DEV_OK, 0, 212, 212, 0);
+    compare_case("premultiplied-a8-to-x8", 2, DEV_OK, 0, 212, 211, 0);
 
     /* 4. wrong MAGIC → silent automatic fallback */
-    compare_case("bad-magic", 0, DEV_BADMAGIC, 0, 212, 0);
+    compare_case("bad-magic", 0, DEV_BADMAGIC, 0, 212, 212, 0);
 
     /* 5. device refuses the rectangle (ERR_BOUNDS) → fallback, no tearing */
-    compare_case("refused", 0, DEV_REFUSE, 1, 212, 0);
+    compare_case("refused", 0, DEV_REFUSE, 1, 212, 212, 0);
 
     /* 5b. a physical source whose offset overflows 32 bits is refused
      *     before the device, never truncated into a command */
     overflow_case();
+
+    /* 5c. unchanged parameter registers are not rewritten (only CMD lands),
+     *     and changing the rectangle still updates the device registers */
+    mmio_cache_case();
 
     /* 6. the probe is lazy and cached, and a malformed window address is
      *    never dereferenced */

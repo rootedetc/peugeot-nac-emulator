@@ -79,12 +79,15 @@ class GuestHardness(unittest.TestCase):
             self.assertIn("0 failures", run.stdout)
             # every case must have run, and the offload must have been
             # exercised at least once (otherwise the test proves nothing)
-            for case in ("ok copy", "ok alpha", "ok premultiplied",
+            for case in ("ok copy", "ok alpha", "ok alpha-a8-to-x8",
+                         "ok premultiplied", "ok premultiplied-a8-to-x8",
                          "ok bad-magic", "ok refused", "ok xrgb-zero-padding",
-                         "ok panned-damage"):
+                         "ok panned-damage", "ok mmio-cache"):
                 self.assertIn(case, run.stdout)
             self.assertIn("1 device command(s)", run.stdout)
             self.assertIn("0 device command(s)", run.stdout)
+            self.assertIn("ok mmio-cache: repeat command wrote 1 MMIO",
+                          run.stdout)
 
 
 class DeviceContract(unittest.TestCase):
