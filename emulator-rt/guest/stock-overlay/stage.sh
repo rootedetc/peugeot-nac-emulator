@@ -139,10 +139,14 @@ NAC_STAGE_OVERLAY
         # W5 zz-nac-qemu.conf drop-ins carried. Never override ExecStart or
         # -platform here: the shipped units stay on stock -platform wayland.
         $BB mkdir -p \
+            /run/nac-etc-systemd/wayland.service.d \
+            /run/nac-etc-systemd/ovip-core-ssw-display-manager.service.d \
+            /run/nac-etc-systemd/node-health-monitor.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwkappprocess.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-systemapp.service.d \
             /run/nac-etc-systemd/ovip-sys-hmi-uifwksurfacemanager.service.d \
+            /run/nac-etc-systemd/ovip-sys-hmi-settings.service.d \
             /run/nac-etc-systemd/ovip-core-audio-system-adapter.service.d \
             /run/nac-etc-systemd/ovip-core-audio-shm-updater.service.d \
             /run/nac-etc-systemd/media-audiomanager.service.d \
@@ -168,6 +172,19 @@ cat() {
     done
     return 0
 }
+        # The W5 display-manager drop-in is skipped in this Wayland lane.
+        # Keep its bounded TCG watchdog allowance without its X11 settings.
+        # NHM and Wayland also inherit hardware-sized watchdogs. Settings
+        # and Climate need the same allowance while the app set is warming up.
+        for unit in wayland ovip-core-ssw-display-manager node-health-monitor \
+                    ovip-sys-hmi-settings ovip-sys-veh-climate; do
+            $BB cat <<'EOF' > "/run/nac-etc-systemd/$unit.service.d/zz-nac-stock-wayland.conf"
+[Service]
+WatchdogSec=1800s
+TimeoutStartSec=900
+TimeoutStopSec=600s
+EOF
+        done
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
 Wants=nac-vuc-key.service
@@ -179,7 +196,7 @@ After=nac-prepare.service dbus.service node-state-manager.service node-startup-c
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
-WatchdogSec=0
+WatchdogSec=1800s
 # Full HMI app queues + Wayland/asset staging under TCG can delay READY past
 # 300 s on a busy host; keep readiness mandatory with a wider start budget.
 TimeoutStartSec=900
@@ -242,7 +259,7 @@ ExecStartPre=/bin/sh /run/nac-full/wait-master-broker.sh
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
-WatchdogSec=0
+WatchdogSec=1800s
 TimeoutStartSec=900
 TimeoutStopSec=600s
 # Cool down between HMI process restarts.
@@ -296,15 +313,6 @@ WatchdogSec=0
 TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
-        # Under TCG, systemd killed Climate on its 120 s watchdog while
-        # the boot report was still running. Give Qt the same startup budget
-        # as the other apps and keep a bounded runtime watchdog.
-        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-veh-climate.service.d/zz-nac-stock-wayland.conf
-[Service]
-WatchdogSec=300s
-TimeoutStartSec=900
-TimeoutStopSec=600s
-EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d/zz-nac-stock-wayland.conf
 [Service]
 WatchdogSec=0
@@ -350,7 +358,7 @@ Type=simple
 ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
-        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=15"
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=19"
         # Evidence line: which of the six app units actually have the
         # Mesa/wayland client drop-in on the staged /etc overlay. A run log
         # without them is the only way to tell an env regression apart from a
