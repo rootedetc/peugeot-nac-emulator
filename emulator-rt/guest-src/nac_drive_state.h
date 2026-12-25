@@ -293,7 +293,7 @@ static int nac_drive_encode(const struct nac_drive_state *s, int id,
         int i;
         for (i = 0; i < NAC_DRV_PUSH_COUNT; i++) {
             const struct nac_drive_push_def *d = &nac_drive_push_defs[i];
-            if (d->status_id == id) {
+            if (d->status_id > 0 && d->status_id == id) {
                 buf[0] = (unsigned char)(s->push_active[i] ? d->raw_on : d->raw_off);
                 return 1;
             }

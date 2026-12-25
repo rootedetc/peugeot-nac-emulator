@@ -108,6 +108,8 @@ int main(void)
     n = nac_drive_apply_order(&s, 127, 1, out, 4);
     if (n != 1 || !find(out, n, 447, &value) || value != 2) return fail("citypark on");
 
+    if (nac_drive_encode(&s, 0, b, 8) != 0) return fail("zero is not a status id");
+
     /* Unknown order is ignored; EV profile clears ice_mode. */
     n = nac_drive_apply_order(&s, 9999, 1, out, 4);
     if (n != 0) return fail("unknown order");

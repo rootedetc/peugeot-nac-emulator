@@ -199,6 +199,13 @@ def overlay(statusline=None, mock_vehicle=None):
                        ("nac-mock-vehicle.service", "sensor")):
         builder.add_file(f"nac-full/run/systemd/system/{unit}.d/vcar.conf",
                          (OVERLAY / f"vcar-{name}.conf").read_bytes())
+    builder.add_file(
+        "nac-full/run/systemd/system/ovip-sys-veh-drive-app.service.d/vcar.conf",
+        b"[Unit]\nWants=vcar-calibration.service\n"
+        b"After=vcar-calibration.service nac-mock-vehicle.service "
+        b"wayland.service ovip-sys-hmi-uifwksurfacemanager.service "
+        b"ovip-sys-hmi-uifwkmasterprocess.service\n",
+    )
     # The stock initrd is prebuilt, so host observation flags need a RAM drop-in.
     observe = os.environ.get("NAC_MOCK_VEHICLE_OBSERVE")
     if observe is not None:

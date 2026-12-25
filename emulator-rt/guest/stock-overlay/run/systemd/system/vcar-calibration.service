@@ -5,7 +5,8 @@ DefaultDependencies=no
 # lane, and Data-mnt-wt.service waits for its /run marker. Both are ordering
 # only: the script also polls the mount table for a bounded time, so a slow or
 # degraded persist setup cannot turn calibration into a silent skip.
-After=nac-prepare.service nac-datetimedisp.service nac-vuc-persist.service Data-mnt-wt.service
+Wants=pas-daemon.service
+After=pas-daemon.service nac-prepare.service nac-datetimedisp.service nac-vuc-persist.service Data-mnt-wt.service
 # Every namespace this script seeds has a consumer: climate, drive, internet and
 # settings-profile. Drive was missing here, so the drive app could start before
 # its resource table existed.
@@ -14,6 +15,7 @@ ConditionPathExists=/run/nac-full/vcar
 
 [Service]
 Type=oneshot
+RemainAfterExit=yes
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=NAC_VCAR_MNT_WAIT_S=60
 TimeoutStartSec=180
