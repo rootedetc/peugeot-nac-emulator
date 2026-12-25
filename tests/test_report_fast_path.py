@@ -212,5 +212,14 @@ class DltBoundTest(unittest.TestCase):
             self.assertIn('NAC_FULLOS_DLT_END', proc.stdout)
 
 
+class NavJournalProbeTest(unittest.TestCase):
+    def test_nav_journal_probe_uses_explicit_journalctl_path(self):
+        code = fragment('if [ -e /run/nac-full/with-nav-start ]; then\n    for pat in NavKitApp',
+                        '# Display-stack provenance')
+        self.assertIn('[ -x /usr/bin/journalctl ]', code)
+        self.assertIn('/usr/bin/journalctl -u nac-nav-map.service -u navkit.service', code)
+        self.assertNotIn('command -v journalctl', code)
+
+
 if __name__ == '__main__':
     unittest.main()
