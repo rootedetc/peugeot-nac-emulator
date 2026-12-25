@@ -1,0 +1,13 @@
+[Unit]
+Description=NAC read-only owner navigation map mount
+DefaultDependencies=no
+Wants=systemd-udevd.service nac-prepare.service
+After=systemd-udevd.service nac-prepare.service
+Before=nac-mock-nav.service nac-mock-net.service navkit.service genkit.service
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/bin/sh /run/nac-full/nac-nav-map.sh
+RemainAfterExit=yes
