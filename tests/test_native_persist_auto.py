@@ -17,7 +17,6 @@ What is pinned here:
 """
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +26,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
+import host_e2fsprogs as e2fs  # noqa: E402
 import stock_persist_vuc as spv  # noqa: E402
 
 LAUNCHER = REPO / 'run-native-qemu.sh'
@@ -113,7 +113,7 @@ class PersistDriveArgvTests(unittest.TestCase):
 
     def stage(self, tmp):
         """Source the hook against a throwaway asset tree (no firmware)."""
-        if not shutil.which('mkfs.ext4') and not shutil.which('mke2fs'):
+        if not (e2fs.find_e2fs_tool('mkfs.ext4') or e2fs.find_e2fs_tool('mke2fs')):
             self.skipTest('mkfs.ext4/mke2fs required to stage the image')
         assets = Path(tmp) / 'assets'
         ntw = assets / NTW_REL
@@ -252,7 +252,7 @@ class GuestHelperTests(unittest.TestCase):
         self.assertIn('Environment=NAC_VCAR_MNT_WAIT_S=60', unit)
 
     def test_label_rule_is_what_the_hook_stages(self):
-        if not shutil.which('mkfs.ext4') and not shutil.which('mke2fs'):
+        if not (e2fs.find_e2fs_tool('mkfs.ext4') or e2fs.find_e2fs_tool('mke2fs')):
             self.skipTest('mkfs.ext4/mke2fs required to stage the image')
         with tempfile.TemporaryDirectory() as tmp:
             ntw = Path(tmp) / 'ntw.ko'

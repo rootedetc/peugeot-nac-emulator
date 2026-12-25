@@ -34,9 +34,31 @@ class HostE2fsprogsTests(unittest.TestCase):
             self.assertEqual(found, installed)
 
     def test_missing_tool_stays_absent(self):
-        with patch.object(e2fs.shutil, "which", return_value=None):
+        # Isolate PATH, injected dirs, env, AND the keg-only Homebrew sbin
+        # fallbacks: a real macOS e2fsprogs install must not make this
+        # "absent" assertion succeed by finding the host binary.
+        env = {k: v for k, v in os.environ.items()
+               if k != "NAC_E2FSPROGS_SBIN"}
+        with patch.object(e2fs.shutil, "which", return_value=None), \
+                patch.object(e2fs, "HOMEBREW_E2FSPROGS_SBIN", ()), \
+                patch.dict(os.environ, env, clear=True):
             self.assertIsNone(
                 e2fs.find_e2fs_tool("mkfs.ext4", extra_dirs=["/no/such/sbin"]))
+
+    def test_real_homebrew_mkfs_and_debugfs_are_found_when_installed(self):
+        brew_sbin = Path("/opt/homebrew/opt/e2fsprogs/sbin")
+        mkfs = brew_sbin / "mkfs.ext4"
+        debugfs = brew_sbin / "debugfs"
+        if not (mkfs.is_file() and debugfs.is_file()):
+            self.skipTest("Homebrew e2fsprogs keg is not installed")
+        found_mkfs = e2fs.find_e2fs_tool("mkfs.ext4")
+        found_debugfs = e2fs.find_e2fs_tool("debugfs")
+        self.assertIsNotNone(found_mkfs)
+        self.assertIsNotNone(found_debugfs)
+        self.assertTrue(Path(found_mkfs).is_file())
+        self.assertTrue(Path(found_debugfs).is_file())
+        self.assertTrue(os.access(found_mkfs, os.X_OK))
+        self.assertTrue(os.access(found_debugfs, os.X_OK))
 
     def test_nav_preflight_uses_the_shared_finder(self):
         with tempfile.TemporaryDirectory() as directory:

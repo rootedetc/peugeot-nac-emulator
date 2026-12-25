@@ -26,6 +26,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
 import firmware_assets  # noqa: E402
+import host_e2fsprogs as e2fs  # noqa: E402
 import stock_persist_vuc as spv  # noqa: E402
 
 MASK_LIST = REPO / 'emulator-rt/guest/stock-overlay/mask.list'
@@ -41,8 +42,10 @@ NTW_KO_REL = ('firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/modul
 ASSETS = firmware_assets.fw_root()
 NTW_KO = firmware_assets.require(NTW_KO_REL)
 
-MKE2FS = shutil.which('mke2fs')
-DEBUGFS = shutil.which('debugfs')
+# Homebrew e2fsprogs is keg-only on macOS: debugfs/mkfs.ext4 live under
+# opt/e2fsprogs/sbin and shutil.which misses them even after brew install.
+MKE2FS = e2fs.find_e2fs_tool('mke2fs') or e2fs.find_e2fs_tool('mkfs.ext4')
+DEBUGFS = e2fs.find_e2fs_tool('debugfs')
 
 
 def build_module_image(path, module_bytes, guest_path=spv.NTW_KO_GUEST_PATH):
@@ -798,7 +801,7 @@ class NtwKoStagingTests(unittest.TestCase):
             self.skipTest('mke2fs/debugfs (e2fsprogs) required')
 
     def stage(self, **kwargs):
-        if not shutil.which('mkfs.ext4') and not shutil.which('mke2fs'):
+        if not (e2fs.find_e2fs_tool('mkfs.ext4') or e2fs.find_e2fs_tool('mke2fs')):
             self.skipTest('mkfs.ext4/mke2fs required to stage the image')
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -869,7 +872,7 @@ class PersistHookModuleSourceTests(unittest.TestCase):
             capture_output=True)
 
     def stage(self, assets, tmp, env=None):
-        if not shutil.which('mkfs.ext4') and not shutil.which('mke2fs'):
+        if not (e2fs.find_e2fs_tool('mkfs.ext4') or e2fs.find_e2fs_tool('mke2fs')):
             self.skipTest('mkfs.ext4/mke2fs required to stage the image')
         result = self.run_hook(assets, tmp, env=env)
         self.assertEqual(0, result.returncode, result.stderr)
