@@ -368,6 +368,15 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
             self.assertIn(f"/run/nac-etc-systemd/{unit}.service.d \\\n",
                           self.stage)
 
+    def test_climate_has_extended_tcg_budget_with_watchdog_enabled(self):
+        body = self._body("ovip-sys-veh-climate")
+        self.assertIn("/run/nac-etc-systemd/ovip-sys-veh-climate.service.d \\\n",
+                      self.stage)
+        self.assertEqual(body.splitlines(), [
+            "[Service]", "WatchdogSec=300s", "TimeoutStartSec=900",
+            "TimeoutStopSec=600s",
+        ])
+
     def test_removes_recovery_from_all_ram_units_and_dropins(self):
         import shutil
         stock = Path(os.environ.get("NAC_TEST_STOCK_UNITS", str(

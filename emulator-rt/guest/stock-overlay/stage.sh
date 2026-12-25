@@ -149,6 +149,7 @@ NAC_STAGE_OVERLAY
             /run/nac-etc-systemd/brs-amfmcore.service.d \
             /run/nac-etc-systemd/ovip-sys-media-app.service.d \
             /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d \
+            /run/nac-etc-systemd/ovip-sys-veh-climate.service.d \
             /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d \
             /run/nac-etc-systemd/ovip-sys-conn-internet-app.service.d \
             /run/nac-etc-systemd/nac-broker.service.d \
@@ -295,6 +296,15 @@ WatchdogSec=0
 TimeoutStartSec=900
 TimeoutStopSec=600s
 EOF
+        # Under TCG, systemd killed Climate on its 120 s watchdog while
+        # the boot report was still running. Give Qt the same startup budget
+        # as the other apps and keep a bounded runtime watchdog.
+        $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-veh-climate.service.d/zz-nac-stock-wayland.conf
+[Service]
+WatchdogSec=300s
+TimeoutStartSec=900
+TimeoutStopSec=600s
+EOF
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d/zz-nac-stock-wayland.conf
 [Service]
 WatchdogSec=0
@@ -340,7 +350,7 @@ Type=simple
 ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
-        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=11"
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=15"
         # Evidence line: which of the six app units actually have the
         # Mesa/wayland client drop-in on the staged /etc overlay. A run log
         # without them is the only way to tell an env regression apart from a
