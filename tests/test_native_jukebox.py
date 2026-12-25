@@ -560,6 +560,7 @@ class JukeboxUnitAndLauncherTests(unittest.TestCase):
         self.assertIn("TimeoutStartSec=300s", jukebox_unit)
         mms = (NATIVE_DIR / "mms.conf").read_text()
         self.assertIn("PermissionsStartOnly=true", mms)
+        self.assertIn("UMask=007", mms)
         self.assertIn("chown media:media /var/lib/mms /tmp/mms /tmp/oip-media", mms)
         self.assertIn("chmod 0770 /var/lib/mms", mms)
         self.assertIn("chmod 2770 /tmp/mms /tmp/oip-media", mms)
