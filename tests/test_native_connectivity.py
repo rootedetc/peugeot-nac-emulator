@@ -186,6 +186,22 @@ class OverlayContents(unittest.TestCase):
                       carplay)
         start = (SCRIPTS / "start-connectivity-apps.sh").read_text()
         self.assertIn("ovip-sys-conn-carplayapplication.service", start)
+        self.assertIn("UIFWK_NAME=com.ovip.uifwk.internalApplicationService", start)
+        conn_apps = (CONN / "run/systemd/system/"
+                     "nac-connectivity-apps.service").read_text()
+        after_lines = [line for line in conn_apps.splitlines()
+                       if line.startswith("After=")]
+        self.assertTrue(after_lines)
+        self.assertIn("nac-broker.service", after_lines[0].split("=", 1)[1].split())
+        self.assertIn("Before=nac-report.service", conn_apps)
+        # Verify no ordering cycle back from nac-broker.service.
+        broker_unit = (REPO / "emulator-rt/guest/stock-overlay/run/systemd/"
+                       "system/nac-broker.service").read_text()
+        for forbidden in ("nac-connectivity-apps.service",
+                          "ovip-sys-conn-internet-app.service",
+                          "ovip-sys-conn-carplayapplication.service",
+                          "ovip-sys-conn-phone-app.service"):
+            self.assertNotIn(forbidden, broker_unit)
 
     def test_report_runs_the_probe_and_reports_names(self):
         report = (REPO / "emulator-rt/guest/stock-overlay/report.sh").read_text()
@@ -388,6 +404,48 @@ class WrapperBehaviour(unittest.TestCase):
                 capture_output=True, text=True, timeout=20)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn(want, proc.stdout)
+
+    def test_start_connectivity_apps_waits_for_both_master_and_uifwk(self):
+        log = self.dir / "systemctl.log"
+        systemctl = self._stub("systemctl", f'printf "%s\\n" "$*" >>{log}\n')
+        # Case 1: master=1, uifwk=0 -> must NOT start any app unit.
+        dbus_master_only = self._stub(
+            "dbus-send",
+            'case "$*" in\n'
+            '  *"string:org.ovip.uifwk"*) echo " boolean true" ;;\n'
+            '  *) echo " boolean false" ;;\n'
+            'esac\n')
+        proc = subprocess.run(
+            ["/bin/sh", str(SCRIPTS / "start-connectivity-apps.sh")],
+            env=self._env(NAC_CONNECTIVITY_DBUSSEND=str(dbus_master_only),
+                          NAC_CONNECTIVITY_SYSTEMCTL=str(systemctl),
+                          NAC_CONNECTIVITY_APPS_WAIT="1"),
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("NAC_CONNECTIVITY_APPS_READY wait=1s master=1 uifwk=0",
+                      proc.stdout)
+        self.assertIn("NAC_CONNECTIVITY_APPS_SKIP reason=hmi_not_ready",
+                      proc.stdout)
+        self.assertFalse(log.exists(), "must not start apps before uifwk=1")
+
+        # Case 2: master=1, uifwk=1 -> starts all three units in order.
+        dbus_both = self._stub("dbus-send", 'echo " boolean true"\n')
+        proc = subprocess.run(
+            ["/bin/sh", str(SCRIPTS / "start-connectivity-apps.sh")],
+            env=self._env(NAC_CONNECTIVITY_DBUSSEND=str(dbus_both),
+                          NAC_CONNECTIVITY_SYSTEMCTL=str(systemctl),
+                          NAC_CONNECTIVITY_APPS_WAIT="2"),
+            capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("NAC_CONNECTIVITY_APPS_READY wait=0s master=1 uifwk=1",
+                      proc.stdout)
+        self.assertEqual(
+            log.read_text().splitlines(),
+            [
+                "--no-block start ovip-sys-conn-phone-app.service",
+                "--no-block start ovip-sys-conn-internet-app.service",
+                "--no-block start ovip-sys-conn-carplayapplication.service",
+            ])
 
 
 class WitnessParser(unittest.TestCase):

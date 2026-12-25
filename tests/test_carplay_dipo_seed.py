@@ -109,6 +109,41 @@ class DipoRctFixture(unittest.TestCase):
         self.assertIn('"data":"00"', fields[-1],
                       'shipped default is off; 01 is the fixture value')
 
+    def test_sc_feature_cap_table_pins_dipo_byte_and_bit(self):
+        sc = firmware_assets.find(
+            'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/'
+            'usr/lib/libSystemConfiguration.so')
+        if sc is None:
+            self.skipTest('firmware tree absent: set NAC_ASSETS to the '
+                          'pinned checkout (see ASSETS.md)')
+        data = sc.read_bytes()
+        e_phoff, = struct.unpack_from('<I', data, 28)
+        e_phentsize, e_phnum = struct.unpack_from('<HH', data, 42)
+
+        def read_va(va, size):
+            for i in range(e_phnum):
+                off = e_phoff + i * e_phentsize
+                pt, po, pv, _pp, pfs, _pms = struct.unpack_from(
+                    '<IIIIII', data, off)
+                if pt == 1 and pv <= va < pv + pfs:
+                    foff = po + (va - pv)
+                    return data[foff:foff + size]
+            self.fail(f'vaddr {hex(va)} not mapped')
+
+        # g_astructFeatCapTable @ 0x379644fc: 6 entries x 8 bytes.
+        raw = read_va(0x379644fc, 48)
+        entries = []
+        for i in range(6):
+            ptr, byte_idx, bit_idx, _pad = struct.unpack_from('<IBBH', raw, i * 8)
+            name = read_va(ptr, 32).split(b'\x00', 1)[0].decode('ascii')
+            entries.append((name, byte_idx, bit_idx))
+        self.assertIn(('DIPO', 2, 4), entries)
+        self.assertEqual((VARIANTS[2] >> 4) & 1, 1)
+        # Key string read by scGetFeatureCapValue @ 0x37959ab0.
+        self.assertEqual(
+            read_va(0x37959ab0, 40).split(b'\x00', 1)[0].decode('ascii'),
+            CAP)
+
 
 class SeedScriptContract(unittest.TestCase):
     def test_seed_uses_the_real_pcl_client_and_carplay_namespace(self):
