@@ -99,6 +99,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from host_e2fsprogs import find_e2fs_tool
+
 TOOL = "native_nav_map_preflight"
 VERSION = 1
 
@@ -460,7 +462,7 @@ def _debugfs_binary(explicit: str | None) -> str | None:
     env = os.environ.get("NAC_DEBUGFS")
     if env:
         return env
-    return shutil.which("debugfs")
+    return find_e2fs_tool("debugfs")
 
 
 def inspect_image_dataset(image: str, debugfs: str | None,

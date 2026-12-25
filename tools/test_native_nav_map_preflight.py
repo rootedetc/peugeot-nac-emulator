@@ -23,6 +23,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import host_e2fsprogs as e2fs  # noqa: E402
 import native_nav_map_preflight as pfp  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -504,7 +505,7 @@ class CliTests(FixtureCase):
         self.assertIn("ROOT.NDS", out)
 
 
-@unittest.skipUnless(shutil.which("mke2fs") and shutil.which("debugfs"),
+@unittest.skipUnless(e2fs.find_e2fs_tool("mke2fs") and e2fs.find_e2fs_tool("debugfs"),
                      "mke2fs/debugfs (e2fsprogs) not installed")
 class ImageInspectionTests(FixtureCase):
     def _make_image(self, layout="map"):

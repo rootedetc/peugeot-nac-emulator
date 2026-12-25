@@ -62,6 +62,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from host_e2fsprogs import find_e2fs_tool
+
 
 class FrameFormatError(ValueError):
     """A frame buffer does not decode under the module's framing rules."""
@@ -155,7 +157,7 @@ def debugfs_binary(explicit=None):
     env = os.environ.get('NAC_DEBUGFS')
     if env:
         return env if _is_executable(env) else None
-    return shutil.which('debugfs')
+    return find_e2fs_tool('debugfs')
 
 
 def _module_problem(data):
@@ -484,11 +486,11 @@ def _format_ext4(path):
     # e2fsprogs 1.47+ enables metadata_csum, 64bit, and orphan_file (0x2000)
     # by default, which Linux 3.10 rejects with "unsupported optional features".
     compat_opts = ['-O', '^metadata_csum,^64bit,^orphan_file']
-    mkfs = shutil.which('mkfs.ext4')
+    mkfs = find_e2fs_tool('mkfs.ext4')
     if mkfs:
         command = [mkfs, '-F', '-q', *compat_opts, '-L', 'persist', str(path)]
     else:
-        mke2fs = shutil.which('mke2fs')
+        mke2fs = find_e2fs_tool('mke2fs')
         if not mke2fs:
             raise RuntimeError('mkfs.ext4 or mke2fs not found; cannot format '
                                'the disposable persist image')
