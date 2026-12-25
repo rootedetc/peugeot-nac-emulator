@@ -186,7 +186,7 @@ class StockLaneContract(unittest.TestCase):
                 'Before=ovip-sys-conn-carplayapplication.service',
                 'After=nac-prepare.service dbus.service',
                 'Wants=pas-daemon.service',
-                'After=pas-daemon.service',
+                'After=pas-daemon.service nac-vuc-persist.service Data-mnt-wt.service',
                 'Environment=NAC_CARPLAY_DIPO_START_PAS=1',
                 'ExecStart=/bin/sh /tmp/nac/carplay-dipo-seed.sh',
                 'RemainAfterExit=yes'):

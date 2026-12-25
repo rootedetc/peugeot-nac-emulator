@@ -23,7 +23,9 @@ DefaultDependencies=no
 After=nac-prepare.service dbus.service
 Before=ovip-sys-conn-carplayapplication.service
 Wants=pas-daemon.service
-After=pas-daemon.service
+# Stage the RCT and write the keys on the same /Data/mnt-wt that the
+# CarPlay process will see. This also permits the tmpfs-only lane.
+After=pas-daemon.service nac-vuc-persist.service Data-mnt-wt.service
 
 [Service]
 Type=oneshot
