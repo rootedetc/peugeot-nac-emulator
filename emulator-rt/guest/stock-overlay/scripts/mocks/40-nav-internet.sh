@@ -288,7 +288,7 @@ nac_mock_w4_nav_stack() {
     mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
              "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
     cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
-    if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ]; then
+    if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ] || [ -f "$NAC_MOCK_NAV_MAP/ROOT.NDS" ]; then
         echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
     else
         echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"
@@ -468,7 +468,7 @@ nac_mock_w4_worker() {
                  "$NAC_MOCK_NAV_DATA/positioning/logs" 2>/dev/null
         cp -a /etc/navkit/. "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
         echo "NAC_MOCK_NAV_STAGE dir=$NAC_MOCK_NAV_DATA/etc"
-        if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ]; then
+        if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ] || [ -f "$NAC_MOCK_NAV_MAP/ROOT.NDS" ]; then
             echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
         else
             echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"

@@ -627,6 +627,82 @@ class ImageInspectionTests(FixtureCase):
         self.assertFalse(any(name.startswith("(")
                              for name in report["dataset"]["entry_names"]))
 
+    def test_image_tomtom_w4_root_plus_product_passes_with_warning(self):
+        source = Path(self.path("src"))
+        map_dir = source / "map"
+        make_sqlite(map_dir / "ROOT.NDS")
+        target = Path("DATA/00000028/00011846/00000407")
+        make_sqlite(map_dir / target / "PRODUCT.NDS")
+        (map_dir / "current").symlink_to(str(target))
+        image = self.path("tomtom-w4.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+             "^orphan_file", "-L", pfp.DEFAULT_LABEL, "-d", str(source),
+             image, "8M"], check=True, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+        report = pfp.preflight(image)
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertEqual(report["dataset"]["psa_nks_source"],
+                         "absent_product_nds_present")
+        self.assertIn("missing_psa.nks_using_product.nds", report["warnings"])
+        self.assertTrue(report["dataset"]["files"]["PRODUCT.NDS"]["present"])
+        self.assertTrue(report["dataset"]["files"]["ROOT.NDS"]["present"])
+        self.assertEqual(report["dataset"]["current_symlink"], str(target))
+        self.assertTrue(report["ready_for_map_frame"])
+
+    def test_image_root_without_psa_or_product_fails(self):
+        source = Path(self.path("src"))
+        make_sqlite(source / "map" / "ROOT.NDS")
+        image = self.path("root-only.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+             "^orphan_file", "-d", str(source), image, "8M"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        report = pfp.preflight(image)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("missing_psa.nks", report["reasons"])
+
+    def test_image_product_only_fails_with_missing_root(self):
+        source = Path(self.path("src", "map"))
+        source.mkdir(parents=True)
+        write_bytes(source / "PRODUCT.NDS", pfp.SQLITE_HEADER + b"\x11" * 1024)
+        image = self.path("product-only-root-check.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+             "^orphan_file", "-d", str(self.path("src")), image, "8M"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        report = pfp.preflight(image)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("image_missing_map_dir", report["reasons"])
+        self.assertIn("missing_root.nds", report["reasons"])
+
+    def test_paired_tomtom_image_compares_product_hash(self):
+        source = Path(self.path("src"))
+        map_dir = source / "map"
+        make_sqlite(map_dir / "ROOT.NDS")
+        prod = map_dir / "DATA" / "0001" / "PRODUCT.NDS"
+        make_sqlite(prod)
+        image = self.path("tomtom-paired.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-O", "^64bit,^metadata_csum,"
+             "^orphan_file", "-L", pfp.DEFAULT_LABEL, "-d", str(source),
+             image, "8M"], check=True, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+        report = pfp.preflight(str(source), drive_image=image)
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertTrue(report["ready_for_map_frame"])
+
+        prod.unlink()
+        make_sqlite(prod, rows=2)
+        report = pfp.preflight(str(source), drive_image=image)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("image_dataset_mismatch:PRODUCT.NDS", report["reasons"])
+        self.assertIsNone(report["share"])
+
 
 class ImageInspectionUnavailableTests(FixtureCase):
     def test_missing_debugfs_blocks_instead_of_passing(self):

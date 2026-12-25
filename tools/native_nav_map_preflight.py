@@ -528,10 +528,60 @@ def _guest_join(guest_dir: str, name: str) -> str:
     return guest_dir.rstrip("/") + "/" + name
 
 
+def _debugfs_parse_ls(text: str) -> list[tuple[str, str, int, str]]:
+    """Parse `debugfs -R 'ls -l ...'` rows into (inode, mode, size, name)."""
+    rows = []
+    for line in text.splitlines():
+        parts = line.split()
+        # debugfs prints a version banner, then inode/mode/(links)/uid/gid/size/date/name.
+        if len(parts) < 8 or not parts[0].isdigit():
+            continue
+        name = parts[-1]
+        if name in (".", ".."):
+            continue
+        try:
+            size = int(parts[5])
+        except ValueError:
+            size = 0
+        rows.append((parts[0], parts[1], size, name))
+    return rows
+
+
+def _debugfs_find_product_nds(debugfs: str, image: str, guest_dir: str,
+                              max_dirs: int = 256) -> tuple[str | None, str | None]:
+    """Bounded read-only BFS for a non-empty regular PRODUCT.NDS under `guest_dir`."""
+    queue = [""]
+    seen = {""}
+    visited = 0
+    while queue and visited < max_dirs:
+        rel_dir = queue.pop(0)
+        visited += 1
+        full_dir = _guest_join(guest_dir, rel_dir) if rel_dir else (guest_dir or "/")
+        listing = _debugfs_text(debugfs, image, "ls -l %s" % full_dir)
+        if not listing or _debugfs_missing(listing):
+            continue
+        subdirs = []
+        matches = []
+        for _inode, mode, size, name in _debugfs_parse_ls(listing):
+            rel_entry = "%s/%s" % (rel_dir, name) if rel_dir else name
+            if mode.startswith("100") and name.lower() == "product.nds" and size > 0:
+                matches.append((_guest_join(guest_dir, rel_entry), rel_entry))
+            elif mode.startswith("40") and rel_entry not in seen:
+                subdirs.append(rel_entry)
+        if matches:
+            matches.sort(key=lambda item: item[1])
+            return matches[0]
+        subdirs.sort()
+        for rel_sub in subdirs:
+            seen.add(rel_sub)
+            queue.append(rel_sub)
+    return None, None
+
+
 def inspect_image_layout(debugfs: str, image: str, guest_dir: str) -> dict:
     """Read-only layout facts for one guest map directory inside an image.
 
-    Image inspection dumps only the two required databases, so directory
+    Image inspection dumps only the required databases, so directory
     checks on that temp tree would miss a real ``current`` symlink and
     invent ``missing_current_dir``. Ask debugfs instead; never write.
     """
@@ -539,13 +589,8 @@ def inspect_image_layout(debugfs: str, image: str, guest_dir: str) -> dict:
     present = bool(listing) and not _debugfs_missing(listing)
     entries = []
     if present:
-        for line in listing.splitlines():
-            parts = line.split()
-            # debugfs prints a version banner, then inode/mode rows.
-            if len(parts) < 8 or not parts[0].isdigit():
-                continue
-            if parts[-1] not in (".", ".."):
-                entries.append(parts[-1])
+        entries = [name for _inode, _mode, _size, name
+                   in _debugfs_parse_ls(listing)]
     current_path = _guest_join(guest_dir, "current")
     current_stat = _debugfs_text(debugfs, image, "stat %s" % current_path)
     current_kind = None
@@ -654,6 +699,34 @@ def inspect_image_dataset(image: str, debugfs: str | None,
                         "detail": None, "map_dir": dataset["root"],
                         "dataset": dataset}
             if found == 1:
+                psa_out = os.path.join(staged, MAP_UPDATE_FILE)
+                root_out = os.path.join(staged, MAP_ROOT_DB)
+                has_psa = os.path.isfile(psa_out) and os.path.getsize(psa_out) > 0
+                has_root = os.path.isfile(root_out) and os.path.getsize(root_out) > 0
+                if has_root and not has_psa:
+                    prod_guest, prod_rel = _debugfs_find_product_nds(
+                        debugfs, image, guest_dir)
+                    if prod_guest and prod_rel:
+                        prod_out = os.path.join(staged, prod_rel)
+                        os.makedirs(os.path.dirname(prod_out), exist_ok=True)
+                        try:
+                            subprocess.run(
+                                [debugfs, "-R",
+                                 "dump %s %s" % (prod_guest, prod_out), image],
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=120,
+                                check=False)
+                        except (OSError, subprocess.SubprocessError):
+                            pass
+                        if os.path.isfile(prod_out) and os.path.getsize(prod_out) > 0:
+                            dataset = inspect_directory_dataset(
+                                staged, "image_map_dir" if guest_dir else "image_root")
+                            dataset["image_guest_dir"] = guest_dir or "/"
+                            dataset["inspection"] = "debugfs-dump"
+                            apply_image_layout(dataset, layout)
+                            return {"ok": dataset["ok"], "blocked": None,
+                                    "detail": None, "map_dir": dataset["root"],
+                                    "dataset": dataset}
                 dataset = inspect_directory_dataset(
                     staged, "image_map_dir" if guest_dir else "image_root")
                 dataset["image_guest_dir"] = guest_dir or "/"
@@ -675,13 +748,17 @@ def inspect_image_dataset(image: str, debugfs: str | None,
             MAP_UPDATE_FILE, ", ".join(c or "/" for c in candidates))
         dataset = None
         if seen_layout is not None:
-            extras = [name for name in seen_layout.get("entries") or ()
+            entries = list(seen_layout.get("entries") or ())
+            extras = [name for name in entries
                       if name not in (MAP_UPDATE_FILE, MAP_ROOT_DB, "current",
                                       "DATA")]
             detail = ("%s exists but holds neither %s nor %s"
                       % (seen_map_dir, MAP_UPDATE_FILE, MAP_ROOT_DB))
             if extras:
                 detail += " (saw %s)" % ", ".join(extras[:8])
+            layout_reasons = ["image_missing_map_dir"]
+            if any(name.lower() == "product.nds" for name in entries):
+                layout_reasons.append("missing_root.nds")
             dataset = {
                 "kind": "image_map_dir",
                 "root": None,
@@ -691,9 +768,9 @@ def inspect_image_dataset(image: str, debugfs: str | None,
                 "current_dir": seen_layout.get("current_kind") in (
                     "directory", "symlink"),
                 "pois_dir": bool(seen_layout.get("pois_dir")),
-                "entry_names": list(seen_layout.get("entries") or ()),
+                "entry_names": entries,
                 "image_layout": seen_layout,
-                "reasons": ["image_missing_map_dir"],
+                "reasons": layout_reasons,
                 "warnings": [],
                 "ok": False,
             }
@@ -838,7 +915,7 @@ def preflight(map_path: str | None, *, drive_image: str | None = None,
                 reasons.append("drive_image_not_a_file")
             elif report["dataset_ok"] and image_report["verdict"] == "PASS":
                 image_files = image_report["dataset"]["files"]
-                for name in (MAP_UPDATE_FILE, MAP_ROOT_DB):
+                for name in (MAP_UPDATE_FILE, MAP_ROOT_DB, "PRODUCT.NDS"):
                     src_entry = dataset["files"].get(name) or {}
                     img_entry = image_files.get(name) or {}
                     if src_entry.get("present") or img_entry.get("present"):
