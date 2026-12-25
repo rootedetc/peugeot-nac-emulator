@@ -673,5 +673,65 @@ class ImageInspectionUnavailableTests(FixtureCase):
         self.assertIsNone(report["share"])
 
 
+class TomTomOwnerLayoutTests(FixtureCase):
+    """Real TomTom W4 exports omit SWL's PSA.NKS and carry ROOT.NDS + PRODUCT.NDS."""
+
+    def _make_tomtom_tree(self, root, *, with_root=True, with_product=True):
+        map_dir = Path(root) / "map"
+        map_dir.mkdir(parents=True, exist_ok=True)
+        if with_root:
+            make_sqlite(map_dir / "ROOT.NDS")
+        if with_product:
+            make_sqlite(map_dir / "DATA" / "00000028" / "00011846" / "00000407"
+                        / "PRODUCT.NDS")
+        return map_dir
+
+    def test_root_plus_product_without_psa_nks_passes_with_warning(self):
+        self._make_tomtom_tree(self.path("owner"))
+        report = pfp.preflight(self.path("owner"))
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertEqual(report["dataset"]["psa_nks_source"],
+                         "absent_product_nds_present")
+        self.assertIn("missing_psa.nks_using_product.nds", report["warnings"])
+        self.assertTrue(report["dataset"]["files"]["PRODUCT.NDS"]["present"])
+
+    def test_root_alone_without_psa_nks_or_product_fails(self):
+        self._make_tomtom_tree(self.path("owner"), with_product=False)
+        report = pfp.preflight(self.path("owner"))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("missing_psa.nks", report["reasons"])
+
+    def test_product_only_without_top_level_root_fails(self):
+        # Matches nav-map-sd.img shape (no top-level ROOT.NDS).
+        self._make_tomtom_tree(self.path("owner"), with_root=False)
+        report = pfp.preflight(self.path("owner"))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("missing_root.nds", report["reasons"])
+
+    def test_placeholder_psa_nks_beside_tomtom_tree_still_fails(self):
+        map_dir = self._make_tomtom_tree(self.path("owner"))
+        write_bytes(map_dir / "PSA.NKS", placeholder_bytes())
+        report = pfp.preflight(self.path("owner"))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("placeholder_psa.nks", report["reasons"])
+
+    def test_paired_tomtom_layout_verifies_root_hash(self):
+        source = self.path("owner")
+        map_dir = self._make_tomtom_tree(source)
+        image = ext4_magic_image(self.path("owner.ext4"))
+        image_dataset = pfp.inspect_directory_dataset(str(map_dir), "image_map_dir")
+        inspection = {"ok": True, "blocked": None, "dataset": image_dataset}
+        with patch.object(pfp, "inspect_image_dataset", return_value=inspection):
+            report = pfp.preflight(source, drive_image=image)
+            self.assertEqual(report["verdict"], "PASS", report["reasons"])
+            self.assertTrue(report["ready_for_map_frame"])
+
+            (map_dir / "ROOT.NDS").unlink()
+            make_sqlite(map_dir / "ROOT.NDS", rows=2)
+            report = pfp.preflight(source, drive_image=image)
+            self.assertEqual(report["verdict"], "FAIL")
+            self.assertIn("image_dataset_mismatch:ROOT.NDS", report["reasons"])
+
+
 if __name__ == "__main__":
     unittest.main()

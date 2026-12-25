@@ -333,14 +333,52 @@ def scan_tree(root: str, warnings: list) -> dict:
     }
 
 
+def find_product_nds(map_dir: str) -> str | None:
+    """Return the first non-empty PRODUCT.NDS path under `map_dir`, if any."""
+    candidates = []
+    for base, directories, files in os.walk(map_dir, followlinks=False):
+        directories.sort()
+        for name in sorted(files):
+            if name.lower() == "product.nds":
+                full = os.path.join(base, name)
+                if not os.path.islink(full) and os.path.isfile(full):
+                    try:
+                        if os.path.getsize(full) > 0:
+                            candidates.append(full)
+                    except OSError:
+                        continue
+    return candidates[0] if candidates else None
+
+
 def inspect_directory_dataset(map_dir: str, kind: str) -> dict:
     reasons = []
     warnings = []
     info = {"kind": kind, "root": os.path.abspath(map_dir)}
     files = {}
-    files[MAP_UPDATE_FILE] = check_container_file(
-        os.path.join(map_dir, MAP_UPDATE_FILE), MAP_UPDATE_FILE.lower(),
-        reasons, warnings)
+    psa_path = os.path.join(map_dir, MAP_UPDATE_FILE)
+    if os.path.lexists(psa_path):
+        files[MAP_UPDATE_FILE] = check_container_file(
+            psa_path, MAP_UPDATE_FILE.lower(), reasons, warnings)
+        info["psa_nks_source"] = "present"
+    else:
+        product = find_product_nds(map_dir)
+        if product is not None:
+            # Real TomTom W4 map exports omit PSA.NKS (which lives in the SWL
+            # nav-app-data-resource tarball as update config) and carry
+            # top-level ROOT.NDS + DATA/.../PRODUCT.NDS.
+            files[MAP_UPDATE_FILE] = {
+                "path": psa_path, "present": False, "bytes": None,
+                "sha256": None, "container": None, "placeholder": False,
+                "reasons": [],
+            }
+            files["PRODUCT.NDS"] = check_container_file(
+                product, "product.nds", reasons, warnings)
+            info["psa_nks_source"] = "absent_product_nds_present"
+            warnings.append("missing_psa.nks_using_product.nds")
+        else:
+            files[MAP_UPDATE_FILE] = check_container_file(
+                psa_path, MAP_UPDATE_FILE.lower(), reasons, warnings)
+            info["psa_nks_source"] = "missing"
     files[MAP_ROOT_DB] = check_container_file(
         os.path.join(map_dir, MAP_ROOT_DB), MAP_ROOT_DB.lower(),
         reasons, warnings)
@@ -801,9 +839,11 @@ def preflight(map_path: str | None, *, drive_image: str | None = None,
             elif report["dataset_ok"] and image_report["verdict"] == "PASS":
                 image_files = image_report["dataset"]["files"]
                 for name in (MAP_UPDATE_FILE, MAP_ROOT_DB):
-                    source_hash = dataset["files"][name]["sha256"]
-                    if source_hash != image_files[name]["sha256"]:
-                        reasons.append("image_dataset_mismatch:%s" % name)
+                    src_entry = dataset["files"].get(name) or {}
+                    img_entry = image_files.get(name) or {}
+                    if src_entry.get("present") or img_entry.get("present"):
+                        if src_entry.get("sha256") != img_entry.get("sha256"):
+                            reasons.append("image_dataset_mismatch:%s" % name)
                 if not reasons:
                     report["share"] = image_report["share"]
 
