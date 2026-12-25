@@ -174,11 +174,14 @@ cat() {
 }
         # The W5 display-manager drop-in is skipped in this Wayland lane.
         # Keep its bounded TCG watchdog allowance without its X11 settings.
-        # NHM and Wayland also inherit hardware-sized watchdogs. Settings
-        # and Climate need the same allowance while the app set is warming up.
+        # NHM and Wayland also inherit hardware-sized watchdogs. Keep the
+        # stock HMI, Settings and Climate watchdogs armed during app warm-up.
+        # Sort after zz-tcg.conf, which can still be present from the packed
+        # base image or the HMI apps overlay.
         for unit in wayland ovip-core-ssw-display-manager node-health-monitor \
+                    ovip-sys-hmi-uifwkmasterprocess ovip-sys-hmi-uifwkappprocess \
                     ovip-sys-hmi-settings ovip-sys-veh-climate; do
-            $BB cat <<'EOF' > "/run/nac-etc-systemd/$unit.service.d/zz-nac-stock-wayland.conf"
+            $BB cat <<'EOF' > "/run/nac-etc-systemd/$unit.service.d/zz-z-nac-stock-tcg.conf"
 [Service]
 WatchdogSec=1800s
 TimeoutStartSec=900
@@ -196,11 +199,6 @@ After=nac-prepare.service dbus.service node-state-manager.service node-startup-c
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
-WatchdogSec=1800s
-# Full HMI app queues + Wayland/asset staging under TCG can delay READY past
-# 300 s on a busy host; keep readiness mandatory with a wider start budget.
-TimeoutStartSec=900
-TimeoutStopSec=600s
 EOF
         # UIAP was blocked on a synchronous AudioConfig reply when the
         # distributed zone watchdog aborted it. Start the stock provider
@@ -259,9 +257,6 @@ ExecStartPre=/bin/sh /run/nac-full/wait-master-broker.sh
 Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
-WatchdogSec=1800s
-TimeoutStartSec=900
-TimeoutStopSec=600s
 # Cool down between HMI process restarts.
 Restart=on-failure
 RestartSec=30s
@@ -358,7 +353,7 @@ Type=simple
 ExecStartPre=/usr/bin/mkfifo -m 0600 /dev/vuc_key
 ExecStart=/bin/sh -c 'exec 9<>/dev/vuc_key; while :; do /bin/sleep 3600; done'
 EOF
-        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=19"
+        echo "NAC_FULLOS_STAGE_STOCK_WAYLAND dropins=21"
         # Evidence line: which of the six app units actually have the
         # Mesa/wayland client drop-in on the staged /etc overlay. A run log
         # without them is the only way to tell an env regression apart from a

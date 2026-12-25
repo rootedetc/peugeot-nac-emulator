@@ -341,10 +341,6 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
         body = self._body("ovip-sys-hmi-uifwkappprocess")
         self.assertIn("Restart=on-failure", body)
         self.assertIn("RestartSec=30s", body)
-        # The TCG watchdog/start/stop budget is preserved, ExecStart untouched.
-        self.assertIn("WatchdogSec=1800s", body)
-        self.assertIn("TimeoutStartSec=900", body)
-        self.assertIn("TimeoutStopSec=600s", body)
         self.assertNotIn("ExecStart=", body)
 
     def test_master_orders_stock_audio_provider_before_hmi(self):
@@ -375,18 +371,25 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
         script = self.stage[begin:end] + "\nNAC_STAGE_STOCK_DROPINS\n"
         script = script.replace("/run/nac-etc-systemd/", "./units/")
         with tempfile.TemporaryDirectory() as tmp:
+            units = ("wayland", "ovip-core-ssw-display-manager",
+                     "node-health-monitor", "ovip-sys-hmi-uifwkmasterprocess",
+                     "ovip-sys-hmi-uifwkappprocess", "ovip-sys-hmi-settings",
+                     "ovip-sys-veh-climate")
+            for unit in units:
+                directory = Path(tmp) / "units" / (unit + ".service.d")
+                directory.mkdir(parents=True)
+                (directory / "zz-tcg.conf").write_text(
+                    "[Service]\nWatchdogSec=0\nTimeoutStartSec=300\n")
             subprocess.run(["sh", "-ec", script], cwd=tmp, check=True,
                            capture_output=True)
-            for unit in ("wayland", "ovip-core-ssw-display-manager",
-                         "node-health-monitor", "ovip-sys-hmi-settings",
-                         "ovip-sys-veh-climate"):
-                dropin = Path(tmp) / "units" / (unit + ".service.d") / "zz-nac-stock-wayland.conf"
+            for unit in units:
+                directory = Path(tmp) / "units" / (unit + ".service.d")
                 with self.subTest(unit=unit):
+                    dropin = sorted(directory.glob("*.conf"))[-1]
                     self.assertEqual(dropin.read_text().splitlines(), [
                         "[Service]", "WatchdogSec=1800s", "TimeoutStartSec=900",
                         "TimeoutStopSec=600s",
                     ])
-        self.assertIn("WatchdogSec=1800s", self._body("ovip-sys-hmi-uifwkmasterprocess"))
 
     def test_removes_recovery_from_all_ram_units_and_dropins(self):
         import shutil
