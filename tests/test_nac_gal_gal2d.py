@@ -88,6 +88,12 @@ class GuestHardness(unittest.TestCase):
             self.assertIn("0 device command(s)", run.stdout)
             self.assertIn("ok mmio-cache: repeat command wrote 1 MMIO",
                           run.stdout)
+            self.assertNotIn("NAC_GAL2D_BLIT", run.stderr)
+            witnessed = subprocess.run(
+                [str(exe)], capture_output=True, text=True, check=True,
+                env={**os.environ, "NAC_GAL2D_WITNESS": "1"},
+            )
+            self.assertEqual(witnessed.stderr.count("NAC_GAL2D_BLIT status=ok\n"), 1)
 
 
 class DeviceContract(unittest.TestCase):

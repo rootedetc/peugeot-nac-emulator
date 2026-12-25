@@ -517,6 +517,63 @@ def hmi_crash_accounting(console_text: str) -> dict:
     }
 
 
+def settings_seed_readback(console_text: str) -> bool:
+    """Verify all profile bytes read back within the shipped PCL namespace."""
+    app = "ovip-sys-hmi-settings"
+    fixture = ROOT / "emulator-rt/guest/assets/pcl-settings-userprofile.txt"
+    expected = dict(line.split() for line in fixture.read_text().splitlines()
+                    if line and not line.startswith("#"))
+    active = False
+    reads = {}
+    for line in console_text.splitlines():
+        if line.startswith("NAC_PCL_SEED_INIT "):
+            active = line == f"NAC_PCL_SEED_INIT app={app} rc=0"
+            reads.clear()
+        elif active:
+            match = re.fullmatch(r"NAC_PCL_SEED_READ key=(\S+) len=(\d+) hex=([0-9a-f]+)", line)
+            if match:
+                key, length, value = match.groups()
+                if key in expected and len(value) == 2 * int(length):
+                    reads[key] = value
+            if line.startswith("NAC_PCL_SEED_DONE "):
+                if line == f"NAC_PCL_SEED_DONE app={app} ok={len(expected)} fail=0" and reads == expected:
+                    return True
+                active = False
+    return False
+
+
+def combined_witness(steps: list[dict], console_text: str, crashes: dict) -> dict:
+    """Summarize the two app captures and three counted HOME transitions."""
+    captures = {step["name"]: step for step in steps}
+    foreground = {
+        "settings": any(step.get("tap_label") in ("settings", "settings_gear")
+                        and step.get("settle_kind") == "app" for step in steps),
+        "climate": any(step.get("tap_label") == "climate"
+                       and step.get("settle_kind") == "app" for step in steps),
+    }
+    homes = {}
+    for name in ("after_home_1", "after_home_return", "home_after_settings", "home_after_climate"):
+        if name not in captures:
+            continue
+        step = captures[name]
+        trace = step.get("trace", {})
+        homes[name] = (
+            step.get("six_tiles_heuristic") is True
+            and trace.get("observed_home_sequences") == [step["seq"]]
+            and trace.get("filter_accepted") is True
+            and trace.get("carousel_show_calls") == 1
+            and trace.get("carousel_return_paths") == 1
+        )
+    return {
+        "foreground_frames": foreground,
+        "counted_home": homes,
+        "round_trips_observed": all(foreground.values()) and len(homes) == 3 and all(homes.values()),
+        "hmi_exception_count": sum(m["kind"] == "occurred" for m in crashes["markers"]),
+        "settings_seed_readback": settings_seed_readback(console_text),
+        "gal2d_blit_completed": "NAC_GAL2D_BLIT status=ok" in console_text.splitlines(),
+    }
+
+
 RETAIN_HMI_EXCEPTION_ENV = "NAC_PROBE_RETAIN_HMI_EXCEPTION_S"
 RETAIN_HMI_EXCEPTION_MAX_S = 150.0
 
@@ -1132,9 +1189,13 @@ def main():
                 result["cleanup"] = verify_run_cleanup(proc, sock, result if "pid" in result else None)
                 # Scan after the launcher has exited so a post-report HMI
                 # exception through the end of the run is not missed.
-                result["hmi_crash_accounting"] = hmi_crash_accounting(
+                console_text = (
                     console.read_bytes().decode("utf-8", errors="replace")
                     if console.exists() else "")
+                result["hmi_crash_accounting"] = hmi_crash_accounting(console_text)
+                if env.get("NAC_PROBE_COMBINED") in ("1", "settings-first"):
+                    result["combined_witness"] = combined_witness(
+                        result["steps"], console_text, result["hmi_crash_accounting"])
                 (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
                 print(json.dumps(result, indent=2))
                 if not result["sha_match"] or not result["cleanup"]["verified_no_descendants"]:

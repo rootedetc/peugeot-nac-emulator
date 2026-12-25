@@ -1244,6 +1244,7 @@ extern volatile gctUINT32 *nac_gal2d_host_window(gctUINT32 addr);
 static volatile gctUINT32 *g_gal2d;      /* register window, or 0          */
 static int g_gal2d_state = -1;           /* -1 unprobed, 0 absent, 1 usable */
 static gctUINT32 g_gal2d_version;        /* R_VERSION read at probe time   */
+static int g_gal2d_reported;
 
 /* Shadow of the last value written to each parameter register.  The device
  * keeps register state across commands, so a rectangle that repeats a width,
@@ -1422,6 +1423,13 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     if (status != GAL2D_STATUS_OK || pixels != (gctUINT32)(w * h)) {
         trace_once("gal: gal2d refused, software path\n");
         return 0;
+    }
+    if (!g_gal2d_reported) {
+        const char *report = getenv("NAC_GAL2D_WITNESS");
+        static const char marker[] = "NAC_GAL2D_BLIT status=ok\n";
+        g_gal2d_reported = 1;
+        if (report && report[0] == '1' && report[1] == '\0')
+            write(2, marker, sizeof(marker) - 1);
     }
     trace_once("gal: gal2d blit\n");
     return 1;

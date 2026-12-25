@@ -569,6 +569,9 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             members.append(('nac-full/helpers/libNacGal2dMap.so', body, 0o755))
             summary['gal2d_map_sha256'] = hashlib.sha256(body).hexdigest()
             wayland_dropin += (b'Environment=LD_PRELOAD=/tmp/nac/libNacGal2dMap.so\n')
+            if os.environ.get('NAC_STOCK_GAL2D_WITNESS') == '1':
+                wayland_dropin += (b'Environment=NAC_GAL2D_WITNESS=1\n'
+                                   b'StandardError=tty\nTTYPath=/dev/console\n')
         members.append((
             'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf',
             wayland_dropin, 0o644))
@@ -786,6 +789,14 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                         build_settings_path_guard(), 0o755))
         for unit in mesa_wayland_units:
             body = MESA_WAYLAND_DROPIN_BODY
+            if unit in HMI_APP_UNITS:
+                # The early Settings start and stock D-Bus activation can
+                # bypass the broker queue's compositor poll. Order the units
+                # themselves, including activations started outside the queue.
+                body = (b'[Unit]\n'
+                        b'Wants=ovip-sys-hmi-uifwksurfacemanager.service\n'
+                        b'After=wayland.service ovip-sys-hmi-uifwksurfacemanager.service\n'
+                        + body)
             if unit == SETTINGS_UNIT:
                 body = body.replace(b'libNacWaylandEgl.so\n',
                                     b'libNacWaylandEgl.so:/tmp/nac/libNacSettingsPath.so\n')

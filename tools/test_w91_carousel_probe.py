@@ -14,6 +14,50 @@ import w91_carousel_probe as probe
 
 
 class TileModeTests(unittest.TestCase):
+    def test_settings_seed_requires_actual_readback_in_shipped_namespace(self):
+        app = "ovip-sys-hmi-settings"
+        log = (
+            f"NAC_PCL_SEED_INIT app={app} rc=0\r\n"
+            "NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_1 len=4 hex=44656d6f\r\n"
+            "NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_2 len=9 hex=50726f66696c652032\r\n"
+            "NAC_PCL_SEED_READ key=ERG_OVIP_PROFILE_NAME_3 len=9 hex=50726f66696c652033\r\n"
+            f"NAC_PCL_SEED_DONE app={app} ok=3 fail=0\r\n"
+        )
+        self.assertTrue(probe.settings_seed_readback(log))
+        for bad in (log.replace(app, app + "-app"),
+                    log.replace("44656d6f", "ffffffff"),
+                    log.replace("len=4", "len=5"),
+                    log.replace("rc=0", "rc=-1"),
+                    log.replace("fail=0", "fail=1"),
+                    log.replace("NAC_PCL_SEED_READ", "NAC_PCL_SEED_READ_FAIL")):
+            self.assertFalse(probe.settings_seed_readback(bad))
+
+    def test_combined_requires_both_app_frames_and_three_counted_homes(self):
+        steps = [
+            {"name": "after_tile_foreground", "tap_label": "settings_gear", "settle_kind": "app"},
+            {"name": "tile_climate", "tap_label": "climate", "settle_kind": "app"},
+        ]
+        for seq, name in enumerate(
+                ("after_home_1", "after_home_return", "home_after_climate"), 1):
+            steps.append({"name": name, "seq": seq, "six_tiles_heuristic": True,
+                          "trace": {"observed_home_sequences": [seq],
+                                    "filter_accepted": True, "carousel_show_calls": 1,
+                                    "carousel_return_paths": 1}})
+        log = ("NAC_FULLOS_REPORT_DONE\n"
+               "Exception: Occurred for PID 3 (/x/HMIInternalApplication-platformwayland)\n"
+               "NAC_GAL2D_BLIT status=ok\n")
+        crashes = probe.hmi_crash_accounting(log)
+        verdict = probe.combined_witness(steps, log, crashes)
+        self.assertTrue(verdict["round_trips_observed"])
+        self.assertTrue(verdict["gal2d_blit_completed"])
+        self.assertEqual(verdict["hmi_exception_count"], 1)
+        self.assertFalse(verdict["settings_seed_readback"])
+        steps[1]["settle_kind"] = "stable_ui"
+        self.assertFalse(probe.combined_witness(steps, log, crashes)["round_trips_observed"])
+        steps[1]["settle_kind"] = "app"
+        steps[-1]["trace"]["observed_home_sequences"] = [2]
+        self.assertFalse(probe.combined_witness(steps, log, crashes)["round_trips_observed"])
+
     def test_ac_label_diff_excludes_nearby_changes(self):
         with tempfile.TemporaryDirectory() as tmp:
             before, after = Path(tmp) / "before.png", Path(tmp) / "after.png"

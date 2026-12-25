@@ -435,6 +435,25 @@ journalctl() { echo "main process exited, status=127/NOTFOUND"; }
                                 b'StandardError=tty', b'TTYPath=/dev/console'):
                         self.assertIn(key, files[name])
 
+    def test_gal2d_blit_witness_is_opt_in(self):
+        import gzip
+        from unittest.mock import patch
+        name = 'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf'
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            mapper = Path(tmp) / 'libNacGal2dMap.so'
+            mapper.write_bytes(b'fake mapper for member packing')
+            out = Path(tmp) / 'gal.cpio.gz'
+            for flag, mapping in [('0', mapper), ('1', None), ('1', mapper)]:
+                with patch.dict(os.environ, NAC_STOCK_GAL2D_WITNESS=flag):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        'shim', base, self._libgal(tmp), out, gal2d_map=mapping)
+                files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                    gzip.decompress(out.read_bytes()))}
+                enabled = flag == '1' and mapping is not None
+                self.assertEqual(b'Environment=NAC_GAL2D_WITNESS=1\n' in files[name], enabled)
+                self.assertEqual(b'StandardError=tty\n' in files[name], enabled)
+
     def test_filter_damage_only_in_opted_in_shim(self):
         import gzip
         from unittest.mock import patch
@@ -661,6 +680,12 @@ int main(void) {
             for unit in build_gal_shim_overlay.MESA_WAYLAND_CLIENT_UNITS:
                 key = f'nac-full/run/systemd/system/{unit}.d/zz-mesa-wayland.conf'
                 body = members[key]['body'].decode()
+                self.assertEqual(
+                    'After=wayland.service ovip-sys-hmi-uifwksurfacemanager.service\n' in body,
+                    unit in build_gal_shim_overlay.HMI_APP_UNITS)
+                self.assertEqual(
+                    'Wants=ovip-sys-hmi-uifwksurfacemanager.service\n' in body,
+                    unit in build_gal_shim_overlay.HMI_APP_UNITS)
                 self.assertEqual('/tmp/nac/libNacSettingsPath.so' in body,
                                  unit == 'ovip-sys-hmi-settings.service')
                 self.assertIn('EGL_PLATFORM=wayland', body)
