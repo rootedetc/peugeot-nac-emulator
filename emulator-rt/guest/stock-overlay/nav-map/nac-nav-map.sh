@@ -2,8 +2,9 @@
 # RAM-only read-only mount helper for an owner-supplied Navigation map image.
 #
 # Resolves the read-only USB/SCSI ext4 medium by volume label (default
-# NAC_OWNER_NAV), mounts it with `-o ro,noload` at /mnt/owner-nav, verifies the
-# container inventory + manifest SHA-256, and bind-mounts /mnt/owner-nav/map
+# NAC_OWNER_NAV), mounts it with `-o ro,noload` at /run/owner-nav (writable
+# tmpfs; /mnt lives on the read-only stock rootfs), verifies the
+# container inventory + manifest SHA-256, and bind-mounts /run/owner-nav/map
 # read-only onto /media/nav/map. Never writes to the owner map image or rootfs.
 set -eu
 
@@ -13,7 +14,7 @@ fi
 
 LABEL=${NAC_NAV_MAP_LABEL:-NAC_OWNER_NAV}
 WAIT=${NAC_NAV_MAP_WAIT:-90}
-SHARE=${NAC_NAV_MAP_SHARE:-/mnt/owner-nav}
+SHARE=${NAC_NAV_MAP_SHARE:-/run/owner-nav}
 TARGET=${NAC_NAV_MAP_TARGET:-/media/nav/map}
 MOUNTS=${NAC_NAV_MAP_MOUNTS:-/proc/mounts}
 CONFIG_STOCK=${NAC_NAV_MAP_CONFIG_STOCK:-/etc/navkit/deauville-genkit-config.xml}
