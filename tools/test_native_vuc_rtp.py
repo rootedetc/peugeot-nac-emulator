@@ -484,7 +484,10 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('export NAC_VUC_INJECT_PATH="$vuc_inject_path"', script)
         self.assertIn('vuc_inject_path=${NAC_VUC_INJECT_PATH:-$tmp/', script)
         self.assertIn('echo "NAC_VUC_INJECT path=$vuc_inject_path" >&2', script)
-        boot = script.split('"$qemu" -M', 1)[1]
+        # The USB-audio probe and `-netdev help` also invoke `"$qemu" -M`.
+        # Pin the actual boot argv so later stderr path reprints (loadvm)
+        # cannot be mistaken for a QEMU command-line word.
+        boot = script.split('"$qemu" -M sabrelite -accel', 1)[1]
         self.assertNotIn('NAC_VUC_INJECT', boot)
         self.assertIn('if [ "$stock_ui" = 1 ] && [ -z "${NAC_VUC_HOME_TRIGGER_PATH:-}" ]', script)
         self.assertIn('export NAC_VUC_HOME_TRIGGER_PATH', script)
