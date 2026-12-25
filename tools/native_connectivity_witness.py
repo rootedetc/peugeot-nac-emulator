@@ -89,7 +89,7 @@ def resolve_assets(env=None) -> Path:
     return ROOT
 
 
-def analyse(text: str) -> dict:
+def analyse(text: str, *, drive_required: bool = False) -> dict:
     """Pure console parser (used by the witness and offline tests)."""
     names: dict[str, str] = {}
     units: dict[str, dict[str, str]] = {}
@@ -168,11 +168,20 @@ def analyse(text: str) -> dict:
                 markers["connectivity_names"][kv["name"]] = kv.get("owner", "0")
         if s.startswith(("NAC_PHONE_MOCK_", "NAC_WIFI_MOCK_", "NAC_MOCK_WIFI",
                          "NAC_MOCK_PHONE", "NAC_CONNECTIVITY_", "CPS3_",
+                         "NAC_CARPLAY_DIPO_",
                          "NAC_FULLOS_FAILED", "NAC_FULLOS_NAME",
                          "NAC_FULLOS_UNIT")):
             lines.append(s)
 
+    markers["dipo_readback"] = bool(re.search(
+        r"^NAC_CARPLAY_DIPO_DONE ok=1 ", text, re.MULTILINE))
+    markers["drive_owner_match"] = bool(re.search(
+        r"^NAC_CONNECTIVITY_DRIVE .* match=1\s*$", text, re.MULTILINE))
     problems = []
+    if not markers["dipo_readback"]:
+        problems.append("CarPlay DIPO fixture did not pass PCL readback")
+    if drive_required and not markers["drive_owner_match"]:
+        problems.append("DriveService owner PID did not match the shipped unit")
     if "NAC_FULLOS_REPORT_DONE" not in text:
         problems.append("report not finished (NAC_FULLOS_REPORT_DONE missing)")
     if failed_count is None:
@@ -378,7 +387,7 @@ def run_live(out: Path, assets: Path, timeout: int, skip_build: bool,
     after = sha256(rootfs)
     (out / "rootfs-after.txt").write_text(after + "\n")
     text = console.read_text(errors="replace") if console.exists() else ""
-    result = analyse(text)
+    result = analyse(text, drive_required=hmi_apps == "1")
     result.update({
         "report_done": report_done,
         "boot_rc": proc.returncode,

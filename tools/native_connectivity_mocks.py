@@ -203,41 +203,42 @@ def wifi_env(env) -> bytes:
 def _cpio_member(data: bytes, wanted: str) -> bytes | None:
     """Return the body of `wanted` from concatenated newc cpio archives."""
     magic = b"070701"
+    found = None
     pos = 0
     n = len(data)
     while pos + 110 <= n:
         if data[pos:pos + 6] != magic:
             nxt = data.find(magic, pos + 1)
             if nxt < 0:
-                return None
+                return found
             pos = nxt
             continue
         try:
             fields = [int(data[pos + 6 + i * 8:pos + 6 + (i + 1) * 8], 16)
                       for i in range(13)]
         except ValueError:
-            return None
+            return found
         namesize, size = fields[11], fields[6]
         name_start = pos + 110
         name_end = name_start + namesize
         if name_end > n:
-            return None
+            return found
         name = data[name_start:name_end - 1].decode("latin-1")
         body = name_end + (-name_end) % 4
         end = body + size
         end += (-end) % 4
         if end > n:
-            return None
+            return found
         if name == wanted:
-            return data[body:body + size]
+            found = data[body:body + size]
         if name == "TRAILER!!!":
             nxt = data.find(magic, end)
             if nxt < 0:
-                return None
+                return found
             pos = nxt
             continue
         pos = end
-    return None
+    return found
 
 
 def base_mask_text(initrds=None) -> str:
@@ -324,6 +325,13 @@ def overlay(phone_so: bytes, wifi_so: bytes, env=None, base_initrd=None,
         rel = path.relative_to(run_root)
         builder.add_file(f"nac-full/run/systemd/system/{rel.as_posix()}",
                          path.read_bytes(), 0o644)
+
+    # A wants link is loaded directly by the stock systemd 204 target.
+    # Leave app scheduling to the launcher, after HMI and providers come up.
+    builder.add_symlink(
+        "nac-full/run/systemd/system/nac-full-os.target.wants/nac-connectivity-apps.service",
+        "../nac-connectivity-apps.service",
+    )
 
     phone_env_bytes, wifi_env_bytes = render_env(env)
     builder.add_file("nac-full/scripts/phone.env", phone_env_bytes, 0o644)

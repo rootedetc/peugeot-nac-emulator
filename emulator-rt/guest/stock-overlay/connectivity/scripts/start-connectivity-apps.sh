@@ -2,10 +2,8 @@
 # start-connectivity-apps.sh --- start the two shipped connectivity apps
 # through systemd once the master, display and mock providers are up.
 #
-# The target-level Wants= can be ignored by systemd 204 when the target was
-# already reached during sysinit; this oneshot uses the same `systemctl
-# --no-block start` path the broker uses for every other carousel app, and
-# prints one marker per request so the witness can tell which request ran.
+# A target wants link starts this unit even when the optional broker app
+# queue is disabled. Start both apps through their normal systemd units.
 set -u
 export DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}
 DBUSSEND=${NAC_CONNECTIVITY_DBUSSEND:-/usr/bin/dbus-send}
@@ -21,7 +19,7 @@ owned() {
 echo "NAC_CONNECTIVITY_APPS_BEGIN prohibit=$([ -e /run/prohibit_service_start ] && echo 1 || echo 0)"
 n=0
 while [ "$n" -lt "$WAIT" ]; do
-    if owned org.ovip.uifwk && owned com.ovip.hmi.PhonePlugin_BT; then
+    if owned org.ovip.uifwk; then
         break
     fi
     n=$((n + 1))

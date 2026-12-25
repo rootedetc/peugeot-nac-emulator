@@ -5,8 +5,9 @@
 Description=NAC connectivity overlay app launcher
 DefaultDependencies=no
 ConditionPathExists=/run/nac-full/start-connectivity-apps.sh
+Before=nac-report.service
 After=nac-prepare.service dbus.service wayland.service ovip-sys-hmi-uifwkmasterprocess.service nac-mock-phone.service nac-mock-wifi.service
-Wants=nac-mock-phone.service nac-mock-wifi.service
+Wants=nac-mock-phone.service nac-mock-wifi.service oip-pi-telephonyservice.service
 
 [Service]
 Type=oneshot

@@ -159,6 +159,7 @@ ovip-sys-hmi-systemapp.service ovip-core-ssw-carinfo.service
 date-and-time.service dlt.service nac-hmi-assets.service nac-broker.service
 ovip-sys-conn-carplayapplication.service
 ovip-sys-conn-phone-app.service ovip-sys-conn-internet-app.service
+ovip-sys-veh-drive-app.service nac-connectivity-apps.service
 nac-mock-phone.service nac-mock-wifi.service
 oip-pi-telephonyservice.service hfc.service"
 # T-CARPLAY-2: the CarPlay unit is WantedBy=unfocussed.target, which this lane
@@ -522,6 +523,7 @@ bus_check com.ovip.hmi.internet.InternetDataService
 bus_check com.contiautomotive.PhonePlugin_BT
 bus_check com.contiautomotive.TelephonyService
 bus_check com.ovip.hmi.PhoneService
+bus_check com.ovip.hmi.DriveService
 bus_check com.contiautomotive.WIFI.MgrService
 bus_check com.wifiapp.service.dbus
 

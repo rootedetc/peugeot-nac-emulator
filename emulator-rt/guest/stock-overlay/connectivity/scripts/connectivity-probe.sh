@@ -53,5 +53,18 @@ if owned com.contiautomotive.WIFI.MgrService; then
     printf '%s\n' "$reply" | head -n 40 | sed 's/^/NAC_CONNECTIVITY_WIFI /'
 fi
 
+drive_name=com.ovip.hmi.DriveService
+drive_pid=$(/usr/bin/systemctl show -p MainPID ovip-sys-veh-drive-app.service |
+    sed -n 's/^MainPID=//p')
+drive_owner=$("$DBUSSEND" --system --print-reply --reply-timeout=2000 \
+    --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+    org.freedesktop.DBus.GetConnectionUnixProcessID "string:$drive_name" 2>/dev/null |
+    awk '$1 == "uint32" {print $2; exit}')
+drive_match=0
+if [ -n "$drive_owner" ] && [ "$drive_owner" = "$drive_pid" ]; then
+    drive_match=1
+fi
+echo "NAC_CONNECTIVITY_DRIVE name=$drive_name main=${drive_pid:-0} owner_pid=${drive_owner:-0} match=$drive_match"
+
 echo "NAC_CONNECTIVITY_END"
 exit 0

@@ -57,7 +57,7 @@ class OverlayContents(unittest.TestCase):
             "nac-full/helpers/libNacWifiMock.so",
             "nac-full/scripts/nac-phone-mock.sh",
             "nac-full/scripts/nac-wifi-mock.sh",
-            "nac-full/scripts/wait-phone-plugin.sh",
+            "nac-full/scripts/wait-connectivity-provider.sh",
             "nac-full/scripts/connectivity-probe.sh",
             "nac-full/scripts/phone.env",
             "nac-full/scripts/wifi.env",
@@ -66,7 +66,7 @@ class OverlayContents(unittest.TestCase):
             "nac-full/run/systemd/system/nac-mock-wifi.service",
             "nac-full/run/systemd/system/nac-connectivity-apps.service",
             "nac-full/scripts/start-connectivity-apps.sh",
-            "nac-full/run/systemd/system/nac-full-os.target.d/zz-connectivity.conf",
+            "nac-full/run/systemd/system/nac-full-os.target.wants/nac-connectivity-apps.service",
             "nac-full/run/systemd/system/ovip-sys-conn-phone-app.service.d/zz-nac-connectivity.conf",
             "nac-full/run/systemd/system/ovip-sys-conn-internet-app.service.d/zz-nac-connectivity.conf",
             "nac-full/run/systemd/system/oip-pi-telephonyservice.service.d/zz-nac-connectivity.conf",
@@ -85,6 +85,20 @@ class OverlayContents(unittest.TestCase):
         self.assertIn(
             "NAC_WIFI_MOCK_REOWN_APP_NAME=com.ovip.hmi.internet.InternetDataService\n",
             wifi_env)
+
+    def test_final_mask_follows_persist_member_in_concatenated_archive(self):
+        persist_mask = "# persistence and Wayland units unmasked\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "combined.cpio.gz"
+            archive.write_bytes(
+                _synthetic_mask_cpio("Data-mnt-wt.service\nwayland.service\n")
+                + _synthetic_mask_cpio(persist_mask))
+            mask = mocks.mask_text([archive], env={})
+        self.assertIn(persist_mask, mask)
+        self.assertNotIn("Data-mnt-wt.service", mask)
+        self.assertNotIn("wayland.service", mask)
+        self.assertIn("connman.service", mask)
+        self.assertIn("bluetooth.service", mask)
 
     def test_env_knobs_are_validated_and_forwarded(self):
         env = {
@@ -358,9 +372,9 @@ class WrapperBehaviour(unittest.TestCase):
             else:
                 self._stub("dbus-send", "echo 'method return'\necho ' boolean false'\n")
             proc = subprocess.run(
-                ["/bin/sh", str(SCRIPTS / "wait-phone-plugin.sh")],
-                env=self._env(NAC_PHONE_PLUGIN_DBUSSEND=str(self.bin / "dbus-send"),
-                              NAC_PHONE_PLUGIN_WAIT="1"),
+                ["/bin/sh", str(SCRIPTS / "wait-connectivity-provider.sh")],
+                env=self._env(NAC_CONNECTIVITY_PROVIDER_DBUSSEND=str(self.bin / "dbus-send"),
+                              NAC_CONNECTIVITY_PROVIDER_WAIT="1"),
                 capture_output=True, text=True, timeout=20)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn(want, proc.stdout)
@@ -396,6 +410,7 @@ class WitnessParser(unittest.TestCase):
             "NAC_WIFI_MOCK_CALL n=1 member=GetStatus sig= args=- nargs=0",
             "NAC_WIFI_MOCK_REPLY n=1 member=GetStatus out=a{sv}",
             "NAC_MOCK_WIFI_REOWN=done",
+            "NAC_CARPLAY_DIPO_DONE ok=1 app=ovip-sys-conn-carplay",
             "NAC_CONNECTIVITY_BEGIN",
             "NAC_CONNECTIVITY_TELEPHONY_CALL method=GetPhoneDeviceList rc=0",
             "NAC_CONNECTIVITY_WIFI_CALL method=GetStatus rc=0",
@@ -403,6 +418,17 @@ class WitnessParser(unittest.TestCase):
             "NAC_FULLOS_REPORT_DONE",
         ]
         return "\n".join(lines) + "\n"
+
+    def test_combined_witness_requires_matching_drive_owner(self):
+        import native_connectivity_witness as witness
+        console = self._good_console()
+        self.assertFalse(witness.analyse(console, drive_required=True)["pass"])
+        console += ("NAC_CONNECTIVITY_DRIVE name=com.ovip.hmi.DriveService "
+                    "main=42 owner_pid=42 match=1\n")
+        self.assertTrue(witness.analyse(console, drive_required=True)["pass"])
+        self.assertFalse(witness.analyse(console.replace("DIPO_DONE ok=1",
+                                                         "DIPO_DONE ok=0"),
+                                         drive_required=True)["pass"])
 
     def test_analysis_pass_and_failure_discriminators(self):
         import native_connectivity_witness as witness

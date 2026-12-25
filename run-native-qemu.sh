@@ -1669,6 +1669,7 @@ EOF
             --key-file emulator-rt/guest-src/build_mock_vehicle.sh \
             --key-file emulator-rt/guest-src/nac_mock_vehicle.c \
             --key-file emulator-rt/guest-src/nac_climate_state.h \
+            --key-file emulator-rt/guest-src/nac_drive_state.h \
             --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib/libc.so.6" \
             --key-file-optional "$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3" \
             --tool "$zig" \
@@ -1681,27 +1682,6 @@ EOF
             gzip -dc "$vcar_cpio" | cpio -it 2>/dev/null \
                 | grep -E 'libNac(MockVehicle|StatuslineShm|PclSeed)\.so' \
                 | sed 's/^/NAC_STOCK_VCAR_HELPER /'
-        fi
-    fi
-    connectivity_cpio=""
-    if [ "$connectivity_mocks" = 1 ]; then
-        connectivity_cpio="$tmp/connectivity.cpio.gz"
-        mask_initrds="--base-initrd $base"
-        if [ -n "$gal_cpio" ]; then
-            mask_initrds="$mask_initrds --base-initrd $gal_cpio"
-        fi
-        if [ -n "$mesa_cpio" ]; then
-            mask_initrds="$mask_initrds --base-initrd $mesa_cpio"
-        fi
-        # shellcheck disable=SC2086
-        NAC_ASSETS="$assets" python3 tools/native_connectivity_mocks.py \
-            --overlay-out "$connectivity_cpio" \
-            --assets "$assets" --zig "$zig" \
-            $mask_initrds
-        if [ "$prepare_only" = 1 ]; then
-            gzip -dc "$connectivity_cpio" | cpio -it 2>/dev/null \
-                | grep -E 'libNac(Phone|Wifi)Mock\.so|nac-mock-(phone|wifi)\.service' \
-                | sed 's/^/NAC_STOCK_CONNECTIVITY_MEMBER /'
         fi
     fi
     radio_mock_cpio=""
@@ -1956,6 +1936,22 @@ EOF
             cpio -it < "$tmp/nav-map.cpio" | sed 's/^/NAC_NAV_MAP_MEMBER /'
         fi
     fi
+    connectivity_cpio=""
+    if [ "$connectivity_mocks" = 1 ]; then
+        connectivity_cpio="$tmp/connectivity.cpio.gz"
+        NAC_ASSETS="$assets" python3 tools/native_connectivity_mocks.py \
+            --overlay-out "$connectivity_cpio" \
+            --assets "$assets" --zig "$zig" \
+            --base-initrd "$base" \
+            ${mesa_cpio:+--base-initrd "$mesa_cpio"} \
+            ${gal_cpio:+--base-initrd "$gal_cpio"} \
+            ${vuc_cpio:+--base-initrd "$vuc_cpio"}
+        if [ "$prepare_only" = 1 ]; then
+            gzip -dc "$connectivity_cpio" | cpio -it 2>/dev/null \
+                | grep -E 'libNac(Phone|Wifi)Mock\.so|nac-mock-(phone|wifi)\.service' \
+                | sed 's/^/NAC_STOCK_CONNECTIVITY_MEMBER /'
+        fi
+    fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${mesa_cpio:+"$mesa_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
         ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} \
@@ -1984,8 +1980,7 @@ EOF
     fi
     if [ -n "$connectivity_cpio" ]; then
         # Appended LAST so the connectivity overlay's mask.list (hardware-only
-        # stock units off, gal-shim's wayland unmask preserved) and its units
-        # win over the persist cpio's own mask.list copy.
+        # stock units off, Wayland and persistence unmasking preserved) wins.
         cat "$tmp/boot.img" "$connectivity_cpio" > "$tmp/boot-conn.img"
         mv "$tmp/boot-conn.img" "$tmp/boot.img"
     fi
