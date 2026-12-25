@@ -1,0 +1,471 @@
+"""Offline tests for --nav-map / NAC_NAV_MAP_IMG wiring, USB alias safety, and nac-nav-map.sh."""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+LAUNCHER = REPO / "run-native-qemu.sh"
+HELPER = REPO / "emulator-rt/guest/stock-overlay/nav-map/nac-nav-map.sh"
+UNIT = REPO / "emulator-rt/guest/stock-overlay/nav-map/nac-nav-map.service"
+FIRMWARE_TAR = REPO / "emulator-rt/guest/assets/nav-app-data-resource.tar.gz"
+
+
+def make_sqlite(path: Path, tables=None) -> Path:
+    tables = tables or {
+        "versionTable": ["versionId", "creationDateTime"],
+        "productDbTable": ["ndsDbSupplierId", "baselineMapId", "productId",
+                           "versionId", "isDirty"],
+        "buildingBlockTable": ["buildingBlockId"],
+        "tileContentIndexTable": ["level", "tileId"],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(path))
+    try:
+        for table, cols in tables.items():
+            con.execute(f'CREATE TABLE "{table}" ({", ".join(cols)})')
+            con.execute(
+                f'INSERT INTO "{table}" VALUES ({", ".join("?" * len(cols))})',
+                [1] + ["x"] * (len(cols) - 1),
+            )
+        con.commit()
+    finally:
+        con.close()
+    return path
+
+
+def make_ext4_magic_file(path: Path, label: str = "NAC_OWNER_NAV", size: int = 8192) -> Path:
+    buf = bytearray(size)
+    buf[1080:1082] = b"\x53\xef"
+    enc = label.encode("ascii")[:16]
+    buf[1144:1144 + len(enc)] = enc
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(bytes(buf))
+    return path
+
+
+def placeholder_bytes() -> bytes:
+    with tarfile.open(FIRMWARE_TAR) as archive:
+        return archive.extractfile("./media/nav/map/PSA.NKS").read()
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def base_env(**extra):
+    env = {
+        k: v for k, v in os.environ.items()
+        if not k.startswith(("NAC_STOCK_", "NAC_NAV_MAP_", "NAC_QEMU_GATE_"))
+    }
+    env["NAC_QEMU_GATE_HELD"] = "1"
+    env.update(extra)
+    return env
+
+
+def field(line: str, name: str):
+    m = re.search(rf"\b{re.escape(name)}=(\S+)", line)
+    return m.group(1) if m else None
+
+
+def make_fake_assets(root: Path) -> tuple[Path, Path]:
+    img = root / "firmware/w4-44.07.33.32/emulator/images"
+    img.mkdir(parents=True)
+    (img / "zImage").write_bytes(b"z")
+    (img / "rootfs-sd.img").write_bytes(b"r")
+    # Build a minimal valid DTB if dtc is installed; otherwise placeholder (argv tests skip without dtc).
+    if shutil.which("dtc"):
+        dts = root / "min.dts"
+        dts.write_text(
+            "/dts-v1/;\n"
+            "/ {\n"
+            "  model = \"test\";\n"
+            "  aliases {};\n"
+            "  clocks {};\n"
+            "  soc {\n"
+            "    aips-bus@02100000 {\n"
+            "      i2c@021a4000 {};\n"
+            "    };\n"
+            "  };\n"
+            "};\n"
+        )
+        subprocess.run(["dtc", "-qqq", "-I", "dts", "-O", "dtb",
+                        "-o", str(img / "board-rt.dtb"), str(dts)], check=True)
+    else:
+        (img / "board-rt.dtb").write_bytes(b"d")
+    base = root / "emulator-rt/images/rt-stock-full.cpio.gz"
+    base.parent.mkdir(parents=True)
+    base.write_bytes(b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00")
+    qemu = root / "fake-qemu"
+    qemu.write_text("#!/bin/sh\nexit 0\n")
+    qemu.chmod(0o755)
+    zig = root / "tools/zig/zig"
+    zig.parent.mkdir(parents=True, exist_ok=True)
+    zig.write_text(
+        "#!/bin/sh\n"
+        "out=\n"
+        "while [ $# -gt 0 ]; do\n"
+        "  if [ \"$1\" = -o ]; then out=$2; shift 2; else shift; fi\n"
+        "done\n"
+        "[ -n \"$out\" ] && : > \"$out\"\n"
+        "exit 0\n"
+    )
+    zig.chmod(0o755)
+    return root, qemu
+
+
+class NavMapCliConfigTests(unittest.TestCase):
+    def test_shell_syntax(self):
+        subprocess.run(["sh", "-n", str(LAUNCHER)], check=True)
+        subprocess.run(["sh", "-n", str(HELPER)], check=True)
+
+    def test_print_config_reports_nav_map_flag(self):
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--print-config"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True, check=True)
+        self.assertEqual("0", field(res.stdout, "nav_map"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+             "--nav-map", "/abs/owner.ext4", "--print-config"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True, check=True)
+        self.assertEqual("1", field(res.stdout, "nav_map"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--print-config"],
+            cwd=str(REPO), env=base_env(NAC_NAV_MAP_IMG="/abs/owner.ext4"),
+            capture_output=True, text=True, check=True)
+        self.assertEqual("1", field(res.stdout, "nav_map"))
+
+    def test_nav_map_allows_auto_persist_and_usb_mp3(self):
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+             "--usb-mp3", "song.mp3", "--nav-map", "/abs/owner.ext4",
+             "--print-config"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True, check=True)
+        self.assertEqual("1", field(res.stdout, "nav_map"))
+        self.assertEqual("1", field(res.stdout, "vuc_persist"))
+        self.assertEqual("1", field(res.stdout, "usb_mp3"))
+
+    def test_nav_map_rejects_qemu_option_injection_chars(self):
+        for bad in ("/abs/a,b.ext4", "/abs/a=b.ext4", "/abs/a\nb.ext4"):
+            with self.subTest(bad=bad):
+                res = subprocess.run(
+                    ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+                     "--nav-map", bad, "--print-config"],
+                    cwd=str(REPO), env=base_env(), capture_output=True, text=True)
+                self.assertEqual(res.returncode, 2)
+                self.assertIn("unsafe QEMU option character", res.stderr)
+
+    def test_nav_map_rejects_usb_audio_bus0_conflict(self):
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+             "--audio-live", "--nav-map", "/abs/owner.ext4",
+             "--prepare-only"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True)
+        # Fails either at missing assets or bus0 conflict; use fake assets to hit bus0 directly.
+        with tempfile.TemporaryDirectory() as tmp:
+            assets, qemu = make_fake_assets(Path(tmp))
+            res = subprocess.run(
+                ["sh", str(LAUNCHER), "--stock-os", "--headless",
+                 "--audio-live", "--nav-map", "/abs/owner.ext4",
+                 "--prepare-only"],
+                cwd=str(REPO),
+                env=base_env(NAC_ASSETS=str(assets), NAC_QEMU=str(qemu)),
+                capture_output=True, text=True)
+            self.assertEqual(res.returncode, 2)
+            self.assertIn("usb-bus.0", res.stderr)
+
+    def test_systemd_unit_ordering(self):
+        text = UNIT.read_text()
+        self.assertIn("After=systemd-udevd.service nac-prepare.service", text)
+        self.assertIn("Before=nac-mock-nav.service nac-mock-net.service navkit.service genkit.service", text)
+        self.assertIn("ExecStart=/bin/sh /run/nac-full/nac-nav-map.sh", text)
+
+
+@unittest.skipUnless(shutil.which("dtc") and shutil.which("cpio") and shutil.which("gzip"),
+                     "dtc/cpio/gzip required for launcher argv tests")
+class NavMapLauncherArgvTests(unittest.TestCase):
+    def _run_argv(self, tmp: Path, extra_args=(), extra_env=None, *,
+                  with_dir=True, persist_img: Path | None = None,
+                  usb_mp3_file: Path | None = None, empty_path_no_debugfs=True):
+        assets, qemu = make_fake_assets(tmp / "assets")
+        owner_dir = tmp / "owner"
+        make_sqlite(owner_dir / "map/ROOT.NDS")
+        make_sqlite(owner_dir / "map/DATA/0001/PRODUCT.NDS")
+        image = make_ext4_magic_file(tmp / "owner.ext4")
+
+        env = base_env(
+            NAC_ASSETS=str(assets),
+            NAC_QEMU=str(qemu),
+            NAC_NATIVE_PRINT_ARGV="1",
+            NAC_STOCK_GAL_SHIM="0",
+            NAC_STOCK_GALCORE_STUB="0",
+            NAC_STOCK_LVDS="0",
+            NAC_STOCK_INPUT="0",
+            NAC_STOCK_MT_TOUCH="0",
+            NAC_STOCK_AUDIO_NULL="0",
+            NAC_STOCK_VUC_AUDIO_OFFLINE="0",
+            NAC_STOCK_VCAR="0",
+            NAC_STOCK_HMI_APPS="0",
+            NAC_BOOT_SPLASH="0",
+        )
+        if with_dir:
+            env["NAC_NAV_MAP_DIR"] = str(owner_dir)
+        if empty_path_no_debugfs:
+            env["NAC_DEBUGFS"] = str(tmp / "no-such-debugfs")
+        if persist_img is not None:
+            hook = tmp / "fake-persist-hook.sh"
+            persist_img.write_bytes(b"\x00" * 4096)
+            hook.write_text(
+                f'vuc_cpio=""\n'
+                f'vuc_qemu_args="-drive file={persist_img},if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.1"\n'
+            )
+            env["NAC_STOCK_VUC_PERSIST"] = "1"
+            env["NAC_STOCK_VUC_HOOK"] = str(hook)
+        else:
+            env["NAC_STOCK_VUC_PERSIST"] = "0"
+        if extra_env:
+            env.update(extra_env)
+
+        args = ["sh", str(LAUNCHER), "--stock-os", "--headless",
+                "--nav-map", str(image)]
+        if usb_mp3_file is not None:
+            args += ["--usb-mp3", str(usb_mp3_file)]
+        args += list(extra_args)
+
+        res = subprocess.run(args, cwd=str(REPO), env=env,
+                             capture_output=True, text=True)
+        argv = [ln.removeprefix("NAC_NATIVE_ARGV ")
+                for ln in res.stdout.splitlines()
+                if ln.startswith("NAC_NATIVE_ARGV ")]
+        return res, argv
+
+    def test_solo_nav_map_uses_readonly_single_usb_storage(self):
+        with tempfile.TemporaryDirectory() as t:
+            res, argv = self._run_argv(Path(t))
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("state=dir-verified-image-uninspected", res.stderr)
+            joined = " ".join(argv)
+            self.assertIn("id=nac-owner-map,format=raw,readonly=on", joined)
+            self.assertNotIn("snapshot=on", joined)
+            self.assertEqual(sum(1 for a in argv if a.startswith("usb-storage,")), 1)
+            self.assertEqual(sum(1 for a in argv if a.startswith("usb-bot,")), 0)
+            self.assertIn("usb-storage,drive=nac-owner-map,bus=usb-bus.0", argv)
+
+    def test_nav_map_without_dir_or_debugfs_fails_closed(self):
+        with tempfile.TemporaryDirectory() as t:
+            res, argv = self._run_argv(Path(t), with_dir=False)
+            self.assertEqual(res.returncode, 2)
+            self.assertEqual(argv, [])
+            self.assertIn("NAC_NAV_MAP_DIR", res.stderr)
+
+    def test_nav_map_with_placeholder_dir_fails_closed(self):
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            bad_dir = tmp / "bad"
+            (bad_dir / "map").mkdir(parents=True)
+            (bad_dir / "map/PSA.NKS").write_bytes(placeholder_bytes())
+            res, argv = self._run_argv(
+                tmp, with_dir=False, extra_env={"NAC_NAV_MAP_DIR": str(bad_dir)})
+            self.assertEqual(res.returncode, 1)
+            self.assertEqual(argv, [])
+            self.assertIn("placeholder_psa.nks", res.stderr)
+
+    def test_nav_map_plus_persist_uses_single_usb_bot_multilun(self):
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            res, argv = self._run_argv(tmp, persist_img=tmp / "mnt-wt.img")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("mode=usb-bot-multilun", res.stderr)
+            self.assertEqual(sum(1 for a in argv if a.startswith("usb-storage,")), 0)
+            self.assertEqual(sum(1 for a in argv if a.startswith("usb-bot,")), 1)
+            self.assertIn("usb-bot,id=nacusbstorage,bus=usb-bus.0", argv)
+            # Sequential LUNs 0 (persist) and 1 (nav-map), distinct IDs.
+            self.assertIn("scsi-hd,drive=nacvucpersist,id=nacvucpersist-hd,bus=nacusbstorage.0,scsi-id=0,lun=0", argv)
+            self.assertIn("scsi-hd,drive=nac-owner-map,id=nac-owner-map-hd,bus=nacusbstorage.0,scsi-id=0,lun=1", argv)
+            # Persist stays snapshot=on, owner map stays readonly=on.
+            self.assertTrue(any("id=nacvucpersist,format=raw,snapshot=on" in a for a in argv))
+            self.assertTrue(any("id=nac-owner-map,format=raw,readonly=on" in a for a in argv))
+            # usb-bot must precede scsi-hd devices so QEMU knows the bus.
+            bot_idx = next(i for i, a in enumerate(argv) if a.startswith("usb-bot,"))
+            hd_idxs = [i for i, a in enumerate(argv) if a.startswith("scsi-hd,")]
+            self.assertTrue(all(bot_idx < i for i in hd_idxs))
+
+    def test_nav_map_plus_persist_plus_usb_mp3_uses_three_unique_luns(self):
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            mp3 = tmp / "tone.mp3"
+            mp3.write_bytes(b"\xff\xfb\x90\x00" + b"\x00" * 512)
+            # Stub native_audio_mp3_probe only? No, let's check if it runs offline cleanly.
+            res, argv = self._run_argv(
+                tmp, persist_img=tmp / "mnt-wt.img", usb_mp3_file=mp3,
+                extra_env={"NAC_MP3_DECODER": str(LAUNCHER)})
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(sum(1 for a in argv if a.startswith("usb-storage,")), 0)
+            self.assertEqual(sum(1 for a in argv if a.startswith("usb-bot,")), 1)
+            self.assertIn("lun=0", " ".join(argv))
+            self.assertIn("lun=1", " ".join(argv))
+            self.assertIn("lun=2", " ".join(argv))
+            self.assertIn("scsi-hd,drive=nacjukebox,id=nacjukebox-hd,bus=nacusbstorage.0,scsi-id=0,lun=0", argv)
+            self.assertIn("scsi-hd,drive=nacvucpersist,id=nacvucpersist-hd,bus=nacusbstorage.0,scsi-id=0,lun=1", argv)
+            self.assertIn("scsi-hd,drive=nac-owner-map,id=nac-owner-map-hd,bus=nacusbstorage.0,scsi-id=0,lun=2", argv)
+
+    def test_prepare_only_packs_nav_map_overlay_members(self):
+        with tempfile.TemporaryDirectory() as t:
+            res, _ = self._run_argv(Path(t), extra_args=("--prepare-only",),
+                                    extra_env={"NAC_NATIVE_PRINT_ARGV": "0"})
+            self.assertEqual(res.returncode, 0, res.stderr)
+            for member in (
+                "NAC_NAV_MAP_MEMBER nac-full/scripts/nac-nav-map.sh",
+                "NAC_NAV_MAP_MEMBER nac-full/run/systemd/system/nac-nav-map.service",
+                "NAC_NAV_MAP_MEMBER nac-full/run/systemd/system/nac-full-os.target.wants/nac-nav-map.service",
+            ):
+                self.assertIn(member, res.stdout)
+
+
+class GuestNavMapScriptTests(unittest.TestCase):
+    """Run nac-nav-map.sh directly with stubbed mount/modprobe/pidof binaries."""
+
+    def _setup(self, tmp: Path, *, with_psa: bool = False,
+               psa_data: bytes | None = None, with_root: bool = True,
+               with_product: bool = True, media_fs: str = "tmpfs",
+               nav_mounted: bool = False, running_proc: str = "",
+               share_opts: str = "ro,noload", bind_opts: str = "ro,relatime",
+               bad_manifest: bool = False, config_map_base: str = "/media/nav/map"):
+        bindir = tmp / "bin"
+        bindir.mkdir()
+        log = tmp / "calls.log"
+        mounts = tmp / "mounts"
+        mounts.write_text(f"tmpfs {tmp}/media {media_fs} rw 0 0\n"
+                          + (f"/dev/sda {tmp}/media/nav ext4 ro 0 0\n" if nav_mounted else ""))
+        share = tmp / "mnt/owner-nav"
+        map_dir = share / "map"
+        map_dir.mkdir(parents=True)
+        if with_psa:
+            (map_dir / "PSA.NKS").write_bytes(psa_data if psa_data is not None else b"ZV-zlib\x00" + b"a" * 1024)
+        if with_root:
+            (map_dir / "ROOT.NDS").write_bytes(b"ZV-zlib\x00" + b"b" * 1024)
+        if with_product:
+            (map_dir / "DATA/p").mkdir(parents=True)
+            (map_dir / "DATA/p/PRODUCT.NDS").write_bytes(b"ZV-zlib\x00" + b"c" * 1024)
+
+        manifest = share / "owner-map-sentinel.sha256"
+        if with_root:
+            h = "0" * 64 if bad_manifest else sha256_file(map_dir / "ROOT.NDS")
+            manifest.write_text(f"{h}  ./map/ROOT.NDS\n")
+
+        cfg = tmp / "deauville-genkit-config.xml"
+        cfg.write_text(f'<config><entry name="map_base_path" value="{config_map_base}"/></config>\n')
+
+        # Stubs
+        for name, body in {
+            "modprobe": "#!/bin/sh\nexit 0\n",
+            "pidof": f'#!/bin/sh\n[ "$1" = "{running_proc}" ] && echo 123 && exit 0\nexit 1\n',
+            "sha256sum": (
+                "#!/bin/sh\nexec python3 -c '\n"
+                "import hashlib, sys, os\n"
+                "args = sys.argv[1:]\n"
+                "if args and args[0] == \"-c\":\n"
+                "    for line in open(args[1]):\n"
+                "        line = line.strip()\n"
+                "        if not line: continue\n"
+                "        want, path = line.split(None, 1)\n"
+                "        if not os.path.isfile(path): sys.exit(1)\n"
+                "        got = hashlib.sha256(open(path,\"rb\").read()).hexdigest()\n"
+                "        if got != want: sys.exit(1)\n"
+                "    sys.exit(0)\n"
+                "for p in args:\n"
+                "    print(hashlib.sha256(open(p,\"rb\").read()).hexdigest() + \"  \" + p)\n"
+                "' \"$@\"\n"
+            ),
+            "mount": (
+                f'#!/bin/sh\n'
+                f'echo "mount $*" >> "{log}"\n'
+                f'if [ "$1" = "-t" ]; then\n'
+                f'  echo "$5 $6 ext4 {share_opts} 0 0" >> "{mounts}"\n'
+                f'elif [ "$1" = "--bind" ]; then\n'
+                f'  echo "/dev/sdb $3 ext4 rw 0 0" >> "{mounts}"\n'
+                f'elif [ "$1" = "-o" ] && [ "$2" = "remount,bind,ro" ]; then\n'
+                f'  grep -v " $3 " "{mounts}" > "{mounts}.tmp" || true\n'
+                f'  echo "/dev/sdb $3 ext4 {bind_opts} 0 0" >> "{mounts}.tmp"\n'
+                f'  mv "{mounts}.tmp" "{mounts}"\n'
+                f'fi\nexit 0\n'
+            ),
+            "umount": f'#!/bin/sh\necho "umount $*" >> "{log}"\nexit 0\n',
+        }.items():
+            p = bindir / name
+            p.write_text(body)
+            p.chmod(0o755)
+
+        # Pre-seed a fake ext4 image node check by wrapping resolve_device via PATH isn't
+        # enough because [ -b "$_dev" ] checks a real block device. Source-test via a
+        # tiny wrapper that overrides resolve_device for offline execution.
+        wrapper = tmp / "run-helper.sh"
+        helper_src = HELPER.read_text()
+        helper_src = helper_src.replace(
+            'resolve_device() {',
+            'resolve_device() { DEV_PATH=/bin/sh; return 0; }\n_orig_resolve_device() {'
+        ).replace(
+            '[ -b "$DEV_PATH" ]',
+            '[ -e "$DEV_PATH" ]'
+        )
+        wrapper.write_text(helper_src)
+        env = dict(
+            os.environ,
+            PATH=f"{bindir}:{os.environ['PATH']}",
+            NAC_NAV_MAP_SHARE=str(share),
+            NAC_NAV_MAP_TARGET=str(tmp / "media/nav/map"),
+            NAC_NAV_MAP_MOUNTS=str(mounts),
+            NAC_NAV_MAP_CONFIG_STOCK=str(cfg),
+            NAC_NAV_MAP_CONFIG_LIVE=str(tmp / "nonexistent-live.xml"),
+            NAC_NAV_MAP_WAIT="1",
+        )
+        return wrapper, env, log
+
+    def test_happy_path_mounts_ro_noload_and_binds_ro(self):
+        with tempfile.TemporaryDirectory() as t:
+            wrapper, env, log = self._setup(Path(t))
+            res = subprocess.run(["sh", str(wrapper)], env=env,
+                                 capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("NAC_OWNER_MAP_READY target=", res.stdout)
+            self.assertIn("ro=1", res.stdout)
+            calls = log.read_text()
+            self.assertIn("mount -t ext4 -o ro,noload ", calls)
+            self.assertIn("mount --bind ", calls)
+            self.assertIn("mount -o remount,bind,ro ", calls)
+
+    def test_refuses_invalid_states(self):
+        cases = [
+            ("media_not_tmpfs", {"media_fs": "ext4"}),
+            ("nav_already_mounted", {"nav_mounted": True}),
+            ("nav_already_running", {"running_proc": "NavKitApp"}),
+            ("invalid_map_base", {"config_map_base": "/tmp/wrong"}),
+            ("share_not_read_only", {"share_opts": "rw,relatime"}),
+            ("placeholder_container", {"with_psa": True, "psa_data": placeholder_bytes()}),
+            ("missing_container", {"with_product": False}),
+            ("hash_mismatch", {"bad_manifest": True}),
+            ("bind_not_read_only", {"bind_opts": "rw,relatime"}),
+        ]
+        for expected, kwargs in cases:
+            with self.subTest(expected=expected):
+                with tempfile.TemporaryDirectory() as t:
+                    wrapper, env, _ = self._setup(Path(t), **kwargs)
+                    res = subprocess.run(["sh", str(wrapper)], env=env,
+                                         capture_output=True, text=True)
+                    self.assertNotEqual(res.returncode, 0, expected)
+                    self.assertIn(f"NAC_OWNER_MAP_REFUSED reason={expected}",
+                                  res.stdout + res.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

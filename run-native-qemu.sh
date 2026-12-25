@@ -34,6 +34,12 @@
 #                                                    USB MP3 + live host audio
 #                                                    (genuine QEMU usb-audio
 #                                                     on the ChipIdea bus)
+#   ./run-native-qemu.sh --stock-ui --nav-map IMG    attach owner Navigation map
+#                                                    image strictly readonly=on
+#                                                    (also NAC_NAV_MAP_IMG;
+#                                                     optional NAC_NAV_MAP_DIR
+#                                                     for paired preflight when
+#                                                     debugfs is absent)
 #   ./run-native-qemu.sh --stock-ui --audio-live --audio-serial
 #                                                    legacy ttymxc1 UART
 #                                                    witness bridge (opt-in)
@@ -230,6 +236,11 @@ zoom_to_fit=
 snapshot_mode=
 print_config=0
 usb_mp3=
+nav_map=${NAC_NAV_MAP_IMG:-}
+nav_map_dir=${NAC_NAV_MAP_DIR:-}
+nav_map_label=${NAC_NAV_MAP_LABEL:-NAC_OWNER_NAV}
+nav_map_manifest=${NAC_NAV_MAP_MANIFEST:-}
+nav_map_fmt=
 audio_live=0
 audio_serial=0
 vcar_flag=0
@@ -264,6 +275,15 @@ while [ "$#" -gt 0 ]; do
             _u=${1#--usb-mp3=}
             [ -n "$_u" ] || { echo "run-native-qemu.sh: --usb-mp3 needs a file or directory" >&2; exit 2; }
             case "$_u" in /*) usb_mp3=$_u ;; *) usb_mp3=$orig_pwd/$_u ;; esac
+            shift ;;
+        --nav-map)
+            [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --nav-map needs a read-only image file" >&2; exit 2; }
+            case "$2" in /*) nav_map=$2 ;; *) nav_map=$orig_pwd/$2 ;; esac
+            shift 2 ;;
+        --nav-map=*)
+            _m=${1#--nav-map=}
+            [ -n "$_m" ] || { echo "run-native-qemu.sh: --nav-map needs a read-only image file" >&2; exit 2; }
+            case "$_m" in /*) nav_map=$_m ;; *) nav_map=$orig_pwd/$_m ;; esac
             shift ;;
         --audio-live) audio_live=1; shift ;;
         --audio-serial) audio_serial=1; shift ;;
@@ -820,15 +840,32 @@ fi
 #   vuc_qemu_args  extra QEMU argv, prepended to the command line (any drive it
 #                  adds must be a disposable snapshot=on overlay - never the
 #                  firmware image - so the snapshot-only rule still holds)
+# Normalize relative NAC_NAV_MAP_IMG paths and reject QEMU option-injection chars.
+if [ -n "$nav_map" ]; then
+    case "$nav_map" in /*) ;; *) nav_map=$orig_pwd/$nav_map ;; esac
+    case "$nav_map" in
+        *,*|*=*|*'
+'*)
+            echo "run-native-qemu.sh: --nav-map path contains unsafe QEMU option character: $nav_map" >&2
+            exit 2 ;;
+    esac
+fi
+if [ -n "$nav_map_dir" ]; then
+    case "$nav_map_dir" in /*) ;; *) nav_map_dir=$orig_pwd/$nav_map_dir ;; esac
+fi
+nav_map_flag=0
+if [ -n "$nav_map" ]; then nav_map_flag=1; fi
 vuc_persist_auto=0
 if [ -z "${NAC_STOCK_VUC_PERSIST:-}" ] && [ "$mode" = stock ]; then
-    if [ -n "$usb_mp3" ]; then
+    if [ -n "$usb_mp3" ] && [ "$nav_map_flag" = 0 ]; then
         # Both media attach as usb-storage on their controller's default port.
         # QEMU 11.1.4 builds the USB device vmstate path from the controller
         # path + port; the non-PCI i.MX controllers have no controller path,
         # so a second usb-storage on port 1 trips the
         # `vmstate_register_with_alias_id` assertion at machine realize. The
         # stock USB-MP3 lane therefore keeps /Data/mnt-wt on the RAM tmpfs.
+        # (With --nav-map, combined media share one usb-bot controller via
+        # distinct scsi-hd LUNs, so persist stays enabled safely.)
         NAC_STOCK_VUC_PERSIST=0
         echo 'NAC_STOCK_VUC_PERSIST auto=1 state=skipped reason=usb-mp3-usb-storage-port-conflict'
     else
@@ -842,7 +879,7 @@ case $vuc_persist in 0|1) ;; *) echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got 
 if [ "$vuc_persist" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_VUC_PERSIST=1 requires --stock-os" >&2; exit 2
 fi
-if [ "$vuc_persist" = 1 ] && [ -n "$usb_mp3" ]; then
+if [ "$vuc_persist" = 1 ] && [ -n "$usb_mp3" ] && [ "$nav_map_flag" = 0 ]; then
     echo "run-native-qemu.sh: --usb-mp3 and NAC_STOCK_VUC_PERSIST=1 cannot both attach usb-storage on the i.MX controllers: QEMU 11.1.4 aborts in vmstate_register_with_alias_id. Keep NAC_STOCK_VUC_PERSIST=0 on the --usb-mp3 lane." >&2
     exit 2
 fi
@@ -902,7 +939,7 @@ connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
 case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1035,14 +1072,14 @@ if [ "$audio_device" = usb ]; then
     # tools/native_audio_device.py carries the same default; NAC_AUDIO_USB_BUS
     # overrides both.
     audio_usb_bus=${NAC_AUDIO_USB_BUS:-usb-bus.0}
-    if [ "$audio_usb_bus" = usb-bus.0 ] && [ "$usb_mp3_flag" = 1 ]; then
+    if [ "$audio_usb_bus" = usb-bus.0 ] && { [ "$usb_mp3_flag" = 1 ] || [ "$nav_map_flag" = 1 ]; }; then
         cat >&2 <<'NAC_ERR'
-run-native-qemu.sh: --audio-live and --usb-mp3 both need the one free guest
-  USB port (usb-bus.0): the shipped board.dtb exposes three single-port
+run-native-qemu.sh: --audio-live and --usb-mp3/--nav-map both need the one free
+  guest USB port (usb-bus.0): the shipped board.dtb exposes three single-port
   ChipIdea controllers and /dev/persist (usb-bus.1) plus the usb-tablet
   (usb-bus.3) already own the other two. Two devices cannot share a root port
   ("tried to attach usb device ... to a bus with no free ports").
-  Use --audio-serial for the witness lane, drop --usb-mp3, or set
+  Use --audio-serial for the witness lane, drop --usb-mp3/--nav-map, or set
   NAC_STOCK_VUC_PERSIST=0 and NAC_AUDIO_USB_BUS=usb-bus.1 to free a port.
 NAC_ERR
         exit 2
@@ -1095,6 +1132,89 @@ cleanup_native() {
     rm -rf "$tmp"
 }
 trap cleanup_native EXIT
+# ---- Navigation owner map fail-closed preflight -----------------------------
+if [ "$nav_map_flag" = 1 ]; then
+    nav_pf_json="$tmp/nav-map-preflight.json"
+    set +e
+    if [ -n "$nav_map_dir" ]; then
+        python3 tools/native_nav_map_preflight.py \
+            --map-path "$nav_map_dir" --drive-image "$nav_map" \
+            --label "$nav_map_label" --json > "$nav_pf_json" 2>"$tmp/nav-map-preflight.err"
+    else
+        python3 tools/native_nav_map_preflight.py \
+            --map-path "$nav_map" \
+            --label "$nav_map_label" --json > "$nav_pf_json" 2>"$tmp/nav-map-preflight.err"
+    fi
+    nav_pf_rc=$?
+    set -e
+    if [ "$nav_pf_rc" = 0 ]; then
+        nav_map_fmt=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("image") or {}).get("format") or (d.get("share") or {}).get("image_format") or "")' "$nav_pf_json")
+        case $nav_map_fmt in raw|qcow2) ;; *)
+            echo "run-native-qemu.sh: --nav-map preflight returned unsupported format '$nav_map_fmt'" >&2
+            exit 1 ;;
+        esac
+        echo "NAC_NAV_MAP_PREFLIGHT state=pass format=$nav_map_fmt image=$nav_map dir=${nav_map_dir:-none}" >&2
+    elif [ "$nav_pf_rc" = 2 ] && [ -n "$nav_map_dir" ]; then
+        # When debugfs is unavailable on macOS, allow ONLY if the paired
+        # directory itself passes full preflight AND the image itself has zero
+        # failure reasons and only image_inspection_unavailable.
+        nav_dir_json="$tmp/nav-map-dir-preflight.json"
+        nav_img_json="$tmp/nav-map-img-preflight.json"
+        nav_pf_ok=$(python3 - "$nav_pf_json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("1" if (not d.get("reasons") and d.get("blocked") == ["image_inspection_unavailable"]) else "0")
+PY
+)
+        if [ "$nav_pf_ok" != 1 ]; then
+            echo "run-native-qemu.sh: --nav-map preflight BLOCKED:" >&2
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("reasons:", d.get("reasons"), "blocked:", d.get("blocked"))' "$nav_pf_json" >&2
+            exit 2
+        fi
+        if ! python3 tools/native_nav_map_preflight.py \
+                --map-path "$nav_map_dir" --json > "$nav_dir_json" 2>"$tmp/nav-map-dir.err"; then
+            echo "run-native-qemu.sh: --nav-map directory preflight FAILED for $nav_map_dir:" >&2
+            cat "$tmp/nav-map-dir.err" >&2
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("reasons:", d.get("reasons"), "blocked:", d.get("blocked"))' "$nav_dir_json" >&2 2>/dev/null || true
+            exit 1
+        fi
+        set +e
+        python3 tools/native_nav_map_preflight.py \
+            --map-path "$nav_map" --label "$nav_map_label" --json > "$nav_img_json" 2>"$tmp/nav-map-img.err"
+        nav_img_rc=$?
+        set -e
+        if [ "$nav_img_rc" != 2 ]; then
+            echo "run-native-qemu.sh: --nav-map image preflight failed (rc=$nav_img_rc) for $nav_map" >&2
+            cat "$tmp/nav-map-img.err" >&2
+            exit 1
+        fi
+        nav_map_fmt=$(python3 - "$nav_img_json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+ok = (not d.get("reasons") and d.get("blocked") == ["image_inspection_unavailable"]
+      and d.get("transport_ok") and (d.get("image") or {}).get("format") in ("raw", "qcow2"))
+print(d["image"]["format"] if ok else "")
+PY
+)
+        if [ -z "$nav_map_fmt" ]; then
+            echo "run-native-qemu.sh: --nav-map image preflight refused $nav_map:" >&2
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("reasons:", d.get("reasons"), "blocked:", d.get("blocked"))' "$nav_img_json" >&2 2>/dev/null || true
+            exit 2
+        fi
+        echo "NAC_NAV_MAP_PREFLIGHT state=dir-verified-image-uninspected reason=image_inspection_unavailable format=$nav_map_fmt dir=$nav_map_dir image=$nav_map" >&2
+    else
+        echo "run-native-qemu.sh: --nav-map preflight refused $nav_map (rc=$nav_pf_rc):" >&2
+        if [ -s "$nav_pf_json" ]; then
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("reasons:", d.get("reasons"), "blocked:", d.get("blocked"))' "$nav_pf_json" >&2 2>/dev/null || cat "$nav_pf_json" >&2
+        else
+            cat "$tmp/nav-map-preflight.err" >&2
+        fi
+        if [ "$nav_pf_rc" = 2 ] && [ -z "$nav_map_dir" ]; then
+            echo "  debugfs (e2fsprogs) is absent: pass NAC_NAV_MAP_DIR=<owner-export-dir> for paired preflight or install e2fsprogs" >&2
+        fi
+        exit "$nav_pf_rc"
+    fi
+fi
 if [ "$home_trace_plugin" = 1 ]; then
     python3 tools/native_home_trace.py "$assets/firmware/w4-44.07.33.32" "$tmp/home-trace.so"
 fi
@@ -1772,6 +1892,35 @@ EOF
             fi
         fi
     fi
+    nav_map_cpio=""
+    if [ "$nav_map_flag" = 1 ]; then
+        nm_dir="$tmp/nav-map/nac-full"
+        nm_units="$nm_dir/run/systemd/system"
+        nm_src=emulator-rt/guest/stock-overlay/nav-map
+        mkdir -p "$nm_dir/scripts" "$nm_units/nac-full-os.target.wants"
+        cp "$nm_src/nac-nav-map.sh" "$nm_dir/scripts/nac-nav-map.sh"
+        chmod 0755 "$nm_dir/scripts/nac-nav-map.sh"
+        cp "$nm_src/nac-nav-map.service" "$nm_units/nac-nav-map.service"
+        ln -sf ../nac-nav-map.service \
+            "$nm_units/nac-full-os.target.wants/nac-nav-map.service"
+        if [ "$nav_map_label" != NAC_OWNER_NAV ] || [ -n "$nav_map_manifest" ]; then
+            mkdir -p "$nm_units/nac-nav-map.service.d"
+            {
+                echo '[Service]'
+                echo "Environment=NAC_NAV_MAP_LABEL=$nav_map_label"
+                if [ -n "$nav_map_manifest" ]; then
+                    echo "Environment=NAC_NAV_MAP_MANIFEST=$nav_map_manifest"
+                fi
+            } > "$nm_units/nac-nav-map.service.d/zz-nac-env.conf"
+        fi
+        (cd "$tmp/nav-map" && find nac-full -print | sort | cpio -o -H newc > "$tmp/nav-map.cpio")
+        nav_map_cpio="$tmp/nav-map.cpio.gz"
+        gzip -c "$tmp/nav-map.cpio" > "$nav_map_cpio"
+        echo "NAC_NAV_MAP_OVERLAY cpio=$nav_map_cpio label=$nav_map_label" >&2
+        if [ "$prepare_only" = 1 ]; then
+            cpio -it < "$tmp/nav-map.cpio" | sed 's/^/NAC_NAV_MAP_MEMBER /'
+        fi
+    fi
     cat "$base" ${native_cpio:+"$native_cpio"} ${mesa_cpio:+"$mesa_cpio"} ${gal_cpio:+"$gal_cpio"} \
         ${input_cpio:+"$input_cpio"} ${aec_cpio:+"$aec_cpio"} \
         ${audio_cpio:+"$audio_cpio"} ${vuc_audio_cpio:+"$vuc_audio_cpio"} \
@@ -1790,6 +1939,10 @@ EOF
         cat "$tmp/overlay.img" "$vuc_cpio" > "$tmp/boot.img"
     else
         mv "$tmp/overlay.img" "$tmp/boot.img"
+    fi
+    if [ -n "$nav_map_cpio" ]; then
+        cat "$tmp/boot.img" "$nav_map_cpio" > "$tmp/boot-nav.img"
+        mv "$tmp/boot-nav.img" "$tmp/boot.img"
     fi
     if [ -n "$connectivity_cpio" ]; then
         # Appended LAST so the connectivity overlay's mask.list (hardware-only
@@ -1886,7 +2039,7 @@ fi
 if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
 fi
-if [ -n "${usb_mp3_img:-}" ]; then
+if [ "$nav_map_flag" = 0 ] && [ -n "${usb_mp3_img:-}" ]; then
     set -- "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on" \
         -device "usb-storage,drive=nacjukebox,bus=usb-bus.0" "$@"
 fi
@@ -1951,7 +2104,61 @@ fi
 # Lane 3 VUC/persist argv: empty unless NAC_STOCK_VUC_PERSIST=1 sourced a hook
 # that set it, so the default command line is exactly the one every earlier
 # lane used.
-if [ -n "${vuc_qemu_args:-}" ]; then
+if [ "$nav_map_flag" = 1 ]; then
+    # QEMU 11.1.4 builds non-PCI i.MX USB vmstate paths from dev->port->path
+    # only ("1/usb-storage"), so two usb-storage/usb-bot devices on different
+    # root controllers abort in vmstate_register_with_alias_id. Solo --nav-map
+    # uses one usb-storage device; when combined with persist and/or --usb-mp3,
+    # all media share ONE usb-bot controller (CONFIG_SCSI_MULTI_LUN=y) with
+    # sequential scsi-hd LUNs starting at 0 (distinct "1/0:0:N/scsi-disk").
+    nav_persist_img=""
+    if [ -n "${vuc_qemu_args:-}" ]; then
+        nav_persist_img=$(printf '%s\n' "$vuc_qemu_args" | sed -n 's/.*file=\([^, ]*\).*/\1/p' | head -n 1)
+    fi
+    nav_media_count=1
+    if [ -n "${usb_mp3_img:-}" ]; then nav_media_count=$((nav_media_count + 1)); fi
+    if [ -n "$nav_persist_img" ]; then nav_media_count=$((nav_media_count + 1)); fi
+    if [ "$nav_media_count" -eq 1 ]; then
+        set -- "-drive" "file=$nav_map,if=none,id=nac-owner-map,format=$nav_map_fmt,readonly=on" \
+            -device "usb-storage,drive=nac-owner-map,bus=usb-bus.0" "$@"
+        echo "NAC_NAV_MAP_USB mode=usb-storage bus=usb-bus.0 readonly=on" >&2
+    else
+        vuc_qemu_args=""
+        _lun=0
+        _desc=""
+        _d1="" _d2="" _d3="" _d4="" _d5="" _d6=""
+        if [ -n "${usb_mp3_img:-}" ]; then
+            _d1="file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on"
+            _d2="scsi-hd,drive=nacjukebox,id=nacjukebox-hd,bus=nacusbstorage.0,scsi-id=0,lun=$_lun"
+            _desc="lun$_lun=nacjukebox"
+            _lun=$((_lun + 1))
+        fi
+        if [ -n "$nav_persist_img" ]; then
+            _d3="file=$nav_persist_img,if=none,id=nacvucpersist,format=raw,snapshot=on"
+            _d4="scsi-hd,drive=nacvucpersist,id=nacvucpersist-hd,bus=nacusbstorage.0,scsi-id=0,lun=$_lun"
+            _desc="${_desc:+$_desc,}lun$_lun=nacvucpersist"
+            _lun=$((_lun + 1))
+        fi
+        _d5="file=$nav_map,if=none,id=nac-owner-map,format=$nav_map_fmt,readonly=on"
+        _d6="scsi-hd,drive=nac-owner-map,id=nac-owner-map-hd,bus=nacusbstorage.0,scsi-id=0,lun=$_lun"
+        _desc="${_desc:+$_desc,}lun$_lun=nac-owner-map"
+        if [ -n "$_d1" ] && [ -n "$_d3" ]; then
+            set -- -device "usb-bot,id=nacusbstorage,bus=usb-bus.0" \
+                "-drive" "$_d1" -device "$_d2" \
+                "-drive" "$_d3" -device "$_d4" \
+                "-drive" "$_d5" -device "$_d6" "$@"
+        elif [ -n "$_d1" ]; then
+            set -- -device "usb-bot,id=nacusbstorage,bus=usb-bus.0" \
+                "-drive" "$_d1" -device "$_d2" \
+                "-drive" "$_d5" -device "$_d6" "$@"
+        else
+            set -- -device "usb-bot,id=nacusbstorage,bus=usb-bus.0" \
+                "-drive" "$_d3" -device "$_d4" \
+                "-drive" "$_d5" -device "$_d6" "$@"
+        fi
+        echo "NAC_NAV_MAP_USB mode=usb-bot-multilun bus=usb-bus.0 readonly=on $_desc" >&2
+    fi
+elif [ -n "${vuc_qemu_args:-}" ]; then
     # shellcheck disable=SC2086
     set -- $vuc_qemu_args "$@"
 fi
