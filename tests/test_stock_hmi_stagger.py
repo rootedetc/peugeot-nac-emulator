@@ -466,6 +466,34 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
             if unit == "genkit":
                 self.assertIn("TimeoutSec=900s", body)
 
+    def test_nav_start_emits_mesa_dropins_for_genkit_and_navapp_only(self):
+        m = re.search(
+            r'for _nav_wl_unit in ([^;]+); do\s+'
+            r'if ! \$BB test -f "/run/nac-etc-systemd/\$\{_nav_wl_unit\}\.d/zz-mesa-wayland\.conf"; then\s+'
+            r'\$BB cat <<\'EOF\' > "/run/nac-etc-systemd/\$\{_nav_wl_unit\}\.d/zz-mesa-wayland\.conf"\n(.*?)\nEOF',
+            self.stage,
+            re.S,
+        )
+        self.assertIsNotNone(m, "missing nav Mesa/Wayland drop-in loop in stage.sh")
+        units = m.group(1).split()
+        self.assertEqual(units, ["genkit.service", "navapp.service"])
+        self.assertNotIn("navkit.service", units)
+        self.assertNotIn("positioning-app.service", units)
+        body = m.group(2)
+        for expected in (
+            "Wants=ovip-sys-hmi-uifwksurfacemanager.service",
+            "After=wayland.service ovip-sys-hmi-uifwksurfacemanager.service",
+            "Environment=EGL_PLATFORM=wayland",
+            "Environment=LIBGL_ALWAYS_SOFTWARE=1",
+            "Environment=GALLIUM_DRIVER=softpipe",
+            "Environment=LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri",
+            "Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client",
+            "Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so",
+            "Environment=LP_NUM_THREADS=1",
+        ):
+            self.assertIn(expected, body)
+        self.assertIn("NAC_FULLOS_STAGE_NAV_START enabled=1 dropins=6", self.stage)
+
     def test_broker_queues_nav_stack_only_when_nav_start_enabled(self):
         broker = BROKER.read_text()
         self.assertIn('if [ "$nav_start_enabled" = 1 ]; then', broker)

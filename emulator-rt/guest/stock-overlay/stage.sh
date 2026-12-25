@@ -689,7 +689,29 @@ StandardOutput=journal
 StandardError=journal
 EOF
 NAC_STAGE_NAV_START
-        echo "NAC_FULLOS_STAGE_NAV_START enabled=1 dropins=4"
+        # GenKit links libEGL/libGLESv2/libwayland-client/libMapViewer2 without
+        # matching the Qt-oriented markers in build_gal_shim_overlay.py, so it
+        # never received zz-mesa-wayland.conf. Also emit navapp's drop-in if
+        # absent (e.g. shallow asset checkouts without etc/systemd units).
+        for _nav_wl_unit in genkit.service navapp.service; do
+            if ! $BB test -f "/run/nac-etc-systemd/${_nav_wl_unit}.d/zz-mesa-wayland.conf"; then
+                $BB cat <<'EOF' > "/run/nac-etc-systemd/${_nav_wl_unit}.d/zz-mesa-wayland.conf"
+[Unit]
+Wants=ovip-sys-hmi-uifwksurfacemanager.service
+After=wayland.service ovip-sys-hmi-uifwksurfacemanager.service
+[Service]
+Environment=EGL_PLATFORM=wayland
+Environment=LIBGL_ALWAYS_SOFTWARE=1
+Environment=GALLIUM_DRIVER=softpipe
+Environment=LIBGL_DRIVERS_PATH=/tmp/nac/mesa/dri
+Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client
+Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so
+Environment=QSG_RENDER_LOOP=basic
+Environment=LP_NUM_THREADS=1
+EOF
+            fi
+        done
+        echo "NAC_FULLOS_STAGE_NAV_START enabled=1 dropins=6"
     fi
 
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
