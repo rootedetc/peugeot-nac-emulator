@@ -17,7 +17,7 @@
  *                       signals newSignalNotification/sensorStateChanged/
  *                       drivingStateChanged)
  *   iface            : com.contiautomotive.sensor.ISensorConnection
- *                      (getSockAddress/getGNSSockAddress/getSNSSockAddress)
+ *                      (getSockAddress/getGNSSSockAddress/getSNSSockAddress)
  *   peer bus         : unix:path=/tmp/nac-sensor-bus (DBusServer)
  *                      CarInfo and libAfwSensorFwService call getSockAddress and
  *                      then QDBusConnection::connectToPeer(); the peer server
@@ -102,6 +102,8 @@ extern long time(long *);
 struct tm { int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year, tm_wday, tm_yday, tm_isdst; long tm_gmtoff; const char *tm_zone; };
 extern struct tm *localtime_r(const long *, struct tm *);
 extern int poll(void *, unsigned long, int);
+extern int close(int);
+extern long syscall(long, ...);
 extern void _exit(int);
 
 typedef unsigned char uint8_t;
@@ -1459,6 +1461,49 @@ static void register_ids(struct peer_conn *pc, int *ids, int n, int on)
             if (echo_armed(ids[i])) { echo_fire(); break; }
 }
 
+/* POSIX message queues backing libNavClientCommon NavMqWorker::run
+ * (mq_open(queueName, O_RDONLY)). Kernel sys_mq_open takes the name without
+ * the leading '/', while glibc mq_open expects the leading '/'. */
+#define NAC_SYS_fchmod 94L
+#define NAC_SYS_mq_open 274L
+#define NAC_O_CREAT_RDWR 0x42
+struct nac_mq_attr {
+    long mq_flags;
+    long mq_maxmsg;
+    long mq_msgsize;
+    long mq_curmsgs;
+    long __pad[4];
+};
+static int g_nav_mq_init[2];
+
+static const char *ensure_nav_mq(int is_gnss)
+{
+    int idx = is_gnss ? 1 : 0;
+    const char *name = is_gnss ? "/nac-gnss-mq" : "/nac-sns-mq";
+    if (!g_nav_mq_init[idx]) {
+        g_nav_mq_init[idx] = 1;
+#if defined(__arm__) && defined(__linux__)
+        struct nac_mq_attr attr;
+        int i;
+        long fd;
+        attr.mq_flags = 0;
+        attr.mq_maxmsg = 10;
+        attr.mq_msgsize = 256;
+        attr.mq_curmsgs = 0;
+        for (i = 0; i < 4; i++) attr.__pad[i] = 0;
+        fd = syscall(NAC_SYS_mq_open, name + 1, NAC_O_CREAT_RDWR, 0644, &attr);
+        if (fd >= 0) {
+            (void)syscall(NAC_SYS_fchmod, fd, 0644);
+            (void)close((int)fd);
+        }
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NAV_MQ name=%s rc=%ld\n", name, fd);
+#else
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NAV_MQ name=%s rc=0\n", name);
+#endif
+    }
+    return name;
+}
+
 /* ------------------------------------------------------------- handlers */
 static int handle_method(pointer conn, pointer msg)
 {
@@ -1482,20 +1527,23 @@ static int handle_method(pointer conn, pointer msg)
                 dbus_server_get_address(g_server));
         return send_reply_string(conn, msg, dbus_server_get_address(g_server));
     }
-    if (cstreq(member, "getGNSSockAddress") || cstreq(member, "getSNSSockAddress")) {
-        /* (@(ss)): a variant containing a struct of two strings. */
-        nac_slot it, var, st;
-        const char *a = "";
-        const char *b = "";
+    if (cstreq(member, "getGNSSSockAddress") || cstreq(member, "getSNSSockAddress")) {
+        /* libNavClientCommon calls getGNSSSockAddress (3 'S') and
+         * getSNSSockAddress (2 'S'), unpacking with "(@(ss))" -> "(ss)":
+         * D-Bus wire signature MUST be (ss) directly (no variant wrapper). */
+        int is_gnss = cstreq(member, "getGNSSSockAddress");
+        const char *sock = g_server ? dbus_server_get_address(g_server) : "";
+        const char *mq = ensure_nav_mq(is_gnss);
+        nac_slot it, st;
         pointer ret = dbus_message_new_method_return(msg);
         if (!ret) return 0;
+        fprintf(stderr, "NAC_MOCK_VEHICLE_NAV_SOCK kind=%s sock=%s mq=%s\n",
+                is_gnss ? "gnss" : "sns", sock, mq);
         dbus_message_iter_init_append(ret, &it);
-        if (!dbus_message_iter_open_container(&it, DBUS_TYPE_VARIANT, "(ss)", &var) ||
-            !dbus_message_iter_open_container(&var, DBUS_TYPE_STRUCT, 0, &st) ||
-            !dbus_message_iter_append_basic(&st, DBUS_TYPE_STRING, &a) ||
-            !dbus_message_iter_append_basic(&st, DBUS_TYPE_STRING, &b) ||
-            !dbus_message_iter_close_container(&var, &st) ||
-            !dbus_message_iter_close_container(&it, &var)) {
+        if (!dbus_message_iter_open_container(&it, DBUS_TYPE_STRUCT, 0, &st) ||
+            !dbus_message_iter_append_basic(&st, DBUS_TYPE_STRING, &sock) ||
+            !dbus_message_iter_append_basic(&st, DBUS_TYPE_STRING, &mq) ||
+            !dbus_message_iter_close_container(&it, &st)) {
             dbus_message_unref(ret);
             return 0;
         }

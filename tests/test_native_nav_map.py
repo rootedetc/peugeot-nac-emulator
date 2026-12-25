@@ -278,6 +278,7 @@ class NavMapCliConfigTests(unittest.TestCase):
             etc_src.mkdir()
             (etc_src / "deauville-genkit-config.xml").write_text("<config/>\n")
             nav_data = tmp / "navengine"
+            nav_run = tmp / "run-navkit"
             nav_map = tmp / "map"
             nav_map.mkdir()
             (nav_map / "ROOT.NDS").write_bytes(b"root")
@@ -286,6 +287,7 @@ class NavMapCliConfigTests(unittest.TestCase):
                 PATH=f"{bindir}:{os.environ['PATH']}",
                 NAC_MOCK_NAV_NET_WORKER="0",
                 NAC_MOCK_NAV_DATA=str(nav_data),
+                NAC_MOCK_NAV_RUN_DIR=str(nav_run),
                 NAC_MOCK_NAV_MAP=str(nav_map),
                 NAC_MOCK_NAV_ETC_SRC=str(etc_src),
                 NAC_MOCK_W4_DIR=str(tmp / "w4"),
@@ -301,8 +303,34 @@ class NavMapCliConfigTests(unittest.TestCase):
             self.assertNotIn("mkdir", res.stdout)
             self.assertFalse((nav_map / "current").exists())
             self.assertTrue((nav_data / "etc/deauville-genkit-config.xml").is_file())
+            self.assertTrue((nav_data / "persistent").is_dir())
             self.assertTrue((nav_data / "etc/positioning/settings").is_dir())
             self.assertTrue((nav_data / "etc/positioning/logs").is_dir())
+            self.assertTrue(nav_run.is_dir())
+            self.assertEqual(nav_run.stat().st_mode & 0o777, 0o755)
+            self.assertIn(f"NAC_MOCK_NAV_RUN dir={nav_run}", res.stdout)
+            self.assertIn("NAC_MOCK_NAV_FDT state=staged", res.stdout)
+            fdt_text = (nav_data / "emulator-fdt.txt").read_text()
+            for key in (
+                "/features/device-serial",
+                "/features/media-id-0",
+                "/features/ota-name",
+                "/options/gps/firmware-version",
+                "/options/gps/type",
+                "/options/screen/is-wide",
+                "/options/gprs/imei",
+                "/options/gprs/iccid",
+            ):
+                self.assertIn(key, fdt_text)
+            self.assertIn("PLACEHOLDER-SERIAL-000000", fdt_text)
+            # Re-running preserves an existing emulator-fdt.txt verbatim.
+            (nav_data / "emulator-fdt.txt").write_text("custom-fdt\n")
+            res2 = subprocess.run(
+                ["sh", "-c", f'. "{hook}"; nac_mock_w4_stage_nav_data'],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertIn("NAC_MOCK_NAV_FDT state=present", res2.stdout)
+            self.assertEqual((nav_data / "emulator-fdt.txt").read_text(), "custom-fdt\n")
             self.assertIn("NAC_MOCK_NAV_STACK mode=systemd unit=navkit.service state=queued", res.stdout)
             self.assertIn("NAC_MOCK_NAV_STACK mode=systemd unit=genkit.service state=queued", res.stdout)
             self.assertIn("NAC_MOCK_NAV_STACK mode=systemd unit=positioning-app.service state=queued", res.stdout)
@@ -312,6 +340,29 @@ class NavMapCliConfigTests(unittest.TestCase):
             self.assertIn("systemctl --no-block start positioning-app.service", log_text)
             self.assertIn("systemctl --no-block start navkit.service", log_text)
             self.assertIn("systemctl --no-block start genkit.service", log_text)
+
+    def test_mock_vehicle_nav_sock_contract(self):
+        src = (REPO / "emulator-rt/guest-src/nac_mock_vehicle.c").read_text()
+        self.assertNotIn("getGNSSockAddress", src)
+        self.assertIn('cstreq(member, "getGNSSSockAddress")', src)
+        self.assertIn('cstreq(member, "getSNSSockAddress")', src)
+        m = re.search(
+            r'if \(cstreq\(member, "getGNSSSockAddress"\).*?return 1;\n    \}',
+            src,
+            re.S,
+        )
+        self.assertIsNotNone(m, "missing getGNSSSockAddress/getSNSSockAddress handler")
+        block = m.group(0)
+        self.assertIn("DBUS_TYPE_STRUCT", block)
+        self.assertNotIn("DBUS_TYPE_VARIANT", block)
+        self.assertIn("dbus_server_get_address(g_server)", block)
+        self.assertIn("ensure_nav_mq(is_gnss)", block)
+        self.assertIn("#define NAC_SYS_fchmod 94L", src)
+        self.assertIn("#define NAC_SYS_mq_open 274L", src)
+        self.assertIn('"/nac-gnss-mq"', src)
+        self.assertIn('"/nac-sns-mq"', src)
+        self.assertIn("syscall(NAC_SYS_mq_open, name + 1, NAC_O_CREAT_RDWR, 0644, &attr)", src)
+        self.assertIn("syscall(NAC_SYS_fchmod, fd, 0644)", src)
 
 
 @unittest.skipUnless(shutil.which("dtc") and shutil.which("cpio") and shutil.which("gzip"),

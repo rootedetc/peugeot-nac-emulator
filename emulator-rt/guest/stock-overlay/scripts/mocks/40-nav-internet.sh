@@ -298,17 +298,45 @@ nac_mock_w4_nav_unit_loaded() {
 nac_mock_w4_stage_nav_data() {
     # Shipped positioning.xml writes under .../navengine/etc/positioning/, and
     # navkit/genkit/positioning-app run as User=stdOVIPuser.
-    mkdir -p "$NAC_MOCK_NAV_DATA/etc" "$NAC_MOCK_NAV_DATA/positioning/settings" \
+    _nac_nav_run=${NAC_MOCK_NAV_RUN_DIR:-/run/navkit}
+    mkdir -p "$NAC_MOCK_NAV_DATA/etc" \
+             "$NAC_MOCK_NAV_DATA/persistent" \
+             "$NAC_MOCK_NAV_DATA/positioning/settings" \
              "$NAC_MOCK_NAV_DATA/positioning/logs" \
              "$NAC_MOCK_NAV_DATA/etc/positioning/settings" \
-             "$NAC_MOCK_NAV_DATA/etc/positioning/logs" 2>/dev/null
+             "$NAC_MOCK_NAV_DATA/etc/positioning/logs" \
+             "$_nac_nav_run" 2>/dev/null
+    chmod 0755 "$_nac_nav_run" 2>/dev/null || true
     if [ -d "${NAC_MOCK_NAV_ETC_SRC:-/etc/navkit}" ] && \
        [ ! -f "$NAC_MOCK_NAV_DATA/etc/deauville-genkit-config.xml" ]; then
         cp -a "${NAC_MOCK_NAV_ETC_SRC:-/etc/navkit}/." "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
     fi
-    if command -v id >/dev/null 2>&1 && id stdOVIPuser >/dev/null 2>&1; then
-        chown -R stdOVIPuser:stdOVIP "$NAC_MOCK_NAV_DATA" 2>/dev/null || true
+    # Stage an explicitly labelled placeholder factory data tree in NavKitApp's
+    # WorkingDirectory (see notes/nav-emulator-fdt-2026-11-29.md). Never
+    # overwrites an existing file and contains no real vehicle identity.
+    _nac_fdt="$NAC_MOCK_NAV_DATA/emulator-fdt.txt"
+    if [ ! -f "$_nac_fdt" ]; then
+        cat > "$_nac_fdt" <<'NAC_FDT_EOF'
+# emulator-fdt.txt — RAM-only laboratory placeholder fixture for NavKitApp.
+# NOT observed vehicle data; firmware ships no device code.
+# Key paths from NavKitApp CTextFactoryDataTree/CFDTDeviceInformation (0x1faca4-0x1fadcc).
+/features/device-serial        PLACEHOLDER-SERIAL-000000
+/features/media-id-0           PLACEHOLDER-MEDIA-ID-0
+/features/ota-name             PLACEHOLDER-OTA-NAME
+/options/gps/firmware-version  PLACEHOLDER-GPS-FW
+/options/gps/type              PLACEHOLDER-GPS-TYPE
+/options/screen/is-wide        true
+/options/gprs/imei             PLACEHOLDER-IMEI
+/options/gprs/iccid            PLACEHOLDER-ICCID
+NAC_FDT_EOF
+        echo "NAC_MOCK_NAV_FDT state=staged path=$_nac_fdt"
+    else
+        echo "NAC_MOCK_NAV_FDT state=present path=$_nac_fdt"
     fi
+    if command -v id >/dev/null 2>&1 && id stdOVIPuser >/dev/null 2>&1; then
+        chown -R stdOVIPuser:stdOVIP "$NAC_MOCK_NAV_DATA" "$_nac_nav_run" 2>/dev/null || true
+    fi
+    echo "NAC_MOCK_NAV_RUN dir=$_nac_nav_run"
     echo "NAC_MOCK_NAV_STAGE dir=$NAC_MOCK_NAV_DATA/etc"
     if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ] || [ -f "$NAC_MOCK_NAV_MAP/ROOT.NDS" ]; then
         echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
