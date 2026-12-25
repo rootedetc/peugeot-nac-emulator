@@ -1013,6 +1013,17 @@ img=$assets/firmware/w4-44.07.33.32/emulator/images
 base=${NAC_STOCK_INITRD:-$assets/emulator-rt/images/rt-stock-full.cpio.gz}
 zig=$assets/tools/zig/zig
 qemu=${NAC_QEMU:-$HOME/nac-qemu-native/qemu-system-arm}
+# Real qemu-system-arm builds are tens of MiB ELF files. --prepare-only tests
+# often point NAC_QEMU at a tiny shell stub that cannot carry the nac-gal2d
+# marker; skip the grep for those stand-ins (same 1 MiB cutoff as
+# tools/w91_carousel_probe.py QEMU_STUB_MAX_BYTES).
+qemu_needs_gal2d_marker() {
+    [ -s "$1" ] || return 1
+    qemu_sz=$(wc -c < "$1" | tr -d ' \n')
+    [ "$qemu_sz" -ge 1000000 ] || return 1
+    qemu_magic=$(dd if="$1" bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
+    [ "$qemu_magic" = "7f454c46" ]
+}
 if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
     # Opt-in ECSPI1 VUC peer (tools/patches/qemu-vuc-sync.patch): only a QEMU
     # built with that patch clocks the peer, so default to a VUC-synced build
@@ -1032,6 +1043,7 @@ if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
                          "$HOME/nac-qemu-native/qemu-system-arm"; do
             [ -s "$candidate" ] || continue
             if [ "$gal_shim" = 1 ] && [ "$gal2d" = 1 ] &&
+               qemu_needs_gal2d_marker "$candidate" &&
                ! LC_ALL=C grep -aq nac-gal2d "$candidate"; then
                 continue
             fi
@@ -1046,7 +1058,8 @@ if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
     [ -n "$qemu" ] && [ -s "$qemu" ] || { echo "NAC_NATIVE_VUC_SYNC=1 needs the VUC-synced QEMU: set NAC_VUC_QEMU or build it with sh tools/build_qemu_native.sh" >&2; exit 2; }
 fi
 if [ "$gal_shim" = 1 ] && [ "$gal2d" = 1 ] && [ -n "${qemu:-}" ] && [ -s "$qemu" ]; then
-    if ! LC_ALL=C grep -aq nac-gal2d "$qemu"; then
+    if qemu_needs_gal2d_marker "$qemu" &&
+       ! LC_ALL=C grep -aq nac-gal2d "$qemu"; then
         echo "NAC_GAL2D=1 needs a QEMU built with nac-gal2d (nine-patch unified install at \$HOME/nac-qemu-native). Selected binary $qemu lacks the device; a stale VUC-only build maps /dev/uio0 without MAGIC and libGAL reports mmio-absent." >&2
         exit 2
     fi

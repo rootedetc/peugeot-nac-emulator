@@ -241,6 +241,18 @@ class PixelGates(unittest.TestCase):
             self.assertFalse(against_pretap["loading_panel"])
             self.assertFalse(against_pretap["six_tiles"])
 
+    def test_drive_list_is_not_six_carousel_tiles(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "drive.png"
+            im = Image.new("RGB", (1920, 720), (0, 0, 0))
+            draw = ImageDraw.Draw(im)
+            for y in (80, 200, 320, 440, 560):
+                draw.rectangle((400, y, 1500, y + 28), fill=(220, 220, 220))
+            im.save(path)
+            self.assertFalse(probe.has_six_carousel_tiles(path))
+            carousel = _make_carousel(Path(td) / "carousel.png")
+            self.assertTrue(probe.has_six_carousel_tiles(carousel))
+
 
 class HomeAndVerdict(unittest.TestCase):
     def test_missing_counted_home_is_rejected(self):
@@ -266,6 +278,16 @@ class HomeAndVerdict(unittest.TestCase):
         ok, reasons = witness.counted_home_ok(_passing_home()["trace"], True)
         self.assertTrue(ok)
         self.assertEqual(reasons, [])
+
+        ok, reasons = witness.counted_home_ok(
+            _passing_home()["trace"], True, diff_vs_app=0)
+        self.assertFalse(ok)
+        self.assertIn("home_unchanged_from_app", reasons)
+
+        ok, reasons = witness.counted_home_ok(
+            _passing_home()["trace"], True,
+            diff_vs_app=witness.MIN_HOME_DIFF_VS_APP)
+        self.assertTrue(ok)
 
     def test_partial_subset_pass_and_fail(self):
         requested = witness.parse_tiles("media,phone")

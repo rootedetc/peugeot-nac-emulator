@@ -129,6 +129,7 @@ TILE_ALIASES = {
 MIN_CENTER_BRIGHT = 15000
 MIN_DIFF_BEFORE = 25000
 MIN_DIFF_CAROUSEL = 20000
+MIN_HOME_DIFF_VS_APP = 20000
 FAILED_COUNT_RE = re.compile(r"NAC_FULLOS_FAILED_COUNT n=(\d+)")
 GAL2D_OK = "NAC_GAL2D_BLIT status=ok"
 GAL2D_STATS_RE = re.compile(
@@ -335,7 +336,8 @@ def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path
     }
 
 
-def counted_home_ok(trace: dict | None, six_tiles: bool) -> tuple[bool, list[str]]:
+def counted_home_ok(trace: dict | None, six_tiles: bool,
+                    diff_vs_app: int | None = None) -> tuple[bool, list[str]]:
     """HOME return requires filter accepted, counted show_call, six tiles."""
     reasons = []
     trace = trace or {}
@@ -348,6 +350,8 @@ def counted_home_ok(trace: dict | None, six_tiles: bool) -> tuple[bool, list[str
         reasons.append("missing_counted_show_call")
     if six_tiles is not True:
         reasons.append("six_tile_heuristic_failed")
+    if diff_vs_app is not None and int(diff_vs_app) < MIN_HOME_DIFF_VS_APP:
+        reasons.append("home_unchanged_from_app")
     return (not reasons), reasons
 
 
@@ -356,10 +360,37 @@ def tile_round_trip_ok(open_info: dict, home_info: dict) -> tuple[bool, list[str
     if not open_info.get("open"):
         reasons.extend(open_info.get("reasons") or ["open_failed"])
     home_ok, home_reasons = counted_home_ok(
-        home_info.get("trace"), home_info.get("six_tiles_heuristic") is True)
+        home_info.get("trace"), home_info.get("six_tiles_heuristic") is True,
+        home_info.get("diff_vs_app"))
     if not home_ok:
         reasons.extend(home_reasons)
     return (not reasons), reasons
+
+
+def poll_for_home_return(
+    qmp: Qmp,
+    out_png: Path,
+    app_png: Path,
+    *,
+    timeout_s: float = 25.0,
+    interval_s: float = 0.5,
+) -> tuple[bool, float]:
+    """Wait until HOME shows the carousel and the frame left the open app.
+
+    A six-tile heuristic match is not enough: Drive's list screen previously
+    tripped that check, so a capture that is still the open app
+    (``diff_pixels(app_frame, candidate) < 20000``) cannot satisfy HOME.
+    """
+    t0 = time.monotonic()
+    while True:
+        time.sleep(interval_s)
+        capture_png(qmp, out_png)
+        six = has_six_carousel_tiles(out_png)
+        delta = diff_pixels(app_png, out_png)
+        if six and delta >= MIN_HOME_DIFF_VS_APP:
+            return True, round(time.monotonic() - t0, 2)
+        if time.monotonic() - t0 >= timeout_s:
+            return False, round(time.monotonic() - t0, 2)
 
 
 def parse_failed_count(console_text: str):
@@ -476,7 +507,8 @@ def evaluate_tile_record(record: dict) -> dict:
     verdict["reasons"] = reasons
     verdict["open_ok"] = bool(open_info.get("open"))
     verdict["home_ok"] = counted_home_ok(
-        home_info.get("trace"), home_info.get("six_tiles_heuristic") is True)[0]
+        home_info.get("trace"), home_info.get("six_tiles_heuristic") is True,
+        home_info.get("diff_vs_app"))[0]
     return verdict
 
 
@@ -746,8 +778,9 @@ def run_live(args, env=None) -> dict:
                 offset = len(read_home_trace(trace))
                 trigger_vuc_home(trig, home_seq)
                 home_png = out / f"{index + 2:02d}-{name}-home.png"
-                home_ok_heuristic, home_wait = poll_for_carousel(
-                    qmp, home_png, timeout_s=float(args.home_timeout), interval_s=0.5)
+                home_ok_heuristic, home_wait = poll_for_home_return(
+                    qmp, home_png, app_png,
+                    timeout_s=float(args.home_timeout), interval_s=0.5)
                 home_trace = count_trace_events(trace, offset)
                 home_info = {
                     "seq": home_seq,

@@ -288,15 +288,35 @@ def center_bright_pixels(png_path: Path, threshold: int = 40) -> int:
         return sum(1 for r, g, b in _iter_pixels(c) if r > threshold or g > threshold or b > threshold)
 
 
+# 2x3 WHD carousel tile centres on the 1920x720 panel, and the dark
+# inter-column gutter between those tiles. List screens such as Drive
+# ("Driving functions / Vehicle settings") light all six tile crops with
+# row labels, but they also paint text and rules through this gutter.
+CAROUSEL_TILE_CENTRES = ((565, 120), (565, 360), (565, 600),
+                         (1355, 120), (1355, 360), (1355, 600))
+CAROUSEL_COLUMN_GUTTER = (900, 80, 1020, 640)
+CAROUSEL_GUTTER_BRIGHT = 30
+
+
+def _carousel_column_gutter_dark(im: Image.Image) -> bool:
+    gutter = im.convert("RGB").crop(CAROUSEL_COLUMN_GUTTER)
+    return not any(
+        r > CAROUSEL_GUTTER_BRIGHT
+        or g > CAROUSEL_GUTTER_BRIGHT
+        or b > CAROUSEL_GUTTER_BRIGHT
+        for r, g, b in _iter_pixels(gutter)
+    )
+
+
 def has_six_carousel_tiles(png_path: Path) -> bool:
     with Image.open(png_path) as im:
         if im.size != (1920, 720):
             return False
-        return all(
+        tiles_lit = all(
             max(im.crop((x - 115, y - 106, x + 115, y + 106)).getextrema()[0]) > 140
-            for x in (565, 1355)
-            for y in (120, 360, 600)
+            for x, y in CAROUSEL_TILE_CENTRES
         )
+        return tiles_lit and _carousel_column_gutter_dark(im)
 
 
 def has_module_loading_panel(path: Path) -> bool:

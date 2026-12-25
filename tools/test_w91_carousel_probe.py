@@ -142,6 +142,17 @@ def _make_foreground(path: Path, accent=(60, 140, 200)) -> Path:
     return path
 
 
+def _make_drive_list(path: Path) -> Path:
+    """Bright full-width list rows that light all six carousel crops."""
+    im = Image.new("RGB", (1920, 720), (0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    for y in (80, 200, 320, 440, 560):
+        draw.rectangle((400, y, 1500, y + 28), fill=(220, 220, 220))
+        draw.line((400, y + 40, 1500, y + 40), fill=(40, 90, 180), width=2)
+    im.save(path)
+    return path
+
+
 def _executable(path: Path) -> Path:
     """A stand-in QEMU binary at path (never executed by these tests)."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -182,6 +193,8 @@ class TestW91CarouselProbe(unittest.TestCase):
 
             self.assertTrue(probe.has_six_carousel_tiles(carousel))
             self.assertFalse(probe.has_six_carousel_tiles(fg))
+            drive = _make_drive_list(d / "drive.png")
+            self.assertFalse(probe.has_six_carousel_tiles(drive))
 
             ok_loading, _ = probe.is_foreground_frame(loading, loading, carousel)
             self.assertFalse(ok_loading)

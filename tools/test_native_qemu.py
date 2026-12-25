@@ -690,6 +690,7 @@ class VucPersistHook(unittest.TestCase):
         self.assertIn('if [ "$gal2d" = 1 ]; then', launcher)
         self.assertIn('gal2d_map_arg="--gal2d-map $tmp/gal/libNacGal2dMap.so"',
                       launcher)
+        self.assertIn('qemu_needs_gal2d_marker', launcher)
 
     def _assets(self):
         for cand in (Path.cwd(), Path.home() / 'Documents/peugeot'):
