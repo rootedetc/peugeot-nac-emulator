@@ -18,7 +18,9 @@ Type=oneshot
 RemainAfterExit=yes
 Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 Environment=NAC_VCAR_MNT_WAIT_S=60
-TimeoutStartSec=180
+# The sequential namespaces include 81 Drive writes with readback. The
+# 180 s budget expired partway through Drive under TCG on the owner Mac.
+TimeoutStartSec=600
 ExecStart=/bin/sh /run/nac-full/vcar-seed.sh
 StandardOutput=tty
 StandardError=tty

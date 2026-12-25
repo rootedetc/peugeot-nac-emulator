@@ -255,6 +255,17 @@ class TestNativeVirtualCar(unittest.TestCase):
         self.assertNotIn(
             "nac-full/scripts/vcar/ovip-sys-hmi-settings-app.itz", members)
 
+    def test_drive_pulls_the_full_calibration_before_start(self):
+        members = {entry["name"]: entry["body"]
+                   for entry in vcar.stock.cpio_parse(vcar.overlay())}
+        system = "nac-full/run/systemd/system/"
+        calibration = members[system + "vcar-calibration.service"]
+        drive = members[system + "ovip-sys-veh-drive-app.service.d/vcar.conf"]
+        self.assertIn(b"TimeoutStartSec=600\n", calibration)
+        self.assertIn(b"RemainAfterExit=yes\n", calibration)
+        self.assertIn(b"Wants=vcar-calibration.service\n", drive)
+        self.assertIn(b"After=vcar-calibration.service nac-mock-vehicle.service", drive)
+
     def test_fresh_mock_vehicle_is_packed_last(self):
         """The launcher's freshly built helper must win over the packed copy.
 
