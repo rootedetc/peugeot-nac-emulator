@@ -310,6 +310,10 @@ MESA_WAYLAND_DROPIN_BODY = (
     b'Environment=LD_LIBRARY_PATH=/tmp/nac-mesa-client\n'
     b'Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so\n'
     b'Environment=QSG_RENDER_LOOP=basic\n'
+    # Mesa 13 softpipe is single-threaded; llvmpipe honours LP_NUM_THREADS.
+    # Pin 1 so a driver fallback cannot spawn one worker per guest vCPU in
+    # every Qt client while TCG already multiplexes those vCPUs on the host.
+    b'Environment=LP_NUM_THREADS=1\n'
 )
 
 

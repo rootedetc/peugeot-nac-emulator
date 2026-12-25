@@ -693,6 +693,8 @@ int main(void) {
                 self.assertIn('GALLIUM_DRIVER=softpipe', body)
                 self.assertIn('LD_LIBRARY_PATH=/tmp/nac-mesa-client', body)
                 self.assertIn('LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so', body)
+                self.assertIn('QSG_RENDER_LOOP=basic', body)
+                self.assertIn('LP_NUM_THREADS=1', body)
             wl_dropin = members[
                 'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf'
             ]['body'].decode()
@@ -2119,6 +2121,8 @@ class MesaWaylandHardening(unittest.TestCase):
                               body)
                 self.assertIn('Environment=LD_PRELOAD=/tmp/nac/libNacWaylandEgl.so',
                               body)
+                self.assertIn('Environment=QSG_RENDER_LOOP=basic', body)
+                self.assertIn('Environment=LP_NUM_THREADS=1', body)
                 # Only Settings may carry the PCL path guard preload; adding it
                 # to every app would write a PCL path from the wrong process.
                 self.assertNotIn('libNacSettingsPath.so', body)
