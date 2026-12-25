@@ -286,11 +286,13 @@ class TestW91CarouselProbe(unittest.TestCase):
             loading = _make_loading(d / "loading.png")
             carousel = _make_carousel(d / "carousel.png")
             black = _make_blank(d / "black.png")
-            info = probe.poll_for_foreground(
-                _FakeQmp([black, black]), d / "out.png", loading, carousel,
-                timeout_s=3.0, interval_s=0.01,
-            )
-            self.assertGreaterEqual(len(info["timeline"]), 2)
+            with mock.patch.object(probe.time, "monotonic",
+                                   side_effect=[0, 1, 1, 2, 2]):
+                info = probe.poll_for_foreground(
+                    _FakeQmp([black, black]), d / "out.png", loading, carousel,
+                    timeout_s=2, interval_s=0,
+                )
+            self.assertEqual(len(info["timeline"]), 2)
             self.assertFalse(info["settled"])
             self.assertIsNone(info["settle_kind"])
             self.assertEqual(info["center_bright"], 0)
