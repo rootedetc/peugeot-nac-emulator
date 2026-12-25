@@ -137,6 +137,24 @@ jukebox_seeded_dir() {
     return 1
 }
 
+device_is_ext4() {
+    # Skip non-media ext4 LUNs (auto-persist / owner-nav map) before attempting
+    # a fallback vfat mount, even if they are not mounted yet or sit under
+    # /media/nav/map. Check the ext2/3/4 superblock magic 0xEF53 at +1080.
+    _die_dev=$1
+    [ -r "$_die_dev" ] || return 1
+    if command -v hexdump >/dev/null 2>&1; then
+        _die_magic=$(dd if="$_die_dev" bs=1 skip=1080 count=2 2>/dev/null \
+            | hexdump -ve '1/1 "%02x"' 2>/dev/null)
+    elif command -v od >/dev/null 2>&1; then
+        _die_magic=$(dd if="$_die_dev" bs=1 skip=1080 count=2 2>/dev/null \
+            | od -An -tx1 2>/dev/null | tr -d ' \n')
+    else
+        return 1
+    fi
+    [ "$_die_magic" = "53ef" ]
+}
+
 device_mounted_non_media() {
     dev=$1
     awk -v d="$dev" -v mr="$media_root" '
@@ -286,6 +304,11 @@ jukebox)
             [ -e "/dev/$name" ] || continue
             if device_mounted_non_media "/dev/$name"; then
                 echo "NAC_NATIVE_JUKEBOX_SKIP_DEVICE device=/dev/$name reason=mounted-non-media"
+                skipped_non_media=1
+                continue
+            fi
+            if device_is_ext4 "/dev/$name"; then
+                echo "NAC_NATIVE_JUKEBOX_SKIP_DEVICE device=/dev/$name reason=ext4-non-media"
                 skipped_non_media=1
                 continue
             fi
