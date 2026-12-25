@@ -1,9 +1,11 @@
 #!/bin/sh
-# start-connectivity-apps.sh --- start the two shipped connectivity apps
+# start-connectivity-apps.sh --- start the shipped connectivity apps
 # through systemd once the master, display and mock providers are up.
 #
 # A target wants link starts this unit even when the optional broker app
-# queue is disabled. Start both apps through their normal systemd units.
+# queue is disabled. Start Phone, Internet and CarPlay through their
+# normal systemd units. CarPlayQtService is owned only after the shipped
+# CarPlayApplication passes the DIPO availability gate.
 set -u
 export DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}
 DBUSSEND=${NAC_CONNECTIVITY_DBUSSEND:-/usr/bin/dbus-send}
@@ -26,7 +28,7 @@ while [ "$n" -lt "$WAIT" ]; do
     sleep 1
 done
 echo "NAC_CONNECTIVITY_APPS_READY wait=${n}s master=$(owned org.ovip.uifwk && echo 1 || echo 0) uifwk=$(owned com.ovip.uifwk.internalApplicationService && echo 1 || echo 0)"
-for unit in ovip-sys-conn-phone-app.service ovip-sys-conn-internet-app.service; do
+for unit in ovip-sys-conn-phone-app.service ovip-sys-conn-internet-app.service ovip-sys-conn-carplayapplication.service; do
     if /usr/bin/systemctl --no-block start "$unit"; then
         echo "NAC_CONNECTIVITY_APPS start=ok unit=$unit"
     else

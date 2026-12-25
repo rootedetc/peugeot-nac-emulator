@@ -18,7 +18,10 @@
 Description=CarPlay Application (W5 overlay copy, stock service unit shape)
 # The shipped drop-in clears Requires= and orders this after the W5 prepare
 # step and the system bus, same as the other stock units in this lane.
-After=nac-prepare.service dbus.service
+# The DIPO PCL seed writes ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 before this
+# process reads the availability gate; After= makes that order hold even
+# when the seed unit is pulled in the same boot transaction.
+After=nac-prepare.service dbus.service nac-carplay-dipo.service
 
 [Service]
 Type=notify

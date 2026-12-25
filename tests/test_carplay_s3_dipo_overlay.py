@@ -175,7 +175,9 @@ class OptInIsolation(unittest.TestCase):
         conf = files[f'nac-full/run/systemd/system/'
                      f'{stock.CARPLAY_UNIT}.d/zz-s3.conf']
         self.assertIn(b'[Unit]\nWants=oip-pi-dipo.service\n'
-                      b'After=oip-pi-dipo.service\n[Service]\n', conf)
+                      b'Wants=nac-carplay-dipo.service\n'
+                      b'After=oip-pi-dipo.service nac-carplay-dipo.service\n'
+                      b'[Service]\n', conf)
         # The Qt/env contract the S3 stage already had stays intact.
         self.assertIn(b'QML2_IMPORT_PATH=', conf)
         self.assertIn(b'QT_PLUGIN_PATH=', conf)

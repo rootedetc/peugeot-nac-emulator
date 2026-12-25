@@ -604,7 +604,9 @@ def add_carplay_unit(builder: Builder, env: dict = None):
         # Match the shipped unit's Qt search roots for ServiceManager::loadAdaptor.
         s3_conf = (
             b'[Unit]\nWants=' + CARPLAY_DIPO_SERVICE.encode() + b'\n'
-            b'After=' + CARPLAY_DIPO_SERVICE.encode() + b'\n'
+            b'Wants=nac-carplay-dipo.service\n'
+            b'After=' + CARPLAY_DIPO_SERVICE.encode()
+            + b' nac-carplay-dipo.service\n'
             b'[Service]\nEnvironment=QT_DEBUG_PLUGINS=1\n'
             b'Environment=QML2_IMPORT_PATH=/usr/lib/qt5/qml/Wave1\n'
             b'Environment=QT_PLUGIN_PATH=/usr/lib/ovip/AppFwk/Core:'

@@ -69,6 +69,7 @@ class OverlayContents(unittest.TestCase):
             "nac-full/run/systemd/system/nac-full-os.target.wants/nac-connectivity-apps.service",
             "nac-full/run/systemd/system/ovip-sys-conn-phone-app.service.d/zz-nac-connectivity.conf",
             "nac-full/run/systemd/system/ovip-sys-conn-internet-app.service.d/zz-nac-connectivity.conf",
+            "nac-full/run/systemd/system/ovip-sys-conn-carplayapplication.service.d/zz-nac-connectivity.conf",
             "nac-full/run/systemd/system/oip-pi-telephonyservice.service.d/zz-nac-connectivity.conf",
             "nac-full/run/systemd/system/hfc.service.d/zz-nac-connectivity.conf",
             "nac-full/mask.list",
@@ -176,6 +177,15 @@ class OverlayContents(unittest.TestCase):
                     "ovip-sys-conn-internet-app.service.d/zz-nac-connectivity.conf").read_text()
         self.assertIn("Wants=nac-mock-wifi.service", internet)
         self.assertIn("After=nac-mock-wifi.service", internet)
+        carplay = (CONN / "run/systemd/system/"
+                   "ovip-sys-conn-carplayapplication.service.d/"
+                   "zz-nac-connectivity.conf").read_text()
+        self.assertIn("Wants=nac-carplay-dipo.service oip-pi-dipo.service",
+                      carplay)
+        self.assertIn("After=nac-carplay-dipo.service oip-pi-dipo.service",
+                      carplay)
+        start = (SCRIPTS / "start-connectivity-apps.sh").read_text()
+        self.assertIn("ovip-sys-conn-carplayapplication.service", start)
 
     def test_report_runs_the_probe_and_reports_names(self):
         report = (REPO / "emulator-rt/guest/stock-overlay/report.sh").read_text()
