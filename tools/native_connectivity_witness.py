@@ -175,13 +175,15 @@ def analyse(text: str, *, drive_required: bool = False) -> dict:
 
     markers["dipo_readback"] = bool(re.search(
         r"^NAC_CARPLAY_DIPO_DONE ok=1 ", text, re.MULTILINE))
-    markers["drive_owner_match"] = bool(re.search(
-        r"^NAC_CONNECTIVITY_DRIVE .* match=1\s*$", text, re.MULTILINE))
+    drive = re.search(
+        r"^NAC_CONNECTIVITY_DRIVE .* match=([01])\s*$", text, re.MULTILINE)
+    markers["drive_owner_match"] = (drive[1] == "1") if drive else None
     problems = []
     if not markers["dipo_readback"]:
         problems.append("CarPlay DIPO fixture did not pass PCL readback")
     if drive_required and not markers["drive_owner_match"]:
-        problems.append("DriveService owner PID did not match the shipped unit")
+        problems.append("DriveService owner PID was not sampled" if drive is None
+                        else "DriveService owner PID did not match the shipped unit")
     if "NAC_FULLOS_REPORT_DONE" not in text:
         problems.append("report not finished (NAC_FULLOS_REPORT_DONE missing)")
     if failed_count is None:
@@ -189,8 +191,10 @@ def analyse(text: str, *, drive_required: bool = False) -> dict:
     elif failed_count != 0 or failed:
         problems.append(f"failed units: count={failed_count} units={failed}")
     for name in REQUIRED_NAMES:
-        if names.get(name) != "1":
-            problems.append(f"D-Bus name not owned: {name}={names.get(name)}")
+        if name not in names:
+            problems.append(f"D-Bus ownership was not sampled: {name}")
+        elif names[name] != "1":
+            problems.append(f"D-Bus name not owned: {name}={names[name]}")
     for unit in REQUIRED_ACTIVE_UNITS:
         row = units.get(unit, {})
         if row.get("active") != "active":

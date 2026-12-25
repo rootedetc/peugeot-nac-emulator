@@ -422,10 +422,18 @@ class WitnessParser(unittest.TestCase):
     def test_combined_witness_requires_matching_drive_owner(self):
         import native_connectivity_witness as witness
         console = self._good_console()
-        self.assertFalse(witness.analyse(console, drive_required=True)["pass"])
+        missing = witness.analyse(console, drive_required=True)
+        self.assertFalse(missing["pass"])
+        self.assertIsNone(missing["markers"]["drive_owner_match"])
+        self.assertIn("DriveService owner PID was not sampled", missing["problems"])
         console += ("NAC_CONNECTIVITY_DRIVE name=com.ovip.hmi.DriveService "
                     "main=42 owner_pid=42 match=1\n")
         self.assertTrue(witness.analyse(console, drive_required=True)["pass"])
+        mismatch = witness.analyse(console.replace("match=1", "match=0"),
+                                   drive_required=True)
+        self.assertFalse(mismatch["markers"]["drive_owner_match"])
+        self.assertIn("DriveService owner PID did not match the shipped unit",
+                      mismatch["problems"])
         self.assertFalse(witness.analyse(console.replace("DIPO_DONE ok=1",
                                                          "DIPO_DONE ok=0"),
                                          drive_required=True)["pass"])
