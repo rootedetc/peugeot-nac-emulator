@@ -151,7 +151,22 @@ NAC_STAGE_OVERLAY
             /run/nac-etc-systemd/ovip-sys-veh-drive-app.service.d \
             /run/nac-etc-systemd/ovip-sys-conn-phone-app.service.d \
             /run/nac-etc-systemd/ovip-sys-conn-internet-app.service.d \
-            /run/nac-etc-systemd/nac-broker.service.d 2>/dev/null
+            /run/nac-etc-systemd/nac-broker.service.d \
+            /run/nac-etc-systemd/nac-report.service.d 2>/dev/null
+        # Write all stock-wayland drop-ins and probe the Mesa client drop-ins
+        # in ONE full-rootfs busybox shell.  Inside it `cat` is a shell
+        # function built on read/echo rather than the external applet, so the
+        # drop-in files and checks cost no extra forks under TCG (the
+        # `$BB cat <<'EOF'` lines keep their literal form; BB is cleared so
+        # they dispatch to that function).
+        $BB sh <<'NAC_STAGE_STOCK_DROPINS'
+BB=
+cat() {
+    while IFS= read -r _cat_line; do
+        echo "$_cat_line"
+    done
+    return 0
+}
         $BB cat <<'EOF' > /run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf
 [Unit]
 Wants=nac-vuc-key.service
@@ -299,7 +314,6 @@ ExecStartPost=/bin/sh /run/nac-full/stock-home.sh
 EOF
         # Sample scanout metadata only after the report. Never hold its
         # completion marker or inject input into the no-click controls.
-        $BB mkdir -p /run/nac-etc-systemd/nac-report.service.d
         $BB cat <<'EOF' > /run/nac-etc-systemd/nac-report.service.d/zz-nac-fb-watch.conf
 [Unit]
 Wants=nac-fb-watch.service
@@ -336,14 +350,15 @@ EOF
                    ovip-sys-veh-drive-app ovip-sys-conn-phone-app \
                    ovip-sys-conn-internet-app ovip-sys-veh-climate; do
             rel=$app.service.d/zz-mesa-wayland.conf
-            if $BB test -f "/run/nac-etc-systemd/$rel"; then
+            if test -f "/run/nac-etc-systemd/$rel"; then
                 echo "NAC_STOCK_MESA_DROPIN unit=$app.service present=1"
-            elif $BB test -f "/tmp/nac/$rel"; then
+            elif test -f "/tmp/nac/$rel"; then
                 echo "NAC_STOCK_MESA_DROPIN unit=$app.service present=gal-shim-cpio"
             else
                 echo "NAC_STOCK_MESA_DROPIN unit=$app.service present=0"
             fi
         done
+NAC_STAGE_STOCK_DROPINS
     fi
 
     echo "NAC_FULLOS_STAGE_ETC overlay=1 dirs=$($BB ls -d /run/nac-etc-systemd/*.d 2>/dev/null | $BB wc -l | $BB tr -d ' ')"
