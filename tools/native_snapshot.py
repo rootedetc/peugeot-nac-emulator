@@ -21,6 +21,12 @@ from native_p0_witness import Qmp
 
 MANIFEST_NAME = 'snapshot.json'
 MANIFEST_SCHEMA = 'nac-native-snapshot/1'
+# Device-topology fields that must match on --loadvm. QEMU migration fails
+# cryptically when USB LUNs, usb-audio, RAM size, or the host binary change.
+TOPOLOGY_KEYS = (
+    'gal2d', 'audio_live', 'audio_device', 'nav_map', 'usb_mp3',
+    'radio_mock', 'mem', 'smp',
+)
 
 class SnapshotError(ValueError):
     """Fail-closed snapshot directory, disk, or manifest problem."""
@@ -29,6 +35,36 @@ class SnapshotError(ValueError):
 def default_qemu():
     return Path(os.environ.get('NAC_QEMU') or
                 (Path.home() / 'nac-qemu-native' / 'qemu-system-arm'))
+
+
+def host_os():
+    try:
+        return os.uname().sysname
+    except AttributeError:
+        return sys.platform
+
+
+def host_arch():
+    try:
+        return os.uname().machine
+    except AttributeError:
+        return ''
+
+
+def normalize_topology(topology):
+    """Return a compact string-valued topology dict, or None when unset."""
+    if not topology:
+        return None
+    out = {}
+    for key in TOPOLOGY_KEYS:
+        if key not in topology or topology[key] is None:
+            continue
+        value = topology[key]
+        if isinstance(value, bool):
+            out[key] = '1' if value else '0'
+        else:
+            out[key] = str(value)
+    return out or None
 
 
 def qemu_sha256(qemu):
@@ -52,6 +88,7 @@ def write_manifest(directory, **fields):
         'schema': MANIFEST_SCHEMA,
         'vehicle_tested': False,
         'installable': False,
+        'installability_verified': False,
     }
     existing = {}
     path = manifest_path(directory)
@@ -79,7 +116,7 @@ def read_manifest(directory):
     return data
 
 
-def prepare(directory, root, vuc, qemu=None):
+def prepare(directory, root, vuc, qemu=None, topology=None):
     directory = Path(directory)
     qemu = Path(qemu) if qemu else default_qemu()
     if directory.exists():
@@ -103,16 +140,22 @@ def prepare(directory, root, vuc, qemu=None):
             except subprocess.CalledProcessError as error:
                 raise SnapshotError(
                     f'qemu-img create failed for {name}: {error}') from error
-    write_manifest(
-        directory,
+    fields = dict(
         state='prepared',
         qemu=str(qemu),
         qemu_sha256=qemu_sha256(qemu),
+        host_os=host_os(),
+        host_arch=host_arch(),
         vuc=bool(vuc),
         root=str(Path(root).absolute()) if root else None,
         prepared_at=datetime.now(timezone.utc).isoformat(),
         saved_at=None,
     )
+    recorded = normalize_topology(topology)
+    if recorded:
+        fields['topology'] = recorded
+        fields.update(recorded)
+    write_manifest(directory, **fields)
 
 
 def _qemu_img_info(disk):
@@ -138,7 +181,17 @@ def _qemu_img_info(disk):
     return info
 
 
-def validate(directory, vuc, qemu=None):
+def _saved_topology(manifest):
+    if not manifest:
+        return None
+    nested = manifest.get('topology')
+    if isinstance(nested, dict) and nested:
+        return normalize_topology(nested)
+    extracted = {key: manifest[key] for key in TOPOLOGY_KEYS if key in manifest}
+    return normalize_topology(extracted)
+
+
+def validate(directory, vuc, qemu=None, topology=None):
     directory = Path(directory)
     warnings = []
     if not directory.is_dir():
@@ -178,11 +231,50 @@ def validate(directory, vuc, qemu=None):
     else:
         saved_hash = manifest.get('qemu_sha256')
         if saved_hash and current and saved_hash != current:
-            warnings.append(
-                'snapshot_qemu_hash_mismatch saved=%s current=%s'
+            raise SnapshotError(
+                'snapshot QEMU binary mismatch: saved sha256=%s current=%s. '
+                'Resume with the same qemu-system-arm that wrote this snapshot '
+                '(rebuild with sh tools/build_qemu_native.sh if needed).'
                 % (saved_hash, current))
         elif saved_hash and not current:
-            warnings.append('snapshot_qemu_unhashed current binary missing')
+            raise SnapshotError(
+                'snapshot QEMU binary missing: saved sha256=%s current path=%s'
+                % (saved_hash, qemu))
+        saved_os = manifest.get('host_os')
+        current_os = host_os()
+        if saved_os and saved_os != current_os:
+            raise SnapshotError(
+                'snapshot host OS mismatch: saved host_os=%s current=%s. '
+                'savevm/loadvm is not portable across macOS and Linux.'
+                % (saved_os, current_os))
+        saved_arch = manifest.get('host_arch')
+        current_arch = host_arch()
+        if saved_arch and current_arch and saved_arch != current_arch:
+            raise SnapshotError(
+                'snapshot host architecture mismatch: saved host_arch=%s '
+                'current=%s' % (saved_arch, current_arch))
+        saved_topo = _saved_topology(manifest)
+        current_topo = normalize_topology(topology)
+        if saved_topo and current_topo:
+            mismatches = []
+            for key in TOPOLOGY_KEYS:
+                if key not in saved_topo or key not in current_topo:
+                    continue
+                if saved_topo[key] != current_topo[key]:
+                    mismatches.append(
+                        '%s saved=%s current=%s'
+                        % (key, saved_topo[key], current_topo[key]))
+            if mismatches:
+                raise SnapshotError(
+                    'snapshot device topology mismatch: %s. '
+                    'Resume --loadvm with the same --usb-mp3/--nav-map/'
+                    '--audio-live/--radio-mock/NAC_GAL2D/--mem devices that '
+                    '--savevm recorded, or take a new snapshot.'
+                    % '; '.join(mismatches))
+        elif saved_topo and not current_topo:
+            warnings.append('snapshot_topology_unchecked')
+        elif not saved_topo:
+            warnings.append('snapshot_topology_unrecorded')
         if manifest.get('state') not in (None, 'saved', 'prepared'):
             warnings.append('snapshot_manifest_unknown_state')
         if manifest.get('state') == 'prepared':
@@ -192,19 +284,25 @@ def validate(directory, vuc, qemu=None):
     return {'ok': True, 'warnings': warnings, 'qemu_sha256': current}
 
 
-def mark_saved(directory, qemu=None):
+def mark_saved(directory, qemu=None, topology=None):
     directory = Path(directory)
     qemu = Path(qemu) if qemu else default_qemu()
-    write_manifest(
-        directory,
+    fields = dict(
         state='saved',
         qemu=str(qemu),
         qemu_sha256=qemu_sha256(qemu),
+        host_os=host_os(),
+        host_arch=host_arch(),
         saved_at=datetime.now(timezone.utc).isoformat(),
     )
+    recorded = normalize_topology(topology)
+    if recorded:
+        fields['topology'] = recorded
+        fields.update(recorded)
+    write_manifest(directory, **fields)
 
 
-def save(sock, client=None, qemu=None):
+def save(sock, client=None, qemu=None, topology=None):
     """Request HMP `savevm nac-ready` and quit.
 
     A QEMU `-qmp unix:...,server=on` chardev accepts ONE client: an observer
@@ -229,7 +327,7 @@ def save(sock, client=None, qemu=None):
     sock_path = Path(sock)
     directory = sock_path.parent if sock_path.name == 'qmp' else None
     if directory is not None and directory.is_dir():
-        mark_saved(directory, qemu=qemu)
+        mark_saved(directory, qemu=qemu, topology=topology)
 
 
 def _cli(argv=None):
@@ -239,16 +337,37 @@ def _cli(argv=None):
     parser.add_argument('--root', type=Path)
     parser.add_argument('--vuc', type=Path)
     parser.add_argument('--qemu', type=Path)
+    parser.add_argument('--gal2d', choices=('0', '1'))
+    parser.add_argument('--audio-live', choices=('0', '1'))
+    parser.add_argument('--audio-device')
+    parser.add_argument('--nav-map', dest='nav_map_flag', choices=('0', '1'))
+    parser.add_argument('--usb-mp3', dest='usb_mp3_flag', choices=('0', '1'))
+    parser.add_argument('--radio-mock', choices=('0', '1'))
+    parser.add_argument('--mem')
+    parser.add_argument('--smp')
     args = parser.parse_args(argv)
+    topology = {
+        'gal2d': args.gal2d,
+        'audio_live': args.audio_live,
+        'audio_device': args.audio_device,
+        'nav_map': args.nav_map_flag,
+        'usb_mp3': args.usb_mp3_flag,
+        'radio_mock': args.radio_mock,
+        'mem': args.mem,
+        'smp': args.smp,
+    }
+    if not any(value is not None for value in topology.values()):
+        topology = None
     try:
         if args.action == 'prepare':
             if not args.root:
                 parser.error('prepare requires --root')
-            prepare(args.path, args.root, args.vuc, qemu=args.qemu)
+            prepare(args.path, args.root, args.vuc, qemu=args.qemu,
+                    topology=topology)
         elif args.action == 'validate':
-            validate(args.path, args.vuc, qemu=args.qemu)
+            validate(args.path, args.vuc, qemu=args.qemu, topology=topology)
         else:
-            save(args.path, qemu=args.qemu)
+            save(args.path, qemu=args.qemu, topology=topology)
     except SnapshotError as error:
         print('native_snapshot: %s' % error, file=sys.stderr)
         return 2

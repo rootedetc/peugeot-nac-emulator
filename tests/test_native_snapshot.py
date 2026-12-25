@@ -124,6 +124,12 @@ class NativeSnapshotTest(unittest.TestCase):
         self.assertIn('NAC_VUC_HOME path=$NAC_VUC_HOME_TRIGGER_PATH', block)
         self.assertIn('--loadvm refused', block)
         self.assertIn('--qemu "$qemu"', block)
+        self.assertIn('snapshot_topology_args=', block)
+        self.assertIn('--usb-mp3 $usb_mp3_flag', block)
+        self.assertIn('--nav-map $nav_map_flag', block)
+        self.assertIn('--audio-live $audio_live', block)
+        self.assertIn('--radio-mock $radio_mock', block)
+        self.assertIn('check_unix_socket_path', text)
 
     def test_validate_missing_directory_fails_closed(self):
         missing = Path(tempfile.mkdtemp()) / 'no-such-snap'
@@ -155,7 +161,7 @@ class NativeSnapshotTest(unittest.TestCase):
             self.assertIn('corrupt snapshot disk', str(raised.exception))
             self.assertIn('expected qcow2', str(raised.exception))
 
-    def test_validate_warns_on_qemu_hash_mismatch(self):
+    def test_validate_fails_closed_on_qemu_hash_mismatch(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / 'root.saved').touch()
@@ -166,9 +172,79 @@ class NativeSnapshotTest(unittest.TestCase):
             qemu.write_bytes(b'current-qemu')
             with patch.object(subprocess, 'check_output',
                               return_value=json.dumps(info)):
-                report = snapshot.validate(directory, None, qemu=qemu)
-            self.assertTrue(any(w.startswith('snapshot_qemu_hash_mismatch')
-                                for w in report['warnings']))
+                with self.assertRaises(snapshot.SnapshotError) as raised:
+                    snapshot.validate(directory, None, qemu=qemu)
+            self.assertIn('snapshot QEMU binary mismatch', str(raised.exception))
+            self.assertIn('same qemu-system-arm', str(raised.exception))
+
+    def test_validate_fails_closed_on_host_os_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'root.saved').touch()
+            qemu = Path(tmp) / 'qemu-system-arm'
+            qemu.write_bytes(b'current-qemu')
+            snapshot.write_manifest(
+                directory, state='saved',
+                qemu_sha256=snapshot.qemu_sha256(qemu),
+                host_os='Linux' if snapshot.host_os() != 'Linux' else 'Darwin')
+            info = {'format': 'qcow2', 'snapshots': [{'name': 'nac-ready'}]}
+            with patch.object(subprocess, 'check_output',
+                              return_value=json.dumps(info)):
+                with self.assertRaises(snapshot.SnapshotError) as raised:
+                    snapshot.validate(directory, None, qemu=qemu)
+            self.assertIn('snapshot host OS mismatch', str(raised.exception))
+
+    def test_validate_fails_closed_on_device_topology_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'root.saved').touch()
+            qemu = Path(tmp) / 'qemu-system-arm'
+            qemu.write_bytes(b'current-qemu')
+            saved = {
+                'gal2d': '1', 'audio_live': '0', 'audio_device': 'none',
+                'nav_map': '0', 'usb_mp3': '1', 'radio_mock': '0',
+                'mem': '2G', 'smp': '4',
+            }
+            snapshot.write_manifest(
+                directory, state='saved',
+                qemu_sha256=snapshot.qemu_sha256(qemu),
+                host_os=snapshot.host_os(),
+                host_arch=snapshot.host_arch(),
+                topology=saved, **saved)
+            info = {'format': 'qcow2', 'snapshots': [{'name': 'nac-ready'}]}
+            current = dict(saved, usb_mp3='0', nav_map='1', audio_live='1',
+                           audio_device='usb')
+            with patch.object(subprocess, 'check_output',
+                              return_value=json.dumps(info)):
+                with self.assertRaises(snapshot.SnapshotError) as raised:
+                    snapshot.validate(directory, None, qemu=qemu,
+                                      topology=current)
+            message = str(raised.exception)
+            self.assertIn('snapshot device topology mismatch', message)
+            self.assertIn('usb_mp3 saved=1 current=0', message)
+            self.assertIn('nav_map saved=0 current=1', message)
+            self.assertIn('--usb-mp3/--nav-map/--audio-live', message)
+
+    def test_prepare_records_device_topology(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / 'snap'
+            root = Path(tmp) / 'root.img'
+            qemu = Path(tmp) / 'qemu-system-arm'
+            qemu.write_bytes(b'qemu')
+            topology = {
+                'gal2d': '1', 'audio_live': '1', 'audio_device': 'usb',
+                'nav_map': '1', 'usb_mp3': '1', 'radio_mock': '1',
+                'mem': '2G', 'smp': '4',
+            }
+            with patch.object(subprocess, 'run'):
+                snapshot.prepare(directory, root, None, qemu=qemu,
+                                 topology=topology)
+            manifest = json.loads((directory / 'snapshot.json').read_text())
+            self.assertEqual(manifest['topology']['usb_mp3'], '1')
+            self.assertEqual(manifest['radio_mock'], '1')
+            self.assertEqual(manifest['gal2d'], '1')
+            self.assertEqual(manifest['host_os'], snapshot.host_os())
+            self.assertFalse(manifest['installability_verified'])
 
     def test_gal2d_patch_migrates_register_state(self):
         text = (ROOT / 'tools/patches/qemu-11.1.4-nac-gal2d.patch').read_text()
@@ -198,6 +274,8 @@ class NativeSnapshotTest(unittest.TestCase):
                              snapshot.qemu_sha256(qemu))
             self.assertFalse(manifest['vehicle_tested'])
             self.assertFalse(manifest['installable'])
+            self.assertFalse(manifest['installability_verified'])
+            self.assertEqual(manifest['host_os'], snapshot.host_os())
 
     def test_witness_refuses_to_run_outside_the_gate(self):
         env = {k: v for k, v in os.environ.items() if k != 'NAC_QEMU_GATE_HELD'}
