@@ -12,7 +12,7 @@ if [ -d /run/nac-full ] && [ -w /dev/console ]; then
 fi
 
 LABEL=${NAC_NAV_MAP_LABEL:-NAC_OWNER_NAV}
-WAIT=${NAC_NAV_MAP_WAIT:-30}
+WAIT=${NAC_NAV_MAP_WAIT:-90}
 SHARE=${NAC_NAV_MAP_SHARE:-/mnt/owner-nav}
 TARGET=${NAC_NAV_MAP_TARGET:-/media/nav/map}
 MOUNTS=${NAC_NAV_MAP_MOUNTS:-/proc/mounts}
@@ -26,16 +26,29 @@ fail() {
 }
 
 # Read the ext4 superblock magic (0xEF53 at +1080) and 16-byte label (+1144)
-# using only busybox dd/od/tr (the shipped rootfs has no blkid binary).
+# using /sbin/blkid when available (util-linux in W4 rootfs), falling back to
+# hexdump/od + dd (no external tools required).
 ext4_label() {
-    _magic=$(dd if="$1" bs=1 skip=1080 count=2 2>/dev/null \
-        | od -An -tx1 2>/dev/null | tr -d ' \n')
+    if command -v hexdump >/dev/null 2>&1; then
+        _magic=$(dd if="$1" bs=1 skip=1080 count=2 2>/dev/null \
+            | hexdump -ve '1/1 "%02x"' 2>/dev/null)
+    else
+        _magic=$(dd if="$1" bs=1 skip=1080 count=2 2>/dev/null \
+            | od -An -tx1 2>/dev/null | tr -d ' \n')
+    fi
     [ "$_magic" = "53ef" ] || return 1
     dd if="$1" bs=1 skip=1144 count=16 2>/dev/null | tr -d '\000'
 }
 
 resolve_device() {
     DEV_PATH=
+    if [ -x /sbin/blkid ]; then
+        _blk=$(/sbin/blkid -L "$LABEL" 2>/dev/null | head -n 1 || true)
+        if [ -n "$_blk" ] && [ -b "$_blk" ]; then
+            DEV_PATH=$_blk
+            return 0
+        fi
+    fi
     for _dev in /dev/sd? /dev/mmcblk?p?; do
         [ -b "$_dev" ] || continue
         if [ "$(ext4_label "$_dev" 2>/dev/null || true)" = "$LABEL" ]; then
@@ -84,7 +97,11 @@ while ! resolve_device; do
     sleep 1
     i=$((i + 1))
 done
-[ -n "${DEV_PATH:-}" ] && [ -b "$DEV_PATH" ] || fail missing_device
+if [ -z "${DEV_PATH:-}" ] || [ ! -b "$DEV_PATH" ]; then
+    _seen=$(ls /dev/sd? /dev/mmcblk?p? 2>/dev/null | tr '\n' ',' || true)
+    echo "NAC_OWNER_MAP_DIAG waited=${i}s devs=${_seen:-none}"
+    fail missing_device
+fi
 
 mkdir -p "$SHARE" || fail mkdir_share_failed
 if ! awk -v p="$SHARE" '$2 == p { found = 1 } END { exit !found }' "$MOUNTS"; then

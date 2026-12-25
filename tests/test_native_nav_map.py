@@ -417,6 +417,9 @@ class GuestNavMapScriptTests(unittest.TestCase):
         ).replace(
             '[ -b "$DEV_PATH" ]',
             '[ -e "$DEV_PATH" ]'
+        ).replace(
+            '[ ! -b "$DEV_PATH" ]',
+            '[ ! -e "$DEV_PATH" ]'
         )
         wrapper.write_text(helper_src)
         env = dict(
