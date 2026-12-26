@@ -406,7 +406,7 @@ NAC_FDT_EOF
     fi
     echo "NAC_MOCK_NAV_RUN dir=$_nac_nav_run"
     echo "NAC_MOCK_NAV_STAGE dir=$NAC_MOCK_NAV_DATA/etc"
-    if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ] || [ -f "$NAC_MOCK_NAV_MAP/ROOT.NDS" ]; then
+    if [ -f "$NAC_MOCK_NAV_MAP/PSA.NKS" ] || [ -f "$NAC_MOCK_NAV_MAP/ROOT.NDS" ] || [ -f "$NAC_MOCK_NAV_MAP/DATA/ROOT.NDS" ]; then
         echo "NAC_MOCK_NAV_MAP=present dir=$NAC_MOCK_NAV_MAP"
     else
         echo "NAC_MOCK_NAV_MAP=missing path=$NAC_MOCK_NAV_MAP/PSA.NKS (stock nav map, not in the update)"

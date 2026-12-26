@@ -692,11 +692,51 @@ class GuestNavMapScriptTests(unittest.TestCase):
                                  capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
             self.assertIn("NAC_OWNER_MAP_READY target=", res.stdout)
+            self.assertIn("NAC_OWNER_MAP_DIAG nks=absent root=", res.stdout)
             self.assertIn("ro=1", res.stdout)
             calls = log.read_text()
             self.assertIn("mount -t ext4 -o ro,noload ", calls)
             self.assertIn("mount --bind ", calls)
             self.assertIn("mount -o remount,bind,ro ", calls)
+
+    def test_accepts_tomtom_data_subdir_root_nds(self):
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            wrapper, env, _ = self._setup(tmp, with_root=False)
+            map_dir = tmp / "mnt/owner-nav/map"
+            (map_dir / "DATA/ROOT.NDS").write_bytes(b"ZV-zlib\x00" + b"d" * 1024)
+            manifest = tmp / "mnt/owner-nav/owner-map-sentinel.sha256"
+            h = sha256_file(map_dir / "DATA/ROOT.NDS")
+            manifest.write_text(f"{h}  ./map/DATA/ROOT.NDS\n")
+            res = subprocess.run(["sh", str(wrapper)], env=env,
+                                 capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("NAC_OWNER_MAP_READY target=", res.stdout)
+            self.assertIn(f"NAC_OWNER_MAP_DIAG nks=absent root={map_dir}/DATA/ROOT.NDS", res.stdout)
+
+    def test_nav_hook_accepts_data_subdir_root_nds(self):
+        hook = REPO / "emulator-rt/guest/stock-overlay/scripts/mocks/40-nav-internet.sh"
+        with tempfile.TemporaryDirectory() as t:
+            tmp = Path(t)
+            nav_map = tmp / "map"
+            (nav_map / "DATA").mkdir(parents=True)
+            (nav_map / "DATA/ROOT.NDS").write_bytes(b"root")
+            env = dict(
+                os.environ,
+                NAC_MOCK_NAV_NET_WORKER="0",
+                NAC_MOCK_NAV_DATA=str(tmp / "navengine"),
+                NAC_MOCK_NAV_DATA_SRC=str(tmp / "no-src"),
+                NAC_MOCK_NAV_RUN_DIR=str(tmp / "run-navkit"),
+                NAC_MOCK_NAV_MAP=str(nav_map),
+                NAC_MOCK_NAV_ETC_SRC=str(tmp / "no-etc"),
+                NAC_MOCK_W4_DIR=str(tmp / "w4"),
+                NAC_MOCK_W4_LOG=str(tmp / "w4.log"),
+            )
+            res = subprocess.run(
+                ["sh", "-c", f'. "{hook}"; nac_mock_w4_stage_nav_data'],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertIn(f"NAC_MOCK_NAV_MAP=present dir={nav_map}", res.stdout)
 
     def test_refuses_invalid_states(self):
         cases = [

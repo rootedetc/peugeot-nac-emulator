@@ -115,17 +115,29 @@ map_dir=$SHARE/map
 [ -d "$map_dir" ] && [ ! -L "$map_dir" ] || fail missing_map
 
 # Reject placeholder PSA.NKS; when PSA.NKS is absent (TomTom map updates omit
-# it because it ships in SWL nav-app-data-resource), require top-level ROOT.NDS
-# plus a non-empty PRODUCT.NDS inside the map tree.
+# it because it ships in SWL nav-app-data-resource), accept either the real
+# TomTom DATA/ROOT.NDS layout or a legacy top-level ROOT.NDS plus a non-empty
+# PRODUCT.NDS inside the map tree. Emit an honest diagnostic because TomTom NDS
+# building blocks carry non-NULL encryptionKeyId values requiring PSA.NKS.
 if [ -s "$map_dir/PSA.NKS" ]; then
     _sum=$(sha256sum "$map_dir/PSA.NKS" 2>/dev/null) || fail container_unreadable
     [ "${_sum%% *}" != "$PLACEHOLDER" ] || fail placeholder_container
 else
-    root_db=$map_dir/ROOT.NDS
-    [ -f "$root_db" ] && [ -s "$root_db" ] && [ ! -L "$root_db" ] || fail missing_container
+    root_db=
+    if [ -f "$map_dir/ROOT.NDS" ] && [ -s "$map_dir/ROOT.NDS" ] && [ ! -L "$map_dir/ROOT.NDS" ]; then
+        root_db=$map_dir/ROOT.NDS
+    elif [ -f "$map_dir/DATA/ROOT.NDS" ] && [ -s "$map_dir/DATA/ROOT.NDS" ] && [ ! -L "$map_dir/DATA/ROOT.NDS" ]; then
+        root_db=$map_dir/DATA/ROOT.NDS
+    fi
+    [ -n "$root_db" ] || fail missing_container
     _prod=$(find "$map_dir" -type f -iname PRODUCT.NDS -size +0c -print 2>/dev/null | head -n 1) ||
         fail container_unreadable
     [ -n "$_prod" ] || fail missing_container
+    _links=
+    if command -v stat >/dev/null 2>&1; then
+        _links=$(stat -c %h "$root_db" 2>/dev/null || true)
+    fi
+    echo "NAC_OWNER_MAP_DIAG nks=absent root=$root_db hardlinks=${_links:-unknown}"
 fi
 
 # Verify manifest SHA-256: explicit NAC_NAV_MAP_MANIFEST wins; otherwise prefer

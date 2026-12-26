@@ -379,8 +379,13 @@ def inspect_directory_dataset(map_dir: str, kind: str) -> dict:
             files[MAP_UPDATE_FILE] = check_container_file(
                 psa_path, MAP_UPDATE_FILE.lower(), reasons, warnings)
             info["psa_nks_source"] = "missing"
+    root_path = os.path.join(map_dir, MAP_ROOT_DB)
+    data_root_path = os.path.join(map_dir, "DATA", MAP_ROOT_DB)
+    if not os.path.lexists(root_path) and os.path.lexists(data_root_path):
+        root_path = data_root_path
+        warnings.append("root.nds_at_data_subdir")
     files[MAP_ROOT_DB] = check_container_file(
-        os.path.join(map_dir, MAP_ROOT_DB), MAP_ROOT_DB.lower(),
+        root_path, MAP_ROOT_DB.lower(),
         reasons, warnings)
     info["files"] = files
     tree = scan_tree(map_dir, warnings)
@@ -685,6 +690,21 @@ def inspect_image_dataset(image: str, debugfs: str | None,
                     continue
                 if os.path.isfile(out) and os.path.getsize(out) > 0:
                     found += 1
+            root_out = os.path.join(staged, MAP_ROOT_DB)
+            if not (os.path.isfile(root_out) and os.path.getsize(root_out) > 0):
+                data_guest = ("%s/DATA/%s" % (guest_dir, MAP_ROOT_DB)
+                              if guest_dir else "/DATA/" + MAP_ROOT_DB)
+                data_out = os.path.join(staged, "DATA", MAP_ROOT_DB)
+                os.makedirs(os.path.dirname(data_out), exist_ok=True)
+                try:
+                    subprocess.run(
+                        [debugfs, "-R", "dump %s %s" % (data_guest, data_out), image],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        timeout=120, check=False)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                if os.path.isfile(data_out) and os.path.getsize(data_out) > 0:
+                    found += 1
             layout = inspect_image_layout(debugfs, image, guest_dir)
             if layout["present"] and seen_map_dir is None:
                 seen_map_dir = guest_dir or "/"
@@ -701,8 +721,12 @@ def inspect_image_dataset(image: str, debugfs: str | None,
             if found == 1:
                 psa_out = os.path.join(staged, MAP_UPDATE_FILE)
                 root_out = os.path.join(staged, MAP_ROOT_DB)
+                data_root_out = os.path.join(staged, "DATA", MAP_ROOT_DB)
                 has_psa = os.path.isfile(psa_out) and os.path.getsize(psa_out) > 0
-                has_root = os.path.isfile(root_out) and os.path.getsize(root_out) > 0
+                has_root = (
+                    (os.path.isfile(root_out) and os.path.getsize(root_out) > 0)
+                    or (os.path.isfile(data_root_out) and os.path.getsize(data_root_out) > 0)
+                )
                 if has_root and not has_psa:
                     prod_guest, prod_rel = _debugfs_find_product_nds(
                         debugfs, image, guest_dir)
