@@ -414,6 +414,31 @@ class ConsoleAccounting(unittest.TestCase):
         self.assertEqual(env["NAC_RT_SMP"], "4")
         self.assertEqual(env["NAC_NATIVE_QMP"], str(sock))
 
+    def test_build_witness_env_defaults_unified_vcar_and_gal2d(self):
+        env = witness.build_witness_env(
+            {},
+            Path("/tmp/nac-all-apps-qmp-test"),
+            Path("/tmp/home-trace.local"),
+            Path("/tmp/vuc-home.trigger"),
+            Path("/tmp/vuc-persist"),
+            assets=Path("/tmp/assets"),
+            qemu=Path("/tmp/qemu-system-arm"),
+        )
+        self.assertEqual(env["NAC_STOCK_VCAR"], "1")
+        self.assertEqual(env["NAC_GAL2D"], "1")
+        self.assertEqual(env["NAC_GAL2D_STATS"], "1")
+        self.assertEqual(env["NAC_STOCK_HMI_APPS"], "1")
+
+    def test_carousel_ready_for_tap_rejects_black_or_app_frame(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            carousel = _make_carousel(tmp_p / "carousel.png")
+            blank = _make_blank(tmp_p / "blank.png")
+            app = _make_foreground(tmp_p / "app.png")
+            self.assertTrue(witness.carousel_ready_for_tap(carousel))
+            self.assertFalse(witness.carousel_ready_for_tap(blank))
+            self.assertFalse(witness.carousel_ready_for_tap(app))
+
     def test_qmp_closed_connection_is_a_runtime_error(self):
         from native_p0_witness import Qmp
         qmp = Qmp.__new__(Qmp)

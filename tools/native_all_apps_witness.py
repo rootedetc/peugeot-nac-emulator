@@ -290,6 +290,9 @@ def build_witness_env(base_env, sock: Path, trace: Path, trig: Path, persist: Pa
     env["NAC_VUC_HOME_TRIGGER_PATH"] = str(trig)
     env["NAC_VUC_PERSIST_DIR"] = str(persist)
     env.setdefault("NAC_STOCK_VUC_AUDIO_OFFLINE", "1")
+    env.setdefault("NAC_STOCK_VCAR", "1")
+    env.setdefault("NAC_GAL2D", "1")
+    env.setdefault("NAC_GAL2D_STATS", "1")
     env.setdefault("NAC_RT_STREAM_PARK", "0")
     env.setdefault("NAC_TCG_WAYLAND_GRACE", "1")
     # HOME-trace plugin is pinned to SMP=4; keep the live lane on that value
@@ -365,6 +368,19 @@ def tile_round_trip_ok(open_info: dict, home_info: dict) -> tuple[bool, list[str
     if not home_ok:
         reasons.extend(home_reasons)
     return (not reasons), reasons
+
+
+def carousel_ready_for_tap(png_path: Path) -> bool:
+    """True when the pretap capture is still the six-tile carousel.
+
+    The stock MenuPopup auto-closes after 7000 ms. A later tile tap against a
+    closed carousel hits whatever screen replaced it, which is how W17 stayed
+    on Drive after a false HOME heuristic and how a slow pretap can miss.
+    """
+    try:
+        return has_six_carousel_tiles(png_path)
+    except (OSError, ValueError):
+        return False
 
 
 def poll_for_home_return(
@@ -759,6 +775,23 @@ def run_live(args, env=None) -> dict:
                 # Settings-vs-Settings and fail insufficient_diff_vs_before.
                 pretap_png = out / f"{index + 2:02d}-{name}-pretap.png"
                 capture_png(qmp, pretap_png)
+                pretap_rehome = None
+                if info["kind"] == "carousel" and not carousel_ready_for_tap(pretap_png):
+                    # Stock carousel popup timed out; reopen it before tapping.
+                    home_seq += 1
+                    trigger_vuc_home(trig, home_seq)
+                    carousel_ok, wait_s = poll_for_carousel(
+                        qmp, pretap_png, timeout_s=float(args.home_timeout),
+                        interval_s=0.5)
+                    pretap_rehome = {
+                        "seq": home_seq,
+                        "ok": carousel_ok,
+                        "wait_s": wait_s,
+                    }
+                    if not carousel_ok:
+                        raise RuntimeError(
+                            f"{name} pretap carousel was gone and HOME did not restore it")
+                    capture_png(qmp, pretap_png)
                 app_png = out / f"{index + 2:02d}-{name}-app.png"
                 tap_t0 = time.monotonic()
                 tap_point(qmp, tx, ty)
@@ -801,6 +834,7 @@ def run_live(args, env=None) -> dict:
                     "open": open_info,
                     "home": home_info,
                     "foreground_poll": fg,
+                    "pretap_rehome": pretap_rehome,
                 })
                 result["tiles"].append(record)
                 result["steps"].append(record)

@@ -225,28 +225,53 @@ class PanelClickParseTest(unittest.TestCase):
 
 
 class LaneDefaultsTest(unittest.TestCase):
-    def test_default_lane_is_settings_prestart_with_lifecycle_advance(self):
+    def test_default_lane_is_unified_full_app_home_carousel(self):
         env, applied = w.apply_lane_defaults({})
-        self.assertEqual(env['NAC_STOCK_HMI_APPS'], '0')
-        self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
+        self.assertEqual(env['NAC_STOCK_HMI_APPS'], '1')
+        self.assertEqual(env['NAC_STOCK_VCAR'], '1')
+        self.assertEqual(env['NAC_GAL2D'], '1')
+        self.assertEqual(env['NAC_GAL2D_STATS'], '1')
+        self.assertEqual(env['NAC_NATIVE_VUC_SYNC'], '1')
         self.assertEqual(env['NAC_STOCK_NSM_ADVANCE'], '1')
-        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '1')
-        self.assertIn('NAC_STOCK_NSM_ADVANCE', applied)
+        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '0')
+        self.assertIn('NAC_STOCK_HMI_APPS', applied)
         self.assertIn('NAC_STOCK_HOME_SKIP', applied)
+        self.assertTrue(w.home_carousel_save_point(env))
 
     def test_explicit_env_overrides_the_witness_defaults(self):
         env, applied = w.apply_lane_defaults({
-            'NAC_STOCK_HMI_APPS': '1',
-            'NAC_STOCK_HOME_SKIP': '0',
+            'NAC_STOCK_HMI_APPS': '0',
+            'NAC_STOCK_HOME_SKIP': '1',
+            'NAC_STOCK_SETTINGS_START': '1',
         })
-        self.assertEqual(env['NAC_STOCK_HMI_APPS'], '1')
-        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '0')
+        self.assertEqual(env['NAC_STOCK_HMI_APPS'], '0')
+        self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '1')
         self.assertNotIn('NAC_STOCK_HMI_APPS', applied)
         self.assertNotIn('NAC_STOCK_HOME_SKIP', applied)
         # An unset knob still gets its deterministic default.
-        self.assertEqual(env['NAC_STOCK_SETTINGS_START'], '1')
+        self.assertEqual(env['NAC_STOCK_VCAR'], '1')
+        self.assertEqual(env['NAC_GAL2D'], '1')
         self.assertEqual(env['NAC_STOCK_NSM_ADVANCE'], '1')
+        self.assertFalse(w.home_carousel_save_point(env))
+
+    def test_build_snapshot_env_pins_assets_qemu_and_home_trigger(self):
+        env = w.build_snapshot_env(
+            {'NAC_GAL2D': '1'},
+            assets=Path('/tmp/nac-assets'),
+            qemu=Path('/tmp/qemu-system-arm'),
+            home_trigger=Path('/tmp/vuc-home.trigger'),
+            qmp_path=Path('/tmp/nac-snap-qmp'),
+        )
+        self.assertEqual(env['NAC_ASSETS'], '/tmp/nac-assets')
+        self.assertEqual(env['NAC_VUC_QEMU'], '/tmp/qemu-system-arm')
+        self.assertEqual(env['NAC_QEMU'], '/tmp/qemu-system-arm')
+        self.assertEqual(env['NAC_VUC_HOME_TRIGGER_PATH'], '/tmp/vuc-home.trigger')
+        self.assertEqual(env['NAC_NATIVE_QMP'], '/tmp/nac-snap-qmp')
+        self.assertEqual(env['NAC_STOCK_HMI_APPS'], '1')
+        self.assertEqual(env['NAC_STOCK_VCAR'], '1')
+        self.assertEqual(env['NAC_GAL2D'], '1')
         self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '0')
+        self.assertEqual(env['NAC_NATIVE_DISPLAY'], 'none')
 
     def test_center_lit_ignores_the_sidebars(self):
         from tempfile import TemporaryDirectory

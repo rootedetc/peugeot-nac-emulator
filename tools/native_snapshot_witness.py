@@ -29,13 +29,19 @@ It drives the three real steps and records only what happened:
    recorded as such and fails. The delayed stock Qt transition is measured
    (first_repaint_frame/first_repaint_s) rather than assumed synchronous.
 
-The witness defaults the guest lane to the shipped Settings prestart
-(`NAC_STOCK_HMI_APPS=0`, `NAC_STOCK_SETTINGS_START=1`,
-`NAC_STOCK_NSM_ADVANCE=1`, `NAC_STOCK_HOME_SKIP=1`) so the HMI reaches UserOn
-and the Settings fallback screen stays foregrounded at the save point; any
-explicit host env value overrides those defaults. When `--pre-save-click` is
-enabled it first waits (bounded) for a lit centre app surface beyond the
-always-lit sidebars, then gates on the guest's own reaction to the click.
+The witness defaults the guest lane to the unified full-app stock UI
+(`NAC_STOCK_HMI_APPS=1`, `NAC_STOCK_VCAR=1`, `NAC_GAL2D=1`,
+`NAC_STOCK_NSM_ADVANCE=1`, `NAC_STOCK_HOME_SKIP=0`). After
+`NAC_FULLOS_REPORT_DONE` it fires a real VUC HOME, waits for a lit six-tile
+carousel, and saves that interactive frame. The older Settings-only save
+point (`HMI_APPS=0`, `HOME_SKIP=1`) is kept only when the caller sets those
+values explicitly. Slot 3 W4c (`/tmp/nac-w4c-snap-slot3`) reached REPORT_DONE
+with wayland and display-manager still running, but the scanout stayed
+`lit=0` because that lane never mapped GAL2D, never packed WHD art, and
+hoped Settings-only would paint. Any explicit host env value overrides the
+defaults. When `--pre-save-click` is enabled it first waits (bounded) for a
+lit centre surface beyond the always-lit sidebars, then gates on the guest's
+own reaction to the click.
 
 The rootfs SHA-256 is recorded before and after both lanes (the SD image is
 never written), QEMU is always killed on exit, and the run verifies that no
@@ -60,29 +66,36 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import native_snapshot  # noqa: E402
 from native_p0_witness import (  # noqa: E402
     CAUSAL_ANIM_FACTOR, CAUSAL_MIN_PX, Qmp, _find_rootfs_path, build_click,
-    classify_reaction, diff_pixels, record_hash)
+    build_spawn_env, classify_reaction, diff_pixels, record_hash)
 from native_qemu_smoke import ppm_stats  # noqa: E402
+from native_vuc_rtp import trigger_vuc_home  # noqa: E402
+from w91_carousel_probe import (  # noqa: E402
+    capture_png, has_six_carousel_tiles, resolve_assets, resolve_vuc_qemu,
+    whd_carousel_ready)
 
 DEFAULT_READY = 'NAC_FULLOS_REPORT_DONE'
 FRAME_SIZE = (1920, 720)
 POST_FRAMES = 10
 POST_FRAME_INTERVAL_S = 0.8
 SUSTAINED_TAIL_FRAMES = 2
-# Default witness lane: the shipped Settings prestart lane (fallback LUC
-# target) with the guarded NSM advance enabled so the lifecycle reaches UserOn,
-# then skip the automatic HOME press so Settings stays foregrounded. Slot 3
-# evidence (/tmp/nac-w4-snap-slot3): HOME ran with runup absent and carousel
-# slots=0, Settings never owned its bus within 15 s, and the centre stayed
-# dark through a delivered gear click. Explicit host env overrides.
+# Default witness lane: unified full-app stock UI. W4c saved a fully black
+# scanout on the old Settings-only / HOME_SKIP lane even though REPORT_DONE
+# arrived and wayland.service stayed active. HOME carousel is the lit
+# interactive frame the all-apps witness already proves on this host.
+# Explicit host env overrides. The stock carousel popup auto-closes after
+# 7000 ms, so the save settle after HOME stays well below that window.
 DEFAULT_LANE_ENV = {
-    'NAC_STOCK_HMI_APPS': '0',
-    'NAC_STOCK_SETTINGS_START': '1',
-    # Complete the real NSC lifecycle advance so the HMI enters UserOn and
-    # can show the Settings fallback screen; HEADLESS FIFO HOME alone leaves
-    # NSM at BaseRunning and the centre surface dark.
+    'NAC_STOCK_HMI_APPS': '1',
+    'NAC_STOCK_VCAR': '1',
+    'NAC_GAL2D': '1',
+    'NAC_GAL2D_STATS': '1',
+    'NAC_NATIVE_VUC_SYNC': '1',
     'NAC_STOCK_NSM_ADVANCE': '1',
-    'NAC_STOCK_HOME_SKIP': '1',
+    'NAC_STOCK_HOME_SKIP': '0',
+    'NAC_STOCK_VUC_AUDIO_OFFLINE': '1',
 }
+CAROUSEL_SAVE_SETTLE_S = 1.5
+CAROUSEL_WAIT_S = 25.0
 # Wait for the centre UI (a shipped app screen, not just the always-lit
 # sidebars) before sampling/clicking the save point.
 UI_CENTER_MIN_PX = 300  # centre_px() samples a 4x4 grid (~16x fewer px)
@@ -364,7 +377,7 @@ def sustained_tail_causal(post_click_px, anim_floor_px,
 
 
 def apply_lane_defaults(env):
-    """Fill the deterministic Settings-lane defaults without overriding env."""
+    """Fill the unified full-app lane defaults without overriding env."""
     out = dict(env)
     applied = {}
     for key, value in DEFAULT_LANE_ENV.items():
@@ -372,6 +385,57 @@ def apply_lane_defaults(env):
             out[key] = value
             applied[key] = value
     return out, applied
+
+
+def build_snapshot_env(base_env, *, assets, qemu, home_trigger, qmp_path=None):
+    """Env for the gated snapshot launcher (pure)."""
+    env = build_spawn_env(base_env, qmp_path)
+    env, _applied = apply_lane_defaults(env)
+    env['NAC_ASSETS'] = str(Path(assets).absolute())
+    env['NAC_VUC_QEMU'] = str(Path(qemu).absolute())
+    env['NAC_QEMU'] = env['NAC_VUC_QEMU']
+    env['NAC_NATIVE_DISPLAY'] = 'none'
+    env['NAC_NATIVE_VUC_SYNC'] = env.get('NAC_NATIVE_VUC_SYNC') or '1'
+    env['NAC_VUC_HOME_TRIGGER_PATH'] = str(Path(home_trigger).absolute())
+    env.setdefault('NAC_RT_STREAM_PARK', '0')
+    env.setdefault('NAC_TCG_WAYLAND_GRACE', '1')
+    env.setdefault('NAC_RT_SMP', '4')
+    if env.get('NAC_STOCK_INITRD'):
+        env['NAC_STOCK_INITRD'] = str(Path(env['NAC_STOCK_INITRD']).absolute())
+    return env
+
+
+def home_carousel_save_point(env):
+    """True when the save point is the HOME carousel rather than Settings-only."""
+    return env.get('NAC_STOCK_HOME_SKIP') != '1'
+
+
+def wait_for_lit_carousel(qmp, png_path, proc, budget=CAROUSEL_WAIT_S):
+    """Poll QMP until the scanout is a lit 1920x720 six-tile carousel."""
+    start = time.monotonic()
+    last = {'lit': 0, 'six_tiles': False}
+    png_path = Path(png_path)
+    while time.monotonic() - start < budget:
+        try:
+            capture_png(qmp, png_path)
+            six = has_six_carousel_tiles(png_path)
+        except (OSError, RuntimeError, ValueError):
+            last = {'lit': 0, 'six_tiles': False, 'error': 'screendump'}
+        else:
+            last = {
+                'path': str(png_path),
+                'six_tiles': six,
+                'lit': 1 if six else 0,
+                'wait_s': round(time.monotonic() - start, 2),
+            }
+            if six:
+                return True, last
+        if proc.poll() is not None:
+            last['error'] = 'launcher-exited'
+            break
+        time.sleep(0.5)
+    last['wait_s'] = round(time.monotonic() - start, 2)
+    return False, last
 
 
 def center_lit_px(path):
@@ -475,6 +539,21 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
             return result, 'save lane never reached ' + stage
         qmp, qmp_s = wait_for_qmp(directory / 'qmp', proc)
         result['qmp_wait_s'] = qmp_s
+        if home_carousel_save_point(env):
+            trigger = env.get('NAC_VUC_HOME_TRIGGER_PATH')
+            if not trigger:
+                return result, 'HOME carousel save point needs NAC_VUC_HOME_TRIGGER_PATH'
+            ready_text = console_text(console)
+            result['whd_carousel_ready'] = whd_carousel_ready(ready_text)
+            trigger_vuc_home(trigger, 1)
+            carousel_png = Path(frames_dir) / 'save-home-carousel.png'
+            carousel_ok, carousel_info = wait_for_lit_carousel(
+                qmp, carousel_png, proc)
+            result['home_carousel'] = carousel_info
+            if not carousel_ok:
+                return result, 'HOME carousel save point never reached a lit six-tile frame'
+            settle = min(float(settle), CAROUSEL_SAVE_SETTLE_S)
+        save_settle = float(settle)
         if pre_save_click is not None:
             # In the default Settings-only lane a prestart failure can never
             # produce an interactive screen; fail fast instead of burning the
@@ -509,7 +588,7 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
             if ui_tmp.exists():
                 ui_tmp.unlink()
             result['phase'] = 'save-boot'
-        time.sleep(settle)
+        time.sleep(save_settle)
         pre = [frame(qmp, Path(frames_dir) / f'save-pre-{i}.ppm',
                      f'save-pre-{i}') for i in (1, 2, 3)]
         result['pre_save_frames'] = pre
@@ -850,8 +929,17 @@ def main():
               'installable': False, 'installability_verified': False}
     before = record_hash(rootfs, 'before', errors)
     result['rootfs_sha256_before'] = before
+    assets = resolve_assets(env)
+    qemu = resolve_vuc_qemu(env)
+    home_trigger = out / 'vuc-home.trigger'
+    home_trigger.write_text('0\n')
     env, lane_defaults = apply_lane_defaults(env)
+    env = build_snapshot_env(
+        env, assets=assets, qemu=qemu, home_trigger=home_trigger)
     result['lane_env_defaults'] = lane_defaults
+    result['assets'] = str(assets)
+    result['qemu'] = str(qemu)
+    result['home_trigger'] = str(home_trigger)
     t0 = time.monotonic()
     failures = []
     try:
