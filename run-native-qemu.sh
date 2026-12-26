@@ -782,6 +782,10 @@ gal2d=${NAC_GAL2D:-1}
 case $gal_stub in 0|1) ;; *) echo "NAC_STOCK_GALCORE_STUB must be 0 or 1 (got $gal_stub)" >&2; exit 2 ;; esac
 case $gal_shim in 0|1) ;; *) echo "NAC_STOCK_GAL_SHIM must be 0 or 1 (got $gal_shim)" >&2; exit 2 ;; esac
 case $gal2d in 0|1) ;; *) echo "NAC_GAL2D must be 0 or 1 (got $gal2d)" >&2; exit 2 ;; esac
+# Unset/0 keeps the default 100% GAL2D offload path. 1 enables the opt-in
+# Winston source-over layer-alpha correction. Anything else fails closed.
+gal_layer_alpha=${NAC_STOCK_GAL_LAYER_ALPHA:-0}
+case $gal_layer_alpha in 0|1) ;; *) echo "NAC_STOCK_GAL_LAYER_ALPHA must be 0 or 1 (got $gal_layer_alpha)" >&2; exit 2 ;; esac
 if [ "$gal_shim" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_GAL_SHIM=1 requires --stock-os" >&2; exit 2
 fi
@@ -2386,7 +2390,7 @@ if [ -n "$snapshot_mode" ]; then
     if [ "$vuc_persist" = 1 ]; then
         export NAC_SNAPSHOT_VUC="$persist_dir/mnt-wt.img"
     fi
-    snapshot_topology_args="--gal2d $gal2d --audio-live $audio_live --audio-device $audio_device --nav-map $nav_map_flag --usb-mp3 $usb_mp3_flag --radio-mock $radio_mock --mem $mem --smp $smp"
+    snapshot_topology_args="--gal2d $gal2d --audio-live $audio_live --audio-device $audio_device --nav-map $nav_map_flag --usb-mp3 $usb_mp3_flag --radio-mock $radio_mock --connectivity-mocks $connectivity_mocks --gal-layer-alpha $gal_layer_alpha --mem $mem --smp $smp"
     if [ "$snapshot_mode" = --savevm ]; then
         # shellcheck disable=SC2086
         python3 tools/native_snapshot.py prepare "$snapshot_dir" --root "$NAC_SNAPSHOT_ROOT" \

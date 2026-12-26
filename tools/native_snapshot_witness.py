@@ -93,7 +93,22 @@ DEFAULT_LANE_ENV = {
     'NAC_STOCK_NSM_ADVANCE': '1',
     'NAC_STOCK_HOME_SKIP': '0',
     'NAC_STOCK_VUC_AUDIO_OFFLINE': '1',
+    # Unset keeps the default 100% GAL2D offload path. Connectivity/radio
+    # mocks stay opt-in: the caller sets NAC_STOCK_CONNECTIVITY_MOCKS=1 and
+    # NAC_STOCK_RADIO_MOCK=1 (the --full-equivalent interactive stack).
+    'NAC_STOCK_GAL_LAYER_ALPHA': '0',
 }
+RADIO_APP_ACTIVE_RE = re.compile(
+    r'NAC_FULLOS_RADIO_APP unit=ovip-sys-radio-app\.service active=(\S+)')
+RADIO_APP_PROP_RE = re.compile(
+    r'NAC_FULLOS_RADIO_APP prop=ActiveState value=(\S+)')
+GAL2D_STATS_RE = re.compile(
+    r'NAC_GAL2D_STATS hit=(\d+) copy=(\d+) blend=(\d+) sw=(\d+) '
+    r'premult=(\d+) format-conv=(\d+) scale=(\d+) overlap=(\d+) '
+    r'gva-miss=(\d+) status-err=(\d+) dst-miss=(\d+) mmio-absent=(\d+) '
+    r'mmio-cache-skip=(\d+)'
+    r'(?: format-copy=(?P<format_copy>\d+)'
+    r' format-composite=(?P<format_composite>\d+))?')
 CAROUSEL_SAVE_SETTLE_S = 1.5
 CAROUSEL_WAIT_S = 25.0
 # Wait for the centre UI (a shipped app screen, not just the always-lit
@@ -387,6 +402,105 @@ def apply_lane_defaults(env):
     return out, applied
 
 
+def flag01(env, key, default='0'):
+    """Return '0' or '1' for an opt-in env flag; anything else fails closed."""
+    value = env.get(key)
+    if value in (None, ''):
+        return default
+    if value in ('0', '1'):
+        return value
+    raise ValueError('%s must be 0 or 1 (got %r)' % (key, value))
+
+
+def lane_topology(env):
+    """Exact mock/GAL topology the snapshot manifest must record."""
+    return {
+        'gal2d': flag01(env, 'NAC_GAL2D', '1'),
+        'radio_mock': flag01(env, 'NAC_STOCK_RADIO_MOCK', '0'),
+        'connectivity_mocks': flag01(env, 'NAC_STOCK_CONNECTIVITY_MOCKS', '0'),
+        'gal_layer_alpha': flag01(env, 'NAC_STOCK_GAL_LAYER_ALPHA', '0'),
+    }
+
+
+def parse_radio_app(console_text):
+    """Last RadioApp ActiveState from the stock report markers."""
+    text = console_text or ''
+    active = None
+    for match in RADIO_APP_ACTIVE_RE.finditer(text):
+        active = match.group(1)
+    prop = None
+    for match in RADIO_APP_PROP_RE.finditer(text):
+        prop = match.group(1)
+    if active is None and prop is None:
+        return None
+    return {
+        'unit': 'ovip-sys-radio-app.service',
+        'active': active,
+        'ActiveState': prop or active,
+    }
+
+
+def parse_gal2d_stats(console_text):
+    """Last NAC_GAL2D_STATS sample plus hardware-offload percent."""
+    last = None
+    for match in GAL2D_STATS_RE.finditer(console_text or ''):
+        last = {
+            'hit': int(match.group(1)),
+            'copy': int(match.group(2)),
+            'blend': int(match.group(3)),
+            'sw': int(match.group(4)),
+            'premult': int(match.group(5)),
+            'format_conv': int(match.group(6)),
+            'scale': int(match.group(7)),
+            'overlap': int(match.group(8)),
+            'gva_miss': int(match.group(9)),
+            'status_err': int(match.group(10)),
+            'dst_miss': int(match.group(11)),
+            'mmio_absent': int(match.group(12)),
+            'mmio_cache_skip': int(match.group(13)),
+            'line': match.group(0),
+        }
+        last.update({key: int(value) for key, value in match.groupdict().items()
+                     if value is not None})
+    if last is None:
+        return None
+    total = last['hit'] + last['sw']
+    last['hardware_offload_pct'] = (
+        round(100.0 * last['hit'] / total, 2) if total else None)
+    return last
+
+
+def snapshot_topology_record(directory):
+    """Read snapshot.json topology; None when the manifest is absent."""
+    try:
+        manifest = native_snapshot.read_manifest(directory)
+    except native_snapshot.SnapshotError:
+        return {'error': 'corrupt snapshot.json'}
+    if not manifest:
+        return None
+    nested = manifest.get('topology') if isinstance(manifest.get('topology'), dict) else {}
+    recorded = {}
+    for key in native_snapshot.TOPOLOGY_KEYS:
+        if key in nested:
+            recorded[key] = str(nested[key])
+        elif key in manifest:
+            recorded[key] = str(manifest[key])
+    return {
+        'schema': manifest.get('schema'),
+        'state': manifest.get('state'),
+        'topology': recorded,
+        'radio_mock': recorded.get('radio_mock', manifest.get('radio_mock')),
+        'connectivity_mocks': recorded.get(
+            'connectivity_mocks', manifest.get('connectivity_mocks')),
+        'gal_layer_alpha': recorded.get(
+            'gal_layer_alpha', manifest.get('gal_layer_alpha')),
+        'gal2d': recorded.get('gal2d', manifest.get('gal2d')),
+        'vehicle_tested': manifest.get('vehicle_tested'),
+        'installable': manifest.get('installable'),
+        'installability_verified': manifest.get('installability_verified'),
+    }
+
+
 def build_snapshot_env(base_env, *, assets, qemu, home_trigger, qmp_path=None):
     """Env for the gated snapshot launcher (pure)."""
     env = build_spawn_env(base_env, qmp_path)
@@ -651,7 +765,8 @@ def save_lane(directory, env, out, ready, budget, frames_dir, lane, settle,
             result['pre_save_frames'].append(final)
         result['phase'] = 'save-request'
         save_t0 = time.monotonic()
-        native_snapshot.save(directory / 'qmp', client=qmp)
+        native_snapshot.save(directory / 'qmp', client=qmp,
+                             topology=lane_topology(env))
         result['save_call_s'] = round(time.monotonic() - save_t0, 1)
         try:
             proc.wait(120)
@@ -921,6 +1036,7 @@ def main():
     rootfs = _find_rootfs_path()
     errors = {}
     env = dict(os.environ)
+    topology = {}
     result = {'schema': 'native-snapshot-witness/1',
               'snapshot_dir': str(directory), 'slot': os.environ.get('NAC_QEMU_SLOT'),
               'ready_marker': args.ready_marker, 'click': [x, y],
@@ -936,7 +1052,12 @@ def main():
     env, lane_defaults = apply_lane_defaults(env)
     env = build_snapshot_env(
         env, assets=assets, qemu=qemu, home_trigger=home_trigger)
+    try:
+        topology = lane_topology(env)
+    except ValueError as exc:
+        sys.exit('native_snapshot_witness: %s' % exc)
     result['lane_env_defaults'] = lane_defaults
+    result['lane_topology'] = topology
     result['assets'] = str(assets)
     result['qemu'] = str(qemu)
     result['home_trigger'] = str(home_trigger)
@@ -991,6 +1112,37 @@ def main():
                                         leftovers(out / 'qmp-control'))
         if result['qemu_left_running']:
             failures.append('qemu still running: %r' % result['qemu_left_running'])
+        save_console = console_text(Path(out) / 'save-console.log')
+        resume_console = console_text(Path(out) / 'resume-console.log')
+        result['radio_app'] = {
+            'save': parse_radio_app(save_console),
+            'resume': parse_radio_app(resume_console),
+        }
+        result['gal2d_stats'] = {
+            'save': parse_gal2d_stats(save_console),
+            'resume': parse_gal2d_stats(resume_console),
+        }
+        recorded = snapshot_topology_record(directory)
+        result['snapshot_manifest'] = recorded
+        if recorded and recorded.get('topology') and topology:
+            mismatches = []
+            saved_topo = recorded['topology']
+            for key in ('gal2d', 'radio_mock', 'connectivity_mocks',
+                        'gal_layer_alpha'):
+                saved_val = saved_topo.get(key, native_snapshot.TOPOLOGY_DEFAULTS.get(key))
+                current_val = topology.get(key)
+                if saved_val != current_val:
+                    mismatches.append('%s saved=%s current=%s'
+                                      % (key, saved_val, current_val))
+            if mismatches:
+                failures.append('snapshot topology mismatch: ' +
+                                '; '.join(mismatches))
+        if topology.get('radio_mock') == '1':
+            radio = (result['radio_app'] or {}).get('save') or {}
+            if radio.get('ActiveState') != 'active':
+                failures.append(
+                    'RadioApp ActiveState=%s (want active)'
+                    % (radio.get('ActiveState') or 'missing'))
         # Did the resumed scanout come back pixel-identical to the saved one?
         pre = (result.get('save') or {}).get('pre_save_frames') or []
         post = (result.get('resume') or {}).get('first_frame')

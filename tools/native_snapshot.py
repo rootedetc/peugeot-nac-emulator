@@ -23,10 +23,21 @@ MANIFEST_NAME = 'snapshot.json'
 MANIFEST_SCHEMA = 'nac-native-snapshot/1'
 # Device-topology fields that must match on --loadvm. QEMU migration fails
 # cryptically when USB LUNs, usb-audio, RAM size, or the host binary change.
+# Overlay flags (radio/connectivity mocks, GAL layer-alpha) change the packed
+# guest RAM image even when QEMU devices stay the same, so they are recorded
+# and compared the same way.
 TOPOLOGY_KEYS = (
     'gal2d', 'audio_live', 'audio_device', 'nav_map', 'usb_mp3',
-    'radio_mock', 'mem', 'smp',
+    'radio_mock', 'connectivity_mocks', 'gal_layer_alpha', 'mem', 'smp',
 )
+# Historical default when an older snapshot omitted an opt-in overlay flag.
+# A missing key is treated as this value so --loadvm with the flag enabled
+# fails closed instead of silently resuming a different guest overlay.
+TOPOLOGY_DEFAULTS = {
+    'radio_mock': '0',
+    'connectivity_mocks': '0',
+    'gal_layer_alpha': '0',
+}
 
 class SnapshotError(ValueError):
     """Fail-closed snapshot directory, disk, or manifest problem."""
@@ -258,17 +269,23 @@ def validate(directory, vuc, qemu=None, topology=None):
         if saved_topo and current_topo:
             mismatches = []
             for key in TOPOLOGY_KEYS:
-                if key not in saved_topo or key not in current_topo:
-                    continue
-                if saved_topo[key] != current_topo[key]:
+                saved_val = saved_topo.get(key, TOPOLOGY_DEFAULTS.get(key))
+                current_val = current_topo.get(key, TOPOLOGY_DEFAULTS.get(key))
+                if saved_val is None or current_val is None:
+                    if key not in saved_topo or key not in current_topo:
+                        continue
+                    saved_val = saved_topo.get(key)
+                    current_val = current_topo.get(key)
+                if saved_val != current_val:
                     mismatches.append(
                         '%s saved=%s current=%s'
-                        % (key, saved_topo[key], current_topo[key]))
+                        % (key, saved_val, current_val))
             if mismatches:
                 raise SnapshotError(
                     'snapshot device topology mismatch: %s. '
                     'Resume --loadvm with the same --usb-mp3/--nav-map/'
-                    '--audio-live/--radio-mock/NAC_GAL2D/--mem devices that '
+                    '--audio-live/--radio-mock/--connectivity-mocks/'
+                    '--gal-layer-alpha/NAC_GAL2D/--mem devices that '
                     '--savevm recorded, or take a new snapshot.'
                     % '; '.join(mismatches))
         elif saved_topo and not current_topo:
@@ -297,8 +314,17 @@ def mark_saved(directory, qemu=None, topology=None):
     )
     recorded = normalize_topology(topology)
     if recorded:
-        fields['topology'] = recorded
-        fields.update(recorded)
+        existing_topo = {}
+        try:
+            existing_manifest = read_manifest(directory)
+        except SnapshotError:
+            existing_manifest = None
+        if existing_manifest and isinstance(existing_manifest.get('topology'), dict):
+            existing_topo = normalize_topology(existing_manifest['topology']) or {}
+        merged = dict(existing_topo)
+        merged.update(recorded)
+        fields['topology'] = merged
+        fields.update(merged)
     write_manifest(directory, **fields)
 
 
@@ -343,6 +369,10 @@ def _cli(argv=None):
     parser.add_argument('--nav-map', dest='nav_map_flag', choices=('0', '1'))
     parser.add_argument('--usb-mp3', dest='usb_mp3_flag', choices=('0', '1'))
     parser.add_argument('--radio-mock', choices=('0', '1'))
+    parser.add_argument('--connectivity-mocks', dest='connectivity_mocks',
+                        choices=('0', '1'))
+    parser.add_argument('--gal-layer-alpha', dest='gal_layer_alpha',
+                        choices=('0', '1'))
     parser.add_argument('--mem')
     parser.add_argument('--smp')
     args = parser.parse_args(argv)
@@ -353,6 +383,8 @@ def _cli(argv=None):
         'nav_map': args.nav_map_flag,
         'usb_mp3': args.usb_mp3_flag,
         'radio_mock': args.radio_mock,
+        'connectivity_mocks': args.connectivity_mocks,
+        'gal_layer_alpha': args.gal_layer_alpha,
         'mem': args.mem,
         'smp': args.smp,
     }

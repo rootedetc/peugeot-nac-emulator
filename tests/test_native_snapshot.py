@@ -129,7 +129,10 @@ class NativeSnapshotTest(unittest.TestCase):
         self.assertIn('--nav-map $nav_map_flag', block)
         self.assertIn('--audio-live $audio_live', block)
         self.assertIn('--radio-mock $radio_mock', block)
+        self.assertIn('--connectivity-mocks $connectivity_mocks', block)
+        self.assertIn('--gal-layer-alpha $gal_layer_alpha', block)
         self.assertIn('check_unix_socket_path', text)
+        self.assertIn('gal_layer_alpha=${NAC_STOCK_GAL_LAYER_ALPHA:-0}', text)
 
     def test_validate_missing_directory_fails_closed(self):
         missing = Path(tempfile.mkdtemp()) / 'no-such-snap'
@@ -203,6 +206,7 @@ class NativeSnapshotTest(unittest.TestCase):
             saved = {
                 'gal2d': '1', 'audio_live': '0', 'audio_device': 'none',
                 'nav_map': '0', 'usb_mp3': '1', 'radio_mock': '0',
+                'connectivity_mocks': '0', 'gal_layer_alpha': '0',
                 'mem': '2G', 'smp': '4',
             }
             snapshot.write_manifest(
@@ -225,6 +229,65 @@ class NativeSnapshotTest(unittest.TestCase):
             self.assertIn('nav_map saved=0 current=1', message)
             self.assertIn('--usb-mp3/--nav-map/--audio-live', message)
 
+    def test_validate_fails_closed_on_full_stack_mock_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'root.saved').touch()
+            qemu = Path(tmp) / 'qemu-system-arm'
+            qemu.write_bytes(b'current-qemu')
+            saved = {
+                'gal2d': '1', 'audio_live': '0', 'audio_device': 'none',
+                'nav_map': '0', 'usb_mp3': '0', 'radio_mock': '1',
+                'connectivity_mocks': '1', 'gal_layer_alpha': '0',
+                'mem': '2G', 'smp': '4',
+            }
+            snapshot.write_manifest(
+                directory, state='saved',
+                qemu_sha256=snapshot.qemu_sha256(qemu),
+                host_os=snapshot.host_os(),
+                host_arch=snapshot.host_arch(),
+                topology=saved, **saved)
+            info = {'format': 'qcow2', 'snapshots': [{'name': 'nac-ready'}]}
+            current = dict(saved, radio_mock='0', connectivity_mocks='0',
+                           gal_layer_alpha='1')
+            with patch.object(subprocess, 'check_output',
+                              return_value=json.dumps(info)):
+                with self.assertRaises(snapshot.SnapshotError) as raised:
+                    snapshot.validate(directory, None, qemu=qemu,
+                                      topology=current)
+            message = str(raised.exception)
+            self.assertIn('radio_mock saved=1 current=0', message)
+            self.assertIn('connectivity_mocks saved=1 current=0', message)
+            self.assertIn('gal_layer_alpha saved=0 current=1', message)
+            self.assertIn('--connectivity-mocks/--gal-layer-alpha', message)
+
+    def test_validate_fails_closed_when_old_snapshot_omits_enabled_mocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'root.saved').touch()
+            qemu = Path(tmp) / 'qemu-system-arm'
+            qemu.write_bytes(b'current-qemu')
+            saved = {
+                'gal2d': '1', 'audio_live': '0', 'audio_device': 'none',
+                'nav_map': '0', 'usb_mp3': '0', 'radio_mock': '0',
+                'mem': '2G', 'smp': '4',
+            }
+            snapshot.write_manifest(
+                directory, state='saved',
+                qemu_sha256=snapshot.qemu_sha256(qemu),
+                host_os=snapshot.host_os(),
+                host_arch=snapshot.host_arch(),
+                topology=saved, **saved)
+            info = {'format': 'qcow2', 'snapshots': [{'name': 'nac-ready'}]}
+            current = dict(saved, connectivity_mocks='1', gal_layer_alpha='0')
+            with patch.object(subprocess, 'check_output',
+                              return_value=json.dumps(info)):
+                with self.assertRaises(snapshot.SnapshotError) as raised:
+                    snapshot.validate(directory, None, qemu=qemu,
+                                      topology=current)
+            self.assertIn('connectivity_mocks saved=0 current=1',
+                          str(raised.exception))
+
     def test_prepare_records_device_topology(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp) / 'snap'
@@ -234,6 +297,7 @@ class NativeSnapshotTest(unittest.TestCase):
             topology = {
                 'gal2d': '1', 'audio_live': '1', 'audio_device': 'usb',
                 'nav_map': '1', 'usb_mp3': '1', 'radio_mock': '1',
+                'connectivity_mocks': '1', 'gal_layer_alpha': '0',
                 'mem': '2G', 'smp': '4',
             }
             with patch.object(subprocess, 'run'):
@@ -242,6 +306,8 @@ class NativeSnapshotTest(unittest.TestCase):
             manifest = json.loads((directory / 'snapshot.json').read_text())
             self.assertEqual(manifest['topology']['usb_mp3'], '1')
             self.assertEqual(manifest['radio_mock'], '1')
+            self.assertEqual(manifest['connectivity_mocks'], '1')
+            self.assertEqual(manifest['gal_layer_alpha'], '0')
             self.assertEqual(manifest['gal2d'], '1')
             self.assertEqual(manifest['host_os'], snapshot.host_os())
             self.assertFalse(manifest['installability_verified'])

@@ -133,6 +133,7 @@ class PreSaveLivenessTest(unittest.TestCase):
                         'the liveness probe must run before savevm')
         self.assertIn('scanout_reacted(px, anim_floor)', source)
         self.assertIn('refusing to save', source)
+        self.assertIn("topology=lane_topology(env)", source)
 
 
 class PostResumeCausalityTest(unittest.TestCase):
@@ -234,6 +235,7 @@ class LaneDefaultsTest(unittest.TestCase):
         self.assertEqual(env['NAC_NATIVE_VUC_SYNC'], '1')
         self.assertEqual(env['NAC_STOCK_NSM_ADVANCE'], '1')
         self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '0')
+        self.assertEqual(env['NAC_STOCK_GAL_LAYER_ALPHA'], '0')
         self.assertIn('NAC_STOCK_HMI_APPS', applied)
         self.assertIn('NAC_STOCK_HOME_SKIP', applied)
         self.assertTrue(w.home_carousel_save_point(env))
@@ -272,6 +274,47 @@ class LaneDefaultsTest(unittest.TestCase):
         self.assertEqual(env['NAC_GAL2D'], '1')
         self.assertEqual(env['NAC_STOCK_HOME_SKIP'], '0')
         self.assertEqual(env['NAC_NATIVE_DISPLAY'], 'none')
+        self.assertEqual(env['NAC_STOCK_GAL_LAYER_ALPHA'], '0')
+
+    def test_full_stack_mocks_are_recorded_and_passed_through(self):
+        env, applied = w.apply_lane_defaults({
+            'NAC_STOCK_CONNECTIVITY_MOCKS': '1',
+            'NAC_STOCK_RADIO_MOCK': '1',
+        })
+        self.assertEqual(env['NAC_STOCK_CONNECTIVITY_MOCKS'], '1')
+        self.assertEqual(env['NAC_STOCK_RADIO_MOCK'], '1')
+        self.assertEqual(env['NAC_STOCK_GAL_LAYER_ALPHA'], '0')
+        self.assertNotIn('NAC_STOCK_CONNECTIVITY_MOCKS', applied)
+        self.assertNotIn('NAC_STOCK_RADIO_MOCK', applied)
+        self.assertEqual(w.lane_topology(env), {
+            'gal2d': '1',
+            'radio_mock': '1',
+            'connectivity_mocks': '1',
+            'gal_layer_alpha': '0',
+        })
+        built = w.build_snapshot_env(
+            env,
+            assets=Path('/tmp/nac-assets'),
+            qemu=Path('/tmp/qemu-system-arm'),
+            home_trigger=Path('/tmp/vuc-home.trigger'),
+        )
+        self.assertEqual(built['NAC_STOCK_CONNECTIVITY_MOCKS'], '1')
+        self.assertEqual(built['NAC_STOCK_RADIO_MOCK'], '1')
+        self.assertEqual(built['NAC_STOCK_GAL_LAYER_ALPHA'], '0')
+        self.assertEqual(built['NAC_GAL2D'], '1')
+
+    def test_radio_app_and_gal2d_stats_parsers(self):
+        radio = w.parse_radio_app(
+            'NAC_FULLOS_RADIO_APP unit=ovip-sys-radio-app.service active=active\n'
+            'NAC_FULLOS_RADIO_APP prop=ActiveState value=active\n')
+        self.assertEqual(radio['ActiveState'], 'active')
+        stats = w.parse_gal2d_stats(
+            'NAC_GAL2D_STATS hit=254 copy=200 blend=54 sw=2 premult=0 '
+            'format-conv=2 scale=0 overlap=0 gva-miss=0 status-err=0 '
+            'dst-miss=0 mmio-absent=0 mmio-cache-skip=0\n')
+        self.assertEqual(stats['hit'], 254)
+        self.assertEqual(stats['sw'], 2)
+        self.assertEqual(stats['hardware_offload_pct'], 99.22)
 
     def test_center_lit_ignores_the_sidebars(self):
         from tempfile import TemporaryDirectory
