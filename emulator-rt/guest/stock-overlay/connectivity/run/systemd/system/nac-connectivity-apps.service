@@ -1,6 +1,6 @@
 # nac-connectivity-apps.service --- opt-in launcher for the shipped
 # connectivity apps (Phone, Internet, CarPlay). Runs after the HMI master,
-# wayland, nac-broker (UIAP + UserOn) and the mock providers; requests the
+# wayland, nac-broker (UIAP registration) and the mock providers; requests the
 # stock units through systemctl (the same path broker.sh uses).
 [Unit]
 Description=NAC connectivity overlay app launcher

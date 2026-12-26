@@ -6,6 +6,8 @@
 set -u
 export DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}
 DBUSSEND=${NAC_CONNECTIVITY_DBUSSEND:-/usr/bin/dbus-send}
+SYSTEMCTL=${NAC_CONNECTIVITY_SYSTEMCTL:-/usr/bin/systemctl}
+DLT_DIR=${NAC_CONNECTIVITY_DLT_DIR:-/tmp/dltoffline}
 
 owned() {
     "$DBUSSEND" --system --print-reply --reply-timeout=2000 \
@@ -54,7 +56,7 @@ if owned com.contiautomotive.WIFI.MgrService; then
 fi
 
 drive_name=com.ovip.hmi.DriveService
-drive_pid=$(/usr/bin/systemctl show -p MainPID ovip-sys-veh-drive-app.service |
+drive_pid=$("$SYSTEMCTL" show -p MainPID ovip-sys-veh-drive-app.service |
     sed -n 's/^MainPID=//p')
 drive_owner=$("$DBUSSEND" --system --print-reply --reply-timeout=2000 \
     --dest=org.freedesktop.DBus /org/freedesktop/DBus \
@@ -66,7 +68,7 @@ if [ -n "$drive_owner" ] && [ "$drive_owner" = "$drive_pid" ]; then
 fi
 echo "NAC_CONNECTIVITY_DRIVE name=$drive_name main=${drive_pid:-0} owner_pid=${drive_owner:-0} match=$drive_match"
 
-inet_pid=$(/usr/bin/systemctl show -p MainPID ovip-sys-conn-internet-app.service 2>/dev/null |
+inet_pid=$("$SYSTEMCTL" show -p MainPID ovip-sys-conn-internet-app.service 2>/dev/null |
     sed -n 's/^MainPID=//p')
 inet_ids_pid=$("$DBUSSEND" --system --print-reply --reply-timeout=2000 \
     --dest=org.freedesktop.DBus /org/freedesktop/DBus \
@@ -79,12 +81,22 @@ inet_wifiapp_pid=$("$DBUSSEND" --system --print-reply --reply-timeout=2000 \
     "string:com.wifiapp.service.dbus" 2>/dev/null |
     awk '$1 == "uint32" {print $2; exit}')
 echo "NAC_CONNECTIVITY_INTERNET main=${inet_pid:-0} ids_pid=${inet_ids_pid:-0} wifiapp_pid=${inet_wifiapp_pid:-0}"
-if [ "${inet_ids_pid:-0}" = "0" ] && [ -d /tmp/dltoffline ]; then
-    newest_dlt=$(ls -t /tmp/dltoffline/*.dlt 2>/dev/null | head -n 1)
-    if [ -n "$newest_dlt" ] && command -v strings >/dev/null 2>&1; then
-        strings "$newest_dlt" 2>/dev/null |
-            grep -E 'InternetHMIMain|InternetDBusServer|InternetDataService|CWifiAppLogicMain|CWifiManagerService|readHardwareVariant|WIFI\.MgrService' |
-            tail -n 25 | cut -c1-200 | sed 's/^/NAC_CONNECTIVITY_INTERNET_DLT /'
+if [ "${inet_ids_pid:-0}" = 0 ]; then
+    newest_dlt=$(ls -t "$DLT_DIR"/*.dlt 2>/dev/null | head -n 1)
+    if [ -z "$newest_dlt" ]; then
+        echo "NAC_CONNECTIVITY_INTERNET_DLT status=no_file"
+    else
+        dlt_lines=$(
+            if command -v strings >/dev/null 2>&1; then
+                strings "$newest_dlt" 2>/dev/null
+            else
+                # Split binary headers from text even when the image lacks strings.
+                LC_ALL=C tr -cs '\11\40-\176' '\n' <"$newest_dlt" 2>/dev/null
+            fi |
+                grep -aE 'InternetHMIMain|InternetDBusServer|InternetDataService|CWifiAppLogicMain|CWifiManagerService|readHardwareVariant|WIFI\.MgrService' |
+                tail -n 25 | cut -c1-200
+        )
+        printf '%s\n' "${dlt_lines:-status=no_match}" | sed 's/^/NAC_CONNECTIVITY_INTERNET_DLT /'
     fi
 fi
 

@@ -857,6 +857,15 @@ if [ "$vcar" = 1 ] && [ "$mode" != stock ]; then
     echo "NAC_STOCK_VCAR=1 requires --stock-os" >&2
     exit 2
 fi
+# The connectivity overlay supplies the phone and Wi-Fi providers. The stock
+# CarPlay and Internet apps also need the ECSPI1 peer's boot-time UserOn input
+# so AFW can deliver APS_START. Enable the peer for headed and headless boots.
+connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
+case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
+if [ "$connectivity_mocks" = 1 ] && [ -z "${NAC_NATIVE_VUC_SYNC:-}" ]; then
+    export NAC_NATIVE_VUC_SYNC=1
+    echo "NAC_NATIVE_VUC_SYNC=1 source=connectivity" >&2
+fi
 # ---- generalized ECSPI1 VUC RTP injection channel (host-only) ---------------
 # The opt-in VUC-synced QEMU (tools/patches/qemu-vuc-sync.patch) clocks complete
 # RTP frames from the NAC_VUC_INJECT_PATH queue to the guest exactly like
@@ -973,14 +982,6 @@ fi
 # the asset scan or a boot.
 # Optional stock overrides require explicit consent above. All boots use systemd.
 mode=stock
-# Opt-in Phone/Telephony/BT + WiFi/Connectivity mock overlay. Strict 0|1,
-# inert by default so every earlier lane's image and argv stay byte-identical.
-# 1 appends tools/native_connectivity_mocks.py's RAM-only cpio (mock
-# PhonePlugin_BT + typed WIFI.MgrService providers, app/unit drop-ins and the
-# hardware-only connman/bluetooth/wifi/csr_powerup mask override) after the
-# base archive.
-connectivity_mocks=${NAC_STOCK_CONNECTIVITY_MOCKS:-0}
-case $connectivity_mocks in 0|1) ;; *) echo "NAC_STOCK_CONNECTIVITY_MOCKS must be 0 or 1 (got $connectivity_mocks)" >&2; exit 2 ;; esac
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
 lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
@@ -1069,7 +1070,7 @@ if [ "$gal_shim" = 1 ] && [ "$gal2d" = 1 ] && [ -n "${qemu:-}" ] && [ -s "$qemu"
 fi
 # Headed Cocoa and SDL expose the HOME queue. Match cocoa/sdl even after
 # --scale rewrites the backend to cocoa,zoom-to-fit=... or sdl,... .
-# Headless (display=none) stays opt-in so witness argv is unchanged.
+# Other headless lanes keep the explicit VUC sync opt-in.
 # On a patched build with the stock carousel assets, clock the peer on the
 # already selected binary. Explicit 0 opts out.
 headed_interactive=0

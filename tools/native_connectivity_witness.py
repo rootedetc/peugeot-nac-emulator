@@ -15,6 +15,9 @@ then reads only the guest's own console markers:
   * NAC_FULLOS_FAILED_COUNT (the hardware-only stock units are masked by the
     overlay's documented virtualization boundary; no app unit is masked).
 
+The launcher defaults this lane to the ECSPI1 VUC peer for the stock UserOn
+input. NAC_NATIVE_VUC_SYNC=0 remains available for a control run.
+
 Run only through the gate:
 
   NAC_ASSETS=/home/mkojic/Downloads/peugeot-nac-emulator \
@@ -344,7 +347,6 @@ def run_live(out: Path, assets: Path, timeout: int, skip_build: bool,
         "NAC_NATIVE_QMP": str(qmp),
         "NAC_RT_STREAM_PARK": "0",
     })
-    env.pop("NAC_NATIVE_VUC_SYNC", None)
     console = out / "console.log"
     launcher = [str(ROOT / "run-native-qemu.sh"), "--stock-ui", "--headless"]
     (out / "launcher.log").write_text(" ".join(launcher) + "\n")

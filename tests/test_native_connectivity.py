@@ -547,6 +547,32 @@ class WrapperBehaviour(unittest.TestCase):
                 "--no-block start ovip-sys-conn-carplayapplication.service",
             ])
 
+    def test_internet_dlt_extracts_text_without_strings(self):
+        # Deliberately omit strings from PATH and put the DLT message well
+        # past the 200-byte console limit on a single binary line.
+        for command in ("awk", "cut", "grep", "head", "ls", "sed", "tail", "tr"):
+            path = shutil.which(command)
+            self.assertIsNotNone(path, command)
+            (self.bin / command).symlink_to(path)
+        dbus = self._stub(
+            "dbus-send",
+            'case "$*" in\n'
+            '  *GetConnectionUnixProcessID*com.wifiapp.service.dbus) echo " uint32 42" ;;\n'
+            '  *NameHasOwner*) echo " boolean false" ;;\n'
+            'esac\n')
+        systemctl = self._stub("systemctl", 'echo "MainPID=42"\n')
+        dlt = self.dir / "startup.dlt"
+        dlt.write_bytes(b"x" * 240 + b"\x00\xffCWifiAppLogicMain::onContextChanged : 3\x00")
+        env = self._env(PATH=str(self.bin), NAC_CONNECTIVITY_DBUSSEND=str(dbus),
+                        NAC_CONNECTIVITY_SYSTEMCTL=str(systemctl),
+                        NAC_CONNECTIVITY_DLT_DIR=str(self.dir))
+        proc = subprocess.run(["/bin/sh", str(SCRIPTS / "connectivity-probe.sh")],
+                              env=env, capture_output=True, text=True, timeout=20)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("NAC_CONNECTIVITY_INTERNET main=42 ids_pid=0 wifiapp_pid=42", proc.stdout)
+        self.assertIn("NAC_CONNECTIVITY_INTERNET_DLT CWifiAppLogicMain::onContextChanged : 3",
+                      proc.stdout)
+
 
 class WitnessParser(unittest.TestCase):
     def _good_console(self):
@@ -648,7 +674,7 @@ class LauncherKnob(unittest.TestCase):
         if env_extra:
             env.update(env_extra)
         return subprocess.run(
-            ["sh", str(LAUNCHER), "--stock-os", "--print-config"],
+            ["sh", str(LAUNCHER), "--stock-os", "--headless", "--print-config"],
             cwd=str(REPO), env=env, capture_output=True, text=True, timeout=120)
 
     def test_print_config_reports_the_knob(self):
@@ -665,6 +691,20 @@ class LauncherKnob(unittest.TestCase):
         res = self._config()
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("connectivity_mocks=0", res.stdout)
+        self.assertNotIn("NAC_NATIVE_VUC_SYNC=1 source=connectivity", res.stderr)
+
+    def test_headless_connectivity_defaults_to_the_stock_lifecycle_input(self):
+        env = {"NAC_STOCK_CONNECTIVITY_MOCKS": "1"}
+        res = self._config(env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("display=none", res.stdout)
+        self.assertIn("NAC_NATIVE_VUC_SYNC=1 source=connectivity", res.stderr)
+        self.assertIn("vuc_inject=1", res.stdout)
+
+        res = self._config(dict(env, NAC_NATIVE_VUC_SYNC="0"))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("NAC_NATIVE_VUC_SYNC=1 source=connectivity", res.stderr)
+        self.assertIn("vuc_inject=0", res.stdout)
 
 
 if __name__ == "__main__":

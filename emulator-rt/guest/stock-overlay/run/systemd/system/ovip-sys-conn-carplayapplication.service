@@ -21,7 +21,7 @@ Description=CarPlay Application (W5 overlay copy, stock service unit shape)
 # The DIPO PCL seed writes ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 before this
 # process reads the availability gate; After= makes that order hold even
 # when the seed unit is pulled in the same boot transaction. Also wait for
-# the HMI master, UIAP and nac-broker (UserOn) so CarPlayApplication never
+# the HMI master, UIAP and nac-broker so CarPlayApplication never
 # starts early when nac-full-os.target.d/zz-carplay-unit.conf pulls it in.
 After=nac-prepare.service dbus.service nac-carplay-dipo.service ovip-sys-hmi-uifwkmasterprocess.service ovip-sys-hmi-uifwkappprocess.service nac-broker.service
 

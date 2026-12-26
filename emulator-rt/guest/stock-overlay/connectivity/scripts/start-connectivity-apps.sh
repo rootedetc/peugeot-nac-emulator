@@ -6,10 +6,9 @@
 # queue is disabled. It is ordered After=nac-broker.service and waits for
 # both org.ovip.uifwk and com.ovip.uifwk.internalApplicationService before
 # starting Phone, Internet and CarPlay through their normal systemd units.
-# Starting InternetApplication or CarPlayApplication before UIAP/UserOn
-# leaves InternetDataService and CarPlayQtService unowned. CarPlayQtService
-# is owned only after the shipped CarPlayApplication passes the DIPO
-# availability gate.
+# These names establish HMI readiness. AFW drives application startup from
+# the stock lifecycle, which needs the virtual VUC UserOn input independently
+# of this launcher. CarPlay also needs the shipped app's DIPO availability gate.
 set -u
 export DBUS_SYSTEM_BUS_ADDRESS=${DBUS_SYSTEM_BUS_ADDRESS:-unix:path=/run/dbus/system_bus_socket}
 DBUSSEND=${NAC_CONNECTIVITY_DBUSSEND:-/usr/bin/dbus-send}
