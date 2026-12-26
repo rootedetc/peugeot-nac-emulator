@@ -885,7 +885,9 @@ static void stock_layer_alpha_case(void) {
     frame[0] = base;
     unsetenv("NAC_GAL_LAYER_ALPHA");
     CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
-    CHECK(frame[0] == 0xff000000u);  /* reproduce ignored layer alpha */
+    /* Opaque XRGB->ARGB onto a real FB may ride BLIT_COPY, which leaves the
+     * source X byte in dest alpha. Scanout ignores that byte; RGB is black. */
+    CHECK((frame[0] & 0x00ffffffu) == 0);
 
     setenv("NAC_GAL_LAYER_ALPHA", "1", 1);
     g_layer_alpha = -1;  /* simulate a new process probing its environment */
@@ -916,24 +918,126 @@ static void stock_layer_alpha_case(void) {
     frame[0] = base;
     CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
     CHECK(frame[0] == 0xff9f3f5fu);  /* RGB was already premultiplied. */
-    CHECK(dcmds == 0);
+    CHECK(dcmds == 1);  /* earlier opaque XRGB->ARGB FB copy */
     CHECK(gco2D_SetPixelMultiplyModeAdvanced(eng, 1, 0, 1, 0) == 0);
     source[0] = 0x80ff0000u;
     frame[0] = base;
     CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
     CHECK(frame[0] == 0xff9f3f5fu);
-    CHECK(dcmds == 1);  /* Full layer opacity keeps straight GAL2D offload. */
+    CHECK(dcmds == 2);  /* Full layer opacity keeps straight GAL2D offload. */
 
     /* A readback conversion is counted separately from the visible blit. */
     CHECK(gcoSURF_Construct(0, 1, 1, 1, 6, 211, 8, &readback) == 0);
     CHECK(gcoSURF_CopyPixels(client, readback, 0, 0, 0, 0, 1, 1) == 0);
-    CHECK(dcmds == 1);
+    CHECK(dcmds == 2);
     printf("ok stock-layer-alpha: visibility, blend and offload\n");
     unsetenv("NAC_GAL_LAYER_ALPHA");
     munmap(frame, 16);
     munmap(source, 16);
     dev_remove();
     nac_gal_soft2d_test_reset();
+}
+
+/* Opaque X8R8G8B8 -> A8R8G8B8 onto a real framebuffer destination.
+ * BLIT_COPY may leave the source X byte in dest alpha; RGB must match the
+ * software path, which stores 0xff. Scanout and later dest-as-blend-target
+ * ignore dest alpha, so the visible contract is RGB identity. */
+static void xrgb_to_argb_fb_case(void) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *off_fb = dev_alloc(CSTRIDE * (CH + 8));
+    unsigned char *soft_fb = dev_alloc(CSTRIDE * (CH + 8));
+    unsigned char *srcmem = dev_alloc(CSTRIDE * CH);
+    struct gcsRECT rect = { 0, 0, CW, CH };
+    struct gcsRECT dstrect = { 3, 2, 3 + CW, 2 + CH };
+    char envbuf[32];
+    uint32_t i;
+    int cmds, rgb_same = 1;
+
+    CHECK(off_fb && soft_fb && srcmem);
+    if (!off_fb || !soft_fb || !srcmem) return;
+    for (i = 0; i < (gctUINT32)CW * CH; i++) {
+        unsigned char *px = srcmem + (size_t)i * 4;
+        px[0] = (unsigned char)(i * 7);
+        px[1] = (unsigned char)(i * 3);
+        px[2] = (unsigned char)(i * 11);
+        px[3] = 0;  /* X8 padding */
+    }
+    memset(off_fb, 0x11, (size_t)CSTRIDE * (CH + 8));
+    memset(soft_fb, 0x11, (size_t)CSTRIDE * (CH + 8));
+
+    nac_gal_soft2d_test_reset();
+    dev_remove();
+    CHECK(dev_install(envbuf, sizeof(envbuf)));
+    dev_poke(0x04, 2);
+    setenv("NAC_GAL2D_MMIO", envbuf, 1);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, off_fb,
+                            (gctUINT32)(uintptr_t)off_fb) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 211, CSTRIDE, srcmem, 0) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    dev_register((gctUINT32)(uintptr_t)off_fb, CSTRIDE * (CH + 8), off_fb);
+    CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, 212) == 0);
+    cmds = dcmds;
+    checks++;
+    if (cmds != 1) {
+        failures++;
+        printf("FAIL xrgb-to-argb-fb: expected 1 device command, saw %d\n", cmds);
+    }
+    dev_remove();
+
+    nac_gal_soft2d_test_reset();
+    unsetenv("NAC_GAL2D_MMIO");
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, soft_fb,
+                            (gctUINT32)(uintptr_t)soft_fb) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 211, CSTRIDE, srcmem, 0) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, 212) == 0);
+    CHECK(dcmds == 0);
+
+    for (i = 0; i < (gctUINT32)CSTRIDE * (CH + 8); i += 4) {
+        if (off_fb[i] != soft_fb[i] || off_fb[i + 1] != soft_fb[i + 1] ||
+            off_fb[i + 2] != soft_fb[i + 2])
+            rgb_same = 0;
+    }
+    checks++;
+    if (!rgb_same) {
+        failures++;
+        printf("FAIL xrgb-to-argb-fb: RGB differs from software\n");
+    } else {
+        printf("ok xrgb-to-argb-fb: RGB matches software, %d device command(s)\n",
+               cmds);
+    }
+    /* Software still forces dest alpha opaque; COPY may keep X=0. */
+    CHECK(soft_fb[(size_t)2 * CSTRIDE + 3 * 4 + 3] == 0xff);
+
+    /* A synthetic destination cannot ride the device, so the conversion
+     * stays on the software path and remains visible to STATS. */
+    nac_gal_soft2d_test_reset();
+    CHECK(dev_install(envbuf, sizeof(envbuf)));
+    setenv("NAC_GAL2D_MMIO", envbuf, 1);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, CSTRIDE, soft_fb, 0) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 211, CSTRIDE, srcmem, 0) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
+    CHECK(gco2D_SetSource(eng, &rect) == 0);
+    CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, 212) == 0);
+    CHECK(dcmds == 0);
+    munmap(off_fb, CSTRIDE * (CH + 8));
+    munmap(soft_fb, CSTRIDE * (CH + 8));
+    munmap(srcmem, CSTRIDE * CH);
 }
 
 static void stats_case(void) {
@@ -980,6 +1084,9 @@ int main(void) {
 
     /* 5e. scaled blit has no device equivalent */
     scale_case();
+
+    /* 5e2. opaque XRGB->ARGB onto a real FB uses BLIT_COPY; RGB matches */
+    xrgb_to_argb_fb_case();
 
     /* 5f. opt-in stats stay silent unless NAC_GAL2D_STATS=1 */
     stats_case();

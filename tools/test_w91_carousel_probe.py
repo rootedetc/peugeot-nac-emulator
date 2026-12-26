@@ -210,6 +210,24 @@ class TestW91CarouselProbe(unittest.TestCase):
             self.assertGreater(m["diff_vs_before"], 25000)
             self.assertGreater(m["diff_vs_carousel"], 20000)
             self.assertGreater(m["center_bright"], 15000)
+            self.assertGreaterEqual(m["center_body_bright"],
+                                    probe.MIN_CENTER_BODY_BRIGHT)
+
+    def test_drive_tab_bar_is_not_a_finished_foreground(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            loading = _make_loading(d / "loading.png")
+            carousel = _make_carousel(d / "carousel.png")
+            tabs = d / "tabs.png"
+            im = Image.new("RGB", (1920, 720), (0, 0, 0))
+            draw = ImageDraw.Draw(im)
+            draw.rectangle((520, 620, 1400, 650), fill=(220, 220, 220))
+            im.save(tabs)
+            ok, metrics = probe.is_foreground_frame(tabs, loading, carousel)
+            self.assertFalse(ok)
+            self.assertGreater(metrics["center_bright"], 0)
+            self.assertLess(metrics["center_body_bright"],
+                            probe.MIN_CENTER_BODY_BRIGHT)
 
     def test_frame_state_counts_only_above_threshold_pixels(self):
         with tempfile.TemporaryDirectory() as td:

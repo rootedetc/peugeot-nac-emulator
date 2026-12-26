@@ -658,6 +658,28 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             echo "NAC_STOCK_HMI_APP unit=$unit bus=$bus state=deferred active=${st:-unknown} owner=$bus_owner waited=${spent}s"
             echo "NAC_STOCK_HMI_DEFER after=$unit active=${st:-unknown} next=continue waited=${spent}s"
         done
+        # InternetApplication can finish owning InternetDataService after the
+        # shared 45 s queue budget (W24: owner=0 waited=25s, owner=1 at the
+        # later full-OS report). Keep a bounded extra observation so the Apps
+        # tile is not opened against a still-starting process.
+        internet_bus=com.ovip.hmi.internet.InternetDataService
+        internet_waits=${NAC_STOCK_INTERNET_WAITS:-90}
+        case "$internet_waits" in ''|*[!0-9]*) internet_waits=90 ;; esac
+        internet_owner=0
+        internet_spent=0
+        if owned "$internet_bus"; then
+            internet_owner=1
+        else
+            while [ "$internet_spent" -lt "$internet_waits" ]; do
+                internet_spent=$((internet_spent + 1))
+                sleep 1
+                if owned "$internet_bus"; then
+                    internet_owner=1
+                    break
+                fi
+            done
+        fi
+        echo "NAC_STOCK_HMI_APP unit=ovip-sys-conn-internet-app.service bus=$internet_bus state=internet_owner active=$(systemctl is-active ovip-sys-conn-internet-app.service 2>/dev/null || true) owner=$internet_owner waited=${internet_spent}s"
     elif [ "$nav_start_enabled" = 1 ]; then
         for unit in positioning-app.service navkit.service genkit.service navapp.service; do
             if systemctl --no-block start "$unit" 2>/dev/null; then

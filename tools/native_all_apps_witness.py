@@ -49,6 +49,7 @@ from native_p0_witness import (  # noqa: E402
 )
 from native_vuc_rtp import trigger_vuc_home  # noqa: E402
 from w91_carousel_probe import (  # noqa: E402
+    MIN_CENTER_BODY_BRIGHT,
     REQUIRED_ASSETS,
     ROOT,
     ROOTFS_IMAGE,
@@ -57,6 +58,7 @@ from w91_carousel_probe import (  # noqa: E402
     _asset_error,
     capture_png,
     center_bright_pixels,
+    center_body_bright_pixels,
     count_trace_events,
     diff_pixels,
     frame_state,
@@ -343,6 +345,7 @@ def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path
         min_diff_before=MIN_DIFF_BEFORE,
         min_diff_carousel=MIN_DIFF_CAROUSEL,
         min_center_bright=MIN_CENTER_BRIGHT,
+        min_center_body_bright=MIN_CENTER_BODY_BRIGHT,
     )
     reasons = []
     if metrics.get("loading_panel"):
@@ -351,6 +354,8 @@ def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path
         reasons.append("carousel_still_visible")
     if int(metrics.get("center_bright") or 0) < MIN_CENTER_BRIGHT:
         reasons.append("black_or_dim_centre")
+    if int(metrics.get("center_body_bright") or 0) < MIN_CENTER_BODY_BRIGHT:
+        reasons.append("empty_centre_body")
     if int(metrics.get("diff_vs_before") or 0) < MIN_DIFF_BEFORE:
         reasons.append("insufficient_diff_vs_before")
     if int(metrics.get("diff_vs_carousel") or 0) < MIN_DIFF_CAROUSEL:
@@ -846,6 +851,7 @@ def run_live(args, env=None) -> dict:
                     timeout_s=float(args.open_timeout),
                     interval_s=2.0,
                     wait_past_stable_ui=True,
+                    min_center_bright=MIN_CENTER_BRIGHT,
                 )
                 # Pixel helpers are the pass gate: loading, black centre, or a
                 # remaining carousel never count as an open, including a

@@ -231,6 +231,8 @@ ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
         defer = [line for line in lines if line.startswith("NAC_STOCK_HMI_DEFER ")][0]
         self.assertIn("waited=3s", defer)
         self.assertIn("NAC_STOCK_HMI_QUEUE_SECS:-45", self.queue)
+        self.assertIn("NAC_STOCK_INTERNET_WAITS:-90", BROKER.read_text())
+        self.assertIn("state=internet_owner", BROKER.read_text())
 
     def test_no_unit_is_cancelled(self):
         lines = self._run(stuck=("ovip-sys-veh-climate.service",

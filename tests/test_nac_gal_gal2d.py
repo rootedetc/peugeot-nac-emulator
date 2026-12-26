@@ -86,7 +86,8 @@ class GuestHardness(unittest.TestCase):
                          "ok premultiplied", "ok premultiplied-a8-to-x8",
                          "ok bad-magic", "ok refused", "ok xrgb-zero-padding",
                          "ok panned-damage", "ok mmio-cache", "ok overlap",
-                         "ok scale", "ok stats", "ok stock-layer-alpha"):
+                         "ok scale", "ok xrgb-to-argb-fb", "ok stats",
+                         "ok stock-layer-alpha"):
                 self.assertIn(case, run.stdout)
             self.assertIn("1 device command(s)", run.stdout)
             self.assertIn("0 device command(s)", run.stdout)

@@ -1788,17 +1788,35 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
          * also has no device equivalent. */
         int device_blend = g_2d.alpha_enable && opacity == 255 && straight &&
             src->format == GAL_FMT_A8R8G8B8 && gal_word_argb(dst->format);
+        /* Opaque X8R8G8B8 -> A8R8G8B8 onto a real framebuffer.  LCDIF
+         * scanout (imx6ul_lcdif_draw_line_xrgb8888) reads only RGB; GAL2D
+         * BLIT_BLEND writes dest RGB and forces dest alpha to 255 without
+         * using the previous dest alpha.  BLIT_COPY therefore matches the
+         * visible result of the software path, which additionally stores
+         * 0xff in dest byte 3.  Restrict to real FB destinations
+         * (physical && !phys_size); gal2d_blit already enforces that. */
+        int device_copy_xrgb = opacity == 255 && bpp_bytes == 4 && in_bounds &&
+            src->format == GAL_FMT_X8R8G8B8 &&
+            dst->format == GAL_FMT_A8R8G8B8;
+        if (device_copy_xrgb &&
+            gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
+                       GAL2D_CMD_BLIT_COPY))
+            return;
         if (device_blend &&
             gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
                        GAL2D_CMD_BLIT_BLEND))
             return;
-        if (!device_blend && gal2d_stats_on()) {
+        if (!device_blend && !device_copy_xrgb && gal2d_stats_on()) {
             if (opacity != 255)
                 gal2d_stats_miss(0);  /* Layer alpha requires software blend. */
             else if (g_2d.alpha_enable && !straight)
                 gal2d_stats_miss(&g_gal2d_st_premult);
             else
                 gal2d_stats_format(src, dst, 0);
+        } else if (device_copy_xrgb && gal2d_stats_on()) {
+            /* COPY was attempted and refused; keep the software conversion
+             * visible in the format-composite counter. */
+            gal2d_stats_format(src, dst, 0);
         }
         /* 32-bit ARGB/BGRX word band: covers the opaque A8↔X8 conversions and
          * the straight/premultiplied source-over the pixel loop would run,

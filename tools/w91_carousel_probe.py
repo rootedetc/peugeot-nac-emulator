@@ -288,6 +288,20 @@ def center_bright_pixels(png_path: Path, threshold: int = 40) -> int:
         return sum(1 for r, g, b in _iter_pixels(c) if r > threshold or g > threshold or b > threshold)
 
 
+# Drive paints its tab bar ("Driving functions / Vehicle settings") before the
+# list body. Those labels sit in the bottom of the centre crop and can clear
+# the centre-bright floor while the body is still black (W24 04-drive-app.png:
+# body=0, tabs=15181). Body brightness is the unfinished-paint veto.
+CENTER_BODY_BOX = (460, 60, 1460, 600)
+MIN_CENTER_BODY_BRIGHT = 4000
+
+
+def center_body_bright_pixels(png_path: Path, threshold: int = 40) -> int:
+    with Image.open(png_path) as im:
+        c = im.convert("RGB").crop(CENTER_BODY_BOX)
+        return sum(1 for r, g, b in _iter_pixels(c) if r > threshold or g > threshold or b > threshold)
+
+
 # 2x3 WHD carousel tile centres on the 1920x720 panel, and the dark
 # inter-column gutter between those tiles. List screens such as Drive
 # ("Driving functions / Vehicle settings") light all six tile crops with
@@ -384,10 +398,12 @@ def is_foreground_frame(
     min_diff_before: int = 25000,
     min_diff_carousel: int = 20000,
     min_center_bright: int = 15000,
+    min_center_body_bright: int = MIN_CENTER_BODY_BRIGHT,
 ) -> tuple[bool, dict]:
     diff_before = diff_pixels(before_loading_path, frame_path)
     diff_carousel = diff_pixels(carousel_path, frame_path)
     bright = center_bright_pixels(frame_path)
+    body = center_body_bright_pixels(frame_path)
     six_tiles = has_six_carousel_tiles(frame_path)
     loading = has_module_loading_panel(frame_path)
     ok = (
@@ -396,6 +412,7 @@ def is_foreground_frame(
         and diff_before >= min_diff_before
         and diff_carousel >= min_diff_carousel
         and bright >= min_center_bright
+        and body >= min_center_body_bright
     )
     return ok, {
         "six_tiles": six_tiles,
@@ -403,6 +420,7 @@ def is_foreground_frame(
         "diff_vs_before": diff_before,
         "diff_vs_carousel": diff_carousel,
         "center_bright": bright,
+        "center_body_bright": body,
     }
 
 
@@ -433,6 +451,7 @@ def poll_for_foreground(
     interval_s: float = 2.0,
     stable_diff_max: int = 5000,
     wait_past_stable_ui: bool = False,
+    min_center_bright: int = 15000,
 ) -> dict:
     t0 = time.monotonic()
     prev_png = out_png.with_name(out_png.stem + ".prev.png")
@@ -447,7 +466,9 @@ def poll_for_foreground(
             time.sleep(interval_s)
             polls += 1
             capture_png(qmp, out_png)
-            is_fg, metrics = is_foreground_frame(out_png, before_loading_path, carousel_path)
+            is_fg, metrics = is_foreground_frame(
+                out_png, before_loading_path, carousel_path,
+                min_center_bright=min_center_bright)
             diff_prev = diff_pixels(prev_png, out_png) if have_prev else -1
             stable = have_prev and 0 <= diff_prev <= stable_diff_max
             # A dim but genuine UI response (the
@@ -469,7 +490,8 @@ def poll_for_foreground(
             if len(timeline) < 120:
                 timeline.append({k: metrics[k] for k in (
                     "poll", "elapsed_s", "six_tiles", "loading_panel", "diff_vs_before",
-                    "diff_vs_carousel", "center_bright", "diff_vs_prev")})
+                    "diff_vs_carousel", "center_bright", "center_body_bright",
+                    "diff_vs_prev") if k in metrics})
             last_metrics = metrics
             deadline_reached = time.monotonic() - t0 >= timeout_s
             if stable and (is_fg or (ui_progress and

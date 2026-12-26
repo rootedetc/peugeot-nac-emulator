@@ -249,6 +249,8 @@ class PixelGates(unittest.TestCase):
             self.assertGreaterEqual(info["center_bright"], witness.MIN_CENTER_BRIGHT)
             self.assertTrue(info["open"], info)
             self.assertNotIn("black_or_dim_centre", info["reasons"])
+            self.assertGreaterEqual(info["center_body_bright"],
+                                    witness.MIN_CENTER_BODY_BRIGHT)
 
     def test_stale_previous_app_frame_is_rejected(self):
         self.assertEqual(witness.MIN_DIFF_PREVIOUS_APP, 10000)
@@ -332,6 +334,26 @@ class PixelGates(unittest.TestCase):
                                     witness.MIN_CENTER_BRIGHT)
             self.assertFalse(against_pretap["loading_panel"])
             self.assertFalse(against_pretap["six_tiles"])
+
+    def test_drive_tab_bar_alone_is_not_an_open(self):
+        """W24 Drive settled on tab labels while the list body was still black."""
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            tabs = d / "drive-tabs.png"
+            im = Image.new("RGB", (1920, 720), (0, 0, 0))
+            draw = ImageDraw.Draw(im)
+            draw.rectangle((0, 0, 319, 719), fill=(20, 40, 80))
+            draw.rectangle((1600, 0, 1919, 719), fill=(20, 40, 80))
+            draw.rectangle((520, 620, 900, 650), fill=(40, 140, 220))
+            draw.rectangle((1040, 620, 1400, 650), fill=(180, 180, 180))
+            im.save(tabs)
+            info = witness.classify_open_frame(tabs, before, carousel)
+            self.assertGreaterEqual(info["center_bright"], witness.MIN_CENTER_BRIGHT)
+            self.assertLess(info["center_body_bright"], witness.MIN_CENTER_BODY_BRIGHT)
+            self.assertFalse(info["open"], info)
+            self.assertIn("empty_centre_body", info["reasons"])
 
     def test_drive_list_is_not_six_carousel_tiles(self):
         with tempfile.TemporaryDirectory() as td:
