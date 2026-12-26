@@ -658,14 +658,19 @@ static int nac_radio_followup_mask(unsigned char hdr, unsigned char op)
 }
 
 /* Initial FM state frame order sent on first init (0xB0).
- * CRITICAL: 0x13 (tunerTuneInformation with flags bit 0 + bit 2) MUST arrive
- * before 0x06 (availableBandsChanged). RadioApp's CManualTuningModule ctor
- * (0x66d9c) leaves mCurrentBand=-1 and populates mMap only with bands 1..4;
- * its sltAvailableBandsChanged (0x665bc -> 0x66744) looks up mCurrentBand in
- * mMap without a null check and writes [NULL+0xc] in 0x78304 (SEGV) if 0x06
- * runs before 0x13 sets mCurrentBand=BAND_FM_CMD(3). */
+ * CRITICAL ordering: 0x13 -> 0x06 -> 0x0B.
+ * - 0x13 (tunerTuneInformation with flags bit 0 + bit 2) MUST arrive before
+ *   0x06 (availableBandsChanged): CManualTuningModule ctor (0x66d9c) leaves
+ *   mCurrentBand=-1 and sltAvailableBandsChanged (0x665bc -> 0x66744) writes
+ *   [NULL+0xc] at 0x78304 if 0x06 runs before 0x13 sets mCurrentBand=3.
+ * - 0x06 (availableBandsChanged) MUST arrive before 0x0B (bandRangeChanged):
+ *   SearchModule::sltAvailableBandsChanged (0x63600..0x63b50) populates
+ *   SearchModule::mMap ([r4+0x38]) with BandIncrementor* nodes, and
+ *   SearchModule::sltBandRangeChanged (0x6402c -> 0x640d0) calls
+ *   BandIncrementor::setLimits(NULL, ...) -> SEGV at 0x781f4 [NULL+0xc] if
+ *   0x0B arrives before 0x06 (proven on Slot 4 v5 via NAC_RADIO_CRASH_TRACE=1). */
 static const unsigned char k_init_fm_ops[] = {
-    0x0F, 0x13, 0x0B, 0x0D, 0xA2, 0x43, 0x47, 0x22, 0x24, 0x25, 0x61, 0x06
+    0x0F, 0x13, 0x06, 0x0B, 0x0D, 0xA2, 0x43, 0x47, 0x22, 0x24, 0x25, 0x61
 };
 
 #ifndef NAC_RADIO_MOCK_HOST_TEST

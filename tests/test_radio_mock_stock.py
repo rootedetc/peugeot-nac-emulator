@@ -386,12 +386,16 @@ int main(void) {
         self.assertEqual(masks["MASK_42"], 0x00)
         self.assertEqual(masks["MASK_44"], 0x04)
         self.assertEqual(masks["MASK_B0"], 0x10)
-        # Initial FM state MUST emit 0x13 (tune info) before 0x06 (available
-        # bands) so CManualTuningModule::mCurrentBand is FM (3), not -1, when
-        # sltAvailableBandsChanged (0x665bc -> 0x66744 -> 0x78304) runs.
+        # Initial FM state MUST emit 0x13 -> 0x06 -> 0x0B:
+        # - 0x13 before 0x06 so CManualTuningModule::mCurrentBand is FM (3),
+        #   not -1, when sltAvailableBandsChanged (0x665bc -> 0x78304) runs.
+        # - 0x06 before 0x0B so SearchModule::mMap has the FM BandIncrementor*
+        #   when sltBandRangeChanged (0x6402c -> 0x781f4) calls setLimits().
         self.assertIn(0x13, init_ops)
         self.assertIn(0x06, init_ops)
+        self.assertIn(0x0B, init_ops)
         self.assertLess(init_ops.index(0x13), init_ops.index(0x06))
+        self.assertLess(init_ops.index(0x06), init_ops.index(0x0B))
 
         # Tune info via 0xAB -> 0xAC (NameInfo UTF-8, BAND_FM_ST=3, freq in kHz)
         self.assertEqual(len(frames["TUNE_AB"]), 56)
