@@ -225,6 +225,24 @@ ovip-sys-veh-climate.service:com.ovip.hmi.ClimateService
                      "ovip-sys-conn-internet-app.service"):
             self.assertIn(f"unit={unit} bus=", "\n".join(lines))
 
+    def test_climate_only_remainder_does_not_burn_the_full_queue_budget(self):
+        """Once the other apps resolve, Climate gets a short extra hold.
+
+        Live 312 s boots left Climate `activating` for the whole 45 s budget
+        after Internet had already registered. The unit stays queued and is
+        still reported deferred; only the leftover wait is bounded.
+        """
+        lines = self._run(stuck=("ovip-sys-veh-climate.service",),
+                          NAC_STOCK_HMI_STAGGER_SECS="4")
+        defer = [line for line in lines if line.startswith("NAC_STOCK_HMI_DEFER ")]
+        self.assertEqual(len(defer), 1, lines)
+        waited = int(defer[0].rsplit("waited=", 1)[1].rstrip("s"))
+        self.assertLess(waited, 45, defer[0])
+        self.assertGreaterEqual(waited, 4, defer[0])
+        self.assertTrue(any(line.startswith("NAC_STOCK_HMI_CLIMATE_HOLD ")
+                            for line in lines), lines)
+        self.assertIn("NAC_STOCK_CLIMATE_QUEUE_SECS:-$stagger", BROKER.read_text())
+
     def test_shared_budget_comes_from_one_knob(self):
         lines = self._run(NAC_STOCK_HMI_QUEUE_SECS="3",
                           stuck=("ovip-sys-veh-climate.service",))

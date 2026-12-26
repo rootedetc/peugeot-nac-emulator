@@ -505,6 +505,16 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             ''|*[!0-9]*) stagger=10 ;;
         esac
         [ "$stagger" -gt 30 ] && stagger=30
+        # Climate historically stays `activating` without CAN climate frames.
+        # Once every other queued app has resolved, keep a short extra
+        # observation (default: the stagger bound) and then defer Climate
+        # instead of burning the rest of the shared 45 s queue budget. The
+        # unit stays queued; Pass 3 still reports the deferred marker.
+        climate_extra=${NAC_STOCK_CLIMATE_QUEUE_SECS:-$stagger}
+        case "$climate_extra" in
+            ''|*[!0-9]*) climate_extra=$stagger ;;
+        esac
+        [ "$climate_extra" -gt "$queue_budget" ] && climate_extra=$queue_budget
         # Bounded wait for the shipped compositor stack before the first app.
         # An app started before wayland/surface-manager own their sockets
         # initialises against a missing compositor and only ever reports
@@ -623,6 +633,8 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # queue.
         poll_start=$(uptime_now)
         spent=0
+        climate_only_spent=0
+        climate_only_start=
         while [ "$spent" -lt "$queue_budget" ] && [ -n "${pending# }" ]; do
             spent=$((spent + 1))
             wall=$(( $(uptime_now) - poll_start ))
@@ -641,6 +653,29 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 fi
             done
             pending=$still
+            climate_only=0
+            if [ -n "${pending# }" ]; then
+                climate_only=1
+                for spec in $pending; do
+                    case "${spec%%:*}" in
+                        ovip-sys-veh-climate.service) ;;
+                        *) climate_only=0 ;;
+                    esac
+                done
+            fi
+            if [ "$climate_only" = 1 ]; then
+                [ -n "$climate_only_start" ] || climate_only_start=$(uptime_now)
+                climate_only_spent=$((climate_only_spent + 1))
+                climate_wall=$(( $(uptime_now) - climate_only_start ))
+                [ "$climate_wall" -gt "$climate_only_spent" ] && climate_only_spent=$climate_wall
+                if [ "$climate_only_spent" -ge "$climate_extra" ]; then
+                    echo "NAC_STOCK_HMI_CLIMATE_HOLD waited=${climate_only_spent}s budget=${climate_extra}s"
+                    break
+                fi
+            else
+                climate_only_spent=0
+                climate_only_start=
+            fi
             [ -n "${pending# }" ] && sleep 1
         done
         IFS=' ' read -r queue_end _uptime_rest 2>/dev/null </proc/uptime || queue_end=unknown

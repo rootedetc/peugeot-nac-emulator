@@ -75,6 +75,49 @@ class HeadedInteractiveParityTests(unittest.TestCase):
                         self.assertEqual(cfg[feature], "1", feature)
                     self.assertEqual(cfg["display"], backend)
 
+    def test_full_headless_and_scale_keep_witness_safe_defaults(self):
+        for extra in (("--headless",), ("--display", "none"),
+                      ("--headless", "--scale", "2")):
+            with self.subTest(extra=extra):
+                cfg, _ = config("--full", *extra)
+                self.assertEqual(cfg["display"], "none")
+                self.assertEqual(cfg["boot_splash"], "0")
+                self.assertEqual(cfg["net"], "0")
+                self.assertEqual(cfg["radio_mock"], "1")
+                self.assertEqual(cfg["connectivity_mocks"], "1")
+
+    def test_full_rejects_stock_os_and_incomplete_snapshot_flags(self):
+        cases = (
+            (["--full", "--stock-os", "--print-config"],
+             "--full requires the stock UI lane"),
+            (["--print-config", "--full", "--savevm"],
+             "--savevm needs a snapshot directory"),
+            (["--print-config", "--full", "--loadvm"],
+             "--loadvm needs a snapshot directory"),
+            (["--print-config", "--full", "--savevm", "--headless"],
+             "--savevm needs a snapshot directory"),
+            (["--print-config", "--full", "--savevm", "/tmp/a",
+              "--loadvm", "/tmp/b"],
+             "--savevm and --loadvm cannot be combined"),
+            (["--print-config", "--full", "--usb-mp3", "--headless"],
+             "--usb-mp3 needs a file or directory"),
+            (["--print-config", "--full", "--nav-map", "--audio-live"],
+             "--nav-map needs a read-only image file"),
+            (["--full", "--headless", "--prepare-only",
+              "--usb-mp3", "/no/such/nac-usb-mp3"],
+             "--usb-mp3 path not found"),
+            (["--full", "--headless", "--prepare-only",
+              "--nav-map", "/no/such/nac-nav-map.img"],
+             "--nav-map path not found"),
+        )
+        for args, needle in cases:
+            with self.subTest(args=args):
+                res = subprocess.run(["sh", str(LAUNCHER), *args],
+                                     cwd=str(REPO), env=clean_env(),
+                                     capture_output=True, text=True, timeout=60)
+                self.assertEqual(res.returncode, 2, (args, res.stderr))
+                self.assertIn(needle, res.stderr)
+
     def test_sdl_scale_fits_the_panel_without_renaming_the_backend(self):
         cfg, _ = config("--stock-ui", "--display", "sdl", "--scale", "2")
         self.assertEqual(cfg["display"], "sdl")

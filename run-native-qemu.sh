@@ -250,6 +250,7 @@ prepare_only=0
 # The bare command is the full native NAC: stock_ui=1 unless --stock-os says
 # otherwise (see also the --stock-os/--no-ui handling below).
 stock_ui=1
+full_lane=0
 display_flag=
 scale=1
 zoom_to_fit=
@@ -269,7 +270,18 @@ net_flag=
 while [ "$#" -gt 0 ]; do
     case $1 in
         --savevm|--loadvm)
-            [ "$#" -ge 2 ] && [ -n "$2" ] && [ -z "$snapshot_mode" ] || exit 2
+            if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+                echo "run-native-qemu.sh: $1 needs a snapshot directory" >&2
+                exit 2
+            fi
+            case "$2" in
+                -*) echo "run-native-qemu.sh: $1 needs a snapshot directory (got '$2')" >&2
+                    exit 2 ;;
+            esac
+            if [ -n "$snapshot_mode" ]; then
+                echo "run-native-qemu.sh: --savevm and --loadvm cannot be combined" >&2
+                exit 2
+            fi
             snapshot_mode=$1
             case "$2" in /*) snapshot_dir=$2 ;; *) snapshot_dir=$orig_pwd/$2 ;; esac
             shift 2 ;;
@@ -277,6 +289,7 @@ while [ "$#" -gt 0 ]; do
         --stock-ui|--interactive) stock_ui=1; shift ;;
         --full)
             stock_ui=1
+            full_lane=1
             export NAC_STOCK_CONNECTIVITY_MOCKS=1 NAC_STOCK_RADIO_MOCK=1
             shift ;;
         --prepare-only) prepare_only=1; shift ;;
@@ -293,20 +306,24 @@ while [ "$#" -gt 0 ]; do
         --no-zoom-to-fit) zoom_to_fit=off; shift ;;
         --usb-mp3)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --usb-mp3 needs a file or directory" >&2; exit 2; }
+            case "$2" in -*) echo "run-native-qemu.sh: --usb-mp3 needs a file or directory (got '$2')" >&2; exit 2 ;; esac
             case "$2" in /*) usb_mp3=$2 ;; *) usb_mp3=$orig_pwd/$2 ;; esac
             shift 2 ;;
         --usb-mp3=*)
             _u=${1#--usb-mp3=}
             [ -n "$_u" ] || { echo "run-native-qemu.sh: --usb-mp3 needs a file or directory" >&2; exit 2; }
+            case "$_u" in -*) echo "run-native-qemu.sh: --usb-mp3 needs a file or directory (got '$_u')" >&2; exit 2 ;; esac
             case "$_u" in /*) usb_mp3=$_u ;; *) usb_mp3=$orig_pwd/$_u ;; esac
             shift ;;
         --nav-map)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --nav-map needs a read-only image file" >&2; exit 2; }
+            case "$2" in -*) echo "run-native-qemu.sh: --nav-map needs a read-only image file (got '$2')" >&2; exit 2 ;; esac
             case "$2" in /*) nav_map=$2 ;; *) nav_map=$orig_pwd/$2 ;; esac
             shift 2 ;;
         --nav-map=*)
             _m=${1#--nav-map=}
             [ -n "$_m" ] || { echo "run-native-qemu.sh: --nav-map needs a read-only image file" >&2; exit 2; }
+            case "$_m" in -*) echo "run-native-qemu.sh: --nav-map needs a read-only image file (got '$_m')" >&2; exit 2 ;; esac
             case "$_m" in /*) nav_map=$_m ;; *) nav_map=$orig_pwd/$_m ;; esac
             shift ;;
         --audio-live) audio_live=1; shift ;;
@@ -431,6 +448,10 @@ esac
 # One command for the interactive Stock UI. Only unset/empty env values take the
 # default: an explicit NAC_STOCK_*=0 is honoured, and every strict 0/1 check
 # below still runs on the resolved value (a rejected value never boots).
+if [ "$full_lane" = 1 ] && [ "$stock_ui" != 1 ]; then
+    echo "run-native-qemu.sh: --full requires the stock UI lane; omit --stock-os/--no-ui or put --full last" >&2
+    exit 2
+fi
 if [ "$stock_ui" = 1 ]; then
     mode=stock
     NAC_STOCK_GAL_SHIM=${NAC_STOCK_GAL_SHIM:-1}
@@ -1091,6 +1112,17 @@ if [ "$prepare_only" = 0 ]; then
         echo 'Use sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2
         echo '  one command for the interactive Stock UI: sh tools/qemu_gate.sh ./run-native-qemu.sh' >&2
         exit 2; }
+fi
+# Fail before overlay builds: a missing USB/map path is an operator error,
+# not a late QEMU argv problem. --print-config still exits above so unit
+# tests can resolve flags without requiring the files to exist.
+if [ -n "$usb_mp3" ] && [ ! -e "$usb_mp3" ]; then
+    echo "run-native-qemu.sh: --usb-mp3 path not found: $usb_mp3" >&2
+    exit 2
+fi
+if [ -n "$nav_map" ] && [ ! -e "$nav_map" ]; then
+    echo "run-native-qemu.sh: --nav-map path not found: $nav_map" >&2
+    exit 2
 fi
 assets=${NAC_ASSETS:-$PWD}
 if [ -z "${NAC_ASSETS:-}" ] && [ ! -d firmware ]; then

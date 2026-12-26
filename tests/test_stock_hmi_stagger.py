@@ -282,6 +282,7 @@ class StaggeredHmiQueueTests(unittest.TestCase):
     def test_readiness_deadline_is_shared_and_wall_clock_bounded(self):
         out, _ = self._run(ready_after=99, NAC_STOCK_HMI_STAGGER_SECS="0")
         self.assertIn("NAC_STOCK_HMI_QUEUE_SECS:-45", self.queue)
+        self.assertIn("NAC_STOCK_CLIMATE_QUEUE_SECS:-$stagger", BROKER.read_text())
         waits = [line for line in out if line.startswith("NAC_STOCK_HMI_APP ")
                  and "waited=" in line]
         self.assertTrue(waits, out)
