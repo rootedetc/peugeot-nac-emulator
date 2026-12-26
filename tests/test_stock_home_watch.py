@@ -252,8 +252,9 @@ class HomeWatch(unittest.TestCase):
             out = run(script)
             self.assertEqual(out.count('NAC_HOME_DLT input '), 80)
             self.assertEqual(out.count('decoder_rc=0 matches=43 shown=43 overflow=0'), 2)
-            for kind in ('life', 'panel', 'screen'):
+            for kind in ('life', 'panel', 'show'):
                 self.assertIn('NAC_HOME_DLT ' + kind, out)
+            self.assertIn('requestShow HMI_2115', out)
             self.assertNotIn('clock noise', out)
             self.assertIn('before=0,720 after=0,720', out)
             for i, byte in enumerate((b'\0', b'a')):
@@ -269,3 +270,42 @@ class HomeWatch(unittest.TestCase):
             self.assertEqual(device.stat().st_size, 0)
             (root / 'stride').unlink()
             self.assertIn('NAC_HOME_FB_SKIP=layout', run(script))
+
+    def test_late_requestshow_survives_screen_bucket_overflow(self):
+        # W24/W25 HOME DLT dumps overflowed >800 rows. Boot QML fills the
+        # first-256 screen bucket, so a later MEDIA/CLIMATE requestShow must
+        # still be retained from the dedicated last-N show bucket.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'window').write_text('100.00 110.00\n')
+            (root / 'uptime').write_text('120.00 0.00\n')
+            script = (WATCH.read_text().split('sample()')[0]
+                      .replace('/run/nac-home-window', str(root / 'window'))
+                      .replace('/tmp/dltoffline', tmp)
+                      .replace('/proc/uptime', str(root / 'uptime'))
+                      .replace('/usr/bin/timeout -t 15 /usr/bin/dlt-convert -a', 'cat'))
+
+            def row(ticks, text, ctx='Scrn', app='UIAP'):
+                return (f'1 2026/11/24 12:16:17.000000 {ticks} 002 ECU1 {app} '
+                        f'{ctx} log info V 1 [ {text}]\n')
+
+            boot = ''.join(
+                row(1050000 + i, 'MenuPopup_GeneralMenuLogic.qml carousel boot %d' % i)
+                for i in range(300))
+            late = (
+                row(1200000, 'ZoneManagementUser::requestShow( MEDIA_0001SkinLogic.qml )',
+                    'Scrn', 'MA--') +
+                row(1200001, 'ZoneManagementUser::requestShow(result= SR_SHOWN_UNFOCUSED ) for screen: MEDIA_0001SkinLogic.qml',
+                    'Scrn', 'MA--') +
+                row(1200002, 'CCarouselHandler::applicationChanged(int) appID = 3',
+                    'FWKT', 'UIAP') +
+                row(1200003, 'ZoneManagementUser::sgnFocusChanged(context= HMI_2115_MenuPopup_GeneralMenu , focus= TRUE ) Found Screen: CLIMATE_0055SkinLogic.qml',
+                    'Scrn', 'CLAP'))
+            (root / 'one.dlt').write_text(boot + late)
+            out = subprocess.check_output(['sh', '-c', script + '\nobserve_dlt'],
+                                          text=True, timeout=3)
+            self.assertIn('MEDIA_0001SkinLogic.qml', out)
+            self.assertIn('applicationChanged(int) appID = 3', out)
+            self.assertIn('CLIMATE_0055SkinLogic.qml', out)
+            self.assertEqual(out.count('NAC_HOME_DLT show '), 4)
+            self.assertIn('overflow=', out)

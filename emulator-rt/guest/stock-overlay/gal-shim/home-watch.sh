@@ -24,6 +24,8 @@ observe_dlt() {
                 low = int(start*10000+0.5)
                 high = int((stop+10)*10000+0.5)
                 limit = 256
+                show_limit = 64
+                show_n = 0
             }
             /^decoder_rc=/ { status=$1; now=$2; next }
             {
@@ -46,6 +48,11 @@ observe_dlt() {
                 # Post-HOME loading-panel restoration is logged outside the
                 # HOME window; keep the stock panel/QML lifecycle strings too.
                 else if (line ~ /fallbackluc|luctimedout|showmainscreen|internalpanel|blackpanel|loadingpanel|moduleischarging|onoff_0017|sltshowpanel|slthidepanel/) kind="panel"
+                # Late tile taps emit requestShow/focus after the 256-row
+                # screen bucket is already full of boot QML. Keep the last
+                # show_limit of those lines so Media/Climate/Settings
+                # requestShow is not dropped (W24/W25 overflow >800).
+                else if (line ~ /requestshow|sgnfocuschanged|applicationchanged|onfocusableitemclicked/) kind="show"
                 else if (line ~ /hmi_2115|carousel|requestshow|generalselectionmenu|menupopup_generalmenu|selectapptimer|activatecurrentfocusitem|selectnextapp/) kind="screen"
                 else if (($7=="UIMP" || $7=="UIAP") && ($8=="CMgr" || $8=="HMCL")) kind="input"
                 else if (line ~ /climate/ || $7=="CLAP") kind="climate"
@@ -55,15 +62,26 @@ observe_dlt() {
                 # Retain enough cases per kind that late loading-panel
                 # restoration records are not dropped after early startup
                 # chatter. A 147-match real log fits each 256 slot.
-                if (++seen[kind] <= limit) fallback[total]=1
-                if (++bucket[kind,inside] <= limit) selected[total]=1
-                if (total in fallback || total in selected)
+                if (kind=="show") {
+                    show_n++
+                    show_idx[show_n]=total
+                } else {
+                    if (++seen[kind] <= limit) fallback[total]=1
+                    if (++bucket[kind,inside] <= limit) selected[total]=1
+                }
+                if (total in fallback || total in selected || kind=="show")
                     rows[total]=kind " " substr($0,1,1000)
             }
             END {
                 lag=now-latest/10000
                 aligned = valid && seconds(now) && now+0 >= stop+0 && latest>0 && lag>=-0.02 && lag<=15
                 print "NAC_HOME_DLT_CLOCK mode=" (aligned ? "window" : "fallback"), "before=" start, "after=" stop, "tail_s=10", "latest_ticks=" latest+0, "uptime=" now
+                show_first = show_n - show_limit + 1
+                if (show_first < 1) show_first = 1
+                for (j=show_first; j<=show_n; j++) {
+                    fallback[show_idx[j]]=1
+                    selected[show_idx[j]]=1
+                }
                 for (i=1; i<=total; i++) {
                     if (aligned ? (i in selected) : (i in fallback)) {
                         print "NAC_HOME_DLT", rows[i]

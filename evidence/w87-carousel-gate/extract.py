@@ -19,7 +19,7 @@ ARMS = {
     'a3': '/tmp/w84fact-a3.PuZHdJ',
     'a0b': '/tmp/w84fact-a0b.u20HrO',
 }
-PAT = re.compile(r'NAC_HOME_DLT (input|state|panel|screen) (\d+) .*? (\d{6}) '
+PAT = re.compile(r'NAC_HOME_DLT (input|state|panel|screen|show) (\d+) .*? (\d{6}) '
                  r'\d+ ECU1 (\w+) (\w+) log \w+ V 1 \[ (.*)')
 SEARCHED = ['applicationStarted', 'applicationPaused', 'onEnterUserOnState',
             'onEnterVisualOffState', 'UserOn', 'triggerCachedKey',

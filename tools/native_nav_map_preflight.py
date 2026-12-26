@@ -136,6 +136,21 @@ NDS_TABLES = (
 DRIVE_FORMATS = ("raw", "qcow2")
 WALK_LIMIT = 20000
 
+# Linux 3.10 (i.MX6 guest) rejects these e2fsprogs 1.47 defaults.
+# W3k: EXT4-fs: Couldn't mount because of unsupported optional features.
+# Homebrew e2fsprogs 1.47.4 sets orphan_file as COMPAT 0x1000; 64bit is
+# INCOMPAT 0x0080; metadata_csum is RO_COMPAT 0x0400.
+EXT4_SUPERBLOCK_OFFSET = 1024
+EXT4_FEATURE_COMPAT_OFFSET = 0x5C
+EXT4_FEATURE_INCOMPAT_OFFSET = 0x60
+EXT4_FEATURE_RO_COMPAT_OFFSET = 0x64
+EXT4_FEATURE_COMPAT_ORPHAN_FILE = 0x1000
+EXT4_FEATURE_RO_COMPAT_METADATA_CSUM = 0x0400
+EXT4_FEATURE_INCOMPAT_64BIT = 0x0080
+LINUX310_UNSUPPORTED_FEATURES = ("orphan_file", "metadata_csum", "64bit")
+LINUX310_MKE2FS_REMEDIATION = (
+    "mke2fs -t ext4 -O ^64bit,^metadata_csum,^orphan_file")
+
 GUEST_PROBE = "\n".join([
     "# Read-only nav map probe. Prints what it observed; it stages nothing.",
     "map=%s" % GUEST_MAP_ROOT,
@@ -412,6 +427,125 @@ def inspect_directory_dataset(map_dir: str, kind: str) -> dict:
     info["warnings"] = warnings
     info["ok"] = not reasons
     return info
+
+
+def _u32le(buf: bytes, offset: int) -> int:
+    return int.from_bytes(buf[offset:offset + 4], "little")
+
+
+def read_ext4_superblock_features(path: str) -> dict:
+    """Read-only ext4 feature flags from the primary superblock."""
+    info = {
+        "ok": False,
+        "compat": None,
+        "incompat": None,
+        "ro_compat": None,
+        "features": [],
+        "unsupported_linux310": [],
+        "error": None,
+    }
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(EXT4_SUPERBLOCK_OFFSET)
+            sb = handle.read(1024)
+    except OSError as error:
+        info["error"] = str(error)
+        return info
+    if len(sb) < EXT4_FEATURE_RO_COMPAT_OFFSET + 4:
+        info["error"] = "truncated_superblock"
+        return info
+    if sb[56:58] != b"\x53\xef":
+        info["error"] = "not_ext4_superblock"
+        return info
+    compat = _u32le(sb, EXT4_FEATURE_COMPAT_OFFSET)
+    incompat = _u32le(sb, EXT4_FEATURE_INCOMPAT_OFFSET)
+    ro_compat = _u32le(sb, EXT4_FEATURE_RO_COMPAT_OFFSET)
+    features = []
+    unsupported = []
+    if compat & EXT4_FEATURE_COMPAT_ORPHAN_FILE:
+        features.append("orphan_file")
+        unsupported.append("orphan_file")
+    if ro_compat & EXT4_FEATURE_RO_COMPAT_METADATA_CSUM:
+        features.append("metadata_csum")
+        unsupported.append("metadata_csum")
+    if incompat & EXT4_FEATURE_INCOMPAT_64BIT:
+        features.append("64bit")
+        unsupported.append("64bit")
+    info.update({
+        "ok": True,
+        "compat": compat,
+        "incompat": incompat,
+        "ro_compat": ro_compat,
+        "features": features,
+        "unsupported_linux310": unsupported,
+        "error": None,
+    })
+    return info
+
+
+def parse_debugfs_feature_names(text: str) -> list:
+    names = []
+    for line in text.splitlines():
+        if "Filesystem features:" not in line:
+            continue
+        names.extend(line.split(":", 1)[1].split())
+    return names
+
+
+def inspect_ext4_linux310_features(path: str, debugfs: str | None) -> dict:
+    """Read-only Linux 3.10 mountability check. Never writes the image."""
+    report = {
+        "inspection": None,
+        "features": [],
+        "unsupported_linux310": [],
+        "compat": None,
+        "incompat": None,
+        "ro_compat": None,
+        "debugfs_features": [],
+        "remediation": LINUX310_MKE2FS_REMEDIATION,
+        "ok": True,
+        "error": None,
+    }
+    sb = read_ext4_superblock_features(path)
+    if sb["ok"]:
+        report["inspection"] = "superblock"
+        report["compat"] = sb["compat"]
+        report["incompat"] = sb["incompat"]
+        report["ro_compat"] = sb["ro_compat"]
+        report["features"] = list(sb["features"])
+        report["unsupported_linux310"] = list(sb["unsupported_linux310"])
+    else:
+        report["error"] = sb["error"]
+    debugfs_bin = _debugfs_binary(debugfs)
+    if debugfs_bin and os.path.isfile(debugfs_bin) and os.access(debugfs_bin, os.X_OK):
+        text = _debugfs_text(debugfs_bin, path, "stats")
+        names = parse_debugfs_feature_names(text)
+        if names:
+            report["debugfs_features"] = names
+            report["inspection"] = (
+                "superblock+debugfs" if report["inspection"] else "debugfs")
+            for name in LINUX310_UNSUPPORTED_FEATURES:
+                if name in names and name not in report["unsupported_linux310"]:
+                    report["unsupported_linux310"].append(name)
+                if name in names and name not in report["features"]:
+                    report["features"].append(name)
+    report["ok"] = not report["unsupported_linux310"]
+    return report
+
+
+def apply_ext4_linux310_feature_check(path: str, debugfs: str | None,
+                                     report: dict, reasons: list,
+                                     warnings: list) -> dict:
+    features = inspect_ext4_linux310_features(path, debugfs)
+    report["ext4_features"] = features
+    unsupported = list(features.get("unsupported_linux310") or ())
+    if unsupported:
+        reasons.append("ext4_unsupported_linux310:%s" % ",".join(unsupported))
+        warnings.append(
+            "linux310_ext4_rebuild: %s" % LINUX310_MKE2FS_REMEDIATION)
+    elif features.get("error") and not features.get("debugfs_features"):
+        warnings.append("ext4_features_unverified:%s" % features["error"])
+    return features
 
 
 def image_magic(path: str) -> dict:
@@ -889,6 +1023,9 @@ def preflight(map_path: str | None, *, drive_image: str | None = None,
                 report["share"] = drive_arguments(path, detected, label)
                 if os.access(path, os.W_OK):
                     warnings.append("image_host_writable")
+            if detected == "raw" or magic["format"] == "raw":
+                apply_ext4_linux310_feature_check(
+                    path, debugfs, report, reasons, warnings)
             dumped = inspect_image_dataset(path, _debugfs_binary(debugfs),
                                            warnings)
             dataset = dumped.get("dataset")
@@ -1000,6 +1137,15 @@ def summary_lines(report: dict) -> list:
             str(dataset.get("current_dir")).lower(),
             str(dataset.get("pois_dir")).lower(),
             (dataset.get("tree") or {}).get("entries")))
+    features = report.get("ext4_features")
+    if features:
+        unsupported = features.get("unsupported_linux310") or []
+        lines.append(
+            "  ext4 features: inspection=%s unsupported_linux310=%s"
+            % (features.get("inspection") or "-",
+               ",".join(unsupported) if unsupported else "none"))
+        if unsupported:
+            lines.append("  ext4 remediation: %s" % features.get("remediation"))
     share = report.get("share")
     if share:
         lines.append("  share: %s label=%s"

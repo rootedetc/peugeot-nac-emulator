@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import sqlite3
+import struct
 import subprocess
 import sys
 import tarfile
@@ -90,10 +91,13 @@ def zv_all_zero(size=pfp.PLACEHOLDER_BYTES, header=b"ZV-zlib\x00"):
     return body
 
 
-def ext4_magic_image(path, size=8192):
+def ext4_magic_image(path, size=8192, compat=0, incompat=0, ro_compat=0):
     """A tiny file carrying only the ext4 superblock magic (not mountable)."""
     data = bytearray(b"\x00" * size)
     data[1080:1082] = b"\x53\xef"
+    struct.pack_into("<I", data, 1024 + 0x5C, compat)
+    struct.pack_into("<I", data, 1024 + 0x60, incompat)
+    struct.pack_into("<I", data, 1024 + 0x64, ro_compat)
     return write_bytes(path, bytes(data))
 
 
@@ -807,6 +811,91 @@ class TomTomOwnerLayoutTests(FixtureCase):
             report = pfp.preflight(source, drive_image=image)
             self.assertEqual(report["verdict"], "FAIL")
             self.assertIn("image_dataset_mismatch:ROOT.NDS", report["reasons"])
+
+
+class Ext4Linux310FeatureTests(FixtureCase):
+    def test_superblock_orphan_file_fails_without_debugfs(self):
+        image = ext4_magic_image(
+            self.path("orphan.ext4"),
+            compat=pfp.EXT4_FEATURE_COMPAT_ORPHAN_FILE)
+        report = pfp.preflight(image, debugfs=self.path("no-such-debugfs"))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("ext4_unsupported_linux310:orphan_file", report["reasons"])
+        self.assertTrue(any(pfp.LINUX310_MKE2FS_REMEDIATION in warning
+                            for warning in report["warnings"]))
+        self.assertEqual(report["ext4_features"]["unsupported_linux310"],
+                         ["orphan_file"])
+
+    def test_superblock_metadata_csum_and_64bit_fail(self):
+        image = ext4_magic_image(
+            self.path("csum64.ext4"),
+            incompat=pfp.EXT4_FEATURE_INCOMPAT_64BIT,
+            ro_compat=pfp.EXT4_FEATURE_RO_COMPAT_METADATA_CSUM)
+        report = pfp.preflight(image, debugfs=self.path("no-such-debugfs"))
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertIn("metadata_csum", report["ext4_features"]["unsupported_linux310"])
+        self.assertIn("64bit", report["ext4_features"]["unsupported_linux310"])
+        self.assertTrue(any(reason.startswith("ext4_unsupported_linux310:")
+                            for reason in report["reasons"]))
+
+    def test_linux310_compatible_magic_image_does_not_fail_features(self):
+        image = ext4_magic_image(self.path("compat.ext4"))
+        features = pfp.inspect_ext4_linux310_features(
+            image, self.path("no-such-debugfs"))
+        self.assertTrue(features["ok"])
+        self.assertEqual(features["unsupported_linux310"], [])
+
+    @unittest.skipUnless(e2fs.find_e2fs_tool("mke2fs") and e2fs.find_e2fs_tool("debugfs"),
+                         "mke2fs/debugfs (e2fsprogs) not installed")
+    def test_default_mke2fs_features_fail_linux310_preflight(self):
+        source = Path(self.path("src"))
+        make_dataset(source)
+        image = self.path("default-features.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-L", pfp.DEFAULT_LABEL, "-d",
+             str(source), image, "8M"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        features = pfp.inspect_ext4_linux310_features(image, None)
+        if not features["unsupported_linux310"]:
+            self.skipTest("host mke2fs did not enable 3.10-unsupported features")
+        report = pfp.preflight(image)
+        self.assertEqual(report["verdict"], "FAIL")
+        self.assertTrue(any(reason.startswith("ext4_unsupported_linux310:")
+                            for reason in report["reasons"]))
+        self.assertTrue(any(pfp.LINUX310_MKE2FS_REMEDIATION in warning
+                            for warning in report["warnings"]))
+
+    @unittest.skipUnless(e2fs.find_e2fs_tool("mke2fs") and e2fs.find_e2fs_tool("debugfs"),
+                         "mke2fs/debugfs (e2fsprogs) not installed")
+    def test_linux310_compat_mke2fs_image_passes_feature_check(self):
+        source = Path(self.path("src"))
+        make_dataset(source)
+        image = self.path("linux310.ext4")
+        mke2fs = e2fs.find_e2fs_tool("mke2fs") or e2fs.find_e2fs_tool("mkfs.ext4")
+        subprocess.run(
+            [mke2fs, "-q", "-t", "ext4", "-O",
+             "^64bit,^metadata_csum,^orphan_file", "-L", pfp.DEFAULT_LABEL,
+             "-d", str(source), image, "8M"],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        report = pfp.preflight(image)
+        self.assertEqual(report["verdict"], "PASS", report["reasons"])
+        self.assertEqual(report["ext4_features"]["unsupported_linux310"], [])
+        self.assertTrue(report["ready_for_map_frame"])
+
+    def test_owner_map_image_passes_linux310_feature_check(self):
+        owner = "/Users/marko/nac-owner-map-w4/nac-owner-map-w4.ext4"
+        if not os.path.isfile(owner):
+            self.skipTest("owner map image not present")
+        features = pfp.inspect_ext4_linux310_features(owner, None)
+        self.assertTrue(features["ok"], features)
+        self.assertEqual(features["unsupported_linux310"], [])
+        report = pfp.preflight(owner)
+        self.assertNotIn("ext4_unsupported_linux310",
+                         " ".join(report["reasons"]))
+        self.assertEqual(
+            (report.get("ext4_features") or {}).get("unsupported_linux310"),
+            [])
 
 
 if __name__ == "__main__":
