@@ -20,9 +20,11 @@
 #   ./run-native-qemu.sh --scale 2                   same, frame fitted to screen
 #   ./run-native-qemu.sh --headless                  same lane, no window
 #   ./run-native-qemu.sh --full                      stock UI + phone/Wi-Fi and radio mocks
+#                 One command on macOS Cocoa and Linux SDL2 (through the gate).
 #   ./run-native-qemu.sh --connectivity-mocks        phone/Wi-Fi mocks only
 #   ./run-native-qemu.sh --full --audio-live --usb-mp3 MUSIC --nav-map MAP
 #                 Add host audio, local MP3 media and an owner-supplied map.
+#                 TomTom owner maps need PSA.NKS to decrypt map tiles.
 #   ./run-native-qemu.sh --stock-os --prepare-only   assemble/print, never boot
 #   ./run-native-qemu.sh --stock-os                  minimal lane (no UI/vcar)
 #   ./run-native-qemu.sh --stock-ui                  alias of the bare default
@@ -322,23 +324,34 @@ while [ "$#" -gt 0 ]; do
         --print-config) print_config=1; shift ;;
         -h|--help)
             cat <<'EOF'
-Usage: sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui [OPTIONS]
+Usage: sh tools/qemu_gate.sh ./run-native-qemu.sh --full [OPTIONS]
 
+One-command interactive session on both platforms (always through the gate):
+  NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
+    ./run-native-qemu.sh --full
+
+macOS opens a Cocoa window. A Linux desktop opens an SDL2 window when
+DISPLAY or WAYLAND_DISPLAY is set and the QEMU build includes SDL2.
 With no options the launcher opens the stock UI with HMI apps and a virtual
-car. macOS uses Cocoa. A Linux desktop with an SDL2-enabled build uses SDL2.
+car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
 
-  --full                  Add Phone/BT, Wi-Fi and radio mocks to the stock UI
+  --full                  Stock UI plus Phone/BT, Wi-Fi and radio mocks
+  --stock-ui              Interactive stock UI (bare command default)
   --connectivity-mocks    Enable Phone/BT and Wi-Fi mocks
   --radio-mock            Enable the radio mock
   --usb-mp3 FILE_OR_DIR   Attach local MP3s as a USB stick
   --nav-map IMG           Attach an owner-supplied read-only Navigation map
+                          TomTom owner maps need PSA.NKS to decrypt map tiles
   --audio-live            Send guest audio to the host
+                          macOS: CoreAudio. Linux: PulseAudio (pa audiodev)
   --audio-serial          Select the serial audio bridge
   --savevm DIR            Boot for snapshot capture and print the save command
   --loadvm DIR            Resume with the same options and media paths
   --headless              Disable the window
   --display BACKEND       Select cocoa, sdl or none
-  --scale N               Fit the window when N is greater than 1
+  --scale N               Fit the 1920x720 panel when N is greater than 1
+                          Cocoa: zoom-to-fit. SDL2: fullscreen
+  --zoom-to-fit           Fit the panel (Cocoa zoom-to-fit / SDL2 fullscreen)
   --mem SIZE              Guest memory, e.g. 2G
   --stock-os              Select the minimal stock-systemd lane
   --vcar / --no-vcar      Enable or disable the virtual-car overlay
@@ -346,9 +359,23 @@ car. macOS uses Cocoa. A Linux desktop with an SDL2-enabled build uses SDL2.
   --print-config          Print resolved options and exit without QEMU
   --prepare-only          Assemble boot artifacts and exit before guest boot
 
-The window uses mouse-as-touch. Run the printed HOME command to open the
-carousel. See README.md for asset requirements and snapshot examples.
+The window uses mouse-as-touch. The carousel opens on HOME, not at boot.
+After the launcher prints NAC_VUC_HOME and NAC_VUC_INJECT, from another
+terminal:
+  python3 tools/native_vuc_rtp.py --home-counter PATH home
+  macOS: /usr/bin/python3 tools/nac_quick_buttons.py --home-counter PATH --queue PATH
+  Linux: python3 tools/nac_quick_buttons.py --home-counter PATH --queue PATH
+         (install python3-tk; needs a graphical session)
 
+Host prerequisites:
+  QEMU binary   $HOME/nac-qemu-native/qemu-system-arm
+                build: sh tools/build_qemu_native.sh
+  NAC_ASSETS    point at the populated checkout when this tree has no firmware
+  macOS         brew install e2fsprogs  (keg-only; the launcher searches sbin)
+  Linux SDL2    libsdl2-dev, then rebuild QEMU with SDL enabled
+  Linux audio   libpulse-dev plus a running PulseAudio/PipeWire-pulse session
+
+See README.md for asset requirements and snapshot examples.
 Disks use snapshots. NAC_STOCK_VUC_PERSIST=0 disables the disposable medium.
 vehicle_tested=false installable=false installability_verified=false
 EOF
@@ -1147,9 +1174,53 @@ if [ "$stock_ui" = 1 ] && [ "$headed_interactive" = 1 ] && [ "$gal_shim" = 1 ] &
     esac
     echo "NAC_NATIVE_VUC_SYNC=1 source=$vuc_sync_source" >&2
 fi
+missing_native_file() {
+    missing_path=$1
+    echo "run-native-qemu.sh: missing $missing_path" >&2
+    case $missing_path in
+        "$qemu"|*/qemu-system-arm)
+            echo "  QEMU binary not found. Build the patched native binary:" >&2
+            echo "    export QEMU_SRC=/tmp/nac-native-11.1.4" >&2
+            echo "    sh tools/build_qemu_native.sh" >&2
+            echo "  Default install path: \$HOME/nac-qemu-native/qemu-system-arm" >&2
+            echo "  Override with NAC_QEMU=/path/to/qemu-system-arm" >&2
+            ;;
+        *)
+            echo "  Native assets are missing from $assets" >&2
+            echo "  Set NAC_ASSETS to the populated checkout that holds firmware," >&2
+            echo "  images, Zig and the boot initramfs (see ASSETS.md)." >&2
+            if [ -z "${NAC_ASSETS:-}" ]; then
+                echo "  Example: export NAC_ASSETS=\$HOME/Documents/peugeot" >&2
+            fi
+            ;;
+    esac
+    exit 1
+}
 for file in "$img/board-rt.dtb" "$img/zImage" "$img/rootfs-sd.img" "$base" "$qemu"; do
-    [ -s "$file" ] || { echo "Missing $file" >&2; exit 1; }
+    [ -s "$file" ] || missing_native_file "$file"
 done
+# Headed SDL and Linux --audio-live fail closed with a rebuild hint instead of
+# a late QEMU parser error. -display help / -audiodev help print and exit.
+if [ "$print_config" = 0 ] && [ -x "$qemu" ]; then
+    case $display in
+        sdl|sdl,*)
+            if ! "$qemu" -display help 2>&1 | grep -qx 'sdl'; then
+                echo "run-native-qemu.sh: this QEMU has no SDL2 display backend" >&2
+                echo "  Linux headed windows need SDL2: install libsdl2-dev (Debian/Ubuntu) or sdl2," >&2
+                echo "  then rebuild: QEMU_SRC=/tmp/nac-native-11.1.4 sh tools/build_qemu_native.sh" >&2
+                echo "  Or pass --headless for a serial-only lane." >&2
+                exit 2
+            fi
+            ;;
+    esac
+    if [ "$(uname -s)" = Linux ] && [ "$stock_ui" = 1 ] && [ "$display" = none ] &&
+       [ -z "$display_flag" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] &&
+       ! "$qemu" -display help 2>&1 | grep -qx 'sdl'; then
+        echo "run-native-qemu.sh: Linux desktop has a display server, but this QEMU has no SDL2 backend" >&2
+        echo "  staying headless (display=none). Install libsdl2-dev and rebuild QEMU for a window:" >&2
+        echo "    QEMU_SRC=/tmp/nac-native-11.1.4 sh tools/build_qemu_native.sh" >&2
+    fi
+fi
 # Host tools this lane shells out to. dtc is the device-tree compiler (not part
 # of QEMU, and absent from many minimal Linux hosts), so a missing one used to
 # surface as a bare 'dtc: not found' after the asset work. Name it up front with
@@ -1375,6 +1446,8 @@ PY
         fi
         if [ "$nav_pf_rc" = 2 ] && [ -z "$nav_map_dir" ]; then
             echo "  debugfs (e2fsprogs) is absent: pass NAC_NAV_MAP_DIR=<owner-export-dir> for paired preflight or install e2fsprogs" >&2
+            echo "  macOS: brew install e2fsprogs  (keg-only sbin is searched automatically)" >&2
+            echo "  Linux: apt install e2fsprogs" >&2
         fi
         exit "$nav_pf_rc"
     fi
@@ -1447,7 +1520,7 @@ if [ "$mode" = stock ]; then
     else
         native_cpio="$tmp/native.cpio.gz"
         mkdir -p "$tmp/fb0/nac-full/helpers"
-        [ -s "$zig" ] || { echo "Missing $zig" >&2; exit 1; }
+        [ -s "$zig" ] || missing_native_file "$zig"
         mkdir "$tmp/nac"
         "$zig" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
             -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \
@@ -2111,7 +2184,10 @@ EOF
                 vuc_persist=0
                 export NAC_STOCK_VUC_PERSIST=0
                 echo "NAC_STOCK_VUC_PERSIST auto=1 state=skipped rc=$vuc_rc reason=stage-failed" >&2
-                echo '  /Data/mnt-wt stays on the disposable tmpfs; stage the guest ntw.ko (NAC_ASSETS) and install e2fsprogs (mkfs.ext4; macOS: brew install e2fsprogs), or set NAC_STOCK_VUC_PERSIST=0 to silence' >&2
+                echo '  /Data/mnt-wt stays on the disposable tmpfs; stage the guest ntw.ko (NAC_ASSETS) and install e2fsprogs (mkfs.ext4).' >&2
+                echo '  macOS: brew install e2fsprogs  (keg-only; the launcher searches /opt/homebrew/opt/e2fsprogs/sbin and /usr/local/opt/e2fsprogs/sbin)' >&2
+                echo '  Linux: apt install e2fsprogs   (mkfs.ext4 lives in /usr/sbin)' >&2
+                echo '  or set NAC_STOCK_VUC_PERSIST=0 to silence' >&2
             else
                 exit 2
             fi
@@ -2308,7 +2384,12 @@ if [ -n "$snapshot_mode" ]; then
         fi
         if [ "$vuc_inject" = 1 ] && [ -n "${NAC_VUC_INJECT_PATH:-}" ]; then
             echo "NAC_VUC_INJECT path=$NAC_VUC_INJECT_PATH" >&2
-            echo "  quick buttons: python3 tools/nac_quick_buttons.py --home-counter ${NAC_VUC_HOME_TRIGGER_PATH:-} --queue $NAC_VUC_INJECT_PATH" >&2
+            if [ "$(uname -s)" = Darwin ]; then
+                echo "  quick buttons: /usr/bin/python3 tools/nac_quick_buttons.py --home-counter ${NAC_VUC_HOME_TRIGGER_PATH:-} --queue $NAC_VUC_INJECT_PATH" >&2
+            else
+                echo "  quick buttons: python3 tools/nac_quick_buttons.py --home-counter ${NAC_VUC_HOME_TRIGGER_PATH:-} --queue $NAC_VUC_INJECT_PATH" >&2
+                echo "    Linux Tk: install python3-tk if the window fails to open" >&2
+            fi
         fi
         set -- -loadvm nac-ready "$@"
     fi
@@ -2400,9 +2481,22 @@ if [ "$audio_device" = usb ]; then
     audio_qemu_args=$(python3 tools/native_audio_device.py --live --bus "$audio_usb_bus" $audio_backend_args) || {
         echo "run-native-qemu.sh: --audio-live cannot build the USB-audio device (see above)" >&2
         exit 1; }
+    audio_backend_spec=$(python3 tools/native_audio_device.py --live --print-backend $audio_backend_args)
+    case $audio_backend_spec in
+        pa|pa,*)
+            if [ -x "$qemu" ] && ! "$qemu" -audiodev help 2>&1 | grep -qx 'pa'; then
+                echo "run-native-qemu.sh: --audio-live needs the PulseAudio audiodev in this QEMU" >&2
+                echo "  Linux: install libpulse-dev (Debian/Ubuntu) or pulseaudio-libs-devel, then rebuild:" >&2
+                echo "    QEMU_SRC=/tmp/nac-native-11.1.4 sh tools/build_qemu_native.sh" >&2
+                echo "  Also keep a PulseAudio or PipeWire-pulse session running on the host." >&2
+                echo "  Or omit --audio-live to keep the null sink." >&2
+                exit 2
+            fi
+            ;;
+    esac
     # shellcheck disable=SC2086
     set -- $audio_qemu_args "$@"
-    echo "NAC_NATIVE_AUDIO_USB device=usb-audio bus=$audio_usb_bus backend=$(python3 tools/native_audio_device.py --live --print-backend $audio_backend_args)" >&2
+    echo "NAC_NATIVE_AUDIO_USB device=usb-audio bus=$audio_usb_bus backend=$audio_backend_spec" >&2
 fi
 # Lane 3 VUC/persist argv: empty unless NAC_STOCK_VUC_PERSIST=1 sourced a hook
 # that set it, so the default command line is exactly the one every earlier
@@ -2593,8 +2687,14 @@ if [ "$stock_ui" = 1 ] && [ "$headed_interactive" = 1 ] && [ "$snapshot_mode" !=
     printf 'Open the app carousel after boot: python3 tools/native_vuc_rtp.py --home-counter "%s" home\n' \
         "$NAC_VUC_HOME_TRIGGER_PATH" >&2
     if [ "$vuc_inject" = 1 ]; then
-        printf 'Quick buttons: python3 tools/nac_quick_buttons.py --home-counter "%s" --queue "%s"\n' \
-            "$NAC_VUC_HOME_TRIGGER_PATH" "$NAC_VUC_INJECT_PATH" >&2
+        if [ "$(uname -s)" = Darwin ]; then
+            printf 'Quick buttons: /usr/bin/python3 tools/nac_quick_buttons.py --home-counter "%s" --queue "%s"\n' \
+                "$NAC_VUC_HOME_TRIGGER_PATH" "$NAC_VUC_INJECT_PATH" >&2
+        else
+            printf 'Quick buttons: python3 tools/nac_quick_buttons.py --home-counter "%s" --queue "%s"\n' \
+                "$NAC_VUC_HOME_TRIGGER_PATH" "$NAC_VUC_INJECT_PATH" >&2
+            printf '  Linux Tk: install python3-tk if the window fails to open\n' >&2
+        fi
     fi
 fi
 "$qemu" -M sabrelite -accel "$accel" -smp "$smp" -m "$mem" \

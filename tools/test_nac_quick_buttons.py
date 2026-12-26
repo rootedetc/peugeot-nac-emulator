@@ -4,8 +4,11 @@ import unittest
 from pathlib import Path
 
 from nac_quick_buttons import (BUTTON_COMMANDS, FMUX_BUTTONS, QUEUE_REQUIRED,
-                               UNKNOWN_MAPPING, button_enabled, lane_feedback,
-                               send_button, tip_for, tk_unavailable_hint)
+                               UNKNOWN_MAPPING, WINDOW_BANNER, WINDOW_HINT,
+                               WINDOW_TITLE, button_enabled, lane_feedback,
+                               python_for_tk, quick_button_command,
+                               send_button, session_hint, tip_for,
+                               tk_unavailable_hint)
 from native_vuc_rtp import (VUC_FMUX_KEYS, encode_command, fmux_key_frame,
                             home_key_frame, queue_text)
 
@@ -136,6 +139,29 @@ class QuickButtonsTest(unittest.TestCase):
             self.assertIn("/usr/bin/python3", hint)
         else:
             self.assertIn("python3-tk", hint)
+
+    def test_window_copy_is_shared_across_platforms(self):
+        self.assertEqual(WINDOW_TITLE, "NAC quick buttons")
+        self.assertIn("VUC channel 5", WINDOW_BANNER)
+        self.assertIn("HOME opens the carousel", WINDOW_HINT)
+        self.assertIn("Grey buttons", WINDOW_HINT)
+        command = quick_button_command("/tmp/home.count", "/tmp/inject.hex")
+        self.assertIn("tools/nac_quick_buttons.py", command)
+        self.assertIn("--home-counter /tmp/home.count", command)
+        self.assertIn("--queue /tmp/inject.hex", command)
+        if os.uname().sysname == "Darwin":
+            self.assertEqual(python_for_tk(), "/usr/bin/python3")
+            self.assertTrue(command.startswith("/usr/bin/python3 "))
+        else:
+            self.assertEqual(python_for_tk(), "python3")
+            self.assertTrue(command.startswith("python3 "))
+
+    def test_session_hint_names_missing_paths(self):
+        self.assertIn("HOME and the 10 verified FMUX keys",
+                      session_hint(path="/tmp/q", home_counter="/tmp/h"))
+        self.assertIn("Pass --queue", session_hint(home_counter="/tmp/h"))
+        self.assertIn("Pass --home-counter", session_hint(path="/tmp/q"))
+        self.assertIn("--home-counter", session_hint())
 
     def test_headless_linux_refuses_before_importing_tk(self):
         from unittest.mock import patch

@@ -142,6 +142,31 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         self.assertIn("/usr/sbin:/sbin:/usr/local/sbin", check)
         self.assertIn("/opt/homebrew/opt/e2fsprogs/sbin", check)
 
+    def test_help_and_readme_cover_full_on_both_platforms(self):
+        help_text = subprocess.run(
+            ["sh", str(LAUNCHER), "--help"], cwd=str(REPO),
+            env=clean_env(), capture_output=True, text=True, timeout=120)
+        self.assertEqual(help_text.returncode, 0, help_text.stderr)
+        readme = (REPO / "README.md").read_text()
+        for blob in (help_text.stdout, readme):
+            self.assertIn("--full", blob)
+            self.assertIn("Cocoa", blob)
+            self.assertIn("SDL2", blob)
+            self.assertIn("PSA.NKS", blob)
+            self.assertIn("vehicle_tested=false", blob)
+            self.assertIn("installable=false", blob)
+        self.assertIn("--savevm", help_text.stdout)
+        self.assertIn("--loadvm", help_text.stdout)
+        self.assertIn("--scale", help_text.stdout)
+        self.assertIn("libsdl2-dev", help_text.stdout)
+        self.assertIn("libpulse-dev", help_text.stdout)
+
+    def test_headed_quick_button_launch_line_is_platform_specific(self):
+        text = LAUNCHER.read_text()
+        self.assertIn('/usr/bin/python3 tools/nac_quick_buttons.py', text)
+        self.assertIn('python3 tools/nac_quick_buttons.py', text)
+        self.assertIn('Linux Tk: install python3-tk', text)
+
 
 if __name__ == "__main__":
     unittest.main()

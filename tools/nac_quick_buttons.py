@@ -42,6 +42,12 @@ FMUX_BUTTONS = tuple(
     label for label, command in BUTTON_COMMANDS.items() if command is not None
 )
 POLL_MS = 500
+WINDOW_TITLE = "NAC quick buttons"
+WINDOW_BANNER = "NAC faceplate keys (VUC channel 5)"
+WINDOW_HINT = (
+    "HOME opens the carousel. Grey buttons have no verified VUC frame. "
+    "Status shows the live HOME counter and inject-queue size."
+)
 
 
 def tip_for(label):
@@ -127,11 +133,44 @@ def tk_unavailable_hint():
             "(Debian/Ubuntu) or python3-tkinter.")
 
 
+def python_for_tk():
+    """Interpreter that typically has Tk on this platform."""
+    if os.uname().sysname == "Darwin":
+        return "/usr/bin/python3"
+    return "python3"
+
+
+def quick_button_command(home_counter="PATH", queue="PATH"):
+    return ("%s tools/nac_quick_buttons.py --home-counter %s --queue %s"
+            % (python_for_tk(), home_counter, queue))
+
+
+def session_hint(path=None, home_counter=None):
+    """Explain which controls can send with the given launcher paths."""
+    if path is not None and home_counter is not None:
+        return "HOME and the 10 verified FMUX keys are ready."
+    if home_counter is not None:
+        return "HOME is ready. Pass --queue for Media, Climate and the other FMUX keys."
+    if path is not None:
+        return "Queue is ready. Pass --home-counter so HOME uses the native counter."
+    return "Provide --home-counter or the running VM's VUC queue path."
+
+
 def show_window(tk, root, path, home_counter=None):
-    root.title("NAC quick buttons")
-    root.minsize(720, 220)
+    root.title(WINDOW_TITLE)
+    root.minsize(760, 280)
     panel = tk.Frame(root, padx=10, pady=10)
     panel.pack(fill="both", expand=True)
+    tk.Label(panel, text=WINDOW_BANNER, anchor="w",
+             font=("TkDefaultFont", 12, "bold")).grid(
+        row=0, column=0, columnspan=7, sticky="ew")
+    tk.Label(panel, text=WINDOW_HINT, anchor="w", wraplength=720,
+             justify="left").grid(
+        row=1, column=0, columnspan=7, sticky="ew", pady=(0, 4))
+    session = tk.StringVar(value=session_hint(path, home_counter))
+    tk.Label(panel, textvariable=session, anchor="w", wraplength=720,
+             justify="left").grid(
+        row=2, column=0, columnspan=7, sticky="ew", pady=(0, 8))
     status = tk.StringVar(value=lane_feedback(path, home_counter))
     tooltip = None
 
@@ -176,9 +215,10 @@ def show_window(tk, root, path, home_counter=None):
         else:
             refresh_status("%s queued" % label)
 
-    last_row = 0
+    last_row = 2
     for index, (label, command) in enumerate(BUTTON_COMMANDS.items()):
         row, column = divmod(index, 7)
+        row += 3
         last_row = row
         button = tk.Button(panel, text=label, command=partial(press, label),
                            width=16)
@@ -189,7 +229,7 @@ def show_window(tk, root, path, home_counter=None):
             button.configure(state=tk.DISABLED)
         panel.grid_columnconfigure(column, weight=1)
 
-    tk.Label(panel, textvariable=status, anchor="w", wraplength=680,
+    tk.Label(panel, textvariable=status, anchor="w", wraplength=720,
              justify="left").grid(
         row=last_row + 1, column=0, columnspan=7, sticky="ew", pady=(8, 0)
     )
@@ -199,7 +239,11 @@ def show_window(tk, root, path, home_counter=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=("macOS: /usr/bin/python3 tools/nac_quick_buttons.py ...  "
+                "Linux: python3 tools/nac_quick_buttons.py ... "
+                "(install python3-tk). Same labels and status line on both."))
     parser.add_argument("queue", nargs="?", type=Path,
                         default=os.environ.get("NAC_VUC_INJECT_PATH")
                         or os.environ.get("NAC_VUC_INJECT"),

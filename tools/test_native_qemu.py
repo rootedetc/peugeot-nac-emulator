@@ -554,13 +554,73 @@ class StockUiErgonomics(unittest.TestCase):
                              env=self.clean_env(), capture_output=True,
                              text=True, timeout=120)
         self.assertEqual(res.returncode, 0, res.stderr)
-        for token in ('sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui',
-                      '--stock-ui', '--scale', '--headless', '--print-config',
-                      '--radio-mock', '--audio-live', '--usb-mp3', '--nav-map',
-                      '--savevm', '--loadvm',
-                      'NAC_STOCK_VUC_PERSIST', 'vehicle_tested=false',
-                      'installable=false'):
+        for token in ('sh tools/qemu_gate.sh ./run-native-qemu.sh --full',
+                      '--full', '--stock-ui', '--scale', '--headless',
+                      '--print-config', '--radio-mock', '--audio-live',
+                      '--usb-mp3', '--nav-map', '--savevm', '--loadvm',
+                      'Cocoa', 'SDL2', 'PSA.NKS', 'NAC_ASSETS',
+                      'e2fsprogs', 'libsdl2-dev', 'libpulse-dev',
+                      'nac_quick_buttons.py', '/usr/bin/python3',
+                      'python3-tk', 'NAC_STOCK_VUC_PERSIST',
+                      'vehicle_tested=false', 'installable=false',
+                      'installability_verified=false'):
             self.assertIn(token, res.stdout)
+
+    def test_readme_documents_full_on_cocoa_and_sdl(self):
+        readme = (ROOT / 'README.md').read_text()
+        for token in ('./run-native-qemu.sh --full',
+                      'Cocoa on macOS and SDL2',
+                      '--audio-live', '--usb-mp3', '--nav-map',
+                      '--savevm', '--loadvm', '--scale 2',
+                      'PSA.NKS', 'NAC_ASSETS', 'e2fsprogs',
+                      'libsdl2-dev', 'libpulse-dev',
+                      '/usr/bin/python3 tools/nac_quick_buttons.py',
+                      'python3-tk',
+                      'vehicle_tested=false', 'installable=false',
+                      'installability_verified=false'):
+            self.assertIn(token, readme)
+
+    def test_missing_assets_and_qemu_name_the_fix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            assets = Path(tmp) / 'empty-assets'
+            assets.mkdir()
+            res = subprocess.run(
+                [str(self.LAUNCHER), '--prepare-only'],
+                env=self.clean_env(NAC_ASSETS=str(assets)),
+                capture_output=True, text=True, timeout=120)
+            self.assertEqual(res.returncode, 1, res.stderr)
+            self.assertIn('missing', res.stderr)
+            self.assertIn('NAC_ASSETS', res.stderr)
+            self.assertIn(str(assets), res.stderr)
+
+            img = assets / 'firmware/w4-44.07.33.32/emulator/images'
+            img.mkdir(parents=True)
+            for name in ('board-rt.dtb', 'zImage', 'rootfs-sd.img'):
+                (img / name).write_bytes(b'nac-offline-stub')
+            initrd = assets / 'emulator-rt/images'
+            initrd.mkdir(parents=True)
+            (initrd / 'rt-stock-full.cpio.gz').write_bytes(b'nac-offline-stub')
+            missing_qemu = Path(tmp) / 'no-qemu-system-arm'
+            res = subprocess.run(
+                [str(self.LAUNCHER), '--prepare-only'],
+                env=self.clean_env(NAC_ASSETS=str(assets),
+                                   NAC_QEMU=str(missing_qemu)),
+                capture_output=True, text=True, timeout=120)
+            self.assertEqual(res.returncode, 1, res.stderr)
+            self.assertIn(str(missing_qemu), res.stderr)
+            self.assertIn('build_qemu_native.sh', res.stderr)
+            self.assertIn('NAC_QEMU', res.stderr)
+
+    def test_launcher_names_sdl_pulse_and_e2fs_fixes(self):
+        script = self.LAUNCHER.read_text()
+        for token in ('this QEMU has no SDL2 display backend',
+                      'libsdl2-dev',
+                      '--audio-live needs the PulseAudio audiodev',
+                      'libpulse-dev',
+                      'brew install e2fsprogs',
+                      'apt install e2fsprogs',
+                      '/opt/homebrew/opt/e2fsprogs/sbin'):
+            self.assertIn(token, script)
 
     def test_unknown_argument_still_fails_closed(self):
         res = subprocess.run([str(self.LAUNCHER), '--stock-ui', '--bogus'],
