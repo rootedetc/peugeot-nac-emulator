@@ -297,9 +297,14 @@ nac_mock_w4_nav_unit_loaded() {
 
 nac_mock_w4_stage_nav_data() {
     # Shipped positioning.xml writes under .../navengine/etc/positioning/, and
-    # navkit/genkit/positioning-app run as User=stdOVIPuser.
+    # NavKitApp references ./home, ./persistent, ./content, ./sharedContent,
+    # ./temporary (0x1f8e80). navkit/genkit/positioning-app run as stdOVIPuser.
     _nac_nav_run=${NAC_MOCK_NAV_RUN_DIR:-/run/navkit}
     mkdir -p "$NAC_MOCK_NAV_DATA/etc" \
+             "$NAC_MOCK_NAV_DATA/home" \
+             "$NAC_MOCK_NAV_DATA/content" \
+             "$NAC_MOCK_NAV_DATA/sharedContent" \
+             "$NAC_MOCK_NAV_DATA/temporary" \
              "$NAC_MOCK_NAV_DATA/persistent" \
              "$NAC_MOCK_NAV_DATA/positioning/settings" \
              "$NAC_MOCK_NAV_DATA/positioning/logs" \
@@ -310,6 +315,25 @@ nac_mock_w4_stage_nav_data() {
     if [ -d "${NAC_MOCK_NAV_ETC_SRC:-/etc/navkit}" ] && \
        [ ! -f "$NAC_MOCK_NAV_DATA/etc/deauville-genkit-config.xml" ]; then
         cp -a "${NAC_MOCK_NAV_ETC_SRC:-/etc/navkit}/." "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
+    fi
+    # Enable console="1" on RAM-only copies of logCfg.xml (never touches
+    # shipped /etc/navkit/logCfg.xml) so NavKitMain and GenKit emit their
+    # shipped loglevel=40 diagnostics to journald.
+    if [ "${NAC_MOCK_NAV_LOG_CONSOLE:-1}" = "1" ]; then
+        if [ -f "$NAC_MOCK_NAV_DATA/etc/logCfg.xml" ]; then
+            sed 's/console="0"/console="1"/' "$NAC_MOCK_NAV_DATA/etc/logCfg.xml" \
+                > "$NAC_MOCK_NAV_DATA/etc/logCfg.xml.tmp" 2>/dev/null && \
+                mv "$NAC_MOCK_NAV_DATA/etc/logCfg.xml.tmp" "$NAC_MOCK_NAV_DATA/etc/logCfg.xml"
+            rm -f "$NAC_MOCK_NAV_DATA/etc/logCfg.xml.tmp" 2>/dev/null || true
+            echo "NAC_MOCK_NAV_LOGCFG target=etc console=1"
+        fi
+        if [ ! -f "$NAC_MOCK_NAV_DATA/home/logCfg.xml" ]; then
+            cat > "$NAC_MOCK_NAV_DATA/home/logCfg.xml" <<'NAC_LOGCFG_EOF'
+<?xml version="1.0" ?>
+<log name="default" loglevel="40" enabled="1" override="1" uselinenumbers="1" timestamp="1" console="1" thirdparty="1" />
+NAC_LOGCFG_EOF
+            echo "NAC_MOCK_NAV_LOGCFG target=home console=1"
+        fi
     fi
     # Stage an explicitly labelled placeholder factory data tree in NavKitApp's
     # WorkingDirectory (see notes/nav-emulator-fdt-2026-11-29.md). Never

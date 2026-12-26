@@ -278,6 +278,9 @@ class NavMapCliConfigTests(unittest.TestCase):
             etc_src = tmp / "etc-navkit"
             etc_src.mkdir()
             (etc_src / "deauville-genkit-config.xml").write_text("<config/>\n")
+            (etc_src / "logCfg.xml").write_text(
+                '<log name="default" loglevel="40" console="0" />\n'
+            )
             nav_data = tmp / "navengine"
             nav_run = tmp / "run-navkit"
             nav_map = tmp / "map"
@@ -304,9 +307,30 @@ class NavMapCliConfigTests(unittest.TestCase):
             self.assertNotIn("mkdir", res.stdout)
             self.assertFalse((nav_map / "current").exists())
             self.assertTrue((nav_data / "etc/deauville-genkit-config.xml").is_file())
+            self.assertTrue((nav_data / "home").is_dir())
+            self.assertTrue((nav_data / "content").is_dir())
+            self.assertTrue((nav_data / "sharedContent").is_dir())
+            self.assertTrue((nav_data / "temporary").is_dir())
             self.assertTrue((nav_data / "persistent").is_dir())
             self.assertTrue((nav_data / "etc/positioning/settings").is_dir())
             self.assertTrue((nav_data / "etc/positioning/logs").is_dir())
+            # RAM-only logCfg.xml copies enable console="1"; source stays untouched.
+            self.assertIn('console="0"', (etc_src / "logCfg.xml").read_text())
+            self.assertIn('console="1"', (nav_data / "etc/logCfg.xml").read_text())
+            self.assertIn('console="1"', (nav_data / "home/logCfg.xml").read_text())
+            self.assertIn("NAC_MOCK_NAV_LOGCFG target=etc console=1", res.stdout)
+            self.assertIn("NAC_MOCK_NAV_LOGCFG target=home console=1", res.stdout)
+            # Existing home/logCfg.xml is preserved, and opt-out disables rewrites.
+            (nav_data / "home/logCfg.xml").write_text("<custom-log/>\n")
+            (nav_data / "etc/logCfg.xml").write_text('<log name="default" console="0" />\n')
+            env_off = dict(env, NAC_MOCK_NAV_LOG_CONSOLE="0")
+            res_off = subprocess.run(
+                ["sh", "-c", f'. "{hook}"; nac_mock_w4_stage_nav_data'],
+                env=env_off, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual((nav_data / "home/logCfg.xml").read_text(), "<custom-log/>\n")
+            self.assertIn('console="0"', (nav_data / "etc/logCfg.xml").read_text())
+            self.assertNotIn("NAC_MOCK_NAV_LOGCFG", res_off.stdout)
             self.assertTrue(nav_run.is_dir())
             self.assertEqual(nav_run.stat().st_mode & 0o777, 0o755)
             self.assertIn(f"NAC_MOCK_NAV_RUN dir={nav_run}", res.stdout)
