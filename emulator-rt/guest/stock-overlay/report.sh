@@ -618,6 +618,9 @@ if [ -e /run/nac-full/with-nav-start ]; then
         echo "NAC_FULLOS_GENKIT_JOURNAL_BEGIN"
         /usr/bin/journalctl -u genkit.service --no-pager -n 80 2>/dev/null || true
         echo "NAC_FULLOS_GENKIT_JOURNAL_END"
+        echo "NAC_FULLOS_NAVAPP_JOURNAL_BEGIN"
+        /usr/bin/journalctl -u navapp.service --no-pager -n 80 2>/dev/null || true
+        echo "NAC_FULLOS_NAVAPP_JOURNAL_END"
     fi
 fi
 

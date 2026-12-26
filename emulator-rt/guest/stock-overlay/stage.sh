@@ -675,6 +675,8 @@ TimeoutSec=900s
 TimeoutStartSec=900
 TimeoutStopSec=600s
 RestartSec=10s
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 StandardOutput=journal
 StandardError=journal
 EOF
@@ -699,6 +701,8 @@ WatchdogSec=0
 TimeoutStartSec=900
 TimeoutStopSec=600s
 RestartSec=10s
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
 StandardOutput=journal
 StandardError=journal
 EOF

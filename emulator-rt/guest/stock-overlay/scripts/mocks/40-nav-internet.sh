@@ -316,6 +316,50 @@ nac_mock_w4_stage_nav_data() {
        [ ! -f "$NAC_MOCK_NAV_DATA/etc/deauville-genkit-config.xml" ]; then
         cp -a "${NAC_MOCK_NAV_ETC_SRC:-/etc/navkit}/." "$NAC_MOCK_NAV_DATA/etc/" 2>/dev/null
     fi
+    # Stage shipped /usr/share/navkit/data/* RAM-only so NavKitApp finds
+    # home/resources/translations.sqlite (CheckResources), SceneRenderer,
+    # tmcserver, mapviewer2memoryconfig.xml and home/mctx.dat without writing
+    # shipped firmware bytes. Symlink large read-only trees/files to save tmpfs
+    # RAM; copy small mutable home/mctx.dat.
+    _nac_nav_data_src=${NAC_MOCK_NAV_DATA_SRC:-/usr/share/navkit/data}
+    _nac_st_res=missing
+    _nac_st_sr=missing
+    _nac_st_tmc=missing
+    _nac_st_mv=missing
+    _nac_st_mctx=missing
+    if [ -d "$_nac_nav_data_src" ]; then
+        if [ -e "$NAC_MOCK_NAV_DATA/home/resources" ] || [ -L "$NAC_MOCK_NAV_DATA/home/resources" ]; then
+            _nac_st_res=present
+        elif [ -d "$_nac_nav_data_src/home/resources" ] && \
+             ln -s "$_nac_nav_data_src/home/resources" "$NAC_MOCK_NAV_DATA/home/resources" 2>/dev/null; then
+            _nac_st_res=linked
+        fi
+        if [ -e "$NAC_MOCK_NAV_DATA/home/SceneRenderer" ] || [ -L "$NAC_MOCK_NAV_DATA/home/SceneRenderer" ]; then
+            _nac_st_sr=present
+        elif [ -d "$_nac_nav_data_src/home/SceneRenderer" ] && \
+             ln -s "$_nac_nav_data_src/home/SceneRenderer" "$NAC_MOCK_NAV_DATA/home/SceneRenderer" 2>/dev/null; then
+            _nac_st_sr=linked
+        fi
+        if [ -e "$NAC_MOCK_NAV_DATA/tmcserver" ] || [ -L "$NAC_MOCK_NAV_DATA/tmcserver" ]; then
+            _nac_st_tmc=present
+        elif [ -f "$_nac_nav_data_src/tmcserver" ] && \
+             ln -s "$_nac_nav_data_src/tmcserver" "$NAC_MOCK_NAV_DATA/tmcserver" 2>/dev/null; then
+            _nac_st_tmc=linked
+        fi
+        if [ -e "$NAC_MOCK_NAV_DATA/mapviewer2memoryconfig.xml" ] || [ -L "$NAC_MOCK_NAV_DATA/mapviewer2memoryconfig.xml" ]; then
+            _nac_st_mv=present
+        elif [ -f "$_nac_nav_data_src/mapviewer2memoryconfig.xml" ] && \
+             ln -s "$_nac_nav_data_src/mapviewer2memoryconfig.xml" "$NAC_MOCK_NAV_DATA/mapviewer2memoryconfig.xml" 2>/dev/null; then
+            _nac_st_mv=linked
+        fi
+        if [ -e "$NAC_MOCK_NAV_DATA/home/mctx.dat" ]; then
+            _nac_st_mctx=present
+        elif [ -f "$_nac_nav_data_src/home/mctx.dat" ] && \
+             cp "$_nac_nav_data_src/home/mctx.dat" "$NAC_MOCK_NAV_DATA/home/mctx.dat" 2>/dev/null; then
+            _nac_st_mctx=copied
+        fi
+    fi
+    echo "NAC_MOCK_NAV_DATA_STAGE src=$_nac_nav_data_src resources=$_nac_st_res scenerenderer=$_nac_st_sr tmcserver=$_nac_st_tmc mapviewer=$_nac_st_mv mctx=$_nac_st_mctx"
     # Enable console="1" on RAM-only copies of logCfg.xml (never touches
     # shipped /etc/navkit/logCfg.xml) so NavKitMain and GenKit emit their
     # shipped loglevel=40 diagnostics to journald.

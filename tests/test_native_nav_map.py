@@ -281,6 +281,14 @@ class NavMapCliConfigTests(unittest.TestCase):
             (etc_src / "logCfg.xml").write_text(
                 '<log name="default" loglevel="40" console="0" />\n'
             )
+            data_src = tmp / "usr-share-navkit-data"
+            (data_src / "home/resources").mkdir(parents=True)
+            (data_src / "home/resources/translations.sqlite").write_bytes(b"sqlite")
+            (data_src / "home/SceneRenderer").mkdir(parents=True)
+            (data_src / "tmcserver").write_bytes(b"tmc")
+            (data_src / "tmcserver").chmod(0o755)
+            (data_src / "mapviewer2memoryconfig.xml").write_text("<mem/>\n")
+            (data_src / "home/mctx.dat").write_bytes(b"01234567890123456789")
             nav_data = tmp / "navengine"
             nav_run = tmp / "run-navkit"
             nav_map = tmp / "map"
@@ -291,6 +299,7 @@ class NavMapCliConfigTests(unittest.TestCase):
                 PATH=f"{bindir}:{os.environ['PATH']}",
                 NAC_MOCK_NAV_NET_WORKER="0",
                 NAC_MOCK_NAV_DATA=str(nav_data),
+                NAC_MOCK_NAV_DATA_SRC=str(data_src),
                 NAC_MOCK_NAV_RUN_DIR=str(nav_run),
                 NAC_MOCK_NAV_MAP=str(nav_map),
                 NAC_MOCK_NAV_ETC_SRC=str(etc_src),
@@ -309,11 +318,45 @@ class NavMapCliConfigTests(unittest.TestCase):
             self.assertTrue((nav_data / "etc/deauville-genkit-config.xml").is_file())
             self.assertTrue((nav_data / "home").is_dir())
             self.assertTrue((nav_data / "content").is_dir())
+            self.assertFalse((nav_data / "content").is_symlink())
             self.assertTrue((nav_data / "sharedContent").is_dir())
+            self.assertFalse((nav_data / "sharedContent").is_symlink())
             self.assertTrue((nav_data / "temporary").is_dir())
             self.assertTrue((nav_data / "persistent").is_dir())
             self.assertTrue((nav_data / "etc/positioning/settings").is_dir())
             self.assertTrue((nav_data / "etc/positioning/logs").is_dir())
+            # Shipped /usr/share/navkit/data/*: large read-only items symlinked,
+            # small mutable home/mctx.dat copied.
+            self.assertIn(
+                f"NAC_MOCK_NAV_DATA_STAGE src={data_src} resources=linked "
+                "scenerenderer=linked tmcserver=linked mapviewer=linked mctx=copied",
+                res.stdout,
+            )
+            for rel in (
+                "home/resources",
+                "home/SceneRenderer",
+                "tmcserver",
+                "mapviewer2memoryconfig.xml",
+            ):
+                dst = nav_data / rel
+                self.assertTrue(dst.is_symlink(), f"{rel} should be a symlink")
+                self.assertEqual(os.readlink(dst), str(data_src / rel))
+            mctx = nav_data / "home/mctx.dat"
+            self.assertTrue(mctx.is_file())
+            self.assertFalse(mctx.is_symlink())
+            self.assertEqual(mctx.read_bytes(), b"01234567890123456789")
+            # Re-running is idempotent and preserves a modified mctx.dat.
+            mctx.write_bytes(b"modified-mctx-bytes!")
+            res_re = subprocess.run(
+                ["sh", "-c", f'. "{hook}"; nac_mock_w4_stage_nav_data'],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertIn(
+                f"NAC_MOCK_NAV_DATA_STAGE src={data_src} resources=present "
+                "scenerenderer=present tmcserver=present mapviewer=present mctx=present",
+                res_re.stdout,
+            )
+            self.assertEqual(mctx.read_bytes(), b"modified-mctx-bytes!")
             # RAM-only logCfg.xml copies enable console="1"; source stays untouched.
             self.assertIn('console="0"', (etc_src / "logCfg.xml").read_text())
             self.assertIn('console="1"', (nav_data / "etc/logCfg.xml").read_text())

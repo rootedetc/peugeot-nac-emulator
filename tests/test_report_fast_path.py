@@ -228,6 +228,11 @@ class NavJournalProbeTest(unittest.TestCase):
                         '# Display-stack provenance')
         self.assertIn('[ -x /usr/bin/journalctl ]', code)
         self.assertIn('/usr/bin/journalctl -u nac-nav-map.service -u navkit.service', code)
+        self.assertIn('NAC_FULLOS_NAVKIT_JOURNAL_BEGIN', code)
+        self.assertIn('NAC_FULLOS_GENKIT_JOURNAL_BEGIN', code)
+        self.assertIn('NAC_FULLOS_NAVAPP_JOURNAL_BEGIN', code)
+        self.assertIn('/usr/bin/journalctl -u navapp.service --no-pager -n 80', code)
+        self.assertIn('NAC_FULLOS_NAVAPP_JOURNAL_END', code)
         self.assertNotIn('command -v journalctl', code)
 
 
