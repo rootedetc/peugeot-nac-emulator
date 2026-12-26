@@ -1307,6 +1307,13 @@ static gctUINT32 g_gal2d_st_formats[16];
 static unsigned g_gal2d_st_format_count;
 static unsigned g_gal2d_st_alpha_seen;
 static int g_layer_alpha = -1;
+/* Opt-in per-blit compositor diagnostic: NAC_GAL2D_LAYER_TRACE=1.  Default
+ * off.  Live S1/W27/W25 logs never recorded Winston surface map/visibility
+ * or per-layer source pixels, so this is the bounded offline-capable probe
+ * for a black centre after requestShow. */
+#define GAL2D_LAYER_TRACE_MAXLOG 1024u
+static int g_layer_trace = -1;
+static gctUINT32 g_layer_trace_logs;
 
 static int gal2d_stats_on(void) {
     const char *env;
@@ -1428,6 +1435,72 @@ static void gal2d_stats_layer_alpha(int opacity, int straight) {
     gal2d_stats_put_kv(buf, &p, "premultiplied", !straight);
     buf[p - 1] = '\n';
     write(2, buf, (unsigned)p);
+}
+
+static int gal2d_layer_trace_on(void) {
+    const char *env;
+    if (g_layer_trace >= 0) return g_layer_trace;
+    env = getenv("NAC_GAL2D_LAYER_TRACE");
+    g_layer_trace = (env && env[0] == '1' && env[1] == '\0') ? 1 : 0;
+    return g_layer_trace;
+}
+
+/* Sparse RGB occupancy of a rectangle.  A black centre after requestShow is
+ * either an empty/unmapped source, a skipped blit, or a dest that never
+ * received those pixels; src_nz/dst_nz distinguish those cases. */
+static gctUINT32 gal2d_layer_nz(const struct shim_surf *s, int x0, int y0,
+                               int w, int h) {
+    int x, y, step_x, step_y;
+    gctUINT32 nz = 0;
+    struct rgba px;
+    if (!s || !s->logical || w <= 0 || h <= 0) return 0;
+    step_x = w > 16 ? w / 16 : 1;
+    step_y = h > 16 ? h / 16 : 1;
+    for (y = 0; y < h; y += step_y) {
+        for (x = 0; x < w; x += step_x) {
+            if (!fetch_px(s, x0 + x, y0 + y, &px)) continue;
+            if (px.r | px.g | px.b) nz++;
+        }
+    }
+    return nz;
+}
+
+static void gal2d_layer_trace(const struct shim_surf *src,
+                              const struct shim_surf *dst,
+                              const struct gcsRECT *sr, const struct gcsRECT *dr,
+                              int opacity, int skip) {
+    char buf[256];
+    int p = 0;
+    const char *hdr = "NAC_GAL2D_LAYER ";
+    int sw, sh, dw, dh;
+    if (!gal2d_layer_trace_on() || g_layer_trace_logs >= GAL2D_LAYER_TRACE_MAXLOG)
+        return;
+    if (!src || !dst || !sr || !dr) return;
+    sw = sr->right - sr->left;
+    sh = sr->bottom - sr->top;
+    dw = dr->right - dr->left;
+    dh = dr->bottom - dr->top;
+    while (*hdr) buf[p++] = *hdr++;
+    gal2d_stats_put_kv(buf, &p, "src", (gctUINT32)src->format);
+    gal2d_stats_put_kv(buf, &p, "dst", (gctUINT32)dst->format);
+    gal2d_stats_put_kv(buf, &p, "sw", (gctUINT32)sw);
+    gal2d_stats_put_kv(buf, &p, "sh", (gctUINT32)sh);
+    gal2d_stats_put_kv(buf, &p, "dx", (gctUINT32)dr->left);
+    gal2d_stats_put_kv(buf, &p, "dy", (gctUINT32)dr->top);
+    gal2d_stats_put_kv(buf, &p, "dw", (gctUINT32)dw);
+    gal2d_stats_put_kv(buf, &p, "dh", (gctUINT32)dh);
+    gal2d_stats_put_kv(buf, &p, "opacity", (gctUINT32)opacity);
+    gal2d_stats_put_kv(buf, &p, "alpha", (gctUINT32)g_2d.alpha_enable);
+    gal2d_stats_put_kv(buf, &p, "src_nz",
+                       gal2d_layer_nz(src, sr->left, sr->top, sw, sh));
+    gal2d_stats_put_kv(buf, &p, "dst_nz",
+                       gal2d_layer_nz(dst, dr->left, dr->top, dw, dh));
+    gal2d_stats_put_kv(buf, &p, "dst_fb",
+                       (dst->physical && !dst->phys_size) ? 1u : 0u);
+    gal2d_stats_put_kv(buf, &p, "skip", (gctUINT32)skip);
+    buf[p - 1] = '\n';
+    write(2, buf, (unsigned)p);
+    g_layer_trace_logs++;
 }
 
 /* Winston's source-over setup (viv-output @0x12964, @0x12a1c, @0x12ad8)
@@ -1733,7 +1806,11 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     sw = sr.right - sr.left; sh = sr.bottom - sr.top;
     dw = dr.right - dr.left; dh = dr.bottom - dr.top;
     opacity = stock_layer_alpha(&straight);
-    if (opacity == 0) return;    /* Hidden layer must leave scanout intact. */
+    if (opacity == 0) {
+        gal2d_layer_trace(src, dst, &sr, &dr, opacity, 1);
+        return;    /* Hidden layer must leave scanout intact. */
+    }
+    gal2d_layer_trace(src, dst, &sr, &dr, opacity, 0);
     /* Unscaled (SrcRect extent == the caller's destination extent): the
      * sampler's softdiv((a*sw), orig_dw) below is then the identity, so the
      * band collapses to plain offsets and the whole-rect fast paths apply.
@@ -2928,5 +3005,7 @@ void nac_gal_soft2d_test_reset(void) {
     g_gal2d_st_fmt_copy = g_gal2d_st_fmt_composite = 0;
     g_gal2d_st_format_count = g_gal2d_st_alpha_seen = 0;
     g_layer_alpha = -1;
+    g_layer_trace = -1;
+    g_layer_trace_logs = 0;
     eng_unlock();
 }

@@ -159,6 +159,7 @@ class TestHostBehaviour(unittest.TestCase):
             for trace in ("", "1"):
                 env = dict(os.environ, NAC_GAL_SOFT2D_TRACE=trace)
                 env.pop("NAC_GAL2D_STATS", None)
+                env.pop("NAC_GAL2D_LAYER_TRACE", None)
                 if not trace:
                     env.pop("NAC_GAL_SOFT2D_TRACE")
                 run = subprocess.run([str(exe)], env=env, capture_output=True, text=True)
@@ -195,6 +196,34 @@ class TestHostBehaviour(unittest.TestCase):
                         r"gal:\s+dst-rect-top=0x[0-9a-f]+\n"
                         r"gal:\s+dst-rect-right=0x[0-9a-f]+\n"
                         r"gal:\s+dst-rect-bottom=0x[0-9a-f]+\n")
+
+    def test_layer_trace_is_opt_in_and_reports_source_occupancy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "test_gal_soft2d_host"
+            r = subprocess.run(["cc", "-O2", "-o", str(exe), str(TEST_C)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            quiet = dict(os.environ)
+            quiet.pop("NAC_GAL2D_STATS", None)
+            quiet.pop("NAC_GAL2D_LAYER_TRACE", None)
+            quiet.pop("NAC_GAL_SOFT2D_TRACE", None)
+            silent = subprocess.run([str(exe)], env=quiet, capture_output=True,
+                                    text=True)
+            self.assertEqual(silent.returncode, 0, silent.stdout + silent.stderr)
+            self.assertNotIn("NAC_GAL2D_LAYER ", silent.stderr)
+            traced = subprocess.run(
+                [str(exe)],
+                env={**quiet, "NAC_GAL2D_LAYER_TRACE": "1"},
+                capture_output=True, text=True)
+            self.assertEqual(traced.returncode, 0, traced.stdout + traced.stderr)
+            self.assertIn("0 failures", traced.stdout)
+            self.assertRegex(
+                traced.stderr,
+                r"NAC_GAL2D_LAYER src=\d+ dst=\d+ sw=\d+ sh=\d+ "
+                r"dx=\d+ dy=\d+ dw=\d+ dh=\d+ opacity=\d+ alpha=\d+ "
+                r"src_nz=\d+ dst_nz=\d+ dst_fb=\d+ skip=\d+")
+            self.assertIn("src_nz=", traced.stderr)
+            self.assertNotIn("NAC_GAL2D_LAYER ", silent.stderr)
 
 
 class TestGal2dGvaSource(unittest.TestCase):
@@ -243,6 +272,7 @@ class TestGal2dGvaSource(unittest.TestCase):
         self.assertLess(span, touch)
         self.assertLess(touch, cmd, "the command must be last")
         self.assertIn('getenv("NAC_GAL2D_STATS")', self.text)
+        self.assertIn('getenv("NAC_GAL2D_LAYER_TRACE")', self.text)
         self.assertIn("spans_overlap", self.text)
 
     def test_no_new_device_syscall_is_imported(self):

@@ -583,11 +583,14 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             witness = (os.environ.get('NAC_STOCK_GAL2D_WITNESS') == '1'
                        or os.environ.get('NAC_GAL2D_WITNESS') == '1')
             stats = os.environ.get('NAC_GAL2D_STATS') == '1'
+            layer_trace = os.environ.get('NAC_GAL2D_LAYER_TRACE') == '1'
             if witness:
                 wayland_dropin += b'Environment=NAC_GAL2D_WITNESS=1\n'
             if stats:
                 wayland_dropin += b'Environment=NAC_GAL2D_STATS=1\n'
-            if witness or stats:
+            if layer_trace:
+                wayland_dropin += b'Environment=NAC_GAL2D_LAYER_TRACE=1\n'
+            if witness or stats or layer_trace:
                 # Surface the otherwise-silent UIO/MAGIC probe on the console
                 # so a missing window is attributable (open/mmap/magic).
                 wayland_dropin += b'Environment=NAC_GAL2D_MAP_TRACE=1\n'

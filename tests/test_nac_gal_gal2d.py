@@ -75,7 +75,7 @@ class GuestHardness(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
             quiet_env = {k: v for k, v in os.environ.items()
-                         if k != "NAC_GAL2D_STATS"}
+                         if k not in ("NAC_GAL2D_STATS", "NAC_GAL2D_LAYER_TRACE")}
             run = subprocess.run([str(exe)], capture_output=True, text=True,
                                  env=quiet_env)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -97,13 +97,14 @@ class GuestHardness(unittest.TestCase):
             self.assertNotIn("NAC_GAL2D_STATS", run.stderr)
             self.assertNotIn("NAC_GAL2D_FORMAT", run.stderr)
             self.assertNotIn("NAC_GAL2D_LAYER_ALPHA", run.stderr)
+            self.assertNotIn("NAC_GAL2D_LAYER ", run.stderr)
             witnessed = subprocess.run(
                 [str(exe)], capture_output=True, text=True, check=True,
                 env={**quiet_env, "NAC_GAL2D_WITNESS": "1"},
             )
             self.assertEqual(witnessed.stderr.count("NAC_GAL2D_BLIT status=ok\n"), 1)
             stats_env = {k: v for k, v in os.environ.items()
-                         if k != "NAC_GAL2D_STATS"}
+                         if k not in ("NAC_GAL2D_STATS", "NAC_GAL2D_LAYER_TRACE")}
             silent = subprocess.run(
                 [str(exe)], capture_output=True, text=True, check=True,
                 env=stats_env,
@@ -347,6 +348,7 @@ class DeviceContract(unittest.TestCase):
         # environment and dereferences it
         self.assertIn('getenv("NAC_GAL2D_MMIO")', self.guest)
         self.assertIn('getenv("NAC_GAL2D_STATS")', self.guest)
+        self.assertIn('getenv("NAC_GAL2D_LAYER_TRACE")', self.guest)
         self.assertIn("spans_overlap", self.guest)
         for forbidden in ("open(", "ioctl(", "mmap(", "munmap(", "close("):
             self.assertNotIn(forbidden, self.guest,

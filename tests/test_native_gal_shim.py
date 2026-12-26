@@ -482,6 +482,37 @@ journalctl() { echo "main process exited, status=127/NOTFOUND"; }
             self.assertIn(b'StandardError=tty\n', dropin)
             self.assertIn(b'TTYPath=/dev/console\n', dropin)
 
+    def test_gal2d_layer_trace_is_opt_in_and_routes_wayland_stderr(self):
+        import gzip
+        from unittest.mock import patch
+        name = 'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf'
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            mapper = Path(tmp) / 'libNacGal2dMap.so'
+            mapper.write_bytes(b'fake mapper for member packing')
+            out = Path(tmp) / 'gal.cpio.gz'
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ('NAC_STOCK_GAL2D_WITNESS', 'NAC_GAL2D_WITNESS',
+                                'NAC_GAL2D_STATS', 'NAC_GAL2D_LAYER_TRACE')}
+            with patch.dict(os.environ, env, clear=True):
+                build_gal_shim_overlay.build_overlay_cpio(
+                    'shim', base, self._libgal(tmp), out, gal2d_map=mapper)
+            files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                gzip.decompress(out.read_bytes()))}
+            dropin = files[name]
+            self.assertNotIn(b'Environment=NAC_GAL2D_LAYER_TRACE=1\n', dropin)
+            self.assertNotIn(b'StandardError=tty\n', dropin)
+            with patch.dict(os.environ, env, clear=True):
+                os.environ['NAC_GAL2D_LAYER_TRACE'] = '1'
+                build_gal_shim_overlay.build_overlay_cpio(
+                    'shim', base, self._libgal(tmp), out, gal2d_map=mapper)
+            files = {r['name']: r['body'] for r in stock_full_boot.cpio_parse(
+                gzip.decompress(out.read_bytes()))}
+            dropin = files[name]
+            self.assertIn(b'Environment=NAC_GAL2D_LAYER_TRACE=1\n', dropin)
+            self.assertIn(b'StandardError=tty\n', dropin)
+            self.assertIn(b'TTYPath=/dev/console\n', dropin)
+
     def test_layer_alpha_is_opt_in_and_scoped_to_wayland(self):
         import gzip
         from unittest.mock import patch

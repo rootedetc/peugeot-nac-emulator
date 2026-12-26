@@ -520,6 +520,7 @@ class ConsoleAccounting(unittest.TestCase):
                 "NAC_GAL2D": "1",
                 "NAC_GAL2D_STATS": "1",
                 "NAC_GAL2D_WITNESS": "1",
+                "NAC_GAL2D_LAYER_TRACE": "1",
                 "NAC_STOCK_VCAR": "1",
                 "NAC_STOCK_CONNECTIVITY_MOCKS": "1",
                 "NAC_STOCK_RADIO_MOCK": "1",
@@ -535,6 +536,7 @@ class ConsoleAccounting(unittest.TestCase):
         self.assertEqual(env["NAC_GAL2D"], "1")
         self.assertEqual(env["NAC_GAL2D_STATS"], "1")
         self.assertEqual(env["NAC_GAL2D_WITNESS"], "1")
+        self.assertEqual(env["NAC_GAL2D_LAYER_TRACE"], "1")
         self.assertEqual(env["NAC_STOCK_GAL2D_WITNESS"], "1")
         self.assertEqual(env["NAC_STOCK_VCAR"], "1")
         self.assertEqual(env["NAC_STOCK_CONNECTIVITY_MOCKS"], "1")
