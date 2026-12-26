@@ -850,6 +850,92 @@ static void scale_case(void) {
     munmap(srcmem, CSTRIDE * CH);
 }
 
+static void stock_layer_alpha_case(void) {
+    gcoSURF fb = 0, client = 0, readback = 0;
+    gco2D eng = 0;
+    uint32_t *frame = (uint32_t *)dev_alloc(16);
+    uint32_t *source = (uint32_t *)dev_alloc(16);
+    struct gcsRECT source_rect = {0, 0, 1, 1};
+    struct gcsRECT scaled_rect = {0, 0, 2, 1};
+    char mmio[32];
+    const uint32_t base = 0xff4080c0u;
+
+    CHECK(frame && source);
+    if (!frame || !source) return;
+    nac_gal_soft2d_test_reset();
+    dev_remove();
+    CHECK(dev_install(mmio, sizeof(mmio)));
+    setenv("NAC_GAL2D_MMIO", mmio, 1);
+    dev_register((uint32_t)(uintptr_t)frame, 16, (unsigned char *)frame);
+    dev_register((uint32_t)(uintptr_t)source, 16, (unsigned char *)source);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, 2, 1, 1, 6, 212, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, 212, 8, frame, (uintptr_t)frame) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, 211, 8, source, (uintptr_t)source) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, 2, 1) == 0);
+    CHECK(gco2D_SetSource(eng, &source_rect) == 0);
+
+    /* A hidden XRGB layer with black RGB and zero X is still an opaque
+     * source. Winston's separate layer alpha decides if it covers the UI. */
+    CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 0, 0, 1, 0, 1, 3) == 0);
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0x00ffffff) == 0);
+    CHECK(gco2D_SetPixelMultiplyModeAdvanced(eng, 1, 0, 1, 0) == 0);
+    source[0] = 0;
+    frame[0] = base;
+    unsetenv("NAC_GAL_LAYER_ALPHA");
+    CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
+    CHECK(frame[0] == 0xff000000u);  /* reproduce ignored layer alpha */
+
+    setenv("NAC_GAL_LAYER_ALPHA", "1", 1);
+    g_layer_alpha = -1;  /* simulate a new process probing its environment */
+    frame[0] = base;
+    CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
+    CHECK(frame[0] == base);
+
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0x80ffffff) == 0);
+    CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
+    CHECK(frame[0] == 0xff1f3f5fu);  /* black at layer opacity 128 */
+
+    /* ARGB: pixel alpha 128 and layer alpha 128. Test both representations
+     * through the stock selector, with a device available that cannot
+     * process this layer opacity. */
+    CHECK(gcoSURF_SetBuffer(client, 6, 212, 8, source, (uintptr_t)source) == 0);
+    CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 0, 0, 2, 0, 1, 3) == 0);
+    frame[0] = base;
+    source[0] = 0x80ff0000u;
+    CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
+    CHECK(frame[0] == 0xff6f5f8fu);
+    frame[0] = frame[1] = base;
+    source[0] = 0x80800000u;
+    CHECK(gco2D_SetPixelMultiplyModeAdvanced(eng, 0, 0, 1, 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &scaled_rect, 204, 204, 212) == 0);
+    CHECK(frame[0] == 0xff6f5f8fu && frame[1] == frame[0]);
+
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng, 0xffffffffu) == 0);
+    frame[0] = base;
+    CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
+    CHECK(frame[0] == 0xff9f3f5fu);  /* RGB was already premultiplied. */
+    CHECK(dcmds == 0);
+    CHECK(gco2D_SetPixelMultiplyModeAdvanced(eng, 1, 0, 1, 0) == 0);
+    source[0] = 0x80ff0000u;
+    frame[0] = base;
+    CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
+    CHECK(frame[0] == 0xff9f3f5fu);
+    CHECK(dcmds == 1);  /* Full layer opacity keeps straight GAL2D offload. */
+
+    /* A readback conversion is counted separately from the visible blit. */
+    CHECK(gcoSURF_Construct(0, 1, 1, 1, 6, 211, 8, &readback) == 0);
+    CHECK(gcoSURF_CopyPixels(client, readback, 0, 0, 0, 0, 1, 1) == 0);
+    CHECK(dcmds == 1);
+    printf("ok stock-layer-alpha: visibility, blend and offload\n");
+    unsetenv("NAC_GAL_LAYER_ALPHA");
+    munmap(frame, 16);
+    munmap(source, 16);
+    dev_remove();
+    nac_gal_soft2d_test_reset();
+}
+
 static void stats_case(void) {
     struct case_out off;
     /* Honour the process environment: the Python wrapper runs this binary
@@ -897,6 +983,7 @@ int main(void) {
 
     /* 5f. opt-in stats stay silent unless NAC_GAL2D_STATS=1 */
     stats_case();
+    stock_layer_alpha_case();
 
     /* 6. the probe is lazy and cached, and a malformed window address is
      *    never dereferenced */

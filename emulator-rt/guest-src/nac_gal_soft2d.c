@@ -35,9 +35,9 @@
  *     300..302/313/314 = 16bpp, 210/303 = 24bpp, 211=X8R8G8B8,
  *     212=A8R8G8B8, 213=R8G8B8A8, 223=R8G8B8X8, 305/306 = 32bpp,
  *     304 = 48bpp.
- *   - The plugin's shm `create_buffer` (@0xff20) maps nearly all 32bpp
- *     wl_shm clients to format 212 (A8R8G8B8) via its jump table (@0x10f44
- *     literal, table @0x19610) — 212 is the 32bpp workhorse below.
+ *   - The plugin's shm buffer constructor @0xe88c maps wl_shm format 0
+ *     to GAL 212 (ARGB) and format 1 to GAL 211 (XRGB). The separate
+ *     framebuffer wrapper @0xff20 chooses the format from fbdev bitfields.
  *   - Pixel path (Option B: no libc interposition, no shadow framebuffer):
  *     the plugin opens/mmaps the REAL /dev/fb0 itself and wraps it with
  *     gcoSURF_SetBuffer(surf, 6, fmt, stride, logical=fb_mmap,
@@ -394,9 +394,10 @@ struct shim_2d {
     int has_clip;
     int alpha_enable;
     int src_alpha_mode;            /* arg2 of EnableAlphaBlendAdvanced      */
-    int dst_alpha_mode;            /* arg3 */
-    int src_global_alpha;          /* arg6; recorded only (omitted list)    */
-    int pixel_multiply_mode;       /* recorded only (omitted list)          */
+    int src_global_alpha_mode;     /* arg4 of EnableAlphaBlendAdvanced      */
+    int src_blend_factor;          /* arg6 */
+    int dst_blend_factor;          /* arg7 */
+    int pixel_multiply_mode;       /* source pixel multiply (0 off, 1 on)   */
     int generic_source;            /* SetGenericSource was called           */
     int gen_src_format, gen_src_w, gen_src_h;
     gctUINT32 src_global_color;    /* SetSourceGlobalColorAdvanced          */
@@ -742,28 +743,25 @@ static void store_px(struct shim_surf *s, int x, int y, const struct rgba *i) {
     }
 }
 
-/* src-over with the plugin's declared pixel-alpha mode: mode 2 is treated as
- * premultiplied source, everything else as STRAIGHT (engine multiplies the
- * source alpha, matching what the shipped engine would do with the mode the
- * plugin declares).  Mode VALUES are a runtime-verify item. */
-static void blend_px(struct shim_surf *dst, int x, int y, const struct rgba *s) {
+static void blend_px(struct shim_surf *dst, int x, int y, const struct rgba *s,
+                     int opacity, int straight) {
     struct rgba d;
-    if (!g_2d.alpha_enable || s->a >= 255) {
+    int alpha = s->a * opacity / 255;
+    if (!g_2d.alpha_enable || alpha == 255) {
         store_px(dst, x, y, s);
         return;
     }
-    if (s->a <= 0) return;
+    if (alpha == 0) return;
     if (!fetch_px(dst, x, y, &d)) return;
-    if (g_2d.src_alpha_mode == 2) {
-        /* premultiplied source: out = s + d*(1-a) */
-        d.r = s->r + (d.r * (255 - s->a)) / 255;
-        d.g = s->g + (d.g * (255 - s->a)) / 255;
-        d.b = s->b + (d.b * (255 - s->a)) / 255;
+    if (!straight) {
+        /* Source RGB already contains pixel alpha. Apply layer opacity once. */
+        d.r = s->r * opacity / 255 + d.r * (255 - alpha) / 255;
+        d.g = s->g * opacity / 255 + d.g * (255 - alpha) / 255;
+        d.b = s->b * opacity / 255 + d.b * (255 - alpha) / 255;
     } else {
-        /* straight: out = s*a + d*(1-a) */
-        d.r = (s->r * s->a + d.r * (255 - s->a)) / 255;
-        d.g = (s->g * s->a + d.g * (255 - s->a)) / 255;
-        d.b = (s->b * s->a + d.b * (255 - s->a)) / 255;
+        d.r = (s->r * alpha + d.r * (255 - alpha)) / 255;
+        d.g = (s->g * alpha + d.g * (255 - alpha)) / 255;
+        d.b = (s->b * alpha + d.b * (255 - alpha)) / 255;
     }
     d.a = 255;
     store_px(dst, x, y, &d);
@@ -1051,11 +1049,11 @@ static void blend_word_argb(int src_real_alpha, int keep_top, int straight,
  * factor).  The 1:1 compositor band is the hottest TCG loop, so avoiding the
  * per-pixel format branches there is worth the extra code. */
 static void blit_band_argb(struct shim_surf *src, struct shim_surf *dst,
-                           int sx0, int sy0, int dx0, int dy0, int dw, int dh) {
+                           int sx0, int sy0, int dx0, int dy0, int dw, int dh,
+                           int straight) {
     int src_a8 = (src->format == GAL_FMT_A8R8G8B8);
     int src_alpha = src_a8 && g_2d.alpha_enable;
     int keep_top = src_a8 && (dst->format == GAL_FMT_A8R8G8B8);
-    int straight = (g_2d.src_alpha_mode != 2);
     int x, y;
     if (!src_alpha) {
         /* Opaque composite: copy every source word, forcing the top byte for
@@ -1144,11 +1142,10 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
                                   const struct gcsRECT *sr, const struct gcsRECT *dr,
                                   int dw, int dh, int sw, int sh,
                                   int orig_dw, int orig_dh,
-                                  const struct gcsRECT *dr_in) {
+                                  const struct gcsRECT *dr_in, int straight) {
     int src_a8 = (src->format == GAL_FMT_A8R8G8B8);
     int src_alpha = src_a8 && g_2d.alpha_enable;
     int keep_top = src_a8 && (dst->format == GAL_FMT_A8R8G8B8);
-    int straight = (g_2d.src_alpha_mode != 2);
     struct srcwalk wx;
     int x, y;
     srcwalk_init(&wx, sw, orig_dw);
@@ -1281,6 +1278,11 @@ static gctUINT32 g_gal2d_st_sw, g_gal2d_st_premult, g_gal2d_st_fmt;
 static gctUINT32 g_gal2d_st_scale, g_gal2d_st_overlap, g_gal2d_st_gva;
 static gctUINT32 g_gal2d_st_status, g_gal2d_st_cache, g_gal2d_st_dst;
 static gctUINT32 g_gal2d_st_mmio, g_gal2d_st_ops, g_gal2d_st_logs;
+static gctUINT32 g_gal2d_st_fmt_copy, g_gal2d_st_fmt_composite;
+static gctUINT32 g_gal2d_st_formats[16];
+static unsigned g_gal2d_st_format_count;
+static unsigned g_gal2d_st_alpha_seen;
+static int g_layer_alpha = -1;
 
 static int gal2d_stats_on(void) {
     const char *env;
@@ -1313,7 +1315,7 @@ static void gal2d_stats_put_kv(char *buf, int *p, const char *key, gctUINT32 v) 
 }
 
 static void gal2d_stats_emit(void) {
-    char buf[256];
+    char buf[320];
     int p = 0;
     const char *hdr = "NAC_GAL2D_STATS ";
     if (g_gal2d_st_logs >= GAL2D_STATS_MAXLOG) return;
@@ -1331,6 +1333,8 @@ static void gal2d_stats_emit(void) {
     gal2d_stats_put_kv(buf, &p, "dst-miss", g_gal2d_st_dst);
     gal2d_stats_put_kv(buf, &p, "mmio-absent", g_gal2d_st_mmio);
     gal2d_stats_put_kv(buf, &p, "mmio-cache-skip", g_gal2d_st_cache);
+    gal2d_stats_put_kv(buf, &p, "format-copy", g_gal2d_st_fmt_copy);
+    gal2d_stats_put_kv(buf, &p, "format-composite", g_gal2d_st_fmt_composite);
     buf[p - 1] = '\n';
     write(2, buf, (unsigned)p);
     g_gal2d_st_logs++;
@@ -1357,6 +1361,71 @@ static void gal2d_stats_miss(gctUINT32 *bucket) {
     g_gal2d_st_sw++;
     if (bucket) (*bucket)++;
     gal2d_stats_tick();
+}
+
+/* Also emit each observed format pair once per path. The historical total
+ * counts both composite fallback and readback copies. */
+static void gal2d_stats_format(const struct shim_surf *src,
+                               const struct shim_surf *dst, int copy_pixels) {
+    gctUINT32 key = ((gctUINT32)src->format << 17) |
+                    ((gctUINT32)dst->format << 1) | (gctUINT32)copy_pixels;
+    unsigned i;
+    char buf[192];
+    int p = 0;
+    const char *hdr = copy_pixels ? "NAC_GAL2D_FORMAT path=copy-pixels " :
+                                    "NAC_GAL2D_FORMAT path=composite ";
+    if (copy_pixels) g_gal2d_st_fmt_copy++;
+    else g_gal2d_st_fmt_composite++;
+    gal2d_stats_miss(&g_gal2d_st_fmt);
+    for (i = 0; i < g_gal2d_st_format_count; i++) {
+        if (g_gal2d_st_formats[i] == key) return;
+    }
+    if (i == sizeof(g_gal2d_st_formats) / sizeof(g_gal2d_st_formats[0])) return;
+    g_gal2d_st_formats[g_gal2d_st_format_count++] = key;
+    while (*hdr) buf[p++] = *hdr++;
+    gal2d_stats_put_kv(buf, &p, "src", src->format);
+    gal2d_stats_put_kv(buf, &p, "dst", dst->format);
+    gal2d_stats_put_kv(buf, &p, "src-stride", src->stride);
+    gal2d_stats_put_kv(buf, &p, "dst-stride", dst->stride);
+    buf[p - 1] = '\n';
+    write(2, buf, (unsigned)p);
+}
+
+static void gal2d_stats_layer_alpha(int opacity, int straight) {
+    unsigned kind = 1u << ((opacity == 0 ? 0 : opacity == 255 ? 2 : 1) * 2 +
+                           !straight);
+    const char *hdr = "NAC_GAL2D_LAYER_ALPHA ";
+    char buf[80];
+    int p = 0;
+    if (!gal2d_stats_on() || (g_gal2d_st_alpha_seen & kind)) return;
+    g_gal2d_st_alpha_seen |= kind;
+    while (*hdr) buf[p++] = *hdr++;
+    gal2d_stats_put_kv(buf, &p, "opacity", opacity);
+    gal2d_stats_put_kv(buf, &p, "premultiplied", !straight);
+    buf[p - 1] = '\n';
+    write(2, buf, (unsigned)p);
+}
+
+/* Winston's source-over setup (viv-output @0x12964, @0x12a1c, @0x12ad8)
+ * uses the ONE/INVERSED factors (1/3), global ON or SCALE (1/2), and
+ * explicitly requests source RGB premultiplication when the buffer is
+ * straight. Its no-alpha path (@0x120b8) uses a different factor pair. */
+static int stock_layer_alpha(int *straight) {
+    int opacity;
+    if (!g_2d.alpha_enable || !g_2d.src_global_color_set ||
+        g_2d.src_blend_factor != 1 || g_2d.dst_blend_factor != 3 ||
+        (g_2d.src_global_alpha_mode != 1 && g_2d.src_global_alpha_mode != 2))
+        return 255;
+    if (g_layer_alpha == -1) {
+        const char *option = getenv("NAC_GAL_LAYER_ALPHA");
+        g_layer_alpha = option && option[0] == '1' && option[1] == '\0';
+    }
+    if (!g_layer_alpha) return 255;
+    *straight = g_2d.pixel_multiply_mode == 1;
+    opacity = (int)(g_2d.src_global_color >> 24);
+    if (opacity != 255 || !*straight)
+        gal2d_stats_layer_alpha(opacity, *straight);
+    return opacity;
 }
 
 /* Hex parser for the environment value (no strtoul import). */
@@ -1618,6 +1687,8 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                         const struct gcsRECT *damage, int damage_mode) {
     struct gcsRECT sr = *sr_in, dr = *dr_in;
     int sw, sh, orig_dw, orig_dh, dw, dh, x, y;
+    int straight = g_2d.src_alpha_mode != 2;
+    int opacity;
     if (!src || !dst || !src->logical || !dst->logical) return;
     if (!rect_ok(&sr) || !rect_ok(&dr)) return;
     trace_whd_input(src);
@@ -1637,6 +1708,8 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     } else if (g_2d.has_clip && !intersect_rect(&dr, &g_2d.clip)) return;
     sw = sr.right - sr.left; sh = sr.bottom - sr.top;
     dw = dr.right - dr.left; dh = dr.bottom - dr.top;
+    opacity = stock_layer_alpha(&straight);
+    if (opacity == 0) return;    /* Hidden layer must leave scanout intact. */
     /* Unscaled (SrcRect extent == the caller's destination extent): the
      * sampler's softdiv((a*sw), orig_dw) below is then the identity, so the
      * band collapses to plain offsets and the whole-rect fast paths apply.
@@ -1689,29 +1762,27 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
          * alpha), while an X8R8G8B8 source is opaque regardless of its padding
          * byte, which the device would read as alpha.  Premultiplied blending
          * also has no device equivalent. */
-        if (g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
-            src->format == GAL_FMT_A8R8G8B8 &&
-            (dst->format == GAL_FMT_A8R8G8B8 ||
-             dst->format == GAL_FMT_X8R8G8B8) &&
+        int device_blend = g_2d.alpha_enable && opacity == 255 && straight &&
+            src->format == GAL_FMT_A8R8G8B8 && gal_word_argb(dst->format);
+        if (device_blend &&
             gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
                        GAL2D_CMD_BLIT_BLEND))
             return;
-        if (gal2d_stats_on() && g_2d.alpha_enable && g_2d.src_alpha_mode == 2)
-            gal2d_stats_miss(&g_gal2d_st_premult);
-        else if (gal2d_stats_on() &&
-                 !(g_2d.alpha_enable && g_2d.src_alpha_mode != 2 &&
-                   src->format == GAL_FMT_A8R8G8B8 &&
-                   (dst->format == GAL_FMT_A8R8G8B8 ||
-                    dst->format == GAL_FMT_X8R8G8B8)) &&
-                 !(!g_2d.alpha_enable && src->format == dst->format &&
-                   src->bpp == dst->bpp))
-            gal2d_stats_miss(&g_gal2d_st_fmt);
+        if (!device_blend && gal2d_stats_on()) {
+            if (opacity != 255)
+                gal2d_stats_miss(0);  /* Layer alpha requires software blend. */
+            else if (g_2d.alpha_enable && !straight)
+                gal2d_stats_miss(&g_gal2d_st_premult);
+            else
+                gal2d_stats_format(src, dst, 0);
+        }
         /* 32-bit ARGB/BGRX word band: covers the opaque A8↔X8 conversions and
          * the straight/premultiplied source-over the pixel loop would run,
          * one 32-bit word per pixel. */
-        if (bpp_bytes == 4 && in_bounds &&
+        if (opacity == 255 && bpp_bytes == 4 && in_bounds &&
             gal_word_argb(src->format) && gal_word_argb(dst->format)) {
-            blit_band_argb(src, dst, sx0, sy0, dr.left, dr.top, dw, dh);
+            blit_band_argb(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
+                           straight);
             return;
         }
         /* 1:1 but not a word format: the same fetch/blend pipeline with the
@@ -1722,7 +1793,8 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                     struct rgba px;
                     if (!fetch_px(src, sx0 + x, sy0 + y, &px))
                         return;                 /* unsupported format */
-                    blend_px(dst, dr.left + x, dr.top + y, &px);
+                    blend_px(dst, dr.left + x, dr.top + y, &px,
+                             opacity, straight);
                 }
             }
             return;
@@ -1731,7 +1803,7 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
     /* Scaled: vertical index is one softdiv() per row (cheap), the horizontal
      * one is walked incrementally — same floor() result as the division. */
     gal2d_stats_miss(&g_gal2d_st_scale);
-    if (gal_word_argb(src->format) && gal_word_argb(dst->format)) {
+    if (opacity == 255 && gal_word_argb(src->format) && gal_word_argb(dst->format)) {
         /* 32-bit word pipeline for A8R8G8B8/X8R8G8B8: same bound rule as the
          * 1:1 band, expressed through the sampler's own indices.  Sampled
          * columns are bounded by sr (validated above), so only the sampled
@@ -1742,7 +1814,7 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         if ((src->w <= 0 || maxsx < src->w) &&
             (dst->w <= 0 || dr.left + dw <= dst->w)) {
             blit_band_argb_scaled(src, dst, &sr, &dr, dw, dh, sw, sh,
-                                   orig_dw, orig_dh, dr_in);
+                                   orig_dw, orig_dh, dr_in, straight);
             return;
         }
     }
@@ -1756,7 +1828,7 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                 int sx = sr.left + srcwalk_take(&wx);
                 struct rgba px;
                 if (!fetch_px(src, sx, sy, &px)) return;   /* unsupported format */
-                blend_px(dst, dr.left + x, dr.top + y, &px);
+                blend_px(dst, dr.left + x, dr.top + y, &px, opacity, straight);
             }
         }
     }
@@ -2438,15 +2510,20 @@ gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
         }
         eng_unlock();
     } else if (gal2d_stats_on()) {
-        gal2d_stats_miss(Height < 0 ? &g_gal2d_st_scale : &g_gal2d_st_fmt);
+        eng_lock();
+        if (Height < 0)
+            gal2d_stats_miss(&g_gal2d_st_scale);
+        else
+            gal2d_stats_format(s, d, 1);
+        eng_unlock();
     }
     /* Fast path: both sides are the 32-bit A8R8G8B8/X8R8G8B8 word pair, so
      * fetch_px()+store_px() collapse into one word move per pixel with the
      * same conventions as store_px(): an X8R8G8B8 destination takes 0xff in
      * its padding byte, an A8R8G8B8 destination fed by an A8R8G8B8 source
      * keeps the fetched alpha byte (i.e. a byte-exact copy).  This is the
-     * plugin's per-buffer wl_shm import (@0xd4d0), a full-surface copy on
-     * every frame, so it is worth the whole-word loop. */
+     * plugin's readback path (@0xd4d0), which wraps the readback target as
+     * a temporary XRGB surface and copies from the existing GAL buffer. */
     if (gal_word_argb(s->format) && gal_word_argb(d->format) &&
         (s->w <= 0 || SrcX + Width <= s->w) &&
         (d->w <= 0 || DstX + Width <= d->w)) {
@@ -2584,22 +2661,21 @@ gceSTATUS gco2D_SetGenericSource(gco2D Engine,
     return GCVSTATUS_OK;
 }
 
-/* EnableAlphaBlendAdvanced @0x120b8/0x12964: 7 args (verified count from
- * libGAL's frame reads at [sp+0x20/0x24/0x28] = args 5/6/7).  Mode VALUES
- * are runtime-verify; mode 2 is treated as premultiplied, everything else
- * as straight src-over. */
+/* EnableAlphaBlendAdvanced @0x120b8/0x12964: pixel alpha modes, global
+ * alpha modes and blend factors (libGAL @0x36256438). Surface colortype
+ * and source pixel multiplication determine premultiplication separately. */
 gceSTATUS gco2D_EnableAlphaBlendAdvanced(gco2D Engine, gctUINT32 SrcPixelAlpha,
                                          gctUINT32 DstPixelAlpha,
                                          gctUINT32 SrcGlobalAlphaMode,
                                          gctUINT32 DstGlobalAlphaMode,
-                                         gctUINT32 SrcGlobalAlpha,
-                                         gctUINT32 DstGlobalAlpha, ...) {
-    (void)Engine; (void)DstPixelAlpha; (void)SrcGlobalAlphaMode;
-    (void)DstGlobalAlphaMode; (void)DstGlobalAlpha;
+                                         gctUINT32 SrcBlendFactor,
+                                         gctUINT32 DstBlendFactor) {
+    (void)Engine; (void)DstPixelAlpha; (void)DstGlobalAlphaMode;
     g_2d.alpha_enable = 1;
     g_2d.src_alpha_mode = (int)SrcPixelAlpha;
-    g_2d.dst_alpha_mode = (int)DstPixelAlpha;
-    g_2d.src_global_alpha = (int)SrcGlobalAlpha;
+    g_2d.src_global_alpha_mode = (int)SrcGlobalAlphaMode;
+    g_2d.src_blend_factor = (int)SrcBlendFactor;
+    g_2d.dst_blend_factor = (int)DstBlendFactor;
     return GCVSTATUS_OK;
 }
 
@@ -2609,16 +2685,14 @@ gceSTATUS gco2D_DisableAlphaBlend(gco2D Engine) {
     return GCVSTATUS_OK;
 }
 
-/* SetPixelMultiplyModeAdvanced @0x755c/0x11f44/0x12344/0x12ad8: recorded
- * only — pixel-multiply math is on the omitted list (see the lane note). */
-gceSTATUS gco2D_SetPixelMultiplyModeAdvanced(gco2D Engine, gctUINT32 Mode,
-                                             gctUINT32 a2, gctUINT32 a3,
-                                             gctUINT32 a4, gctUINT32 a5,
-                                             gctUINT32 a6, gctUINT32 a7,
-                                             gctUINT32 a8, gctUINT32 a9, ...) {
-    (void)Engine; (void)a2; (void)a3; (void)a4; (void)a5; (void)a6;
-    (void)a7; (void)a8; (void)a9;
-    g_2d.pixel_multiply_mode = (int)Mode;
+/* libGAL @0x36256d6c stores r1-r3 and one stack argument. Winston's
+ * source-over setup uses source global multiply=1 and destination modes=0. */
+gceSTATUS gco2D_SetPixelMultiplyModeAdvanced(gco2D Engine, gctUINT32 SrcPixel,
+                                             gctUINT32 DstPixel,
+                                             gctUINT32 SrcGlobal,
+                                             gctUINT32 DstDemultiply) {
+    (void)Engine; (void)DstPixel; (void)SrcGlobal; (void)DstDemultiply;
+    g_2d.pixel_multiply_mode = (int)SrcPixel;
     return GCVSTATUS_OK;
 }
 
@@ -2807,5 +2881,8 @@ void nac_gal_soft2d_test_reset(void) {
     g_gal2d_st_scale = g_gal2d_st_overlap = g_gal2d_st_gva = 0;
     g_gal2d_st_status = g_gal2d_st_cache = g_gal2d_st_dst = 0;
     g_gal2d_st_mmio = g_gal2d_st_ops = g_gal2d_st_logs = 0;
+    g_gal2d_st_fmt_copy = g_gal2d_st_fmt_composite = 0;
+    g_gal2d_st_format_count = g_gal2d_st_alpha_seen = 0;
+    g_layer_alpha = -1;
     eng_unlock();
 }

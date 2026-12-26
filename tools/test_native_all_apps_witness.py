@@ -126,6 +126,21 @@ class GateAndCli(unittest.TestCase):
             live.assert_not_called()
 
 
+class Gal2dStats(unittest.TestCase):
+    def test_format_counters_are_optional_for_older_captures(self):
+        w20 = ("NAC_GAL2D_STATS hit=125 copy=0 blend=125 sw=131 premult=0 "
+               "format-conv=131 scale=0 overlap=0 gva-miss=0 status-err=0 "
+               "dst-miss=0 mmio-absent=0 mmio-cache-skip=871")
+        previous = witness.parse_gal2d_stats(w20)
+        self.assertEqual(previous["format_conv"], 131)
+        self.assertNotIn("format_copy", previous)
+        line = w20 + " format-copy=2 format-composite=129"
+        current = witness.parse_gal2d_stats(w20 + "\n" + line + "\n")
+        self.assertEqual(current["format_copy"], 2)
+        self.assertEqual(current["format_composite"], 129)
+        self.assertEqual(current["line"], line)
+
+
 class TileSelection(unittest.TestCase):
     def test_default_all_is_six_carousel_tiles(self):
         self.assertEqual(witness.parse_tiles("all"), witness.CAROUSEL_TILES)

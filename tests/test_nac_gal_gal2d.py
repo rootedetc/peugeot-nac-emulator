@@ -86,7 +86,7 @@ class GuestHardness(unittest.TestCase):
                          "ok premultiplied", "ok premultiplied-a8-to-x8",
                          "ok bad-magic", "ok refused", "ok xrgb-zero-padding",
                          "ok panned-damage", "ok mmio-cache", "ok overlap",
-                         "ok scale", "ok stats"):
+                         "ok scale", "ok stats", "ok stock-layer-alpha"):
                 self.assertIn(case, run.stdout)
             self.assertIn("1 device command(s)", run.stdout)
             self.assertIn("0 device command(s)", run.stdout)
@@ -94,6 +94,8 @@ class GuestHardness(unittest.TestCase):
                           run.stdout)
             self.assertNotIn("NAC_GAL2D_BLIT", run.stderr)
             self.assertNotIn("NAC_GAL2D_STATS", run.stderr)
+            self.assertNotIn("NAC_GAL2D_FORMAT", run.stderr)
+            self.assertNotIn("NAC_GAL2D_LAYER_ALPHA", run.stderr)
             witnessed = subprocess.run(
                 [str(exe)], capture_output=True, text=True, check=True,
                 env={**quiet_env, "NAC_GAL2D_WITNESS": "1"},
@@ -119,6 +121,14 @@ class GuestHardness(unittest.TestCase):
             self.assertIn("gva-miss=", stats.stderr)
             self.assertIn("status-err=", stats.stderr)
             self.assertIn("mmio-cache-skip=", stats.stderr)
+            self.assertIn("NAC_GAL2D_FORMAT path=composite src=211 dst=212 ",
+                          stats.stderr)
+            self.assertIn("NAC_GAL2D_FORMAT path=copy-pixels src=212 dst=211 ",
+                          stats.stderr)
+            self.assertIn("NAC_GAL2D_LAYER_ALPHA opacity=0 premultiplied=0\n",
+                          stats.stderr)
+            self.assertIn("NAC_GAL2D_LAYER_ALPHA opacity=128 premultiplied=1\n",
+                          stats.stderr)
 
 
 class DeviceContract(unittest.TestCase):

@@ -560,6 +560,8 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         # Wayland clients with status=127 due to 297 missing gco* symbols).
         wayland_dropin = (b'[Service]\n'
                           b'Environment=LD_LIBRARY_PATH=/tmp/nac/gal-shim\n')
+        if os.environ.get('NAC_STOCK_GAL_LAYER_ALPHA') == '1':
+            wayland_dropin += b'Environment=NAC_GAL_LAYER_ALPHA=1\n'
         if gal2d_map is not None:
             # Host-accelerated 2D blitter (tools/patches/qemu-11.1.4-nac-gal2d.patch,
             # MMIO 0x0204c000, MAGIC 0x4e414732). Its constructor maps that page

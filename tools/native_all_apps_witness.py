@@ -136,7 +136,9 @@ GAL2D_STATS_RE = re.compile(
     r"NAC_GAL2D_STATS hit=(\d+) copy=(\d+) blend=(\d+) sw=(\d+) "
     r"premult=(\d+) format-conv=(\d+) scale=(\d+) overlap=(\d+) "
     r"gva-miss=(\d+) status-err=(\d+) dst-miss=(\d+) mmio-absent=(\d+) "
-    r"mmio-cache-skip=(\d+)")
+    r"mmio-cache-skip=(\d+)"
+    r"(?: format-copy=(?P<format_copy>\d+)"
+    r" format-composite=(?P<format_composite>\d+))?")
 # Host flags the live witness must hand unchanged to run-native-qemu.sh.
 LAUNCHER_PASSTHROUGH = (
     "NAC_GAL2D",
@@ -440,6 +442,8 @@ def parse_gal2d_stats(console_text: str) -> dict | None:
             "mmio_cache_skip": int(match.group(13)),
             "line": match.group(0),
         }
+        last.update({key: int(value) for key, value in match.groupdict().items()
+                     if value is not None})
     return last
 
 

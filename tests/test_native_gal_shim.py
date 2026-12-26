@@ -480,6 +480,22 @@ journalctl() { echo "main process exited, status=127/NOTFOUND"; }
             self.assertIn(b'StandardError=tty\n', dropin)
             self.assertIn(b'TTYPath=/dev/console\n', dropin)
 
+    def test_layer_alpha_is_opt_in_and_scoped_to_wayland(self):
+        import gzip
+        from unittest.mock import patch
+        name = 'nac-full/run/systemd/system/wayland.service.d/zz-gal-shim.conf'
+        with tempfile.TemporaryDirectory() as tmp:
+            base = self._write_synthetic_base(tmp, b'wayland.service\n')
+            out = Path(tmp) / 'gal.cpio.gz'
+            for flag in ('0', '1'):
+                with patch.dict(os.environ, NAC_STOCK_GAL_LAYER_ALPHA=flag):
+                    build_gal_shim_overlay.build_overlay_cpio(
+                        'shim', base, self._libgal(tmp), out)
+                files = stock_full_boot.cpio_parse(gzip.decompress(out.read_bytes()))
+                found = [record['name'] for record in files
+                         if b'Environment=NAC_GAL_LAYER_ALPHA=1\n' in record['body']]
+                self.assertEqual(found, [name] if flag == '1' else [])
+
     def test_filter_damage_only_in_opted_in_shim(self):
         import gzip
         from unittest.mock import patch
