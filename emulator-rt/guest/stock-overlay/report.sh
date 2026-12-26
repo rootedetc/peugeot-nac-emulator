@@ -920,11 +920,17 @@ if [ -e /run/nac-full/with-radio-mock ] || [ "${NAC_STOCK_RADIO_MOCK:-0}" = "1" 
     radio_active=$(systemctl is-active ovip-sys-radio-app.service 2>/dev/null | head -n 1)
     echo "NAC_FULLOS_RADIO_APP unit=ovip-sys-radio-app.service active=${radio_active:-unknown}"
     if systemctl show -p ExecStart ovip-sys-radio-app.service >/dev/null 2>&1; then
-        for _prop in ExecStart Environment User StandardError StandardOutput NotifyAccess ActiveState Result; do
+        for _prop in ExecStart Environment User StandardError StandardOutput NotifyAccess ActiveState SubState Result ActiveEnterTimestampMonotonic; do
             _val=$(systemctl show -p "$_prop" ovip-sys-radio-app.service 2>/dev/null |
                    sed -n "s/^${_prop}=//p" | head -n 1 | cut -c1-768)
             echo "NAC_FULLOS_RADIO_APP prop=${_prop} value=${_val:-?}"
         done
+    fi
+    if [ "${radio_active:-unknown}" = "failed" ]; then
+        if ! grep -q '^ovip-sys-radio-app\.service ' "$failed_file" 2>/dev/null; then
+            failed_count=$((failed_count + 1))
+        fi
+        echo "NAC_FULLOS_FAILED_LATE unit=ovip-sys-radio-app.service active=failed"
     fi
     echo "NAC_FULLOS_RADIO_APP_JOURNAL_BEGIN unit=ovip-sys-radio-app.service"
     if [ -x /usr/bin/journalctl ]; then

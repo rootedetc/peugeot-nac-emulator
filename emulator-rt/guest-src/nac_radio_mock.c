@@ -101,6 +101,7 @@ typedef void *pointer;
 #define FM_MIN_KHZ 87500UL
 #define FM_MAX_KHZ 108000UL
 #define FM_STEP_KHZ 100U
+#define TUNE_FLAG_UID        0x00000001UL
 #define TUNE_FLAG_FREQ       0x00000004UL
 #define TUNE_FLAG_NAME       0x00000020UL
 #define TUNE_FLAG_PTY        0x00000040UL
@@ -108,9 +109,9 @@ typedef void *pointer;
 #define TUNE_FLAG_AUDIO_ANN  0x00000100UL
 #define TUNE_FLAG_AUDIO_TYPE 0x00000200UL
 #define TUNE_FLAG_PRESET_IDX 0x00004000UL
-#define TUNE_FLAGS_BASE      (TUNE_FLAG_FREQ | TUNE_FLAG_NAME | TUNE_FLAG_PTY | \
-                              TUNE_FLAG_RDS | TUNE_FLAG_AUDIO_ANN | \
-                              TUNE_FLAG_AUDIO_TYPE)
+#define TUNE_FLAGS_BASE      (TUNE_FLAG_UID | TUNE_FLAG_FREQ | TUNE_FLAG_NAME | \
+                              TUNE_FLAG_PTY | TUNE_FLAG_RDS | \
+                              TUNE_FLAG_AUDIO_ANN | TUNE_FLAG_AUDIO_TYPE)
 
 struct nac_fm_station {
     uint16_t uid;
@@ -277,11 +278,12 @@ static int build_rds_mode(unsigned char *f, int cap)
     return o;
 }
 
-static int build_tuners_count(unsigned char *f, int cap)
+static int build_tuners_count(unsigned char *f, int cap,
+                              unsigned char tuner_type)
 {
     int o = put_header(f, cap, 0xE0, 0x0F);
-    o = put_u8(f, o, cap, 0); /* TUNER_TYPE_AMFM */
-    o = put_u8(f, o, cap, 1); /* one tuner */
+    o = put_u8(f, o, cap, tuner_type); /* 0 = AMFM, 1 = DAB */
+    o = put_u8(f, o, cap, tuner_type == 0 ? 1 : 0);
     return o;
 }
 
@@ -323,7 +325,8 @@ static int build_tune_info(unsigned char *f, int cap, unsigned char status_op)
     o = put_u8(f, o, cap, st->pty);      /* 0x57: PTY */
     o = put_u8(f, o, cap, 0);            /* 0x58 */
     o = put_u8(f, o, cap, st->rds_status); /* 0x59: RDS status */
-    o = put_u8(f, o, cap, 1);            /* 0x5a: AUDIO_STEREO */
+    o = put_u8(f, o, cap, 0);            /* 0x5a #1: audio ann (flags & 0x100) */
+    o = put_u8(f, o, cap, 1);            /* 0x5a #2: AUDIO_STEREO (flags & 0x200) */
     o = put_u8(f, o, cap, 80);           /* 0x5b: average signal quality */
     o = put_u8(f, o, cap, 0);            /* 0x5c */
     o = put_name_info(f, o, cap, "");    /* 0x80: NameInfo #2 */
@@ -523,8 +526,16 @@ static int build_response(const unsigned char *arg, int n, unsigned char *f,
         return build_band_range(f, cap);
     case 0x0C:
         return build_rds_mode(f, cap);
-    case 0x0E:
-        return build_tuners_count(f, cap);
+    case 0x0E: {
+        unsigned char ttype = 0;
+        /* Live QDataStream frames carry a 2-byte BE length after (hdr, op),
+         * e.g. d0 0e 00 01 01 for DAB; keep bare payload fallback for tests. */
+        if (plen >= 3 && rd_u16_be(payload) == (uint16_t)(plen - 2))
+            ttype = payload[2];
+        else if (plen >= 1)
+            ttype = payload[0];
+        return build_tuners_count(f, cap, ttype);
+    }
     case 0x10: /* switchBand -> tunerTuneInformation (0x11) */
         g_cur_freq_khz = 0;
         g_cur_preset_idx = preset_slot_for_uid(k_fm_stations[g_cur_station].uid);
@@ -622,10 +633,12 @@ static int build_response(const unsigned char *arg, int n, unsigned char *f,
 #define NAC_FOLLOWUP_INIT_FM       0x10
 
 /* Decide follow-up status frames for one command.
- * RadioApp's CStationListModule::sltListUpdated (0x83b08..0x83bf4) sends
- * manageStationList(LIST_FM, 0x23) whenever 0xE0 0x25 arrives with count!=0.
- * Re-emitting 0x25 on 0x23 (QUERY) would therefore create a feedback loop;
- * emit 0x25 on 0x20 (BUILD) only. */
+ * - RadioApp's CStationListModule::sltListUpdated (0x83b08..0x83bf4) sends
+ *   manageStationList(LIST_FM, 0x23) whenever 0xE0 0x25 arrives with count!=0.
+ *   Emit 0x25 on 0x20 (BUILD) only.
+ * - RadioApp's CPresetListModule::sltPresetListChanged (0x94efc..0x94f64)
+ *   sends managePresetList(0x42) whenever 0xE0 0x47 arrives. Emit 0x47 on
+ *   0x40 (RANGE_SELECT) and 0x44 (STORE) only, never on 0x42 (GET). */
 static int nac_radio_followup_mask(unsigned char hdr, unsigned char op)
 {
     if (hdr != 0xD0) return 0;
@@ -633,7 +646,7 @@ static int nac_radio_followup_mask(unsigned char hdr, unsigned char op)
         return NAC_FOLLOWUP_LIST_PROGRESS | NAC_FOLLOWUP_LIST_INFO;
     if (op == 0x23)
         return NAC_FOLLOWUP_LIST_PROGRESS;
-    if (op == 0x40 || op == 0x42 || op == 0x44)
+    if (op == 0x40 || op == 0x44)
         return NAC_FOLLOWUP_PRESET_INFO;
     if (op == 0x12 || op == 0x15 || op == 0x45)
         return NAC_FOLLOWUP_RADIO_TEXT;
@@ -641,6 +654,17 @@ static int nac_radio_followup_mask(unsigned char hdr, unsigned char op)
         return NAC_FOLLOWUP_INIT_FM;
     return 0;
 }
+
+/* Initial FM state frame order sent on first init (0xB0).
+ * CRITICAL: 0x13 (tunerTuneInformation with flags bit 0 + bit 2) MUST arrive
+ * before 0x06 (availableBandsChanged). RadioApp's CManualTuningModule ctor
+ * (0x66d9c) leaves mCurrentBand=-1 and populates mMap only with bands 1..4;
+ * its sltAvailableBandsChanged (0x665bc -> 0x66744) looks up mCurrentBand in
+ * mMap without a null check and writes [NULL+0xc] in 0x78304 (SEGV) if 0x06
+ * runs before 0x13 sets mCurrentBand=BAND_FM_CMD(3). */
+static const unsigned char k_init_fm_ops[] = {
+    0x0F, 0x13, 0x0B, 0x0D, 0xA2, 0x43, 0x47, 0x22, 0x24, 0x25, 0x61, 0x06
+};
 
 #ifndef NAC_RADIO_MOCK_HOST_TEST
 
@@ -739,34 +763,34 @@ static void emit_status(pointer conn, const unsigned char *body, int len)
     dbus_message_unref(sig);
 }
 
+static int build_init_fm_frame(unsigned char op, unsigned char *buf, int cap)
+{
+    switch (op) {
+    case 0x0F: return build_tuners_count(buf, cap, 0);
+    case 0x13: return build_tune_info(buf, cap, 0x13);
+    case 0x0B: return build_band_range(buf, cap);
+    case 0x0D: return build_rds_mode(buf, cap);
+    case 0xA2: return build_tuner_state(buf, cap);
+    case 0x43: return build_preset_list(buf, cap);
+    case 0x47: return build_preset_list_info(buf, cap);
+    case 0x22: return build_list_progress(buf, cap);
+    case 0x24: return build_station_list(buf, cap);
+    case 0x25: return build_list_info(buf, cap);
+    case 0x61: return build_radio_text(buf, cap);
+    case 0x06: return build_available_bands(buf, cap);
+    default: return 0;
+    }
+}
+
 static void emit_initial_fm_state(pointer conn)
 {
     unsigned char buf[512];
-    int len;
-    len = build_tuners_count(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_available_bands(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_band_range(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_rds_mode(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_tuner_state(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_preset_list(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_preset_list_info(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_list_progress(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_station_list(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_list_info(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_tune_info(buf, sizeof(buf), 0x13);
-    if (len > 0) emit_status(conn, buf, len);
-    len = build_radio_text(buf, sizeof(buf));
-    if (len > 0) emit_status(conn, buf, len);
+    int i, len;
+    int count = (int)(sizeof(k_init_fm_ops) / sizeof(k_init_fm_ops[0]));
+    for (i = 0; i < count; i++) {
+        len = build_init_fm_frame(k_init_fm_ops[i], buf, sizeof(buf));
+        if (len > 0) emit_status(conn, buf, len);
+    }
     fprintf(stderr, "NAC_MOCK_RADIO_PRESETS count=%d active_uid=%u freq_khz=%lu ps=%s\n",
             NUM_FM_STATIONS, (unsigned int)k_fm_stations[g_cur_station].uid,
             (unsigned long)(g_cur_freq_khz ? g_cur_freq_khz : k_fm_stations[g_cur_station].freq_khz),

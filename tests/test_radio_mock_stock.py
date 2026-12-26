@@ -223,6 +223,7 @@ int main(void) {
     nac_radio_state_reset();
 
     { unsigned char c[] = {0x06,0,0,0, 0xD0,0x0E,0,0,0,0}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("COUNT", buf, n); }
+    { unsigned char c[] = {0xD0,0x0E,0x00,0x01,0x01}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("COUNT_DAB", buf, n); }
     { unsigned char c[] = {0x02,0,0,0, 0xD0,0x05}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("BANDS", buf, n); }
     { unsigned char c[] = {0x02,0,0,0, 0xD0,0x0A}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RANGE", buf, n); }
     { unsigned char c[] = {0x02,0,0,0, 0xD0,0x0C}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RDS", buf, n); }
@@ -241,8 +242,17 @@ int main(void) {
     { unsigned char c[] = {0xD0,0x0A,0x00,0x02,0x00,0x01}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RANGE_RAW", buf, n); }
     printf("MASK_20 %d\n", nac_radio_followup_mask(0xD0, 0x20));
     printf("MASK_23 %d\n", nac_radio_followup_mask(0xD0, 0x23));
+    printf("MASK_40 %d\n", nac_radio_followup_mask(0xD0, 0x40));
     printf("MASK_42 %d\n", nac_radio_followup_mask(0xD0, 0x42));
+    printf("MASK_44 %d\n", nac_radio_followup_mask(0xD0, 0x44));
     printf("MASK_B0 %d\n", nac_radio_followup_mask(0xD0, 0xB0));
+    {
+        int i;
+        printf("INIT_OPS ");
+        for (i = 0; i < (int)sizeof(k_init_fm_ops); i++)
+            printf("%02x", k_init_fm_ops[i]);
+        putchar('\n');
+    }
     n = build_list_progress(buf, sizeof(buf)); dump("PROG", buf, n);
     n = build_list_info(buf, sizeof(buf)); dump("LINFO", buf, n);
     n = build_preset_list_info(buf, sizeof(buf)); dump("PLINFO", buf, n);
@@ -266,6 +276,9 @@ int main(void) {
                 if parts[0].startswith("MASK_"):
                     masks[parts[0]] = int(parts[1])
                     continue
+                if parts[0] == "INIT_OPS":
+                    init_ops = list(bytes.fromhex(parts[1]))
+                    continue
                 tag, length_s = parts[0], parts[1]
                 hx = parts[2] if len(parts) > 2 else ""
                 raw = bytes.fromhex(hx)
@@ -280,8 +293,11 @@ int main(void) {
         def parse_tune(buf: bytes) -> dict:
             hdr, op, pad, flags, uid, band, freq, pi, dab = struct.unpack_from(">BBHIHBIIB", buf, 0)
             ps, off = read_name(buf, struct.calcsize(">BBHIHBIIB"))
-            pty, b58, rds, audio, sig, b5c = struct.unpack_from(">BBBBBB", buf, off)
-            off += 6
+            # CDBusSerializer::tunerTuneInformation (0x25020..0x250a8) reads
+            # 0x57 (pty), 0x58, 0x59 (rds), 0x5a #1 (audio ann), 0x5a #2
+            # (audio type), 0x5b (signal quality), 0x5c = 7 bytes.
+            pty, b58, rds, audio_ann, audio, sig, b5c = struct.unpack_from(">BBBBBBB", buf, off)
+            off += 7
             n2, off = read_name(buf, off)
             ann, preset_idx = struct.unpack_from(">HH", buf, off)
             off += 4
@@ -291,7 +307,8 @@ int main(void) {
             return {
                 "hdr": hdr, "op": op, "flags": flags, "uid": uid, "band": band,
                 "freq": freq, "pi": pi, "ps": ps, "pty": pty, "rds": rds,
-                "audio": audio, "sig": sig, "preset_idx": preset_idx, "has_rt": has_rt,
+                "audio_ann": audio_ann, "audio": audio, "sig": sig,
+                "preset_idx": preset_idx, "has_rt": has_rt,
             }
 
         def parse_list(buf: bytes, is_preset: bool) -> list[dict]:
@@ -322,6 +339,7 @@ int main(void) {
 
         # Exact initDeserializeHash / initDeserializeHashExtended opcodes (req + 1)
         self.assertEqual(frames["COUNT"][:6], bytes([0xE0, 0x0F, 0, 0, 0, 1]))
+        self.assertEqual(frames["COUNT_DAB"][:6], bytes([0xE0, 0x0F, 0, 0, 1, 0]))
         self.assertEqual(frames["BANDS"][:7], bytes([0xE0, 0x06, 0, 0, 0, 1, 0]))
         self.assertEqual(frames["RDS"][:5], bytes([0xE0, 0x0D, 0, 0, 0x0A]))
         self.assertEqual(frames["STATE"][:5], bytes([0xE0, 0xA2, 0, 0, 0]))
@@ -342,15 +360,27 @@ int main(void) {
         self.assertEqual(frames["ANN_32"], b"")
         self.assertEqual(frames["ANN_2F"], b"")
         # 0x23 (QUERY) must NOT re-emit 0x25 (prevents sltListUpdated ping-pong loop)
+        # 0x42 (GET) must NOT re-emit 0x47 (prevents sltPresetListChanged ping-pong loop)
         self.assertEqual(masks["MASK_20"], 0x03)
         self.assertEqual(masks["MASK_23"], 0x01)
-        self.assertEqual(masks["MASK_42"], 0x04)
+        self.assertEqual(masks["MASK_40"], 0x04)
+        self.assertEqual(masks["MASK_42"], 0x00)
+        self.assertEqual(masks["MASK_44"], 0x04)
         self.assertEqual(masks["MASK_B0"], 0x10)
+        # Initial FM state MUST emit 0x13 (tune info) before 0x06 (available
+        # bands) so CManualTuningModule::mCurrentBand is FM (3), not -1, when
+        # sltAvailableBandsChanged (0x665bc -> 0x66744 -> 0x78304) runs.
+        self.assertIn(0x13, init_ops)
+        self.assertIn(0x06, init_ops)
+        self.assertLess(init_ops.index(0x13), init_ops.index(0x06))
 
         # Tune info via 0xAB -> 0xAC (NameInfo UTF-8, BAND_FM_ST=3, freq in kHz)
+        self.assertEqual(len(frames["TUNE_AB"]), 56)
         t0 = parse_tune(frames["TUNE_AB"])
         self.assertEqual((t0["hdr"], t0["op"], t0["band"]), (0xE0, 0xAC, 3))
         self.assertEqual((t0["uid"], t0["freq"], t0["ps"], t0["preset_idx"]), (1, 87800, "F.INTER", 0))
+        self.assertEqual((t0["audio_ann"], t0["audio"], t0["sig"], t0["has_rt"]), (0, 1, 80, 1))
+        self.assertTrue(t0["flags"] & 0x01)    # UID/active station valid
         self.assertTrue(t0["flags"] & 0x20)    # station PS valid
         self.assertTrue(t0["flags"] & 0x4000)  # preset index valid
 
