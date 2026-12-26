@@ -963,6 +963,18 @@ elif [ "$nav_map_flag" = 1 ]; then
 else
     nav_start=0
 fi
+# Minimal NavKitApp holder-bind + shipped FDWatcher init preload (strictly
+# scoped to navkit.service under nav_start=1; opt out with 0).
+if [ -n "${NAC_STOCK_NAV_HOLDER_BIND+x}" ]; then
+    case "$NAC_STOCK_NAV_HOLDER_BIND" in
+        0|1) nav_holder_bind=$NAC_STOCK_NAV_HOLDER_BIND ;;
+        *) echo "run-native-qemu.sh: NAC_STOCK_NAV_HOLDER_BIND must be 0 or 1 (got '$NAC_STOCK_NAV_HOLDER_BIND')" >&2; exit 2 ;;
+    esac
+elif [ "$nav_start" = 1 ]; then
+    nav_holder_bind=1
+else
+    nav_holder_bind=0
+fi
 vuc_persist_auto=0
 if [ -z "${NAC_STOCK_VUC_PERSIST:-}" ] && [ "$mode" = stock ]; then
     # Combined USB media share one usb-bot controller (scsi-hd LUNs), so
@@ -1025,7 +1037,7 @@ fi
 mode=stock
 usb_mp3_flag=0
 if [ -n "$usb_mp3" ]; then usb_mp3_flag=1; fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
+lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start nav_holder_bind=$nav_holder_bind audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -2083,6 +2095,24 @@ EOF
             fi
         fi
     fi
+    nav_holder_cpio=""
+    nav_holder_so=""
+    nav_holder_rootfs="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+    if [ "$nav_start" = 1 ] && [ "$nav_holder_bind" = 1 ] && \
+       [ -x "$zig" ] && [ -s "$nav_holder_rootfs/lib/libc.so.6" ] && \
+       [ -s "$nav_holder_rootfs/lib/libpthread.so.0" ]; then
+        NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+            --name nav-holder-bind \
+            --out "$tmp/libNacNavHolderBind.so" \
+            --out-env NAC_NAV_HOLDER_OUT --out-env NAC_NAV_HOLDER_OBJ \
+            --key-file emulator-rt/guest-src/build_nav_holder_bind.sh \
+            --key-file emulator-rt/guest-src/nac_nav_holder_bind.c \
+            --key-file "$nav_holder_rootfs/lib/libc.so.6" \
+            --key-file "$nav_holder_rootfs/lib/libpthread.so.0" \
+            --tool "$zig" \
+            -- sh emulator-rt/guest-src/build_nav_holder_bind.sh
+        nav_holder_so="$tmp/libNacNavHolderBind.so"
+    fi
     nav_map_cpio=""
     if [ "$nav_map_flag" = 1 ]; then
         nm_dir="$tmp/nav-map/nac-full"
@@ -2096,6 +2126,11 @@ EOF
             "$nm_units/nac-full-os.target.wants/nac-nav-map.service"
         if [ "$nav_start" = 1 ]; then
             : > "$nm_dir/with-nav-start"
+        fi
+        if [ -n "$nav_holder_so" ]; then
+            mkdir -p "$nm_dir/helpers"
+            cp "$nav_holder_so" "$nm_dir/helpers/libNacNavHolderBind.so"
+            chmod 0755 "$nm_dir/helpers/libNacNavHolderBind.so"
         fi
         if [ "$nav_map_label" != NAC_OWNER_NAV ] || [ -n "$nav_map_manifest" ]; then
             mkdir -p "$nm_units/nac-nav-map.service.d"
@@ -2114,6 +2149,15 @@ EOF
         if [ "$prepare_only" = 1 ]; then
             cpio -it < "$tmp/nav-map.cpio" | sed 's/^/NAC_NAV_MAP_MEMBER /'
         fi
+    elif [ -n "$nav_holder_so" ]; then
+        nh_dir="$tmp/nav-holder/nac-full"
+        mkdir -p "$nh_dir/helpers"
+        cp "$nav_holder_so" "$nh_dir/helpers/libNacNavHolderBind.so"
+        chmod 0755 "$nh_dir/helpers/libNacNavHolderBind.so"
+        (cd "$tmp/nav-holder" && find nac-full -print | sort | cpio -o -H newc > "$tmp/nav-holder.cpio")
+        nav_holder_cpio="$tmp/nav-holder.cpio.gz"
+        gzip -c "$tmp/nav-holder.cpio" > "$nav_holder_cpio"
+        echo "NAC_NAV_HOLDER_OVERLAY cpio=$nav_holder_cpio" >&2
     fi
     connectivity_cpio=""
     if [ "$connectivity_mocks" = 1 ]; then
@@ -2156,6 +2200,10 @@ EOF
     if [ -n "$nav_map_cpio" ]; then
         cat "$tmp/boot.img" "$nav_map_cpio" > "$tmp/boot-nav.img"
         mv "$tmp/boot-nav.img" "$tmp/boot.img"
+    fi
+    if [ -n "$nav_holder_cpio" ]; then
+        cat "$tmp/boot.img" "$nav_holder_cpio" > "$tmp/boot-nav-holder.img"
+        mv "$tmp/boot-nav-holder.img" "$tmp/boot.img"
     fi
     if [ -n "$connectivity_cpio" ]; then
         # Appended LAST so the connectivity overlay's mask.list (hardware-only

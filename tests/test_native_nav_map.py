@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sqlite3
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -651,6 +652,94 @@ class GuestNavMapScriptTests(unittest.TestCase):
                     self.assertNotEqual(res.returncode, 0, expected)
                     self.assertIn(f"NAC_OWNER_MAP_REFUSED reason={expected}",
                                   res.stdout + res.stderr)
+
+
+class NavHolderBindTests(unittest.TestCase):
+    """Offline checks for the minimal NavKitApp holder-bind + FDWatcher shim."""
+
+    SRC = REPO / "emulator-rt/guest-src/nac_nav_holder_bind.c"
+    BUILD = REPO / "emulator-rt/guest-src/build_nav_holder_bind.sh"
+
+    def test_print_config_nav_holder_bind_default_and_override(self):
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--print-config"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True, check=True)
+        self.assertEqual("0", field(res.stdout, "nav_holder_bind"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+             "--nav-map", "/abs/owner.ext4", "--print-config"],
+            cwd=str(REPO), env=base_env(), capture_output=True, text=True, check=True)
+        self.assertEqual("1", field(res.stdout, "nav_holder_bind"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless",
+             "--nav-map", "/abs/owner.ext4", "--print-config"],
+            cwd=str(REPO), env=base_env(NAC_STOCK_NAV_HOLDER_BIND="0"),
+            capture_output=True, text=True, check=True)
+        self.assertEqual("0", field(res.stdout, "nav_holder_bind"))
+
+        res = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-ui", "--headless", "--print-config"],
+            cwd=str(REPO), env=base_env(NAC_STOCK_NAV_HOLDER_BIND="bad"),
+            capture_output=True, text=True)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("NAC_STOCK_NAV_HOLDER_BIND must be 0 or 1", res.stderr)
+
+    def test_source_is_minimal_no_text_writes_and_scoped_to_navkit(self):
+        subprocess.run(["sh", "-n", str(self.BUILD)], check=True)
+        src = self.SRC.read_text()
+        code = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
+        self.assertNotIn("mprotect", code)
+        self.assertIn('if (!streq(comm, "NavKitApp")) return;', src)
+        self.assertIn('if (!streq(on, "1")) return;', src)
+        self.assertIn("FDWATCH_INIT 0x381ac2d8UL", src)
+        self.assertIn("FDWATCH_SLOT 0x3ab6997cUL", src)
+        self.assertIn("NAVKIT_SET_VA           0x37c74a50UL", src)
+        self.assertIn("FX_MUTEX   0x38", src)
+
+    def test_pinned_opcodes_match_shipped_libnavkit_and_build_succeeds(self):
+        assets = Path(os.environ.get("NAC_ASSETS") or (Path.home() / "Documents/peugeot"))
+        libnavkit = assets / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/usr/lib/navkit/libNavKit.NDS.so"
+        zig = assets / "tools/zig/zig"
+        if not libnavkit.is_file():
+            self.skipTest(f"libNavKit.NDS.so absent at {libnavkit}")
+        data = libnavkit.read_bytes()
+        base = 0x37970000
+        def rd(va: int) -> int:
+            return struct.unpack_from("<I", data, va - base)[0]
+        pins = [
+            (0x381ac2d8, 0xe92d4038), (0x381ac2e4, 0xe5904010),
+            (0x381ac2f0, 0xe3a00f4e), (0x381ac300, 0xebffff2e),
+            (0x381ac30c, 0xe5845010), (0x381ac334, 0xeafffb9e),
+            (0x381ac344, 0x3ab6997c - 0x10 - 0x381ac2e8),
+            (0x381ac348, 0x3ab6997c - 0x10 - 0x381ac310),
+            (0x381ab33c, 0x3ab6997c - 0x10 - 0x381ab2f4),
+            (0x381ab250, 0xe2800018), (0x381ab258, 0xeb023bb7),
+            (0x3823a150, 0xe2806038), (0x3823a164, 0xebe5c396),
+            (0x37c74a48, 0xe5900004), (0x37c74a4c, 0xe12fff1e),
+            (0x37c74a50, 0xe5801004), (0x37c74a54, 0xe12fff1e),
+            (0x37c7cab4, 0xe92d4038),
+            (0x38f8b2a8, 0xe5845040), (0x38f8b2c8, 0xe5843038),
+            (0x38f8b2cc, 0xe595e000),
+            (0x3822740c, 0xe3a00000), (0x38227410, 0xe12fff1e),
+            (0x38227414, 0xe3e00000), (0x38227418, 0xe12fff1e),
+        ]
+        for va, exp in pins:
+            self.assertEqual(rd(va), exp, f"opcode mismatch at {va:#x}")
+        if not zig.is_file():
+            self.skipTest(f"zig absent at {zig}")
+        with tempfile.TemporaryDirectory() as t:
+            out = Path(t) / "libNacNavHolderBind.so"
+            env = dict(os.environ)
+            env["NAC_ASSETS"] = str(assets)
+            env["NAC_NAV_HOLDER_OUT"] = str(out)
+            res = subprocess.run(["sh", str(self.BUILD)], env=env,
+                                 capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("NAC_NAV_HOLDER_BUILD ", res.stdout)
+            self.assertTrue(out.is_file())
+            self.assertEqual(out.stat().st_mode & 0o111, 0o111)
 
 
 if __name__ == "__main__":

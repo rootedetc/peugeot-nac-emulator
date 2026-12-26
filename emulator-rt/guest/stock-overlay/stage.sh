@@ -657,6 +657,14 @@ RestartSec=5s
 StandardOutput=journal
 StandardError=journal
 EOF
+        if $BB test -f /nac-full/helpers/libNacNavHolderBind.so; then
+            $BB cat <<'EOF' >> /run/nac-etc-systemd/navkit.service.d/zz-nac-stock-nav.conf
+Environment=LD_PRELOAD=/tmp/nac/libNacNavHolderBind.so
+Environment=NAC_NAV_HOLDER_BIND=1
+Environment=NAC_NAV_HOLDER_FDWATCH=1
+EOF
+            echo "NAC_FULLOS_STAGE_NAV_HOLDER enabled=1 unit=navkit.service"
+        fi
         $BB cat <<'EOF' > /run/nac-etc-systemd/genkit.service.d/zz-nac-stock-nav.conf
 [Unit]
 Wants=nac-nav-map.service nac-mock-nav.service navkit.service

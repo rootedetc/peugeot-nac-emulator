@@ -610,7 +610,7 @@ if [ -e /run/nac-full/with-nav-start ]; then
     if [ -x /usr/bin/journalctl ]; then
         echo "NAC_FULLOS_NAV_JOURNAL_BEGIN"
         /usr/bin/journalctl -u nac-nav-map.service -u navkit.service -u genkit.service \
-            -u positioning-app.service -u navapp.service --no-pager -n 40 2>/dev/null || true
+            -u positioning-app.service -u navapp.service --no-pager -n 80 2>/dev/null || true
         echo "NAC_FULLOS_NAV_JOURNAL_END"
     fi
 fi

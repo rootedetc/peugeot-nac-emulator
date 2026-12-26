@@ -494,6 +494,20 @@ class PostAbortRecoveryDropinTests(unittest.TestCase):
             self.assertIn(expected, body)
         self.assertIn("NAC_FULLOS_STAGE_NAV_START enabled=1 dropins=6", self.stage)
 
+    def test_nav_start_preloads_nav_holder_only_on_navkit_when_staged(self):
+        block = (
+            "if $BB test -f /nac-full/helpers/libNacNavHolderBind.so; then\n"
+            "            $BB cat <<'EOF' >> /run/nac-etc-systemd/navkit.service.d/zz-nac-stock-nav.conf\n"
+            "Environment=LD_PRELOAD=/tmp/nac/libNacNavHolderBind.so\n"
+            "Environment=NAC_NAV_HOLDER_BIND=1\n"
+            "Environment=NAC_NAV_HOLDER_FDWATCH=1\n"
+            "EOF\n"
+            '            echo "NAC_FULLOS_STAGE_NAV_HOLDER enabled=1 unit=navkit.service"\n'
+            "        fi"
+        )
+        self.assertIn(block, self.stage)
+        self.assertEqual(self.stage.count("libNacNavHolderBind.so"), 2)
+
     def test_broker_queues_nav_stack_only_when_nav_start_enabled(self):
         broker = BROKER.read_text()
         self.assertIn('if [ "$nav_start_enabled" = 1 ]; then', broker)
