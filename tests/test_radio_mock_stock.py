@@ -236,6 +236,13 @@ int main(void) {
     { unsigned char c[] = {0x06,0,0,0, 0xD0,0x12, 0x00,0x01,0x8B,0xCE}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("TUNE_CUSTOM", buf, n); }
     { unsigned char c[] = {0x05,0,0,0, 0xD0,0x15, 0x00,0x04, 0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("TUNE_UID4", buf, n); }
     { unsigned char c[] = {0x06,0,0,0, 0xD0,0x44, 0x00,0x00, 0x00,0x03}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("STORE0_UID3", buf, n); }
+    { unsigned char c[] = {0xD0,0x32,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("ANN_32", buf, n); }
+    { unsigned char c[] = {0xD0,0x2F,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("ANN_2F", buf, n); }
+    { unsigned char c[] = {0xD0,0x0A,0x00,0x02,0x00,0x01}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RANGE_RAW", buf, n); }
+    printf("MASK_20 %d\n", nac_radio_followup_mask(0xD0, 0x20));
+    printf("MASK_23 %d\n", nac_radio_followup_mask(0xD0, 0x23));
+    printf("MASK_42 %d\n", nac_radio_followup_mask(0xD0, 0x42));
+    printf("MASK_B0 %d\n", nac_radio_followup_mask(0xD0, 0xB0));
     n = build_list_progress(buf, sizeof(buf)); dump("PROG", buf, n);
     n = build_list_info(buf, sizeof(buf)); dump("LINFO", buf, n);
     n = build_preset_list_info(buf, sizeof(buf)); dump("PLINFO", buf, n);
@@ -253,8 +260,14 @@ int main(void) {
             self.assertEqual(comp.returncode, 0, comp.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
             frames = {}
+            masks = {}
             for line in run.stdout.strip().splitlines():
-                tag, length_s, hx = line.split()
+                parts = line.split()
+                if parts[0].startswith("MASK_"):
+                    masks[parts[0]] = int(parts[1])
+                    continue
+                tag, length_s = parts[0], parts[1]
+                hx = parts[2] if len(parts) > 2 else ""
                 raw = bytes.fromhex(hx)
                 self.assertEqual(len(raw), int(length_s), tag)
                 frames[tag] = raw
@@ -323,6 +336,16 @@ int main(void) {
             struct.unpack(">BBHHIIBB", frames["RANGE"]),
             (0xE0, 0x0B, 0, 0x0001, 87500, 108000, 100, 100),
         )
+        # Raw (unwrapped) ay payload from dbus_message_iter_recurse()
+        self.assertEqual(frames["RANGE_RAW"], frames["RANGE"])
+        # No bogus band=0 / ERDSStatus=0xFF 0xE0 0x33 frame on announcement queries
+        self.assertEqual(frames["ANN_32"], b"")
+        self.assertEqual(frames["ANN_2F"], b"")
+        # 0x23 (QUERY) must NOT re-emit 0x25 (prevents sltListUpdated ping-pong loop)
+        self.assertEqual(masks["MASK_20"], 0x03)
+        self.assertEqual(masks["MASK_23"], 0x01)
+        self.assertEqual(masks["MASK_42"], 0x04)
+        self.assertEqual(masks["MASK_B0"], 0x10)
 
         # Tune info via 0xAB -> 0xAC (NameInfo UTF-8, BAND_FM_ST=3, freq in kHz)
         t0 = parse_tune(frames["TUNE_AB"])
@@ -490,6 +513,13 @@ int main(void) {
         self.assertIn("put_header(f, cap, 0xE0, 0x25)", src)
         self.assertIn("o = put_u8(f, o, cap, 100);", src)
         self.assertIn("o = put_u8(f, o, cap, LIST_FM);", src)
+
+    def test_dbus_ay_argument_recurses_before_get_fixed_array(self) -> None:
+        src = RADIO_SRC.read_text(encoding="utf-8")
+        self.assertIn("dbus_message_iter_get_element_type(&it) == DBUS_TYPE_BYTE", src)
+        self.assertIn("dbus_message_iter_recurse(&it, &sub);", src)
+        self.assertIn("dbus_message_iter_get_fixed_array(&sub, &p, &n);", src)
+        self.assertNotIn("dbus_message_iter_get_fixed_array(&it, &p, &n);", src)
 
 
 if __name__ == "__main__":

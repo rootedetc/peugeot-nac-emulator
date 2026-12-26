@@ -894,7 +894,7 @@ if [ -e /run/nac-full/with-radio-mock ] || [ "${NAC_STOCK_RADIO_MOCK:-0}" = "1" 
     if systemctl show -p ExecStart ovip-sys-radio-app.service >/dev/null 2>&1; then
         for _prop in ExecStart Environment User StandardError StandardOutput NotifyAccess ActiveState Result; do
             _val=$(systemctl show -p "$_prop" ovip-sys-radio-app.service 2>/dev/null |
-                   sed -n "s/^${_prop}=//p" | head -n 1 | cut -c1-400)
+                   sed -n "s/^${_prop}=//p" | head -n 1 | cut -c1-768)
             echo "NAC_FULLOS_RADIO_APP prop=${_prop} value=${_val:-?}"
         done
     fi

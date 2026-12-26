@@ -558,6 +558,12 @@ static int build_response(const unsigned char *arg, int n, unsigned char *f,
     case 0x21: /* manageStationList: CANCEL */
     case 0x23: /* manageStationList: QUERY */
         return build_station_list(f, cap);
+    case 0x2F: /* announcement query -> no active announcement */
+    case 0x32: /* announcement query -> no active announcement */
+        /* Sending 40 zero bytes decodes as EBandStatus=0, ERDSStatus=0xFF
+         * in CDBusSerializer::tunerAnnouncementInformation (0x248cc).
+         * radioCommand is NoReply, so emit nothing when none is active. */
+        return 0;
     case 0x40: /* managePresetList: RANGE_SELECT */
     case 0x42: /* managePresetList: GET */
         return build_preset_list(f, cap);
@@ -609,6 +615,33 @@ static int build_response(const unsigned char *arg, int n, unsigned char *f,
     }
 }
 
+#define NAC_FOLLOWUP_LIST_PROGRESS 0x01
+#define NAC_FOLLOWUP_LIST_INFO     0x02
+#define NAC_FOLLOWUP_PRESET_INFO   0x04
+#define NAC_FOLLOWUP_RADIO_TEXT    0x08
+#define NAC_FOLLOWUP_INIT_FM       0x10
+
+/* Decide follow-up status frames for one command.
+ * RadioApp's CStationListModule::sltListUpdated (0x83b08..0x83bf4) sends
+ * manageStationList(LIST_FM, 0x23) whenever 0xE0 0x25 arrives with count!=0.
+ * Re-emitting 0x25 on 0x23 (QUERY) would therefore create a feedback loop;
+ * emit 0x25 on 0x20 (BUILD) only. */
+static int nac_radio_followup_mask(unsigned char hdr, unsigned char op)
+{
+    if (hdr != 0xD0) return 0;
+    if (op == 0x20)
+        return NAC_FOLLOWUP_LIST_PROGRESS | NAC_FOLLOWUP_LIST_INFO;
+    if (op == 0x23)
+        return NAC_FOLLOWUP_LIST_PROGRESS;
+    if (op == 0x40 || op == 0x42 || op == 0x44)
+        return NAC_FOLLOWUP_PRESET_INFO;
+    if (op == 0x12 || op == 0x15 || op == 0x45)
+        return NAC_FOLLOWUP_RADIO_TEXT;
+    if (op == 0xB0)
+        return NAC_FOLLOWUP_INIT_FM;
+    return 0;
+}
+
 #ifndef NAC_RADIO_MOCK_HOST_TEST
 
 /* real libdbus-1.so.3 (1.8.20) ABI */
@@ -631,6 +664,8 @@ extern int dbus_message_iter_append_basic(void *, int, const void *);
 extern int dbus_message_iter_open_container(void *, int, const char *, void *);
 extern int dbus_message_iter_close_container(void *, void *);
 extern int dbus_message_iter_get_arg_type(void *);
+extern int dbus_message_iter_get_element_type(void *);
+extern void dbus_message_iter_recurse(void *, void *);
 extern void dbus_message_iter_get_fixed_array(void *, const void **, int *);
 extern int dbus_message_iter_init(pointer, void *);
 extern int dbus_connection_send(pointer, pointer, unsigned int *);
@@ -744,27 +779,33 @@ static int emit_command_followups(pointer conn, const unsigned char *arg, int n)
     const unsigned char *payload = 0;
     int plen = 0;
     unsigned char buf[512];
-    int len;
+    int len, mask;
     if (!unwrap_command(arg, n, &hdr, &op, &payload, &plen)) return 0;
-    if (hdr != 0xD0) return 0;
-    if (op == 0x20 || op == 0x23) {
+    mask = nac_radio_followup_mask(hdr, op);
+    if (mask & NAC_FOLLOWUP_LIST_PROGRESS) {
         len = build_list_progress(buf, sizeof(buf));
         if (len > 0) emit_status(conn, buf, len);
+    }
+    if (mask & NAC_FOLLOWUP_LIST_INFO) {
         len = build_list_info(buf, sizeof(buf));
         if (len > 0) emit_status(conn, buf, len);
+    }
+    if (mask & (NAC_FOLLOWUP_LIST_PROGRESS | NAC_FOLLOWUP_LIST_INFO))
         fprintf(stderr, "NAC_MOCK_RADIO_LIST kind=fm count=%d\n", NUM_FM_STATIONS);
-    } else if (op == 0x40 || op == 0x42 || op == 0x44) {
+    if (mask & NAC_FOLLOWUP_PRESET_INFO) {
         len = build_preset_list_info(buf, sizeof(buf));
         if (len > 0) emit_status(conn, buf, len);
         fprintf(stderr, "NAC_MOCK_RADIO_LIST kind=presets count=%d\n", NUM_FM_STATIONS);
-    } else if (op == 0x12 || op == 0x15 || op == 0x45) {
+    }
+    if (mask & NAC_FOLLOWUP_RADIO_TEXT) {
         len = build_radio_text(buf, sizeof(buf));
         if (len > 0) emit_status(conn, buf, len);
         fprintf(stderr, "NAC_MOCK_RADIO_TUNE uid=%u freq_khz=%lu preset=%d ps=%s\n",
                 (unsigned int)k_fm_stations[g_cur_station].uid,
                 (unsigned long)(g_cur_freq_khz ? g_cur_freq_khz : k_fm_stations[g_cur_station].freq_khz),
                 g_cur_preset_idx, k_fm_stations[g_cur_station].ps);
-    } else if (op == 0xB0) {
+    }
+    if (mask & NAC_FOLLOWUP_INIT_FM) {
         emit_initial_fm_state(conn);
         return 1;
     }
@@ -866,13 +907,15 @@ __attribute__((constructor)) static void nac_radio_mock_ctor(void)
                             dbus_message_get_serial(msg));
                 if (cstreq(member, "radioCommand") ||
                     cstreq(member, "radioMessage")) {
-                    nac_slot it;
+                    nac_slot it, sub;
                     int n = 0;
                     const unsigned char *arg = 0;
                     if (dbus_message_iter_init(msg, &it) &&
-                        dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_ARRAY) {
+                        dbus_message_iter_get_arg_type(&it) == DBUS_TYPE_ARRAY &&
+                        dbus_message_iter_get_element_type(&it) == DBUS_TYPE_BYTE) {
                         const void *p = 0;
-                        dbus_message_iter_get_fixed_array(&it, &p, &n);
+                        dbus_message_iter_recurse(&it, &sub);
+                        dbus_message_iter_get_fixed_array(&sub, &p, &n);
                         arg = (const unsigned char *)p;
                         if (p && n > 0)
                             hexdump("NAC_MOCK_RADIO_CMD", arg, n);
