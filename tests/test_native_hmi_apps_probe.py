@@ -318,29 +318,46 @@ class HmiAppQueueTests(unittest.TestCase):
         # The pacing markers carry `waited=<n>s ready=..` too; only the
         # readiness lines use the bare `waited=<n>s` suffix.
         waits = [l for l in lines if "waited=" in l and l.rstrip().endswith("s")
-                 and "ready=" not in l]
+                 and "ready=" not in l and "state=internet_owner" not in l]
         self.assertTrue(waits, lines)
         budget = 45
         for line in waits:
             spent = int(line.rsplit("waited=", 1)[1].rstrip("s"))
             self.assertLessEqual(spent, budget, line)
-        # The stuck unit is the only one that can consume the whole budget.
-        self.assertIn("waited=45s", lines[-1], lines)
+        # The stuck unit is the only queue member that can consume the whole
+        # budget. The later Internet ownership observation is a separate knob.
+        defer = [l for l in lines if l.startswith("NAC_STOCK_HMI_DEFER ")]
+        self.assertEqual(len(defer), 1, lines)
+        self.assertIn("waited=45s", defer[0], lines)
+        internet = [l for l in lines if "state=internet_owner" in l]
+        self.assertEqual(len(internet), 1, lines)
+        self.assertGreater(lines.index(internet[0]), lines.index(defer[0]), lines)
+        self.assertIn("owner=1", internet[0])
         text = BROKER.read_text()
         # One budget knob, and no per-unit `tries < 15` polling loop in the app
         # queue any more (the NAC_STOCK_SETTINGS block keeps its own 15-tick
         # bound, which tests/test_stock_wayland_carousel.py pins).
         self.assertIn("NAC_STOCK_HMI_QUEUE_SECS:-45", text)
+        self.assertIn("NAC_STOCK_INTERNET_WAITS:-90", text)
         queue = text[text.index("queue_budget="):]
         self.assertNotIn('while [ "$tries" -lt 15 ]', queue)
 
     def test_no_break_aborts_the_queue(self):
         text = BROKER.read_text()
         i = text.index("NAC_STOCK_HMI_DEFER")
-        tail = text[i:text.index("NAC_FULLOS_HMIAFKW_FINAL")]
+        # Stop before the later Internet ownership observation: that bounded
+        # wait may `break` only after the bus is owned, and it cannot cancel
+        # a queued unit.
+        tail = text[i:text.index("internet_bus=")]
         # The old code did `break` here, which is what stranded the carousel.
         self.assertNotIn("break", tail)
         self.assertIn("next=continue", tail)
+        extra = text[text.index("internet_bus="):text.index("NAC_FULLOS_HMIAFKW_FINAL")]
+        self.assertIn('if owned "$internet_bus"; then', extra)
+        self.assertIn("internet_owner=1", extra)
+        self.assertIn("break", extra)
+        self.assertLess(extra.index('if owned "$internet_bus"; then'),
+                        extra.index("break"))
         # Settings first in the spec list, before the heavy apps.
         specs = text.index("hmi_app_specs=\"")
         self.assertLess(text.index("ovip-sys-hmi-settings.service:", specs),
