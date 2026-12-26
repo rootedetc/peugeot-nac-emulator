@@ -244,6 +244,25 @@ class SeedRunTest(ScriptRunTest):
             self.assertTrue(
                 (self.mount_point / 'evil' / sub / 'resource-table-cfg.itz').is_file())
 
+    def test_preload_readback_has_no_post_constructor_delay(self):
+        self.add_namespace('zed')
+        self.mounts.write_text('/dev/persist %s ext4 rw 0 0\n' % self.mount_point)
+        busybox = write_exec(self.bin / 'busybox', """#!/bin/sh
+            printf '%s %s %s\n' "$NAC_PCL_SEED_APP" "$NAC_PCL_SEED_READBACK" "$*"
+        """)
+        seed = self.tmp / 'seed.sh'
+        seed.write_text(SEED.read_text().replace('/bin/busybox', str(busybox)))
+        env = self.env()
+        env['NAC_VCAR_PCL_PROBE'] = ''
+        # A readable placeholder selects the preload branch. Use an empty
+        # file so the host loader can ignore it while the applet is stubbed.
+        Path(env['NAC_VCAR_PCL_PRELOAD']).touch()
+        proc = self.run_script(seed, env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn('evil 1 true\n', proc.stdout)
+        self.assertIn('zed 1 true\n', proc.stdout)
+        self.assertEqual(self.sleeps(), [])
+
     def add_namespace(self, app):
         (self.seed_dir / ('%s.txt' % app)).write_text('key\t01\n')
         (self.seed_dir / ('%s.itz' % app)).write_bytes(b'itz-' + app.encode())

@@ -514,6 +514,7 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             ''|*[!0-9]*) prestart_budget=30 ;;
         esac
         [ "$prestart_budget" -gt 120 ] && prestart_budget=120
+        IFS=' ' read -r queue_begin _uptime_rest 2>/dev/null </proc/uptime || queue_begin=unknown
         # Whole seconds on the guest clock.  Under TCG one D-Bus probe can take
         # longer than a 1 s tick, so the deadlines are real seconds; the tick
         # count stays a floor so the loops always terminate without /proc.
@@ -642,6 +643,8 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             pending=$still
             [ -n "${pending# }" ] && sleep 1
         done
+        IFS=' ' read -r queue_end _uptime_rest 2>/dev/null </proc/uptime || queue_end=unknown
+        echo "NAC_STOCK_HMI_QUEUE_SPAN begin=$queue_begin end=$queue_end"
         # Pass 3 -- report whatever the shared deadline left open.  A unit still
         # activating is NOT a reason to hold up the queue (2026-12-18 headed
         # run: Climate sat in `activating` for its whole budget and the old

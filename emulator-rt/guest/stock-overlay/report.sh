@@ -285,17 +285,36 @@ unit_props=/tmp/nac-fullos-unit-props.txt
 unit_states=/tmp/nac-fullos-unit-states.txt
 : >"$unit_props"
 : >"$unit_states"
-if systemctl show -p Id -p ActiveState -p SubState $watched >"$unit_props" 2>/dev/null &&
-   [ -s "$unit_props" ]; then
-    awk '
-        function flush() {
-            if (seen) print id " " (act == "" ? "unknown" : act) " " (subst == "" ? "?" : subst)
+timed_units="sysinit.target pulseaudio.service"
+if [ -e /run/nac-full/vcar ]; then
+    timed_units="$timed_units vcar-calibration.service"
+fi
+systemctl show -p Id -p ActiveState -p SubState \
+    -p InactiveExitTimestampMonotonic -p ActiveEnterTimestampMonotonic \
+    $watched $timed_units >"$unit_props" 2>/dev/null
+if [ -s "$unit_props" ]; then
+    # These transition timestamps are guest monotonic microseconds.
+    awk -v RS='' -F '\n' -v states="$unit_states" -v timed="$timed_units" '
+        BEGIN {
+            n = split(timed, names, " ")
+            for (i = 1; i <= n; i++) profile[names[i]] = 1
         }
-        /^Id=/ { flush(); id=substr($0, 4); act="unknown"; subst="?"; seen=1; next }
-        /^ActiveState=/ { act=substr($0, 13); next }
-        /^SubState=/ { subst=substr($0, 10); next }
-        END { flush() }
-    ' "$unit_props" >"$unit_states"
+        {
+            id = ""; act = "unknown"; substate = "?"; begin = 0; end = 0
+            for (i = 1; i <= NF; i++) {
+                split($i, prop, "=")
+                if (prop[1] == "Id") id = prop[2]
+                if (prop[1] == "ActiveState" && prop[2] != "") act = prop[2]
+                if (prop[1] == "SubState" && prop[2] != "") substate = prop[2]
+                if (prop[1] == "InactiveExitTimestampMonotonic") begin = prop[2]
+                if (prop[1] == "ActiveEnterTimestampMonotonic") end = prop[2]
+            }
+            if (id == "") next
+            if (!(id in profile)) print id " " act " " substate > states
+            else if (begin + 0 > 0 && end + 0 >= begin + 0)
+                print "NAC_FULLOS_UNIT_SPAN unit=" id " begin_us=" begin " end_us=" end
+        }
+    ' "$unit_props"
 fi
 unit_batch_ok=$(awk -v watched="$watched" '
     BEGIN { n=split(watched, a, /[ \n\t]+/); for (i=1; i<=n; i++) if (a[i] != "") want[a[i]]=1 }
@@ -643,11 +662,15 @@ if [ -x /usr/bin/journalctl ]; then
     echo "NAC_FULLOS_REPORT_STEP step=mock_journal_wait mode=${report_mode}" \
          "attempts=${mock_attempts} interval=${journal_step}s" \
          "budget=$((journal_iters * journal_step))s"
+    mock_journal_unit=
     mock_line() {
         unit=$1
         marker=$2
-        line=$(/usr/bin/journalctl -u "$unit" --no-pager -n 400 2>/dev/null |
-               grep -a "$marker" | tail -n 1)
+        if [ "$mock_journal_unit" != "$unit" ]; then
+            mock_journal=$(/usr/bin/journalctl -u "$unit" --no-pager -n 400 2>/dev/null)
+            mock_journal_unit=$unit
+        fi
+        line=$(printf '%s\n' "$mock_journal" | grep -a "$marker" | tail -n 1)
         # Radio mock markers used to live only in radio-mock.log because the
         # helper's stderr was redirected away from the unit. Fall back to that
         # log so MOCK_READY still captures line= when the journal is empty.
@@ -744,17 +767,16 @@ proc_state date-and-time
     echo "NAC_FULLOS_REPORT_STEP step=stream_journal_wait mode=${report_mode}" \
          "attempts=${stream_attempts} interval=${journal_step}s" \
          "budget=$((journal_iters * journal_step))s"
-    stream_line=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
-        --no-pager -n 500 2>/dev/null | grep -a 'NAC_RT_STREAM_CONNECTED' | tail -n 1)
+    stream_journal=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 500 2>/dev/null |
+        grep -aE 'NAC_RT_STREAM|NAC_RT_SCREEN_INFO|NAC_RT_PBUFFER|NAC_RT_GLDIAG|NAC_RT_HOOK')
+    stream_line=$(printf '%s\n' "$stream_journal" | grep -a 'NAC_RT_STREAM_CONNECTED' | tail -n 1)
     if [ -n "$stream_line" ]; then
         echo "NAC_FULLOS_HMI_STREAM connected=1 line=${stream_line}"
     else
         echo "NAC_FULLOS_HMI_STREAM connected=0 line=-"
     fi
-    /usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
-        --no-pager -n 500 2>/dev/null |
-        grep -aE 'NAC_RT_STREAM|NAC_RT_SCREEN_INFO|NAC_RT_PBUFFER|NAC_RT_GLDIAG|NAC_RT_HOOK' |
-        tail -n 10
+    [ -z "$stream_journal" ] || printf '%s\n' "$stream_journal" | tail -n 10
 
     # Exact crash/abort lines for the display-stack units, if any. The console
     # already carries the kernel exception lines; these are the unit journal

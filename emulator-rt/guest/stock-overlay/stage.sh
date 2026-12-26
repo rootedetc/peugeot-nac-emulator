@@ -41,7 +41,8 @@ if ! $BB true 2>/dev/null; then
     exit 1
 fi
 
-echo "NAC_FULLOS_STAGE_BEGIN pid=$$"
+IFS=' ' read -r stage_begin _uptime_rest 2>/dev/null </proc/uptime || stage_begin=unknown
+echo "NAC_FULLOS_STAGE_BEGIN pid=$$ uptime=$stage_begin"
 
 # The receiver expects /etc/airplay.conf, which is absent in the boot image.
 # Stage it before the nested systemd unit bind, never by remounting root.
@@ -737,36 +738,32 @@ else
     echo "NAC_FULLOS_STAGE_SCRIPTS installed=0 reason=no-/nac-full/scripts"
 fi
 
-# Mock helper libraries (W2-W4) are needed by the stock mock units in both the
-# no-display and display lanes. /tmp is moved into the new root right after
-# this script.
+# /tmp is moved into the new root right after this script.
 $BB mkdir -p /tmp/nac 2>/dev/null
+# Stage display data before the helper libraries so current W2-W4 and stream
+# helpers override the older prebuilt display copies with one helper copy.
+display_payload=0
+display_reason=no-payload
+if $BB test -d /nac; then
+    if $BB test "${NAC_FULLOS_WITH_DISPLAY:-0}" = "1" || $BB test -e /nac-full/with-display; then
+        display_payload=1
+        $BB cp -a /nac/. /tmp/nac/ 2>/dev/null
+    else
+        display_reason=not-requested
+    fi
+fi
 if $BB test -d /nac-full/helpers; then
     $BB cp -a /nac-full/helpers/. /tmp/nac/ 2>/dev/null
-    # The stock wayland.service runs as User=graphic; keep the staged helpers
-    # traversable/readable regardless of the source archive's directory mode.
-    $BB chmod 0755 /tmp/nac 2>/dev/null
     echo "NAC_FULLOS_STAGE_HELPERS installed=1 path=/tmp/nac"
 else
     echo "NAC_FULLOS_STAGE_HELPERS installed=0 reason=no-/nac-full/helpers"
 fi
-
-# Optional software display payload (only packed with --with-display). /tmp is
-# moved to /mnt/root/tmp right after this script.
-if $BB test -d /nac; then
-    if $BB test "${NAC_FULLOS_WITH_DISPLAY:-0}" = "1" || $BB test -e /nac-full/with-display; then
-        $BB mkdir -p /tmp/nac 2>/dev/null
-        $BB cp -a /nac/. /tmp/nac/ 2>/dev/null
-        # Current W2-W4 helpers (and the current stream bridge) win over the
-        # diagnostic /nac copies; /nac is the older prebuilt payload.
-        $BB cp -a /nac-full/helpers/. /tmp/nac/ 2>/dev/null
-        $BB chmod 0755 /tmp/nac 2>/dev/null
-        echo "NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac"
-    else
-        echo "NAC_FULLOS_STAGE_DISPLAY payload=0 reason=not-requested"
-    fi
+# Shipped wayland.service runs as User=graphic.
+$BB chmod 0755 /tmp/nac 2>/dev/null
+if $BB test "$display_payload" = 1; then
+    echo "NAC_FULLOS_STAGE_DISPLAY payload=1 path=/tmp/nac"
 else
-    echo "NAC_FULLOS_STAGE_DISPLAY payload=0 reason=no-payload"
+    echo "NAC_FULLOS_STAGE_DISPLAY payload=0 reason=$display_reason"
 fi
 
 # Software-compose selection marker for the display unit conditions. The
@@ -787,5 +784,6 @@ else
 fi
 
 echo "NAC_FULLOS_STAGE_READY"
-echo "NAC_FULLOS_STAGE_DONE"
+IFS=' ' read -r stage_end _uptime_rest 2>/dev/null </proc/uptime || stage_end=unknown
+echo "NAC_FULLOS_STAGE_DONE uptime=$stage_end"
 exit 0

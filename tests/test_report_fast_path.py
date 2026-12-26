@@ -49,7 +49,14 @@ class WatchedUnitsBatchTest(unittest.TestCase):
             'fi\n'
             'for u in alpha.service beta.service gamma.service; do\n'
             '  echo "Id=$u"; echo ActiveState=active; echo SubState=running; echo\n'
-            'done\n')
+            'done\n'
+            'echo InactiveExitTimestampMonotonic=9500000\n'
+            'echo Id=pulseaudio.service\n'
+            'echo ActiveEnterTimestampMonotonic=16000000\n'
+            'echo\n'
+            'echo Id=sysinit.target\n'
+            'echo InactiveExitTimestampMonotonic=0\n'
+            'echo ActiveEnterTimestampMonotonic=9500000\n')
         proc, calls = self._run(stub)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         lines = [l for l in proc.stdout.splitlines()
@@ -60,6 +67,9 @@ class WatchedUnitsBatchTest(unittest.TestCase):
             'NAC_FULLOS_UNIT unit=gamma.service active=active sub=running',
         ])
         self.assertEqual(len(calls.splitlines()), 1, calls)
+        self.assertIn('NAC_FULLOS_UNIT_SPAN unit=pulseaudio.service '
+                      'begin_us=9500000 end_us=16000000', proc.stdout)
+        self.assertNotIn('NAC_FULLOS_UNIT_SPAN unit=sysinit.target', proc.stdout)
 
     def test_fallback_uses_per_unit_queries_when_batch_is_empty(self):
         stub = (

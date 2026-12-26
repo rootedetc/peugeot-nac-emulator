@@ -100,8 +100,10 @@ for file in *.txt; do
         NAC_PCL_SEED_APP="$app" NAC_PCL_SEED_FILE="$PWD/$file" NAC_PCL_SEED_READBACK=1 \
             "$PROBE" || echo "VCAR_SEED_FAIL app=$app step=readback path=$PROBE"
     elif [ -r "$PRELOAD" ]; then
+        # The preload constructor completes writes, readback and deinit
+        # before BusyBox starts its applet.
         NAC_PCL_SEED_APP="$app" NAC_PCL_SEED_FILE="$PWD/$file" NAC_PCL_SEED_READBACK=1 \
-            LD_PRELOAD="$PRELOAD" /bin/busybox sleep 2 \
+            LD_PRELOAD="$PRELOAD" /bin/busybox true \
             || echo "VCAR_SEED_FAIL app=$app step=readback path=$PRELOAD"
     else
         # The tables are on the medium, but no readback probe ran: print the gap

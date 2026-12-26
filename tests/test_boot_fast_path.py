@@ -24,6 +24,7 @@ BROKER = OVERLAY / "broker.sh"
 PREPARE = OVERLAY / "prepare.sh"
 HMI_ASSETS = OVERLAY / "hmi-assets.sh"
 REPORT = OVERLAY / "report.sh"
+STAGE = OVERLAY / "stage.sh"
 RUN_NATIVE = ROOT / "run-native-qemu.sh"
 
 
@@ -290,6 +291,40 @@ class QuietBootTests(unittest.TestCase):
         # Quieting is a boot-cmdline knob only: no unit script reads it.
         for path in (PREPARE, BROKER, HMI_ASSETS):
             self.assertNotIn("NAC_BOOT_QUIET", path.read_text())
+
+
+class InitramfsDisplayStagingTests(unittest.TestCase):
+    def test_helpers_override_display_payload_with_one_copy(self):
+        stage = STAGE.read_text()
+        start = stage.index("$BB mkdir -p /tmp/nac 2>/dev/null")
+        end = stage.index("# Software-compose selection marker", start)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "nac").mkdir()
+            (root / "nac/libGAL.so").write_text("display copy")
+            (root / "nac/assets").write_text("display assets")
+            (root / "nac-full/helpers").mkdir(parents=True)
+            (root / "nac-full/helpers").chmod(0o770)
+            (root / "nac-full/helpers/libGAL.so").write_text("current helper")
+            script = (stage[start:end]
+                      .replace("/tmp/nac", '"$FIXTURE/staged"')
+                      .replace("/nac-full", '"$FIXTURE/nac-full"')
+                      .replace("/nac/", '"$FIXTURE/nac"/')
+                      .replace("test -d /nac;", 'test -d "$FIXTURE/nac";'))
+            worker = """busybox() {
+                if [ "$1" = cp ]; then echo "$3" >>"$FIXTURE/copies"; fi
+                command "$@"
+            }
+            BB=busybox
+            """
+            subprocess.run(["sh", "-ec", worker + script], check=True,
+                           capture_output=True, text=True,
+                           env=dict(os.environ, FIXTURE=td, NAC_FULLOS_WITH_DISPLAY="1"))
+            self.assertEqual((root / "staged/libGAL.so").read_text(), "current helper")
+            self.assertEqual((root / "staged/assets").read_text(), "display assets")
+            self.assertEqual((root / "staged").stat().st_mode & 0o777, 0o755)
+            self.assertEqual((root / "copies").read_text().splitlines(),
+                             [f"{td}/nac/.", f"{td}/nac-full/helpers/."])
 
 
 if __name__ == "__main__":

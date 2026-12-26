@@ -248,7 +248,9 @@ class GuestUnitsStatic(unittest.TestCase):
         launcher = LAUNCHER.read_text()
         self.assertIn('\numask 022\n', launcher)
         stage = (ROOT / 'emulator-rt/guest/stock-overlay/stage.sh').read_text()
-        self.assertGreaterEqual(stage.count('chmod 0755 /tmp/nac'), 2)
+        normalize = stage.index('chmod 0755 /tmp/nac')
+        self.assertGreater(normalize, stage.index('cp -a /nac/. /tmp/nac/'))
+        self.assertGreater(normalize, stage.index('cp -a /nac-full/helpers/. /tmp/nac/'))
         unit = (SHIM_DIR / 'nac-gal-bind.service').read_text()
         self.assertIn('TimeoutStartSec=300', unit)
 
