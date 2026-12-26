@@ -1022,7 +1022,10 @@ qemu_needs_gal2d_marker() {
     qemu_sz=$(wc -c < "$1" | tr -d ' \n')
     [ "$qemu_sz" -ge 1000000 ] || return 1
     qemu_magic=$(dd if="$1" bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
-    [ "$qemu_magic" = "7f454c46" ]
+    case "$qemu_magic" in
+        7f454c46|cffaedfe|cefaedfe|feedfacf|feedface|cafebabe|bebafeca) return 0 ;;
+        *) return 1 ;;
+    esac
 }
 if [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ]; then
     # Opt-in ECSPI1 VUC peer (tools/patches/qemu-vuc-sync.patch): only a QEMU
