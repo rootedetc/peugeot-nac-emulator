@@ -19,6 +19,10 @@
 #   ./run-native-qemu.sh                             full native NAC (UI lanes)
 #   ./run-native-qemu.sh --scale 2                   same, frame fitted to screen
 #   ./run-native-qemu.sh --headless                  same lane, no window
+#   ./run-native-qemu.sh --full                      stock UI + phone/Wi-Fi and radio mocks
+#   ./run-native-qemu.sh --connectivity-mocks        phone/Wi-Fi mocks only
+#   ./run-native-qemu.sh --full --audio-live --usb-mp3 MUSIC --nav-map MAP
+#                 Add host audio, local MP3 media and an owner-supplied map.
 #   ./run-native-qemu.sh --stock-os --prepare-only   assemble/print, never boot
 #   ./run-native-qemu.sh --stock-os                  minimal lane (no UI/vcar)
 #   ./run-native-qemu.sh --stock-ui                  alias of the bare default
@@ -50,7 +54,7 @@
 #                                                    argv, never boot (tests)
 #   ./run-native-qemu.sh --net                       force emulated Ethernet
 #   ./run-native-qemu.sh --no-net                    keep `-nic none` (opt-out)
-#   ./run-native-qemu.sh --help                      this text
+#   ./run-native-qemu.sh --help                      launch options
 #
 # The default lane is interactive, so it also arms the emulated Ethernet NIC
 # (`-nic user,model=imx.enet,ipv6=on`, slirp) whenever the pinned QEMU has the
@@ -269,6 +273,10 @@ while [ "$#" -gt 0 ]; do
             shift 2 ;;
         --stock-os|--no-ui) mode=stock; stock_ui=0; shift ;;
         --stock-ui|--interactive) stock_ui=1; shift ;;
+        --full)
+            stock_ui=1
+            export NAC_STOCK_CONNECTIVITY_MOCKS=1 NAC_STOCK_RADIO_MOCK=1
+            shift ;;
         --prepare-only) prepare_only=1; shift ;;
         --headless) display_flag=none; shift ;;
         --display)
@@ -302,6 +310,7 @@ while [ "$#" -gt 0 ]; do
         --audio-live) audio_live=1; shift ;;
         --audio-serial) audio_serial=1; shift ;;
         --radio-mock) NAC_STOCK_RADIO_MOCK=1; export NAC_STOCK_RADIO_MOCK; shift ;;
+        --connectivity-mocks) export NAC_STOCK_CONNECTIVITY_MOCKS=1; shift ;;
         --vcar) vcar_flag=1; shift ;;
         --no-vcar) NAC_STOCK_VCAR=0; export NAC_STOCK_VCAR; shift ;;
         --net) net_flag=1; shift ;;
@@ -311,7 +320,39 @@ while [ "$#" -gt 0 ]; do
             mem_flag=$2; shift 2 ;;
         --mem=*) mem_flag=${1#--mem=}; shift ;;
         --print-config) print_config=1; shift ;;
-        -h|--help) sed -n '2,/^set -eu$/p' "$0" | sed '$d'; exit 0 ;;
+        -h|--help)
+            cat <<'EOF'
+Usage: sh tools/qemu_gate.sh ./run-native-qemu.sh --stock-ui [OPTIONS]
+
+With no options the launcher opens the stock UI with HMI apps and a virtual
+car. macOS uses Cocoa. A Linux desktop with an SDL2-enabled build uses SDL2.
+
+  --full                  Add Phone/BT, Wi-Fi and radio mocks to the stock UI
+  --connectivity-mocks    Enable Phone/BT and Wi-Fi mocks
+  --radio-mock            Enable the radio mock
+  --usb-mp3 FILE_OR_DIR   Attach local MP3s as a USB stick
+  --nav-map IMG           Attach an owner-supplied read-only Navigation map
+  --audio-live            Send guest audio to the host
+  --audio-serial          Select the serial audio bridge
+  --savevm DIR            Boot for snapshot capture and print the save command
+  --loadvm DIR            Resume with the same options and media paths
+  --headless              Disable the window
+  --display BACKEND       Select cocoa, sdl or none
+  --scale N               Fit the window when N is greater than 1
+  --mem SIZE              Guest memory, e.g. 2G
+  --stock-os              Select the minimal stock-systemd lane
+  --vcar / --no-vcar      Enable or disable the virtual-car overlay
+  --net / --no-net        Enable or disable emulated Ethernet
+  --print-config          Print resolved options and exit without QEMU
+  --prepare-only          Assemble boot artifacts and exit before guest boot
+
+The window uses mouse-as-touch. Run the printed HOME command to open the
+carousel. See README.md for asset requirements and snapshot examples.
+
+Disks use snapshots. NAC_STOCK_VUC_PERSIST=0 disables the disposable medium.
+vehicle_tested=false installable=false installability_verified=false
+EOF
+            exit 0 ;;
         *) echo "run-native-qemu.sh: unknown argument: $1" >&2
            echo "run-native-qemu.sh: see $0 --help" >&2; exit 2 ;;
     esac
@@ -2477,6 +2518,14 @@ fi
 full_screen_arg=
 if [ "$qemu_full_screen" = 1 ]; then
     full_screen_arg=-full-screen
+fi
+if [ "$stock_ui" = 1 ] && [ "$headed_interactive" = 1 ] && [ "$snapshot_mode" != --loadvm ]; then
+    printf 'Open the app carousel after boot: python3 tools/native_vuc_rtp.py --home-counter "%s" home\n' \
+        "$NAC_VUC_HOME_TRIGGER_PATH" >&2
+    if [ "$vuc_inject" = 1 ]; then
+        printf 'Quick buttons: python3 tools/nac_quick_buttons.py --home-counter "%s" --queue "%s"\n' \
+            "$NAC_VUC_HOME_TRIGGER_PATH" "$NAC_VUC_INJECT_PATH" >&2
+    fi
 fi
 "$qemu" -M sabrelite -accel "$accel" -smp "$smp" -m "$mem" \
     -device loader,addr=0x02098000,data=0x349,data-len=4 \

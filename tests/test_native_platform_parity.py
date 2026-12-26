@@ -57,7 +57,23 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         self.assertEqual(cfg["net"], "0")
         self.assertEqual(cfg["net_auto"], "0")
         self.assertEqual(cfg["fullscreen"], "0")
+        self.assertEqual(cfg["radio_mock"], "0")
+        self.assertEqual(cfg["connectivity_mocks"], "0")
         self.assertNotIn("NAC_NATIVE_NET ", out)
+
+    def test_full_profile_composes_with_media_audio_and_snapshots(self):
+        for backend in ("cocoa", "sdl"):
+            for mode in ("--savevm", "--loadvm"):
+                with self.subTest(backend=backend, mode=mode):
+                    cfg, out = config("--full", "--display", backend, mode,
+                                      "/tmp/nac-full", "--usb-mp3", "./music",
+                                      "--nav-map", "./map.img", "--audio-live")
+                    self.assertIn(f"{mode} /tmp/nac-full", out)
+                    for feature in ("vcar", "hmi_apps", "connectivity_mocks",
+                                    "radio_mock", "audio_live", "usb_mp3",
+                                    "nav_map", "vuc_persist"):
+                        self.assertEqual(cfg[feature], "1", feature)
+                    self.assertEqual(cfg["display"], backend)
 
     def test_sdl_scale_fits_the_panel_without_renaming_the_backend(self):
         cfg, _ = config("--stock-ui", "--display", "sdl", "--scale", "2")
