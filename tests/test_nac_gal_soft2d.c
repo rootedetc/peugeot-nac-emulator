@@ -1782,6 +1782,27 @@ static void test_scaled_index_walk(void) {
 /*     gets 0xff in the padding byte, and a negative height flips the  */
 /*     rows exactly as the generic loop does.                          */
 /* ------------------------------------------------------------------ */
+static void test_opaque_argb_row_alignment_and_aliasing(void) {
+    gctUINT32 actual_words[32], expected_words[32];
+    unsigned char *actual = (unsigned char *)actual_words;
+    unsigned char *expected = (unsigned char *)expected_words;
+    const int offsets[][2] = {{0, 64}, {0, 4}, {4, 0}, {1, 2}, {1, 65}};
+    const int widths[] = {1, 4, 7};
+    for (size_t pair = 0; pair < sizeof(offsets) / sizeof(offsets[0]); ++pair) {
+        int src = offsets[pair][0], dst = offsets[pair][1];
+        for (size_t w = 0; w < sizeof(widths) / sizeof(widths[0]); ++w) {
+            for (size_t i = 0; i < sizeof(actual_words); ++i)
+                expected[i] = actual[i] = (unsigned char)(13 * i + 7);
+            for (int x = 0; x < widths[w]; ++x) {
+                gctUINT32 pixel = load_u32(expected + src + 4 * x);
+                store_u32(expected + dst + 4 * x, pixel | 0xff000000u);
+            }
+            copy_opaque_argb_row(actual + dst, actual + src, widths[w]);
+            CHECK(memcmp(actual, expected, sizeof(actual_words)) == 0);
+        }
+    }
+}
+
 static void test_copy_pixels_word_path(void) {
     gcoSURF src = 0, dst = 0;
     const int W = 4, H = 3, st = W * 4;
@@ -2108,6 +2129,7 @@ int main(int argc, char **argv) {
     test_word_band_straight_blend();
     test_word_band_premultiplied();
     test_scaled_index_walk();
+    test_opaque_argb_row_alignment_and_aliasing();
     test_copy_pixels_word_path();
     test_page_resolution_and_pending_target();
     test_filter_damage_clip_matrix();

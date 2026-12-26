@@ -988,6 +988,31 @@ static int gal_word_argb(int fmt) {
     return fmt == GAL_FMT_X8R8G8B8 || fmt == GAL_FMT_A8R8G8B8;
 }
 
+/* X8 padding and opaque A8 alpha both land in the high byte. Use aligned
+ * word accesses on the little-endian guest, including buffers imported from
+ * outside libGAL. Keep forward pixel order for overlapping surface views. */
+static void copy_opaque_argb_row(unsigned char *dst, const unsigned char *src,
+                                 int pixels) {
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if ((((gal_uintptr)src | (gal_uintptr)dst) & 3u) == 0) {
+        typedef gctUINT32 alias_word __attribute__((may_alias));
+        const alias_word *in = (const alias_word *)src;
+        alias_word *out = (alias_word *)dst;
+        for (; pixels >= 4; pixels -= 4, in += 4, out += 4) {
+            out[0] = in[0] | 0xff000000u;
+            out[1] = in[1] | 0xff000000u;
+            out[2] = in[2] | 0xff000000u;
+            out[3] = in[3] | 0xff000000u;
+        }
+        for (; pixels > 0; --pixels)
+            *out++ = *in++ | 0xff000000u;
+        return;
+    }
+#endif
+    for (; pixels > 0; --pixels, src += 4, dst += 4)
+        store_u32(dst, load_u32(src) | 0xff000000u);
+}
+
 /* One source-over pixel of the A8R8G8B8/X8R8G8B8 pair.
  *
  * Arithmetic is blend_px() + store_px() with the format switches folded away:
@@ -1070,8 +1095,7 @@ static void blit_band_argb(struct shim_surf *src, struct shim_surf *dst,
                 for (x = 0; x < dw; x++, sp += 4, dp += 4)
                     store_u32(dp, load_u32(sp));
             } else {
-                for (x = 0; x < dw; x++, sp += 4, dp += 4)
-                    store_u32(dp, load_u32(sp) | 0xff000000u);
+                copy_opaque_argb_row(dp, sp, dw);
             }
         }
         return;
@@ -2567,9 +2591,11 @@ gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
                 (gctSIZE_T)(SrcY + y) * s->stride + (gctSIZE_T)SrcX * 4;
             unsigned char *dp = d->logical +
                 (gctSIZE_T)dy * d->stride + (gctSIZE_T)DstX * 4;
-            for (x = 0; x < Width; x++, sp += 4, dp += 4) {
-                gctUINT32 v = load_u32(sp);
-                store_u32(dp, keep_top ? v : (v | 0xff000000u));
+            if (keep_top) {
+                for (x = 0; x < Width; x++, sp += 4, dp += 4)
+                    store_u32(dp, load_u32(sp));
+            } else {
+                copy_opaque_argb_row(dp, sp, Width);
             }
         }
         return GCVSTATUS_OK;
