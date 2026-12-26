@@ -460,6 +460,12 @@ case $radio_mock in
     *) echo "NAC_STOCK_RADIO_MOCK must be 0 or 1 (got '$radio_mock')" >&2; exit 2 ;;
 esac
 export NAC_STOCK_RADIO_MOCK="$radio_mock"
+radio_crash_trace=${NAC_RADIO_CRASH_TRACE:-0}
+case $radio_crash_trace in
+    0|1) ;;
+    *) echo "NAC_RADIO_CRASH_TRACE must be 0 or 1 (got '$radio_crash_trace')" >&2; exit 2 ;;
+esac
+export NAC_RADIO_CRASH_TRACE="$radio_crash_trace"
 # ---- display / window (resolved early so --print-config can report it) ------
 # Precedence: explicit flag > NAC_NATIVE_DISPLAY > platform default.
 # Is this host's QEMU built with the SDL2 backend? Only asked for a real run
@@ -1877,6 +1883,22 @@ EOF
 StandardOutput=journal+console
 StandardError=journal+console
 EOF
+        if [ "$radio_crash_trace" = 1 ]; then
+            cat > "$rm_dir/run/systemd/system/ovip-sys-radio-app.service.d/zzz-nac-radio-crash-trace.conf" <<'EOF'
+[Service]
+Environment=NAC_RADIO_CRASH_TRACE=1
+Environment=LD_PRELOAD=/tmp/nac/libNacRadioCrashTrace.so:/tmp/nac/libNacWaylandEgl.so
+EOF
+            if ! NAC_ASSETS="$assets" NAC_ZIG="$zig" python3 tools/host_build_cache.py \
+                    --name radio-crash-trace --out "$rm_dir/helpers/libNacRadioCrashTrace.so" \
+                    --key-file emulator-rt/guest-src/build_nac_radio_crash_trace.sh \
+                    --key-file emulator-rt/guest-src/nac_radio_crash_trace.c \
+                    --tool "$zig" \
+                    -- sh emulator-rt/guest-src/build_nac_radio_crash_trace.sh {out} >&2; then
+                echo "run-native-qemu.sh: NAC_RADIO_CRASH_TRACE=1 failed to build libNacRadioCrashTrace.so" >&2
+                exit 1
+            fi
+        fi
         if NAC_ASSETS="$assets" NAC_ZIG="$zig" python3 tools/host_build_cache.py \
                 --name radio-mock --out "$rm_dir/helpers/libNacRadioMock.so" \
                 --key-file emulator-rt/guest-src/build_nac_radio_mock.sh \

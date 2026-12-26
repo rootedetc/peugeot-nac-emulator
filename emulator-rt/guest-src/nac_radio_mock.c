@@ -489,12 +489,17 @@ static int unwrap_command(const unsigned char *arg, int n,
     return 1;
 }
 
-/* Build the matching status frame for one serialized radio command. */
+/* Build the matching status frame for one serialized radio command.
+ *
+ * radioCommand is annotated NoReply on brsCore, so unimplemented opcodes
+ * return 0 (emit nothing) rather than fabricating 40 zero bytes that trigger
+ * invalid deserialization or crashes in libRadioServicesPlugin.so / RadioApp.
+ */
 static int build_response(const unsigned char *arg, int n, unsigned char *f,
                           int cap)
 {
     const unsigned char *payload = 0;
-    int plen = 0, i;
+    int plen = 0;
     unsigned char op = 0, reqhdr = 0;
 
     if (!unwrap_command(arg, n, &reqhdr, &op, &payload, &plen))
@@ -503,14 +508,10 @@ static int build_response(const unsigned char *arg, int n, unsigned char *f,
     if (reqhdr != 0xD0) {
         /* Extended/AR/DR commands use status header req+0x10 and op+1:
          *   0xD1 0x04 -> 0xE1 0x05 (tunerDiagQualityStatus)
-         *   0xD1 0x11 -> 0xE1 0x12 (tunerDiagTunnelingChanged) */
+         * Do not fabricate 40 zero bytes for unimplemented extended ops. */
         if (reqhdr == 0xD1 && op == 0x04)
             return build_diag_quality(f, cap);
-        if (cap < 40) return 0;
-        for (i = 0; i < 40; i++) f[i] = 0;
-        f[0] = (unsigned char)(reqhdr + 0x10);
-        f[1] = (unsigned char)(op + 1);
-        return 40;
+        return 0;
     }
 
     switch (op) {
@@ -578,6 +579,11 @@ static int build_response(const unsigned char *arg, int n, unsigned char *f,
     case 0x40: /* managePresetList: RANGE_SELECT */
     case 0x42: /* managePresetList: GET */
         return build_preset_list(f, cap);
+    case 0x41: /* serializeAndSendAutostoreConfiguration (0x27dc0):
+                * no 0x42 entry exists in initDeserializeHash (0x29ae0) or
+                * the extended/AR/DR maps (decodeAutostoreListBuildProgess
+                * is 0x28). Emit nothing. */
+        return 0;
     case 0x44: /* storePreset(u16 slot, u16 uid, ...) */
         if (plen >= 4) {
             uint16_t slot = rd_u16_be(payload);
@@ -615,14 +621,10 @@ static int build_response(const unsigned char *arg, int n, unsigned char *f,
         return build_tune_info(f, cap, 0xAC);
     case 0xB0:
         return put_header(f, cap, 0xE0, 0xB0);
-    default: {
-        unsigned char resp = (unsigned char)(op + 1);
-        if (cap < 40) return 0;
-        for (i = 0; i < 40; i++) f[i] = 0;
-        f[0] = 0xE0;
-        f[1] = resp;
-        return 40;
-    }
+    default:
+        /* radioCommand is NoReply; never emit bogus 40-byte zero frames for
+         * unimplemented opcodes. */
+        return 0;
     }
 }
 

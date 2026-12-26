@@ -233,13 +233,19 @@ int main(void) {
     { unsigned char c[] = {0x02,0,0,0, 0xD0,0x42}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("PRESETS", buf, n); }
     { unsigned char c[] = {0x02,0,0,0, 0xD0,0x23}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("STATIONS", buf, n); }
     { unsigned char c[] = {0x02,0,0,0, 0xD0,0x60}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RT", buf, n); }
+    { unsigned char c[] = {0xD0,0x40,0x00,0x05,0x00,0x00,0x00,0x17,0x01}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("PRESET_RANGE_40", buf, n); }
+    { unsigned char c[] = {0xD0,0x0A,0x00,0x02,0x00,0x01}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RANGE_RAW", buf, n); }
     { unsigned char c[] = {0x05,0,0,0, 0xD0,0x45, 0x00,0x02, 0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RECALL2", buf, n); }
     { unsigned char c[] = {0x06,0,0,0, 0xD0,0x12, 0x00,0x01,0x8B,0xCE}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("TUNE_CUSTOM", buf, n); }
     { unsigned char c[] = {0x05,0,0,0, 0xD0,0x15, 0x00,0x04, 0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("TUNE_UID4", buf, n); }
     { unsigned char c[] = {0x06,0,0,0, 0xD0,0x44, 0x00,0x00, 0x00,0x03}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("STORE0_UID3", buf, n); }
     { unsigned char c[] = {0xD0,0x32,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("ANN_32", buf, n); }
     { unsigned char c[] = {0xD0,0x2F,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("ANN_2F", buf, n); }
-    { unsigned char c[] = {0xD0,0x0A,0x00,0x02,0x00,0x01}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("RANGE_RAW", buf, n); }
+    { unsigned char c[] = {0xD0,0x41,0x00,0x06,0x01,0x00,0x04,0x03,0x02,0x01}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("AUTOSTORE_CFG_41", buf, n); }
+    { unsigned char c[] = {0xD0,0x77,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("UNIMPL_D0", buf, n); }
+    { unsigned char c[] = {0xD1,0x11,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("UNIMPL_D1", buf, n); }
+    { unsigned char c[] = {0xD0,0x03,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("AREA_03", buf, n); }
+    { unsigned char c[] = {0xD0,0x54,0x00,0x00}; n = build_response(c, sizeof(c), buf, sizeof(buf)); dump("USERCFG_54", buf, n); }
     printf("MASK_20 %d\n", nac_radio_followup_mask(0xD0, 0x20));
     printf("MASK_23 %d\n", nac_radio_followup_mask(0xD0, 0x23));
     printf("MASK_40 %d\n", nac_radio_followup_mask(0xD0, 0x40));
@@ -359,6 +365,19 @@ int main(void) {
         # No bogus band=0 / ERDSStatus=0xFF 0xE0 0x33 frame on announcement queries
         self.assertEqual(frames["ANN_32"], b"")
         self.assertEqual(frames["ANN_2F"], b"")
+        # 0x41 (serializeAndSendAutostoreConfiguration @ 0x27dc0) has no 0x42
+        # deserializer in initDeserializeHash; unimplemented opcodes must not
+        # emit bogus 40-byte all-zero frames.
+        self.assertEqual(frames["AUTOSTORE_CFG_41"], b"")
+        self.assertEqual(frames["UNIMPL_D0"], b"")
+        self.assertEqual(frames["UNIMPL_D1"], b"")
+        # Live Slot 4 v4 commands: 0x03 -> 0x04 (6 B), 0x54 -> 0x55 (12 B),
+        # 0x40 range select -> 0x43 (246 B).
+        self.assertEqual(frames["AREA_03"], bytes([0xE0, 0x04, 0, 0, 0, 0]))
+        self.assertEqual(frames["USERCFG_54"], bytes([0xE0, 0x55, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1]))
+        pr40 = parse_list(frames["PRESET_RANGE_40"], is_preset=True)
+        self.assertEqual(len(frames["PRESET_RANGE_40"]), 246)
+        self.assertEqual(len(pr40), 6)
         # 0x23 (QUERY) must NOT re-emit 0x25 (prevents sltListUpdated ping-pong loop)
         # 0x42 (GET) must NOT re-emit 0x47 (prevents sltPresetListChanged ping-pong loop)
         self.assertEqual(masks["MASK_20"], 0x03)
@@ -550,6 +569,65 @@ int main(void) {
         self.assertIn("dbus_message_iter_recurse(&it, &sub);", src)
         self.assertIn("dbus_message_iter_get_fixed_array(&sub, &p, &n);", src)
         self.assertNotIn("dbus_message_iter_get_fixed_array(&it, &p, &n);", src)
+
+    def test_radio_crash_trace_is_strictly_opt_in_and_chains_preload(self) -> None:
+        res_bad = subprocess.run(
+            ["sh", str(LAUNCHER), "--stock-os", "--headless", "--print-config"],
+            capture_output=True, text=True,
+            env=dict(os.environ, NAC_RADIO_CRASH_TRACE="yes"),
+        )
+        self.assertEqual(res_bad.returncode, 2)
+        self.assertIn("NAC_RADIO_CRASH_TRACE must be 0 or 1", res_bad.stderr)
+
+        trace_src = (ROOT / "emulator-rt/guest-src/nac_radio_crash_trace.c").read_text(encoding="utf-8")
+        self.assertIn('getenv("NAC_RADIO_CRASH_TRACE")', trace_src)
+        self.assertIn("SA_SIGINFO_FLAG | SA_ONSTACK_FLAG", trace_src)
+        self.assertIn("_ZN5uifwk5utils17installBacktracerEv", trace_src)
+        self.assertIn("NAC_RADIO_CRASH_TRACE armed=1 pid=", trace_src)
+
+        launcher = LAUNCHER.read_text(encoding="utf-8")
+        self.assertIn("zzz-nac-radio-crash-trace.conf", launcher)
+        self.assertIn(
+            "LD_PRELOAD=/tmp/nac/libNacRadioCrashTrace.so:/tmp/nac/libNacWaylandEgl.so",
+            launcher,
+        )
+
+        assets = _assets_root()
+        if assets is None:
+            self.skipTest("NAC_ASSETS firmware tree absent")
+        if not (assets / "emulator-rt/images/rt-stock-full.cpio.gz").is_file():
+            self.skipTest("rt-stock-full.cpio.gz absent")
+        if not shutil.which("cpio") or not shutil.which("gzip"):
+            self.skipTest("cpio/gzip unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(
+                os.environ,
+                NAC_ASSETS=str(assets),
+                NAC_STOCK_RADIO_MOCK="1",
+                NAC_RADIO_CRASH_TRACE="1",
+                NAC_STOCK_VUC_PERSIST="0",
+                TMPDIR=tmp,
+            )
+            res = subprocess.run(
+                ["sh", str(LAUNCHER), "--stock-os", "--headless", "--prepare-only"],
+                capture_output=True, text=True, env=env, timeout=180,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            m = re.search(r"NAC_STOCK_RADIO_MOCK_OVERLAY cpio=(\S+)", res.stdout)
+            self.assertIsNotNone(m)
+            cpio_gz = Path(m.group(1))
+            if cpio_gz.is_file():
+                gz = subprocess.run(["gzip", "-dc", str(cpio_gz)], capture_output=True)
+                listing = subprocess.run(
+                    ["cpio", "-it"], input=gz.stdout, capture_output=True,
+                ).stdout.decode("utf-8", "replace")
+                self.assertIn("nac-full/helpers/libNacRadioCrashTrace.so", listing)
+                self.assertIn(
+                    "nac-full/run/systemd/system/ovip-sys-radio-app.service.d/"
+                    "zzz-nac-radio-crash-trace.conf",
+                    listing,
+                )
+
 
 
 if __name__ == "__main__":
