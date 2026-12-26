@@ -50,6 +50,26 @@ def _make_foreground(path: Path, accent=(60, 140, 200)) -> Path:
     return path
 
 
+def _make_center_bright(path: Path, n_bright: int, accent=(200, 200, 200)) -> Path:
+    """Paint exactly n_bright pixels inside the 1000x600 centre crop.
+
+    Extra lit pixels sit in the left sidebar so a Phone-like 11,670-bright
+    centre still clears the pretap/carousel diff gates.
+    """
+    im = Image.new("RGB", (1920, 720), (0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    draw.rectangle((0, 0, 319, 719), fill=(20, 40, 80))
+    remaining = int(n_bright)
+    y = 60
+    while remaining > 0 and y < 660:
+        width = min(remaining, 1000)
+        draw.line((460, y, 460 + width - 1, y), fill=accent)
+        remaining -= width
+        y += 1
+    im.save(path)
+    return path
+
+
 def _passing_open():
     return {
         "open": True,
@@ -187,6 +207,16 @@ class TileSelection(unittest.TestCase):
             nav.write_bytes(b"map")
             cmd = witness.launcher_command(root, nav_map=nav)
             self.assertEqual(cmd[-2:], ["--nav-map", str(nav.absolute())])
+            usb = root / "media-jukebox"
+            usb.mkdir()
+            (usb / "track.wav").write_bytes(b"RIFF")
+            cmd = witness.launcher_command(root, usb_mp3=usb)
+            self.assertEqual(cmd[-2:], ["--usb-mp3", str(usb.absolute())])
+            both = witness.launcher_command(root, nav_map=nav, usb_mp3=usb)
+            self.assertEqual(
+                both[-4:],
+                ["--nav-map", str(nav.absolute()),
+                 "--usb-mp3", str(usb.absolute())])
 
 
 class PixelGates(unittest.TestCase):
@@ -200,6 +230,53 @@ class PixelGates(unittest.TestCase):
             self.assertFalse(info["open"])
             self.assertIn("black_or_dim_centre", info["reasons"])
             self.assertEqual(probe.center_bright_pixels(blank), 0)
+
+    def test_phone_bright_pixel_floor_rejects_black_and_accepts_11670(self):
+        self.assertEqual(witness.MIN_CENTER_BRIGHT, 8000)
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            blank = _make_blank(d / "blank.png")
+            black = witness.classify_open_frame(blank, before, carousel)
+            self.assertFalse(black["open"])
+            self.assertEqual(black["center_bright"], 0)
+            self.assertIn("black_or_dim_centre", black["reasons"])
+
+            phone = _make_center_bright(d / "phone.png", 11670)
+            self.assertEqual(probe.center_bright_pixels(phone), 11670)
+            info = witness.classify_open_frame(phone, before, carousel)
+            self.assertGreaterEqual(info["center_bright"], witness.MIN_CENTER_BRIGHT)
+            self.assertTrue(info["open"], info)
+            self.assertNotIn("black_or_dim_centre", info["reasons"])
+
+    def test_stale_previous_app_frame_is_rejected(self):
+        self.assertEqual(witness.MIN_DIFF_PREVIOUS_APP, 10000)
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            before = _make_blank(d / "before.png")
+            carousel = _make_carousel(d / "carousel.png")
+            drive = _make_foreground(d / "drive.png", accent=(40, 90, 160))
+            stale = _make_foreground(d / "media.png", accent=(40, 90, 160))
+            genuine = _make_foreground(d / "phone.png", accent=(180, 80, 40))
+            self.assertEqual(probe.diff_pixels(drive, stale), 0)
+            stale_info = witness.classify_open_frame(
+                stale, before, carousel, previous_app_path=drive)
+            self.assertFalse(stale_info["open"], stale_info)
+            self.assertIn("same_as_previous_app", stale_info["reasons"])
+            self.assertLess(stale_info["diff_vs_previous_app"],
+                            witness.MIN_DIFF_PREVIOUS_APP)
+
+            first = witness.classify_open_frame(drive, before, carousel)
+            self.assertTrue(first["open"], first)
+            self.assertIsNone(first["diff_vs_previous_app"])
+
+            next_info = witness.classify_open_frame(
+                genuine, before, carousel, previous_app_path=drive)
+            self.assertTrue(next_info["open"], next_info)
+            self.assertGreaterEqual(next_info["diff_vs_previous_app"],
+                                    witness.MIN_DIFF_PREVIOUS_APP)
+            self.assertNotIn("same_as_previous_app", next_info["reasons"])
 
     def test_loading_panel_is_rejected(self):
         with tempfile.TemporaryDirectory() as td:
@@ -490,6 +567,34 @@ class ConsoleAccounting(unittest.TestCase):
         enabled = parser.parse_args(["--out", "/tmp/nac-all-apps",
                                      "--continue-on-fail"])
         self.assertTrue(enabled.continue_on_fail)
+        self.assertIsNone(defaults.usb_mp3)
+        forwarded = parser.parse_args([
+            "--out", "/tmp/nac-all-apps",
+            "--usb-mp3", "emulator-rt/guest/assets/media-jukebox",
+        ])
+        self.assertEqual(forwarded.usb_mp3,
+                         "emulator-rt/guest/assets/media-jukebox")
+
+    def test_usb_mp3_argv_is_forwarded_on_dry_run(self):
+        env = {k: v for k, v in os.environ.items() if k != "NAC_QEMU_GATE_HELD"}
+        with tempfile.TemporaryDirectory() as td:
+            usb = Path(td) / "media-jukebox"
+            usb.mkdir()
+            (usb / "track.wav").write_bytes(b"RIFF")
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(witness, "run_live") as live, \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                self.assertEqual(witness.main([
+                    "--dry-run", "--tiles", "media",
+                    "--usb-mp3", str(usb),
+                ]), 0)
+                plan = json.loads(stdout.getvalue())
+                self.assertEqual(plan["usb_mp3"], str(usb.absolute()))
+                self.assertEqual(plan["launcher"][-2:],
+                                 ["--usb-mp3", str(usb.absolute())])
+                live.assert_not_called()
+        with self.assertRaises(SystemExit):
+            witness.resolve_usb_mp3("/tmp/nac-all-apps-missing-usb-mp3")
         requested = witness.parse_tiles("settings,climate")
         verdict = witness.overall_verdict(
             requested,

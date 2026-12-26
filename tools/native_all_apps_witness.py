@@ -8,7 +8,8 @@ Gate-only live tool. Dry-run and --list-tiles inspect the plan without QEMU:
 
     NAC_ASSETS=<populated checkout> NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=<slot> \\
         sh tools/qemu_gate.sh \\
-        python3 tools/native_all_apps_witness.py --out /tmp/nac-all-apps
+        python3 tools/native_all_apps_witness.py --out /tmp/nac-all-apps \\
+            --usb-mp3 emulator-rt/guest/assets/media-jukebox
 
 The live lane boots the native systemd stock-UI launcher headless on macOS and
 Linux, opens the shipped six-tile carousel with a real VUC HOME trigger, then
@@ -126,10 +127,17 @@ TILE_ALIASES = {
     "gear": "settings",
 }
 
-MIN_CENTER_BRIGHT = 15000
+# Phone's shipped dark-theme screen measured 11,670 centre-bright pixels in
+# W22b; a black centre is 0. 8,000 keeps black screens fail-closed while
+# accepting that genuine lit Phone UI.
+MIN_CENTER_BRIGHT = 8000
 MIN_DIFF_BEFORE = 25000
 MIN_DIFF_CAROUSEL = 20000
 MIN_HOME_DIFF_VS_APP = 20000
+# W22b media scored open=true on the previous Drive frame (diff=0). A capture
+# that is nearly identical to the immediately preceding tile's app frame is a
+# stale screen, never a new open.
+MIN_DIFF_PREVIOUS_APP = 10000
 FAILED_COUNT_RE = re.compile(r"NAC_FULLOS_FAILED_COUNT n=(\d+)")
 GAL2D_OK = "NAC_GAL2D_BLIT status=ok"
 GAL2D_STATS_RE = re.compile(
@@ -234,7 +242,18 @@ def tile_catalog() -> list[dict]:
     return rows
 
 
-def launcher_command(root=None, *, nav_map=None) -> list[str]:
+def resolve_usb_mp3(usb_mp3) -> Path:
+    """Resolve --usb-mp3 to an existing file or directory."""
+    path = Path(usb_mp3).expanduser()
+    if not path.is_absolute():
+        path = Path.cwd() / path
+    path = path.absolute()
+    if not path.exists():
+        raise SystemExit(f"--usb-mp3 path not found: {path}")
+    return path
+
+
+def launcher_command(root=None, *, nav_map=None, usb_mp3=None) -> list[str]:
     """Headless native stock-UI launcher; identical on macOS and Linux."""
     root = ROOT if root is None else Path(root)
     launcher = root / "run-native-qemu.sh"
@@ -243,10 +262,12 @@ def launcher_command(root=None, *, nav_map=None) -> list[str]:
     cmd = ["sh", str(launcher), "--stock-ui", "--headless"]
     if nav_map is not None:
         cmd.extend(["--nav-map", str(Path(nav_map).absolute())])
+    if usb_mp3 is not None:
+        cmd.extend(["--usb-mp3", str(resolve_usb_mp3(usb_mp3))])
     return cmd
 
 
-def preflight(environ=None, root=None, *, nav_map=None) -> dict:
+def preflight(environ=None, root=None, *, nav_map=None, usb_mp3=None) -> dict:
     """Resolve assets, QEMU and launcher before any boot."""
     env = os.environ if environ is None else environ
     root = ROOT if root is None else Path(root)
@@ -267,11 +288,13 @@ def preflight(environ=None, root=None, *, nav_map=None) -> dict:
         if not nav_path.is_file() or nav_path.stat().st_size < 1:
             raise SystemExit(f"--nav-map is not a readable image file: {nav_path}")
         nav_info = {"path": str(nav_path), "sha256_before": sha256(nav_path)}
+    usb_mp3_path = resolve_usb_mp3(usb_mp3) if usb_mp3 is not None else None
     return {
         "assets": assets,
         "qemu": resolve_vuc_qemu(env),
-        "launcher": launcher_command(root, nav_map=nav_map),
+        "launcher": launcher_command(root, nav_map=nav_map, usb_mp3=usb_mp3_path),
         "nav_map": nav_info,
+        "usb_mp3": str(usb_mp3_path) if usb_mp3_path is not None else None,
     }
 
 
@@ -312,7 +335,8 @@ def build_witness_env(base_env, sock: Path, trace: Path, trig: Path, persist: Pa
     return env
 
 
-def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path) -> dict:
+def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path,
+                       previous_app_path: Path | None = None) -> dict:
     """Fail-closed foreground classification using the w91 pixel helpers."""
     ok, metrics = is_foreground_frame(
         frame_path, before_path, carousel_path,
@@ -331,6 +355,11 @@ def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path
         reasons.append("insufficient_diff_vs_before")
     if int(metrics.get("diff_vs_carousel") or 0) < MIN_DIFF_CAROUSEL:
         reasons.append("insufficient_diff_vs_carousel")
+    diff_vs_previous_app = None
+    if previous_app_path is not None:
+        diff_vs_previous_app = diff_pixels(previous_app_path, frame_path)
+        if int(diff_vs_previous_app) < MIN_DIFF_PREVIOUS_APP:
+            reasons.append("same_as_previous_app")
     return {
         "open": bool(ok) and not reasons,
         "reasons": reasons,
@@ -338,6 +367,7 @@ def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path
         "center_bright": metrics.get("center_bright", center_bright_pixels(frame_path)),
         "loading_panel": metrics.get("loading_panel", has_module_loading_panel(frame_path)),
         "six_tiles": metrics.get("six_tiles", has_six_carousel_tiles(frame_path)),
+        "diff_vs_previous_app": diff_vs_previous_app,
     }
 
 
@@ -569,13 +599,20 @@ def overall_verdict(requested, tile_records, *, sha_match, cleanup_ok,
     }
 
 
-def dry_run_plan(*, tiles, nav_map=None, root=None) -> dict:
+def dry_run_plan(*, tiles, nav_map=None, usb_mp3=None, root=None) -> dict:
     requested = parse_tiles(tiles)
+    launcher_root = ROOT if root is None else Path(root)
+    if (launcher_root / "run-native-qemu.sh").is_file():
+        launcher = launcher_command(root, nav_map=nav_map, usb_mp3=usb_mp3)
+    else:
+        launcher = ["sh", "run-native-qemu.sh", "--stock-ui", "--headless"]
+        if nav_map is not None:
+            launcher.extend(["--nav-map", str(Path(nav_map).absolute())])
+        if usb_mp3 is not None:
+            launcher.extend(["--usb-mp3", str(resolve_usb_mp3(usb_mp3))])
     plan = {
         "mode": "dry-run",
-        "launcher": launcher_command(root, nav_map=nav_map) if (
-            (ROOT if root is None else Path(root)) / "run-native-qemu.sh"
-        ).is_file() else ["sh", "run-native-qemu.sh", "--stock-ui", "--headless"],
+        "launcher": launcher,
         "tiles": [
             {"name": name, "xy": list(TILES[name]["xy"]), "kind": TILES[name]["kind"]}
             for name in requested
@@ -583,6 +620,7 @@ def dry_run_plan(*, tiles, nav_map=None, root=None) -> dict:
         "pass_criteria": [
             "every requested tile opens a genuine non-black, non-loading foreground",
             "every requested tile returns HOME with filter accepted, counted show_call, and six-tile heuristic",
+            "a tile capture nearly identical to the previous tile's app frame is rejected",
             "rootfs SHA-256 unchanged",
             "optional --nav-map SHA-256 unchanged",
             "verified no QEMU descendants after cleanup",
@@ -599,6 +637,8 @@ def dry_run_plan(*, tiles, nav_map=None, root=None) -> dict:
     }
     if nav_map is not None:
         plan["nav_map"] = str(Path(nav_map).absolute())
+    if usb_mp3 is not None:
+        plan["usb_mp3"] = str(resolve_usb_mp3(usb_mp3))
     return plan
 
 
@@ -642,7 +682,7 @@ def run_live(args, env=None) -> dict:
     env = os.environ if env is None else env
     slot = gate_slot(env)
     requested = parse_tiles(args.tiles)
-    plan = preflight(env, nav_map=args.nav_map)
+    plan = preflight(env, nav_map=args.nav_map, usb_mp3=getattr(args, "usb_mp3", None))
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     assets = plan["assets"]
@@ -659,6 +699,7 @@ def run_live(args, env=None) -> dict:
         "rootfs": str(rootfs),
         "before": sha256(rootfs),
         "nav_map": plan["nav_map"],
+        "usb_mp3": plan.get("usb_mp3"),
         "steps": [],
         "tiles": [],
         **HONESTY,
@@ -770,6 +811,7 @@ def run_live(args, env=None) -> dict:
 
             current_carousel = carousel_png
             continue_on_fail = bool(getattr(args, "continue_on_fail", False))
+            previous_app_png = None
             for index, name in enumerate(requested, 1):
                 info = TILES[name]
                 tx, ty = info["xy"]
@@ -808,8 +850,11 @@ def run_live(args, env=None) -> dict:
                 # Pixel helpers are the pass gate: loading, black centre, or a
                 # remaining carousel never count as an open, including a
                 # stable_ui settle that never reached a genuine app frame.
-                open_info = classify_open_frame(app_png, pretap_png, pretap_png)
+                open_info = classify_open_frame(
+                    app_png, pretap_png, pretap_png,
+                    previous_app_path=previous_app_png)
                 open_s = round(time.monotonic() - tap_t0, 2)
+                previous_app_png = app_png
 
                 home_seq += 1
                 offset = len(read_home_trace(trace))
@@ -902,6 +947,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tiles", default="all",
                         help="all | all-with-settings | comma-separated tile names")
     parser.add_argument("--nav-map", help="optional owner Navigation map image")
+    parser.add_argument("--usb-mp3",
+                        help="optional USB audio file or directory forwarded to "
+                             "run-native-qemu.sh so Media can index real tracks")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan without starting QEMU")
     parser.add_argument("--list-tiles", action="store_true",
@@ -931,7 +979,8 @@ def main(argv=None) -> int:
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
     if args.dry_run:
-        print(json.dumps(dry_run_plan(tiles=args.tiles, nav_map=args.nav_map), indent=2))
+        print(json.dumps(dry_run_plan(
+            tiles=args.tiles, nav_map=args.nav_map, usb_mp3=args.usb_mp3), indent=2))
         return 0
     if not args.out:
         raise SystemExit("--out is required for a live gated run")
