@@ -3,6 +3,11 @@
 # device input. A missing log record cannot establish a rejected command.
 # Guest BusyBox 1.21.1 requires -t (see stock dlt.service.d/sem-dlt.conf).
 observe_dlt() {
+    # dlt-convert of the retained offline trace can occupy a TCG vCPU for
+    # longer than the stock MenuPopup 7000 ms auto-close. Drop priority so
+    # Wayland/HMI can still paint a counted HOME carousel. Tests replace
+    # the convert command itself and ignore this best-effort renice.
+    renice 19 $$ >/dev/null 2>&1 || true
     start=unknown stop=unknown
     if [ -r /run/nac-home-window ]; then
         read -r start stop < /run/nac-home-window || start=unknown
@@ -153,7 +158,9 @@ observe_pages() {
     if [ "${1:-}" = carousel ]; then
         pass=0
         while [ "$pass" -lt 10 ]; do
-            sleep 20
+            # Leave a dump-idle gap longer than the 7 s carousel popup so a
+            # counted HOME after Climate/Drive can paint before auto-close.
+            sleep 45
             for name in com.ovip.hmi.ClimateService com.ovip.hmi.ClimateHMIService; do
                 reply=$(dbus-send --system --print-reply --reply-timeout=2000 --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner "string:$name" 2>&1)
                 rc=$?

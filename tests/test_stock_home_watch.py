@@ -309,3 +309,9 @@ class HomeWatch(unittest.TestCase):
             self.assertIn('CLIMATE_0055SkinLogic.qml', out)
             self.assertEqual(out.count('NAC_HOME_DLT show '), 4)
             self.assertIn('overflow=', out)
+
+    def test_carousel_watch_yields_to_the_seven_second_popup(self):
+        body = WATCH.read_text()
+        self.assertIn('renice 19 $$', body)
+        self.assertIn('sleep 45', body)
+        self.assertNotIn('sleep 20', body)

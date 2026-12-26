@@ -320,6 +320,7 @@ def build_witness_env(base_env, sock: Path, trace: Path, trig: Path, persist: Pa
     env.setdefault("NAC_STOCK_VCAR", "1")
     env.setdefault("NAC_GAL2D", "1")
     env.setdefault("NAC_GAL2D_STATS", "1")
+    env.setdefault("NAC_GAL2D_WITNESS", "1")
     env.setdefault("NAC_RT_STREAM_PARK", "0")
     env.setdefault("NAC_TCG_WAYLAND_GRACE", "1")
     # HOME-trace plugin is pinned to SMP=4; keep the live lane on that value
@@ -330,7 +331,8 @@ def build_witness_env(base_env, sock: Path, trace: Path, trig: Path, persist: Pa
             env[key] = base_env[key]
     # Overlay packing historically keyed off NAC_STOCK_GAL2D_WITNESS; the
     # public witness flag is NAC_GAL2D_WITNESS. Either one arms the guest.
-    if env.get("NAC_GAL2D_WITNESS") == "1":
+    if env.get("NAC_GAL2D_WITNESS") == "1" or env.get("NAC_STOCK_GAL2D_WITNESS") == "1":
+        env["NAC_GAL2D_WITNESS"] = "1"
         env["NAC_STOCK_GAL2D_WITNESS"] = "1"
     if env.get("NAC_STOCK_INITRD"):
         env["NAC_STOCK_INITRD"] = str(Path(env["NAC_STOCK_INITRD"]).absolute())
@@ -454,7 +456,44 @@ def parse_failed_count(console_text: str):
 
 
 def gal2d_blit_ok(console_text: str) -> bool:
-    return GAL2D_OK in (console_text or "").splitlines()
+    """True when the guest emitted the blit marker or hardware stats prove it.
+
+    W27 reached ``NAC_GAL2D_STATS hit=512 sw=0 mmio-absent=0`` without the
+    one-shot ``NAC_GAL2D_BLIT status=ok`` line because the witness flag was
+    unset. Stats with at least one hardware hit and no missing MMIO are
+    honest offload evidence; a silent or mmio-absent sample is not.
+    """
+    text = console_text or ""
+    if GAL2D_OK in text.splitlines():
+        return True
+    stats = parse_gal2d_stats(text)
+    if not stats:
+        return False
+    return int(stats.get("hit") or 0) > 0 and int(stats.get("mmio_absent") or 0) == 0
+
+
+def dlt_dump_busy(console_text: str) -> bool:
+    """True while home-watch has begun a DLT convert that has not ended."""
+    text = console_text or ""
+    return text.count("NAC_HOME_DLT_BEGIN") > text.count("NAC_HOME_DLT_END")
+
+
+def wait_for_dlt_idle(console: Path, timeout_s: float = 45.0) -> dict:
+    """Wait until the guest DLT decoder is idle before firing HOME.
+
+    The stock carousel popup auto-closes after 7000 ms. A convert that
+    overlaps HOME can leave ZoneManagement showing the popup while the
+    framebuffer stays on the open app until that timer hides it.
+    """
+    t0 = time.monotonic()
+    while True:
+        busy = dlt_dump_busy(_console_text(console))
+        waited = round(time.monotonic() - t0, 2)
+        if not busy:
+            return {"idle": True, "wait_s": waited}
+        if time.monotonic() - t0 >= timeout_s:
+            return {"idle": False, "wait_s": waited}
+        time.sleep(0.4)
 
 
 def parse_gal2d_stats(console_text: str) -> dict | None:
@@ -787,6 +826,7 @@ def run_live(args, env=None) -> dict:
                     if not reg.get("ready"):
                         break
                 home_seq = attempt
+                dlt_idle = wait_for_dlt_idle(console)
                 offset = len(read_home_trace(trace))
                 trigger_vuc_home(trig, home_seq)
                 carousel_ok, wait_s = poll_for_carousel(
@@ -799,6 +839,7 @@ def run_live(args, env=None) -> dict:
                     "wait_s": wait_s,
                     "six_tiles_heuristic": carousel_ok,
                     "trace": last_trace,
+                    "dlt_idle": dlt_idle,
                     "t_s": round(time.monotonic() - t0, 2),
                 })
                 if carousel_ok:
@@ -818,6 +859,7 @@ def run_live(args, env=None) -> dict:
             continue_on_fail = bool(getattr(args, "continue_on_fail", False))
             previous_app_png = None
             for index, name in enumerate(requested, 1):
+              try:
                 info = TILES[name]
                 tx, ty = info["xy"]
                 # Compare the open against the frame immediately before this
@@ -829,19 +871,59 @@ def run_live(args, env=None) -> dict:
                 pretap_rehome = None
                 if info["kind"] == "carousel" and not carousel_ready_for_tap(pretap_png):
                     # Stock carousel popup timed out; reopen it before tapping.
-                    home_seq += 1
-                    trigger_vuc_home(trig, home_seq)
-                    carousel_ok, wait_s = poll_for_carousel(
-                        qmp, pretap_png, timeout_s=float(args.home_timeout),
-                        interval_s=0.5)
-                    pretap_rehome = {
-                        "seq": home_seq,
-                        "ok": carousel_ok,
-                        "wait_s": wait_s,
-                    }
+                    pretap_rehome = {"attempts": []}
+                    carousel_ok = False
+                    wait_s = 0.0
+                    for _rehome in range(3):
+                        home_seq += 1
+                        dlt_idle = wait_for_dlt_idle(console)
+                        trigger_vuc_home(trig, home_seq)
+                        carousel_ok, wait_s = poll_for_carousel(
+                            qmp, pretap_png, timeout_s=float(args.home_timeout),
+                            interval_s=0.5)
+                        pretap_rehome["attempts"].append({
+                            "seq": home_seq,
+                            "ok": carousel_ok,
+                            "wait_s": wait_s,
+                            "dlt_idle": dlt_idle,
+                        })
+                        pretap_rehome.update({
+                            "seq": home_seq,
+                            "ok": carousel_ok,
+                            "wait_s": wait_s,
+                        })
+                        if carousel_ok:
+                            break
                     if not carousel_ok:
-                        raise RuntimeError(
-                            f"{name} pretap carousel was gone and HOME did not restore it")
+                        if not continue_on_fail:
+                            raise RuntimeError(
+                                f"{name} pretap carousel was gone and HOME did not restore it")
+                        record = evaluate_tile_record({
+                            "name": name,
+                            "tap_xy": [tx, ty],
+                            "pretap_png": pretap_png.name,
+                            "open_png": None,
+                            "home_png": None,
+                            "open_s": None,
+                            "home_s": None,
+                            "open": {
+                                "open": False,
+                                "reasons": ["pretap_carousel_was_gone"],
+                            },
+                            "home": {
+                                "seq": home_seq,
+                                "six_tiles_heuristic": False,
+                                "trace": {},
+                                "diff_vs_app": 0,
+                            },
+                            "foreground_poll": None,
+                            "pretap_rehome": pretap_rehome,
+                        })
+                        result["tiles"].append(record)
+                        result["steps"].append(record)
+                        result["stop_reason"] = f"tile_failed:{name}"
+                        atomic_write_json(out / "summary.json", result)
+                        continue
                     capture_png(qmp, pretap_png)
                 app_png = out / f"{index + 2:02d}-{name}-app.png"
                 tap_t0 = time.monotonic()
@@ -862,14 +944,29 @@ def run_live(args, env=None) -> dict:
                 open_s = round(time.monotonic() - tap_t0, 2)
                 previous_app_png = app_png
 
-                home_seq += 1
-                offset = len(read_home_trace(trace))
-                trigger_vuc_home(trig, home_seq)
                 home_png = out / f"{index + 2:02d}-{name}-home.png"
-                home_ok_heuristic, home_wait = poll_for_home_return(
-                    qmp, home_png, app_png,
-                    timeout_s=float(args.home_timeout), interval_s=0.5)
-                home_trace = count_trace_events(trace, offset)
+                home_attempts = []
+                home_ok_heuristic = False
+                home_wait = 0.0
+                home_trace = {}
+                for _home_try in range(2):
+                    home_seq += 1
+                    dlt_idle = wait_for_dlt_idle(console)
+                    offset = len(read_home_trace(trace))
+                    trigger_vuc_home(trig, home_seq)
+                    home_ok_heuristic, home_wait = poll_for_home_return(
+                        qmp, home_png, app_png,
+                        timeout_s=float(args.home_timeout), interval_s=0.5)
+                    home_trace = count_trace_events(trace, offset)
+                    home_attempts.append({
+                        "seq": home_seq,
+                        "wait_s": home_wait,
+                        "six_tiles_heuristic": home_ok_heuristic,
+                        "trace": home_trace,
+                        "dlt_idle": dlt_idle,
+                    })
+                    if home_ok_heuristic:
+                        break
                 home_info = {
                     "seq": home_seq,
                     "png": home_png.name,
@@ -877,6 +974,7 @@ def run_live(args, env=None) -> dict:
                     "six_tiles_heuristic": home_ok_heuristic,
                     "trace": home_trace,
                     "diff_vs_app": diff_pixels(app_png, home_png),
+                    "attempts": home_attempts,
                 }
                 record = evaluate_tile_record({
                     "name": name,
@@ -900,6 +998,24 @@ def run_live(args, env=None) -> dict:
                     result["stop_reason"] = f"tile_failed:{name}"
                     if not continue_on_fail:
                         break
+              except Exception as tile_exc:
+                if not continue_on_fail:
+                    raise
+                result.setdefault("tile_errors", []).append({
+                    "name": name,
+                    "error": repr(tile_exc),
+                })
+                result["stop_reason"] = f"tile_failed:{name}"
+                if not any(row.get("name") == name for row in result["tiles"]):
+                    result["tiles"].append(evaluate_tile_record({
+                        "name": name,
+                        "open": {"open": False, "reasons": ["tile_runtime_error"]},
+                        "home": {
+                            "six_tiles_heuristic": False,
+                            "trace": {},
+                            "diff_vs_app": 0,
+                        },
+                    }))
             qmp.close()
             qmp = None
     except Exception as exc:

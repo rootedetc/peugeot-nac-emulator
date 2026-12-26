@@ -480,6 +480,21 @@ class ConsoleAccounting(unittest.TestCase):
         self.assertTrue(witness.gal2d_blit_ok(log))
         self.assertIsNone(witness.parse_failed_count("no markers"))
         self.assertFalse(witness.gal2d_blit_ok("NAC_GAL2D_BLIT status=fail"))
+        stats_only = (
+            "NAC_GAL2D_STATS hit=512 copy=2 blend=510 sw=0 premult=0 "
+            "format-conv=0 scale=0 overlap=0 gva-miss=0 status-err=0 "
+            "dst-miss=0 mmio-absent=0 mmio-cache-skip=3299"
+        )
+        self.assertTrue(witness.gal2d_blit_ok(stats_only))
+        self.assertFalse(witness.gal2d_blit_ok(
+            stats_only.replace("hit=512", "hit=0")))
+        self.assertFalse(witness.gal2d_blit_ok(
+            stats_only.replace("mmio-absent=0", "mmio-absent=1")))
+        self.assertFalse(witness.dlt_dump_busy("NAC_HOME_DLT_END"))
+        self.assertTrue(witness.dlt_dump_busy(
+            "NAC_HOME_DLT_BEGIN file=x\nstill converting"))
+        self.assertFalse(witness.dlt_dump_busy(
+            "NAC_HOME_DLT_BEGIN file=x\nNAC_HOME_DLT_END decoder_rc=0"))
 
     def test_parse_gal2d_stats_keeps_the_last_sample(self):
         log = "\n".join([
@@ -541,6 +556,8 @@ class ConsoleAccounting(unittest.TestCase):
         self.assertEqual(env["NAC_STOCK_VCAR"], "1")
         self.assertEqual(env["NAC_GAL2D"], "1")
         self.assertEqual(env["NAC_GAL2D_STATS"], "1")
+        self.assertEqual(env["NAC_GAL2D_WITNESS"], "1")
+        self.assertEqual(env["NAC_STOCK_GAL2D_WITNESS"], "1")
         self.assertEqual(env["NAC_STOCK_HMI_APPS"], "1")
 
     def test_carousel_ready_for_tap_rejects_black_or_app_frame(self):
