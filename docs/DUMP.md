@@ -1,71 +1,65 @@
-# Firmware dump and asset setup
+# Getting Firmware & Assets
 
-The emulator needs software from a NAC Wave 4 head unit you own. The repository does not include that software. Keep your dump private: it can contain personal data and proprietary files. Do not commit or share it.
+This repo does not include firmware, keys, or proprietary assets. Keep your local files out of Git.
 
-## What you need
+## Where the firmware comes from
 
-- Your own NAC Wave 4 unit, with a reliable power supply for the duration of the dump.
-- A USB stick with at least 8 GB free; use 16 GB or more for the documented dump procedure. Maps need substantially more space.
-- Root SSH access to the unit and a computer on the same network. Setting up SSH is outside this guide; see the community project [open-my-nac](https://github.com/ludwig-v/open-my-nac).
-- Enough free space on your computer for the dump and prepared emulator assets.
+### Option 1: Official PSA Wave 4 update package
 
-## Make and check a dump
+The emulator targets **NAC Wave 4 `44.07.33.32`** (update ID `001315031692686757`).
 
-Follow [DrumSlayers' dump guide](https://github.com/DrumSlayers/psa-nac-emulator/blob/main/docs/DUMP.md) for its USB procedure. Its dump script belongs to that project, not this repository. Read its instructions and limitations before running it. The procedure reads the NAC's storage; it writes the dump to the USB stick and temporarily remounts that stick writable. Do not write to the head unit's storage. Keep the unit powered until the procedure finishes, and never run an engine in an enclosed space.
+- Community index: [NAC & RCC Updates — Wave 4](https://sites.google.com/view/nac-rcc/system/nac/wave-4)
+- Expected SHA-256 of `PSA_ovip-int-firmware-version_44-07-33-32_NAC-r0_NAC_EUR_WAVE4.tar` (~6.3 GB):
+  ```
+  5bb9de22b431c0cc1f2a74020ae3251d47ec30cc394baa2ff8cb19877c6e3d3c
+  ```
+- You can fetch it into `firmware/w4-44.07.33.32/` with `sh tools/fetch_firmware.sh`.
 
-The reference procedure collects the system filesystem (`system.tar`), eMMC data partitions including application data, and flash/MTD contents and metadata. Device names can differ between units: check `/proc/partitions` and `/proc/mtd` as described in the reference instead of assuming a particular device. Preserve the original files and their names.
+> The official `.tar` is packaged for head-unit updates and cannot be booted directly. This repo does **not** include decryption keys or bypass tools — you need the extracted/decrypted `AUTO/` tree and unpacked rootfs.
 
-On your computer, verify the stick before copying it, then verify the copy too. From inside each dump directory, using the checksum file supplied by the dump procedure:
+### Option 2: Dump your own head unit (read-only)
 
-```sh
-md5sum -c MD5SUMS
-```
+If you own a NAC Wave 4 unit with root SSH access (see [open-my-nac](https://github.com/ludwig-v/open-my-nac)), you can read the partitions onto a 16 GB+ USB stick using [DrumSlayers' dump guide](https://github.com/DrumSlayers/psa-nac-emulator/blob/main/docs/DUMP.md) and verify with `md5sum -c MD5SUMS`.
 
-All entries should report `OK`. If you create a SHA-256 manifest instead, verify it with `sha256sum -c SHA256SUMS`. Use tools available for your operating system; checksum utilities may need installing on macOS. A checksum confirms a copy matches its manifest, not that the source was complete or consistent.
+---
 
-## Prepare the local assets
+## Expected local folder layout
 
-A raw dump is **not** the prepared image this emulator expects. In particular, DrumSlayers' split partition files cannot simply be renamed to `rootfs-sd.img`. The repository does not currently provide a documented end-to-end conversion from that dump into this project's boot image and staged assets. You need a compatible, privately prepared asset set; use the layout below to check it. The paths are relative to the asset root, which can be this checkout or a separate directory.
+Point the launcher (or `NAC_ASSETS`) at the **root folder** containing `firmware/`, `emulator-rt/`, and `tools/`:
 
 ```text
 firmware/w4-44.07.33.32/
   emulator/images/
-    rootfs-sd.img
-    zImage
+    rootfs-sd.img                          # 1 GiB SD rootfs image (mounted snapshot=on)
+    zImage                                 # kernel
     board-rt.dtb
     board-headless.dtb
     earlyaudio-dynamic-emmc.cpio
-  unpacked/rootfs-nand/ubifs-root/       # extracted guest root filesystem
   extract/SWL/001315031692686757/Firmware/AUTO/
     1010110/NAC_B2/OVIP/readwrite-data.tar.gz
     Universes/ui-app-data-resource.tar.gz
     Universes/ui-gm-wvga.tar.gz
     Universes/ui-pixel-wvga.tar.gz
     Universes/ui-pixel-hd.tar.gz
-emulator-rt/images/rt-stock-full.cpio.gz # stock runtime initramfs
-emulator-rt/guest/assets/
-  readwrite-data.tar.gz
-  ui-app-data-resource.tar.gz
-  factory-welcome.png
-  factory-peugeot-welcome.png
-  pixel-ambiance/FOND_Utilitaires.png
-  pixel-whd/FOND_trame_whd.png
-tools/zig/zig                           # Zig 0.14.1 executable
+  unpacked/rootfs-nand/ubifs-root/         # extracted rootfs
+
+emulator-rt/
+  images/rt-stock-full.cpio.gz
+  guest/assets/                            # staged UI archives & PNGs
+
+tools/zig/zig                              # Zig 0.14.1 (for building guest shims)
 ```
 
-The full asset check expects the extracted root filesystem and the archives under `AUTO`. The staged bundle check also expects the listed files under `emulator-rt/guest/assets` and guest libraries within `ubifs-root`. These are preparation outputs, not necessarily files with those names on the unit. This layout targets firmware 44.07.33.32; another revision may need additional work. See `tools/check_assets.py` for the precise checks.
+Optional:
+- `--usb-mp3 ./music` — any local folder of MP3 files.
+- `--nav-map ./owner-map.img` — your own read-only TomTom map image (requires your unit's `PSA.NKS`).
 
-In the launcher, select the **asset root** containing `firmware/`, `emulator-rt/`, and `tools/`, not the `w4-44.07.33.32` directory itself. For the command-line launcher, set `NAC_ASSETS` to that same root when it is outside the checkout. The boot image is opened with QEMU's snapshot mode so guest writes do not alter it.
+---
 
-Optional media can stay elsewhere: pass `--usb-mp3 ./music` for a local MP3 file or directory, and `--nav-map ./owner-map.img` for your own read-only navigation map image. TomTom map tiles require the owner's `PSA.NKS`; having an image alone does not ensure the tiles will work. Do not share that file.
-
-## Verify your setup
-
-From the repository root, with `NAC_ASSETS` set if the assets are elsewhere, run:
+## Check your setup
 
 ```sh
 python3 tools/check_assets.py --doctor
-sh tools/check_host.sh
 ```
 
-Read the reported missing assets and host dependencies and resolve them before launching. Run `python3 tools/check_assets.py` for the full asset list or `python3 tools/check_assets.py --staged` for the staged bundle check. These checks do not prove that the dump or every emulator feature will work.
+Use `python3 tools/check_assets.py` for the full file checklist.
