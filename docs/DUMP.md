@@ -15,7 +15,7 @@ The emulator targets **NAC Wave 4 `44.07.33.32`** (update ID `001315031692686757
   ```
 - You can fetch it into `firmware/w4-44.07.33.32/` with `sh tools/fetch_firmware.sh`.
 
-> The official `.tar` is packaged for head-unit updates and cannot be booted directly. This repo does **not** include decryption keys or bypass tools — you need the extracted/decrypted `AUTO/` tree and unpacked rootfs.
+> The official `.tar` is packaged for head-unit updates and cannot be booted directly. This repo does **not** include decryption keys or bypass tools — you need the extracted/decrypted `AUTO/` tree and unpacked rootfs. For community reverse-engineering notes on the update format, see [ludwig-v/psa-nac-firmware-reverse-engineering](https://github.com/ludwig-v/psa-nac-firmware-reverse-engineering).
 
 ### Option 2: Dump your own head unit (read-only)
 
