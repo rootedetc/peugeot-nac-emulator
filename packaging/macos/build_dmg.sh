@@ -184,7 +184,11 @@ You can also run the CLI script directly from Terminal:
   \"$APP_DIR/run-native-qemu.sh\" --help"
 
 if [ ! -t 1 ] && command -v osascript >/dev/null 2>&1; then
-    osascript -e "display dialog \"$MSG\" with title \"PSA NAC Emulator\" buttons {\"OK\"} default button \"OK\"" >/dev/null 2>&1 || true
+    osascript - "$MSG" <<'APPLESCRIPT' >/dev/null 2>&1 || true
+on run argv
+    display dialog (item 1 of argv) with title "PSA NAC Emulator" buttons {"OK"} default button "OK"
+end run
+APPLESCRIPT
     exit 1
 fi
 
