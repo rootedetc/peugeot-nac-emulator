@@ -123,15 +123,9 @@ Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--na
 
 ## Credits
 
-This project builds on and learned from open-source reverse-engineering and emulation work across the PSA/Stellantis community:
-
-- **[DrumSlayers/psa-nac-emulator](https://github.com/DrumSlayers/psa-nac-emulator)** (`GPL-3.0-or-later`) — major inspiration and source of ported `cockpit/` UI, button/rotary `EHnetFlux` mappings, climate signal fixes, ERG registry default fallback, `vlowstub` / gyro sleep / `luc` compat shims, `--light` profile, and AA/cluster/sensors protocol references.
+- **[DrumSlayers/psa-nac-emulator](https://github.com/DrumSlayers/psa-nac-emulator)** (`GPL-3.0-or-later`) — ported `cockpit/` UI, button/rotary `EHnetFlux` mappings, climate signal fixes, ERG registry default fallback, `vlowstub` / gyro sleep / `luc` compat shims, `--light` profile, and AA/cluster/sensors protocol references.
 - **[prototux/PSA-RE](https://github.com/prototux/PSA-RE)** — CAN signal names, scales, and tables (dual-licensed in `cockpit/`).
 - **[mxtpasontop/psa_NAC-emulator](https://github.com/mxtpasontop/psa_NAC-emulator)** — early QEMU/offscreen reference.
-- **[ludwig-v/open-my-nac](https://github.com/ludwig-v/open-my-nac)**, **[psa-nac-firmware-reverse-engineering](https://github.com/ludwig-v/psa-nac-firmware-reverse-engineering)**, **[psa-seedkey-algorithm](https://github.com/ludwig-v/psa-seedkey-algorithm)**, **[arduino-psa-diag](https://github.com/ludwig-v/arduino-psa-diag)**, **[arduino-psa-nac_rcc_cirocco](https://github.com/ludwig-v/arduino-psa-nac_rcc_cirocco)** — foundational NAC/RCC/CIROCCO tooling and documentation.
-- **[Omelnyk55/nac_unchained](https://github.com/Omelnyk55/nac_unchained)** & **[Steprant/peugeot-nac-android-auto-fullscreen](https://github.com/Steprant/peugeot-nac-android-auto-fullscreen)** — NAC modding and Android Auto fullscreen research.
-- **[HugoOliveira2/PSA-RCC-AIO](https://github.com/HugoOliveira2/PSA-RCC-AIO)**, **[morcibacsi/psa-nac-browser-experiment](https://github.com/morcibacsi/psa-nac-browser-experiment)**, **[hjertmann/nac-infotainment-updater](https://github.com/hjertmann/nac-infotainment-updater)**, **[zeld/psa-update](https://github.com/zeld/psa-update)**, **[plagu-fin/stellantis-config-messer](https://github.com/plagu-fin/stellantis-config-messer)**, **[onekey-sec/ubi_reader](https://github.com/onekey-sec/ubi_reader)** — community telecoding, update, browser, and UBIFS tooling.
-- **[QEMU](https://www.qemu.org/)**, **[GPUI](https://www.gpui.rs/)** (Zed), **[Zig](https://ziglang.org/)**, and **[minimp3](https://github.com/lieff/minimp3)** (CC0).
 
 ---
 
