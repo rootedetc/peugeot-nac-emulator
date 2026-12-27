@@ -7,6 +7,7 @@ description = "Native GPUI desktop launcher for the PSA NAC Wave 4 Emulator"
 
 [dependencies]
 dirs = "6"
+libc = "0.2"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 rfd = "0.15"

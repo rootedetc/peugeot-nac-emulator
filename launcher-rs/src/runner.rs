@@ -365,6 +365,9 @@ impl ManagedProcess {
         };
 
         let mut cmd = Command::new(program);
+        // Keep the gate, its keeper and the emulator in a private process group.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
         cmd.args(args)
             .current_dir(cwd)
             .env_clear()
@@ -376,6 +379,8 @@ impl ManagedProcess {
             .spawn()
             .map_err(|e| format!("Failed to start {program}: {e}"))?;
 
+        // A stopped process may still be draining its pipes.
+        self.state = Arc::default();
         if let Ok(mut st) = self.state.lock() {
             st.running = true;
             st.exit_code = None;
@@ -408,11 +413,21 @@ impl ManagedProcess {
 
     pub fn stop(&mut self) {
         if let Some(mut child) = self.child.take() {
+            // Signal before returning, even during native app teardown. Allow
+            // the gate's TERM trap to release its lock. Never wait on GPUI.
+            #[cfg(unix)]
+            // SAFETY: this unreaped child leads the group created in spawn.
+            if unsafe { libc::killpg(child.id() as libc::pid_t, libc::SIGTERM) } != 0 {
+                let _ = child.kill();
+            }
+            #[cfg(not(unix))]
             let _ = child.kill();
-            let code = child.wait().ok().and_then(|s| s.code());
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
             if let Ok(mut st) = self.state.lock() {
                 st.running = false;
-                st.exit_code = code;
+                st.exit_code = None;
                 st.logs.push("[stopped]".to_string());
             }
         }
@@ -627,8 +642,41 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn stop_returns_before_gate_cleanup_finishes() {
+        use std::time::{Duration, Instant};
+        let tmp = make_temp_dir("stop");
+        let mut process = ManagedProcess::new();
+        let script =
+            "trap 'sleep 1; touch cleaned; exit 0' TERM; touch ready; while :; do sleep 1; done";
+        process
+            .spawn(
+                &["/bin/sh".into(), "-c".into(), script.into()],
+                &current_env_map(),
+                &tmp,
+            )
+            .unwrap();
+        let await_file = |name| {
+            let start = Instant::now();
+            while !tmp.join(name).exists() {
+                assert!(start.elapsed() < Duration::from_secs(5), "missing {name}");
+                thread::sleep(Duration::from_millis(10));
+            }
+        };
+        await_file("ready");
+        process.stop();
+        assert!(!tmp.join("cleaned").exists());
+        assert!(!process.is_running());
+        await_file("cleaned");
+        fs::remove_dir_all(tmp).unwrap();
+    }
+
     #[test]
     fn build_qemu_command_matches_repo_script() {
-        assert_eq!(build_qemu_command(), vec!["sh", "tools/build_qemu_native.sh"]);
+        assert_eq!(
+            build_qemu_command(),
+            vec!["sh", "tools/build_qemu_native.sh"]
+        );
     }
 }

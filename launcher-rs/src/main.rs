@@ -5,11 +5,11 @@ mod config;
 mod runner;
 
 use std::path::PathBuf;
-use std::process::Command;
+
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Context, FontWeight, SharedString, Window, WindowBounds, WindowOptions, div,
+    App, Bounds, Context, Div, FontWeight, KeyBinding, Window, WindowBounds, WindowOptions, div,
     prelude::*, px, rgb, size,
 };
 use gpui_platform::application;
@@ -23,31 +23,15 @@ use runner::{
     current_env_map, detect_setup_status, find_repo_root, list_guest_hooks,
 };
 
-const APP_VERSION: &str = "v0.1.0";
+gpui::actions!(psa_nac_launcher, [Quit]);
 const APP_TITLE: &str = "PSA NAC Emulator";
-const APP_SUBTITLE: &str = "Run Peugeot / PSA NAC Wave 4 on macOS & Linux";
 const GITHUB_URL: &str = "https://github.com/rootedetc/psa-nac-emulation";
 const ISSUES_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/issues";
-
-// Matte monochrome graphite / silver palette
-const COL_BG: u32 = 0x19191b;
-const COL_CARD: u32 = 0x222225;
-const COL_SURFACE: u32 = 0x26262b;
-const COL_LOG_BG: u32 = 0x141416;
-const COL_HOVER: u32 = 0x2d2d33;
-const COL_BORDER: u32 = 0x34343a;
-const COL_BORDER_HOVER: u32 = 0x4b4b55;
-const COL_PRIMARY_BG: u32 = 0xf2f2f4;
-const COL_PRIMARY_HOVER: u32 = 0xffffff;
-const COL_PRIMARY_TEXT: u32 = 0x141416;
-const COL_STOP_BG: u32 = 0x2f2f35;
-const COL_STOP_BORDER: u32 = 0x5b5b67;
-const COL_TEXT: u32 = 0xf4f4f6;
-const COL_TEXT_SECONDARY: u32 = 0xc9c9d1;
-const COL_TEXT_MUTED: u32 = 0x9c9ca6;
-const COL_TEXT_DIM: u32 = 0x6c6c75;
-const COL_DOT_READY: u32 = 0xe4e4ea;
-const COL_DOT_IDLE: u32 = 0x5a5a64;
+const BG: u32 = 0x161618;
+const SURFACE: u32 = 0x1d1d20;
+const LINE: u32 = 0x2b2b30;
+const TEXT: u32 = 0xf0f0f2;
+const MUTED: u32 = 0x8e8e96;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveView {
@@ -72,7 +56,7 @@ struct NacLauncher {
     emu_proc: ManagedProcess,
     build_proc: ManagedProcess,
     error_message: Option<String>,
-    polling: bool,
+    polling: Option<gpui::Task<()>>,
 }
 
 impl NacLauncher {
@@ -88,7 +72,7 @@ impl NacLauncher {
             emu_proc: ManagedProcess::new(),
             build_proc: ManagedProcess::new(),
             error_message: None,
-            polling: false,
+            polling: None,
         }
     }
 
@@ -106,11 +90,10 @@ impl NacLauncher {
     }
 
     fn ensure_polling(&mut self, cx: &mut Context<Self>) {
-        if self.polling {
+        if self.polling.is_some() {
             return;
         }
-        self.polling = true;
-        cx.spawn(async move |this, cx| {
+        self.polling = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(250))
@@ -121,7 +104,7 @@ impl NacLauncher {
                         let build_running = launcher.build_proc.is_running();
                         cx.notify();
                         if !emu_running && !build_running {
-                            launcher.polling = false;
+                            launcher.polling = None;
                             false
                         } else {
                             true
@@ -132,8 +115,7 @@ impl NacLauncher {
                     break;
                 }
             }
-        })
-        .detach();
+        }));
     }
 
     fn pick_path(&mut self, field: PathField, cx: &mut Context<Self>) {
@@ -206,1097 +188,533 @@ impl NacLauncher {
         cx.notify();
     }
 
-    fn handle_primary_action(&mut self, cx: &mut Context<Self>) {
-        if self.emu_proc.is_running() {
-            self.emu_proc.stop();
-            cx.notify();
-            return;
-        }
-        let status = self.status();
-        match status.action_state {
-            ActionState::Ready => self.start_emulator(cx),
-            ActionState::MissingFirmware => self.pick_path(PathField::Firmware, cx),
-            ActionState::MissingQemu => {
-                self.view = ActiveView::Settings;
-                self.start_qemu_build(cx);
-            }
-            ActionState::SetupRequired => {
-                self.view = ActiveView::Settings;
-                cx.notify();
-            }
-        }
+    fn shutdown(&mut self) {
+        self.polling = None;
+        self.emu_proc.stop();
+        self.build_proc.stop();
     }
 
-    fn render_main(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let status = self.status();
-        let emu_running = self.emu_proc.is_running();
-        let emu_snap = self.emu_proc.snapshot();
-        let hooks = list_guest_hooks(&self.config.guest_hook_dir);
-        let fw_display: String = status
-            .firmware_path
-            .as_ref()
-            .map(|p| shorten_path(&p.to_string_lossy()))
-            .unwrap_or_else(|| "Not selected".to_string());
-
-        let primary_label: SharedString = if emu_running {
-            "Stop Emulator".into()
-        } else if status.action_state == ActionState::Ready {
-            format!("▶  {}", status.action_label).into()
-        } else {
-            status.action_label.clone().into()
-        };
-
-        let dot_color = if emu_running || status.action_state == ActionState::Ready {
-            rgb(COL_DOT_READY)
-        } else {
-            rgb(COL_DOT_IDLE)
-        };
-
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .w_full()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_size(px(22.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(COL_TEXT))
-                            .child(APP_TITLE),
-                    )
-                    .child(
-                        div()
-                            .px_2()
-                            .py(px(2.0))
-                            .rounded(px(6.0))
-                            .bg(rgb(COL_SURFACE))
-                            .border_1()
-                            .border_color(rgb(COL_BORDER))
-                            .text_size(px(11.0))
-                            .text_color(rgb(COL_TEXT_SECONDARY))
-                            .child(APP_VERSION),
-                    ),
-            )
-            .child(
-                div()
-                    .id("settings-btn")
-                    .px_3()
-                    .py(px(6.0))
-                    .rounded(px(8.0))
-                    .bg(rgb(COL_SURFACE))
-                    .border_1()
-                    .border_color(rgb(COL_BORDER))
-                    .text_size(px(12.0))
-                    .text_color(rgb(COL_TEXT_SECONDARY))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(COL_HOVER)).border_color(rgb(COL_BORDER_HOVER)))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.view = ActiveView::Settings;
-                        cx.notify();
-                    }))
-                    .child("Settings"),
-            );
-
-        let hero = div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_3()
-            .py_5()
-            .w_full()
-            .child(
-                div()
-                    .text_size(px(13.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .child(APP_SUBTITLE),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py(px(4.0))
-                    .rounded(px(999.0))
-                    .bg(rgb(COL_CARD))
-                    .border_1()
-                    .border_color(rgb(COL_BORDER))
-                    .child(
-                        div()
-                            .size(px(7.0))
-                            .rounded(px(999.0))
-                            .bg(dot_color),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(rgb(COL_TEXT_SECONDARY))
-                            .child(if emu_running {
-                                format!("{} · Running", status.mode_label)
-                            } else {
-                                status.mode_label.clone()
-                            }),
-                    ),
-            )
-            .child(
-                div()
-                    .id("primary-action-btn")
-                    .mt_2()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .w(px(260.0))
-                    .h(px(44.0))
-                    .rounded(px(10.0))
-                    .bg(if emu_running {
-                        rgb(COL_STOP_BG)
-                    } else {
-                        rgb(COL_PRIMARY_BG)
-                    })
-                    .border_1()
-                    .border_color(if emu_running {
-                        rgb(COL_STOP_BORDER)
-                    } else {
-                        rgb(COL_PRIMARY_BG)
-                    })
-                    .text_size(px(14.0))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(if emu_running {
-                        rgb(COL_TEXT)
-                    } else {
-                        rgb(COL_PRIMARY_TEXT)
-                    })
-                    .cursor_pointer()
-                    .hover(|s| {
-                        if emu_running {
-                            s.bg(rgb(COL_HOVER))
-                        } else {
-                            s.bg(rgb(COL_PRIMARY_HOVER))
-                        }
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.handle_primary_action(cx);
-                    }))
-                    .child(primary_label),
-            );
-
-        let firmware_card = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .w_full()
-            .px_4()
-            .py_3()
-            .rounded(px(12.0))
-            .bg(rgb(COL_CARD))
-            .border_1()
-            .border_color(rgb(COL_BORDER))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.0))
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(rgb(COL_TEXT_MUTED))
-                            .child("Firmware Folder"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(if status.firmware_ready {
-                                rgb(COL_TEXT)
-                            } else {
-                                rgb(COL_TEXT_DIM)
-                            })
-                            .child(fw_display),
-                    ),
-            )
-            .child(
-                div()
-                    .id("select-firmware-btn")
-                    .flex_shrink_0()
-                    .px_3()
-                    .py(px(6.0))
-                    .rounded(px(8.0))
-                    .bg(rgb(COL_SURFACE))
-                    .border_1()
-                    .border_color(rgb(COL_BORDER))
-                    .text_size(px(12.0))
-                    .text_color(rgb(COL_TEXT))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(COL_HOVER)).border_color(rgb(COL_BORDER_HOVER)))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.pick_path(PathField::Firmware, cx);
-                    }))
-                    .child("Select firmware…"),
-            );
-
-        let mut hooks_list = div().flex().flex_col().gap_1().w_full();
-        if hooks.is_empty() {
-            hooks_list = hooks_list.child(
-                div()
-                    .py_2()
-                    .text_size(px(12.0))
-                    .text_color(rgb(COL_TEXT_DIM))
-                    .child(if self.config.guest_hook_dir.is_empty() {
-                        "No guest hooks folder selected."
-                    } else {
-                        "No *.sh hook scripts found in selected folder."
-                    }),
-            );
-        } else {
-            for hook in hooks {
-                hooks_list = hooks_list.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .px_3()
-                        .py(px(6.0))
-                        .rounded(px(7.0))
-                        .bg(rgb(COL_BG))
-                        .border_1()
-                        .border_color(rgb(COL_BORDER))
-                        .text_size(px(12.0))
-                        .text_color(rgb(COL_TEXT_SECONDARY))
-                        .child(hook),
-                );
-            }
-        }
-
-        let hooks_card = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .w_full()
-            .px_4()
-            .py_3()
-            .rounded(px(12.0))
-            .bg(rgb(COL_CARD))
-            .border_1()
-            .border_color(rgb(COL_BORDER))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(COL_TEXT))
-                            .child("Guest Hooks / Mods"),
-                    )
-                    .child(
-                        div()
-                            .id("add-hook-btn")
-                            .px_3()
-                            .py(px(4.0))
-                            .rounded(px(7.0))
-                            .bg(rgb(COL_SURFACE))
-                            .border_1()
-                            .border_color(rgb(COL_BORDER))
-                            .text_size(px(12.0))
-                            .text_color(rgb(COL_TEXT_SECONDARY))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(rgb(COL_HOVER)).border_color(rgb(COL_BORDER_HOVER)))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.pick_path(PathField::GuestHooks, cx);
-                            }))
-                            .child("+ Add hook"),
-                    ),
-            )
-            .child(hooks_list);
-
-        let status_strip = if let Some(err) = &self.error_message {
-            Some(
-                div()
-                    .w_full()
-                    .px_3()
-                    .py_2()
-                    .rounded(px(8.0))
-                    .bg(rgb(COL_CARD))
-                    .border_1()
-                    .border_color(rgb(COL_BORDER_HOVER))
-                    .text_size(px(12.0))
-                    .text_color(rgb(COL_TEXT))
-                    .child(err.clone()),
-            )
-        } else if emu_running || !emu_snap.logs.is_empty() {
-            let tail = emu_snap
-                .logs
-                .last()
-                .cloned()
-                .unwrap_or_else(|| "Running…".to_string());
-            let prefix = if emu_running {
-                "Emulator: "
-            } else if let Some(code) = emu_snap.exit_code {
-                if code == 0 {
-                    "Exited (0): "
-                } else {
-                    "Exited with error: "
-                }
-            } else {
-                "Last log: "
-            };
-            Some(
-                div()
-                    .w_full()
-                    .px_3()
-                    .py_2()
-                    .rounded(px(8.0))
-                    .bg(rgb(COL_LOG_BG))
-                    .border_1()
-                    .border_color(rgb(COL_BORDER))
-                    .text_size(px(11.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .child(format!("{prefix}{tail}")),
-            )
-        } else {
-            None
-        };
-
-        let footer = div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap_5()
-            .pt_2()
-            .w_full()
-            .child(
-                div()
-                    .id("link-github")
-                    .text_size(px(12.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .cursor_pointer()
-                    .hover(|s| s.text_color(rgb(COL_TEXT)))
-                    .on_click(|_, _, _| open_url(GITHUB_URL))
-                    .child("GitHub ↗"),
-            )
-            .child(
-                div()
-                    .id("link-issues")
-                    .text_size(px(12.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .cursor_pointer()
-                    .hover(|s| s.text_color(rgb(COL_TEXT)))
-                    .on_click(|_, _, _| open_url(ISSUES_URL))
-                    .child("Report an issue ↗"),
-            );
-
-        let mut container = div()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .w_full()
-            .h_full()
-            .max_w(px(560.0))
-            .mx_auto()
-            .px_6()
-            .py_6()
-            .gap_4()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_4()
-                    .w_full()
-                    .child(header)
-                    .child(hero)
-                    .child(firmware_card)
-                    .child(hooks_card),
-            );
-
-        if let Some(strip) = status_strip {
-            container = container.child(strip);
-        }
-
-        container.child(footer)
-    }
-
-    fn render_toggle_row(
+    fn path_row(
         &self,
-        id: &'static str,
-        label: &'static str,
-        desc: &'static str,
-        checked: bool,
-        on_toggle: impl Fn(&mut Self, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .w_full()
-            .py(px(6.0))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.0))
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(rgb(COL_TEXT))
-                            .child(label),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(rgb(COL_TEXT_DIM))
-                            .child(desc),
-                    ),
-            )
-            .child(
-                div()
-                    .id(id)
-                    .flex()
-                    .items_center()
-                    .w(px(40.0))
-                    .h(px(22.0))
-                    .p(px(2.0))
-                    .rounded(px(999.0))
-                    .bg(if checked {
-                        rgb(COL_PRIMARY_BG)
-                    } else {
-                        rgb(COL_BG)
-                    })
-                    .border_1()
-                    .border_color(if checked {
-                        rgb(COL_PRIMARY_BG)
-                    } else {
-                        rgb(COL_BORDER)
-                    })
-                    .cursor_pointer()
-                    .justify_end()
-                    .when(!checked, |d| d.justify_start())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        on_toggle(this, cx);
-                    }))
-                    .child(
-                        div()
-                            .size(px(16.0))
-                            .rounded(px(999.0))
-                            .bg(if checked {
-                                rgb(COL_PRIMARY_TEXT)
-                            } else {
-                                rgb(COL_TEXT_MUTED)
-                            }),
-                    ),
-            )
-    }
-
-    fn render_path_row(
-        &self,
-        id: &'static str,
-        label: &'static str,
-        value: &str,
         field: PathField,
+        label: &'static str,
+        path: &str,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let has_value = !value.trim().is_empty();
-        let display = if has_value {
-            shorten_path(value)
+    ) -> Div {
+        let empty = path.is_empty();
+        let hooks = matches!(field, PathField::GuestHooks);
+        let value = if empty {
+            if matches!(field, PathField::Firmware) {
+                "Not selected"
+            } else {
+                "None"
+            }
+            .to_owned()
         } else {
-            "Not set".to_string()
+            let path = std::path::Path::new(path);
+            let short = dirs::home_dir()
+                .and_then(|h| path.strip_prefix(h).ok())
+                .map(|p| PathBuf::from("~").join(p))
+                .unwrap_or_else(|| path.to_owned());
+            let text = short.to_string_lossy();
+            if text.chars().count() > 36 {
+                format!(
+                    "…{}",
+                    text.chars()
+                        .skip(text.chars().count() - 35)
+                        .collect::<String>()
+                )
+            } else {
+                text.into_owned()
+            }
         };
-
-        let mut controls = div().flex().items_center().gap_2().flex_shrink_0();
-        if has_value {
-            controls = controls.child(
-                div()
-                    .id(format!("{id}-clear"))
-                    .px_2()
-                    .py(px(4.0))
-                    .rounded(px(7.0))
-                    .bg(rgb(COL_BG))
-                    .border_1()
-                    .border_color(rgb(COL_BORDER))
-                    .text_size(px(11.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(COL_HOVER)).text_color(rgb(COL_TEXT)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.clear_path(field, cx);
-                    }))
-                    .child("Clear"),
-            );
-        }
-        controls = controls.child(
-            div()
-                .id(format!("{id}-browse"))
-                .px_3()
-                .py(px(4.0))
-                .rounded(px(7.0))
-                .bg(rgb(COL_SURFACE))
-                .border_1()
-                .border_color(rgb(COL_BORDER))
-                .text_size(px(11.0))
-                .text_color(rgb(COL_TEXT_SECONDARY))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(COL_HOVER)).border_color(rgb(COL_BORDER_HOVER)))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.pick_path(field, cx);
-                }))
-                .child("Browse…"),
-        );
-
-        div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
-            .w_full()
-            .py(px(6.0))
+        row(label)
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.0))
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(rgb(COL_TEXT_SECONDARY))
-                            .child(label),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(if has_value {
-                                rgb(COL_TEXT_MUTED)
-                            } else {
-                                rgb(COL_TEXT_DIM)
-                            })
-                            .child(display),
-                    ),
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(rgb(if empty { MUTED } else { 0xcacace }))
+                    .child(value),
             )
-            .child(controls)
+            .when(!empty, |r| {
+                r.child(
+                    button(("clear", field as usize), "Clear")
+                        .text_color(rgb(MUTED))
+                        .on_click(cx.listener(move |this, _, _, cx| this.clear_path(field, cx))),
+                )
+            })
+            .child(
+                button(
+                    ("choose", field as usize),
+                    if hooks && empty {
+                        "Add…"
+                    } else {
+                        "Choose…"
+                    },
+                )
+                .min_w(px(76.))
+                .on_click(cx.listener(move |this, _, _, cx| this.pick_path(field, cx))),
+            )
     }
 
-    fn render_settings(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let status = self.status();
-        let build_running = self.build_proc.is_running();
-        let build_snap = self.build_proc.snapshot();
-        let current_mem = self.config.memory.clone();
-        let current_snap_mode = self.config.snapshot_mode.clone();
-
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .w_full()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(
-                        div()
-                            .id("back-btn")
-                            .px_3()
-                            .py(px(6.0))
-                            .rounded(px(8.0))
-                            .bg(rgb(COL_SURFACE))
-                            .border_1()
-                            .border_color(rgb(COL_BORDER))
-                            .text_size(px(12.0))
-                            .text_color(rgb(COL_TEXT_SECONDARY))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(rgb(COL_HOVER)).border_color(rgb(COL_BORDER_HOVER)))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.view = ActiveView::Main;
-                                cx.notify();
-                            }))
-                            .child("← Back"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(18.0))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(COL_TEXT))
-                            .child("Settings"),
-                    ),
-            )
-            .child(
-                div()
-                    .id("reset-defaults-btn")
-                    .px_3()
-                    .py(px(6.0))
-                    .rounded(px(8.0))
-                    .bg(rgb(COL_SURFACE))
-                    .border_1()
-                    .border_color(rgb(COL_BORDER))
-                    .text_size(px(12.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .cursor_pointer()
-                    .hover(|s| {
-                        s.bg(rgb(COL_HOVER))
-                            .border_color(rgb(COL_BORDER_HOVER))
-                            .text_color(rgb(COL_TEXT))
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.config = reset_defaults(Some(&this.config_path));
-                        this.error_message = None;
-                        cx.notify();
-                    }))
-                    .child("Set defaults"),
-            );
-
-        let toggles_card = div()
-            .flex()
-            .flex_col()
-            .w_full()
-            .px_4()
-            .py_3()
-            .rounded(px(12.0))
-            .bg(rgb(COL_CARD))
-            .border_1()
-            .border_color(rgb(COL_BORDER))
-            .child(
-                div()
-                    .pb_2()
-                    .text_size(px(11.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .child("RUNTIME"),
-            )
-            .child(self.render_toggle_row(
-                "toggle-audio",
-                "Live audio",
-                "Pass host audio through QEMU (--audio-live)",
-                self.config.audio_live,
-                |this, cx| {
-                    this.config.audio_live = !this.config.audio_live;
-                    this.persist();
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(self.render_toggle_row(
-                "toggle-light",
-                "Light mode",
-                "Boot reduced service profile (--light)",
-                self.config.light_mode,
-                |this, cx| {
-                    this.config.light_mode = !this.config.light_mode;
-                    this.persist();
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(self.render_toggle_row(
-                "toggle-fit",
-                "Fit to screen",
-                "Apply display scale factor (--scale 2)",
-                self.config.fit_to_screen,
-                |this, cx| {
-                    this.config.fit_to_screen = !this.config.fit_to_screen;
-                    this.persist();
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(self.render_toggle_row(
-                "toggle-headless",
-                "Headless console",
-                "Run without GUI window (--headless)",
-                self.config.headless,
-                |this, cx| {
-                    this.config.headless = !this.config.headless;
-                    this.persist();
-                    cx.notify();
-                },
-                cx,
-            ));
-
-        let mut snap_seg = div().flex().items_center().gap_1();
-        for mode in VALID_SNAPSHOT_MODES {
-            let active = current_snap_mode == *mode;
-            let mode_owned = (*mode).to_string();
-            let label = match *mode {
-                "save" => "Save",
-                "load" => "Load",
-                _ => "Off",
-            };
-            snap_seg = snap_seg.child(
-                div()
-                    .id(format!("snap-mode-{mode}"))
-                    .px_3()
-                    .py(px(4.0))
-                    .rounded(px(7.0))
-                    .bg(if active {
-                        rgb(COL_PRIMARY_BG)
-                    } else {
-                        rgb(COL_BG)
-                    })
-                    .border_1()
-                    .border_color(if active {
-                        rgb(COL_PRIMARY_BG)
-                    } else {
-                        rgb(COL_BORDER)
-                    })
-                    .text_size(px(11.0))
-                    .text_color(if active {
-                        rgb(COL_PRIMARY_TEXT)
-                    } else {
-                        rgb(COL_TEXT_SECONDARY)
-                    })
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.config.snapshot_mode = mode_owned.clone();
-                        this.persist();
-                        cx.notify();
-                    }))
-                    .child(label),
-            );
-        }
-
-        let paths_card = div()
-            .flex()
-            .flex_col()
-            .w_full()
-            .px_4()
-            .py_3()
-            .rounded(px(12.0))
-            .bg(rgb(COL_CARD))
-            .border_1()
-            .border_color(rgb(COL_BORDER))
-            .child(
-                div()
-                    .pb_2()
-                    .text_size(px(11.0))
-                    .text_color(rgb(COL_TEXT_MUTED))
-                    .child("PATHS"),
-            )
-            .child(self.render_path_row(
-                "path-fw",
-                "Firmware / Assets Folder",
-                &self.config.firmware_dir,
-                PathField::Firmware,
-                cx,
-            ))
-            .child(self.render_path_row(
-                "path-usb",
-                "USB MP3 Folder",
-                &self.config.usb_mp3_dir,
-                PathField::UsbMp3,
-                cx,
-            ))
-            .child(self.render_path_row(
-                "path-map",
-                "Nav Map Image",
-                &self.config.nav_map_img,
-                PathField::NavMap,
-                cx,
-            ))
-            .child(self.render_path_row(
-                "path-snap",
-                "Snapshot Folder",
-                &self.config.snapshot_dir,
-                PathField::Snapshot,
-                cx,
-            ))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .pt_2()
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(rgb(COL_TEXT_SECONDARY))
-                            .child("Snapshot mode"),
-                    )
-                    .child(snap_seg),
-            );
-
-        let mut mem_seg = div().flex().items_center().gap_1();
-        for mem in VALID_MEMORY_OPTIONS {
-            let active = current_mem == *mem;
-            let mem_owned = (*mem).to_string();
-            mem_seg = mem_seg.child(
-                div()
-                    .id(format!("mem-{mem}"))
-                    .px_4()
-                    .py(px(5.0))
-                    .rounded(px(7.0))
-                    .bg(if active {
-                        rgb(COL_PRIMARY_BG)
-                    } else {
-                        rgb(COL_BG)
-                    })
-                    .border_1()
-                    .border_color(if active {
-                        rgb(COL_PRIMARY_BG)
-                    } else {
-                        rgb(COL_BORDER)
-                    })
-                    .text_size(px(12.0))
-                    .text_color(if active {
-                        rgb(COL_PRIMARY_TEXT)
-                    } else {
-                        rgb(COL_TEXT_SECONDARY)
-                    })
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.config.memory = mem_owned.clone();
-                        this.persist();
-                        cx.notify();
-                    }))
-                    .child(*mem),
-            );
-        }
-
-        let memory_card = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .w_full()
-            .px_4()
-            .py_3()
-            .rounded(px(12.0))
-            .bg(rgb(COL_CARD))
-            .border_1()
-            .border_color(rgb(COL_BORDER))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.0))
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(rgb(COL_TEXT))
-                            .child("Memory"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.0))
-                            .text_color(rgb(COL_TEXT_DIM))
-                            .child("Guest RAM passed via --mem"),
-                    ),
-            )
-            .child(mem_seg);
-
-        let qemu_status_text = status
-            .qemu_path
-            .as_ref()
-            .map(|p| shorten_path(&p.to_string_lossy()))
-            .unwrap_or_else(|| "Not found (~/nac-qemu-native/qemu-system-arm)".to_string());
-
-        let mut build_log = div()
-            .id("build-log-scroll")
-            .flex()
-            .flex_col()
-            .gap(px(2.0))
-            .w_full()
-            .h(px(150.0))
-            .p_3()
-            .rounded(px(8.0))
-            .bg(rgb(COL_LOG_BG))
-            .border_1()
-            .border_color(rgb(COL_BORDER))
-            .overflow_y_scroll();
-
-        if build_snap.logs.is_empty() {
-            build_log = build_log.child(
-                div()
-                    .text_size(px(11.0))
-                    .text_color(rgb(COL_TEXT_DIM))
-                    .child("Build output from tools/build_qemu_native.sh will appear here."),
-            );
+    fn main_view(
+        &self,
+        status: &SetupStatus,
+        running: bool,
+        building: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mode = match (
+            self.config.snapshot_mode.as_str(),
+            self.config.snapshot_dir.is_empty(),
+        ) {
+            ("load", false) => "Fast",
+            ("save", false) => "Full OS",
+            _ if self.config.light_mode => "Light",
+            _ => "Full OS",
+        };
+        let (title, action) = if running {
+            ("Running".to_string(), "Stop")
+        } else if building {
+            ("Building QEMU".into(), "Stop")
         } else {
-            for line in &build_snap.logs {
-                build_log = build_log.child(
-                    div()
-                        .text_size(px(11.0))
-                        .text_color(rgb(COL_TEXT_SECONDARY))
-                        .child(line.clone()),
-                );
+            match status.action_state {
+                ActionState::Ready => (
+                    format!(
+                        "Ready · {}",
+                        if mode == "Fast" {
+                            mode
+                        } else {
+                            &status.mode_label
+                        }
+                    ),
+                    "Launch",
+                ),
+                ActionState::MissingFirmware => ("Firmware missing".into(), "Launch"),
+                ActionState::MissingQemu => ("QEMU missing".into(), "Build QEMU"),
+                ActionState::SetupRequired => ("Firmware and QEMU missing".into(), "Build QEMU"),
             }
-        }
-
-        let qemu_card = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .w_full()
-            .px_4()
-            .py_3()
-            .rounded(px(12.0))
-            .bg(rgb(COL_CARD))
-            .border_1()
-            .border_color(rgb(COL_BORDER))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(2.0))
-                            .overflow_hidden()
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .size(px(7.0))
-                                            .rounded(px(999.0))
-                                            .bg(if status.qemu_ready {
-                                                rgb(COL_DOT_READY)
-                                            } else {
-                                                rgb(COL_DOT_IDLE)
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(13.0))
-                                            .text_color(rgb(COL_TEXT))
-                                            .child(if status.qemu_ready {
-                                                "QEMU Binary · Ready"
-                                            } else {
-                                                "QEMU Binary · Missing"
-                                            }),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .text_color(rgb(COL_TEXT_DIM))
-                                    .child(qemu_status_text),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id("build-qemu-btn")
-                            .flex_shrink_0()
-                            .px_3()
-                            .py(px(6.0))
-                            .rounded(px(8.0))
-                            .bg(if build_running {
-                                rgb(COL_STOP_BG)
-                            } else {
-                                rgb(COL_PRIMARY_BG)
-                            })
-                            .border_1()
-                            .border_color(if build_running {
-                                rgb(COL_STOP_BORDER)
-                            } else {
-                                rgb(COL_PRIMARY_BG)
-                            })
-                            .text_size(px(12.0))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(if build_running {
-                                rgb(COL_TEXT)
-                            } else {
-                                rgb(COL_PRIMARY_TEXT)
-                            })
-                            .cursor_pointer()
-                            .hover(|s| {
-                                if build_running {
-                                    s.bg(rgb(COL_HOVER))
-                                } else {
-                                    s.bg(rgb(COL_PRIMARY_HOVER))
-                                }
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if this.build_proc.is_running() {
-                                    this.build_proc.stop();
-                                    cx.notify();
-                                } else {
+        };
+        let enabled = running || building || status.action_state != ActionState::MissingFirmware;
+        let primary = button("primary", action)
+            .h(px(34.))
+            .min_w(px(108.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .when(enabled, |b| {
+                b.bg(rgb(TEXT))
+                    .text_color(rgb(BG))
+                    .hover(|b| b.bg(rgb(0xffffff)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.emu_proc.is_running() || this.build_proc.is_running() {
+                            this.shutdown();
+                        } else {
+                            match this.status().action_state {
+                                ActionState::Ready => this.start_emulator(cx),
+                                ActionState::MissingFirmware => return,
+                                _ => {
+                                    this.view = ActiveView::Settings;
                                     this.start_qemu_build(cx);
                                 }
-                            }))
-                            .child(if build_running {
-                                "Stop Build"
+                            }
+                        }
+                        cx.notify();
+                    }))
+            })
+            .when(!enabled, |b| {
+                b.cursor_default()
+                    .text_color(rgb(MUTED))
+                    .hover(|b| b.bg(rgb(LINE)))
+            });
+        let firmware = status
+            .firmware_path
+            .as_ref()
+            .and_then(|p| p.to_str())
+            .unwrap_or(&self.config.firmware_dir);
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .px(px(20.))
+            .child(
+                line()
+                    .h(px(88.))
+                    .child(div().size(px(7.)).rounded_full().bg(rgb(
+                        if running || building || status.action_state == ActionState::Ready {
+                            TEXT
+                        } else {
+                            MUTED
+                        },
+                    )))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(19.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(primary),
+            )
+            .child(self.path_row(PathField::Firmware, "Firmware", firmware, cx))
+            .child(row("Mode").child(segments(
+                "mode",
+                &["Full OS", "Light", "Fast"],
+                mode,
+                cx,
+                |this, choice, cx| {
+                    if choice == "Fast" && this.config.snapshot_dir.is_empty() {
+                        this.pick_path(PathField::Snapshot, cx);
+                        if this.config.snapshot_dir.is_empty() {
+                            return;
+                        }
+                    }
+                    this.config.light_mode = choice == "Light";
+                    this.config.snapshot_mode =
+                        if choice == "Fast" { "load" } else { "off" }.into();
+                },
+            )))
+            .child(self.path_row(
+                PathField::GuestHooks,
+                "Hooks",
+                &self.config.guest_hook_dir,
+                cx,
+            ))
+    }
+
+    fn settings(&self, running: bool, building: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let cfg = &self.config;
+        let mut toggles = line().justify_between();
+        for (label, active, access) in [
+            (
+                "Live audio",
+                cfg.audio_live,
+                (|c: &mut LauncherConfig| &mut c.audio_live)
+                    as fn(&mut LauncherConfig) -> &mut bool,
+            ),
+            ("Fit window", cfg.fit_to_screen, |c| &mut c.fit_to_screen),
+            ("Headless", cfg.headless, |c| &mut c.headless),
+        ] {
+            toggles = toggles.child(
+                div()
+                    .id(label)
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .cursor_pointer()
+                    .child(
+                        div()
+                            .w(px(28.))
+                            .h(px(16.))
+                            .rounded_full()
+                            .p(px(2.))
+                            .flex()
+                            .bg(rgb(if active { TEXT } else { 0x46464c }))
+                            .when(active, |d| d.justify_end())
+                            .child(div().size(px(12.)).rounded_full().bg(rgb(if active {
+                                BG
                             } else {
-                                "Build QEMU"
+                                TEXT
+                            }))),
+                    )
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let value = access(&mut this.config);
+                        *value = !*value;
+                        this.persist();
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .id("settings")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(20.))
+            .child(toggles)
+            .child(self.path_row(PathField::UsbMp3, "USB MP3", &cfg.usb_mp3_dir, cx))
+            .child(self.path_row(PathField::NavMap, "Nav map", &cfg.nav_map_img, cx))
+            .child(self.path_row(PathField::Snapshot, "Snapshot", &cfg.snapshot_dir, cx))
+            .when(!cfg.snapshot_dir.is_empty(), |d| {
+                d.child(row("Snapshot mode").child(segments(
+                    "snapshot",
+                    VALID_SNAPSHOT_MODES,
+                    &cfg.snapshot_mode,
+                    cx,
+                    |this, value, _| this.config.snapshot_mode = value.into(),
+                )))
+            })
+            .child(row("Memory").child(segments(
+                "memory",
+                VALID_MEMORY_OPTIONS,
+                &cfg.memory,
+                cx,
+                |this, value, _| this.config.memory = value.into(),
+            )))
+            .child(
+                line()
+                    .justify_between()
+                    .child(button("reset", "Reset defaults").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            this.config = reset_defaults(Some(&this.config_path));
+                            this.error_message = None;
+                            cx.notify();
+                        },
+                    )))
+                    .child(
+                        button("build", if building { "Stop" } else { "Build QEMU" })
+                            .when(running, |b| b.opacity(0.5).cursor_default())
+                            .when(!running, |b| {
+                                b.on_click(cx.listener(|this, _, _, cx| {
+                                    if this.build_proc.is_running() {
+                                        this.shutdown();
+                                        cx.notify();
+                                    } else {
+                                        this.start_qemu_build(cx);
+                                    }
+                                }))
                             }),
                     ),
             )
-            .child(build_log);
-
-        div()
-            .id("settings-scroll")
-            .flex()
-            .flex_col()
-            .w_full()
-            .h_full()
-            .max_w(px(580.0))
-            .mx_auto()
-            .px_6()
-            .py_5()
-            .gap_3()
-            .overflow_y_scroll()
-            .child(header)
-            .child(toggles_card)
-            .child(paths_card)
-            .child(memory_card)
-            .child(qemu_card)
     }
 }
 
+fn line() -> Div {
+    div()
+        .flex()
+        .items_center()
+        .w_full()
+        .gap_2()
+        .min_h(px(42.))
+        .border_b_1()
+        .border_color(rgb(LINE))
+}
+fn row(label: &'static str) -> Div {
+    line().flex_1().child(
+        div()
+            .w(px(104.))
+            .flex_shrink_0()
+            .font_weight(FontWeight::MEDIUM)
+            .child(label),
+    )
+}
+fn button(id: impl Into<gpui::ElementId>, label: &'static str) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(5.))
+        .px(px(11.))
+        .h(px(26.))
+        .bg(rgb(LINE))
+        .hover(|b| b.bg(rgb(0x39393f)))
+        .cursor_pointer()
+        .child(label)
+}
+fn segments(
+    id: &'static str,
+    options: &'static [&'static str],
+    selected: &str,
+    cx: &mut Context<NacLauncher>,
+    change: fn(&mut NacLauncher, &str, &mut Context<NacLauncher>),
+) -> Div {
+    div()
+        .flex()
+        .bg(rgb(SURFACE))
+        .border_1()
+        .border_color(rgb(LINE))
+        .rounded(px(6.))
+        .p(px(2.))
+        .children(options.iter().enumerate().map(|(i, &label)| {
+            button((id, i), label)
+                .min_w(px(62.))
+                .h(px(23.))
+                .bg(rgb(SURFACE))
+                .when(label == selected, |b| {
+                    b.bg(rgb(0x3b3b41)).font_weight(FontWeight::MEDIUM)
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    change(this, label, cx);
+                    this.persist();
+                    cx.notify();
+                }))
+        }))
+}
 impl Render for NacLauncher {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = match self.view {
-            ActiveView::Main => self.render_main(cx).into_any_element(),
-            ActiveView::Settings => self.render_settings(cx).into_any_element(),
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let settings = self.view == ActiveView::Settings;
+        let running = self.emu_proc.is_running();
+        let building = self.build_proc.is_running();
+        let status = self.status();
+        let snap = if building || (settings && !running) {
+            self.build_proc.snapshot()
+        } else {
+            self.emu_proc.snapshot()
         };
-
+        let header = line()
+            .h(px(54.))
+            .flex_shrink_0()
+            .bg(rgb(SURFACE))
+            .px(px(20.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .w(px(25.))
+                    .h(px(18.))
+                    .border_2()
+                    .rounded(px(4.))
+                    .border_color(rgb(TEXT))
+                    .child(div().w(px(11.)).h(px(2.)).bg(rgb(TEXT))),
+            )
+            .child(
+                div()
+                    .text_size(px(15.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(if settings { "Settings" } else { APP_TITLE }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .text_color(rgb(MUTED))
+                    .child(env!("CARGO_PKG_VERSION")),
+            )
+            .child(
+                button("view", if settings { "Back" } else { "Settings" }).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.view = if settings {
+                            ActiveView::Main
+                        } else {
+                            ActiveView::Settings
+                        };
+                        cx.notify();
+                    },
+                )),
+            );
+        let message = self.error_message.clone().unwrap_or_else(|| {
+            if running || building {
+                return snap.logs.last().cloned().unwrap_or_default();
+            }
+            if let Some(code) = snap.exit_code {
+                return format!(
+                    "{} exited with code {code}",
+                    if settings { "Build" } else { "Emulator" }
+                );
+            }
+            if !status.firmware_ready {
+                return "Choose a firmware folder to continue".into();
+            }
+            if !status.qemu_ready {
+                return "Build QEMU to continue".into();
+            }
+            let count = list_guest_hooks(&self.config.guest_hook_dir).len();
+            format!("{} memory · {} hooks", self.config.memory, count)
+        });
+        let mut footer = div()
+            .flex()
+            .items_center()
+            .h(px(42.))
+            .flex_shrink_0()
+            .px(px(20.))
+            .gap_4()
+            .bg(rgb(SURFACE))
+            .text_size(px(12.))
+            .text_color(rgb(MUTED))
+            .child(div().flex_1().min_w_0().truncate().child(message));
+        for (label, url) in [("GitHub", GITHUB_URL), ("Issues", ISSUES_URL)] {
+            footer = footer.child(
+                div()
+                    .id(label)
+                    .cursor_pointer()
+                    .hover(|d| d.text_color(rgb(TEXT)))
+                    .child(label)
+                    .on_click(move |_, _, cx| cx.open_url(url)),
+            );
+        }
+        let body = if settings {
+            self.settings(running, building, cx).into_any_element()
+        } else {
+            self.main_view(&status, running, building, cx)
+                .into_any_element()
+        };
         div()
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(COL_BG))
-            .text_color(rgb(COL_TEXT))
+            .text_size(px(13.))
+            .bg(rgb(BG))
+            .text_color(rgb(TEXT))
+            .child(header)
             .child(body)
+            .when(
+                !snap.logs.is_empty()
+                    && (settings || running || snap.exit_code.is_some_and(|c| c != 0)),
+                |d| {
+                    d.child(
+                        div()
+                            .flex_shrink_0()
+                            .px(px(20.))
+                            .py_1()
+                            .bg(rgb(0x101012))
+                            .text_size(px(11.))
+                            .text_color(rgb(0xbcbcc2))
+                            .children(
+                                snap.logs
+                                    .iter()
+                                    .skip(snap.logs.len().saturating_sub(3))
+                                    .map(|l| div().truncate().child(l.clone())),
+                            ),
+                    )
+                },
+            )
+            .child(footer)
     }
-}
-
-fn shorten_path(path: &str) -> String {
-    if let Some(home) = dirs::home_dir() {
-        let home_str = home.to_string_lossy();
-        if let Some(rest) = path.strip_prefix(home_str.as_ref()) {
-            return format!("~{rest}");
-        }
-    }
-    path.to_string()
-}
-
-fn open_url(url: &str) {
-    #[cfg(target_os = "macos")]
-    let _ = Command::new("open").arg(url).spawn();
-    #[cfg(target_os = "linux")]
-    let _ = Command::new("xdg-open").arg(url).spawn();
-    #[cfg(target_os = "windows")]
-    let _ = Command::new("cmd").args(["/C", "start", url]).spawn();
 }
 
 fn main() {
     application().run(|cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(640.0), px(700.0)), cx);
+        cx.set_quit_mode(gpui::QuitMode::Explicit);
+        cx.bind_keys([KeyBinding::new(
+            if cfg!(target_os = "macos") {
+                "cmd-q"
+            } else {
+                "ctrl-q"
+            },
+            Quit,
+            None,
+        )]);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        #[cfg(target_os = "macos")]
+        cx.set_menus([gpui::Menu::new(APP_TITLE)
+            .items([gpui::MenuItem::action("Quit PSA NAC Emulator", Quit)])]);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit()
+            }
+        })
+        .detach();
+        let dimensions = size(px(560.), px(420.));
+        let bounds = Bounds::centered(None, dimensions, cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(dimensions),
                 ..Default::default()
             },
-            |_, cx| cx.new(|_| NacLauncher::new()),
+            |_, cx| {
+                cx.new(|cx: &mut Context<NacLauncher>| {
+                    cx.on_release(|this, _| this.shutdown()).detach();
+                    cx.on_app_quit(|this, _| {
+                        this.shutdown();
+                        std::future::ready(())
+                    })
+                    .detach();
+                    NacLauncher::new()
+                })
+            },
         )
         .detach_and_log_err(cx);
         cx.activate(true);

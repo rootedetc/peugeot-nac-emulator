@@ -3865,6 +3865,7 @@ dependencies = [
  "dirs",
  "gpui",
  "gpui_platform",
+ "libc",
  "rfd",
  "serde",
  "serde_json",
