@@ -61,9 +61,15 @@ sh tools/check_host.sh
 
 `tools/check_host.sh` runs the offline test suite without booting QEMU.
 
-### Download patched QEMU 11.1.4
+### Download desktop app & patched QEMU 11.1.4
 
-Download the build for your computer:
+**Desktop launcher app (recommended):**
+
+- [macOS Apple Silicon (`.dmg`)](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-macos-arm64.dmg) — drag **PSA NAC Emulator.app** into Applications
+- [Linux x86_64 (`.AppImage`)](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-linux-x86_64.AppImage) — `chmod +x` and run
+- [Linux aarch64 (`.AppImage`)](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-linux-aarch64.AppImage) — `chmod +x` and run
+
+**Raw patched QEMU 11.1.4 archives:**
 
 - [macOS Apple Silicon](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/nac-qemu-macos-arm64.tar.gz)
 - [Linux x86_64](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/nac-qemu-linux-x86_64.tar.gz)
