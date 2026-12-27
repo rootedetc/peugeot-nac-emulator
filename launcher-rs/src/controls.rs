@@ -116,6 +116,16 @@ impl NacLauncher {
             .py_2()
             .text_size(px(12.))
             .child(
+                hint(if ready {
+                    "Press and hold a button just as you would in the car."
+                } else if self.emu_proc.is_running() {
+                    "Controls connect automatically when the VM reports its VuC paths."
+                } else {
+                    "Launch the emulator first. Controls connect automatically during boot."
+                })
+                .flex_shrink_0(),
+            )
+            .child(
                 strip().justify_between().child("Front panel").child(
                     div()
                         .text_color(rgb(MUTED))

@@ -25,13 +25,16 @@ use runner::{
     ActionState, ManagedProcess, SetupStatus, build_launch_command, build_qemu_command,
     current_env_map, detect_setup_status, find_repo_root, list_guest_hooks,
 };
-use updater::{ReleaseInfo, UpdateState, check_for_update, download_and_install_update, relaunch_app};
+use updater::{
+    ReleaseInfo, UpdateState, check_for_update, download_and_install_update, relaunch_app,
+};
 
 gpui::actions!(psa_nac_launcher, [Quit]);
 const APP_TITLE: &str = "PSA NAC Emulator";
 const GITHUB_URL: &str = "https://github.com/rootedetc/psa-nac-emulation";
 const ISSUES_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/issues";
-const DUMP_GUIDE_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/blob/main/docs/DUMP.md";
+const DUMP_GUIDE_URL: &str =
+    "https://github.com/rootedetc/psa-nac-emulation/blob/main/docs/DUMP.md";
 const BG: u32 = 0x161618;
 const SURFACE: u32 = 0x1d1d20;
 const LINE: u32 = 0x2b2b30;
@@ -55,6 +58,7 @@ enum PathField {
 }
 
 struct NacLauncher {
+    icon: std::sync::Arc<gpui::Image>,
     config: LauncherConfig,
     config_path: PathBuf,
     repo_root: PathBuf,
@@ -73,6 +77,11 @@ impl NacLauncher {
         let config = load_config(Some(&config_path));
         let repo_root = find_repo_root();
         let mut this = Self {
+            icon: gpui::Image::from_bytes(
+                gpui::ImageFormat::Png,
+                include_bytes!("../../packaging/assets/icon.png").to_vec(),
+            )
+            .into(),
             config,
             config_path,
             repo_root,
@@ -82,7 +91,7 @@ impl NacLauncher {
             build_proc: ManagedProcess::new(),
             error_message: None,
             polling: None,
-            update_state: UpdateState::Checking,
+            update_state: UpdateState::Idle,
         };
         this.start_update_check(cx);
         this
@@ -113,24 +122,22 @@ impl NacLauncher {
                 .background_executor()
                 .spawn(async move { download_and_install_update(&info) })
                 .await;
-            let _ = this.update(cx, |launcher, cx| {
-                match result {
-                    Ok(new_path) => {
-                        launcher.update_state = UpdateState::ReadyToRelaunch;
-                        launcher.shutdown();
-                        if let Err(err) = relaunch_app(&new_path) {
-                            launcher.error_message = Some(format!("Relaunch failed: {err}"));
-                            launcher.update_state = UpdateState::Error(err);
-                            cx.notify();
-                        } else {
-                            cx.quit();
-                        }
-                    }
-                    Err(err) => {
-                        launcher.error_message = Some(err.clone());
+            let _ = this.update(cx, |launcher, cx| match result {
+                Ok(new_path) => {
+                    launcher.update_state = UpdateState::ReadyToRelaunch;
+                    launcher.shutdown();
+                    if let Err(err) = relaunch_app(&new_path) {
+                        launcher.error_message = Some(format!("Relaunch failed: {err}"));
                         launcher.update_state = UpdateState::Error(err);
                         cx.notify();
+                    } else {
+                        cx.quit();
                     }
+                }
+                Err(err) => {
+                    launcher.error_message = Some(err.clone());
+                    launcher.update_state = UpdateState::Error(err);
+                    cx.notify();
                 }
             });
         })
@@ -315,6 +322,13 @@ impl NacLauncher {
                         "Choose…"
                     },
                 )
+                .tooltip(tip(match field {
+                    PathField::Firmware => FIRMWARE_HINT,
+                    PathField::GuestHooks => HOOKS_HINT,
+                    PathField::NavMap => "Choose a navigation disk image (.img, .raw or .bin).",
+                    PathField::UsbMp3 => "Choose a folder of MP3s to use as a USB drive.",
+                    PathField::Snapshot => "Choose where to save or load a HOME snapshot.",
+                }))
                 .min_w(px(76.))
                 .on_click(cx.listener(move |this, _, _, cx| this.pick_path(field, cx))),
             )
@@ -326,7 +340,7 @@ impl NacLauncher {
         running: bool,
         building: bool,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> impl IntoElement {
         let mode = match (
             self.config.snapshot_mode.as_str(),
             self.config.snapshot_dir.is_empty(),
@@ -337,57 +351,45 @@ impl NacLauncher {
             _ => "Full OS",
         };
         let (title, action) = if running {
-            ("Running".to_string(), "Stop")
+            ("Running", "Stop")
         } else if building {
-            ("Building QEMU".into(), "Stop")
+            ("Building QEMU…", "Stop")
         } else {
             match status.action_state {
-                ActionState::Ready => (
-                    format!(
-                        "Ready · {}",
-                        if mode == "Fast" {
-                            mode
-                        } else {
-                            &status.mode_label
-                        }
-                    ),
-                    "Launch",
-                ),
-                ActionState::MissingFirmware => ("Firmware missing".into(), "Launch"),
-                ActionState::MissingQemu => ("QEMU missing".into(), "Build QEMU"),
-                ActionState::SetupRequired => ("Firmware and QEMU missing".into(), "Build QEMU"),
+                ActionState::Ready => ("Ready to launch", "Launch"),
+                ActionState::MissingFirmware => ("Choose your firmware folder", "Choose…"),
+                ActionState::SetupRequired => {
+                    ("Step 1 of 2 · Choose your firmware folder", "Choose…")
+                }
+                ActionState::MissingQemu => ("Step 2 of 2 · Build patched QEMU", "Build QEMU"),
             }
         };
-        let enabled = running || building || status.action_state != ActionState::MissingFirmware;
         let primary = button("primary", action)
             .h(px(34.))
+            .when(
+                !running && !building && status.action_state == ActionState::MissingQemu,
+                |b| b.tooltip(tip("Compile the patched QEMU needed to run the emulator.")),
+            )
             .min_w(px(108.))
+            .flex_shrink_0()
             .font_weight(FontWeight::SEMIBOLD)
-            .when(enabled, |b| {
-                b.bg(rgb(TEXT))
-                    .text_color(rgb(BG))
-                    .hover(|b| b.bg(rgb(0xffffff)))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if this.emu_proc.is_running() || this.build_proc.is_running() {
-                            this.shutdown();
-                        } else {
-                            match this.status().action_state {
-                                ActionState::Ready => this.start_emulator(cx),
-                                ActionState::MissingFirmware => return,
-                                _ => {
-                                    this.view = ActiveView::Settings;
-                                    this.start_qemu_build(cx);
-                                }
-                            }
+            .bg(rgb(TEXT))
+            .text_color(rgb(BG))
+            .hover(|b| b.bg(rgb(0xffffff)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                if this.emu_proc.is_running() || this.build_proc.is_running() {
+                    this.shutdown();
+                } else {
+                    match this.status().action_state {
+                        ActionState::Ready => this.start_emulator(cx),
+                        ActionState::MissingFirmware | ActionState::SetupRequired => {
+                            this.pick_path(PathField::Firmware, cx)
                         }
-                        cx.notify();
-                    }))
-            })
-            .when(!enabled, |b| {
-                b.cursor_default()
-                    .text_color(rgb(MUTED))
-                    .hover(|b| b.bg(rgb(LINE)))
-            });
+                        ActionState::MissingQemu => this.start_qemu_build(cx),
+                    }
+                }
+                cx.notify();
+            }));
         let firmware = status
             .firmware_path
             .as_ref()
@@ -479,6 +481,8 @@ impl NacLauncher {
             _ => None,
         };
         let mut content = div()
+            .id("main-content")
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .flex_1()
@@ -490,7 +494,8 @@ impl NacLauncher {
         content
             .child(
                 line()
-                    .h(px(80.))
+                    .h(px(72.))
+                    .flex_shrink_0()
                     .child(div().size(px(7.)).rounded_full().bg(rgb(
                         if running || building || status.action_state == ActionState::Ready {
                             TEXT
@@ -501,13 +506,13 @@ impl NacLauncher {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(19.))
+                            .text_size(px(17.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(title),
                     )
                     .child(primary),
             )
-            .child(
+            .child(guided_row(
                 self.path_row(PathField::Firmware, "Firmware", firmware, cx)
                     .child(
                         div()
@@ -516,51 +521,71 @@ impl NacLauncher {
                             .text_size(px(12.))
                             .text_color(rgb(MUTED))
                             .hover(|d| d.text_color(rgb(TEXT)))
+                            .tooltip(tip("Open the firmware extraction guide in your browser."))
                             .child("Guide ↗")
                             .on_click(|_, _, cx| cx.open_url(DUMP_GUIDE_URL)),
                     ),
-            )
-            .child(row("Mode").child(segments(
-                "mode",
-                &["Full OS", "Light", "Fast"],
-                mode,
-                cx,
-                |this, choice, cx| {
-                    if choice == "Fast" && this.config.snapshot_dir.is_empty() {
-                        this.pick_path(PathField::Snapshot, cx);
-                        if this.config.snapshot_dir.is_empty() {
-                            return;
+                FIRMWARE_HINT,
+            ))
+            .child(guided_row(
+                row("Mode").child(segments(
+                    "mode",
+                    &["Full OS", "Light", "Fast"],
+                    mode,
+                    cx,
+                    |this, choice, cx| {
+                        if choice == "Fast" && this.config.snapshot_dir.is_empty() {
+                            this.pick_path(PathField::Snapshot, cx);
+                            if this.config.snapshot_dir.is_empty() {
+                                return;
+                            }
                         }
-                    }
-                    this.config.light_mode = choice == "Light";
-                    this.config.snapshot_mode =
-                        if choice == "Fast" { "load" } else { "off" }.into();
-                },
-            )))
-            .child(self.path_row(
-                PathField::GuestHooks,
-                "Hooks",
-                &self.config.guest_hook_dir,
-                cx,
+                        this.config.light_mode = choice == "Light";
+                        this.config.snapshot_mode =
+                            if choice == "Fast" { "load" } else { "off" }.into();
+                    },
+                )),
+                mode_hint(mode),
+            ))
+            .child(guided_row(
+                self.path_row(
+                    PathField::GuestHooks,
+                    "Hooks",
+                    &self.config.guest_hook_dir,
+                    cx,
+                ),
+                HOOKS_HINT,
             ))
     }
 
     fn settings(&self, running: bool, building: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let cfg = &self.config;
         let mut toggles = line().justify_between();
-        for (label, active, access) in [
+        for (label, help, active, access) in [
             (
                 "Live audio",
+                "Play emulator audio through your computer.",
                 cfg.audio_live,
                 (|c: &mut LauncherConfig| &mut c.audio_live)
                     as fn(&mut LauncherConfig) -> &mut bool,
             ),
-            ("Fit window", cfg.fit_to_screen, |c| &mut c.fit_to_screen),
-            ("Headless", cfg.headless, |c| &mut c.headless),
+            (
+                "Fit window",
+                "Scale the emulator window to fit your screen.",
+                cfg.fit_to_screen,
+                |c| &mut c.fit_to_screen,
+            ),
+            (
+                "Headless",
+                "Run without opening a display window.",
+                cfg.headless,
+                |c| &mut c.headless,
+            ),
         ] {
             toggles = toggles.child(
                 div()
                     .id(label)
+                    .tooltip(tip(help))
                     .flex()
                     .items_center()
                     .gap_2()
@@ -595,6 +620,7 @@ impl NacLauncher {
             .min_h_0()
             .overflow_y_scroll()
             .px(px(20.))
+            .child(hint("Changes are saved automatically and apply on the next launch.").mt_3())
             .child(toggles)
             .child(self.path_row(PathField::UsbMp3, "USB MP3", &cfg.usb_mp3_dir, cx))
             .child(self.path_row(PathField::NavMap, "Nav map", &cfg.nav_map_img, cx))
@@ -627,6 +653,13 @@ impl NacLauncher {
                     )))
                     .child(
                         button("build", if building { "Stop" } else { "Build QEMU" })
+                            .tooltip(tip(if running {
+                                "Stop the emulator before rebuilding QEMU."
+                            } else if building {
+                                "Stop the current build."
+                            } else {
+                                "Compile the patched QEMU needed to run the emulator."
+                            }))
                             .when(running, |b| b.opacity(0.5).cursor_default())
                             .when(!running, |b| {
                                 b.on_click(cx.listener(|this, _, _, cx| {
@@ -641,6 +674,51 @@ impl NacLauncher {
                     ),
             )
     }
+}
+
+const FIRMWARE_HINT: &str = "Select the folder containing firmware/, emulator-rt/ and tools/.";
+const HOOKS_HINT: &str = "Optional folder of *.sh scripts that run in RAM after boot.";
+
+fn mode_hint(mode: &str) -> &'static str {
+    match mode {
+        "Fast" => "Resumes your saved HOME snapshot in about 4 seconds.",
+        "Light" => "Boots faster by skipping the SWL installer and MirrorLink.",
+        _ => "Boots the unmodified system with all 7 apps in about 5 minutes.",
+    }
+}
+
+fn hint(text: &'static str) -> Div {
+    div().text_size(px(12.)).text_color(rgb(MUTED)).child(text)
+}
+
+fn guided_row(controls: Div, help: &'static str) -> Div {
+    div()
+        .flex_shrink_0()
+        .border_b_1()
+        .border_color(rgb(LINE))
+        .py_1()
+        .child(controls.border_0())
+        .child(hint(help).ml(px(112.)).mb_2())
+}
+
+struct Help(&'static str);
+
+impl Render for Help {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .max_w(px(300.))
+            .rounded(px(6.))
+            .bg(rgb(LINE))
+            .px_3()
+            .py_2()
+            .text_size(px(12.))
+            .text_color(rgb(TEXT))
+            .child(self.0)
+    }
+}
+
+fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView {
+    move |_, cx| cx.new(|_| Help(text)).into()
 }
 
 fn line() -> Div {
@@ -692,6 +770,15 @@ fn segments(
         .p(px(2.))
         .children(options.iter().enumerate().map(|(i, &label)| {
             button((id, i), label)
+                .tooltip(tip(match id {
+                    "memory" => "Set how much RAM the emulator can use.",
+                    "snapshot" => match label {
+                        "save" => "Boot the full system and save a HOME snapshot.",
+                        "load" => "Resume from the selected snapshot folder.",
+                        _ => "Boot normally without saving or loading a snapshot.",
+                    },
+                    _ => mode_hint(label),
+                }))
                 .min_w(px(62.))
                 .h(px(23.))
                 .bg(rgb(SURFACE))
@@ -712,7 +799,8 @@ impl Render for NacLauncher {
         let running = self.emu_proc.is_running();
         let building = self.build_proc.is_running();
         let status = self.status();
-        let snap = if building || (settings && !running) {
+        let show_build = building || (!running && (settings || !status.qemu_ready));
+        let snap = if show_build {
             self.build_proc.snapshot()
         } else {
             self.emu_proc.snapshot()
@@ -722,18 +810,7 @@ impl Render for NacLauncher {
             .flex_shrink_0()
             .bg(rgb(SURFACE))
             .px(px(20.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .w(px(25.))
-                    .h(px(18.))
-                    .border_2()
-                    .rounded(px(4.))
-                    .border_color(rgb(TEXT))
-                    .child(div().w(px(11.)).h(px(2.)).bg(rgb(TEXT))),
-            )
+            .child(gpui::img(self.icon.clone()).size(px(28.)).rounded(px(6.)))
             .child(
                 div()
                     .text_size(px(15.))
@@ -753,44 +830,52 @@ impl Render for NacLauncher {
                     .child(env!("CARGO_PKG_VERSION")),
             )
             .child(
-                button("controls", if controls { "Back" } else { "Controls" }).on_click(
-                    cx.listener(move |this, _, _, cx| {
+                button("controls", if controls { "Back" } else { "Controls" })
+                    .tooltip(tip(if controls {
+                        "Return to the launcher."
+                    } else {
+                        "Use the front panel, steering wheel and climate controls."
+                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         this.view = if controls {
                             ActiveView::Main
                         } else {
                             ActiveView::Controls
                         };
                         cx.notify();
-                    }),
-                ),
+                    })),
             )
             .child(
-                button("view", if settings { "Back" } else { "Settings" }).on_click(cx.listener(
-                    move |this, _, _, cx| {
+                button("view", if settings { "Back" } else { "Settings" })
+                    .tooltip(tip(if settings {
+                        "Return to the launcher."
+                    } else {
+                        "Adjust audio, display, memory and storage."
+                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| {
                         this.view = if settings {
                             ActiveView::Main
                         } else {
                             ActiveView::Settings
                         };
                         cx.notify();
-                    },
-                )),
+                    })),
             );
         let message = self.error_message.clone().unwrap_or_else(|| {
             if running || building {
                 return snap.logs.last().cloned().unwrap_or_default();
             }
-            if let Some(code) = snap.exit_code {
+            if let Some(code) = snap.exit_code.filter(|code| *code != 0) {
                 return format!(
                     "{} exited with code {code}",
-                    if settings { "Build" } else { "Emulator" }
+                    if show_build { "QEMU build" } else { "Emulator" }
                 );
             }
             if !status.firmware_ready {
-                return "Choose a firmware folder to continue".into();
+                return "Need firmware? Open the guide to get started.".into();
             }
             if !status.qemu_ready {
-                return "Build QEMU to continue".into();
+                return "QEMU runs the firmware on your computer.".into();
             }
             let count = list_guest_hooks(&self.config.guest_hook_dir).len();
             format!("{} memory · {} hooks", self.config.memory, count)
@@ -836,7 +921,7 @@ impl Render for NacLauncher {
             .when(
                 !controls
                     && !snap.logs.is_empty()
-                    && (settings || running || snap.exit_code.is_some_and(|c| c != 0)),
+                    && (settings || running || building || snap.exit_code.is_some_and(|c| c != 0)),
                 |d| {
                     d.child(
                         div()
@@ -881,7 +966,7 @@ fn main() {
             }
         })
         .detach();
-        let dimensions = size(px(560.), px(420.));
+        let dimensions = size(px(580.), px(460.));
         let bounds = Bounds::centered(None, dimensions, cx);
         cx.open_window(
             WindowOptions {
