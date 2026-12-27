@@ -3,6 +3,7 @@
 
 mod config;
 mod runner;
+mod updater;
 
 use std::path::PathBuf;
 
@@ -22,11 +23,13 @@ use runner::{
     ActionState, ManagedProcess, SetupStatus, build_launch_command, build_qemu_command,
     current_env_map, detect_setup_status, find_repo_root, list_guest_hooks,
 };
+use updater::{ReleaseInfo, UpdateState, check_for_update, download_and_install_update, relaunch_app};
 
 gpui::actions!(psa_nac_launcher, [Quit]);
 const APP_TITLE: &str = "PSA NAC Emulator";
 const GITHUB_URL: &str = "https://github.com/rootedetc/psa-nac-emulation";
 const ISSUES_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/issues";
+const DUMP_GUIDE_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/blob/main/docs/DUMP.md";
 const BG: u32 = 0x161618;
 const SURFACE: u32 = 0x1d1d20;
 const LINE: u32 = 0x2b2b30;
@@ -57,14 +60,15 @@ struct NacLauncher {
     build_proc: ManagedProcess,
     error_message: Option<String>,
     polling: Option<gpui::Task<()>>,
+    update_state: UpdateState,
 }
 
 impl NacLauncher {
-    fn new() -> Self {
+    fn new(cx: &mut Context<Self>) -> Self {
         let config_path = config::default_config_path();
         let config = load_config(Some(&config_path));
         let repo_root = find_repo_root();
-        Self {
+        let mut this = Self {
             config,
             config_path,
             repo_root,
@@ -73,7 +77,59 @@ impl NacLauncher {
             build_proc: ManagedProcess::new(),
             error_message: None,
             polling: None,
-        }
+            update_state: UpdateState::Checking,
+        };
+        this.start_update_check(cx);
+        this
+    }
+
+    fn start_update_check(&mut self, cx: &mut Context<Self>) {
+        self.update_state = UpdateState::Checking;
+        let current = env!("CARGO_PKG_VERSION").to_string();
+        cx.spawn(async move |this, cx| {
+            let state = cx
+                .background_executor()
+                .spawn(async move { check_for_update(&current) })
+                .await;
+            let _ = this.update(cx, |launcher, cx| {
+                launcher.update_state = state;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn start_update_install(&mut self, info: ReleaseInfo, cx: &mut Context<Self>) {
+        self.update_state = UpdateState::Downloading(info.tag.clone());
+        self.error_message = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { download_and_install_update(&info) })
+                .await;
+            let _ = this.update(cx, |launcher, cx| {
+                match result {
+                    Ok(new_path) => {
+                        launcher.update_state = UpdateState::ReadyToRelaunch;
+                        launcher.shutdown();
+                        if let Err(err) = relaunch_app(&new_path) {
+                            launcher.error_message = Some(format!("Relaunch failed: {err}"));
+                            launcher.update_state = UpdateState::Error(err);
+                            cx.notify();
+                        } else {
+                            cx.quit();
+                        }
+                    }
+                    Err(err) => {
+                        launcher.error_message = Some(err.clone());
+                        launcher.update_state = UpdateState::Error(err);
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     fn persist(&mut self) {
@@ -331,15 +387,104 @@ impl NacLauncher {
             .as_ref()
             .and_then(|p| p.to_str())
             .unwrap_or(&self.config.firmware_dir);
-        div()
+        let update_banner = match &self.update_state {
+            UpdateState::Available(info) => {
+                let info_clone = info.clone();
+                let tag = info.tag.clone();
+                Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px(px(14.))
+                        .py(px(10.))
+                        .mt(px(10.))
+                        .rounded(px(8.))
+                        .bg(rgb(SURFACE))
+                        .border_1()
+                        .border_color(rgb(LINE))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(TEXT))
+                                .child("New version available!"),
+                        )
+                        .child(
+                            div()
+                                .px(px(8.))
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(rgb(0x16291e))
+                                .border_1()
+                                .border_color(rgb(0x2ea043))
+                                .text_size(px(11.))
+                                .text_color(rgb(0x56d364))
+                                .child(tag),
+                        )
+                        .child(div().flex_1())
+                        .child(
+                            div()
+                                .id("update-relaunch-btn")
+                                .cursor_pointer()
+                                .text_size(px(13.))
+                                .text_color(rgb(TEXT))
+                                .hover(|d| d.text_color(rgb(0xffffff)))
+                                .child("Update & relaunch")
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.start_update_install(info_clone.clone(), cx);
+                                })),
+                        )
+                        .into_any_element(),
+                )
+            }
+            UpdateState::Downloading(tag) => Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .px(px(14.))
+                    .py(px(10.))
+                    .mt(px(10.))
+                    .rounded(px(8.))
+                    .bg(rgb(SURFACE))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .text_size(px(12.))
+                    .text_color(rgb(MUTED))
+                    .child(format!("Downloading {tag}…"))
+                    .into_any_element(),
+            ),
+            UpdateState::Installing => Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .px(px(14.))
+                    .py(px(10.))
+                    .mt(px(10.))
+                    .rounded(px(8.))
+                    .bg(rgb(SURFACE))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .text_size(px(12.))
+                    .text_color(rgb(MUTED))
+                    .child("Installing update…")
+                    .into_any_element(),
+            ),
+            _ => None,
+        };
+        let mut content = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
-            .px(px(20.))
+            .px(px(20.));
+        if let Some(banner) = update_banner {
+            content = content.child(banner);
+        }
+        content
             .child(
                 line()
-                    .h(px(88.))
+                    .h(px(80.))
                     .child(div().size(px(7.)).rounded_full().bg(rgb(
                         if running || building || status.action_state == ActionState::Ready {
                             TEXT
@@ -356,7 +501,19 @@ impl NacLauncher {
                     )
                     .child(primary),
             )
-            .child(self.path_row(PathField::Firmware, "Firmware", firmware, cx))
+            .child(
+                self.path_row(PathField::Firmware, "Firmware", firmware, cx)
+                    .child(
+                        div()
+                            .id("dump-guide-link")
+                            .cursor_pointer()
+                            .text_size(px(12.))
+                            .text_color(rgb(MUTED))
+                            .hover(|d| d.text_color(rgb(TEXT)))
+                            .child("Guide ↗")
+                            .on_click(|_, _, cx| cx.open_url(DUMP_GUIDE_URL)),
+                    ),
+            )
             .child(row("Mode").child(segments(
                 "mode",
                 &["Full OS", "Light", "Fast"],
@@ -712,7 +869,7 @@ fn main() {
                         std::future::ready(())
                     })
                     .detach();
-                    NacLauncher::new()
+                    NacLauncher::new(cx)
                 })
             },
         )
