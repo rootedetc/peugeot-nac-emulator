@@ -66,7 +66,7 @@ Extract into `$HOME` (`tar -xzf nac-qemu-<platform>.tar.gz -C "$HOME"`) to insta
 ## Getting Started
 
 1. **Install the app** from [Download](#download). On macOS, first launch of an ad-hoc build may require **right-click → Open** (or **System Settings → Privacy & Security → Open Anyway**).
-2. **Select your firmware dump** — this repo includes no proprietary files. Point the launcher at your own local dump (`firmware/w4-44.07.33.32` and staged assets). Your firmware image stays read-only (`snapshot=on`).
+2. **Select your firmware dump** — this repo includes no proprietary files. Follow the [firmware dump and asset setup guide](docs/DUMP.md), then point the launcher at your prepared asset root. Your firmware image stays read-only (`snapshot=on`).
 3. **Click Launch** — open **Settings** inside the launcher to toggle live audio, `--light` mode, fit-to-screen scaling, USB MP3 folder, navigation map image, memory (`1G / 2G / 4G`), or snapshots.
 
 ---
