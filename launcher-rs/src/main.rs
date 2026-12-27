@@ -768,7 +768,7 @@ impl NacLauncher {
                             }),
                     ),
             )
-            .child(hint("Build QEMU compiles the patched QEMU 11.1.4 binary locally.").mt_1().mb_3())
+            .child(hint("Build QEMU compiles the patched QEMU 11.1.4 binary locally.").mt_1().mb_4())
     }
 }
 
@@ -1027,12 +1027,12 @@ fn main() {
             }
         })
         .detach();
-        let dimensions = size(px(580.), px(460.));
+        let dimensions = size(px(600.), px(580.));
         let bounds = Bounds::centered(None, dimensions, cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(dimensions),
+                window_min_size: Some(size(px(560.), px(480.))),
                 ..Default::default()
             },
             |_, cx| {

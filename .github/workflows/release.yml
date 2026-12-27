@@ -95,10 +95,28 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
+      - name: Extract changelog notes
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          tag = os.environ["GITHUB_REF_NAME"]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8") if pathlib.Path("CHANGELOG.md").is_file() else ""
+          m = re.search(rf"^##\s+{re.escape(tag)}\b.*?\n(.*?)(?=^##\s+|\Z)", text, re.S | re.M)
+          notes = m.group(1).strip() if m else f"Release {tag}."
+          footer = (
+              "\n\n---\n"
+              "Desktop packages (`.dmg` for macOS arm64, `.AppImage` for Linux x86_64/aarch64) "
+              "and raw patched QEMU 11.1.4 tarballs. See the [README](https://github.com/rootedetc/psa-nac-emulation) "
+              "and [firmware setup guide](https://github.com/rootedetc/psa-nac-emulation/blob/main/docs/DUMP.md). "
+              "No firmware or proprietary assets are included."
+          )
+          pathlib.Path("release-notes.md").write_text(notes + footer + "\n", encoding="utf-8")
+          PY
       - name: Checksum assets
         run: |
           cd artifacts
@@ -106,12 +124,9 @@ jobs:
           sha256sum --check SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
+          body_path: release-notes.md
           files: |
             artifacts/nac-qemu-*.tar.gz
             artifacts/PSA-NAC-Emulator-*.dmg
             artifacts/PSA-NAC-Emulator-*.AppImage
             artifacts/SHA256SUMS.txt
-          body: |
-            Desktop packages (`.dmg` for macOS arm64, `.AppImage` for Linux x86_64/aarch64) and raw patched QEMU 11.1.4 tarballs for the NAC emulator. See the [README](https://github.com/rootedetc/psa-nac-emulation#how-to-run-it) for installation, runtime libraries and firmware requirements.
-
-            You must supply your own NAC firmware dump; none is included. QEMU source is available at [v11.1.4](https://gitlab.com/qemu-project/qemu/-/tree/v11.1.4), with the corresponding patches and build script in this release's source archive.
