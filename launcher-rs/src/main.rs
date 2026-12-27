@@ -322,13 +322,6 @@ impl NacLauncher {
                         "Choose…"
                     },
                 )
-                .tooltip(tip(match field {
-                    PathField::Firmware => FIRMWARE_HINT,
-                    PathField::GuestHooks => HOOKS_HINT,
-                    PathField::NavMap => "Choose a navigation disk image (.img, .raw or .bin).",
-                    PathField::UsbMp3 => "Choose a folder of MP3s to use as a USB drive.",
-                    PathField::Snapshot => "Choose where to save or load a HOME snapshot.",
-                }))
                 .min_w(px(76.))
                 .on_click(cx.listener(move |this, _, _, cx| this.pick_path(field, cx))),
             )
@@ -366,10 +359,6 @@ impl NacLauncher {
         };
         let primary = button("primary", action)
             .h(px(34.))
-            .when(
-                !running && !building && status.action_state == ActionState::MissingQemu,
-                |b| b.tooltip(tip("Compile the patched QEMU needed to run the emulator.")),
-            )
             .min_w(px(108.))
             .flex_shrink_0()
             .font_weight(FontWeight::SEMIBOLD)
@@ -521,7 +510,6 @@ impl NacLauncher {
                             .text_size(px(12.))
                             .text_color(rgb(MUTED))
                             .hover(|d| d.text_color(rgb(TEXT)))
-                            .tooltip(tip("Open the firmware extraction guide in your browser."))
                             .child("Guide ↗")
                             .on_click(|_, _, cx| cx.open_url(DUMP_GUIDE_URL)),
                     ),
@@ -561,31 +549,19 @@ impl NacLauncher {
     fn settings(&self, running: bool, building: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let cfg = &self.config;
         let mut toggles = line().justify_between();
-        for (label, help, active, access) in [
+        for (label, active, access) in [
             (
                 "Live audio",
-                "Play emulator audio through your computer.",
                 cfg.audio_live,
                 (|c: &mut LauncherConfig| &mut c.audio_live)
                     as fn(&mut LauncherConfig) -> &mut bool,
             ),
-            (
-                "Fit window",
-                "Scale the emulator window to fit your screen.",
-                cfg.fit_to_screen,
-                |c| &mut c.fit_to_screen,
-            ),
-            (
-                "Headless",
-                "Run without opening a display window.",
-                cfg.headless,
-                |c| &mut c.headless,
-            ),
+            ("Fit window", cfg.fit_to_screen, |c| &mut c.fit_to_screen),
+            ("Headless", cfg.headless, |c| &mut c.headless),
         ] {
             toggles = toggles.child(
                 div()
                     .id(label)
-                    .tooltip(tip(help))
                     .flex()
                     .items_center()
                     .gap_2()
@@ -621,26 +597,52 @@ impl NacLauncher {
             .overflow_y_scroll()
             .px(px(20.))
             .child(hint("Changes are saved automatically and apply on the next launch.").mt_3())
-            .child(toggles)
-            .child(self.path_row(PathField::UsbMp3, "USB MP3", &cfg.usb_mp3_dir, cx))
-            .child(self.path_row(PathField::NavMap, "Nav map", &cfg.nav_map_img, cx))
-            .child(self.path_row(PathField::Snapshot, "Snapshot", &cfg.snapshot_dir, cx))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .py_1()
+                    .child(toggles.border_0())
+                    .child(
+                        hint("Live audio plays host sound · Fit window scales to screen · Headless hides display.")
+                            .mb_2(),
+                    ),
+            )
+            .child(guided_row(
+                self.path_row(PathField::UsbMp3, "USB MP3", &cfg.usb_mp3_dir, cx),
+                "Folder of MP3 files mounted as a virtual USB stick.",
+            ))
+            .child(guided_row(
+                self.path_row(PathField::NavMap, "Nav map", &cfg.nav_map_img, cx),
+                "Optional read-only TomTom map image (.img, .raw or .bin).",
+            ))
+            .child(guided_row(
+                self.path_row(PathField::Snapshot, "Snapshot", &cfg.snapshot_dir, cx),
+                "Folder used to save or resume a ~4 s HOME snapshot.",
+            ))
             .when(!cfg.snapshot_dir.is_empty(), |d| {
-                d.child(row("Snapshot mode").child(segments(
-                    "snapshot",
-                    VALID_SNAPSHOT_MODES,
-                    &cfg.snapshot_mode,
-                    cx,
-                    |this, value, _| this.config.snapshot_mode = value.into(),
-                )))
+                d.child(guided_row(
+                    row("Snapshot mode").child(segments(
+                        "snapshot",
+                        VALID_SNAPSHOT_MODES,
+                        &cfg.snapshot_mode,
+                        cx,
+                        |this, value, _| this.config.snapshot_mode = value.into(),
+                    )),
+                    "off = normal boot · save = capture snapshot · load = resume fast.",
+                ))
             })
-            .child(row("Memory").child(segments(
-                "memory",
-                VALID_MEMORY_OPTIONS,
-                &cfg.memory,
-                cx,
-                |this, value, _| this.config.memory = value.into(),
-            )))
+            .child(guided_row(
+                row("Memory").child(segments(
+                    "memory",
+                    VALID_MEMORY_OPTIONS,
+                    &cfg.memory,
+                    cx,
+                    |this, value, _| this.config.memory = value.into(),
+                )),
+                "Guest RAM allocated to the emulated head unit.",
+            ))
             .child(
                 line()
                     .justify_between()
@@ -653,13 +655,6 @@ impl NacLauncher {
                     )))
                     .child(
                         button("build", if building { "Stop" } else { "Build QEMU" })
-                            .tooltip(tip(if running {
-                                "Stop the emulator before rebuilding QEMU."
-                            } else if building {
-                                "Stop the current build."
-                            } else {
-                                "Compile the patched QEMU needed to run the emulator."
-                            }))
                             .when(running, |b| b.opacity(0.5).cursor_default())
                             .when(!running, |b| {
                                 b.on_click(cx.listener(|this, _, _, cx| {
@@ -673,6 +668,7 @@ impl NacLauncher {
                             }),
                     ),
             )
+            .child(hint("Build QEMU compiles the patched QEMU 11.1.4 binary locally.").mt_1().mb_3())
     }
 }
 
@@ -699,26 +695,6 @@ fn guided_row(controls: Div, help: &'static str) -> Div {
         .py_1()
         .child(controls.border_0())
         .child(hint(help).ml(px(112.)).mb_2())
-}
-
-struct Help(&'static str);
-
-impl Render for Help {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .max_w(px(300.))
-            .rounded(px(6.))
-            .bg(rgb(LINE))
-            .px_3()
-            .py_2()
-            .text_size(px(12.))
-            .text_color(rgb(TEXT))
-            .child(self.0)
-    }
-}
-
-fn tip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> gpui::AnyView {
-    move |_, cx| cx.new(|_| Help(text)).into()
 }
 
 fn line() -> Div {
@@ -770,15 +746,6 @@ fn segments(
         .p(px(2.))
         .children(options.iter().enumerate().map(|(i, &label)| {
             button((id, i), label)
-                .tooltip(tip(match id {
-                    "memory" => "Set how much RAM the emulator can use.",
-                    "snapshot" => match label {
-                        "save" => "Boot the full system and save a HOME snapshot.",
-                        "load" => "Resume from the selected snapshot folder.",
-                        _ => "Boot normally without saving or loading a snapshot.",
-                    },
-                    _ => mode_hint(label),
-                }))
                 .min_w(px(62.))
                 .h(px(23.))
                 .bg(rgb(SURFACE))
@@ -831,11 +798,6 @@ impl Render for NacLauncher {
             )
             .child(
                 button("controls", if controls { "Back" } else { "Controls" })
-                    .tooltip(tip(if controls {
-                        "Return to the launcher."
-                    } else {
-                        "Use the front panel, steering wheel and climate controls."
-                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.view = if controls {
                             ActiveView::Main
@@ -847,11 +809,6 @@ impl Render for NacLauncher {
             )
             .child(
                 button("view", if settings { "Back" } else { "Settings" })
-                    .tooltip(tip(if settings {
-                        "Return to the launcher."
-                    } else {
-                        "Adjust audio, display, memory and storage."
-                    }))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.view = if settings {
                             ActiveView::Main
