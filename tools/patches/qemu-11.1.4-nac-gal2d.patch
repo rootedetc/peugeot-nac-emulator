@@ -63,10 +63,10 @@ index 23265f6..f4ab40d 100644
  system_ss.add(when: 'CONFIG_ARM11SCU', if_true: files('arm11scu.c'))
 diff --git a/hw/misc/nac-gal2d.c b/hw/misc/nac-gal2d.c
 new file mode 100644
-index 0000000..2b0c21a
+index 0000000..2987549
 --- /dev/null
 +++ b/hw/misc/nac-gal2d.c
-@@ -0,0 +1,605 @@
+@@ -0,0 +1,547 @@
 +/*
 + * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
 + *
@@ -136,6 +136,7 @@ index 0000000..2b0c21a
 +
 +#include "qemu/osdep.h"
 +#include "qemu/units.h"
++#include "qemu/bswap.h"
 +#include "hw/core/cpu.h"
 +#include "hw/core/sysbus.h"
 +#include "hw/misc/nac_gal2d.h"
@@ -191,8 +192,6 @@ index 0000000..2b0c21a
 +    /*< public >*/
 +    MemoryRegion iomem;
 +    uint32_t regs[0x40 / 4];
-+    /* Row bounce buffer for the GVA source path (one max-size row). */
-+    uint8_t *gva_row;
 +    uint32_t status;
 +    uint32_t pixels;
 +};
@@ -257,21 +256,7 @@ index 0000000..2b0c21a
 +    address_space_unmap(&address_space_memory, host, len, write, len);
 +}
 +
-+/* Read LEN bytes of guest VIRTUAL memory at VA, one 4 KiB page at a time.
-+ *
-+ * The wl_shm client surfaces winston composites have non-contiguous 4 KiB
-+ * pages behind a single logical (mapped) range, so they carry no usable
-+ * physical address and the guest library cannot hand one over.  The vCPU's
-+ * own page tables are the authority for those addresses: cpu_memory_rw_debug
-+ * walks them exactly as a vCPU load would (including a demand-paged mapping
-+ * the guest faulted in just before the command) and reads through
-+ * address_space_rw, so no guest page-table state is invented here.
-+ *
-+ * The access NEVER exceeds one 4 KiB page, so the caller's bounce buffer
-+ * stays bounded and no read straddles a guest page boundary.  Returns false
-+ * when a page is unmapped or the access fails: the caller then refuses the
-+ * rectangle with ERR_BOUNDS.
-+ */
++/* Stage each fragment once, including pages shared by adjacent rows. */
 +static bool nac_gal2d_gva_read(hwaddr va, uint8_t *buf, uint32_t len)
 +{
 +    while (len) {
@@ -292,38 +277,27 @@ index 0000000..2b0c21a
 +    return true;
 +}
 +
-+/* Validate EVERY source page of the span before a single destination byte is
-+ * written: the guest library falls back by re-running its software loop, so a
-+ * partially painted rectangle would be blended twice.  One byte per page is
-+ * enough to make the same translation the copy below will perform. */
-+static bool nac_gal2d_gva_check(hwaddr base, hwaddr span)
-+{
-+    hwaddr end = base + span;
-+    hwaddr page;
-+    uint8_t probe;
++/*
++ * Snapshot the full span before mapping the destination. A later fault must
++ * never leave a partially blended image for the software retry. Cap scratch
++ * space per command (three 1920x720 ARGB frames fit in 16 MiB).
++ */
++#define NAC_GAL2D_GVA_LIMIT (16 * MiB)
 +
-+    if (end < base) {                       /* 32/64-bit wrap */
-+        return false;
-+    }
-+    for (page = base & ~(hwaddr)(NAC_GAL2D_GVA_PAGE - 1); page < end;
-+         page += NAC_GAL2D_GVA_PAGE) {
-+        if (!current_cpu ||
-+            cpu_memory_rw_debug(current_cpu, page, &probe, 1, false) != 0) {
-+            return false;
-+        }
-+    }
-+    return true;
-+}
-+
-+/* Lazily allocated per-row bounce buffer for the GVA source path (one maximum
-+ * size row: NAC_GAL2D_MAX_DIM pixels of 4 bytes).  A VERSION 1 guest never
-+ * allocates it. */
-+static uint8_t *nac_gal2d_gva_buffer(NacGal2DState *s)
++static uint8_t *nac_gal2d_gva_check(hwaddr base, hwaddr span)
 +{
-+    if (!s->gva_row) {
-+        s->gva_row = g_malloc0((size_t)NAC_GAL2D_MAX_DIM * 4);
++    uint8_t *buf;
++
++    if (!span || span > NAC_GAL2D_GVA_LIMIT ||
++        base > UINT32_MAX || span - 1 > UINT32_MAX - base) {
++        return NULL;
 +    }
-+    return s->gva_row;
++    buf = g_try_malloc(span);
++    if (!buf || !nac_gal2d_gva_read(base, buf, span)) {
++        g_free(buf);
++        return NULL;
++    }
++    return buf;
 +}
 +
 +/* Byte span of HEIGHT rows of ROW_BYTES each, ROW_STRIDE apart. */
@@ -363,10 +337,21 @@ index 0000000..2b0c21a
 +    }
 +    for (y = 0; y < h; y++) {
 +        uint8_t *row = base + (uint32_t)y * stride;
-+        for (x = 0; x < w; x++) {
-+            /* little-endian ARGB store truncated to the surface width
-+             * (4 = A8R8G8B8/X8R8G8B8, 2 = RGB565-class, 1 = index8) */
-+            memcpy(row + (uint32_t)x * bpp, px, bpp);
++        /* Constant-width stores also work on unaligned rows. */
++        if (bpp == 1) {
++            memset(row, px[0], w);
++        } else if (bpp == 2) {
++            for (x = 0; x < w; x++) {
++                memcpy(row + 2 * x, px, 2);
++            }
++        } else if (bpp == 4) {
++            for (x = 0; x < w; x++) {
++                memcpy(row + 4 * x, px, 4);
++            }
++        } else {
++            for (x = 0; x < w; x++) {
++                memcpy(row + 3 * x, px, 3);
++            }
 +        }
 +    }
 +    nac_gal2d_unmap(base, span, true);
@@ -374,104 +359,74 @@ index 0000000..2b0c21a
 +    return ST_OK;
 +}
 +
-+static uint32_t nac_gal2d_exec_copy(NacGal2DState *s, uint32_t w, uint32_t h,
++/*
++ * Straight SrcOver for 0 < a < 255. Red and blue occupy independent
++ * 16-bit lanes. For 0 <= n <= 65025, floor(n / 255) equals
++ * (n + 1 + (n >> 8)) >> 8, so neither lane can carry into the next.
++ */
++static uint32_t nac_gal2d_blend_px(uint32_t d, uint32_t src)
++{
++    const uint32_t mask = 0x00ff00ff;
++    uint32_t a = src >> 24;
++    uint32_t inv = 255 - a;
++    uint32_t rb = (src & mask) * a + (d & mask) * inv;
++    uint32_t g = ((src >> 8) & 255) * a + ((d >> 8) & 255) * inv;
++
++    rb = ((rb + 0x00010001 + ((rb >> 8) & mask)) >> 8) & mask;
++    return 0xff000000u | rb | ((g / 255) << 8);
++}
++
++static void nac_gal2d_blend_row(uint8_t *dst, const uint8_t *src, uint32_t len)
++{
++    uint32_t i = 0;
++
++    /* Keep forward pixel order for overlapping physical surfaces. */
++    bool overlap = (uintptr_t)dst - (uintptr_t)src < len ||
++                   (uintptr_t)src - (uintptr_t)dst < len;
++
++    while (i < len) {
++        uint8_t a = src[i + 3];
++
++        if (a == 0) {
++            do {
++                i += 4;
++            } while (i < len && src[i + 3] == 0);
++        } else if (a == 255) {
++            uint32_t start = i;
++
++            i += 4;
++            if (overlap) {
++                stl_le_p(dst + start, ldl_le_p(src + start));
++                continue;
++            }
++            while (i < len && src[i + 3] == 255) {
++                i += 4;
++            }
++            memcpy(dst + start, src + start, i - start);
++        } else {
++            uint32_t out = nac_gal2d_blend_px(ldl_le_p(dst + i),
++                                              ldl_le_p(src + i));
++            stl_le_p(dst + i, out);
++            i += 4;
++        }
++    }
++}
++
++static uint32_t nac_gal2d_exec_blit(NacGal2DState *s, uint32_t w, uint32_t h,
 +                                    uint32_t bpp, hwaddr dst, hwaddr dstride,
-+                                    hwaddr src, hwaddr sstride, bool src_gva)
++                                    hwaddr src, hwaddr sstride, bool src_gva,
++                                    bool blend)
 +{
 +    uint32_t row_bytes = w * bpp;
 +    hwaddr dspan, sspan;
-+    uint8_t *dbase, *sbase = NULL, *rowbuf = NULL;
++    uint8_t *dbase, *sbase;
++    g_autofree uint8_t *snapshot = NULL;
 +    uint32_t y;
 +
-+    if (row_bytes / bpp != w ||
-+        !nac_gal2d_span(h, row_bytes, dstride, &dspan) ||
-+        !nac_gal2d_span(h, row_bytes, sstride, &sspan)) {
++    if (blend && ((dstride | sstride) & 3)) {
 +        return ST_EPARAM;
 +    }
-+    if (src_gva) {
-+        if (!nac_gal2d_gva_check(src, sspan)) {
-+            return ST_EBOUNDS;
-+        }
-+        rowbuf = nac_gal2d_gva_buffer(s);
-+    } else {
-+        sbase = nac_gal2d_map(src, sspan, false);
-+        if (!sbase) {
-+            return ST_EBOUNDS;
-+        }
-+    }
-+    dbase = nac_gal2d_map(dst, dspan, true);
-+    if (!dbase) {
-+        if (sbase) {
-+            nac_gal2d_unmap(sbase, sspan, false);
-+        }
-+        return ST_EBOUNDS;
-+    }
-+    for (y = 0; y < h; y++) {
-+        const uint8_t *srow;
-+
-+        if (rowbuf) {
-+            if (!nac_gal2d_gva_read(src + (hwaddr)y * sstride, rowbuf,
-+                                    row_bytes)) {
-+                /* unreachable after nac_gal2d_gva_check(), unless the guest
-+                 * remapped its own pages behind us: refuse rather than paint
-+                 * a partially translated rectangle */
-+                nac_gal2d_unmap(dbase, dspan, true);
-+                s->pixels = 0;
-+                return ST_EBOUNDS;
-+            }
-+            srow = rowbuf;
-+        } else {
-+            srow = sbase + (uint32_t)y * sstride;
-+        }
-+        memcpy(dbase + (uint32_t)y * dstride, srow, row_bytes);
-+    }
-+    nac_gal2d_unmap(dbase, dspan, true);
-+    if (sbase) {
-+        nac_gal2d_unmap(sbase, sspan, false);
-+    }
-+    s->pixels = w * h;
-+    return ST_OK;
-+}
-+
-+/* 32bpp straight source-over, bit-identical to nac_gal_soft2d.c
-+ * blend_px()/store_px() for A8R8G8B8 and X8R8G8B8 surfaces:
-+ *   a == 0      -> destination unchanged
-+ *   a >= 255    -> source copied, alpha byte forced to 255
-+ *   otherwise   -> (s*c + d*(255-c)) / 255 per channel, alpha = 255  */
-+static uint32_t nac_gal2d_blend_px(uint32_t d, uint32_t src)
-+{
-+    uint32_t a = (src >> 24) & 0xff;
-+    uint32_t r, g, b;
-+
-+    if (a == 0) {
-+        return d;
-+    }
-+    if (a >= 255) {
-+        return (src & 0x00ffffffu) | 0xff000000u;
-+    }
-+    r = (((src >> 16) & 0xff) * a + ((d >> 16) & 0xff) * (255 - a)) / 255;
-+    g = (((src >> 8) & 0xff) * a + ((d >> 8) & 0xff) * (255 - a)) / 255;
-+    b = ((src & 0xff) * a + (d & 0xff) * (255 - a)) / 255;
-+    return 0xff000000u | (r << 16) | (g << 8) | b;
-+}
-+
-+static uint32_t nac_gal2d_exec_blend(NacGal2DState *s, uint32_t w, uint32_t h,
-+                                     hwaddr dst, hwaddr dstride,
-+                                     hwaddr src, hwaddr sstride, bool src_gva)
-+{
-+    uint32_t row_bytes = w * 4;
-+    hwaddr dspan, sspan;
-+    uint32_t *dbase;
-+    const uint8_t *sbase = NULL;
-+    uint8_t *rowbuf = NULL;
-+    uint32_t x, y;
-+
-+    if ((dstride & 3) || (sstride & 3)) {
-+        return ST_EPARAM;
-+    }
-+    if (s->regs[R_SRC_ALPHA / 4] != 255) {
-+        /* the software path has no global alpha: refuse rather than paint
-+         * a different picture */
++    if (blend && s->regs[R_SRC_ALPHA / 4] != 255) {
 +        return ST_ENOTSUP;
 +    }
 +    if (!nac_gal2d_span(h, row_bytes, dstride, &dspan) ||
@@ -479,45 +434,34 @@ index 0000000..2b0c21a
 +        return ST_EPARAM;
 +    }
 +    if (src_gva) {
-+        if (!nac_gal2d_gva_check(src, sspan)) {
-+            return ST_EBOUNDS;
-+        }
-+        rowbuf = nac_gal2d_gva_buffer(s);
++        snapshot = nac_gal2d_gva_check(src, sspan);
++        sbase = snapshot;
 +    } else {
 +        sbase = nac_gal2d_map(src, sspan, false);
-+        if (!sbase) {
-+            return ST_EBOUNDS;
-+        }
++    }
++    if (!sbase) {
++        return ST_EBOUNDS;
 +    }
 +    dbase = nac_gal2d_map(dst, dspan, true);
 +    if (!dbase) {
-+        if (sbase) {
-+            nac_gal2d_unmap((void *)sbase, sspan, false);
++        if (!src_gva) {
++            nac_gal2d_unmap(sbase, sspan, false);
 +        }
 +        return ST_EBOUNDS;
 +    }
 +    for (y = 0; y < h; y++) {
-+        const uint32_t *srow;
-+        uint32_t *drow = dbase + (uint32_t)y * dstride / 4;
++        const uint8_t *srow = sbase + y * sstride;
++        uint8_t *drow = dbase + y * dstride;
 +
-+        if (rowbuf) {
-+            if (!nac_gal2d_gva_read(src + (hwaddr)y * sstride, rowbuf,
-+                                    row_bytes)) {
-+                nac_gal2d_unmap(dbase, dspan, true);
-+                s->pixels = 0;
-+                return ST_EBOUNDS;
-+            }
-+            srow = (const uint32_t *)rowbuf;
++        if (blend) {
++            nac_gal2d_blend_row(drow, srow, row_bytes);
 +        } else {
-+            srow = (const uint32_t *)(sbase + (uint32_t)y * sstride);
-+        }
-+        for (x = 0; x < w; x++) {
-+            drow[x] = nac_gal2d_blend_px(drow[x], srow[x]);
++            memmove(drow, srow, row_bytes);
 +        }
 +    }
 +    nac_gal2d_unmap(dbase, dspan, true);
-+    if (sbase) {
-+        nac_gal2d_unmap((void *)sbase, sspan, false);
++    if (!src_gva) {
++        nac_gal2d_unmap(sbase, sspan, false);
 +    }
 +    s->pixels = w * h;
 +    return ST_OK;
@@ -549,14 +493,12 @@ index 0000000..2b0c21a
 +    case CMD_FILL:
 +        return nac_gal2d_exec_fill(s, w, h, bpp, dst, dstride);
 +    case CMD_BLIT_COPY:
-+        return nac_gal2d_exec_copy(s, w, h, bpp, dst, dstride, src, sstride,
-+                                   src_gva);
 +    case CMD_BLIT_BLEND:
-+        if (bpp != 4) {
++        if (cmd == CMD_BLIT_BLEND && bpp != 4) {
 +            return ST_ENOTSUP;
 +        }
-+        return nac_gal2d_exec_blend(s, w, h, dst, dstride, src, sstride,
-+                                    src_gva);
++        return nac_gal2d_exec_blit(s, w, h, bpp, dst, dstride, src, sstride,
++                                   src_gva, cmd == CMD_BLIT_BLEND);
 +    default:
 +        return ST_EPARAM;
 +    }
