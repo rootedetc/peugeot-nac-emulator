@@ -692,8 +692,7 @@ impl NacLauncher {
         }
         div()
             .id("settings")
-            .flex_1()
-            .min_h_0()
+            .size_full()
             .overflow_y_scroll()
             .px(px(20.))
             .child(hint("Changes are saved automatically and apply on the next launch.").mt_3())
@@ -997,7 +996,13 @@ impl Render for NacLauncher {
             .bg(rgb(BG))
             .text_color(rgb(TEXT))
             .child(header)
-            .child(body)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(body),
+            )
             .when(!controls, |d| {
                 d.child(self.logs_panel(snap, process.log_path(), cx))
             })
@@ -1027,7 +1032,7 @@ fn main() {
             }
         })
         .detach();
-        let dimensions = size(px(600.), px(580.));
+        let dimensions = size(px(600.), px(640.));
         let bounds = Bounds::centered(None, dimensions, cx);
         cx.open_window(
             WindowOptions {
