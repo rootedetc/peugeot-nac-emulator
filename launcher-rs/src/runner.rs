@@ -1,0 +1,634 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Command builder, host/asset detection, and background process runner.
+//!
+//! Mirrors `launcher/runner.py` so the Rust launcher invokes the exact same
+//! gated launch script and environment variables.
+
+use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+use crate::config::{LauncherConfig, VALID_MEMORY_OPTIONS};
+
+pub const FW_SUBDIR: &str = "firmware/w4-44.07.33.32";
+const MAX_LOG_LINES: usize = 500;
+
+/// High-level readiness state for the launcher's primary button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionState {
+    Ready,
+    MissingQemu,
+    MissingFirmware,
+    SetupRequired,
+}
+
+/// Detected readiness state for QEMU and firmware assets.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetupStatus {
+    pub qemu_path: Option<PathBuf>,
+    pub qemu_ready: bool,
+    pub firmware_path: Option<PathBuf>,
+    pub firmware_ready: bool,
+    pub mode_label: String,
+    pub action_state: ActionState,
+    pub action_label: String,
+}
+
+/// Expand a leading `~/` to the user's home directory.
+pub fn expand_tilde(path: &str) -> PathBuf {
+    if let Some(rest) = path.strip_prefix("~/") {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(rest);
+        }
+    } else if path == "~" {
+        if let Some(home) = dirs::home_dir() {
+            return home;
+        }
+    }
+    PathBuf::from(path)
+}
+
+/// Locate the repository root containing `run-native-qemu.sh`.
+pub fn find_repo_root() -> PathBuf {
+    if let Ok(cwd) = std::env::current_dir() {
+        for ancestor in cwd.ancestors() {
+            if ancestor.join("run-native-qemu.sh").is_file() {
+                return ancestor.to_path_buf();
+            }
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors() {
+            if ancestor.join("run-native-qemu.sh").is_file() {
+                return ancestor.to_path_buf();
+            }
+        }
+    }
+    let manifest_parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(Path::to_path_buf);
+    if let Some(root) = manifest_parent {
+        if root.join("run-native-qemu.sh").is_file() {
+            return root;
+        }
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path)
+            .map(|m| m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+/// Collect current process environment into a HashMap.
+pub fn current_env_map() -> HashMap<String, String> {
+    std::env::vars().collect()
+}
+
+/// Locate the native patched `qemu-system-arm` binary.
+pub fn detect_qemu_binary(
+    config_override: &str,
+    env_map: &HashMap<String, String>,
+    home: Option<&Path>,
+) -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let trimmed = config_override.trim();
+    if !trimmed.is_empty() {
+        candidates.push(expand_tilde(trimmed));
+    }
+    if let Some(env_qemu) = env_map.get("NAC_QEMU") {
+        let eq = env_qemu.trim();
+        if !eq.is_empty() {
+            candidates.push(expand_tilde(eq));
+        }
+    }
+    if let Some(h) = home {
+        candidates.push(h.join("nac-qemu-native").join("qemu-system-arm"));
+        candidates.push(h.join("nac-qemu-native-vuc").join("qemu-system-arm"));
+    }
+
+    candidates.into_iter().find(|p| is_executable_file(p))
+}
+
+/// Resolve the active firmware/assets directory if present.
+pub fn detect_firmware_dir(
+    config_dir: &str,
+    env_map: &HashMap<String, String>,
+    repo_root: &Path,
+) -> Option<PathBuf> {
+    let trimmed = config_dir.trim();
+    if !trimmed.is_empty() {
+        let cand = expand_tilde(trimmed);
+        return cand.is_dir().then_some(cand);
+    }
+    if let Some(env_assets) = env_map.get("NAC_ASSETS") {
+        let ea = env_assets.trim();
+        if !ea.is_empty() {
+            let cand = expand_tilde(ea);
+            if cand.is_dir() {
+                return Some(cand);
+            }
+        }
+    }
+    if repo_root.join(FW_SUBDIR).is_dir() {
+        return Some(repo_root.to_path_buf());
+    }
+    None
+}
+
+/// Return the human-readable launch mode pill label.
+pub fn compute_mode_label(config: &LauncherConfig) -> &'static str {
+    if !config.snapshot_dir.trim().is_empty()
+        && matches!(config.snapshot_mode.as_str(), "save" | "load")
+    {
+        return "Snapshot";
+    }
+    if config.light_mode {
+        return "Light";
+    }
+    "Full OS"
+}
+
+/// Inspect QEMU binary and firmware directory to compute launcher state.
+pub fn detect_setup_status(
+    config: &LauncherConfig,
+    env_map: &HashMap<String, String>,
+    home: Option<&Path>,
+    repo_root: &Path,
+) -> SetupStatus {
+    let qemu_path = detect_qemu_binary(&config.qemu_bin, env_map, home);
+    let firmware_path = detect_firmware_dir(&config.firmware_dir, env_map, repo_root);
+    let qemu_ready = qemu_path.is_some();
+    let firmware_ready = firmware_path.is_some();
+    let mode_label = compute_mode_label(config).to_string();
+
+    let (action_state, action_label) = match (qemu_ready, firmware_ready) {
+        (true, true) => (ActionState::Ready, "Launch"),
+        (false, false) => (ActionState::SetupRequired, "Setup Required"),
+        (false, true) => (ActionState::MissingQemu, "Build QEMU"),
+        (true, false) => (ActionState::MissingFirmware, "Select Firmware"),
+    };
+
+    SetupStatus {
+        qemu_path,
+        qemu_ready,
+        firmware_path,
+        firmware_ready,
+        mode_label,
+        action_state,
+        action_label: action_label.to_string(),
+    }
+}
+
+/// Return sorted `*.sh` hook filenames in the configured guest hook directory.
+pub fn list_guest_hooks(hook_dir: &str) -> Vec<String> {
+    let trimmed = hook_dir.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let path = expand_tilde(trimmed);
+    let Ok(entries) = fs::read_dir(path) else {
+        return Vec::new();
+    };
+    let mut hooks: Vec<String> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let p = entry.path();
+            if p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("sh") {
+                p.file_name().and_then(|n| n.to_str()).map(String::from)
+            } else {
+                None
+            }
+        })
+        .collect();
+    hooks.sort();
+    hooks
+}
+
+/// Build the gated `run-native-qemu.sh` argv and environment dictionary.
+pub fn build_launch_command(
+    config: &LauncherConfig,
+    base_env: Option<&HashMap<String, String>>,
+) -> (Vec<String>, HashMap<String, String>) {
+    let cfg = config.normalized();
+    let mut argv = vec![
+        "sh".to_string(),
+        "tools/qemu_gate.sh".to_string(),
+        "./run-native-qemu.sh".to_string(),
+        "--full".to_string(),
+    ];
+
+    let using_snapshot =
+        !cfg.snapshot_dir.is_empty() && matches!(cfg.snapshot_mode.as_str(), "save" | "load");
+
+    if cfg.audio_live {
+        argv.push("--audio-live".to_string());
+    }
+    if cfg.light_mode && !using_snapshot {
+        argv.push("--light".to_string());
+    }
+    if cfg.headless {
+        argv.push("--headless".to_string());
+    } else if cfg.fit_to_screen {
+        argv.push("--scale".to_string());
+        argv.push("2".to_string());
+    }
+
+    if VALID_MEMORY_OPTIONS.contains(&cfg.memory.as_str()) {
+        argv.push("--mem".to_string());
+        argv.push(cfg.memory.clone());
+    }
+
+    if !cfg.usb_mp3_dir.is_empty() {
+        argv.push("--usb-mp3".to_string());
+        argv.push(cfg.usb_mp3_dir.clone());
+    }
+    if !cfg.nav_map_img.is_empty() {
+        argv.push("--nav-map".to_string());
+        argv.push(cfg.nav_map_img.clone());
+    }
+    if using_snapshot {
+        let flag = if cfg.snapshot_mode == "save" {
+            "--savevm"
+        } else {
+            "--loadvm"
+        };
+        argv.push(flag.to_string());
+        argv.push(cfg.snapshot_dir.clone());
+    }
+    if !cfg.guest_hook_dir.is_empty() {
+        argv.push("--guest-hook".to_string());
+        argv.push(cfg.guest_hook_dir.clone());
+    }
+
+    let mut env = base_env.cloned().unwrap_or_else(current_env_map);
+    if !cfg.firmware_dir.is_empty() {
+        env.insert("NAC_ASSETS".to_string(), cfg.firmware_dir);
+    }
+    if !cfg.qemu_bin.is_empty() {
+        env.insert("NAC_QEMU".to_string(), cfg.qemu_bin);
+    }
+
+    (argv, env)
+}
+
+/// Return the command to build the patched native QEMU binary.
+pub fn build_qemu_command() -> Vec<String> {
+    vec!["sh".to_string(), "tools/build_qemu_native.sh".to_string()]
+}
+
+/// Shared snapshot of a background process's status and log buffer.
+#[derive(Debug, Clone, Default)]
+pub struct ProcessSnapshot {
+    pub running: bool,
+    pub exit_code: Option<i32>,
+    pub logs: Vec<String>,
+}
+
+/// Manages a single background child process (emulator or QEMU build) with log capture.
+pub struct ManagedProcess {
+    child: Option<Child>,
+    state: Arc<Mutex<ProcessSnapshot>>,
+}
+
+impl Default for ManagedProcess {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ManagedProcess {
+    pub fn new() -> Self {
+        Self {
+            child: None,
+            state: Arc::new(Mutex::new(ProcessSnapshot::default())),
+        }
+    }
+
+    pub fn snapshot(&self) -> ProcessSnapshot {
+        self.state.lock().map(|g| g.clone()).unwrap_or_default()
+    }
+
+    pub fn is_running(&mut self) -> bool {
+        if let Some(child) = self.child.as_mut() {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let code = status.code();
+                    self.child = None;
+                    if let Ok(mut st) = self.state.lock() {
+                        st.running = false;
+                        st.exit_code = code;
+                    }
+                    false
+                }
+                Ok(None) => true,
+                Err(_) => {
+                    self.child = None;
+                    if let Ok(mut st) = self.state.lock() {
+                        st.running = false;
+                    }
+                    false
+                }
+            }
+        } else {
+            false
+        }
+    }
+
+    pub fn spawn(
+        &mut self,
+        argv: &[String],
+        env: &HashMap<String, String>,
+        cwd: &Path,
+    ) -> Result<(), String> {
+        if self.is_running() {
+            return Err("Process is already running".to_string());
+        }
+        let Some((program, args)) = argv.split_first() else {
+            return Err("Empty command".to_string());
+        };
+
+        let mut cmd = Command::new(program);
+        cmd.args(args)
+            .current_dir(cwd)
+            .env_clear()
+            .envs(env)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Failed to start {program}: {e}"))?;
+
+        if let Ok(mut st) = self.state.lock() {
+            st.running = true;
+            st.exit_code = None;
+            st.logs.clear();
+            st.logs.push(format!("$ {}", argv.join(" ")));
+        }
+
+        if let Some(stdout) = child.stdout.take() {
+            let state = Arc::clone(&self.state);
+            thread::spawn(move || {
+                let reader = BufReader::new(stdout);
+                for line in reader.lines().map_while(Result::ok) {
+                    push_log(&state, line);
+                }
+            });
+        }
+        if let Some(stderr) = child.stderr.take() {
+            let state = Arc::clone(&self.state);
+            thread::spawn(move || {
+                let reader = BufReader::new(stderr);
+                for line in reader.lines().map_while(Result::ok) {
+                    push_log(&state, line);
+                }
+            });
+        }
+
+        self.child = Some(child);
+        Ok(())
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let code = child.wait().ok().and_then(|s| s.code());
+            if let Ok(mut st) = self.state.lock() {
+                st.running = false;
+                st.exit_code = code;
+                st.logs.push("[stopped]".to_string());
+            }
+        }
+    }
+}
+
+impl Drop for ManagedProcess {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn push_log(state: &Arc<Mutex<ProcessSnapshot>>, line: String) {
+    if let Ok(mut st) = state.lock() {
+        if st.logs.len() >= MAX_LOG_LINES {
+            let drain = st.logs.len() + 1 - MAX_LOG_LINES;
+            st.logs.drain(0..drain);
+        }
+        st.logs.push(line);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn make_temp_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("psa_nac_runner_test_{}_{}", label, nanos));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn make_executable(path: &Path) {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(path, "#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(path, perms).unwrap();
+        }
+    }
+
+    #[test]
+    fn detect_qemu_priority_and_exec_check() {
+        let home = make_temp_dir("qemu");
+        let env = HashMap::new();
+        assert!(detect_qemu_binary("", &env, Some(&home)).is_none());
+
+        let vuc = home.join("nac-qemu-native-vuc").join("qemu-system-arm");
+        make_executable(&vuc);
+        assert_eq!(detect_qemu_binary("", &env, Some(&home)), Some(vuc.clone()));
+
+        let native = home.join("nac-qemu-native").join("qemu-system-arm");
+        make_executable(&native);
+        assert_eq!(
+            detect_qemu_binary("", &env, Some(&home)),
+            Some(native.clone())
+        );
+
+        let override_bin = home.join("custom-qemu");
+        make_executable(&override_bin);
+        assert_eq!(
+            detect_qemu_binary(override_bin.to_str().unwrap(), &env, Some(&home)),
+            Some(override_bin)
+        );
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn detect_firmware_and_setup_status_states() {
+        let tmp = make_temp_dir("status");
+        let empty_env = HashMap::new();
+        let cfg = LauncherConfig::default();
+
+        let st = detect_setup_status(&cfg, &empty_env, Some(&tmp), &tmp);
+        assert_eq!(st.action_state, ActionState::SetupRequired);
+        assert_eq!(st.action_label, "Setup Required");
+
+        let qemu = tmp.join("nac-qemu-native").join("qemu-system-arm");
+        make_executable(&qemu);
+        let st = detect_setup_status(&cfg, &empty_env, Some(&tmp), &tmp);
+        assert_eq!(st.action_state, ActionState::MissingFirmware);
+        assert_eq!(st.action_label, "Select Firmware");
+
+        fs::create_dir_all(tmp.join(FW_SUBDIR)).unwrap();
+        let st = detect_setup_status(&cfg, &empty_env, Some(&tmp), &tmp);
+        assert_eq!(st.action_state, ActionState::Ready);
+        assert_eq!(st.action_label, "Launch");
+
+        let cfg_no_qemu = LauncherConfig {
+            qemu_bin: tmp.join("missing-bin").to_string_lossy().to_string(),
+            ..Default::default()
+        };
+        // Explicit override doesn't exist, falls back to home candidate
+        let st2 = detect_setup_status(&cfg_no_qemu, &empty_env, Some(&tmp), &tmp);
+        assert_eq!(st2.action_state, ActionState::Ready);
+
+        // With empty home and repo containing firmware => MissingQemu
+        let empty_home = make_temp_dir("empty_home");
+        let st3 = detect_setup_status(&cfg, &empty_env, Some(&empty_home), &tmp);
+        assert_eq!(st3.action_state, ActionState::MissingQemu);
+        assert_eq!(st3.action_label, "Build QEMU");
+
+        let _ = fs::remove_dir_all(&tmp);
+        let _ = fs::remove_dir_all(&empty_home);
+    }
+
+    #[test]
+    fn compute_mode_labels() {
+        let mut cfg = LauncherConfig::default();
+        assert_eq!(compute_mode_label(&cfg), "Full OS");
+        cfg.light_mode = true;
+        assert_eq!(compute_mode_label(&cfg), "Light");
+        cfg.snapshot_dir = "/tmp/snap".into();
+        cfg.snapshot_mode = "save".into();
+        assert_eq!(compute_mode_label(&cfg), "Snapshot");
+    }
+
+    #[test]
+    fn list_guest_hooks_sorted_shell_only() {
+        let dir = make_temp_dir("hooks");
+        fs::write(dir.join("20_mod.sh"), "#!/bin/sh\n").unwrap();
+        fs::write(dir.join("10_init.sh"), "#!/bin/sh\n").unwrap();
+        fs::write(dir.join("README.md"), "ignore").unwrap();
+        fs::create_dir(dir.join("nested.sh")).unwrap();
+
+        let hooks = list_guest_hooks(dir.to_str().unwrap());
+        assert_eq!(hooks, vec!["10_init.sh", "20_mod.sh"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_launch_command_flags_and_env() {
+        let cfg = LauncherConfig {
+            firmware_dir: "/assets".into(),
+            usb_mp3_dir: "/mp3".into(),
+            nav_map_img: "/map.img".into(),
+            snapshot_dir: "/snap".into(),
+            snapshot_mode: "load".into(),
+            guest_hook_dir: "/hooks".into(),
+            qemu_bin: "/custom/qemu-system-arm".into(),
+            audio_live: true,
+            light_mode: true, // suppressed when snapshot is active
+            fit_to_screen: true,
+            headless: false,
+            memory: "4G".into(),
+        };
+        let base_env = HashMap::new();
+        let (argv, env) = build_launch_command(&cfg, Some(&base_env));
+        assert_eq!(
+            argv,
+            vec![
+                "sh",
+                "tools/qemu_gate.sh",
+                "./run-native-qemu.sh",
+                "--full",
+                "--audio-live",
+                "--scale",
+                "2",
+                "--mem",
+                "4G",
+                "--usb-mp3",
+                "/mp3",
+                "--nav-map",
+                "/map.img",
+                "--loadvm",
+                "/snap",
+                "--guest-hook",
+                "/hooks",
+            ]
+        );
+        assert_eq!(env.get("NAC_ASSETS").map(String::as_str), Some("/assets"));
+        assert_eq!(
+            env.get("NAC_QEMU").map(String::as_str),
+            Some("/custom/qemu-system-arm")
+        );
+    }
+
+    #[test]
+    fn build_launch_command_light_and_headless() {
+        let cfg = LauncherConfig {
+            audio_live: false,
+            light_mode: true,
+            fit_to_screen: true,
+            headless: true,
+            memory: "1G".into(),
+            ..Default::default()
+        };
+        let base_env = HashMap::new();
+        let (argv, _) = build_launch_command(&cfg, Some(&base_env));
+        assert_eq!(
+            argv,
+            vec![
+                "sh",
+                "tools/qemu_gate.sh",
+                "./run-native-qemu.sh",
+                "--full",
+                "--light",
+                "--headless",
+                "--mem",
+                "1G",
+            ]
+        );
+    }
+
+    #[test]
+    fn build_qemu_command_matches_repo_script() {
+        assert_eq!(build_qemu_command(), vec!["sh", "tools/build_qemu_native.sh"]);
+    }
+}
