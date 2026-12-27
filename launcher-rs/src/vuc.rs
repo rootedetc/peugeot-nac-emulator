@@ -189,6 +189,9 @@ pub struct Bsi {
     pub fan: u8,
     pub temp: [u8; 2],
     pub recirc: bool,
+    pub aqs: bool,
+    pub centre: u8,
+    pub direction: [u8; 2],
     pub rear: bool,
     pub stop_start_off: bool,
     pub before_max: Option<([u8; 2], Ac)>,
@@ -203,6 +206,9 @@ impl Default for Bsi {
             fan: 0,
             temp: [11; 2],
             recirc: false,
+            aqs: false,
+            centre: 3,
+            direction: [0; 2],
             rear: false,
             stop_start_off: false,
             before_max: None,
@@ -226,6 +232,7 @@ impl Bsi {
         } else {
             (Ac::Demist, 8)
         };
+        self.direction = [u8::from(self.ac == Ac::Demist); 2];
     }
     pub fn adjust_temp(&mut self, side: usize, step: i8) {
         self.before_max = None;
@@ -235,13 +242,16 @@ impl Bsi {
     // Channel 1 + complete CanPlugIn packet. Preserve unrelated bits of
     // cockpit/car/profile.txt (508 II, stationary), including AC_TYPE.
     pub fn packets(&self) -> [[u8; 14]; 4] {
-        fn packet(id: u16, data: [u8; 8]) -> [u8; 14] {
-            let [hi, lo] = id.to_be_bytes();
-            let mut out = [0; 14];
-            out[..6].copy_from_slice(&[1, 0x42, 1, hi, lo, 8]);
-            out[6..].copy_from_slice(&data);
-            out
-        }
+        self.frames().map(|(id, data)| {
+            let packet = crate::bsi::frame_packet(id, &data).unwrap();
+            crate::bsi::bridge_to_queue(&packet)
+                .unwrap()
+                .try_into()
+                .unwrap()
+        })
+    }
+
+    pub fn frames(&self) -> [(u16, [u8; 8]); 4] {
         let status = match self.ignition {
             Ignition::Off => 0,
             Ignition::On => 8,
@@ -254,11 +264,11 @@ impl Bsi {
             Ac::Off => 8,
         };
         let left = (self.before_max.is_some() as u8) << 7 | (self.mono as u8) << 6 | self.temp[0];
-        let blower = if self.recirc { 0x30 } else { 0x10 } | self.fan;
-        let dir = if self.ac == Ac::Demist { 0x11 } else { 0 };
+        let blower = (self.aqs as u8) << 7 | if self.recirc { 0x30 } else { 0x10 } | self.fan;
+        let dir = self.direction[0] << 4 | self.direction[1];
         [
-            packet(0xf6, [status, 0x80, 3, 0x94, 0x47, 0, ext, 0x10]),
-            packet(
+            (0xf6, [status, 0x80, 3, 0x94, 0x47, 0, ext, 0x10]),
+            (
                 0x350,
                 [
                     1 | mode | (self.rear as u8) << 5,
@@ -271,8 +281,8 @@ impl Bsi {
                     0,
                 ],
             ),
-            packet(0x2ad, [12, 0, 0, 0, 0, 0xc8, 0, 3]),
-            packet(
+            (0x2ad, [self.centre << 2, 0, 0, 0, 0, 0xc8, 0, 3]),
+            (
                 0x227,
                 [
                     0,

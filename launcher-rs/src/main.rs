@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Native GPUI desktop launcher for the PSA NAC Wave 4 Emulator.
 
+mod bsi;
 mod config;
 mod controls;
 mod runner;
@@ -255,7 +256,7 @@ impl NacLauncher {
         if let Err(err) = self.emu_proc.spawn(&argv, &env, &self.repo_root) {
             self.error_message = Some(err);
         } else {
-            self.controls = controls::Controls::default();
+            self.controls.reset_vm();
             self.show_build = false;
             self.log_scroll.scroll_to_bottom();
             self.ensure_polling(cx);
