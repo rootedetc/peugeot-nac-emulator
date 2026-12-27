@@ -1,0 +1,21 @@
+[Unit]
+Description=NAC shipped USB MSC source arm (mms-device-monitor + ListDevices)
+After=nac-prepare.service mms.service pulseaudio.service systemd-udevd.service
+Wants=mms.service
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=PULSE_RUNTIME_PATH=/var/run/pulse
+Environment=NAC_USB_MEDIA_MMS_WAIT=120
+Environment=NAC_USB_MEDIA_MOUNT_WAIT=60
+Environment=NAC_USB_MEDIA_MSC_WAIT=60
+ExecStart=/bin/sh /run/nac-full/nac-usb-media.sh arm
+RemainAfterExit=yes
+TimeoutStartSec=300s
+
+[Install]
+WantedBy=nac-full-os.target

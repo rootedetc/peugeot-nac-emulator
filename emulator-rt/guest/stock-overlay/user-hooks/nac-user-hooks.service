@@ -1,0 +1,26 @@
+# nac-user-hooks.service --- opt-in RAM-only custom guest scripts.
+#
+# Packed only when tools/native_guest_hooks.py is invoked with an explicit
+# hook directory. ConditionPathExists keeps a stale cached overlay inert.
+# After=nac-report.service so hooks run only after NAC_FULLOS_REPORT_DONE.
+# The stock rootfs stays read-only; snapshot=on. vehicle_tested=false.
+[Unit]
+Description=NAC opt-in RAM-only user guest hooks
+ConditionPathExists=/run/nac-full/with-user-hooks
+ConditionPathExists=/run/nac-full/nac-user-hooks.sh
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+After=nac-report.service
+Wants=nac-report.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+ExecStart=/bin/sh /run/nac-full/nac-user-hooks.sh
+TimeoutStartSec=2400s
+
+[Install]
+WantedBy=nac-full-os.target

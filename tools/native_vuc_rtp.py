@@ -1,0 +1,764 @@
+"""Continental ntw.ko RTP frames (offline) and the ECSPI1 VUC inject queue.
+
+The QEMU ECSPI1 VUC peer (``tools/patches/qemu-vuc-sync.patch``, opt-in via
+``NAC_NATIVE_VUC_SYNC=1``) has two independent host-side inputs:
+
+* ``NAC_VUC_HOME_TRIGGER_PATH`` — the original single-purpose HOME counter
+  (kept byte-for-byte compatible: one channel-5 HOME press per increment);
+* ``NAC_VUC_INJECT_PATH`` — the generalized queue added here: complete,
+  already-framed RTP packets, one hex line per frame, that the peer clocks to
+  the guest exactly like guest-side ECSPI1 traffic.
+
+Everything in this module is offline: it encodes frames and (optionally)
+appends them to a queue file. No guest, no QEMU run, no firmware bytes.
+
+The host CLI writes one frame per invocation into a running guest's queue:
+
+    python3 tools/native_vuc_rtp.py --queue PATH home
+    python3 tools/native_vuc_rtp.py --queue PATH can <hex>
+    python3 tools/native_vuc_rtp.py --queue PATH chan 7 <hex>
+    python3 tools/native_vuc_rtp.py --slot N home
+
+A fresh process per frame means the encoded data sequence restarts at 0 every
+invocation, so it is only advisory: the QEMU peer stamps the link's own
+``s->vuc_rx_seq`` and recomputes the negotiated checksum on every data frame it
+clocks to the guest (admin frames, e.g. SYNC ``0x60``, travel verbatim). The
+appends are taken under ``fcntl.flock(LOCK_EX)`` on the queue file, matching the
+peer's ``LOCK_EX | LOCK_NB`` read-and-truncate, so no line is ever lost.
+
+``run-native-qemu.sh`` arms that queue (``NAC_NATIVE_VUC_SYNC=1``, ``--stock-ui``,
+``--vcar`` or an explicit ``NAC_VUC_INJECT_PATH``) and prints its path in one
+``NAC_VUC_INJECT path=...`` marker line on the boot's stderr.
+
+Honesty boundary (see ``notes/re/vuc-sim-emmc-storage-2026-12-12.md``):
+
+* verified: SOF ``aa aa``, FC/control byte, length byte, XOR (type 1) and
+  shifted-sum (type 2) checksums, the 32-frame data sequence window, admin
+  SYNC ``control 0x60`` / empty payload, channel ``0x05`` = ``/dev/vuc_key``
+  with the HOME payload ``05 01 24 05 01`` and the faceplate FMUX key payload
+  ``05 01 <hnetFlux> 05 01`` (the stock EHnetFlux codes below come from
+  ``libHmiCommon.so``'s ``uifwk::myenumutils::toString(EHnetFlux)`` switch and
+  the HOME frame ``0f 01 24 05 01`` verified on the wire), channel ``0x01`` = ``/dev/vuc_can``
+  and the LC lifecycle payload ``01 02 02``;
+* NOT verified: capture of the other keys end-to-end in QEMU (their wire
+  frames are derived from the stock enum table and the verified HOME frame
+  layout), the steering-wheel / comfort (HDC) keys, and every CAN payload
+  layout (ignition, life phase, outside temperature,
+  vehicle state). Those are *caller-supplied* here — nothing is guessed.
+"""
+import argparse
+import fcntl
+import os
+import re
+import subprocess
+from functools import reduce
+from operator import xor
+from pathlib import Path
+
+from qemu_slots import MAX_SLOT
+
+
+def frame(control, payload=b"", *, crc_type=1):
+    """Encode the body at ntw.ko 0x5c98 (admin) or 0x5e30 (data)."""
+    if not 0 <= control < 128 or len(payload) > 251:
+        raise ValueError("invalid control or length")
+    if bool(control >> 5) == bool(payload):
+        raise ValueError("admin requires zero length, data requires payload")
+    body = bytes([control, len(payload)]) + payload
+    if crc_type == 1:
+        check = reduce(xor, body)
+    elif crc_type == 2:
+        check = ((sum(body) << 3) | 1) & 255
+    else:
+        raise ValueError("select negotiated checksum type 1 or 2")
+    return b"\xaa\xaa" + body + bytes([check])
+
+
+def decode(packet, *, crc_type=1):
+    """Validate one complete unpadded frame and return control and payload."""
+    if len(packet) < 5 or packet != frame(packet[2], packet[4:-1], crc_type=crc_type):
+        raise ValueError("bad RTP frame")
+    return packet[2], packet[4:-1]
+
+
+def user_on_request(payload):
+    """Stock LC input signature. ProductLcSession is a downstream NSM output."""
+    return len(payload) >= 3 and payload[0] & 63 == 1 and payload[1:3] == b"\x02\x02"
+
+
+VUC_KEY_CHANNEL = 0x05
+VUC_HOME_KEY_PAYLOAD = bytes.fromhex("05 01 24 05 01")
+VUC_CAN_CHANNEL = 0x01
+VUC_LC_ON_REQUEST_PAYLOAD = bytes.fromhex("01 02 02")
+VUC_ADMIN_SYNC_CONTROL = 0x60
+MAX_SEQ = 32
+
+# Verified stock faceplate FMUX hnetFlux codes.  The 5-byte /dev/vuc_key
+# frame the vehicle sends is {steering=0x0f, sswType=0x01, hnetFlux,
+# pressType=0x05 (PRESS_TYPE_SP), pressed=0x01}; on RTP channel 5 the channel
+# byte replaces the steering byte, giving payload ``05 01 <flux> 05 01``.
+# Each flux value is the numeric enum value returned by the shipped
+# ``uifwk::myenumutils::toString(MyEnum::EHnetFlux)`` switch in libHmiCommon
+# (44.07.33.32); HOME (INFO_FMUX_MENU = 0x24) is the end-to-end verified one.
+VUC_KEY_SSW_TYPE = 0x01
+VUC_KEY_PRESS_TYPE = 0x05
+VUC_KEY_PRESSED = 0x01
+VUC_FMUX_KEYS = {
+    "climate": 0x00,          # INFO_FMUX_CLIMATE
+    "nav": 0x01,              # INFO_FMUX_NAV
+    "drive": 0x02,            # INFO_FMUX_DRIVE
+    "media": 0x03,            # INFO_FMUX_MEDIA
+    "web": 0x04,              # INFO_FMUX_WEB (Applications)
+    "config": 0x05,           # INFO_FMUX_CONFIG (Settings / Vehicle)
+    "phone": 0x06,            # INFO_FMUX_PHONE
+    "climate_options": 0x22,  # INFO_FMUX_CLIMATE_OPTIONS
+    "menu": 0x24,             # INFO_FMUX_MENU (HOME)
+    "volume_up": 0x65,        # INFO_FMUX_VOLUME_UP
+    "volume_down": 0x66,      # INFO_FMUX_VOLUME_DWN
+}
+
+
+def fmux_key_payload(key):
+    """Build the verified channel-5 payload for a faceplate FMUX key.
+
+    ``key`` is either a name from :data:`VUC_FMUX_KEYS` or an already-resolved
+    0..255 hnetFlux byte.  Only the HOME flux (0x24) has been captured on the
+    wire; the rest come from the shipped EHnetFlux enum table.
+    """
+    if isinstance(key, str):
+        try:
+            flux = VUC_FMUX_KEYS[key.lower()]
+        except KeyError:
+            raise ValueError("unknown FMUX key %r (known: %s)"
+                             % (key, ", ".join(sorted(VUC_FMUX_KEYS)))) from None
+    else:
+        flux = int(key)
+        if not 0 <= flux <= 0xFF:
+            raise ValueError("hnetFlux code must be in 0..255")
+    return bytes([VUC_KEY_CHANNEL, VUC_KEY_SSW_TYPE, flux,
+                  VUC_KEY_PRESS_TYPE, VUC_KEY_PRESSED])
+
+
+def fmux_key_frame(seq, key, *, crc_type=1):
+    """Encode one faceplate FMUX key press on channel 5 (/dev/vuc_key)."""
+    if not 0 <= seq < MAX_SEQ:
+        raise ValueError("RTP data sequence must be in 0..31")
+    return frame(seq, fmux_key_payload(key), crc_type=crc_type)
+
+
+def home_key_frame(seq, *, crc_type=1):
+    """Encode an authentic Continental RTP channel-5 (/dev/vuc_key) HOME press."""
+    if not 0 <= seq < MAX_SEQ:
+        raise ValueError("RTP data sequence must be in 0..31")
+    return frame(seq, VUC_HOME_KEY_PAYLOAD, crc_type=crc_type)
+
+
+def admin_sync_frame(*, crc_type=1):
+    """The admin SYNC frame the peer answers with (control 0x60, no payload)."""
+    return frame(VUC_ADMIN_SYNC_CONTROL, b"", crc_type=crc_type)
+
+
+def record_payload(channel, body):
+    """Validate a wire payload whose first byte is the VUC channel.
+
+    ``channel`` is the first payload byte ntw.ko dispatches on (0x05 key,
+    0x01 CAN) and the payload is taken verbatim: nothing is added, so a CAN
+    body that happens to start with the same byte value is never mangled. The
+    body is caller-supplied — only the HOME key payload and the LC ``01 02 02``
+    lifecycle payload are verified; other hard keys and every CAN layout must
+    come from the caller, not from a guess in this module.
+    """
+    if not 0 < channel < MAX_SEQ:
+        raise ValueError("VUC channel must be in 1..31")
+    body = bytes(body)
+    if not body:
+        raise ValueError("empty VUC data payload")
+    if body[0] != channel:
+        raise ValueError("VUC payload must start with its channel byte 0x%02x"
+                         % channel)
+    if len(body) > 251:
+        raise ValueError("VUC data payload exceeds 251 bytes")
+    return body
+
+
+def record_frame(seq, channel, body, *, crc_type=1):
+    """Encode one data frame on ``channel`` (default sequence from a stream)."""
+    if not 0 <= seq < MAX_SEQ:
+        raise ValueError("RTP data sequence must be in 0..31")
+    return frame(seq, record_payload(channel, body), crc_type=crc_type)
+
+
+class Sequencer:
+    """Per-stream 5-bit RTP data sequence, wrapping 31 -> 0.
+
+    The guest's ntw.ko tracks the sequence per VUC char device, so the host
+    keeps one counter per channel and never shares a counter across streams.
+    """
+
+    def __init__(self, start=0):
+        if not 0 <= start < MAX_SEQ:
+            raise ValueError("sequence start must be in 0..31")
+        self._start = start
+        self._next = {}
+
+    def take(self, channel):
+        """Return the next sequence for ``channel`` and advance it."""
+        if not 0 < channel < MAX_SEQ:
+            raise ValueError("VUC channel must be in 1..31")
+        seq = self._next.get(channel, self._start)
+        self._next[channel] = (seq + 1) % MAX_SEQ
+        return seq
+
+    def peek(self, channel):
+        if not 0 < channel < MAX_SEQ:
+            raise ValueError("VUC channel must be in 1..31")
+        return self._next.get(channel, self._start)
+
+
+# --- injection command protocol -------------------------------------------
+#
+# One command per line, parsed with ``encode_command``. A command produces
+# exactly one frame; ``frames_from_script`` runs a whole block through a single
+# Sequencer so a batch keeps per-channel sequencing intact.
+#
+#   home                     verified channel-5 HOME press (/dev/vuc_key)
+#   fmux <name|hex>          faceplate FMUX key: verified stock EHnetFlux code
+#                            (climate, nav, drive, media, web, config, phone,
+#                             climate_options, menu, volume_up, volume_down) or
+#                            an explicit 0..255 hnetFlux byte
+#   key  <payload-hex>       channel-5 key press, payload INCLUDING the 0x05
+#                            channel byte (only HOME is a verified payload)
+#   can  <payload-hex>       channel-1 CAN frame (/dev/vuc_can), payload
+#                            INCLUDING the 0x01 channel byte: ignition, life
+#                            phase, outside temperature, vehicle state
+#   chan <1..31> <hex>       any other VUC data channel; hex must start with
+#                            the same channel byte
+#   lc   [payload-hex]       LC input (defaults to the verified 01 02 02)
+#   sync                     admin SYNC frame (control 0x60)
+#   raw  <frame-hex>         an already-complete RTP frame, re-validated
+
+COMMANDS = ("home", "fmux", "key", "can", "chan", "lc", "sync", "raw")
+
+
+def _hex(text):
+    cleaned = text.replace(" ", "").replace("\t", "")
+    if not cleaned or len(cleaned) % 2:
+        raise ValueError("hex payload must be an even, non-empty string")
+    try:
+        return bytes.fromhex(cleaned)
+    except ValueError as exc:
+        raise ValueError("hex payload is not hex: %s" % exc) from None
+
+
+def encode_command(line, sequencer=None, *, crc_type=1, seq=None):
+    """Encode one injection command line into a single RTP frame."""
+    text = line.split("#", 1)[0].strip()
+    if not text:
+        raise ValueError("empty injection command")
+    name, *rest = text.split()
+    body = " ".join(rest)
+
+    def next_seq(channel):
+        if seq is not None:
+            return seq
+        if sequencer is None:
+            return 0
+        return sequencer.take(channel)
+
+    if name == "home":
+        if rest:
+            raise ValueError("home takes no argument")
+        return home_key_frame(next_seq(VUC_KEY_CHANNEL), crc_type=crc_type)
+    if name == "fmux":
+        if len(rest) != 1:
+            raise ValueError("fmux takes one key name or hnetFlux byte")
+        try:
+            key = int(rest[0], 0)
+        except ValueError:
+            key = rest[0]
+        return fmux_key_frame(next_seq(VUC_KEY_CHANNEL), key, crc_type=crc_type)
+    if name == "sync":
+        if rest:
+            raise ValueError("sync takes no argument")
+        return admin_sync_frame(crc_type=crc_type)
+    if name == "raw":
+        packet = _hex(body)
+        decode(packet, crc_type=crc_type)
+        return packet
+    if name == "key":
+        payload = _hex(body)
+        return record_frame(next_seq(VUC_KEY_CHANNEL), VUC_KEY_CHANNEL, payload,
+                            crc_type=crc_type)
+    if name == "can":
+        return record_frame(next_seq(VUC_CAN_CHANNEL), VUC_CAN_CHANNEL,
+                            _hex(body), crc_type=crc_type)
+    if name == "lc":
+        payload = _hex(body) if body else VUC_LC_ON_REQUEST_PAYLOAD
+        return record_frame(next_seq(VUC_CAN_CHANNEL), VUC_CAN_CHANNEL, payload,
+                            crc_type=crc_type)
+    if name == "chan":
+        parts = body.split()
+        if len(parts) < 2:
+            raise ValueError("chan needs a channel and a hex payload")
+        channel = int(parts[0], 0)
+        return record_frame(next_seq(channel), channel,
+                            _hex("".join(parts[1:])), crc_type=crc_type)
+    raise ValueError("unknown injection command %r (expected one of %s)"
+                     % (name, ", ".join(COMMANDS)))
+
+
+def frames_from_script(text, *, crc_type=1, start=0):
+    """Encode a multi-line injection script through one per-channel Sequencer."""
+    sequencer = Sequencer(start)
+    frames = []
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.split("#", 1)[0].strip()
+        if not stripped:
+            continue
+        try:
+            frames.append(encode_command(stripped, sequencer, crc_type=crc_type))
+        except ValueError as exc:
+            raise ValueError("line %d: %s" % (number, exc)) from None
+    return frames
+
+
+def format_queue_entry(packet):
+    """One queue line: lowercase hex of a complete frame plus a newline."""
+    if not isinstance(packet, (bytes, bytearray)):
+        raise ValueError("queue entries are raw frame bytes")
+    return bytes(packet).hex() + "\n"
+
+
+def queue_text(packets):
+    """Render frames as the text block the QEMU inject poll consumes."""
+    return "".join(format_queue_entry(p) for p in packets)
+
+
+def trigger_vuc_home(trigger_path, count):
+    """Atomically bump the NAC_VUC_HOME_TRIGGER_PATH counter for QEMU ECSPI1."""
+    if count < 1:
+        raise ValueError("trigger count must be >= 1")
+    from pathlib import Path
+    p = Path(trigger_path)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(f"{int(count)}\n")
+    tmp.replace(p)
+
+
+def increment_home_counter(path):
+    """Advance the running QEMU's HOME counter under the shared writer lock."""
+    from pathlib import Path
+    counter = Path(path)
+    with counter.with_name(counter.name + ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        count = int(counter.read_text().strip()) + 1
+        trigger_vuc_home(counter, count)
+    return count
+
+
+class InjectQueue:
+    """Append-only queue of RTP frames for ``NAC_VUC_INJECT_PATH``.
+
+    The QEMU peer polls the file every 100 ms, clocks every checksum-valid
+    whole line to the guest, then truncates what it consumed and leaves a
+    partial trailing line queued. Sends are therefore whole-line atomic appends
+    (one ``write`` per batch) taken under ``fcntl.flock(LOCK_EX)``, which the
+    peer honours with ``LOCK_EX | LOCK_NB``: it skips a tick instead of
+    truncating a line while it is being appended. Keep it single-writer and
+    never edit the file by hand while a guest is running.
+
+    The RTP data sequence in the encoded frames is only advisory: the peer
+    stamps its own ``s->vuc_rx_seq`` (and recomputes the checksum) on every
+    data frame, so a fresh CLI process per frame can never collide with the
+    sequence ntw.ko already saw.
+    """
+
+    def __init__(self, path, *, crc_type=1):
+        from pathlib import Path
+        self.path = Path(path)
+        self.crc_type = crc_type
+        self.sequencer = Sequencer()
+
+    def encode(self, *commands, seq=None):
+        """Encode commands (not yet queued) into frames."""
+        return [encode_command(c, self.sequencer, crc_type=self.crc_type, seq=seq)
+                for c in commands]
+
+    def pending(self):
+        """Queue length in bytes, for a host-side wait loop."""
+        try:
+            return self.path.stat().st_size
+        except FileNotFoundError:
+            return 0
+
+    def send(self, *commands):
+        """Encode and append commands; returns the frames that were queued."""
+        packets = self.encode(*commands)
+        self.send_frames(packets)
+        return packets
+
+    def send_frames(self, packets):
+        """Append already-framed packets as whole lines under an flock."""
+        block = queue_text(packets)
+        if not block:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path, "a", encoding="ascii") as fp:
+            fcntl.flock(fp.fileno(), fcntl.LOCK_EX)
+            try:
+                fp.write(block)
+                fp.flush()
+            finally:
+                fcntl.flock(fp.fileno(), fcntl.LOCK_UN)
+
+    # The peer's poll rewrites the same file; ``enqueue`` names that contract
+    # for callers that only care about "append these frames safely".
+    def enqueue(self, packets):
+        """Locked whole-line append (alias of send_frames)."""
+        self.send_frames(packets)
+
+
+# --- slot path discovery ----------------------------------------------------
+#
+# ``--slot N`` finds a live gated guest's VUC files without copying the
+# launcher's NAC_VUC_INJECT / NAC_VUC_HOME marker lines by hand. Discovery is
+# read-only: it never starts QEMU, never writes the gate lock, and never
+# guesses a path that is not present on that slot's process tree.
+#
+# Order:
+#   1. the numbered gate lock ``$NAC_QEMU_GATE.slotN`` (default
+#      ``/tmp/nac-qemu-gate.lock.slotN``) must name a live holder pid;
+#   2. walk that pid's descendants (``ps -Ao pid,ppid,command`` on macOS and
+#      Linux) and read each process environment
+#      (Linux ``/proc/<pid>/environ``, macOS ``ps eww``);
+#   3. take ``NAC_VUC_INJECT_PATH`` / ``NAC_VUC_HOME_TRIGGER_PATH`` from the
+#      QEMU process when present, otherwise from the launcher;
+#   4. if the environment is unreadable, fall back to the QEMU ``-dtb``
+#      sibling files ``nac-vuc-inject.hex`` and ``nac-vuc-home.count`` in the
+#      run's ``/tmp/nac-native.*`` directory.
+
+_ENV_KEYS = (
+    "NAC_VUC_INJECT_PATH",
+    "NAC_VUC_INJECT",
+    "NAC_VUC_HOME_TRIGGER_PATH",
+    "NAC_QEMU_SLOT",
+)
+_DTB_RE = re.compile(r"(?:^|\s)-dtb\s+(\S+)")
+_DEFAULT_GATE = "/tmp/nac-qemu-gate.lock"
+
+
+def parse_slot_number(value):
+    """Return slot 1..MAX_SLOT, or raise ValueError."""
+    text = str(value).strip()
+    if not text.isascii() or not text.isdigit() or text != str(int(text)):
+        raise ValueError("slot must be an integer 1..%d" % MAX_SLOT)
+    slot = int(text)
+    if not 1 <= slot <= MAX_SLOT:
+        raise ValueError("slot must be an integer 1..%d" % MAX_SLOT)
+    return slot
+
+
+def slot_lock_dir(slot, *, gate=None):
+    """Numbered gate lock directory for ``slot`` (does not create it)."""
+    slot = parse_slot_number(slot)
+    base = gate if gate is not None else os.environ.get("NAC_QEMU_GATE",
+                                                        _DEFAULT_GATE)
+    return Path("%s.slot%d" % (base, slot))
+
+
+def read_lock_pid(lock_dir):
+    """Live holder pid from a gate lock directory, or None."""
+    pid_file = Path(lock_dir) / "pid"
+    try:
+        text = pid_file.read_text().strip()
+    except OSError:
+        return None
+    if not text.isdigit():
+        return None
+    pid = int(text)
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return None
+    return pid
+
+
+def process_table(*, runner=None):
+    """Return ``{pid: (ppid, command)}`` from ``ps`` (macOS and Linux)."""
+    run = subprocess.run if runner is None else runner
+    out = run(["ps", "-ww", "-Ao", "pid=,ppid=,command="],
+              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    text = out.stdout.decode() if isinstance(out.stdout, (bytes, bytearray)) \
+        else (out.stdout or "")
+    rows = {}
+    for line in text.splitlines():
+        parts = line.strip().split(None, 2)
+        if len(parts) < 3:
+            continue
+        try:
+            pid, ppid = int(parts[0]), int(parts[1])
+        except ValueError:
+            continue
+        rows[pid] = (ppid, parts[2])
+    return rows
+
+
+def descendant_pids(root_pid, table):
+    """Pids whose parent chain leads to ``root_pid``, including the root."""
+    children = {}
+    for pid, (ppid, _cmd) in table.items():
+        children.setdefault(ppid, []).append(pid)
+    found = []
+    stack = [int(root_pid)]
+    seen = set()
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        found.append(pid)
+        stack.extend(children.get(pid, ()))
+    return found
+
+
+def parse_environ_blob(blob):
+    """Parse a Linux ``/proc/<pid>/environ`` blob or a macOS ``ps eww`` line."""
+    env = {}
+    if isinstance(blob, (bytes, bytearray)):
+        items = blob.split(b"\0")
+        for item in items:
+            if b"=" not in item:
+                continue
+            key, value = item.split(b"=", 1)
+            env[key.decode("utf-8", "replace")] = value.decode("utf-8",
+                                                               "replace")
+        return env
+    text = blob or ""
+    for key in _ENV_KEYS:
+        match = re.search(r"(?:^|\s)%s=(\S+)" % re.escape(key), text)
+        if match:
+            env[key] = match.group(1)
+    return env
+
+
+def read_process_environ(pid, *, sysname=None, runner=None):
+    """Best-effort environment of ``pid`` on Linux and macOS."""
+    sysname = sysname or os.uname().sysname
+    proc_env = Path("/proc/%d/environ" % int(pid))
+    if sysname == "Linux" or proc_env.is_file():
+        try:
+            return parse_environ_blob(proc_env.read_bytes())
+        except OSError:
+            return {}
+    run = subprocess.run if runner is None else runner
+    try:
+        out = run(["ps", "eww", "-p", str(int(pid)), "-o", "command="],
+                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return {}
+    if getattr(out, "returncode", 0) not in (0, None):
+        return {}
+    text = out.stdout.decode() if isinstance(out.stdout, (bytes, bytearray)) \
+        else (out.stdout or "")
+    return parse_environ_blob(text)
+
+
+def paths_from_environ(env):
+    """VUC inject queue and HOME counter named by a process environment."""
+    queue = env.get("NAC_VUC_INJECT_PATH") or env.get("NAC_VUC_INJECT")
+    home = env.get("NAC_VUC_HOME_TRIGGER_PATH")
+    return (Path(queue) if queue else None, Path(home) if home else None)
+
+
+def paths_from_qemu_argv(command):
+    """Fallback: sibling VUC files next to the QEMU ``-dtb`` board file."""
+    match = _DTB_RE.search(command or "")
+    if not match:
+        return None, None
+    run_dir = Path(match.group(1)).parent
+    queue = run_dir / "nac-vuc-inject.hex"
+    home = run_dir / "nac-vuc-home.count"
+    return (queue if queue.exists() or run_dir.is_dir() else None,
+            home if home.is_file() else None)
+
+
+def discover_slot_vuc_paths(slot, *, gate=None, table=None, environ_fn=None,
+                            lock_pid=None):
+    """Resolve a running slot's NAC_VUC_INJECT / NAC_VUC_HOME paths.
+
+    Returns a dict with ``slot``, ``pid``, ``queue``, ``home_counter`` and
+    ``source``. Raises ValueError with an actionable message when the slot is
+    idle or the paths cannot be found. Never starts QEMU.
+    """
+    slot = parse_slot_number(slot)
+    lock_dir = slot_lock_dir(slot, gate=gate)
+    pid = lock_pid if lock_pid is not None else read_lock_pid(lock_dir)
+    if pid is None:
+        raise ValueError(
+            "slot %d is not running (no live holder at %s)" % (slot, lock_dir))
+    rows = process_table() if table is None else table
+    if pid not in rows:
+        # The lock holder may have exited between the kill(0) check and ps.
+        rows = dict(rows)
+        rows[pid] = (0, "")
+    env_of = read_process_environ if environ_fn is None else environ_fn
+    queue = home = None
+    source = None
+    qemu_cmd = ""
+    for child in descendant_pids(pid, rows):
+        command = rows.get(child, (0, ""))[1]
+        env = env_of(child) or {}
+        slot_env = env.get("NAC_QEMU_SLOT")
+        if slot_env and slot_env.isdigit() and int(slot_env) != slot:
+            continue
+        found_queue, found_home = paths_from_environ(env)
+        is_qemu = "qemu-system-arm" in command
+        if is_qemu:
+            qemu_cmd = command
+        if found_queue is not None or found_home is not None:
+            if is_qemu or source != "qemu-environ":
+                if found_queue is not None:
+                    queue = found_queue
+                if found_home is not None:
+                    home = found_home
+                source = "qemu-environ" if is_qemu else "launcher-environ"
+            if is_qemu and queue is not None and home is not None:
+                break
+    if (queue is None or home is None) and qemu_cmd:
+        fallback_queue, fallback_home = paths_from_qemu_argv(qemu_cmd)
+        if queue is None and fallback_queue is not None:
+            queue = fallback_queue
+            source = source or "qemu-dtb"
+        if home is None and fallback_home is not None:
+            home = fallback_home
+            source = source or "qemu-dtb"
+    if queue is None and home is None:
+        raise ValueError(
+            "slot %d is running (pid %d) but NAC_VUC_INJECT / NAC_VUC_HOME "
+            "paths were not found on its process tree" % (slot, pid))
+    return {
+        "slot": slot,
+        "pid": pid,
+        "queue": queue,
+        "home_counter": home,
+        "source": source or "unknown",
+        "lock": lock_dir,
+    }
+
+
+# --- host CLI ---------------------------------------------------------------
+#
+# One command per invocation, encoded through encode_command() and appended as
+# one whole queue line, so a shell script can drive a running guest:
+#
+#   python3 tools/native_vuc_rtp.py --queue PATH home
+#   python3 tools/native_vuc_rtp.py --slot N home
+#   python3 tools/native_vuc_rtp.py --queue PATH key 05 01 24 05 01
+#   python3 tools/native_vuc_rtp.py --queue PATH can 01 03 01 02
+#   python3 tools/native_vuc_rtp.py --queue PATH chan 7 07 08
+#
+# The queue file is the same one the QEMU ECSPI1 VUC peer polls (see
+# InjectQueue): whole lines only, one frame per line, single writer.
+
+COMMAND_HELP = ("one injection command: home | fmux <name|hex> | lc [hex] | sync | "
+                "key <hex> | can <hex> | chan <n> <hex> | raw <frame-hex>")
+
+
+def build_parser():
+    """Argument parser for the host injection CLI (pure, testable)."""
+    parser = argparse.ArgumentParser(
+        prog="native_vuc_rtp.py",
+        description="Queue native VUC RTP frames for a running QEMU guest "
+                    "through its NAC_VUC_INJECT_PATH file. One command per "
+                    "invocation; the frame is appended as one whole queue "
+                    "line and its hex is printed.")
+    parser.add_argument("--slot", type=int, metavar="N",
+                        help="discover NAC_VUC_INJECT / NAC_VUC_HOME from the "
+                             "live gate slot 1..%d (macOS and Linux)" % MAX_SLOT)
+    parser.add_argument("--home-counter", metavar="PATH",
+                        help="NAC_VUC_HOME counter of a running interactive guest")
+    parser.add_argument("--queue", metavar="PATH",
+                        help="NAC_VUC_INJECT_PATH file of the running guest "
+                             "(the NAC_VUC_INJECT path=... marker line)")
+    parser.add_argument("--crc-type", type=int, choices=(1, 2), default=1,
+                        help="negotiated RTP checksum type (default 1)")
+    parser.add_argument("--seq", type=int, default=None,
+                        help="pin the RTP data sequence instead of the queue's "
+                             "own per-channel counter")
+    parser.add_argument("--start", type=int, default=0,
+                        help="first sequence for a fresh queue (default 0)")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="print the frame and queue nothing")
+    parser.add_argument("command", nargs="+", metavar="COMMAND",
+                        help=COMMAND_HELP)
+    return parser
+
+
+def queue_command(queue_path, command, *, crc_type=1, seq=None, start=0,
+                  dry_run=False):
+    """Encode one command line and append it to ``queue_path`` (pure-ish).
+
+    Returns the encoded frame. ``dry_run`` encodes and validates but writes
+    nothing, which is what the offline tests use.
+    """
+    if isinstance(command, (list, tuple)):
+        command = " ".join(command)
+    packet = encode_command(command, Sequencer(start), crc_type=crc_type,
+                            seq=seq)
+    if not dry_run:
+        InjectQueue(queue_path, crc_type=crc_type).send_frames([packet])
+    return packet
+
+
+def resolve_cli_targets(args, parser):
+    """Fill --queue / --home-counter from --slot when those flags are omitted."""
+    if args.slot is not None:
+        try:
+            found = discover_slot_vuc_paths(args.slot)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if args.queue is None and found["queue"] is not None:
+            args.queue = str(found["queue"])
+        if args.home_counter is None and found["home_counter"] is not None:
+            args.home_counter = str(found["home_counter"])
+    if args.home_counter and args.queue and args.slot is None:
+        parser.error("use either --home-counter or --queue, not both")
+    if not args.home_counter and not args.queue:
+        parser.error("provide --slot, --home-counter, or --queue")
+    return args
+
+
+def main(argv=None):
+    """CLI entry point; returns the process exit status."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    resolve_cli_targets(args, parser)
+    line = " ".join(args.command)
+    if args.home_counter and (line == "home" and not args.dry_run
+                              and args.seq is None):
+        try:
+            count = increment_home_counter(args.home_counter)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"native_vuc_rtp.py: cannot increment HOME counter: {exc}\n")
+        print(count)
+        return 0
+    if args.home_counter and not args.queue:
+        parser.error("--home-counter accepts only the live home command")
+    if not args.queue:
+        parser.error("provide --queue or --slot for non-HOME commands")
+
+    try:
+        packet = queue_command(args.queue, line, crc_type=args.crc_type,
+                               seq=args.seq, start=args.start,
+                               dry_run=args.dry_run)
+    except ValueError as exc:
+        parser.error("%s: %s" % (line, exc))
+    except OSError as exc:
+        parser.exit(1, "native_vuc_rtp.py: cannot queue into %s: %s\n"
+                    % (args.queue, exc))
+    print(packet.hex())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

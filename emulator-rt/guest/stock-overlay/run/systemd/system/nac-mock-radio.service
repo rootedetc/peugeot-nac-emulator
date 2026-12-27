@@ -1,0 +1,25 @@
+# nac-mock-radio.service --- W3 hook: tuner/audio/media source data.
+#
+# Script: /run/nac-full/mocks/30-radio-audio.sh (provided by W3).
+# Real stock consumers: media-audiomanager.service, ovip-core-cea-service,
+# AudioApp, RadioApp, MediaApp source lists.
+[Unit]
+Description=NAC mock radio/audio hook (W3)
+DefaultDependencies=no
+ConditionPathExists=/run/nac-full/mocks/30-radio-audio.sh
+After=nac-prepare.service dbus.service media-audiomanager.service ovip-core-cea-service.service
+
+[Service]
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
+# The diagnostic hooks are sourced and background their helpers, then
+# return. Source them in a foreground wrapper and keep a 24 h sleep
+# as the unit main process so the unit stays active and its cgroup
+# (including the background helpers) is not cleaned up.
+Type=simple
+Environment=nac_bus_addr=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+ExecStart=/bin/sh -c '. /run/nac-full/mocks/30-radio-audio.sh; exec /bin/busybox sleep 86400'
+Restart=no

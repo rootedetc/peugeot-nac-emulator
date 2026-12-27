@@ -1,0 +1,27 @@
+Fix i.MX6 GPT clock source 2: CLK_IPG_HIGH -> CLK_HIGH_DIV (3 MHz)
+
+The Wave-4 vendor kernel (3.10.53-rt56, NAC) selects GPT clock source 2
+but assumes 3 MHz (kernel: "sched_clock: 32 bits at 3000kHz"). Stock
+QEMU maps source 2 to CLK_IPG_HIGH (~66 MHz on sabrelite), so guest time
+runs ~40x fast: timer interrupts flood the guest and every in-guest
+timeout expires early. CLK_HIGH_DIV is the reference clock / 8 =
+3 MHz, matching the kernel's assumption.
+
+Our audit: notes/re/gpt-clock-audit-2026-12-12.md (measured skew 38x-46x
+on 2026-12-12 evidence). Upstream reference: mxtpasontop/psa_NAC-emulator
+commit cca5b766 (GPT patch only; their IPU1/LCDIF patch is deliberately
+NOT adopted - our display path is host-composited by design).
+
+Single line in hw/timer/imx_gpt.c -- no firmware, QML or binary bytes
+touched; vehicle_tested=false, installable=false.
+--- a/hw/timer/imx_gpt.c
++++ b/hw/timer/imx_gpt.c
+@@ -97,7 +97,7 @@
+ static const IMXClk imx6_gpt_clocks[] = {
+     CLK_NONE,      /* 000 No clock source */
+     CLK_IPG,       /* 001 ipg_clk, 532MHz*/
+-    CLK_IPG_HIGH,  /* 010 ipg_clk_highfreq */
++    CLK_HIGH_DIV,  /* 010 reference clock / 8 (3 MHz) */
+     CLK_EXT,       /* 011 External clock */
+     CLK_32k,       /* 100 ipg_clk_32k */
+     CLK_HIGH_DIV,  /* 101 reference clock / 8 */

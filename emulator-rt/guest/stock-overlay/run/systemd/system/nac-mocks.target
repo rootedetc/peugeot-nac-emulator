@@ -1,0 +1,23 @@
+# nac-mocks.target --- W5 mock-service hook surface for W2-W4.
+#
+# The W2-W4 workstreams provide scripts under
+# emulator-rt/guest/stock-overlay/mocks/<name>.sh (packed to
+# /run/nac-full/mocks/ by the stage helper). Their systemd units are stock
+# Type=simple units with ConditionPathExists on the script, so a workstream
+# that has not landed yet is simply skipped instead of failing the boot.
+#
+# Unit contract (see notes/W5-FULL-OS.md):
+#   * the script is long-running, owns the real bus name(s) and prints one
+#     NAC_MOCK_<area>_READY marker when the interface is live;
+#   * it must not start a bus of its own: DBUS_SYSTEM_BUS_ADDRESS is the stock
+#     /run/dbus/system_bus_socket and is inherited from systemd;
+#   * it must not paint pixels or replace QML.
+[Unit]
+Description=NAC mock service hooks (W2-W4 interfaces)
+DefaultDependencies=no
+After=multi-user.target nac-prepare.service dbus.service nac-net.service
+Wants=nac-net.service
+Wants=nac-mock-vehicle.service
+Wants=nac-mock-radio.service
+Wants=nac-mock-nav.service
+Wants=nac-mock-net.service

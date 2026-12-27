@@ -1,0 +1,21 @@
+# nac-mt-touch.rules --- W64 multitouch role node for the QEMU lane (RAM-only).
+#
+# Installed by nac-mt-touch.sh into /run/udev/rules.d/ (tmpfs) BEFORE the
+# bridge creates its device, so udev applies it on the device's own "add"
+# event. Shape follows the shipped
+# /usr/lib/udev/rules.d/60-persistent-touchscreen.rules (ATTRS{name} match on
+# the input device, SYMLINK+="input/<role>"): the emulated multitouch
+# touchscreen gets the same kind of stable role name the LVDS panel proxy
+# nodes carry on real hardware (/dev/input/localgestures0, ...).
+#
+# Why a bridge at all: Winston classifies an evdev device from EVIOCGBIT(0)
+# only (winston+0x123a4) - EV_REL -> wl_pointer, EV_ABS -> touch via mtdev - so
+# QEMU's `usb-tablet` (EV_ABS + BTN_LEFT, no ABS_MT_*) becomes a TOUCH device
+# whose mtdev slot machine never fires, and the shipped kernel cannot host a
+# real MT HID device (CONFIG_HID_MULTITOUCH is not set). The bridge creates
+# the protocol-B touchscreen the panel provides on real hardware via uinput
+# and feeds it from the emulated pointer. See
+# notes/re/w64-winston-input-caps-2026-12-13.md.
+#
+# QEMU-lane-only; never on a real unit (vehicle_tested=false, installable=false).
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="NAC MT Touch", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_ABS}="1", SYMLINK+="input/nac-touch0"

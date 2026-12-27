@@ -1,0 +1,85 @@
+name: Release binaries
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            platform: macos-arm64
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            platform: linux-aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install macOS build dependencies
+        if: runner.os == 'macOS'
+        run: brew install glib pixman meson ninja pkg-config
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git python3 python3-venv meson ninja-build pkg-config libglib2.0-dev libpixman-1-dev libsdl2-dev libpulse-dev
+      - name: Build patched QEMU
+        env:
+          QEMU_SRC: ${{ runner.temp }}/qemu-source
+          QEMU_DEST: ${{ runner.temp }}/nac-qemu-native
+          QEMU_JOBS: '3'
+        run: sh tools/build_qemu_native.sh
+      - name: Package
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PACKAGE_DIR: ${{ runner.temp }}/nac-qemu-native
+        run: |
+          set -eu
+          cp LICENSE "$PACKAGE_DIR/PROJECT-LICENSE.txt"
+          cp "$RUNNER_TEMP/qemu-source/COPYING" "$PACKAGE_DIR/QEMU-COPYING.txt"
+          if [ "$RUNNER_OS" = macOS ]; then
+            otool -L "$PACKAGE_DIR/qemu-system-arm" > "$PACKAGE_DIR/runtime-libraries.txt"
+          else
+            ldd "$PACKAGE_DIR/qemu-system-arm" > "$PACKAGE_DIR/runtime-libraries.txt"
+            if grep -q 'not found' "$PACKAGE_DIR/runtime-libraries.txt"; then exit 1; fi
+          fi
+          tar -C "$RUNNER_TEMP" -czf "nac-qemu-$PLATFORM.tar.gz" nac-qemu-native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nac-qemu-${{ matrix.platform }}
+          path: nac-qemu-${{ matrix.platform }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksum assets
+        run: |
+          cd artifacts
+          sha256sum nac-qemu-*.tar.gz > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/nac-qemu-*.tar.gz
+            artifacts/SHA256SUMS.txt
+          body: |
+            Patched QEMU 11.1.4 for the NAC emulator. See the [README](https://github.com/rootedetc/psa-nac-emulation#how-to-run-it) for installation, runtime libraries and firmware requirements.
+
+            You must supply your own NAC firmware dump; none is included. QEMU source is available at [v11.1.4](https://gitlab.com/qemu-project/qemu/-/tree/v11.1.4), with the corresponding patches and build script in this release's source archive.

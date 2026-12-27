@@ -1,0 +1,76 @@
+#!/bin/busybox ash
+# init --- W5 full-OS lane /init (last member of rt-stock-full.cpio.gz).
+#
+# This is the firmware initramfs' /sbin/init script (the lean, non-eMMC variant)
+# with ONE addition: after the real rootfs is mounted read-only at /mnt/root and
+# before the tmpfs trees are moved into it, stage.sh builds a RAM-only copy of
+# /etc/systemd/system, overlays W5 units/drop-ins/masks on the copy and bind-
+# mounts it back over /mnt/root/etc/systemd/system. The stock rootfs itself is
+# never written; the bind mount is a tmpfs that disappears with the snapshot.
+#
+# Why the bind mount is necessary: the stock units are in /etc/systemd/system
+# (with /lib and /usr/lib symlinked to it), and systemd's unit search path gives
+# /etc priority over /run. A /run/systemd/system mask or same-name override is
+# therefore shadowed by /etc. Replacing /etc/systemd/system with a tmpfs copy is
+# the only RAM-only way to mask units and override stock unit content without
+# remounting the rootfs read-write.
+#
+# The rest of this file is a byte-for-byte behavioural copy of the firmware
+# initramfs /sbin/init (root device from /proc/cmdline, ro mount, move
+# /run /tmp /sys /proc /dev, switch_root). It is a new file, not a shadow of
+# any firmware /sbin path.
+DEF_ROOT=mmcblk1p6
+
+rescue_shell() {
+    echo "Something went wrong. Dropping to a shell."
+    echo "NAC_FULLOS_RESCUE_SHELL"
+    exec ash
+}
+
+echo "NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=$$" >/dev/kmsg 2>/dev/null
+echo "NAC_FULLOS_INITRD_ENTRY init=stock-overlay/init pid=$$"
+
+mount -t devtmpfs none /dev
+mount -t proc none /proc
+mount -t sysfs none /sys
+mount -t tmpfs tmpfs /tmp
+mount -t tmpfs tmpfs /run
+
+echo "[full-os] Starting initRamFS ..." >/dev/kmsg
+
+# Same modules the stock initramfs init loads. They only matter for the SD card
+# (mmc_block/sdhci-esdhc-imx) and the root filesystem (ext4, msdos, vfat).
+modprobe mmc_block
+modprobe sdhci-esdhc-imx
+modprobe ext4
+modprobe msdos
+modprobe vfat
+
+ROOT_MNT=$(sed -n 's/^.*root=//p' /proc/cmdline | sed -e 's/ .*$//')
+ROOT_MNT=${ROOT_MNT:-$DEF_ROOT}
+ROOT_MNT=${ROOT_MNT#/dev/}
+INIT=$(sed -n 's/^.*[^rd]init=\([^ ]*\).*$/\1/p' /proc/cmdline)
+INIT=${INIT:-/sbin/init}
+echo "NAC_FULLOS_INITRD_ROOT root=${ROOT_MNT} init=${INIT}"
+
+RETRY=true
+while $(eval $RETRY); do
+    RETRY=$(sed -n "s,^.* ${ROOT_MNT}$,false,p" /proc/partitions)
+    RETRY=${RETRY:-true}
+done
+
+mount -o ro /dev/${ROOT_MNT} /mnt/root || rescue_shell
+echo "NAC_FULLOS_INITRD_ROOTFS mounted=1"
+
+# W5 addition: RAM-only /etc/systemd/system copy + overlay + bind mount.
+/bin/sh /nac-full/stage.sh || rescue_shell
+
+# Stock hand-off (unchanged order).
+mount --move /run /mnt/root/run
+mount --move /tmp /mnt/root/tmp
+mount --move /sys /mnt/root/sys
+mount --move /proc /mnt/root/proc
+mount --move /dev /mnt/root/dev
+
+echo "[early Audio] Switching root (init:$INIT)" > /mnt/root/dev/kmsg
+exec /bin/busybox switch_root /mnt/root $INIT

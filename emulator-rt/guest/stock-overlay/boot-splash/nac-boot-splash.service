@@ -1,0 +1,58 @@
+# nac-boot-splash.service --- interactive-lane boot progress splash.
+#
+# WHY: a cold boot of the stock tree takes several minutes before the stock HMI
+# (`HMIInternalApplication`) paints its first real frame: `wayland.service`
+# (`winston`) starts partway through boot and clears /dev/fb0 to black long
+# before `UIFwkMasterProcess`, `SurfaceManager`, and `HMIInternalApplication`
+# finish initializing. In a headed QEMU window (display=sdl / display=cocoa)
+# that otherwise leaves a black screen for minutes. This unit draws a scrolling
+# verbose boot console + progress bar on /dev/fb0 until the first real
+# non-black HMI frame appears, then gets out of the way cleanly.
+#
+# HARD BOUNDARIES (AGENTS.md, GOALS.md G8)
+#   * Boot feedback only. It never draws or replaces an HMI screen, never
+#     touches any shipped file, and never writes over a real HMI frame.
+#   * Packed by run-native-qemu.sh ONLY when boot_splash=1, which the launcher
+#     resolves to headed lanes only. --headless / display=none always keeps
+#     boot_splash=0, so P0/snapshot lit-vs-black framebuffer witnesses can
+#     never see this splash.
+#   * Clean handoff (--wait-hmi-frame): once wayland.service starts and flips
+#     /dev/fb0 to an empty black page, the helper logs the Wayland milestone,
+#     cleans its old pixels off the off-screen backbuffer, and follows the
+#     blank scanout page until the first real non-black compositor/HMI frame
+#     lands on /dev/fb0 (or SIGTERM/timeout), at which point it erases only
+#     intact leftover splash spans, unmaps and exits 0 without touching any
+#     HMI pixel.
+#
+# Starts as early as systemd allows: DefaultDependencies=no, NO ordering after
+# nac-prepare.service (that unit spends ~50 s on the tmpfs/tar work and would
+# keep this unit -- and therefore the screen -- black for the whole stretch).
+# The helper polls up to ~15 s for /dev/fb0 itself, because devtmpfs and the
+# mxsfb probe can finish after this unit is queued. It is wanted by BOTH
+# sysinit.target (earliest possible) and nac-full-os.target (the boot unit).
+#
+# Fail-open by construction: a helper that cannot open the framebuffer reports
+# NAC_BOOT_SPLASH state=no-fb and exits without blocking the boot.
+# QEMU-lane-only; RAM-only (vehicle_tested=false, installable=false).
+[Unit]
+Description=NAC interactive boot progress splash (/dev/fb0, until first HMI frame)
+DefaultDependencies=no
+Before=wayland.service nac-full-os.target
+ConditionPathExists=!/tmp/wayland-0
+ConditionPathExists=!/run/wayland-0
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'mkdir -p /run/nac-boot/milestones'
+ExecStart=/run/nac-full/nac-boot-splash --fb /dev/fb0 \
+    --wait-hmi-frame \
+    --wayland-socket /tmp/wayland-0 --wayland-socket /run/wayland-0 \
+    --milestones /run/nac-boot/milestones --kmsg /dev/kmsg \
+    --estimate-seconds 240 --timeout 900 --interval-ms 200
+# No restart: once the HMI owns /dev/fb0, a re-run would fight the compositor.
+Restart=no
+TimeoutStopSec=5s
+KillMode=control-group
+
+[Install]
+WantedBy=sysinit.target nac-full-os.target

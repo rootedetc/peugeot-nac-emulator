@@ -1,0 +1,100 @@
+diff --git a/block.c b/block.c
+index e72268d..55ee0c8 100644
+--- a/block.c
++++ b/block.c
+@@ -3905,6 +3905,47 @@ BlockDriverState *bdrv_open_blockdev_ref(BlockdevRef *ref, Error **errp)
+     return bs;
+ }
+ 
++/*
++ * NAC native snapshot staging (POSIX). The launcher exports
++ * NAC_SNAPSHOT_WORK plus the exact parent path of every explicitly
++ * selected disposable drive; every other drive keeps plain snapshot=on
++ * semantics. Seeding the temporary child from a private qcow2 in that
++ * directory is what makes a saved VM state outlive the unlink() of the
++ * temp child and makes a resumed VM start from the same image instead of
++ * a freshly created one.
++ */
++static int nac_snapshot_seed(const char *src, const char *dst)
++{
++    g_autofree char *buf = g_malloc(1 << 16);
++    int in_fd, out_fd, err = 0;
++    ssize_t n;
++
++    in_fd = qemu_open_old(src, O_RDONLY | O_BINARY);
++    if (in_fd < 0) {
++        return errno;
++    }
++    out_fd = qemu_open_old(dst, O_WRONLY | O_TRUNC | O_BINARY);
++    if (out_fd < 0) {
++        err = errno;
++        close(in_fd);
++        return err;
++    }
++    while ((n = read(in_fd, buf, 1 << 16)) > 0) {
++        if (qemu_write_full(out_fd, buf, n) != n) {
++            err = errno;
++            break;
++        }
++    }
++    if (err == 0 && n < 0) {
++        err = errno;
++    }
++    if (close(out_fd) < 0 && err == 0) {
++        err = errno;
++    }
++    close(in_fd);
++    return err;
++}
++
+ static BlockDriverState *bdrv_append_temp_snapshot(BlockDriverState *bs,
+                                                    int flags,
+                                                    QDict *snapshot_options,
+@@ -3947,6 +3988,47 @@ static BlockDriverState *bdrv_append_temp_snapshot(BlockDriverState *bs,
+         goto out;
+     }
+ 
++    if (getenv("NAC_SNAPSHOT_WORK") && *getenv("NAC_SNAPSHOT_WORK")) {
++        const char *dir = getenv("NAC_SNAPSHOT_WORK");
++        const char *root = getenv("NAC_SNAPSHOT_ROOT");
++        const char *vuc = getenv("NAC_SNAPSHOT_VUC");
++        bool capture = getenv("NAC_SNAPSHOT_CAPTURE") != NULL;
++        const char *name = root && !strcmp(root, bs->filename) ? "root" :
++                           vuc && !strcmp(vuc, bs->filename) ? "vuc" : NULL;
++        g_autofree char *seed = NULL;
++        g_autofree char *saved = NULL;
++        int err;
++
++        if (!name) {
++            error_setg(errp, "Unexpected NAC snapshot parent: %s", bs->filename);
++            unlink(tmp_filename);
++            goto out;
++        }
++        seed = g_strdup_printf("%s/%s.%s", dir, name,
++                               capture ? "qcow2" : "saved");
++        saved = g_strdup_printf("%s/%s.saved", dir, name);
++        err = nac_snapshot_seed(seed, tmp_filename);
++        if (err) {
++            error_setg_errno(errp, err, "Cannot stage NAC snapshot %s", seed);
++            unlink(tmp_filename);
++            goto out;
++        }
++        /* bdrv_append supplies the real parent below. */
++        flags |= BDRV_O_NO_BACKING;
++        qdict_put_str(snapshot_options, BDRV_OPT_CACHE_NO_FLUSH, "off");
++        if (capture) {
++            /* Keep a second name for the child so a clean shutdown's
++             * unlink() of the temp file cannot drop the saved state. */
++            unlink(saved);
++            if (link(tmp_filename, saved)) {
++                error_setg_errno(errp, errno, "Cannot retain NAC snapshot %s",
++                                 saved);
++                unlink(tmp_filename);
++                goto out;
++            }
++        }
++    }
++
+     /* Prepare options QDict for the temporary file */
+     qdict_put_str(snapshot_options, "file.driver", "file");
+     qdict_put_str(snapshot_options, "file.filename", tmp_filename);

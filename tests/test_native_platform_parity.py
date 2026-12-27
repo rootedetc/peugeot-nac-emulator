@@ -1,0 +1,215 @@
+"""Offline Mac Cocoa / Linux SDL headed parity for the native launcher.
+
+No QEMU boot: `--print-config` resolves defaults, and the launcher source is
+checked for the headed VUC-sync auto-arm and Homebrew e2fsprogs PATH search.
+"""
+import os
+import subprocess
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+LAUNCHER = REPO / "run-native-qemu.sh"
+BUILD = REPO / "tools/build_qemu_native.sh"
+
+
+def clean_env(**extra):
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("NAC_STOCK_", "NAC_NATIVE_", "NAC_GAL2D"))}
+    env.pop("NAC_QEMU_GATE_HELD", None)
+    env.update(extra)
+    return env
+
+
+def config(*args, **extra):
+    res = subprocess.run(["sh", str(LAUNCHER), *args, "--print-config"],
+                         cwd=str(REPO), env=clean_env(**extra),
+                         capture_output=True, text=True, timeout=120)
+    if res.returncode != 0:
+        raise AssertionError("rc=%s stderr=%s" % (res.returncode, res.stderr))
+    line = [ln for ln in res.stdout.splitlines()
+            if ln.startswith("NAC_NATIVE_CONFIG ")]
+    if len(line) != 1:
+        raise AssertionError(res.stdout)
+    return dict(part.split("=", 1) for part in line[0].split()[1:]), res.stdout
+
+
+class HeadedInteractiveParityTests(unittest.TestCase):
+    def test_sdl_headed_matches_cocoa_interactive_defaults(self):
+        cocoa, _ = config("--stock-ui", "--display", "cocoa")
+        sdl, sdl_out = config("--stock-ui", "--display", "sdl")
+        for key in ("gal_shim", "gal2d", "vcar", "hmi_apps", "vuc_inject",
+                    "vuc_persist", "boot_splash", "net", "net_auto",
+                    "audio_null", "tcg_watchdog"):
+            self.assertEqual(cocoa[key], sdl[key], key)
+        self.assertEqual(sdl["display"], "sdl")
+        self.assertEqual(sdl["gal2d"], "1")
+        self.assertEqual(sdl["boot_splash"], "1")
+        self.assertEqual(sdl["net_auto"], "1")
+        self.assertEqual(sdl["vuc_inject"], "1")
+        self.assertIn("NAC_VUC_INJECT path=per-run", sdl_out)
+        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on", sdl_out)
+
+    def test_headless_keeps_witness_safe_defaults(self):
+        cfg, out = config("--stock-ui", "--headless")
+        self.assertEqual(cfg["display"], "none")
+        self.assertEqual(cfg["boot_splash"], "0")
+        self.assertEqual(cfg["net"], "0")
+        self.assertEqual(cfg["net_auto"], "0")
+        self.assertEqual(cfg["fullscreen"], "0")
+        self.assertEqual(cfg["radio_mock"], "0")
+        self.assertEqual(cfg["connectivity_mocks"], "0")
+        self.assertNotIn("NAC_NATIVE_NET ", out)
+
+    def test_full_profile_composes_with_media_audio_and_snapshots(self):
+        for backend in ("cocoa", "sdl"):
+            for mode in ("--savevm", "--loadvm"):
+                with self.subTest(backend=backend, mode=mode):
+                    cfg, out = config("--full", "--display", backend, mode,
+                                      "/tmp/nac-full", "--usb-mp3", "./music",
+                                      "--nav-map", "./map.img", "--audio-live")
+                    self.assertIn(f"{mode} /tmp/nac-full", out)
+                    for feature in ("vcar", "hmi_apps", "connectivity_mocks",
+                                    "radio_mock", "audio_live", "usb_mp3",
+                                    "nav_map", "vuc_persist"):
+                        self.assertEqual(cfg[feature], "1", feature)
+                    self.assertEqual(cfg["display"], backend)
+
+    def test_full_headless_and_scale_keep_witness_safe_defaults(self):
+        for extra in (("--headless",), ("--display", "none"),
+                      ("--headless", "--scale", "2")):
+            with self.subTest(extra=extra):
+                cfg, _ = config("--full", *extra)
+                self.assertEqual(cfg["display"], "none")
+                self.assertEqual(cfg["boot_splash"], "0")
+                self.assertEqual(cfg["net"], "0")
+                self.assertEqual(cfg["radio_mock"], "1")
+                self.assertEqual(cfg["connectivity_mocks"], "1")
+
+    def test_full_rejects_stock_os_and_incomplete_snapshot_flags(self):
+        cases = (
+            (["--full", "--stock-os", "--print-config"],
+             "--full requires the stock UI lane"),
+            (["--print-config", "--full", "--savevm"],
+             "--savevm needs a snapshot directory"),
+            (["--print-config", "--full", "--loadvm"],
+             "--loadvm needs a snapshot directory"),
+            (["--print-config", "--full", "--savevm", "--headless"],
+             "--savevm needs a snapshot directory"),
+            (["--print-config", "--full", "--savevm", "/tmp/a",
+              "--loadvm", "/tmp/b"],
+             "--savevm and --loadvm cannot be combined"),
+            (["--print-config", "--full", "--usb-mp3", "--headless"],
+             "--usb-mp3 needs a file or directory"),
+            (["--print-config", "--full", "--nav-map", "--audio-live"],
+             "--nav-map needs a read-only image file"),
+            (["--full", "--headless", "--prepare-only",
+              "--usb-mp3", "/no/such/nac-usb-mp3"],
+             "--usb-mp3 path not found"),
+            (["--full", "--headless", "--prepare-only",
+              "--nav-map", "/no/such/nac-nav-map.img"],
+             "--nav-map path not found"),
+        )
+        for args, needle in cases:
+            with self.subTest(args=args):
+                res = subprocess.run(["sh", str(LAUNCHER), *args],
+                                     cwd=str(REPO), env=clean_env(),
+                                     capture_output=True, text=True, timeout=60)
+                self.assertEqual(res.returncode, 2, (args, res.stderr))
+                self.assertIn(needle, res.stderr)
+
+    def test_sdl_scale_fits_the_panel_without_renaming_the_backend(self):
+        cfg, _ = config("--stock-ui", "--display", "sdl", "--scale", "2")
+        self.assertEqual(cfg["display"], "sdl")
+        self.assertEqual(cfg["scale"], "2")
+        self.assertEqual(cfg["fullscreen"], "1")
+        cfg, _ = config("--stock-ui", "--display", "sdl", "--scale", "2",
+                        "--no-zoom-to-fit")
+        self.assertEqual(cfg["fullscreen"], "0")
+        cfg, _ = config("--stock-ui", "--display", "sdl")
+        self.assertEqual(cfg["scale"], "1")
+        self.assertEqual(cfg["fullscreen"], "0")
+
+    def test_cocoa_scale_still_uses_zoom_to_fit(self):
+        cfg, _ = config("--stock-ui", "--display", "cocoa", "--scale", "2")
+        self.assertEqual(cfg["display"], "cocoa,zoom-to-fit=on")
+        self.assertEqual(cfg["fullscreen"], "0")
+
+    def test_launcher_auto_arms_vuc_sync_on_headed_cocoa_and_sdl(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("cocoa|cocoa,*|sdl|sdl,*) headed_interactive=1", text)
+        self.assertIn('echo "NAC_NATIVE_VUC_SYNC=1 source=$vuc_sync_source"',
+                      text)
+        self.assertNotIn('[ "$display" = cocoa ] && [ "$gal_shim" = 1 ]', text)
+        self.assertIn("/opt/homebrew/opt/e2fsprogs/sbin", text)
+        self.assertIn("/usr/local/opt/e2fsprogs/sbin", text)
+        self.assertIn("-full-screen", text)
+
+    def test_linux_build_prefers_sdl_when_available(self):
+        text = BUILD.read_text()
+        self.assertIn("--enable-sdl", text)
+        self.assertIn("pkg-config --exists sdl2", text)
+        self.assertIn("NAC_QEMU_HEADLESS_BUILD", text)
+        self.assertIn("--enable-pa", text)
+        self.assertIn("pkg-config --exists libpulse", text)
+        self.assertIn("libpulse-dev", text)
+        self.assertIn("libsdl2-dev", text)
+
+    def test_macos_build_requires_cocoa_and_coreaudio(self):
+        text = BUILD.read_text()
+        self.assertIn("--enable-cocoa --enable-coreaudio", text)
+        self.assertIn("CONFIG_AUDIO_COREAUDIO", text)
+        self.assertIn("CONFIG_COCOA", text)
+
+    def test_build_names_missing_meson_ninja_and_glib(self):
+        text = BUILD.read_text()
+        self.assertIn("missing build tool", text)
+        self.assertIn("need meson", text)
+        self.assertIn("need ninja", text)
+        self.assertIn("pkg-config glib-2.0", text)
+        self.assertIn("libglib2.0-dev", text)
+
+    def test_radio_mock_cli_alias_matches_env(self):
+        env_cfg, _ = config("--stock-ui", "--headless",
+                            NAC_STOCK_RADIO_MOCK="1")
+        flag_cfg, _ = config("--stock-ui", "--headless", "--radio-mock")
+        self.assertEqual(env_cfg["radio_mock"], "1")
+        self.assertEqual(flag_cfg["radio_mock"], "1")
+        default, _ = config("--stock-ui", "--headless")
+        self.assertEqual(default["radio_mock"], "0")
+
+    def test_linux_and_macos_search_e2fsprogs_off_path(self):
+        text = LAUNCHER.read_text()
+        self.assertIn("/usr/sbin:/sbin:/usr/local/sbin", text)
+        check = (REPO / "tools/check_host.sh").read_text()
+        self.assertIn("/usr/sbin:/sbin:/usr/local/sbin", check)
+        self.assertIn("/opt/homebrew/opt/e2fsprogs/sbin", check)
+
+    def test_help_and_readme_cover_full_on_both_platforms(self):
+        help_text = subprocess.run(
+            ["sh", str(LAUNCHER), "--help"], cwd=str(REPO),
+            env=clean_env(), capture_output=True, text=True, timeout=120)
+        self.assertEqual(help_text.returncode, 0, help_text.stderr)
+        readme = (REPO / "README.md").read_text()
+        for blob in (help_text.stdout, readme):
+            self.assertIn("--full", blob)
+            self.assertIn("Cocoa", blob)
+            self.assertIn("SDL2", blob)
+            self.assertIn("PSA.NKS", blob)
+            self.assertIn("vehicle_tested=false", blob)
+            self.assertIn("installable=false", blob)
+        self.assertIn("--savevm", help_text.stdout)
+        self.assertIn("--loadvm", help_text.stdout)
+        self.assertIn("--scale", help_text.stdout)
+        self.assertIn("libsdl2-dev", help_text.stdout)
+        self.assertIn("libpulse-dev", help_text.stdout)
+
+    def test_headed_quick_button_launch_line_is_platform_specific(self):
+        text = LAUNCHER.read_text()
+        self.assertIn('/usr/bin/python3 tools/nac_quick_buttons.py', text)
+        self.assertIn('python3 tools/nac_quick_buttons.py', text)
+        self.assertIn('Linux Tk: install python3-tk', text)
+
+
+if __name__ == "__main__":
+    unittest.main()

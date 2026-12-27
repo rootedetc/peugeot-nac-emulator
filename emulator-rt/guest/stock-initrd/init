@@ -1,0 +1,29 @@
+#!/bin/busybox ash
+# init: the stock-systemd lane's /init (S1-S2 of the boot plan).
+#
+# tools/prepare_rt.py packs THIS file into emulator-rt/images/rt-stock.cpio.gz
+# as the LAST overlay member, so it owns /init. The kernel therefore runs it
+# before the firmware's own /sbin/init, and it does exactly one thing: exec the
+# firmware's init again.
+#
+#   [kernel] -> /init (this file) -> exec /sbin/init -> firmware initramfs init
+#            -> switch_root -> /usr/bin/early-init -> /bin/systemd (PID 1)
+#            -> oip targets -> the sidecar (stock-sidecar.sh)
+#
+# Why the stock path works untouched: /sbin/init in the firmware initramfs is
+# the init we want (it is the one that mounts the rootfs and hands off to
+# systemd). /usr/bin/early-init then disassembles to "if (getpid() == 1)
+# execl(\"/bin/systemd\", \"/bin/systemd\", NULL)", which only succeeds because
+# this file exec'd instead of forking. No symlink rewrite, no unit drop-in and
+# no firmware change is needed; boot-full.log and the QEMU console log both
+# record exactly this path.
+#
+# NOTE: /sbin/init-emmc is NOT used. That variant starts avDiranaBoot, spidev
+# and galcore before the switch_root; none of those exist under QEMU, and the
+# kernel already ran the same path on the real container.
+#
+# Contract: exec ONLY, never return (returning would drop the kernel to its
+# panic path). Everything the sidecar needs happens later, on the running
+# rootfs, after systemd booted.
+echo "NAC_STOCK_INITRD_ENTRY init=init pid=$$" >/dev/kmsg 2>/dev/null
+exec /sbin/init

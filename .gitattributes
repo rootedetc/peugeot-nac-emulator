@@ -1,0 +1,2 @@
+# Preserve unified-diff context prefixes in QEMU patch.
+tools/patches/qemu-vuc-sync.patch whitespace=-blank-at-eol,-blank-at-eof

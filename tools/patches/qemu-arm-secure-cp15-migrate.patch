@@ -1,0 +1,34 @@
+diff --git a/target/arm/helper.c b/target/arm/helper.c
+index 4ed91ac..fd71b11 100644
+--- a/target/arm/helper.c
++++ b/target/arm/helper.c
+@@ -155,2 +155,19 @@ static bool raw_accessors_invalid(const ARMCPRegInfo *ri)
+
++/*
++ * TCG builds its own list with cpreg_to_kvm_id(), which preserves
++ * AArch32 NS. The KVM decoder forces NS even for secure entries.
++ * Recover the original bank on both save and restore. Old snapshots
++ * that saved the non-secure bank twice must be recreated.
++ */
++static uint32_t migration_cpreg_id(uint64_t id)
++{
++    uint32_t key = kvm_to_cpreg_id(id);
++
++    if (tcg_enabled() && (id & CP_REG_ARCH_MASK) == CP_REG_ARM &&
++        !(id & CP_REG_AA32_NS_MASK)) {
++        key &= ~CP_REG_AA32_NS_MASK;
++    }
++    return key;
++}
++
+ bool write_cpustate_to_list(ARMCPU *cpu, bool kvm_sync)
+@@ -162,3 +179,3 @@ bool write_cpustate_to_list(ARMCPU *cpu, bool kvm_sync)
+     for (i = 0; i < cpu->cpreg_array_len; i++) {
+-        uint32_t regidx = kvm_to_cpreg_id(cpu->cpreg_indexes[i]);
++        uint32_t regidx = migration_cpreg_id(cpu->cpreg_indexes[i]);
+         const ARMCPRegInfo *ri;
+@@ -207,3 +224,3 @@ bool write_list_to_cpustate(ARMCPU *cpu)
+     for (i = 0; i < cpu->cpreg_array_len; i++) {
+-        uint32_t regidx = kvm_to_cpreg_id(cpu->cpreg_indexes[i]);
++        uint32_t regidx = migration_cpreg_id(cpu->cpreg_indexes[i]);
+         uint64_t v = cpu->cpreg_values[i];

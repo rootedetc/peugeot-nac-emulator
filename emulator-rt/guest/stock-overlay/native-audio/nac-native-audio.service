@@ -1,0 +1,11 @@
+[Unit]
+Description=NAC native guest audio/QEMU bridge audit
+After=nac-prepare.service pulseaudio.service mms.service
+Requires=pulseaudio.service
+
+[Service]
+Type=oneshot
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/bin/sh /run/nac-full/nac-native-audio.sh audit
+RemainAfterExit=yes

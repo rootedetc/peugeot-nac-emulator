@@ -1,0 +1,300 @@
+#!/bin/sh
+# Native Wayland only. One vehicle HOME press after broker registration.
+# The W63 integer-only call cannot carry the steering type or pressed byte.
+# Separate read-only service during the QMP baselines. Do not pan or unblank
+# the framebuffer. Missing driver attributes are unknown, never zero.
+if [ "${1:-}" = observe ]; then
+    fb=/sys/class/graphics/fb0
+    sample() {
+        value=unknown
+        if [ -r "$1" ]; then read -r value < "$1" || value=unknown; fi
+        printf '%s' "$value"
+    }
+    i=0
+    while [ "$i" -lt 60 ]; do
+        read -r uptime rest < /proc/uptime
+        echo "NAC_STOCK_FB t=$uptime pan=$(sample "$fb/pan") blank=$(sample "$fb/blank") virtual=$(sample "$fb/virtual_size") consoleblank=$(sample /sys/module/kernel/parameters/consoleblank)"
+        i=$((i+1))
+        sleep 1
+    done
+    exit 0
+fi
+
+# (HOME_SKIP is checked below, after the optional NSM advance, so a snapshot
+# save point can reach UserOn/fallback UI without pressing HOME.)
+
+node=/dev/vuc_key
+master_reader() {
+    for proc in /proc/[0-9]*; do
+        read -r name < "$proc/comm" 2>/dev/null || continue
+        [ "$name" = UIFwkMasterProc ] || continue
+        for fd in "$proc"/fd/*; do
+            [ "$(readlink "$fd" 2>/dev/null)" = "$node" ] && return 0
+        done
+    done
+    return 1
+}
+
+runup=/tmp/uifwk.internalapp.runup_complete
+pending=/run/nac-home-retry.pending
+write_frame() {
+    # Linux O_RDWR prevents a blocking open if Master exits after the fd check.
+    printf '\017\001\044\005\001' 1<>"$node"
+}
+
+# Opt-in single HOME after the stock app has enabled hard keys. No broker
+# handshake or detached-screen calls. Finish before the report starts.
+if [ "${1:-}" = late ]; then
+    i=0
+    while [ ! -f "$runup" ] && [ "$i" -lt 120 ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+    if [ ! -f "$runup" ]; then
+        echo NAC_VUC_HOME_SKIP=runup_timeout
+    elif sleep 1 && [ -f "$runup" ] && [ -p "$node" ] && master_reader && write_frame; then
+        read -r stamp rest < /proc/uptime
+        echo "NAC_VUC_HOME_WRITE marker=present uptime=$stamp"
+    else
+        echo NAC_VUC_HOME_SKIP=fifo_unavailable
+    fi
+    exit 0
+fi
+
+# The stock ovip-sys-hmi-uifwk-runup-complete.path watches this exact file.
+# Require a transition after a successful initial write. This is not proof
+# of UserOn. Do not replay the broker handshake or any screen request.
+if [ "${1:-}" = retry ]; then
+    [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] || exit 0
+    if [ ! -f "$pending" ] || ! rm "$pending"; then
+        echo NAC_HOME_RETRY_SKIP=not_armed
+        exit 0
+    fi
+    i=0
+    while [ ! -f "$runup" ] && [ "$i" -lt 20 ]; do
+        sleep 1
+        i=$((i+1))
+    done
+    if [ ! -f "$runup" ]; then
+        echo NAC_HOME_RETRY_SKIP=marker_timeout
+    elif [ ! -p "$node" ] || ! master_reader; then
+        echo NAC_HOME_RETRY_SKIP=no_master_fifo
+    elif [ ! -f "$runup" ]; then
+        echo NAC_HOME_RETRY_SKIP=marker_lost
+    elif write_frame; then
+        read -r stamp rest < /proc/uptime || stamp=unknown
+        echo "NAC_HOME_RETRY_WRITE=0f01240501 marker=present uptime=$stamp"
+        if [ -r /run/nac-home-window ] && read -r first last < /run/nac-home-window; then
+            echo "$first $stamp" > /run/nac-home-window || echo NAC_HOME_WINDOW_SKIP=tmpfs
+        fi
+    else
+        echo NAC_HOME_RETRY_WRITE=error
+    fi
+    exit 0
+fi
+
+# zonesChanged can try the file before runup, and QFile errors are
+# unchecked. Observe it without delaying the single press or the report.
+sample_runup() {
+    marker=absent
+    [ ! -f "$runup" ] || marker=present
+    if [ -r /run/nac-full/home-watch.sh ]; then
+        read -r stamp rest < /proc/uptime || stamp=unknown
+        echo "NAC_HOME_WINDOW phase=$1 uptime=$stamp"
+        case "$1" in
+            before) home_start=$stamp ;;
+            after) echo "${home_start:-unknown} $stamp" > /run/nac-home-window ||
+                   echo NAC_HOME_WINDOW_SKIP=tmpfs ;;
+        esac
+    fi
+    echo "NAC_STOCK_HOME_RUNUP_MARKER=$marker phase=$1"
+}
+
+press_home() {
+    if [ ! -p "$node" ] || ! master_reader; then
+        echo NAC_STOCK_HOME_SKIP=no_master_fifo
+        return
+    fi
+    # Match the existing vehicle witness hotkey handshake. A successful
+    # method return alone says nothing about the HMI's UserOn state.
+    if [ "${NAC_STOCK_HOME_CALL:-0}" = 1 ]; then
+        home_helper=/run/nac-full/libNacHomeCall.so
+        if [ ! -s "$home_helper" ] || [ ! -r "$home_helper" ]; then
+            echo NAC_STOCK_HOME_SKIP=missing_home_call
+            return 0
+        fi
+        echo NAC_STOCK_HOME_CALL=private
+        home_rc=0
+        reply=$(NAC_DBUS_CALL_WAIT_MS=5000 \
+            NAC_DBUS_CALL='org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication' \
+            LD_PRELOAD="$home_helper" /bin/busybox true) || home_rc=$?
+        echo "NAC_STOCK_HOME_HK $reply"
+        if [ "$home_rc" != 0 ] || [ "$reply" != 'REPLY ok type=2' ]; then
+            echo "NAC_STOCK_HOME_SKIP=handshake rc=$home_rc"
+            return 0
+        fi
+    else
+        # Preserve the base helper's historical stdout-only handshake.
+        reply=$(NAC_DBUS_CALL_WAIT_MS=5000 \
+            NAC_DBUS_CALL='org.ovip.uifwk|/Public/Broker|org.ovip.uifwk.clientbroker.sltSetFirstTimeRunupIsDone|V:s:HMIInternalApplication' \
+            LD_PRELOAD=/tmp/nac/libNacDbusCall.so /bin/busybox true)
+        echo "NAC_STOCK_HOME_HK $reply"
+        case "$reply" in 'REPLY ok '*) ;; *) return 0 ;; esac
+    fi
+    if write_frame; then
+        if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] || [ -r /run/nac-full/home-watch.sh ]; then
+            read -r stamp rest < /proc/uptime || stamp=unknown
+            if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ] && [ "$marker" = absent ] && [ ! -f "$runup" ]; then
+                echo "$stamp" > "$pending" || echo NAC_HOME_RETRY_SKIP=arm_failed
+            fi
+            echo "NAC_HOME_INITIAL_WRITE uptime=$stamp"
+        fi
+        echo NAC_STOCK_HOME_WRITE=0f01240501
+    else
+        echo NAC_STOCK_HOME_WRITE=error
+    fi
+    # Detached screens only. Stock local screens have no shared ID, so
+    # never hold up the boot report polling an empty detached registry.
+    if [ -r /tmp/nac/services.d/libNacShmShow.so ]; then
+        NAC_SHMSHOW_ACTION=show \
+        NAC_SHMSHOW_NAME=HMI_2115 \
+        NAC_SHMSHOW_EXACT=1 \
+        NAC_SHMSHOW_WAIT_SECS=0 \
+        LD_PRELOAD=/tmp/nac/services.d/libNacShmShow.so \
+            /bin/busybox true 2>/tmp/nac/shm-show-hmi2115.log
+        echo -n "NAC_STOCK_CAROUSEL_SHOW "
+        cat /tmp/nac/shm-show-hmi2115.log 2>/dev/null || :
+    else
+        echo "NAC_STOCK_CAROUSEL_SHOW_SKIP reason=shm-show-helper-missing"
+    fi
+}
+
+# Observe NSM without taking ownership of stock sessions.
+nsm_read() {
+    method=$1
+    shift
+    if reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer \
+        "org.genivi.NodeStateManager.Consumer.$method" "$@" 2>&1); then
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
+    else
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
+        echo "NAC_STOCK_NSM_ERROR method=$method reply=$reply"
+        reply=
+        return 1
+    fi
+    echo "NAC_STOCK_NSM method=$method args=$* reply=$reply"
+}
+# W70 reached the broker but stayed at BaseRunning. Model only the
+# missing NSC target transitions. HmiSessionState 3 is already active.
+# Parse the typed payload, never the sender, serial or trailing status alone.
+nsm_payload() {
+    printf '%s\n' "$reply" | awk '{
+        for (i=1; i<NF; i++) if ($i=="int32") {
+            if (n++) printf " "
+            printf "%s", $(i+1)
+        }
+    }'
+}
+nsm_set() {
+    if reply=$(/usr/bin/dbus-send --system --print-reply --reply-timeout=1500 \
+        --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/LifecycleControl \
+        "org.genivi.NodeStateManager.LifecycleControl.$1" "int32:$2" 2>&1); then
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
+    else
+        reply=$(printf '%s' "$reply" | tr '\r\n' '  ')
+        echo "NAC_STOCK_NSM_ERROR method=$1 value=$2 reply=$reply"
+        return 1
+    fi
+    echo "NAC_STOCK_NSM method=$1 value=$2 reply=$reply"
+    [ "$(nsm_payload)" = 1 ]
+}
+nsm_application_mode() {
+    set -- $(nsm_payload)
+    [ "$#" = 2 ] || return 1
+    case "$1" in
+        0|1) ;;
+        *) return 1 ;;
+    esac
+    case "$2" in
+        0|1|2|3|4|5) printf '%s' "$2" ;;
+        *) return 1 ;;
+    esac
+}
+advance_node() {
+    nsm_read GetApplicationMode || {
+        echo NAC_STOCK_NSM_STOP=application_mode_unreadable
+        return 1
+    }
+    app_mode=$(nsm_application_mode) || {
+        echo NAC_STOCK_NSM_STOP=application_mode_unconfirmed
+        return 1
+    }
+    nsm_read GetNodeState || {
+        echo NAC_STOCK_NSM_STOP=node_state_unreadable
+        return 1
+    }
+    [ "$(nsm_payload)" = "2 1" ] || return 0
+    # GENIVI NsmApplicationMode_e::Normal is 4. Do not send an unnecessary
+    # SetApplicationMode(4): NSM may reject an idempotent request as Parameter.
+    if [ "$app_mode" != 4 ]; then
+        nsm_set SetApplicationMode 4 || return 1
+        nsm_read GetApplicationMode || {
+            echo NAC_STOCK_NSM_STOP=application_mode_readback_failed
+            return 1
+        }
+        app_mode=$(nsm_application_mode) || {
+            echo NAC_STOCK_NSM_STOP=application_mode_readback_unconfirmed
+            return 1
+        }
+        [ "$app_mode" = 4 ] || {
+            echo NAC_STOCK_NSM_STOP=application_mode_changed
+            return 1
+        }
+    fi
+    for step in 3 4 5; do
+        nsm_read GetNodeState
+        case "$step:$(nsm_payload)" in
+            "3:2 1"|"4:3 1"|"5:4 1") ;;
+            *) echo NAC_STOCK_NSM_STOP=state_changed; return 0 ;;
+        esac
+        nsm_set SetNodeState "$step" || return 1
+        sleep 1
+    done
+    nsm_read GetNodeState
+    [ "$(nsm_payload)" = "5 1" ] || return 1
+    echo NAC_STOCK_NSM_FULLY_OPERATIONAL=1
+}
+if [ "${NAC_STOCK_NSM_ADVANCE:-0}" = 1 ]; then
+    advance_node || echo NAC_STOCK_NSM_STOP=unconfirmed
+fi
+# Opt-in save-point control: a snapshot witness needs the device/Settings
+# screen to stay foregrounded; skip the automatic HOME press (but keep the
+# lifecycle advance above) without changing the default ExecStartPost
+# behaviour when the variable is unset/0.
+if [ "${NAC_STOCK_HOME_SKIP:-0}" = 1 ]; then
+    echo NAC_STOCK_HOME_SKIP=env
+    exit 0
+fi
+if [ "${NAC_STOCK_NSM_ADVANCE:-0}" != 1 ]; then
+    nsm_read GetApplicationMode || :
+    nsm_read GetNodeState || :
+    echo NAC_STOCK_NSM_ADVANCE=skipped
+fi
+nsm_read GetSessionState string:HmiSessionState int32:1
+nsm_read GetSessionState string:ForegroundLUCRegisterSession int32:1
+if [ "${NAC_STOCK_HOME_RETRY:-0}" = 1 ]; then rm -f "$pending"; fi
+if [ "${NAC_VUC_LATE_HOME:-0}" = 1 ]; then
+    echo NAC_HOME_DEFERRED=runup
+    exit 0
+fi
+sample_runup before
+if [ -r /tmp/nac/libNacSignalSniff.so ]; then
+    NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
+        LD_PRELOAD=/tmp/nac/libNacSignalSniff.so /bin/busybox true &
+    observer=$!
+    sleep 1
+fi
+press_home
+if [ -n "$observer" ]; then wait "$observer" || :; fi
+sample_runup after

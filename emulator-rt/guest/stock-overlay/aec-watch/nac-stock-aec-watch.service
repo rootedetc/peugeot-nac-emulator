@@ -1,0 +1,15 @@
+[Unit]
+Description=Passive stock AEC D-Bus signal observer (QEMU only)
+DefaultDependencies=no
+After=nac-prepare.service dbus.service
+
+[Service]
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=4s
+TimeoutStopSec=1s
+Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+StandardOutput=tty
+StandardError=inherit
+TTYPath=/dev/console
+ExecStart=/tmp/nac/nac-stock-aec-watch

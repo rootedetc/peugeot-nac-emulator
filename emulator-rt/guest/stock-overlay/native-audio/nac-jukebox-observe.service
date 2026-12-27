@@ -1,0 +1,20 @@
+[Unit]
+Description=NAC shipped MMS jukebox.db quiescence and row observer
+After=nac-prepare.service nac-native-jukebox.service
+ConditionPathExists=/run/nac-full/jukebox-armed
+ConditionPathExists=/run/nac-full/nac-jukebox-observe.sh
+ConditionPathExists=/run/nac-full/nac-jukebox-count
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/bin/sh /run/nac-full/nac-jukebox-observe.sh
+Environment=NAC_JUKEBOX_DB_PATH=/var/lib/mms/jukebox.db
+Environment=NAC_JUKEBOX_COUNT_BIN=/run/nac-full/nac-jukebox-count
+Environment=NAC_SQLITE3_LIB=/usr/lib/libsqlite3.so.0
+TimeoutStartSec=600s
+
+[Install]
+WantedBy=nac-full-os.target

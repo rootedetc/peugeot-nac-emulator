@@ -1,0 +1,5 @@
+# Python deps for the host tools (not the guest ARM binaries)
+# qemu_prep.py -> dissect.util (LZO/LZOP decompression)
+# rt_viewer/witnesses -> Pillow (PNG saving; PPM works without it)
+dissect.util>=3.0
+Pillow>=10.0

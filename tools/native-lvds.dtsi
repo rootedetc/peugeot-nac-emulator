@@ -1,0 +1,6 @@
+/* Restore the original platform match for stock lvds_ts. The RT tree
+ * retains the GPIO, IRQ and UART configuration of this node. */
+&{/lvds_display_driver} {
+    compatible = "conti,lvds_display_driver";
+    status = "okay";
+};

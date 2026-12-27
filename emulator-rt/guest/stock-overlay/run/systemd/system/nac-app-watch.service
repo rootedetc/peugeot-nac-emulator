@@ -1,0 +1,13 @@
+# nac-app-watch.service --- W5 diagnostic: sample the HMI app to the console.
+#
+# Only added to the image when it is built with NAC_FULLOS_APP_WATCH=1
+# (tools/stock_full_boot.py build_image()). It writes nothing, starts no
+# stock unit and only reads /proc of the HMI app.
+[Unit]
+Description=NAC HMI app watch (diagnostic sampler)
+After=nac-prepare.service dbus.service nac-xvfb.service
+[Service]
+Type=simple
+ExecStart=/tmp/nac/app-watch.sh
+TimeoutStartSec=2h
+TimeoutStopSec=10s
