@@ -82,7 +82,7 @@ Extract into `$HOME` (`tar -xzf nac-qemu-<platform>.tar.gz -C "$HOME"`) to insta
 | **Connectivity & Nav** | Partial | Bluetooth, Wi-Fi, CarPlay, and Nav D-Bus services start cleanly; Phone UI still shows disconnected; CarPlay stays dim without a device; map tiles need owner `PSA.NKS` |
 | **Controls & Cockpit** | Partial | 18 steering-wheel/front-panel/rotary controls, 6 BSI callbacks, and ported PySide6 `cockpit/` UI with paced CAN bridge; not yet live-boot verified |
 | **Compat Shims** | Added | `vlowstub`, gyro sleep clamp, `luc` compat, ERG default fallback, `SensorDataTx` probe, and opt-in `--light` flag; guest-boot verification pending |
-| **Platform & Vehicle** | Open | Live Linux SDL2 re-verification pending; not tested on a real car (`vehicle_tested=false`, `installable=false`) |
+| **Platform** | Open | Live Linux SDL2 re-verification pending |
 
 ---
 
@@ -133,4 +133,4 @@ Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--na
 
 Licensed under **[GPL-3.0-or-later](LICENSE)**.
 
-Not affiliated with, endorsed by, or supported by Stellantis, PSA, Peugeot, Citroën, DS Automobiles, Opel, Vauxhall, Continental, Google, or Apple. No firmware, keys, certificates, or proprietary assets are redistributed. Use at your own risk — this emulator is not validated for on-car use (`vehicle_tested=false`, `installable=false`).
+Not affiliated with, endorsed by, or supported by Stellantis, PSA, Peugeot, Citroën, DS Automobiles, Opel, Vauxhall, Continental, Google, or Apple. No firmware, keys, certificates, or proprietary assets are redistributed.
