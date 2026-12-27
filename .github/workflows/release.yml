@@ -52,10 +52,31 @@ jobs:
             if grep -q 'not found' "$PACKAGE_DIR/runtime-libraries.txt"; then exit 1; fi
           fi
           tar -C "$RUNNER_TEMP" -czf "nac-qemu-$PLATFORM.tar.gz" nac-qemu-native
+      - name: Build macOS DMG
+        if: runner.os == 'macOS'
+        env:
+          QEMU_DIR: ${{ runner.temp }}/nac-qemu-native
+          OUT_DIR: ${{ github.workspace }}
+        run: sh packaging/macos/build_dmg.sh
+      - name: Build Linux AppImage
+        if: runner.os == 'Linux'
+        env:
+          QEMU_DIR: ${{ runner.temp }}/nac-qemu-native
+          OUT_DIR: ${{ github.workspace }}
+        run: |
+          set -eu
+          ARCH="$(uname -m)"
+          APPIMAGETOOL_BIN="$RUNNER_TEMP/appimagetool-$ARCH.AppImage"
+          curl -fsSL -o "$APPIMAGETOOL_BIN" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$ARCH.AppImage"
+          chmod +x "$APPIMAGETOOL_BIN"
+          APPIMAGETOOL="$APPIMAGETOOL_BIN" sh packaging/linux/build_appimage.sh
       - uses: actions/upload-artifact@v4
         with:
           name: nac-qemu-${{ matrix.platform }}
-          path: nac-qemu-${{ matrix.platform }}.tar.gz
+          path: |
+            nac-qemu-${{ matrix.platform }}.tar.gz
+            PSA-NAC-Emulator-${{ matrix.platform }}.*
           if-no-files-found: error
 
   release:
@@ -72,14 +93,16 @@ jobs:
       - name: Checksum assets
         run: |
           cd artifacts
-          sha256sum nac-qemu-*.tar.gz > SHA256SUMS.txt
+          sha256sum nac-qemu-*.tar.gz PSA-NAC-Emulator-*.dmg PSA-NAC-Emulator-*.AppImage > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: |
             artifacts/nac-qemu-*.tar.gz
+            artifacts/PSA-NAC-Emulator-*.dmg
+            artifacts/PSA-NAC-Emulator-*.AppImage
             artifacts/SHA256SUMS.txt
           body: |
-            Patched QEMU 11.1.4 for the NAC emulator. See the [README](https://github.com/rootedetc/psa-nac-emulation#how-to-run-it) for installation, runtime libraries and firmware requirements.
+            Desktop packages (`.dmg` for macOS arm64, `.AppImage` for Linux x86_64/aarch64) and raw patched QEMU 11.1.4 tarballs for the NAC emulator. See the [README](https://github.com/rootedetc/psa-nac-emulation#how-to-run-it) for installation, runtime libraries and firmware requirements.
 
             You must supply your own NAC firmware dump; none is included. QEMU source is available at [v11.1.4](https://gitlab.com/qemu-project/qemu/-/tree/v11.1.4), with the corresponding patches and build script in this release's source archive.
