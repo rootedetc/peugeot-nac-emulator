@@ -9,7 +9,7 @@ master=ovip-sys-hmi-uifwkmasterprocess.service
 # Systemd's later Environment= replaces the previous value. Preserve simple
 # existing LD_PRELOAD assignments; refuse unusual syntax rather than clobber it.
 add_preload() {
-    unit=$1; extra=$2; luc_unit=${3:-}
+    unit=$1; extra=$2; luc_unit=${3:-}; iio_dir=${4:-}
     previous=
     for conf in "$systemd/$unit" "$systemd/$unit.d"/*.conf; do
         $BB test -f "$conf" || continue
@@ -26,27 +26,34 @@ add_preload() {
     {
         echo '[Service]'
         echo "Environment=LD_PRELOAD=$extra${previous:+:$previous}"
+        $BB test -z "$iio_dir" || echo "Environment=IIO_DIR=$iio_dir"
         $BB test -z "$luc_unit" || echo "Environment=LUC_UNIT=$luc_unit"
-    } > "$systemd/$unit.d/zzz-nac-compat.conf"
+    } > "$systemd/$unit.d/zzz-nac-compat.conf" || return 1
+    echo "NAC_COMPAT unit=$unit enabled=1 preload=$extra"
 }
 
-$BB mkdir -p "$systemd/$sensor.d"
-$BB cat > "$systemd/$sensor.d/zzz-nac-sensordatatx.conf" <<'UNIT'
+requested() {
+    $BB test -e "/nac-full/compat/$1" || return 1
+    if ! $BB test -s "/nac-full/helpers/$2"; then
+        echo "NAC_COMPAT feature=$1 enabled=0 reason=library-missing library=$2"
+        return 1
+    fi
+    return 0
+}
+
+# Respect the final mask tree, including any lane-specific replacements.
+if $BB test "$($BB readlink "$systemd/$sensor" 2>/dev/null || :)" = /dev/null; then
+    echo 'NAC_COMPAT feature=sensordatatx enabled=0 reason=sensor-masked'
+else
+    $BB mkdir -p "$systemd/$sensor.d"
+
+    $BB cat > "$systemd/$sensor.d/zzz-nac-sensordatatx.conf" <<'UNIT'
 [Service]
 TimeoutStartSec=90s
 ExecStartPost=/bin/sh /run/nac-full/sensordatatx-wait.sh $MAINPID
 UNIT
 
-if $BB test -e /nac-full/compat/vlow; then
-    if $BB test -f /nac-full/helpers/libNacVLowStub.so && $BB test -f /mnt/root/usr/lib/libssw_vlow_plugin.so.1.0.0 &&
-       $BB mount --bind /nac-full/helpers/libNacVLowStub.so /mnt/root/usr/lib/libssw_vlow_plugin.so.1.0.0; then
-        echo 'NAC_COMPAT feature=vlow enabled=1'
-    else
-        echo 'NAC_COMPAT feature=vlow enabled=0 reason=mount-or-file'
-    fi
-fi
-if $BB test -e /nac-full/compat/gyro && $BB test -f /nac-full/helpers/libNacGyroSleep.so; then
-    if add_preload "$sensor" /tmp/nac/libNacGyroSleep.so; then
+    if requested gyro libNacGyroSleep.so && add_preload "$sensor" /tmp/nac/libNacGyroSleep.so; then
         $BB cat > "$systemd/nac-gyro-fifo.service" <<'UNIT'
 [Unit]
 Description=NAC blocking gyro FIFO
@@ -62,17 +69,39 @@ After=nac-gyro-fifo.service
 UNIT
     fi
 fi
+
+if requested vlow libNacVLowStub.so; then
+    if $BB test -f /mnt/root/usr/lib/libssw_vlow_plugin.so.1.0.0 &&
+       $BB mount --bind /nac-full/helpers/libNacVLowStub.so /mnt/root/usr/lib/libssw_vlow_plugin.so.1.0.0; then
+        echo 'NAC_COMPAT feature=vlow enabled=1'
+    else
+        echo 'NAC_COMPAT feature=vlow enabled=0 reason=mount-or-file'
+    fi
+fi
+
+# ExportProtocol owns /dev/fb2. Leave frame dumping off for normal boots.
+if requested fb2 libNacFb2Shim.so; then
+    add_preload ovip-core-ssw-export-protocol.service /tmp/nac/libNacFb2Shim.so || :
+fi
+
 master_preload=
-if $BB test -e /nac-full/compat/luc && $BB test -f /nac-full/helpers/libNacLucCompat.so; then
+iio_dir=
+luc_unit=
+if requested luc libNacLucCompat.so; then
+    IFS= read -r luc_unit < /nac-full/compat/luc || luc_unit=
     master_preload=/tmp/nac/libNacLucCompat.so
 fi
-if $BB test -e /nac-full/compat/erg && $BB test -f /nac-full/helpers/libNacErgDefaults.so; then
+if requested erg libNacErgDefaults.so; then
     master_preload="${master_preload:+$master_preload:}/tmp/nac/libNacErgDefaults.so"
 fi
-if $BB test -n "$master_preload"; then
-    luc_unit=
-    if $BB test -e /nac-full/compat/luc; then
-        IFS= read -r luc_unit < /nac-full/compat/luc || luc_unit=
+if requested iio libNacIioShim.so; then
+    # Keep a provisioned ImageIO store, or use RAM on a read-only stock root.
+    if ! $BB test -d /mnt/root/var/lib/nac-iio; then
+        iio_dir=/run/nac-iio
+        $BB mkdir -p "$iio_dir" || exit 1
     fi
-    add_preload "$master" "$master_preload" "$luc_unit" || :
+    master_preload="${master_preload:+$master_preload:}/tmp/nac/libNacIioShim.so"
+fi
+if $BB test -n "$master_preload"; then
+    add_preload "$master" "$master_preload" "$luc_unit" "$iio_dir" || :
 fi

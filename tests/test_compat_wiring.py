@@ -1,4 +1,4 @@
-"""Offline tests for opt-in guest compatibility staging."""
+"""Offline tests for native launcher and guest compatibility staging."""
 import os
 from pathlib import Path
 import subprocess
@@ -28,6 +28,7 @@ class CompatStageTests(unittest.TestCase):
         self.bb.write_text('#!/bin/sh\ncmd=$1; shift\nexec "$cmd" "$@"\n')
         self.bb.chmod(0o755)
         script = STAGE.read_text().replace('/run/nac-etc-systemd', str(self.units))
+        script = script.replace('/run/nac-iio', str(self.root / 'run/nac-iio'))
         script = script.replace('/nac-full/', str(self.payload) + '/')
         script = script.replace('/mnt/root/', str(self.root / 'guest') + '/')
         self.script = self.root / 'stage.sh'
@@ -35,7 +36,7 @@ class CompatStageTests(unittest.TestCase):
 
     def enable(self, name, lib, value=''):
         (self.payload / 'compat' / name).write_text(value)
-        (self.payload / 'helpers' / lib).touch()
+        (self.payload / 'helpers' / lib).write_bytes(b'shim')
 
     def run_stage(self):
         return subprocess.run(['sh', str(self.script)], env=dict(os.environ, BB=str(self.bb)),
@@ -66,10 +67,37 @@ class CompatStageTests(unittest.TestCase):
         self.assertIn('exec 3<>/dev/gyro', fifo)
         self.assertIn('[ ! -p /dev/gyro ]', fifo)
 
-    def test_missing_library_does_not_activate(self):
-        (self.payload / 'compat/gyro').touch()
-        self.run_stage()
+    def test_masked_sensor_stays_masked(self):
+        (self.units / SENSOR).unlink()
+        (self.units / SENSOR).symlink_to('/dev/null')
+        self.enable('gyro', 'libNacGyroSleep.so')
+        self.assertIn('reason=sensor-masked', self.run_stage().stdout)
+        self.assertFalse((self.units / (SENSOR + '.d')).exists())
         self.assertFalse((self.units / 'nac-gyro-fifo.service').exists())
+
+    def test_missing_libraries_are_logged(self):
+        names = ('gyro', 'vlow', 'erg', 'luc', 'iio', 'fb2')
+        for name in names:
+            (self.payload / 'compat' / name).touch()
+        result = self.run_stage()
+        for name in names:
+            self.assertIn(f'feature={name} enabled=0 reason=library-missing', result.stdout)
+        self.assertFalse((self.units / 'nac-gyro-fifo.service').exists())
+        self.assertFalse(list(self.units.rglob('zzz-nac-compat.conf')))
+
+    def test_iio_composes_with_erg_and_fb2_targets_export_protocol(self):
+        self.enable('erg', 'libNacErgDefaults.so')
+        self.enable('iio', 'libNacIioShim.so')
+        self.enable('fb2', 'libNacFb2Shim.so')
+        self.run_stage()
+        master = (self.units / (MASTER + '.d/zzz-nac-compat.conf')).read_text()
+        self.assertIn('libNacErgDefaults.so:/tmp/nac/libNacIioShim.so:/old.so', master)
+        self.assertIn(f'Environment=IIO_DIR={self.root}/run/nac-iio', master)
+        self.assertTrue((self.root / 'run/nac-iio').is_dir())
+        self.assertNotIn('Fb2', master)
+        export = self.units / 'ovip-core-ssw-export-protocol.service.d'
+        self.assertIn('LD_PRELOAD=/tmp/nac/libNacFb2Shim.so',
+                      (export / 'zzz-nac-compat.conf').read_text())
 
     def test_complex_existing_preload_is_not_overwritten(self):
         (self.units / MASTER).write_text('[Service]\nEnvironment="LD_PRELOAD=/old.so OTHER=1"\n')
@@ -90,6 +118,79 @@ class CompatStageTests(unittest.TestCase):
         self.assertIn('with-light-no-nav', code)
         self.assertIn('navapp.service navkit.service', (OVERLAY / 'stage.sh').read_text())
         self.assertIn('navigation=unchanged', code)
+
+
+class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.guest = self.root / 'emulator-rt/guest'
+        self.guest.mkdir(parents=True)
+        (self.guest / 'stock-overlay').symlink_to(OVERLAY)
+        self.assets = self.root / 'external assets'
+        self.external = self.assets / 'emulator-rt/guest'
+        self.external.mkdir(parents=True)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith('NAC_')}
+
+    def pack(self, **flags):
+        # Execute the launcher's actual archive block against isolated fixture libraries.
+        code = (ROOT / 'run-native-qemu.sh').read_text()
+        start = code.index('    compat_root="$tmp/compat/nac-full"')
+        end = code.index('    if [ "$light" = 1 ];', start)
+        result = subprocess.run(['sh', '-eu', '-c', code[start:end]], cwd=self.root,
+                                env=dict(self.env, tmp=str(self.root), assets=str(self.assets), **flags),
+                                capture_output=True, text=True, check=True)
+        out = self.root / 'unpacked'
+        out.mkdir()
+        subprocess.run(['sh', '-c', 'gzip -dc ../boot.img | cpio -id'], cwd=out,
+                       check=True, capture_output=True)
+        return out / 'nac-full', result.stderr
+
+    def test_auto_and_cached_initrd_refresh(self):
+        for lib in ('libNacVLowStub.so', 'libNacErgDefaults.so', 'libNacIioShim.so',
+                    'libNacFb2Shim.so', 'libNacLucCompat.so'):
+            (self.guest / lib).write_bytes(b'shim')
+        (self.external / 'libNacGyroSleep.so').write_bytes(b'shim')
+        payload, _ = self.pack()
+        self.assertEqual({p.name for p in (payload / 'compat').iterdir()}, {'vlow', 'gyro', 'erg'})
+        for path in ('stage.sh', 'scripts/compat-stage.sh', 'scripts/gyro-fifo.sh',
+                     'scripts/sensordatatx-wait.sh', 'scripts/sensordatatx-ready.sh'):
+            self.assertEqual((payload / path).read_bytes(), (OVERLAY / path).read_bytes())
+
+    def test_opt_out_and_builder_spellings(self):
+        for lib in ('libNacVLowStub.so', 'libNacGyroSleep.so', 'libNacErgDefaults.so',
+                    'libNaciioShim.so', 'libNacfb2Shim.so', 'libNacLucCompat.so'):
+            (self.guest / lib).write_bytes(b'shim')
+        payload, _ = self.pack(NAC_VLOW_STUB='0', NAC_GYRO_SLEEP='0', NAC_ERG_DEFAULTS='0',
+                               NAC_LUC_COMPAT='1', NAC_LUC_UNIT='navapp.service',
+                               NAC_IIO_SHIM='1', NAC_FB2_SHIM='1')
+        self.assertEqual({p.name for p in (payload / 'compat').iterdir()}, {'luc', 'iio', 'fb2'})
+        self.assertEqual((payload / 'compat/luc').read_text(), 'navapp.service\n')
+        self.assertEqual({p.name for p in (payload / 'helpers').iterdir()},
+                         {'libNacIioShim.so', 'libNacFb2Shim.so', 'libNacLucCompat.so'})
+
+    def test_missing_libs_keep_readiness_scripts(self):
+        payload, log = self.pack(NAC_IIO_SHIM='1', NAC_FB2_SHIM='1', NAC_LUC_COMPAT='1')
+        self.assertEqual(log.count('reason=library-missing'), 6)
+        self.assertFalse((payload / 'compat').exists())
+        self.assertTrue((payload / 'scripts/sensordatatx-wait.sh').is_file())
+
+    def test_bsi_rejects_disabled_peer(self):
+        result = subprocess.run(['sh', ROOT / 'run-native-qemu.sh', '--stock-os', '--print-config'],
+                                env=dict(self.env, NAC_BSI_LOOP='1', NAC_NATIVE_VUC_SYNC='0'),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('requires NAC_NATIVE_VUC_SYNC=1', result.stderr)
+
+    def test_bsi_arms_peer_and_announces_queue(self):
+        for custom in ('', '/tmp/bsi queue'):
+            result = subprocess.run(['sh', ROOT / 'run-native-qemu.sh', '--stock-os', '--print-config'],
+                                    env=dict(self.env, NAC_BSI_LOOP='1', NAC_VUC_INJECT_PATH=custom),
+                                    check=True, capture_output=True, text=True)
+            self.assertIn('NAC_NATIVE_VUC_SYNC=1 source=bsi-loop', result.stderr)
+            self.assertIn('vuc_inject=1', result.stdout)
+            self.assertIn('NAC_VUC_INJECT path=' + (custom or 'per-run'), result.stdout)
 
 
 if __name__ == '__main__':

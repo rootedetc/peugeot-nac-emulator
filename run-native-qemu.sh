@@ -1024,6 +1024,19 @@ fi
 # byte-identical and an unpatched QEMU simply ignores the variable.
 # NAC_VUC_HOME_TRIGGER_PATH is a separate channel: it is inherited unchanged and
 # still needs no prompt from this script (tools/w91_carousel_probe.py sets it).
+# An external BSI writes the advertised queue. Only the synced peer polls it.
+case ${NAC_BSI_LOOP:-0} in
+    0) ;;
+    1)
+        if [ "${NAC_NATIVE_VUC_SYNC:-1}" != 1 ]; then
+            echo 'NAC_BSI_LOOP=1 requires NAC_NATIVE_VUC_SYNC=1' >&2
+            exit 2
+        fi
+        export NAC_NATIVE_VUC_SYNC=1
+        echo 'NAC_NATIVE_VUC_SYNC=1 source=bsi-loop' >&2
+        ;;
+    *) echo 'NAC_BSI_LOOP must be 0 or 1' >&2; exit 2 ;;
+esac
 vuc_inject=0
 if [ "$stock_ui" = 1 ] || [ "$vcar" = 1 ] || \
    [ "${NAC_NATIVE_VUC_SYNC:-0}" = 1 ] || [ -n "${NAC_VUC_INJECT_PATH:-}" ]; then
@@ -2443,23 +2456,36 @@ EOF
         cat "$tmp/boot.img" "$guest_hook_cpio" > "$tmp/boot-hooks.img"
         mv "$tmp/boot-hooks.img" "$tmp/boot.img"
     fi
-    # Stage only explicitly enabled, already-built compatibility libraries.
+    # Refresh the entry point and its helpers even with a cached stock initrd.
     compat_root="$tmp/compat/nac-full"
-    for spec in "${NAC_VLOW_STUB:-0}:libNacVLowStub.so:vlow" \
-                "${NAC_GYRO_SLEEP:-0}:libNacGyroSleep.so:gyro" \
-                "${NAC_ERG_DEFAULTS:-0}:libNacErgDefaults.so:erg" \
-                "${NAC_LUC_COMPAT:-0}:libNacLucCompat.so:luc"; do
-        enabled=${spec%%:*}; rest=${spec#*:}; lib=${rest%%:*}; feature=${rest#*:}
-        [ "$enabled" = 1 ] || continue
-        lib_path="emulator-rt/guest/$lib"
-        [ -s "$lib_path" ] || lib_path="$assets/emulator-rt/guest/$lib"
-        if [ ! -s "$lib_path" ]; then
-            echo "NAC_COMPAT feature=$feature enabled=0 reason=library-missing" >&2
-            continue
+    compat_src=emulator-rt/guest/stock-overlay
+    mkdir -p "$compat_root/scripts"
+    cp "$compat_src/stage.sh" "$compat_root/"
+    for helper in compat-stage gyro-fifo sensordatatx-ready sensordatatx-wait; do
+        cp "$compat_src/scripts/$helper.sh" "$compat_root/scripts/"
+    done
+
+    stage_compat_lib() {
+        enabled=$1 feature=$2 lib=$3
+        case "$enabled" in
+            0) return 0 ;;
+            auto|1) ;;
+            *) echo "NAC_COMPAT feature=$feature enabled=0 reason=invalid-flag" >&2; return 0 ;;
+        esac
+        # Older IIO/FB2 builders emitted lowercase stems on case-sensitive hosts.
+        for dir in emulator-rt/guest "$assets/emulator-rt/guest"; do
+            for name in "$lib" "${4:-$lib}"; do
+                lib_path="$dir/$name"
+                if [ -f "$lib_path" ] && [ -s "$lib_path" ]; then break 2; fi
+            done
+        done
+        if [ ! -f "$lib_path" ] || [ ! -s "$lib_path" ]; then
+            echo "NAC_COMPAT feature=$feature enabled=0 reason=library-missing library=$lib" >&2
+            return 0
         fi
         if [ "$feature" = luc ]; then
             case ${NAC_LUC_UNIT:-} in
-                ''|*[!A-Za-z0-9_.@-]*) echo 'NAC_COMPAT feature=luc enabled=0 reason=invalid-unit' >&2; continue ;;
+                ''|*[!A-Za-z0-9_.@-]*) echo 'NAC_COMPAT feature=luc enabled=0 reason=invalid-unit' >&2; return 0 ;;
             esac
         fi
         mkdir -p "$compat_root/helpers" "$compat_root/compat"
@@ -2469,11 +2495,16 @@ EOF
         else
             : > "$compat_root/compat/$feature"
         fi
-    done
-    if [ -d "$compat_root" ]; then
-        (cd "$tmp/compat" && find nac-full -print | sort | cpio -o -H newc > "$tmp/compat.cpio")
-        gzip -c "$tmp/compat.cpio" >> "$tmp/boot.img"
-    fi
+        echo "NAC_COMPAT feature=$feature staged=1 mode=$enabled" >&2
+    }
+    stage_compat_lib "${NAC_VLOW_STUB:-auto}" vlow libNacVLowStub.so
+    stage_compat_lib "${NAC_GYRO_SLEEP:-auto}" gyro libNacGyroSleep.so
+    stage_compat_lib "${NAC_ERG_DEFAULTS:-auto}" erg libNacErgDefaults.so
+    stage_compat_lib "${NAC_LUC_COMPAT:-0}" luc libNacLucCompat.so
+    stage_compat_lib "${NAC_IIO_SHIM:-0}" iio libNacIioShim.so libNaciioShim.so
+    stage_compat_lib "${NAC_FB2_SHIM:-0}" fb2 libNacFb2Shim.so libNacfb2Shim.so
+    (cd "$tmp/compat" && find nac-full -print | sort | cpio -o -H newc > "$tmp/compat.cpio")
+    gzip -c "$tmp/compat.cpio" >> "$tmp/boot.img"
     if [ "$light" = 1 ]; then
         light_root="$tmp/light/nac-full/run/systemd/system"
         for unit in ovip-sys-swl-app-installer ovip-sys-mirrorlink; do
