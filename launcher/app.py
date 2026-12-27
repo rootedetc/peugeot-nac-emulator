@@ -1,0 +1,1158 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Minimal dark PySide6 desktop launcher for the PSA NAC Wave 4 Emulator."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import subprocess
+
+from PySide6.QtCore import QProcess, QRectF, Qt, QThread, QUrl, Signal
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QFont,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QCheckBox,
+    QDialog,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from launcher import (
+    APP_SUBTITLE,
+    APP_TITLE,
+    GITHUB_URL,
+    ISSUES_URL,
+    __version__,
+)
+from launcher.config import (
+    VALID_MEMORY_OPTIONS,
+    LauncherConfig,
+    load_config,
+    reset_defaults,
+    save_config,
+)
+from launcher.runner import (
+    REPO_ROOT,
+    SetupStatus,
+    build_launch_command,
+    build_qemu_command,
+    detect_setup_status,
+    list_guest_hooks,
+)
+
+DARK_STYLESHEET = """
+QMainWindow, QDialog {
+    background-color: #19191b;
+    color: #f4f4f6;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", sans-serif;
+    font-size: 13px;
+}
+
+QWidget {
+    color: #f4f4f6;
+}
+
+QLabel#TitleLabel {
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+QLabel#SubtitleLabel {
+    font-size: 13px;
+    color: #9c9ca6;
+}
+
+QLabel#VersionBadge {
+    background-color: #26262b;
+    border: 1px solid #34343a;
+    border-radius: 10px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #c9c9d1;
+}
+
+QLabel#ModePill {
+    background-color: #222225;
+    border: 1px solid #34343a;
+    border-radius: 18px;
+    padding: 0 16px;
+    min-height: 36px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #e4e4ea;
+}
+
+QLabel#SectionHeader {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: #8e8e98;
+    text-transform: uppercase;
+}
+
+QLabel#MutedLabel {
+    color: #8e8e98;
+    font-size: 12px;
+}
+
+QLabel#PathDisplay {
+    color: #d4d4dc;
+    font-size: 12px;
+}
+
+QFrame#Card {
+    background-color: #222225;
+    border: 1px solid #34343a;
+    border-radius: 12px;
+}
+
+QPushButton {
+    background-color: #26262a;
+    border: 1px solid #34343a;
+    border-radius: 8px;
+    padding: 6px 12px;
+    color: #f4f4f6;
+    font-weight: 500;
+}
+
+QPushButton:hover {
+    background-color: #2f2f35;
+    border-color: #46464f;
+}
+
+QPushButton:pressed {
+    background-color: #1f1f23;
+}
+
+QPushButton:disabled {
+    color: #6c6c75;
+    background-color: #202024;
+    border-color: #2b2b30;
+}
+
+QPushButton#GearButton {
+    background-color: #222225;
+    border: 1px solid #34343a;
+    border-radius: 10px;
+    min-width: 34px;
+    max-width: 34px;
+    min-height: 34px;
+    max-height: 34px;
+    font-size: 16px;
+    padding: 0;
+}
+
+QPushButton#GearButton:hover {
+    background-color: #2d2d33;
+    border-color: #4b4b55;
+}
+
+QPushButton#LaunchButton {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #9c56d9, stop:1 #f07b6e);
+    border: none;
+    border-radius: 18px;
+    min-height: 40px;
+    padding: 0 24px;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+QPushButton#LaunchButton:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #a965e3, stop:1 #f58a7e);
+}
+
+QPushButton#LaunchButton:pressed {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8947c4, stop:1 #dc6b5e);
+}
+
+QPushButton#LaunchButton[state="setup"] {
+    background: #2b2b31;
+    border: 1px solid #484852;
+    color: #f4f4f6;
+}
+
+QPushButton#LaunchButton[state="setup"]:hover {
+    background: #35353d;
+    border-color: #5b5b67;
+}
+
+QPushButton#LaunchButton[state="running"] {
+    background: #3a2328;
+    border: 1px solid #783b45;
+    color: #ffd5dc;
+}
+
+QPushButton#LinkButton {
+    background: transparent;
+    border: none;
+    color: #9c9ca6;
+    font-size: 12px;
+    padding: 2px 6px;
+}
+
+QPushButton#LinkButton:hover {
+    color: #ffffff;
+}
+
+QPushButton#SegmentedButton {
+    background-color: #1c1c1f;
+    border: 1px solid #34343a;
+    border-radius: 14px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #a6a6b0;
+}
+
+QPushButton#SegmentedButton:checked {
+    background-color: #ec6b86;
+    border-color: #ec6b86;
+    color: #ffffff;
+}
+
+QPushButton#SegmentedButton:hover:!checked {
+    background-color: #28282d;
+    color: #f4f4f6;
+}
+
+QLineEdit {
+    background-color: #1b1b1e;
+    border: 1px solid #34343a;
+    border-radius: 8px;
+    padding: 6px 10px;
+    color: #f4f4f6;
+    font-size: 12px;
+}
+
+QLineEdit:focus {
+    border-color: #9c56d9;
+}
+
+QCheckBox {
+    spacing: 10px;
+    font-size: 13px;
+    color: #ededf2;
+}
+
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    border: 1px solid #46464f;
+    background-color: #1c1c1f;
+}
+
+QCheckBox::indicator:hover {
+    border-color: #ec6b86;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #ec6b86;
+    border-color: #ec6b86;
+}
+
+QTabWidget::pane {
+    border: 1px solid #34343a;
+    border-radius: 12px;
+    background-color: #222225;
+    top: -1px;
+}
+
+QTabBar::tab {
+    background-color: transparent;
+    color: #9c9ca6;
+    padding: 8px 18px;
+    margin-right: 4px;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    font-weight: 600;
+}
+
+QTabBar::tab:selected {
+    background-color: #222225;
+    color: #ffffff;
+    border: 1px solid #34343a;
+    border-bottom-color: #222225;
+}
+
+QPlainTextEdit {
+    background-color: #141416;
+    border: 1px solid #34343a;
+    border-radius: 8px;
+    color: #d7d7df;
+    font-family: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    font-size: 11px;
+    padding: 8px;
+}
+
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+"""
+
+
+def create_app_icon_pixmap(size: int = 44) -> QPixmap:
+    """Generate a crisp dark-purple/coral NAC Wave emblem without external assets."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+    rect = QRectF(1.5, 1.5, size - 3.0, size - 3.0)
+    grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+    grad.setColorAt(0.0, QColor("#9c56d9"))
+    grad.setColorAt(1.0, QColor("#f07b6e"))
+
+    bg_path = QPainterPath()
+    bg_path.addRoundedRect(rect, size * 0.26, size * 0.26)
+    painter.fillPath(bg_path, grad)
+
+    # Subtle inner dark inset to give a cockpit display feel
+    inner_rect = rect.adjusted(3.5, 3.5, -3.5, -3.5)
+    inner_path = QPainterPath()
+    inner_path.addRoundedRect(inner_rect, size * 0.18, size * 0.18)
+    painter.fillPath(inner_path, QColor(25, 25, 27, 215))
+
+    # Crisp stylized waveform / NAC screen arc
+    wave = QPainterPath()
+    w = inner_rect.width()
+    h = inner_rect.height()
+    x0 = inner_rect.left()
+    y0 = inner_rect.top()
+    wave.moveTo(x0 + w * 0.16, y0 + h * 0.62)
+    wave.cubicTo(
+        x0 + w * 0.34,
+        y0 + h * 0.20,
+        x0 + w * 0.50,
+        y0 + h * 0.86,
+        x0 + w * 0.84,
+        y0 + h * 0.36,
+    )
+
+    pen = QPen(QColor("#ffffff"))
+    pen.setWidthF(max(2.2, size * 0.065))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    painter.drawPath(wave)
+
+    painter.end()
+    return pixmap
+
+
+class QemuBuildThread(QThread):
+    """Run tools/build_qemu_native.sh in the background and stream output."""
+
+    output_line = Signal(str)
+    finished_build = Signal(int)
+
+    def __init__(self, repo_root: Path, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._repo_root = repo_root
+        self._proc: subprocess.Popen[str] | None = None
+
+    def run(self) -> None:
+        cmd = build_qemu_command()
+        try:
+            self._proc = subprocess.Popen(
+                cmd,
+                cwd=str(self._repo_root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            assert self._proc.stdout is not None
+            for line in self._proc.stdout:
+                self.output_line.emit(line.rstrip("\n"))
+            rc = self._proc.wait()
+        except OSError as exc:
+            self.output_line.emit(f"Failed to start build: {exc}")
+            rc = 1
+        self.finished_build.emit(rc)
+
+    def cancel(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
+            self._proc.terminate()
+
+
+class QemuBuildDialog(QDialog):
+    """Background QEMU build dialog with a collapsible build log."""
+
+    build_succeeded = Signal()
+
+    def __init__(self, repo_root: Path, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Build Native QEMU")
+        self.setMinimumWidth(520)
+        self._repo_root = repo_root
+        self._thread: QemuBuildThread | None = None
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(12)
+
+        self._status_label = QLabel("Building patched qemu-system-arm via tools/build_qemu_native.sh…")
+        self._status_label.setWordWrap(True)
+        layout.addWidget(self._status_label)
+
+        self._toggle_log_btn = QPushButton("Show build log ▾")
+        self._toggle_log_btn.setCheckable(True)
+        self._toggle_log_btn.setChecked(False)
+        self._toggle_log_btn.toggled.connect(self._on_toggle_log)
+        layout.addWidget(self._toggle_log_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+
+        self._log_view = QPlainTextEdit()
+        self._log_view.setReadOnly(True)
+        self._log_view.setMinimumHeight(220)
+        self._log_view.setVisible(False)
+        layout.addWidget(self._log_view)
+
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        self._close_btn = QPushButton("Cancel")
+        self._close_btn.clicked.connect(self._on_close_clicked)
+        btn_row.addWidget(self._close_btn)
+        layout.addLayout(btn_row)
+
+        self._start_build()
+
+    def _on_toggle_log(self, checked: bool) -> None:
+        self._log_view.setVisible(checked)
+        self._toggle_log_btn.setText("Hide build log ▴" if checked else "Show build log ▾")
+        self.adjustSize()
+
+    def _start_build(self) -> None:
+        self._thread = QemuBuildThread(self._repo_root, self)
+        self._thread.output_line.connect(self._append_log)
+        self._thread.finished_build.connect(self._on_build_finished)
+        self._thread.start()
+
+    def _append_log(self, line: str) -> None:
+        self._log_view.appendPlainText(line)
+
+    def _on_build_finished(self, rc: int) -> None:
+        if rc == 0:
+            self._status_label.setText("QEMU build completed successfully.")
+            self._close_btn.setText("Done")
+            self.build_succeeded.emit()
+        else:
+            self._status_label.setText(
+                f"QEMU build exited with code {rc}. Expand the build log for details."
+            )
+            self._toggle_log_btn.setChecked(True)
+            self._close_btn.setText("Close")
+
+    def _on_close_clicked(self) -> None:
+        if self._thread is not None and self._thread.isRunning():
+            self._thread.cancel()
+            self._thread.wait(2000)
+        self.accept()
+
+
+class SettingsDialog(QDialog):
+    """Two-tab Settings modal (General | Controls)."""
+
+    settings_changed = Signal(LauncherConfig)
+
+    def __init__(
+        self,
+        config: LauncherConfig,
+        repo_root: Path,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Settings")
+        self.setMinimumSize(560, 560)
+        self._config = config.normalized()
+        self._repo_root = repo_root
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(20, 20, 20, 16)
+        outer.setSpacing(14)
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_general_tab(), "General")
+        tabs.addTab(self._build_controls_tab(), "Controls")
+        outer.addWidget(tabs, 1)
+
+        # Bottom bar: helper note + Set defaults + Done
+        bottom = QHBoxLayout()
+        note = QLabel("Saved to ~/.config/psa-nac-emulator/config.json")
+        note.setObjectName("MutedLabel")
+        bottom.addWidget(note)
+        bottom.addStretch(1)
+
+        defaults_btn = QPushButton("Set defaults")
+        defaults_btn.clicked.connect(self._on_reset_defaults)
+        bottom.addWidget(defaults_btn)
+
+        done_btn = QPushButton("Done")
+        done_btn.clicked.connect(self.accept)
+        bottom.addWidget(done_btn)
+
+        outer.addLayout(bottom)
+
+        self._load_into_widgets()
+
+    def _build_general_tab(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(16)
+
+        # Launch options checkboxes
+        opts_header = QLabel("LAUNCH OPTIONS")
+        opts_header.setObjectName("SectionHeader")
+        layout.addWidget(opts_header)
+
+        self._cb_audio_live = QCheckBox("Live audio (--audio-live)")
+        self._cb_light_mode = QCheckBox("Light mode (--light)")
+        self._cb_fit_screen = QCheckBox("Fit to screen (--scale 2)")
+        self._cb_headless = QCheckBox("Headless console (--headless)")
+
+        for cb in (
+            self._cb_audio_live,
+            self._cb_light_mode,
+            self._cb_fit_screen,
+            self._cb_headless,
+        ):
+            cb.toggled.connect(self._sync_from_widgets)
+            layout.addWidget(cb)
+
+        # Paths section
+        paths_header = QLabel("PATHS")
+        paths_header.setObjectName("SectionHeader")
+        layout.addWidget(paths_header)
+
+        self._fw_edit = self._add_path_row(
+            layout,
+            "Firmware / Assets directory",
+            "Change…",
+            self._pick_firmware_dir,
+        )
+        self._usb_edit = self._add_path_row(
+            layout,
+            "USB MP3 folder",
+            "Select…",
+            self._pick_usb_dir,
+        )
+        self._nav_edit = self._add_path_row(
+            layout,
+            "Navigation map image",
+            "Select…",
+            self._pick_nav_map,
+        )
+        self._snap_edit = self._add_path_row(
+            layout,
+            "Snapshot folder",
+            "Select…",
+            self._pick_snapshot_dir,
+        )
+
+        # Snapshot mode toggle (Off | Save | Load)
+        snap_mode_row = QHBoxLayout()
+        snap_mode_lbl = QLabel("Snapshot mode")
+        snap_mode_lbl.setObjectName("MutedLabel")
+        snap_mode_row.addWidget(snap_mode_lbl)
+        snap_mode_row.addStretch(1)
+
+        self._snap_group = QButtonGroup(self)
+        self._snap_group.setExclusive(True)
+        self._snap_buttons: dict[str, QPushButton] = {}
+        for key, label in (("off", "Off"), ("save", "Save"), ("load", "Load")):
+            btn = QPushButton(label)
+            btn.setObjectName("SegmentedButton")
+            btn.setCheckable(True)
+            btn.clicked.connect(self._sync_from_widgets)
+            self._snap_group.addButton(btn)
+            self._snap_buttons[key] = btn
+            snap_mode_row.addWidget(btn)
+        layout.addLayout(snap_mode_row)
+
+        # QEMU section
+        qemu_header = QLabel("QEMU")
+        qemu_header.setObjectName("SectionHeader")
+        layout.addWidget(qemu_header)
+
+        qemu_row = QHBoxLayout()
+        self._qemu_path_label = QLabel()
+        self._qemu_path_label.setObjectName("PathDisplay")
+        self._qemu_path_label.setWordWrap(True)
+        qemu_row.addWidget(self._qemu_path_label, 1)
+
+        self._build_qemu_btn = QPushButton("Build QEMU")
+        self._build_qemu_btn.clicked.connect(self._on_build_qemu)
+        qemu_row.addWidget(self._build_qemu_btn)
+        layout.addLayout(qemu_row)
+
+        # Memory selector (1G | 2G | 4G)
+        mem_header = QLabel("MEMORY")
+        mem_header.setObjectName("SectionHeader")
+        layout.addWidget(mem_header)
+
+        mem_row = QHBoxLayout()
+        self._mem_group = QButtonGroup(self)
+        self._mem_group.setExclusive(True)
+        self._mem_buttons: dict[str, QPushButton] = {}
+        for mem in VALID_MEMORY_OPTIONS:
+            btn = QPushButton(mem)
+            btn.setObjectName("SegmentedButton")
+            btn.setCheckable(True)
+            btn.clicked.connect(self._sync_from_widgets)
+            self._mem_group.addButton(btn)
+            self._mem_buttons[mem] = btn
+            mem_row.addWidget(btn)
+        mem_row.addStretch(1)
+        layout.addLayout(mem_row)
+
+        layout.addStretch(1)
+        scroll.setWidget(content)
+        return scroll
+
+    def _build_controls_tab(self) -> QWidget:
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(12)
+
+        sections = [
+            (
+                "Touch & Display",
+                "Click and drag inside the QEMU window to interact with the 1920×720 "
+                "NAC capacitive touchscreen. Enable 'Fit to screen (--scale 2)' to "
+                "fit the panel to smaller laptop displays.",
+            ),
+            (
+                "Quick Buttons & Virtual Car",
+                "Hardware piano keys (Audio, Nav, Climate, Apps, Phone, Vehicle) can be "
+                "triggered via tools/nac_quick_buttons.py while the emulator is running.",
+            ),
+            (
+                "Snapshots",
+                "Select a Snapshot folder and set Snapshot mode to 'Save' to start a "
+                "snapshot-capable session, then switch to 'Load' to resume instantly.",
+            ),
+            (
+                "Guest Hooks",
+                "Place opt-in *.sh scripts in your Guest Hooks folder. They are staged "
+                "RAM-only after REPORT_DONE via --guest-hook without modifying firmware.",
+            ),
+        ]
+
+        for title, body in sections:
+            card = QFrame()
+            card.setObjectName("Card")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(14, 12, 14, 12)
+            card_layout.setSpacing(4)
+
+            t_lbl = QLabel(title)
+            t_lbl.setStyleSheet("font-weight: 600; color: #ffffff;")
+            b_lbl = QLabel(body)
+            b_lbl.setObjectName("MutedLabel")
+            b_lbl.setWordWrap(True)
+
+            card_layout.addWidget(t_lbl)
+            card_layout.addWidget(b_lbl)
+            layout.addWidget(card)
+
+        layout.addStretch(1)
+        return widget
+
+    def _add_path_row(
+        self,
+        parent_layout: QVBoxLayout,
+        label_text: str,
+        button_text: str,
+        callback,
+    ) -> QLineEdit:
+        container = QVBoxLayout()
+        container.setSpacing(4)
+
+        lbl = QLabel(label_text)
+        lbl.setObjectName("MutedLabel")
+        container.addWidget(lbl)
+
+        row = QHBoxLayout()
+        edit = QLineEdit()
+        edit.setPlaceholderText("Not configured")
+        edit.editingFinished.connect(self._sync_from_widgets)
+        row.addWidget(edit, 1)
+
+        btn = QPushButton(button_text)
+        btn.clicked.connect(callback)
+        row.addWidget(btn)
+
+        container.addLayout(row)
+        parent_layout.addLayout(container)
+        return edit
+
+    def _load_into_widgets(self) -> None:
+        self._cb_audio_live.blockSignals(True)
+        self._cb_light_mode.blockSignals(True)
+        self._cb_fit_screen.blockSignals(True)
+        self._cb_headless.blockSignals(True)
+
+        self._cb_audio_live.setChecked(self._config.audio_live)
+        self._cb_light_mode.setChecked(self._config.light_mode)
+        self._cb_fit_screen.setChecked(self._config.fit_to_screen)
+        self._cb_headless.setChecked(self._config.headless)
+
+        self._cb_audio_live.blockSignals(False)
+        self._cb_light_mode.blockSignals(False)
+        self._cb_fit_screen.blockSignals(False)
+        self._cb_headless.blockSignals(False)
+
+        self._fw_edit.setText(self._config.firmware_dir)
+        self._usb_edit.setText(self._config.usb_mp3_dir)
+        self._nav_edit.setText(self._config.nav_map_img)
+        self._snap_edit.setText(self._config.snapshot_dir)
+
+        snap_btn = self._snap_buttons.get(self._config.snapshot_mode, self._snap_buttons["off"])
+        snap_btn.setChecked(True)
+
+        mem_btn = self._mem_buttons.get(self._config.memory, self._mem_buttons["2G"])
+        mem_btn.setChecked(True)
+
+        self._refresh_qemu_status()
+
+    def _refresh_qemu_status(self) -> None:
+        status = detect_setup_status(self._config, repo_root=self._repo_root)
+        if status.qemu_path is not None:
+            self._qemu_path_label.setText(str(status.qemu_path))
+        else:
+            self._qemu_path_label.setText(
+                "Not detected (expected ~/nac-qemu-native/qemu-system-arm)"
+            )
+
+    def _sync_from_widgets(self) -> None:
+        snap_mode = "off"
+        for key, btn in self._snap_buttons.items():
+            if btn.isChecked():
+                snap_mode = key
+                break
+
+        memory = "2G"
+        for key, btn in self._mem_buttons.items():
+            if btn.isChecked():
+                memory = key
+                break
+
+        self._config = LauncherConfig(
+            firmware_dir=self._fw_edit.text().strip(),
+            usb_mp3_dir=self._usb_edit.text().strip(),
+            nav_map_img=self._nav_edit.text().strip(),
+            snapshot_dir=self._snap_edit.text().strip(),
+            snapshot_mode=snap_mode,
+            guest_hook_dir=self._config.guest_hook_dir,
+            qemu_bin=self._config.qemu_bin,
+            audio_live=self._cb_audio_live.isChecked(),
+            light_mode=self._cb_light_mode.isChecked(),
+            fit_to_screen=self._cb_fit_screen.isChecked(),
+            headless=self._cb_headless.isChecked(),
+            memory=memory,
+        ).normalized()
+
+        save_config(self._config)
+        self.settings_changed.emit(self._config)
+
+    def _pick_firmware_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, "Select Firmware / Assets Directory", self._fw_edit.text() or str(Path.home())
+        )
+        if chosen:
+            self._fw_edit.setText(chosen)
+            self._sync_from_widgets()
+
+    def _pick_usb_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, "Select USB MP3 Folder", self._usb_edit.text() or str(Path.home())
+        )
+        if chosen:
+            self._usb_edit.setText(chosen)
+            self._sync_from_widgets()
+
+    def _pick_nav_map(self) -> None:
+        chosen, _ = QFileDialog.getOpenFileName(
+            self, "Select Navigation Map Image", self._nav_edit.text() or str(Path.home())
+        )
+        if chosen:
+            self._nav_edit.setText(chosen)
+            self._sync_from_widgets()
+
+    def _pick_snapshot_dir(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, "Select Snapshot Folder", self._snap_edit.text() or str(Path.home())
+        )
+        if chosen:
+            self._snap_edit.setText(chosen)
+            if self._snap_buttons["off"].isChecked():
+                self._snap_buttons["load"].setChecked(True)
+            self._sync_from_widgets()
+
+    def _on_build_qemu(self) -> None:
+        dlg = QemuBuildDialog(self._repo_root, self)
+        dlg.build_succeeded.connect(self._on_qemu_built)
+        dlg.exec()
+
+    def _on_qemu_built(self) -> None:
+        self._refresh_qemu_status()
+        self.settings_changed.emit(self._config)
+
+    def _on_reset_defaults(self) -> None:
+        self._config = reset_defaults()
+        save_config(self._config)
+        self._load_into_widgets()
+        self.settings_changed.emit(self._config)
+
+
+class MainWindow(QMainWindow):
+    """Centered minimal dark launcher window."""
+
+    def __init__(self, repo_root: Path | None = None) -> None:
+        super().__init__()
+        self._repo_root = repo_root or REPO_ROOT
+        self._config = load_config()
+        self._status: SetupStatus = detect_setup_status(
+            self._config, repo_root=self._repo_root
+        )
+        self._process: QProcess | None = None
+
+        self.setWindowTitle(APP_TITLE)
+        self.setMinimumSize(520, 480)
+        self.resize(560, 520)
+
+        icon_pixmap = create_app_icon_pixmap(48)
+        self.setWindowIcon(QIcon(icon_pixmap))
+
+        central = QWidget()
+        self.setCentralWidget(central)
+
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(32, 28, 32, 20)
+        outer.setSpacing(0)
+
+        # Centered column container
+        column = QWidget()
+        column.setMaximumWidth(480)
+        col_layout = QVBoxLayout(column)
+        col_layout.setContentsMargins(0, 0, 0, 0)
+        col_layout.setSpacing(18)
+
+        # Header row: icon + title + version badge + settings gear
+        header = QHBoxLayout()
+        header.setSpacing(12)
+
+        icon_lbl = QLabel()
+        icon_lbl.setPixmap(create_app_icon_pixmap(42))
+        icon_lbl.setFixedSize(42, 42)
+        header.addWidget(icon_lbl)
+
+        title_lbl = QLabel(APP_TITLE)
+        title_lbl.setObjectName("TitleLabel")
+        header.addWidget(title_lbl)
+
+        ver_badge = QLabel(f"v{__version__}")
+        ver_badge.setObjectName("VersionBadge")
+        header.addWidget(ver_badge)
+
+        header.addStretch(1)
+
+        gear_btn = QPushButton("⚙")
+        gear_btn.setObjectName("GearButton")
+        gear_btn.setToolTip("Settings")
+        gear_btn.clicked.connect(self._open_settings)
+        header.addWidget(gear_btn)
+
+        col_layout.addLayout(header)
+
+        # Subtitle
+        subtitle = QLabel(APP_SUBTITLE)
+        subtitle.setObjectName("SubtitleLabel")
+        col_layout.addWidget(subtitle)
+
+        # Action row: Mode pill + big gradient Launch button
+        action_row = QHBoxLayout()
+        action_row.setSpacing(10)
+
+        self._mode_pill = QLabel()
+        self._mode_pill.setObjectName("ModePill")
+        self._mode_pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        action_row.addWidget(self._mode_pill)
+
+        self._launch_btn = QPushButton()
+        self._launch_btn.setObjectName("LaunchButton")
+        self._launch_btn.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
+        self._launch_btn.clicked.connect(self._on_primary_action)
+        action_row.addWidget(self._launch_btn, 1)
+
+        col_layout.addLayout(action_row)
+
+        # Firmware row
+        fw_card = QFrame()
+        fw_card.setObjectName("Card")
+        fw_layout = QHBoxLayout(fw_card)
+        fw_layout.setContentsMargins(14, 12, 14, 12)
+        fw_layout.setSpacing(10)
+
+        fw_text_col = QVBoxLayout()
+        fw_text_col.setSpacing(2)
+        fw_title = QLabel("Firmware")
+        fw_title.setStyleSheet("font-weight: 600; color: #ffffff;")
+        self._fw_path_lbl = QLabel()
+        self._fw_path_lbl.setObjectName("MutedLabel")
+        self._fw_path_lbl.setWordWrap(True)
+        fw_text_col.addWidget(fw_title)
+        fw_text_col.addWidget(self._fw_path_lbl)
+        fw_layout.addLayout(fw_text_col, 1)
+
+        fw_btn = QPushButton("+ Select firmware")
+        fw_btn.clicked.connect(self._select_firmware)
+        fw_layout.addWidget(fw_btn)
+
+        col_layout.addWidget(fw_card)
+
+        # Mods / Guest Hooks card
+        hooks_card = QFrame()
+        hooks_card.setObjectName("Card")
+        hooks_layout = QVBoxLayout(hooks_card)
+        hooks_layout.setContentsMargins(14, 12, 14, 14)
+        hooks_layout.setSpacing(10)
+
+        hooks_header = QHBoxLayout()
+        hooks_title = QLabel("Mods / Guest Hooks")
+        hooks_title.setStyleSheet("font-weight: 600; color: #ffffff;")
+        hooks_header.addWidget(hooks_title)
+        hooks_header.addStretch(1)
+
+        self._clear_hook_btn = QPushButton("Clear")
+        self._clear_hook_btn.clicked.connect(self._clear_guest_hook)
+        self._clear_hook_btn.setVisible(False)
+        hooks_header.addWidget(self._clear_hook_btn)
+
+        add_hook_btn = QPushButton("+ Add hook")
+        add_hook_btn.clicked.connect(self._select_guest_hook)
+        hooks_header.addWidget(add_hook_btn)
+        hooks_layout.addLayout(hooks_header)
+
+        self._hooks_body_lbl = QLabel("No hooks installed")
+        self._hooks_body_lbl.setObjectName("MutedLabel")
+        self._hooks_body_lbl.setWordWrap(True)
+        hooks_layout.addWidget(self._hooks_body_lbl)
+
+        col_layout.addWidget(hooks_card)
+
+        # Status line (subtle)
+        self._status_lbl = QLabel("")
+        self._status_lbl.setObjectName("MutedLabel")
+        self._status_lbl.setWordWrap(True)
+        col_layout.addWidget(self._status_lbl)
+
+        col_layout.addStretch(1)
+
+        # Footer links
+        footer = QHBoxLayout()
+        footer.addStretch(1)
+
+        gh_btn = QPushButton("GitHub ↗")
+        gh_btn.setObjectName("LinkButton")
+        gh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        gh_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(GITHUB_URL)))
+        footer.addWidget(gh_btn)
+
+        issue_btn = QPushButton("Report an issue ↗")
+        issue_btn.setObjectName("LinkButton")
+        issue_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        issue_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(ISSUES_URL)))
+        footer.addWidget(issue_btn)
+
+        footer.addStretch(1)
+        col_layout.addLayout(footer)
+
+        # Center the column horizontally
+        center_row = QHBoxLayout()
+        center_row.addStretch(1)
+        center_row.addWidget(column, 1)
+        center_row.addStretch(1)
+        outer.addLayout(center_row, 1)
+
+        self._refresh_ui()
+
+    def _refresh_ui(self) -> None:
+        self._status = detect_setup_status(self._config, repo_root=self._repo_root)
+        self._mode_pill.setText(self._status.mode_label)
+
+        running = (
+            self._process is not None
+            and self._process.state() != QProcess.ProcessState.NotRunning
+        )
+        if running:
+            self._launch_btn.setText("■  Stop Emulator")
+            self._launch_btn.setProperty("state", "running")
+        elif self._status.action_state == "ready":
+            self._launch_btn.setText(self._status.action_label)
+            self._launch_btn.setProperty("state", "ready")
+        else:
+            self._launch_btn.setText(self._status.action_label)
+            self._launch_btn.setProperty("state", "setup")
+
+        self._launch_btn.style().unpolish(self._launch_btn)
+        self._launch_btn.style().polish(self._launch_btn)
+
+        if self._status.firmware_path is not None:
+            self._fw_path_lbl.setText(str(self._status.firmware_path))
+        else:
+            self._fw_path_lbl.setText("No firmware folder selected")
+
+        hook_dir = self._config.guest_hook_dir
+        if hook_dir:
+            hooks = list_guest_hooks(hook_dir)
+            self._clear_hook_btn.setVisible(True)
+            if hooks:
+                self._hooks_body_lbl.setText(
+                    f"{hook_dir}\nHooks: {', '.join(hooks)}"
+                )
+            else:
+                self._hooks_body_lbl.setText(
+                    f"{hook_dir}\nNo *.sh hook scripts found in folder"
+                )
+        else:
+            self._clear_hook_btn.setVisible(False)
+            self._hooks_body_lbl.setText("No hooks installed")
+
+    def _on_primary_action(self) -> None:
+        if (
+            self._process is not None
+            and self._process.state() != QProcess.ProcessState.NotRunning
+        ):
+            self._process.terminate()
+            self._status_lbl.setText("Stopping emulator…")
+            return
+
+        if self._status.action_state == "ready":
+            self._launch_emulator()
+        elif self._status.action_state == "missing_qemu":
+            dlg = QemuBuildDialog(self._repo_root, self)
+            dlg.build_succeeded.connect(self._refresh_ui)
+            dlg.exec()
+        elif self._status.action_state == "missing_firmware":
+            self._select_firmware()
+        else:
+            self._open_settings()
+
+    def _launch_emulator(self) -> None:
+        argv, env_dict = build_launch_command(self._config)
+        proc = QProcess(self)
+        proc.setWorkingDirectory(str(self._repo_root))
+
+        qenv = proc.processEnvironment()
+        for k, v in env_dict.items():
+            qenv.insert(k, v)
+        proc.setProcessEnvironment(qenv)
+
+        proc.finished.connect(self._on_process_finished)
+        proc.errorOccurred.connect(self._on_process_error)
+        proc.start(argv[0], argv[1:])
+
+        self._process = proc
+        self._status_lbl.setText("Emulator running…")
+        self._refresh_ui()
+
+    def _on_process_finished(self, exit_code: int, _exit_status) -> None:
+        if exit_code == 0:
+            self._status_lbl.setText("Emulator exited cleanly.")
+        else:
+            self._status_lbl.setText(f"Emulator exited with code {exit_code}.")
+        self._refresh_ui()
+
+    def _on_process_error(self, error) -> None:
+        QMessageBox.warning(
+            self,
+            "Launch Error",
+            f"Could not start the emulator process ({error}).",
+        )
+        self._refresh_ui()
+
+    def _select_firmware(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self,
+            "Select Firmware / Assets Directory",
+            self._config.firmware_dir or str(Path.home()),
+        )
+        if chosen:
+            self._config.firmware_dir = chosen
+            save_config(self._config)
+            self._refresh_ui()
+
+    def _select_guest_hook(self) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self,
+            "Select Guest Hooks Directory (*.sh)",
+            self._config.guest_hook_dir or str(Path.home()),
+        )
+        if chosen:
+            self._config.guest_hook_dir = chosen
+            save_config(self._config)
+            self._refresh_ui()
+
+    def _clear_guest_hook(self) -> None:
+        self._config.guest_hook_dir = ""
+        save_config(self._config)
+        self._refresh_ui()
+
+    def _open_settings(self) -> None:
+        dlg = SettingsDialog(self._config, self._repo_root, self)
+        dlg.settings_changed.connect(self._on_settings_changed)
+        dlg.exec()
+        self._refresh_ui()
+
+    def _on_settings_changed(self, cfg: LauncherConfig) -> None:
+        self._config = cfg
+        self._refresh_ui()
+
+
+def run_app(argv: list[str] | None = None) -> int:
+    """Create and run the Qt application."""
+    app = QApplication(argv if argv is not None else [])
+    app.setApplicationName(APP_TITLE)
+    app.setApplicationVersion(__version__)
+    app.setStyleSheet(DARK_STYLESHEET)
+
+    font = QFont()
+    font.setPointSize(13)
+    app.setFont(font)
+
+    win = MainWindow()
+    win.show()
+    return app.exec()
