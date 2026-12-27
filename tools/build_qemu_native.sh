@@ -27,22 +27,26 @@ need make 'install make (Xcode CLT on macOS, build-essential on Debian/Ubuntu)'
 need meson 'install meson (brew install meson | apt install meson ninja-build)'
 need ninja 'install ninja (brew install ninja | apt install ninja-build)'
 # Debian/Ubuntu sometimes ship pkgconf without a pkg-config wrapper.
+PKG_CONFIG=pkg-config
 if ! command -v pkg-config >/dev/null 2>&1 && command -v pkgconf >/dev/null 2>&1; then
-    pkg-config() { pkgconf "$@"; }
+    PKG_CONFIG=pkgconf
 fi
-need pkg-config 'install pkg-config (brew install pkg-config | apt install pkg-config)'
+if ! command -v "$PKG_CONFIG" >/dev/null 2>&1; then
+    echo "tools/build_qemu_native.sh: missing build tool 'pkg-config' — install pkg-config (brew install pkg-config | apt install pkg-config)" >&2
+    exit 1
+fi
 if ! command -v cc >/dev/null 2>&1 && ! command -v gcc >/dev/null 2>&1 && \
    ! command -v clang >/dev/null 2>&1; then
     echo "tools/build_qemu_native.sh: missing C compiler — install Xcode CLT (macOS) or build-essential (Debian/Ubuntu)" >&2
     exit 1
 fi
-if ! pkg-config --exists glib-2.0; then
+if ! "$PKG_CONFIG" --exists glib-2.0; then
     echo "tools/build_qemu_native.sh: GLib development files not found (pkg-config glib-2.0)." >&2
     echo "  macOS: brew install glib" >&2
     echo "  Debian/Ubuntu: apt install libglib2.0-dev" >&2
     exit 1
 fi
-if ! pkg-config --exists pixman-1; then
+if ! "$PKG_CONFIG" --exists pixman-1; then
     echo "tools/build_qemu_native.sh: pixman development files not found (pkg-config pixman-1)." >&2
     echo "  macOS: brew install pixman" >&2
     echo "  Debian/Ubuntu: apt install libpixman-1-dev" >&2
