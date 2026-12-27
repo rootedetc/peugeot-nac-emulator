@@ -53,6 +53,7 @@ class Window(QMainWindow):
         self.setWindowTitle('NAC cockpit')
         self.setStyleSheet(STYLE)
         self.bus = Bus(run)
+        backend.attach_bus(self.bus)
         self.bus.key_sink = self.send_key if backend.queue_path else None
         self.bus.key_reason = 'No VUC injection queue configured'
         self.status = QLabel('Demo mode: simulated vehicle; no QEMU connected')
@@ -89,6 +90,8 @@ class Window(QMainWindow):
         vehicle_dock.setWidget(panels.VehiclePanel(self.bus))
         self.addDockWidget(Qt.RightDockWidgetArea, vehicle_dock)
         self.tabifyDockWidget(bus_dock, vehicle_dock)
+        self.can_timer = QTimer(self, interval=10, timeout=backend.flush_can)
+        self.can_timer.start()
         self.timer = QTimer(self, interval=1000, timeout=self.refresh)
         self.timer.start()
         self.refresh()
@@ -111,6 +114,7 @@ class Window(QMainWindow):
 
     def closeEvent(self, event):
         self.timer.stop()
+        self.can_timer.stop()
         self.bus_panel.set_recording(False)
         self.bus.close()
         event.accept()

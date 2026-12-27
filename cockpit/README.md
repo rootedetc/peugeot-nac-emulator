@@ -68,3 +68,18 @@ Cluster: code `14` (Android Auto, stock), **cover only**, as seen in the car; co
 Logs and recordings: `run/`.
 
 `can-table.txt` and `usdt-table.txt` list where each signal sits in the CAN frames the NAC exchanges with the car: interface facts read from `SensorFramework` (firmware 44.07.33.32), with signal names from the [PSA-RE](https://github.com/prototux/PSA-RE) project. Another firmware may differ.
+
+### Packet CAN transport
+
+`Backend(can_send=...)` accepts a callable that sends one complete VuC packet.
+Pass packets received from the guest to `backend.receive_can(packet)` and drive
+`backend.flush_can()` from the event loop; the native cockpit drives flush every
+10 ms. For a connected packet socket, `can_bridge.socket_sender(sock)` provides
+a nonblocking sender. The adapter owns socket connection, receive, and cleanup.
+A guest ready packet triggers the catalogue response and a fresh vehicle snapshot.
+CAN IDs are paced independently at a minimum 20 ms between successful sends.
+A full socket retains queued packets for retry; each ID retains at most 256
+pending updates, keeping older transitions and the latest state on overflow.
+Without a sender, the backend uses a no-op demo sink. The native cockpit does not
+automatically connect a guest CAN transport. `backend.ignition("off" | "on" |
+"run")` updates the simulated vehicle's 0x0F6 ignition signals.

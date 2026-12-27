@@ -8,13 +8,46 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import native_vuc_rtp
+from can_bridge import CanBridge, set_ignition
 
 
 class Backend:
-    def __init__(self, qmp=None, home=None, queue=None, timeout=1.0):
+    def __init__(self, qmp=None, home=None, queue=None, timeout=1.0, can_send=None):
         self.qmp, self.home_path, self.queue_path = qmp, home, queue
         self.timeout = timeout
         self._pressed = False
+        self.can = CanBridge(send=can_send)
+        self.bus = None
+
+    def attach_bus(self, bus):
+        """Connect the simulated bus to a packet transport (or the demo sink)."""
+        self.bus = bus
+        self.can.on_frame = self._from_guest
+        self.can.on_ready = bus.resend
+        bus.frame.connect(self._from_bus)
+
+    def _from_bus(self, direction, can_id, data):
+        if direction == 'rx':
+            self.can.enqueue(can_id, data)
+
+    def _from_guest(self, can_id, data):
+        if self.bus is None:
+            return
+        self.bus.from_nac(can_id, data)
+        self.bus.sim.vehicle.on_tx(can_id, data)
+        if can_id == 0x364 and len(data) == 8:
+            self.bus.sim.frame_364(data)
+
+    def receive_can(self, packet):
+        self.can.receive(packet)
+
+    def flush_can(self):
+        self.can.flush()
+
+    def ignition(self, state):
+        if self.bus is None:
+            raise RuntimeError('No simulated bus attached')
+        set_ignition(self.bus.sim.vehicle, state)
 
     def command(self, execute, arguments=None):
         if not self.qmp:
