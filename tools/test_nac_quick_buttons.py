@@ -86,7 +86,7 @@ class QuickButtonsTest(unittest.TestCase):
 
     def test_tooltips_are_accurate(self):
         self.assertIn(UNKNOWN_MAPPING, tip_for("Back"))
-        self.assertIn(UNKNOWN_MAPPING, tip_for("Mute"))
+        self.assertIn("0x1b", tip_for("Mute"))
         self.assertIn("05 01 03 05 01", tip_for("Media"))
         self.assertIn("0x03", tip_for("Media"))
         self.assertIn("05 01 24 05 01", tip_for("HOME"))
@@ -107,7 +107,7 @@ class QuickButtonsTest(unittest.TestCase):
             ("Media", "Climate", "Climate options", "Navigation",
              "Driving functions", "Phone", "Applications", "Settings", "HOME",
              "Volume up", "Volume down"))
-        self.assertIsNone(BUTTON_COMMANDS["Mute"])
+        self.assertEqual(BUTTON_COMMANDS["Mute"], "event wheel_mute 0")
         self.assertNotIn("mute", VUC_FMUX_KEYS)
         with tempfile.TemporaryDirectory() as directory:
             queue = Path(directory) / "nac-vuc-inject.hex"
@@ -292,3 +292,23 @@ class QuickButtonsTest(unittest.TestCase):
                 with self.assertRaises(SystemExit) as raised:
                     qb.main(["--slot", "1"])
             self.assertNotEqual(raised.exception.code, 0)
+
+class PortedButtonsTest(unittest.TestCase):
+    def test_all_controls_and_callback(self):
+        import nac_quick_buttons as q
+        import native_vuc_rtp as v
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'queue'
+            for label, key in q.EXTRA_KEYS.items():
+                self.assertTrue(q.button_enabled(label, path=path))
+                self.assertIn('0x%02x' % v.VUC_CONTROLS[key], q.tip_for(label))
+            for label in q.ROTARY_BUTTONS:
+                self.assertTrue(q.button_enabled(label, path=path))
+                self.assertEqual(v.decode(q.send_button(path, label))[1][1], 2)
+            received = []
+            for label, key in q.BSI_BUTTONS.items():
+                self.assertFalse(q.button_enabled(label, path=path))
+                self.assertTrue(q.button_enabled(label, bsi_callback=received.append))
+                q.send_button(path, label, bsi_callback=received.append)
+                self.assertEqual(received[-1], v.BSI_CONTROLS[key])
+                self.assertIn('BSI-only', q.tip_for(label))

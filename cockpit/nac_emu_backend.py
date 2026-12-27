@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Host-side adapter for an already running native NAC QEMU instance."""
+import json
+import socket
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
+import native_vuc_rtp
+
+
+class Backend:
+    def __init__(self, qmp=None, home=None, queue=None, timeout=1.0):
+        self.qmp, self.home_path, self.queue_path = qmp, home, queue
+        self.timeout = timeout
+        self._pressed = False
+
+    def command(self, execute, arguments=None):
+        if not self.qmp:
+            raise RuntimeError('No QMP socket configured')
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(self.timeout)
+            sock.connect(str(self.qmp))
+            with sock.makefile('rwb') as stream:
+                greeting = json.loads(stream.readline())
+                if 'QMP' not in greeting:
+                    raise RuntimeError('Invalid QMP greeting')
+                for command in ({'execute': 'qmp_capabilities'},
+                                {'execute': execute, 'arguments': arguments or {}}):
+                    stream.write(json.dumps(command).encode() + b'\n')
+                    stream.flush()
+                    while True:
+                        line = stream.readline()
+                        if not line:
+                            raise RuntimeError('QMP disconnected')
+                        reply = json.loads(line)
+                        if 'error' in reply:
+                            raise RuntimeError(str(reply['error']))
+                        if 'return' in reply:
+                            break
+                return reply['return']
+
+    def screenshot(self):
+        with tempfile.TemporaryDirectory(prefix='nac-cockpit-') as directory:
+            path = Path(directory) / 'screen.ppm'
+            self.command('screendump', {'filename': str(path)})
+            return path.read_bytes()
+
+    def pointer(self, x, y, down, width=1920, height=720):
+        def axis(value, size):
+            return max(0, min(32767, round(value * 32767 / max(1, size - 1))))
+        events = [{'type': 'abs', 'data': {'axis': 'x', 'value': axis(x, width)}},
+                  {'type': 'abs', 'data': {'axis': 'y', 'value': axis(y, height)}}]
+        if bool(down) != self._pressed:
+            events.append({'type': 'btn', 'data': {'button': 'left', 'down': bool(down)}})
+        self.command('input-send-event', {'events': events})
+        self._pressed = bool(down)
+
+    def home(self):
+        if not self.home_path:
+            raise RuntimeError('No HOME counter configured')
+        native_vuc_rtp.increment_home_counter(self.home_path)
+
+    def key(self, line):
+        device, payload = line.split(' ', 1)
+        if device != 'vuckey':
+            raise ValueError('Only vuc_key input is supported by this adapter')
+        if not self.queue_path:
+            raise RuntimeError('No VUC injection queue configured')
+        native_vuc_rtp.queue_command(self.queue_path, 'key ' + payload)

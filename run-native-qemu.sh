@@ -251,6 +251,7 @@ prepare_only=0
 # otherwise (see also the --stock-os/--no-ui handling below).
 stock_ui=1
 full_lane=0
+light=0
 display_flag=
 scale=1
 zoom_to_fit=
@@ -292,6 +293,7 @@ while [ "$#" -gt 0 ]; do
             full_lane=1
             export NAC_STOCK_CONNECTIVITY_MOCKS=1 NAC_STOCK_RADIO_MOCK=1
             shift ;;
+        --light) light=1; shift ;;
         --prepare-only) prepare_only=1; shift ;;
         --headless) display_flag=none; shift ;;
         --display)
@@ -365,6 +367,7 @@ DISPLAY or WAYLAND_DISPLAY is set and the QEMU build includes SDL2.
 With no options the launcher opens the stock UI with HMI apps and a virtual
 car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
 
+  --light                 Cold boot without SWL installer and MirrorLink
   --full                  Stock UI plus Phone/BT, Wi-Fi and radio mocks
   --stock-ui              Interactive stock UI (bare command default)
   --connectivity-mocks    Enable Phone/BT and Wi-Fi mocks
@@ -419,6 +422,9 @@ EOF
            echo "run-native-qemu.sh: see $0 --help" >&2; exit 2 ;;
     esac
 done
+if [ "$light" = 1 ] && { [ -n "$snapshot_mode" ] || [ "$stock_ui" != 1 ]; }; then
+    echo "run-native-qemu.sh: --light requires a stock UI cold boot (no snapshots)" >&2; exit 2
+fi
 mem=${mem_flag:-${NAC_RT_MEM:-2G}}
 case $mem in
     ''|*[!0-9MGmg]*) echo "run-native-qemu.sh: --mem must be a size like 1G or 2048M (got '$mem')" >&2; exit 2 ;;
@@ -1146,7 +1152,7 @@ window_title="$window_title $window_backend"
 if [ -n "${NAC_QEMU_SLOT:-}" ]; then
     window_title="$window_title slot $NAC_QEMU_SLOT"
 fi
-lane="mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start nav_holder_bind=$nav_holder_bind audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer full=$full_lane guest_hook=$guest_hook_flag snapshot=$snapshot_flag window=$window_backend"
+lane="light=$light mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start nav_holder_bind=$nav_holder_bind audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer full=$full_lane guest_hook=$guest_hook_flag snapshot=$snapshot_flag window=$window_backend"
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -2433,6 +2439,16 @@ EOF
         fi
         cat "$tmp/boot.img" "$guest_hook_cpio" > "$tmp/boot-hooks.img"
         mv "$tmp/boot-hooks.img" "$tmp/boot.img"
+    fi
+    if [ "$light" = 1 ]; then
+        light_root="$tmp/light/nac-full/run/systemd/system"
+        for unit in ovip-sys-swl-app-installer ovip-sys-mirrorlink; do
+            mkdir -p "$light_root/$unit.service.d"
+            printf '[Unit]\nConditionPathExists=/qemu/never\n' > "$light_root/$unit.service.d/zz-nac-light.conf"
+        done
+        (cd "$tmp/light" && find nac-full -print | sort | cpio -o -H newc > "$tmp/light.cpio")
+        gzip -c "$tmp/light.cpio" >> "$tmp/boot.img"
+        echo 'NAC_LIGHT_PROFILE units=ovip-sys-swl-app-installer,ovip-sys-mirrorlink navigation=unchanged dlt=unchanged' >&2
     fi
     boot_initrd=$tmp/boot.img
 fi

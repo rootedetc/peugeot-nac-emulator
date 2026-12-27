@@ -58,11 +58,12 @@ int main(void)
     if (n != 1 || !find(out, n, NAC_CLIM_ST_AC_MAX, &value) || value != 1)
         return fail("ac max on");
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AUTO, 0, 1, 1, out, 4);
-    if (n != 2 || !find(out, n, NAC_CLIM_ST_DIST_AVG, &value) || value != 2)
+    if (n != 3 || s.fan != 0 || !find(out, n, NAC_CLIM_ST_DIST_AVG, &value) || value != 2)
         return fail("auto on");
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AUTO, 0, 1, 1, out, 4);
-    if (n != 2 || !find(out, n, NAC_CLIM_ST_DIST_AVG, &value) || value != 1)
-        return fail("auto off");
+    if (n != 3 || s.fan != 0 || !find(out, n, NAC_CLIM_ST_DIST_AVG, &value) || value != 2)
+        return fail("auto remains on");
+    s.fan = NAC_CLIM_FAN_MIN;
 
     /* Fan +/- and level. Live ClimateApi fanUp/fanDown write 257/258. */
     if (NAC_CLIM_ORD_AIRFLOW_INC != 257 || NAC_CLIM_ORD_AIRFLOW_DEC != 258)
@@ -75,7 +76,23 @@ int main(void)
         return fail("fan dec");
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AIRFLOW_LEVEL, 0, 1, 9, out, 4);
     if (n != 1 || !find(out, n, NAC_CLIM_ST_FAN, &value) || value != 9)
-        return fail("fan auto level");
+        return fail("fan maximum level");
+    if (NAC_CLIM_FAN_AUTO != 0 || NAC_CLIM_FAN_OFF != 1 ||
+        NAC_CLIM_FAN_MIN != 2 || NAC_CLIM_FAN_MAX != 9) return fail("fan scale");
+    s.fan = NAC_CLIM_FAN_AUTO;
+    nac_climate_apply_order(&s, 258, 0, 1, 1, out, 4);
+    if (s.fan != NAC_CLIM_FAN_MIN) return fail("auto to manual minimum");
+    if (NAC_CLIM_ORD_TEMP_FL_INC != 253 || NAC_CLIM_ORD_TEMP_FL_DEC != 254 ||
+        NAC_CLIM_ORD_TEMP_FR_INC != 255 || NAC_CLIM_ORD_TEMP_FR_DEC != 256 ||
+        NAC_CLIM_ORD_AC_MAX != 270) return fail("temperature and AC max ids");
+
+    s.fan = NAC_CLIM_FAN_MAX;
+    nac_climate_apply_order(&s, 257, 0, 1, 1, out, 4);
+    if (s.fan != NAC_CLIM_FAN_MAX) return fail("fan maximum clamp");
+    nac_climate_apply_order(&s, 278, 0, 1, 1, out, 4);
+    if (s.fan != NAC_CLIM_FAN_OFF) return fail("fan off");
+    nac_climate_apply_order(&s, 278, 0, 1, 1, out, 4);
+    if (s.fan != NAC_CLIM_FAN_MAX) return fail("fan restored");
 
     /* Vent distribution: ClimateApi head/body/feet send enums 3/4/5 -> 261/260/259. */
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_HEAD, 0, 1, 1, out, 4);
@@ -103,6 +120,12 @@ int main(void)
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FR_DEC, 0, 1, 1, out, 4);
     if (n != 1 || !find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 9)
         return fail("temp right dec");
+    n = nac_climate_apply_order(&s, 254, 0, 1, 1, out, 4);
+    if (!find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != 10)
+        return fail("temp left dec");
+    n = nac_climate_apply_order(&s, 255, 0, 1, 1, out, 4);
+    if (!find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 10)
+        return fail("temp right inc");
     s.temp_left = NAC_CLIM_TEMP_MAX;
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FL_INC, 0, 1, 1, out, 4);
     if (!find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != NAC_CLIM_TEMP_MAX)

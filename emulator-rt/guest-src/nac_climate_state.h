@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* Climate signal scale and order IDs informed by DrumSlayers/psa-nac-emulator,
+ * car/bsi.py (GPL-3.0-or-later). */
 /* Pure Climate order -> maintained state -> status signal mapping.
  *
  * The shipped ClimateApplication writes short command pulses to order signal
@@ -26,9 +29,9 @@
 #define NAC_CLIMATE_STATE_H
 
 /* Climate order signal ids written by the shipped ClimateApplication. */
-#define NAC_CLIM_ORD_TEMP_FL_INC   254
-#define NAC_CLIM_ORD_TEMP_FL_DEC   255
-#define NAC_CLIM_ORD_TEMP_FR_INC   256
+#define NAC_CLIM_ORD_TEMP_FL_INC   253
+#define NAC_CLIM_ORD_TEMP_FL_DEC   254
+#define NAC_CLIM_ORD_TEMP_FR_INC   255
 #define NAC_CLIM_ORD_AIRFLOW_INC   257
 #define NAC_CLIM_ORD_AIRFLOW_DEC   258
 #define NAC_CLIM_ORD_FEET          259
@@ -38,8 +41,8 @@
 #define NAC_CLIM_ORD_MONO          264
 #define NAC_CLIM_ORD_AC            265
 #define NAC_CLIM_ORD_AUTO          266
-#define NAC_CLIM_ORD_AC_MAX        267
-#define NAC_CLIM_ORD_TEMP_FR_DEC   272
+#define NAC_CLIM_ORD_AC_MAX        270
+#define NAC_CLIM_ORD_TEMP_FR_DEC   256
 #define NAC_CLIM_ORD_AIRFLOW_LEVEL 275
 #define NAC_CLIM_ORD_CLIMATE_ONOFF 278
 
@@ -57,8 +60,10 @@
 #define NAC_CLIM_ST_BODY          654
 #define NAC_CLIM_ST_FEET          655
 
-#define NAC_CLIM_FAN_MAX   8
-#define NAC_CLIM_FAN_AUTO  9
+#define NAC_CLIM_FAN_AUTO  0
+#define NAC_CLIM_FAN_OFF   1
+#define NAC_CLIM_FAN_MIN   2
+#define NAC_CLIM_FAN_MAX   9
 #define NAC_CLIM_TEMP_MIN  0
 #define NAC_CLIM_TEMP_MAX  22
 
@@ -69,7 +74,8 @@ struct nac_climate_state {
     int mono;        /* monozone */
     int recirc;      /* recirculation intake (FORCED_OPEN) */
     int climate_on;  /* climate system on/off */
-    int fan;         /* SIG_ID_PULS_AV 0..8, 9 = auto */
+    int fan_before_off;
+    int fan;         /* SIG_ID_PULS_AV: 0 auto, 1 off, 2..9 manual */
     int temp_left;   /* front-left setpoint level 0..22 */
     int temp_right;  /* front-right setpoint level 0..22 */
     int head;        /* front-left head distribution */
@@ -90,7 +96,8 @@ static void nac_climate_init(struct nac_climate_state *state)
     state->mono = 0;
     state->recirc = 0;
     state->climate_on = 1;
-    state->fan = 2;
+    state->fan = NAC_CLIM_FAN_MIN;
+    state->fan_before_off = NAC_CLIM_FAN_MIN;
     state->temp_left = 10;
     state->temp_right = 10;
     state->head = 0;
@@ -195,7 +202,9 @@ static int nac_climate_apply_order(struct nac_climate_state *state,
         break;
     case NAC_CLIM_ORD_AUTO:
         if (!press) break;
-        state->auto_mode = !state->auto_mode;
+        state->auto_mode = 1;
+        state->fan = NAC_CLIM_FAN_AUTO;
+        nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_FAN, state->fan);
         /* AutomaticModeDisplayingLogic reads DISTRIBUTION_AVG/AVD: value 1
          * reports Inactive, a value >= 2 reports Active. */
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_DIST_AVG,
@@ -218,11 +227,17 @@ static int nac_climate_apply_order(struct nac_climate_state *state,
     case NAC_CLIM_ORD_CLIMATE_ONOFF:
         if (!press) break;
         state->climate_on = !state->climate_on;
+        if (!state->climate_on) {
+            state->fan_before_off = state->fan;
+            state->fan = NAC_CLIM_FAN_OFF;
+        } else state->fan = state->fan_before_off;
+        nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_FAN, state->fan);
         break;
     case NAC_CLIM_ORD_AIRFLOW_INC:
         if (!press) break;
-        if (state->fan == NAC_CLIM_FAN_AUTO) state->fan = NAC_CLIM_FAN_MAX;
-        else state->fan = nac_climate_clamp(state->fan + 1, 0, NAC_CLIM_FAN_MAX);
+        state->fan = nac_climate_clamp(
+            (state->fan == NAC_CLIM_FAN_AUTO ? 3 : state->fan) + 1,
+            NAC_CLIM_FAN_MIN, NAC_CLIM_FAN_MAX);
         state->auto_mode = 0;
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_FAN, state->fan);
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_DIST_AVG, 1);
@@ -230,14 +245,16 @@ static int nac_climate_apply_order(struct nac_climate_state *state,
         break;
     case NAC_CLIM_ORD_AIRFLOW_DEC:
         if (!press) break;
-        state->fan = nac_climate_clamp(state->fan - 1, 0, NAC_CLIM_FAN_MAX);
+        state->fan = nac_climate_clamp(
+            (state->fan == NAC_CLIM_FAN_AUTO ? 3 : state->fan) - 1,
+            NAC_CLIM_FAN_MIN, NAC_CLIM_FAN_MAX);
         state->auto_mode = 0;
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_FAN, state->fan);
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_DIST_AVG, 1);
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_DIST_AVD, 1);
         break;
     case NAC_CLIM_ORD_AIRFLOW_LEVEL:
-        if (value < 2 || value > NAC_CLIM_FAN_AUTO) break;
+        if (value < NAC_CLIM_FAN_MIN || value > NAC_CLIM_FAN_MAX) break;
         state->fan = value;
         state->auto_mode = 0;
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_FAN, state->fan);

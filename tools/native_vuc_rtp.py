@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Continental ntw.ko RTP frames (offline) and the ECSPI1 VUC inject queue.
 
 The QEMU ECSPI1 VUC peer (``tools/patches/qemu-vuc-sync.patch``, opt-in via
@@ -41,10 +42,10 @@ Honesty boundary (see ``notes/re/vuc-sim-emmc-storage-2026-12-12.md``):
   the HOME frame ``0f 01 24 05 01`` verified on the wire), channel ``0x01`` = ``/dev/vuc_can``
   and the LC lifecycle payload ``01 02 02``;
 * NOT verified: capture of the other keys end-to-end in QEMU (their wire
-  frames are derived from the stock enum table and the verified HOME frame
-  layout), the steering-wheel / comfort (HDC) keys, and every CAN payload
-  layout (ignition, life phase, outside temperature,
-  vehicle state). Those are *caller-supplied* here — nothing is guessed.
+  frames are derived from stock enum values and the verified HOME frame
+  layout), steering-wheel physical mappings, event timing and device routing,
+  and every CAN payload layout. Event profiles are based on the referenced
+  project and remain unverified in this emulator.
 """
 import argparse
 import fcntl
@@ -116,6 +117,81 @@ VUC_FMUX_KEYS = {
     "volume_up": 0x65,        # INFO_FMUX_VOLUME_UP
     "volume_down": 0x66,      # INFO_FMUX_VOLUME_DWN
 }
+
+
+
+# Control values and press profiles adapted from DrumSlayers/psa-nac-emulator,
+# cockpit/keys.py and KEYS.md, GPL-3.0-or-later. Codes are established by
+# factory metadata; physical mapping, routing and timing remain assumptions.
+VUC_CONTROLS = {
+    **VUC_FMUX_KEYS,
+    "amplify": 0x20, "volume": 0x1d, "voice": 0x1e,
+    "wheel_vol_up": 0x0c, "wheel_vol_down": 0x0d, "wheel_mute": 0x1b,
+    "src": 0x11, "wheel_phone": 0x16, "wheel": 0x10, "list": 0x0f,
+    "seek_prev": 0x0b, "seek_next": 0x0a,
+}
+# These controls act on the simulated car, never as an EHnetFlux key.
+BSI_CONTROLS = {
+    "stop_start": "stop_start", "defrost_front": "defrost",
+    "recirc": "recirc", "defrost_rear": "rear_defrost",
+    "clim_off": "off", "hazard": "hazard",
+}
+ROTARY_CONTROLS = {"volume": (0, 1), "wheel": (1, -1)}
+
+
+def control_key_payload(key, value, *, acceleration=None):
+    """Channel-5 key event; optional fifth byte is acceleration.
+
+    This is distinct from the legacy five-byte single-frame FMUX payload.
+    Routing to vuc_key2 and the physical press timing are not verified.
+    """
+    if key not in VUC_CONTROLS:
+        raise ValueError("unknown VUC control: %s" % key)
+    if not isinstance(value, int) or not 0 <= value <= 255:
+        raise ValueError("press type must be a byte")
+    payload = bytes((5, 1, VUC_CONTROLS[key], value))
+    if acceleration is not None:
+        if not isinstance(acceleration, int) or not 0 <= acceleration <= 255:
+            raise ValueError("acceleration must be a byte")
+        payload += bytes((acceleration,))
+    return payload
+
+
+def rotary_payload(control, steps, *, acceleration=None):
+    """Positive steps mean clockwise volume or upward steering knob."""
+    if control not in ROTARY_CONTROLS:
+        raise ValueError("unknown rotary control: %s" % control)
+    if not isinstance(steps, int) or not -127 <= steps <= 127 or not steps:
+        raise ValueError("steps must be a nonzero integer in -127..127")
+    number, direction = ROTARY_CONTROLS[control]
+    payload = bytes((5, 2, number, (steps * direction) & 255))
+    if acceleration is not None:
+        if not isinstance(acceleration, int) or not 0 <= acceleration <= 255:
+            raise ValueError("acceleration must be a byte")
+        payload += bytes((acceleration,))
+    return payload
+
+
+def key_event_values(key, action):
+    """Return assumed VuC event sequence for short or long interaction.
+
+    For interactive use, send the first event on press, the middle event
+    while held, and the final event on release. No duration is implied here.
+    """
+    if key not in VUC_CONTROLS:
+        raise ValueError("unknown VUC control: %s" % key)
+    if action == "short":
+        return (0, 0x10) if key == "voice" else ((0, 0x10, 5) if key.startswith("seek_") else (0, 5))
+    if action == "long":
+        return (0, 0x0f) if key == "voice" else ((0, 2, 0x0b) if key.startswith("seek_") else (0, 0x0d, 6))
+    raise ValueError("action must be short or long")
+
+
+def control_frames(key, action, *, start=0, crc_type=1):
+    """Encode a complete event sequence with consecutive RTP sequence values."""
+    seq = Sequencer(start)
+    return [record_frame(seq.take(5), 5, control_key_payload(key, value), crc_type=crc_type)
+            for value in key_event_values(key, action)]
 
 
 def fmux_key_payload(key):
@@ -237,7 +313,7 @@ class Sequencer:
 #   sync                     admin SYNC frame (control 0x60)
 #   raw  <frame-hex>         an already-complete RTP frame, re-validated
 
-COMMANDS = ("home", "fmux", "key", "can", "chan", "lc", "sync", "raw")
+COMMANDS = ("home", "fmux", "key", "can", "chan", "lc", "sync", "raw", "event", "rotary")
 
 
 def _hex(text):
@@ -277,6 +353,14 @@ def encode_command(line, sequencer=None, *, crc_type=1, seq=None):
         except ValueError:
             key = rest[0]
         return fmux_key_frame(next_seq(VUC_KEY_CHANNEL), key, crc_type=crc_type)
+    if name == "event":
+        if len(rest) != 2:
+            raise ValueError("event needs a control and press type")
+        return record_frame(next_seq(5), 5, control_key_payload(rest[0], int(rest[1], 0)), crc_type=crc_type)
+    if name == "rotary":
+        if len(rest) != 2:
+            raise ValueError("rotary needs a control and signed steps")
+        return record_frame(next_seq(5), 5, rotary_payload(rest[0], int(rest[1], 0)), crc_type=crc_type)
     if name == "sync":
         if rest:
             raise ValueError("sync takes no argument")
@@ -661,7 +745,8 @@ def discover_slot_vuc_paths(slot, *, gate=None, table=None, environ_fn=None,
 # InjectQueue): whole lines only, one frame per line, single writer.
 
 COMMAND_HELP = ("one injection command: home | fmux <name|hex> | lc [hex] | sync | "
-                "key <hex> | can <hex> | chan <n> <hex> | raw <frame-hex>")
+                "key <hex> | event <name> <value> | rotary <name> <steps> | "
+                "sequence <name> <short|long> | can <hex> | chan <n> <hex> | raw <frame-hex>")
 
 
 def build_parser():
@@ -747,6 +832,20 @@ def main(argv=None):
     if not args.queue:
         parser.error("provide --queue or --slot for non-HOME commands")
 
+    if args.command[0] == "sequence":
+        if len(args.command) != 3:
+            parser.error("sequence needs a control and short or long")
+        try:
+            packets = control_frames(args.command[1], args.command[2],
+                                     start=args.seq if args.seq is not None else args.start,
+                                     crc_type=args.crc_type)
+            if not args.dry_run:
+                InjectQueue(args.queue, crc_type=args.crc_type).send_frames(packets)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        for packet in packets:
+            print(packet.hex())
+        return 0
     try:
         packet = queue_command(args.queue, line, crc_type=args.crc_type,
                                seq=args.seq, start=args.start,

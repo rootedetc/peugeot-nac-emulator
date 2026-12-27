@@ -503,3 +503,38 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('export NAC_VUC_HOME_TRIGGER_PATH', script)
         self.assertIn('NAC_VUC_HOME_TRIGGER_PATH', (
             _Path(__file__).resolve().parent / 'w91_carousel_probe.py').read_text())
+
+class PortedControlsTest(unittest.TestCase):
+    def test_control_codes_and_bsi_separation(self):
+        import native_vuc_rtp as v
+        expected = {"climate": 0, "nav": 1, "drive": 2, "media": 3,
+                    "web": 4, "phone": 6, "amplify": 0x20, "volume": 0x1d,
+                    "voice": 0x1e, "wheel_vol_up": 0x0c, "wheel_vol_down": 0x0d,
+                    "wheel_mute": 0x1b, "src": 0x11, "wheel_phone": 0x16,
+                    "wheel": 0x10, "list": 0x0f, "seek_prev": 0x0b, "seek_next": 0x0a}
+        for key, code in expected.items():
+            self.assertEqual(v.control_key_payload(key, 0), bytes((5, 1, code, 0)))
+            for action in ("short", "long"):
+                packets = v.control_frames(key, action, start=31)
+                self.assertEqual([v.decode(p)[1][3] for p in packets], list(v.key_event_values(key, action)))
+                self.assertEqual([v.decode(p)[0] for p in packets], [((31 + i) % 32) for i in range(len(packets))])
+        self.assertEqual(set(v.BSI_CONTROLS), {"stop_start", "defrost_front", "recirc", "defrost_rear", "clim_off", "hazard"})
+        for key in v.BSI_CONTROLS:
+            with self.assertRaises(ValueError):
+                v.control_key_payload(key, 0)
+
+    def test_profiles_and_rotaries(self):
+        import native_vuc_rtp as v
+        self.assertEqual(v.key_event_values("media", "long"), (0, 13, 6))
+        self.assertEqual(v.key_event_values("voice", "short"), (0, 16))
+        self.assertEqual(v.key_event_values("voice", "long"), (0, 15))
+        self.assertEqual(v.key_event_values("seek_next", "short"), (0, 16, 5))
+        self.assertEqual(v.key_event_values("seek_prev", "long"), (0, 2, 11))
+        self.assertEqual(v.rotary_payload("volume", 2), bytes.fromhex("05 02 00 02"))
+        self.assertEqual(v.rotary_payload("wheel", 2), bytes.fromhex("05 02 01 fe"))
+        self.assertEqual(v.rotary_payload("wheel", -2, acceleration=3), bytes.fromhex("05 02 01 02 03"))
+        for n in (0, 128, -128):
+            with self.assertRaises(ValueError):
+                v.rotary_payload("volume", n)
+        self.assertEqual(v.decode(v.encode_command("rotary wheel 1"))[1], bytes.fromhex("05 02 01 ff"))
+        self.assertEqual(v.decode(v.encode_command("event voice 0x10"))[1], bytes.fromhex("05 01 1e 10"))

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Separate Tk control window for the native emulator's VUC input."""
 
 import argparse
@@ -6,7 +7,8 @@ from functools import partial
 import os
 from pathlib import Path
 
-from native_vuc_rtp import (VUC_FMUX_KEYS, discover_slot_vuc_paths,
+from native_vuc_rtp import (BSI_CONTROLS, VUC_CONTROLS, VUC_FMUX_KEYS, discover_slot_vuc_paths,
+                            key_event_values,
                             fmux_key_payload, increment_home_counter,
                             parse_slot_number, queue_command)
 from qemu_slots import MAX_SLOT
@@ -40,6 +42,36 @@ BUTTON_COMMANDS = {
     "Previous track": None,
     "Next track": None,
 }
+# Adapted control table: DrumSlayers/psa-nac-emulator, cockpit/keys.py,
+# GPL-3.0-or-later. Long threshold and physical routing are assumed.
+EXTRA_KEYS = {
+    "Media": "media", "Climate": "climate", "Navigation": "nav",
+    "Driving functions": "drive", "Phone": "phone", "Applications": "web",
+    "Settings": "config", "Climate options": "climate_options",
+    "Amplify": "amplify", "Volume knob press": "volume", "Voice": "voice",
+    "Wheel volume +": "wheel_vol_up", "Wheel volume -": "wheel_vol_down",
+    "Mute": "wheel_mute", "Source": "src", "Wheel phone": "wheel_phone",
+    "Wheel knob press": "wheel", "List": "list",
+    "Previous track": "seek_prev", "Next track": "seek_next",
+}
+ROTARY_BUTTONS = {
+    "Volume knob +": ("volume", 1), "Volume knob -": ("volume", -1),
+    "Wheel knob up": ("wheel", 1), "Wheel knob down": ("wheel", -1),
+}
+BSI_BUTTONS = {
+    "Stop & Start off": "stop_start", "Front defrost": "defrost_front",
+    "Recirculation": "recirc", "Rear defrost": "defrost_rear",
+    "Climate off": "clim_off", "Hazard": "hazard",
+}
+for _label, _key in EXTRA_KEYS.items():
+    if BUTTON_COMMANDS.get(_label) is None:
+        BUTTON_COMMANDS[_label] = "event %s 0" % _key
+for _label, (_key, _steps) in ROTARY_BUTTONS.items():
+    BUTTON_COMMANDS[_label] = "rotary %s %d" % (_key, _steps)
+for _label in BSI_BUTTONS:
+    BUTTON_COMMANDS[_label] = None
+LONG_PRESS_MS = 800  # assumed, not measured on a vehicle
+
 # Keyboard shortcuts for the Tk window. Unverified keys keep a shortcut so the
 # status line can explain why the control is disabled.
 BUTTON_SHORTCUTS = {
@@ -60,7 +92,8 @@ BUTTON_SHORTCUTS = {
 UNKNOWN_MAPPING = "No verified VUC key frame for this control."
 QUEUE_REQUIRED = "Provide the running VM's VUC queue path for non-HOME keys."
 FMUX_BUTTONS = tuple(
-    label for label, command in BUTTON_COMMANDS.items() if command is not None
+    label for label, command in BUTTON_COMMANDS.items()
+    if command is not None and (command.startswith("fmux ") or command == "home")
 )
 POLL_MS = 500
 WINDOW_TITLE = "NAC quick buttons"
@@ -69,7 +102,7 @@ WINDOW_HINT = (
     "HOME opens the carousel. Grey buttons have no verified VUC frame. "
     "Keyboard: H/Home HOME, M Media, C Climate, O Climate options, N Nav, "
     "D Drive/Vehicle, P Phone, A Apps, S Settings, +/- volume. "
-    "Status shows the live HOME counter and inject-queue size."
+    "Hold a key for a long press (0.8 s assumed). Status shows queue size."
 )
 
 
@@ -91,6 +124,14 @@ def tip_for(label):
     shortcut = ""
     if keys:
         shortcut = " Shortcut: %s." % ", ".join(keys)
+    if label in BSI_BUTTONS:
+        return "BSI-only: requires a car control callback; no VUC frame." + shortcut
+    if label in EXTRA_KEYS and command.startswith("event "):
+        return ("VUC EHnetFlux 0x%02x. Hold for long press (0.8 s assumed); "
+                "physical mapping and device routing unverified.%s" %
+                (VUC_CONTROLS[EXTRA_KEYS[label]], shortcut))
+    if label in ROTARY_BUTTONS:
+        return "VUC rotary: one notch; steering direction assumed." + shortcut
     if command is None:
         return UNKNOWN_MAPPING + shortcut
     if command == "home":
@@ -98,13 +139,15 @@ def tip_for(label):
     else:
         name = command.split()[1]
     flux = VUC_FMUX_KEYS[name]
-    return "VUC key frame %s (EHnetFlux 0x%02x).%s" % (
+    return "VUC key frame %s (EHnetFlux 0x%02x). Hold for long press (0.8 s assumed).%s" % (
         fmux_key_payload(name).hex(" "), flux, shortcut)
 
 
-def button_enabled(label, *, path=None, home_counter=None):
+def button_enabled(label, *, path=None, home_counter=None, bsi_callback=None):
     """Whether the Tk control can send this label with the given paths."""
     command = BUTTON_COMMANDS.get(label)
+    if label in BSI_BUTTONS:
+        return bsi_callback is not None
     if command is None:
         return False
     if command == "home":
@@ -148,10 +191,31 @@ def lane_feedback(path=None, home_counter=None):
     return " · ".join(parts) if parts else "Ready"
 
 
-def send_button(path, label, *, home_counter=None, dry_run=False):
+def send_button(path, label, *, home_counter=None, dry_run=False, bsi_callback=None):
+    """Send a button, or call bsi_callback(command) for a BSI-only control.
+
+    Commands are stop_start, defrost, recirc, rear_defrost, off and hazard.
+    The callback owns vehicle state changes; hazard means toggle both indicators.
+    """
+    if label in BSI_BUTTONS:
+        if bsi_callback is None:
+            raise ValueError("BSI control requires a car control callback")
+        if not dry_run:
+            return bsi_callback(BSI_CONTROLS[BSI_BUTTONS[label]])
+        return None
     command = BUTTON_COMMANDS[label]
     if command is None:
         raise ValueError(UNKNOWN_MAPPING)
+    if label in EXTRA_KEYS and command.startswith("event "):
+        from native_vuc_rtp import InjectQueue, control_frames
+        if path is None and not dry_run:
+            raise ValueError(QUEUE_REQUIRED)
+        if not dry_run and (not path.parent.is_dir() or (path.exists() and not path.is_file())):
+            raise ValueError("The VM queue directory or file is unavailable.")
+        packets = control_frames(EXTRA_KEYS[label], "short")
+        if not dry_run:
+            InjectQueue(path).send_frames(packets)
+        return packets
     if command == "home" and home_counter is not None and not dry_run:
         return increment_home_counter(home_counter)
     if path is None and not dry_run:
@@ -213,7 +277,7 @@ def resolve_session_paths(*, slot=None, queue=None, home_counter=None):
     return path, counter, discovered
 
 
-def show_window(tk, root, path, home_counter=None):
+def show_window(tk, root, path, home_counter=None, bsi_callback=None):
     root.title(WINDOW_TITLE)
     root.minsize(760, 320)
     panel = tk.Frame(root, padx=10, pady=10)
@@ -244,7 +308,7 @@ def show_window(tk, root, path, home_counter=None):
         tooltip.overrideredirect(True)
         tooltip.geometry(f"+{event.x_root + 10}+{event.y_root + 16}")
         text = tip_for(label)
-        if not button_enabled(label, path=path, home_counter=home_counter):
+        if not button_enabled(label, path=path, home_counter=home_counter, bsi_callback=bsi_callback):
             if BUTTON_COMMANDS.get(label) not in (None, "home"):
                 text = QUEUE_REQUIRED
         tk.Label(tooltip, text=text, relief="solid",
@@ -265,7 +329,7 @@ def show_window(tk, root, path, home_counter=None):
         root.after(POLL_MS, poll_lane)
 
     def press(label):
-        if not button_enabled(label, path=path, home_counter=home_counter):
+        if not button_enabled(label, path=path, home_counter=home_counter, bsi_callback=bsi_callback):
             if BUTTON_COMMANDS.get(label) is None:
                 refresh_status("%s disabled: %s" % (label, UNKNOWN_MAPPING))
             elif BUTTON_COMMANDS.get(label) != "home":
@@ -274,11 +338,55 @@ def show_window(tk, root, path, home_counter=None):
                 refresh_status("HOME disabled: provide --home-counter or --queue")
             return
         try:
-            send_button(path, label, home_counter=home_counter)
+            send_button(path, label, home_counter=home_counter, bsi_callback=bsi_callback)
         except (OSError, ValueError) as exc:
             refresh_status("Queue error: %s" % exc)
         else:
             refresh_status("%s queued" % label)
+
+    # Send press immediately, long code while held, and the appropriate
+    # release code on release. Tk owns the timer on the UI thread.
+    held = {}
+
+    def send_event(label, value):
+        queue_command(path, "event %s %d" % (EXTRA_KEYS[label], value))
+
+    def key_down(label, _event):
+        if label in held or path is None:
+            return "break"
+        try:
+            send_event(label, 0)
+        except (OSError, ValueError) as exc:
+            refresh_status("Queue error: %s" % exc)
+            return "break"
+        def long_event():
+            held[label] = None
+            try:
+                for value in key_event_values(EXTRA_KEYS[label], "long")[1:-1] if EXTRA_KEYS[label] != "voice" else (0x0f,):
+                    send_event(label, value)
+                refresh_status("%s long press queued" % label)
+            except (OSError, ValueError) as exc:
+                refresh_status("Queue error: %s" % exc)
+        held[label] = root.after(LONG_PRESS_MS, long_event)
+        return "break"
+
+    def key_up(label, _event):
+        if label not in held:
+            return "break"
+        timer = held.pop(label)
+        long = timer is None
+        if timer is not None:
+            root.after_cancel(timer)
+        values = key_event_values(EXTRA_KEYS[label], "long" if long else "short")
+        tail = (() if long and EXTRA_KEYS[label] == "voice" else
+                values[-1:] if long else values[1:])
+        try:
+            for value in tail:
+                send_event(label, value)
+            refresh_status("%s released" % label)
+        except (OSError, ValueError) as exc:
+            refresh_status("Queue error: %s" % exc)
+        return "break"
 
     last_row = 2
     columns = 7
@@ -290,13 +398,20 @@ def show_window(tk, root, path, home_counter=None):
                            command=partial(press, label),
                            width=16)
         button.grid(row=row, column=column, padx=2, pady=2, sticky="ew")
+        if label in EXTRA_KEYS:
+            button.bind("<ButtonPress-1>", partial(key_down, label))
+            button.bind("<ButtonRelease-1>", partial(key_up, label))
         button.bind("<Enter>", partial(show_tip, label))
         button.bind("<Leave>", hide_tip)
-        if not button_enabled(label, path=path, home_counter=home_counter):
+        if not button_enabled(label, path=path, home_counter=home_counter, bsi_callback=bsi_callback):
             button.configure(state=tk.DISABLED)
         panel.grid_columnconfigure(column, weight=1)
 
     def on_shortcut(label, _event=None):
+        if label in EXTRA_KEYS:
+            key_down(label, _event)
+            key_up(label, _event)
+            return "break"
         press(label)
         return "break"
 
