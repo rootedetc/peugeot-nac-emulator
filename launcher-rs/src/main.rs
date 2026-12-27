@@ -59,6 +59,10 @@ enum PathField {
 
 struct NacLauncher {
     icon: std::sync::Arc<gpui::Image>,
+    gear: std::sync::Arc<gpui::Image>,
+    logs_open: bool,
+    show_build: bool,
+    log_scroll: gpui::ScrollHandle,
     config: LauncherConfig,
     config_path: PathBuf,
     repo_root: PathBuf,
@@ -82,13 +86,25 @@ impl NacLauncher {
                 include_bytes!("../../packaging/assets/icon.png").to_vec(),
             )
             .into(),
+            gear: gpui::Image::from_bytes(
+                gpui::ImageFormat::Svg,
+                include_bytes!("settings.svg").to_vec(),
+            )
+            .into(),
+            logs_open: false,
+            show_build: false,
+            log_scroll: gpui::ScrollHandle::new(),
             config,
             config_path,
             repo_root,
             view: ActiveView::Main,
-            emu_proc: ManagedProcess::new(),
+            emu_proc: ManagedProcess::new(
+                runner::log_directory().map(|dir| dir.join("last-run.log")),
+            ),
             controls: controls::Controls::default(),
-            build_proc: ManagedProcess::new(),
+            build_proc: ManagedProcess::new(
+                runner::log_directory().map(|dir| dir.join("last-build.log")),
+            ),
             error_message: None,
             polling: None,
             update_state: UpdateState::Idle,
@@ -240,6 +256,8 @@ impl NacLauncher {
             self.error_message = Some(err);
         } else {
             self.controls = controls::Controls::default();
+            self.show_build = false;
+            self.log_scroll.scroll_to_bottom();
             self.ensure_polling(cx);
         }
         cx.notify();
@@ -252,6 +270,8 @@ impl NacLauncher {
         if let Err(err) = self.build_proc.spawn(&argv, &env, &self.repo_root) {
             self.error_message = Some(err);
         } else {
+            self.show_build = true;
+            self.log_scroll.scroll_to_bottom();
             self.ensure_polling(cx);
         }
         cx.notify();
@@ -325,6 +345,86 @@ impl NacLauncher {
                 .min_w(px(76.))
                 .on_click(cx.listener(move |this, _, _, cx| this.pick_path(field, cx))),
             )
+    }
+
+    fn logs_panel(
+        &self,
+        snap: runner::ProcessSnapshot,
+        path: Option<&std::path::Path>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut bar = line()
+            .border_0()
+            .min_h(px(36.))
+            .child(
+                button(
+                    "logs",
+                    if self.logs_open {
+                        "⌄  Logs"
+                    } else {
+                        "›  Logs"
+                    },
+                )
+                .bg(rgb(BG))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.logs_open = !this.logs_open;
+                    this.log_scroll.scroll_to_bottom();
+                    cx.notify();
+                })),
+            )
+            .child(div().flex_1());
+        let panel = div()
+            .flex_shrink_0()
+            .px(px(20.))
+            .border_t_1()
+            .border_color(rgb(LINE));
+        if !self.logs_open {
+            return panel.child(bar);
+        }
+        if let Some(error) = snap.log_error {
+            bar = bar.child(div().text_color(rgb(MUTED)).truncate().child(error));
+        } else if let Some(path) = path {
+            let path = path.to_owned();
+            bar = bar.child(button("open-log", "Open log").on_click(move |_, _, cx| {
+                cx.open_with_system(&path);
+            }));
+        }
+        if !snap.logs.is_empty() {
+            bar = bar.child(
+                button("copy-log", "Copy").on_click(cx.listener(|this, _, _, cx| {
+                    let process = if this.show_build {
+                        &this.build_proc
+                    } else {
+                        &this.emu_proc
+                    };
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                        process.snapshot().logs.join("\n"),
+                    ));
+                })),
+            );
+        }
+        if self.log_scroll.offset().y + self.log_scroll.max_offset().y <= px(1.) {
+            self.log_scroll.scroll_to_bottom();
+        }
+        panel.child(bar).child(
+            div()
+                .id("log-output")
+                .h(px(144.))
+                .flex()
+                .flex_col()
+                .items_start()
+                .overflow_scroll()
+                .track_scroll(&self.log_scroll)
+                .text_size(px(12.))
+                .text_color(rgb(0xbcbcc2))
+                .whitespace_nowrap()
+                .when(snap.logs.is_empty(), |d| d.child("No output yet"))
+                .children(
+                    snap.logs
+                        .into_iter()
+                        .map(|line| div().flex_shrink_0().child(line)),
+                ),
+        )
     }
 
     fn main_view(
@@ -412,11 +512,11 @@ impl NacLauncher {
                                 .px(px(8.))
                                 .py(px(2.))
                                 .rounded_full()
-                                .bg(rgb(0x16291e))
+                                .bg(rgb(BG))
                                 .border_1()
-                                .border_color(rgb(0x2ea043))
+                                .border_color(rgb(LINE))
                                 .text_size(px(11.))
-                                .text_color(rgb(0x56d364))
+                                .text_color(rgb(TEXT))
                                 .child(tag),
                         )
                         .child(div().flex_1())
@@ -766,18 +866,43 @@ impl Render for NacLauncher {
         let running = self.emu_proc.is_running();
         let building = self.build_proc.is_running();
         let status = self.status();
-        let show_build = building || (!running && (settings || !status.qemu_ready));
-        let snap = if show_build {
-            self.build_proc.snapshot()
+        let body = if controls {
+            self.controls_view(cx).into_any_element()
+        } else if settings {
+            self.settings(running, building, cx).into_any_element()
         } else {
-            self.emu_proc.snapshot()
+            self.main_view(&status, running, building, cx)
+                .into_any_element()
         };
+        let process = if self.show_build {
+            &self.build_proc
+        } else {
+            &self.emu_proc
+        };
+        let snap = process.snapshot();
+        let main = self.view == ActiveView::Main;
         let header = line()
             .h(px(54.))
             .flex_shrink_0()
             .bg(rgb(SURFACE))
             .px(px(20.))
-            .child(gpui::img(self.icon.clone()).size(px(28.)).rounded(px(6.)))
+            .when(main, |d| {
+                d.child(gpui::img(self.icon.clone()).size(px(28.)).rounded(px(6.)))
+            })
+            .when(!main, |d| {
+                d.child(
+                    button("back", "←")
+                        .aria_label("Back")
+                        .size(px(28.))
+                        .px_0()
+                        .text_size(px(20.))
+                        .bg(rgb(SURFACE))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.view = ActiveView::Main;
+                            cx.notify();
+                        })),
+                )
+            })
             .child(
                 div()
                     .text_size(px(15.))
@@ -790,49 +915,54 @@ impl Render for NacLauncher {
                         APP_TITLE
                     }),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .text_color(rgb(MUTED))
-                    .child(env!("CARGO_PKG_VERSION")),
-            )
-            .child(
-                button("controls", if controls { "Back" } else { "Controls" })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.view = if controls {
-                            ActiveView::Main
-                        } else {
-                            ActiveView::Controls
-                        };
+            .child(div().flex_1())
+            .when(main, |d| {
+                d.child(
+                    button("controls", "Controls").on_click(cx.listener(|this, _, _, cx| {
+                        this.view = ActiveView::Controls;
                         cx.notify();
                     })),
-            )
-            .child(
-                button("view", if settings { "Back" } else { "Settings" })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.view = if settings {
-                            ActiveView::Main
-                        } else {
-                            ActiveView::Settings
-                        };
-                        cx.notify();
-                    })),
-            );
+                )
+                .child(
+                    div()
+                        .id("settings")
+                        .aria_label("Settings")
+                        .size(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(5.))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgb(LINE)))
+                        .child(gpui::img(self.gear.clone()).size(px(18.)))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.view = ActiveView::Settings;
+                            cx.notify();
+                        })),
+                )
+            });
         let message = self.error_message.clone().unwrap_or_else(|| {
-            if running || building {
-                return snap.logs.last().cloned().unwrap_or_default();
+            if running {
+                return "Running".into();
+            }
+            if building {
+                return "Building QEMU…".into();
             }
             if let Some(code) = snap.exit_code.filter(|code| *code != 0) {
                 return format!(
                     "{} exited with code {code}",
-                    if show_build { "QEMU build" } else { "Emulator" }
+                    if self.show_build {
+                        "QEMU build"
+                    } else {
+                        "Emulator"
+                    }
                 );
             }
             if !status.firmware_ready {
-                return "Need firmware? Open the guide to get started.".into();
+                return "Firmware required".into();
             }
             if !status.qemu_ready {
-                return "QEMU runs the firmware on your computer.".into();
+                return "QEMU required".into();
             }
             let count = list_guest_hooks(&self.config.guest_hook_dir).len();
             format!("{} memory · {} hooks", self.config.memory, count)
@@ -847,7 +977,8 @@ impl Render for NacLauncher {
             .bg(rgb(SURFACE))
             .text_size(px(12.))
             .text_color(rgb(MUTED))
-            .child(div().flex_1().min_w_0().truncate().child(message));
+            .child(div().flex_1().min_w_0().truncate().child(message))
+            .child(concat!("v", env!("CARGO_PKG_VERSION")));
         for (label, url) in [("GitHub", GITHUB_URL), ("Issues", ISSUES_URL)] {
             footer = footer.child(
                 div()
@@ -858,14 +989,6 @@ impl Render for NacLauncher {
                     .on_click(move |_, _, cx| cx.open_url(url)),
             );
         }
-        let body = if controls {
-            self.controls_view(cx).into_any_element()
-        } else if settings {
-            self.settings(running, building, cx).into_any_element()
-        } else {
-            self.main_view(&status, running, building, cx)
-                .into_any_element()
-        };
         div()
             .flex()
             .flex_col()
@@ -875,28 +998,9 @@ impl Render for NacLauncher {
             .text_color(rgb(TEXT))
             .child(header)
             .child(body)
-            .when(
-                !controls
-                    && !snap.logs.is_empty()
-                    && (settings || running || building || snap.exit_code.is_some_and(|c| c != 0)),
-                |d| {
-                    d.child(
-                        div()
-                            .flex_shrink_0()
-                            .px(px(20.))
-                            .py_1()
-                            .bg(rgb(0x101012))
-                            .text_size(px(11.))
-                            .text_color(rgb(0xbcbcc2))
-                            .children(
-                                snap.logs
-                                    .iter()
-                                    .skip(snap.logs.len().saturating_sub(3))
-                                    .map(|l| div().truncate().child(l.clone())),
-                            ),
-                    )
-                },
-            )
+            .when(!controls, |d| {
+                d.child(self.logs_panel(snap, process.log_path(), cx))
+            })
             .child(footer)
     }
 }

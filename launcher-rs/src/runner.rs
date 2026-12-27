@@ -6,9 +6,9 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -299,27 +299,42 @@ pub struct ProcessSnapshot {
     pub running: bool,
     pub exit_code: Option<i32>,
     pub logs: Vec<String>,
+    pub log_error: Option<String>,
     pub vuc: crate::vuc::Paths,
 }
 
 /// Manages a single background child process (emulator or QEMU build) with log capture.
 pub struct ManagedProcess {
     child: Option<Child>,
+    log_path: Option<PathBuf>,
     state: Arc<Mutex<ProcessSnapshot>>,
 }
 
-impl Default for ManagedProcess {
-    fn default() -> Self {
-        Self::new()
-    }
+pub fn log_directory() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return dirs::home_dir().map(|home| home.join("Library/Logs/PSA-NAC-Emulator"));
+    #[cfg(not(target_os = "macos"))]
+    dirs::state_dir().map(|state| state.join("psa-nac-emulator"))
+}
+
+// Replace the file so a stopped child's remaining output stays on its old inode.
+fn replace_log(path: &Path) -> io::Result<fs::File> {
+    let dir = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(dir)?;
+    Ok(tempfile::NamedTempFile::new_in(dir)?.persist(path)?)
 }
 
 impl ManagedProcess {
-    pub fn new() -> Self {
+    pub fn new(log_path: Option<PathBuf>) -> Self {
         Self {
             child: None,
+            log_path,
             state: Arc::new(Mutex::new(ProcessSnapshot::default())),
         }
+    }
+
+    pub fn log_path(&self) -> Option<&Path> {
+        self.log_path.as_deref().filter(|path| path.is_file())
     }
 
     pub fn vuc_paths(&self) -> crate::vuc::Paths {
@@ -373,44 +388,63 @@ impl ManagedProcess {
         // Keep the gate, its keeper and the emulator in a private process group.
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+        let (reader, writer) = io::pipe().map_err(|e| e.to_string())?;
         cmd.args(args)
             .current_dir(cwd)
             .env_clear()
             .envs(env)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .stdout(writer.try_clone().map_err(|e| e.to_string())?)
+            .stderr(writer);
 
-        let mut child = cmd
+        let child = cmd
             .spawn()
             .map_err(|e| format!("Failed to start {program}: {e}"))?;
-
-        // A stopped process may still be draining its pipes.
-        self.state = Arc::default();
-        if let Ok(mut st) = self.state.lock() {
-            st.running = true;
-            st.exit_code = None;
-            st.logs.clear();
-            st.logs.push(format!("$ {}", argv.join(" ")));
-        }
-
-        if let Some(stdout) = child.stdout.take() {
-            let state = Arc::clone(&self.state);
-            thread::spawn(move || {
-                let reader = BufReader::new(stdout);
-                for line in reader.lines().map_while(Result::ok) {
-                    push_log(&state, line);
+        let mut snapshot = ProcessSnapshot {
+            running: true,
+            logs: vec![format!("$ {}", argv.join(" "))],
+            ..Default::default()
+        };
+        let mut file = match self.log_path.as_deref().map(replace_log) {
+            Some(Ok(file)) => Some(file),
+            result => {
+                snapshot.log_error = Some(match result {
+                    Some(Err(e)) => format!("Cannot open log: {e}"),
+                    _ => "Log directory unavailable".into(),
+                });
+                None
+            }
+        };
+        self.state = Arc::new(Mutex::new(snapshot));
+        let state = Arc::clone(&self.state);
+        thread::spawn(move || {
+            let mut reader = BufReader::new(reader);
+            let mut bytes = Vec::new();
+            loop {
+                bytes.clear();
+                match reader.read_until(b'\n', &mut bytes) {
+                    Ok(0) => break,
+                    Err(e) => {
+                        push_log(&state, format!("Cannot read output: {e}"));
+                        break;
+                    }
+                    Ok(_) => {}
                 }
-            });
-        }
-        if let Some(stderr) = child.stderr.take() {
-            let state = Arc::clone(&self.state);
-            thread::spawn(move || {
-                let reader = BufReader::new(stderr);
-                for line in reader.lines().map_while(Result::ok) {
-                    push_log(&state, line);
+                if let Some(output) = &mut file {
+                    if let Err(e) = output.write_all(&bytes) {
+                        file = None;
+                        if let Ok(mut st) = state.lock() {
+                            st.log_error = Some(format!("Cannot write log: {e}"));
+                        }
+                    }
                 }
-            });
-        }
+                push_log(
+                    &state,
+                    String::from_utf8_lossy(&bytes)
+                        .trim_end_matches(['\r', '\n'])
+                        .to_owned(),
+                );
+            }
+        });
 
         self.child = Some(child);
         Ok(())
@@ -460,6 +494,34 @@ fn push_log(state: &Arc<Mutex<ProcessSnapshot>>, line: String) {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[cfg(unix)]
+    #[test]
+    fn new_run_overwrites_combined_output_even_while_old_log_is_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("logs/last-run.log");
+        let mut old = replace_log(&path).unwrap();
+        old.write_all(b"previous run with a long tail").unwrap();
+        let mut process = ManagedProcess::new(Some(path.clone()));
+        process
+            .spawn(
+                &[
+                    "/bin/sh".into(),
+                    "-c".into(),
+                    "echo out; echo err >&2".into(),
+                ],
+                &current_env_map(),
+                dir.path(),
+            )
+            .unwrap();
+        old.write_all(b"late output").unwrap();
+        let start = std::time::Instant::now();
+        while process.is_running() || process.snapshot().logs.len() < 3 {
+            assert!(start.elapsed() < std::time::Duration::from_secs(5));
+            thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(fs::read(path).unwrap(), b"out\nerr\n");
+    }
 
     #[test]
     fn vuc_paths_survive_log_rotation() {
@@ -665,7 +727,7 @@ mod tests {
     fn stop_returns_before_gate_cleanup_finishes() {
         use std::time::{Duration, Instant};
         let tmp = make_temp_dir("stop");
-        let mut process = ManagedProcess::new();
+        let mut process = ManagedProcess::new(Some(tmp.join("test.log")));
         let script =
             "trap 'sleep 1; touch cleaned; exit 0' TERM; touch ready; while :; do sleep 1; done";
         process
