@@ -91,7 +91,7 @@ index 8e014b7..560c28f 100644
      level = s->regs[ECSPI_STATREG] & s->regs[ECSPI_INTREG] ? 1 : 0;
  
      qemu_set_irq(s->irq, level);
-@@ -232,6 +275,301 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
+@@ -232,6 +275,333 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
              fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
  }
  
@@ -192,6 +192,7 @@ index 8e014b7..560c28f 100644
 +static void vuc_home_poll(void *opaque)
 +{
 +    IMXSPIState *s = opaque;
++    struct stat st;
 +    FILE *fp;
 +    char buf[32] = { 0 };
 +    unsigned long target = 0;
@@ -201,6 +202,26 @@ index 8e014b7..560c28f 100644
 +        !s->vuc_home_trigger_path || !s->vuc_home_trigger_path[0]) {
 +        return;
 +    }
++    /* Cache only drained counters. Recheck periodically even on filesystems
++     * with coarse timestamps or after an in-place, same-size rewrite. */
++    if (stat(s->vuc_home_trigger_path, &st) || !st.st_size) {
++        s->vuc_home_skips = 0;
++        return;
++    }
++    if (s->vuc_home_skips && s->vuc_home_cached_seen == s->vuc_home_seen &&
++        st.st_ino == s->vuc_home_stat.st_ino &&
++        st.st_size == s->vuc_home_stat.st_size &&
++        st.st_mtime == s->vuc_home_stat.st_mtime &&
++#ifdef __APPLE__
++        st.st_mtimespec.tv_nsec == s->vuc_home_stat.st_mtimespec.tv_nsec
++#else
++        st.st_mtim.tv_nsec == s->vuc_home_stat.st_mtim.tv_nsec
++#endif
++    ) {
++        s->vuc_home_skips--;
++        return;
++    }
++    s->vuc_home_skips = 0;
 +    fp = fopen(s->vuc_home_trigger_path, "r");
 +    if (!fp) {
 +        return;
@@ -209,6 +230,11 @@ index 8e014b7..560c28f 100644
 +        char *end = NULL;
 +        unsigned long val = strtoul(buf, &end, 10);
 +        target = (end && end != buf) ? val : 1;
++        if (target <= s->vuc_home_seen) {
++            s->vuc_home_stat = st;
++            s->vuc_home_cached_seen = s->vuc_home_seen;
++            s->vuc_home_skips = 9;
++        }
 +    }
 +    fclose(fp);
 +    if (target <= s->vuc_home_seen) {
@@ -317,6 +343,7 @@ index 8e014b7..560c28f 100644
 +static void vuc_inject_poll(void *opaque)
 +{
 +    IMXSPIState *s = opaque;
++    struct stat st;
 +    uint8_t raw[260];
 +    char buf[1024] = { 0 };
 +    char txt[1024] = { 0 };
@@ -328,6 +355,11 @@ index 8e014b7..560c28f 100644
 +    timer_mod(s->vuc_inject_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
 +    if (!imx_spi_is_enabled(s) || imx_spi_channel_is_master(s) ||
 +        !s->vuc_inject_path || !s->vuc_inject_path[0]) {
++        return;
++    }
++    /* Only emptiness is a hint. Read every nonempty queue under the lock,
++     * including same-size replacements and previously partial lines. */
++    if (stat(s->vuc_inject_path, &st) || !st.st_size) {
 +        return;
 +    }
 +    fd = open(s->vuc_inject_path, O_RDWR);
@@ -393,7 +425,7 @@ index 8e014b7..560c28f 100644
  static void imx_spi_common_reset(IMXSPIState *s)
  {
      int i;
-@@ -293,6 +631,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
+@@ -293,6 +663,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
  
      if (imx_spi_is_enabled(s)) {
          switch (index) {
@@ -406,7 +438,7 @@ index 8e014b7..560c28f 100644
          case ECSPI_RXDATA:
              if (fifo32_is_empty(&s->rx_fifo)) {
                  /* value is undefined */
-@@ -365,6 +709,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
+@@ -365,6 +741,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
          }
  
          fifo32_push(&s->tx_fifo, (uint32_t)value);
@@ -416,7 +448,7 @@ index 8e014b7..560c28f 100644
  
          if (imx_spi_channel_is_master(s) &&
              (s->regs[ECSPI_CONREG] & ECSPI_CONREG_SMC)) {
-@@ -460,6 +807,23 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
+@@ -460,6 +839,23 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
      IMXSPIState *s = IMX_SPI(dev);
      int i;
  
@@ -444,7 +476,7 @@ diff --git a/include/hw/ssi/imx_spi.h b/include/hw/ssi/imx_spi.h
 index 9a95127..0c5b1cc 100644
 --- a/include/hw/ssi/imx_spi.h
 +++ b/include/hw/ssi/imx_spi.h
-@@ -101,6 +101,16 @@ struct IMXSPIState {
+@@ -101,6 +101,19 @@ struct IMXSPIState {
      Fifo32 rx_fifo;
      Fifo32 tx_fifo;
  
@@ -455,6 +487,9 @@ index 9a95127..0c5b1cc 100644
 +    const char *vuc_inject_path;
 +    QEMUTimer *vuc_inject_poll;
 +    uint32_t vuc_home_seen;
++    struct stat vuc_home_stat;
++    uint32_t vuc_home_cached_seen;
++    uint8_t vuc_home_skips;
 +    uint8_t vuc_rx_seq;
 +    /* Negotiated RTP checksum: 1 = XOR, 2 = shifted sum. */
 +    uint8_t vuc_crc_type;

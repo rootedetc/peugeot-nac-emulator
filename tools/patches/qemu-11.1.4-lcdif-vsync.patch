@@ -21,7 +21,8 @@ This patch:
     the CUR_FRAME_DONE status unconditionally;
   * makes the 16 ms frame timer free running while CTRL.RUN is set, so an
     un-acked CUR_FRAME_DONE status (Linux only acks it when it asked for a flip)
-    can no longer stop the frame clock/VSYNC edges forever.
+    can no longer stop the frame clock/VSYNC edges forever. Late callbacks
+    emit one tick and skip directly to the next deadline on the RUN phase.
 
 No DTB change is needed: `tools/native-lcdif.dtsi` already declares
 `interrupts = <0 6 4>` (SPI 6, level high), which matches the patch that
@@ -42,7 +43,7 @@ tools/build_qemu_native.sh`.
      FIELD(CTRL1, CUR_FRAME_DONE_IRQ_EN, 13, 1)
      FIELD(CTRL1, BYTE_PACKING_FORMAT, 16, 4)
  REG32(V4_TRANSFER_COUNT, 0x30)
-@@ -75,13 +77,6 @@
+@@ -75,24 +77,29 @@
      return FIELD_EX32(ctrl, CTRL, RUN);
  }
  
@@ -56,7 +57,14 @@ tools/build_qemu_native.sh`.
  static void imx6ul_lcdif_schedule_frame(IMX6ULLCDIFState *s)
  {
      int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
-@@ -91,8 +86,16 @@
+-
+-    timer_mod(s->frame_timer, now + FRAME_PERIOD_NS);
++    const int64_t period = FRAME_PERIOD_NS;
++
++    /* Skip missed edges in constant time without shifting the panel phase. */
++    s->frame_deadline_ns += ((now - s->frame_deadline_ns) / period + 1) * period;
++    timer_mod(s->frame_timer, s->frame_deadline_ns);
+ }
  
  static void imx6ul_lcdif_maybe_schedule_frame(IMX6ULLCDIFState *s)
  {
@@ -70,12 +78,13 @@ tools/build_qemu_native.sh`.
 +     */
 +    if (imx6ul_lcdif_is_running(s)) {
 +        if (!timer_pending(s->frame_timer)) {
++            s->frame_deadline_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 +            imx6ul_lcdif_schedule_frame(s);
 +        }
      } else {
          timer_del(s->frame_timer);
      }
-@@ -101,10 +104,12 @@
+@@ -101,10 +108,12 @@
  static void imx6ul_lcdif_update_irq(IMX6ULLCDIFState *s)
  {
      uint32_t ctrl1 = s->regs[IMX6UL_LCDIF_REG_CTRL1];
@@ -91,7 +100,7 @@ tools/build_qemu_native.sh`.
  }
  
  static void imx6ul_lcdif_frame_done(IMX6ULLCDIFState *s)
-@@ -116,6 +121,24 @@
+@@ -116,6 +125,24 @@
      imx6ul_lcdif_update_irq(s);
  }
  
@@ -116,7 +125,7 @@ tools/build_qemu_native.sh`.
  static void imx6ul_lcdif_draw_line_rgb565(void *opaque, uint8_t *dst,
                                            const uint8_t *src, int width,
                                            int dststep)
-@@ -226,11 +249,12 @@
+@@ -226,11 +253,12 @@
  {
      IMX6ULLCDIFState *s = opaque;
  
@@ -131,14 +140,29 @@ tools/build_qemu_native.sh`.
  }
  
  static uint64_t imx6ul_lcdif_read(void *opaque, hwaddr offset, unsigned size)
-@@ -379,9 +403,7 @@
+@@ -379,9 +407,12 @@
      s->invalidate = true;
  
      imx6ul_lcdif_update_irq(s);
 -    if (imx6ul_lcdif_is_running(s) &&
 -        !imx6ul_lcdif_frame_done_pending(s) &&
 -        !timer_pending(s->frame_timer)) {
++    /* Recover the phase from the migrated timer without new VMState. */
++    if (timer_pending(s->frame_timer)) {
++        s->frame_deadline_ns = timer_expire_time_ns(s->frame_timer);
++    }
 +    if (imx6ul_lcdif_is_running(s) && !timer_pending(s->frame_timer)) {
++        s->frame_deadline_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
          imx6ul_lcdif_schedule_frame(s);
      }
  
+--- a/include/hw/display/imx6ul_lcdif.h
++++ b/include/hw/display/imx6ul_lcdif.h
+@@ -26,6 +26,7 @@
+     qemu_irq irq;
+     QemuConsole *con;
+     QEMUTimer *frame_timer;
++    int64_t frame_deadline_ns;
+     uint32_t fb_base;
+     uint32_t src_width;
+     uint32_t rows;
