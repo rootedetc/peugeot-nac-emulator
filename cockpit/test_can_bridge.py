@@ -97,6 +97,41 @@ class BridgeTest(unittest.TestCase):
         self.assertTrue(bridge.ready)
         self.assertEqual(list(bridge.control), [CATALOGUE])
 
+    def test_backend_packet_socket_bidirectional(self):
+        class PacketSocket:
+            def __init__(self):
+                self.incoming, self.sent = [], []
+            def setblocking(self, value):
+                self.blocking = value
+            def recv(self, size):
+                if not self.incoming:
+                    raise BlockingIOError()
+                return self.incoming.pop(0)
+            def send(self, packet, flags):
+                self.sent.append(packet)
+                return len(packet)
+            def close(self):
+                pass
+        client = PacketSocket()
+        backend = Backend(can_socket=client)
+        self.addCleanup(backend.close)
+        seen = []
+        bus = SimpleNamespace(frame=Signal(), resend=lambda: seen.append('ready'),
+                              from_nac=lambda i, d: seen.append((i, d)),
+                              sim=SimpleNamespace(vehicle=SimpleNamespace(on_tx=lambda *x: None),
+                                                  frame_364=lambda d: None))
+        backend.attach_bus(bus)
+        client.incoming.append(READY)
+        backend.flush_can()
+        self.assertEqual(client.sent.pop(0), CATALOGUE)
+        self.assertEqual(seen, ['ready'])
+        bus.frame.emit('rx', 0x123, b'a')
+        backend.flush_can()
+        self.assertEqual(client.sent.pop(0), frame_packet(0x123, b'a'))
+        client.incoming.append(frame_packet(0x234, b'b'))
+        backend.flush_can()
+        self.assertEqual(seen[-1], (0x234, b'b'))
+
     def test_ignition_preserves_other_signals(self):
         vehicle = Vehicle()
         vehicle.set('s405', 100)

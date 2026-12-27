@@ -13,7 +13,10 @@ when launching, then run `python3 cockpit/native_cockpit.py --qmp SOCKET
 --home HOME_PATH --queue INJECT_PATH` with the paths printed by the launcher.
 The screen and touch use QMP; HOME uses the counter and supported VUC keys use
 the queue. Vehicle/cluster simulation is local and is not connected to the
-guest CAN bus. VUC key2/volume is not currently supported. The adapter does
+guest CAN bus by the injection queue. An optional `--can-socket PATH` connects
+to a compatible Unix SOCK_SEQPACKET peer speaking the device-level VuC CAN
+protocol in `car/bsi.py`; the native QEMU launcher does not currently provide
+that peer. The host must support Unix SOCK_SEQPACKET (macOS does not). VUC key2/volume is not currently supported. The adapter does
 not start, stop, or reboot QEMU. QMP socket access grants control of QEMU;
 restrict it to trusted local users. Live operation has not been validated.
 

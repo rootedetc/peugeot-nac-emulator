@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Cockpit connected to native QEMU, or a simulated standalone dashboard."""
 import argparse
+import socket
 import tempfile
 import time
 from pathlib import Path
@@ -90,11 +91,18 @@ class Window(QMainWindow):
         vehicle_dock.setWidget(panels.VehiclePanel(self.bus))
         self.addDockWidget(Qt.RightDockWidgetArea, vehicle_dock)
         self.tabifyDockWidget(bus_dock, vehicle_dock)
-        self.can_timer = QTimer(self, interval=10, timeout=backend.flush_can)
+        self.can_timer = QTimer(self, interval=10, timeout=self.poll_can)
         self.can_timer.start()
         self.timer = QTimer(self, interval=1000, timeout=self.refresh)
         self.timer.start()
         self.refresh()
+
+    def poll_can(self):
+        try:
+            self.backend.flush_can()
+        except (OSError, ValueError) as exc:
+            self.can_timer.stop()
+            self.status.setText("CAN: " + str(exc))
 
     def refresh(self):
         self.source.refresh()
@@ -117,6 +125,7 @@ class Window(QMainWindow):
         self.can_timer.stop()
         self.bus_panel.set_recording(False)
         self.bus.close()
+        self.backend.close()
         event.accept()
 
 
@@ -125,10 +134,19 @@ def main():
     parser.add_argument('--qmp', help='QMP Unix socket of a running emulator')
     parser.add_argument('--home', help='NAC_VUC_HOME path printed by the launcher')
     parser.add_argument('--queue', help='NAC_VUC_INJECT path printed by the launcher')
+    parser.add_argument('--can-socket', help='Unix SOCK_SEQPACKET socket of a VuC CAN peer')
     args = parser.parse_args()
+    can_socket = None
+    if args.can_socket:
+        can_socket = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        try:
+            can_socket.connect(args.can_socket)
+        except OSError:
+            can_socket.close()
+            raise
     app = QApplication([])
     with tempfile.TemporaryDirectory(prefix='nac-cockpit-run-') as run:
-        win = Window(Backend(args.qmp, args.home, args.queue), Path(run))
+        win = Window(Backend(args.qmp, args.home, args.queue, can_socket=can_socket), Path(run))
         win.resize(1400, 1000)
         win.show()
         return app.exec()
