@@ -107,6 +107,11 @@ if [ -x "$QEMU_DIR/qemu-system-arm" ]; then
     fi
 fi
 
+# Bundle app icon if present.
+if [ -f "$REPO_ROOT/packaging/assets/AppIcon.icns" ]; then
+    cp "$REPO_ROOT/packaging/assets/AppIcon.icns" "$APP_RESOURCES/AppIcon.icns"
+fi
+
 # Generate Contents/Info.plist
 cat > "$APP_CONTENTS/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -125,6 +130,8 @@ cat > "$APP_CONTENTS/Info.plist" <<EOF
     <string>$APP_VERSION</string>
     <key>CFBundleExecutable</key>
     <string>psa-nac-emulator</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>LSMinimumSystemVersion</key>
@@ -189,22 +196,45 @@ exit 1
 EOF
 chmod +x "$APP_MACOS/psa-nac-emulator"
 
-# Add /Applications symlink for standard drag-to-install DMG layout.
-ln -s /Applications "$STAGE_DIR/Applications"
-
 DMG_PATH="$OUT_DIR/$DMG_NAME"
 rm -f "$DMG_PATH"
 
-if ! command -v hdiutil >/dev/null 2>&1; then
-    printf 'Error: hdiutil is required to build a macOS .dmg.\n' >&2
-    exit 1
+if command -v create-dmg >/dev/null 2>&1; then
+    BG_ARGS=""
+    VOL_ICON_ARGS=""
+    if [ -f "$REPO_ROOT/packaging/assets/dmg-background.png" ]; then
+        set -- --background "$REPO_ROOT/packaging/assets/dmg-background.png"
+    else
+        set --
+    fi
+    if [ -f "$REPO_ROOT/packaging/assets/AppIcon.icns" ]; then
+        set -- "$@" --volicon "$REPO_ROOT/packaging/assets/AppIcon.icns"
+    fi
+    create-dmg \
+        --volname "$APP_NAME" \
+        "$@" \
+        --window-pos 200 120 \
+        --window-size 660 400 \
+        --icon-size 128 \
+        --icon "$APP_NAME.app" 175 190 \
+        --hide-extension "$APP_NAME.app" \
+        --app-drop-link 485 190 \
+        --no-internet-enable \
+        "$DMG_PATH" \
+        "$APP_BUNDLE"
+else
+    # Add /Applications symlink for standard drag-to-install DMG layout.
+    ln -s /Applications "$STAGE_DIR/Applications"
+    if ! command -v hdiutil >/dev/null 2>&1; then
+        printf 'Error: hdiutil is required to build a macOS .dmg.\n' >&2
+        exit 1
+    fi
+    hdiutil create \
+        -volname "$APP_NAME" \
+        -srcfolder "$STAGE_DIR" \
+        -ov \
+        -format UDZO \
+        "$DMG_PATH"
 fi
-
-hdiutil create \
-    -volname "$APP_NAME" \
-    -srcfolder "$STAGE_DIR" \
-    -ov \
-    -format UDZO \
-    "$DMG_PATH"
 
 printf 'Built %s\n' "$DMG_PATH"

@@ -123,16 +123,22 @@ if [ -x "$QEMU_DIR/qemu-system-arm" ]; then
     fi
 fi
 
-# Minimal SVG icon
-cat > "$APPDIR/psa-nac-emulator.svg" <<'EOF'
+# App icon (prefer generated high-res PNG, fall back to minimal SVG)
+if [ -f "$REPO_ROOT/packaging/assets/icon.png" ]; then
+    APP_ICONS_PNG="$APPDIR/usr/share/icons/hicolor/512x512/apps"
+    mkdir -p "$APP_ICONS_PNG"
+    cp "$REPO_ROOT/packaging/assets/icon.png" "$APPDIR/psa-nac-emulator.png"
+    cp "$REPO_ROOT/packaging/assets/icon.png" "$APP_ICONS_PNG/psa-nac-emulator.png"
+    cp "$REPO_ROOT/packaging/assets/icon.png" "$APPDIR/.DirIcon"
+else
+    cat > "$APPDIR/psa-nac-emulator.svg" <<'EOF'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="22" fill="#18222f"/>
-  <rect x="14" y="24" width="100" height="64" rx="8" fill="#0f1722" stroke="#4ea1f3" stroke-width="4"/>
-  <text x="64" y="64" text-anchor="middle" font-family="sans-serif" font-size="26" font-weight="700" fill="#e6f0fa">NAC</text>
-  <rect x="40" y="98" width="48" height="8" rx="4" fill="#4ea1f3"/>
+  <rect width="128" height="128" rx="22" fill="#19191b"/>
+  <rect x="14" y="26" width="100" height="62" rx="10" fill="#222225" stroke="#9c56d9" stroke-width="4"/>
 </svg>
 EOF
-cp "$APPDIR/psa-nac-emulator.svg" "$APP_ICONS/psa-nac-emulator.svg"
+    cp "$APPDIR/psa-nac-emulator.svg" "$APP_ICONS/psa-nac-emulator.svg"
+fi
 
 # Desktop entry
 cat > "$APPDIR/psa-nac-emulator.desktop" <<'EOF'

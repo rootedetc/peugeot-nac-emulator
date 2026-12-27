@@ -172,22 +172,24 @@ QPushButton#GearButton:hover {
 }
 
 QPushButton#LaunchButton {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #9c56d9, stop:1 #f07b6e);
-    border: none;
+    background-color: #f2f2f4;
+    border: 1px solid #d4d4d8;
     border-radius: 18px;
     min-height: 40px;
     padding: 0 24px;
-    color: #ffffff;
+    color: #141416;
     font-size: 14px;
     font-weight: 700;
 }
 
 QPushButton#LaunchButton:hover {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #a965e3, stop:1 #f58a7e);
+    background-color: #ffffff;
+    border-color: #e4e4e7;
 }
 
 QPushButton#LaunchButton:pressed {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8947c4, stop:1 #dc6b5e);
+    background-color: #d8d8de;
+    border-color: #bdbdc6;
 }
 
 QPushButton#LaunchButton[state="setup"] {
@@ -250,7 +252,7 @@ QLineEdit {
 }
 
 QLineEdit:focus {
-    border-color: #9c56d9;
+    border-color: #a1a1aa;
 }
 
 QCheckBox {
@@ -268,12 +270,12 @@ QCheckBox::indicator {
 }
 
 QCheckBox::indicator:hover {
-    border-color: #ec6b86;
+    border-color: #d4d4d8;
 }
 
 QCheckBox::indicator:checked {
-    background-color: #ec6b86;
-    border-color: #ec6b86;
+    background-color: #e4e4e7;
+    border-color: #e4e4e7;
 }
 
 QTabWidget::pane {
@@ -318,7 +320,18 @@ QScrollArea {
 
 
 def create_app_icon_pixmap(size: int = 44) -> QPixmap:
-    """Generate a crisp dark-purple/coral NAC Wave emblem without external assets."""
+    """Load the bundled monochrome NAC icon or draw a minimal graphite emblem."""
+    icon_path = Path(__file__).resolve().parent.parent / "packaging" / "assets" / "icon.png"
+    if icon_path.is_file():
+        loaded = QPixmap(str(icon_path))
+        if not loaded.isNull():
+            return loaded.scaled(
+                size,
+                size,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
 
@@ -326,19 +339,15 @@ def create_app_icon_pixmap(size: int = 44) -> QPixmap:
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
     rect = QRectF(1.5, 1.5, size - 3.0, size - 3.0)
-    grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    grad.setColorAt(0.0, QColor("#9c56d9"))
-    grad.setColorAt(1.0, QColor("#f07b6e"))
-
     bg_path = QPainterPath()
-    bg_path.addRoundedRect(rect, size * 0.26, size * 0.26)
-    painter.fillPath(bg_path, grad)
+    bg_path.addRoundedRect(rect, size * 0.24, size * 0.24)
+    painter.fillPath(bg_path, QColor("#2a2a2f"))
 
     # Subtle inner dark inset to give a cockpit display feel
     inner_rect = rect.adjusted(3.5, 3.5, -3.5, -3.5)
     inner_path = QPainterPath()
-    inner_path.addRoundedRect(inner_rect, size * 0.18, size * 0.18)
-    painter.fillPath(inner_path, QColor(25, 25, 27, 215))
+    inner_path.addRoundedRect(inner_rect, size * 0.16, size * 0.16)
+    painter.fillPath(inner_path, QColor("#18181b"))
 
     # Crisp stylized waveform / NAC screen arc
     wave = QPainterPath()
