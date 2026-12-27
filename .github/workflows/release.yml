@@ -30,7 +30,14 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git python3 python3-venv meson ninja-build pkg-config libglib2.0-dev libpixman-1-dev libsdl2-dev libpulse-dev
+          sudo apt-get install -y build-essential git python3 python3-venv meson ninja-build pkg-config \
+            libglib2.0-dev libpixman-1-dev libsdl2-dev libpulse-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libwayland-dev libvulkan-dev libfontconfig1-dev libgtk-3-dev libssl-dev
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build native GPUI launcher
+        run: cargo build --release --manifest-path launcher-rs/Cargo.toml
       - name: Build patched QEMU
         env:
           QEMU_SRC: ${{ runner.temp }}/qemu-source
@@ -56,12 +63,14 @@ jobs:
         if: runner.os == 'macOS'
         env:
           QEMU_DIR: ${{ runner.temp }}/nac-qemu-native
+          LAUNCHER_BIN: ${{ github.workspace }}/launcher-rs/target/release/psa-nac-launcher
           OUT_DIR: ${{ github.workspace }}
         run: sh packaging/macos/build_dmg.sh
       - name: Build Linux AppImage
         if: runner.os == 'Linux'
         env:
           QEMU_DIR: ${{ runner.temp }}/nac-qemu-native
+          LAUNCHER_BIN: ${{ github.workspace }}/launcher-rs/target/release/psa-nac-launcher
           OUT_DIR: ${{ github.workspace }}
         run: |
           set -eu
