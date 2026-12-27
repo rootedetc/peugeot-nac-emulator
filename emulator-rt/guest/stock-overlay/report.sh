@@ -610,7 +610,7 @@ if [ -e /run/nac-full/with-nav-start ]; then
         st=$(systemctl is-active "$u" 2>/dev/null || true)
         echo "NAC_FULLOS_NAV_UNIT unit=${u} active=${st:-unknown}"
     done
-    if [ -x /usr/bin/journalctl ]; then
+    if [ "${NAC_FULL_REPORT_DUMP:-0}" = 1 ] && [ -x /usr/bin/journalctl ]; then
         echo "NAC_FULLOS_NAV_JOURNAL_BEGIN"
         /usr/bin/journalctl -u nac-nav-map.service -u navkit.service -u genkit.service \
             -u positioning-app.service -u navapp.service --no-pager -n 80 2>/dev/null || true
@@ -717,10 +717,12 @@ if [ -x /usr/bin/journalctl ]; then
     mock_line nac-mock-nav.service NAC_MOCK_NAV_HOOK
     mock_line nac-mock-net.service NAC_MOCK_NET_HOOK
     mock_line nac-mock-net.service NAC_MOCK_NET_CONNMAN
-    echo "NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service"
-    /usr/bin/journalctl -u nac-mock-vehicle.service --no-pager -n 400 2>/dev/null |
-        grep -a 'NAC_MOCK_VEHICLE' | tail -n 6
-    echo "NAC_FULLOS_MOCK_JOURNAL_END"
+    if [ "${NAC_FULL_REPORT_DUMP:-0}" = 1 ]; then
+        echo "NAC_FULLOS_MOCK_JOURNAL_BEGIN unit=nac-mock-vehicle.service"
+        /usr/bin/journalctl -u nac-mock-vehicle.service --no-pager -n 400 2>/dev/null |
+            grep -a 'NAC_MOCK_VEHICLE' | tail -n 6
+        echo "NAC_FULLOS_MOCK_JOURNAL_END"
+    fi
 
     # Re-sample after the wait: this is the state the milestone reports.
     _mock_show=$(systemctl show -p Id -p ActiveState $_mock_units 2>/dev/null)
@@ -808,7 +810,9 @@ proc_state date-and-time
     else
         echo "NAC_FULLOS_HMI_STREAM connected=0 line=-"
     fi
-    [ -z "$stream_journal" ] || printf '%s\n' "$stream_journal" | tail -n 10
+    if [ "${NAC_FULL_REPORT_DUMP:-0}" = 1 ]; then
+        [ -z "$stream_journal" ] || printf '%s\n' "$stream_journal" | tail -n 10
+    fi
 
     # Exact crash/abort lines for the display-stack units, if any. The console
     # already carries the kernel exception lines; these are the unit journal
@@ -851,26 +855,29 @@ for pat in UIFwkMasterProcess HMIInternalApplication; do
     fi
 done
 if [ -x /usr/bin/journalctl ]; then
-    _hmi_journal=$(/usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
-        --no-pager -n 2000 2>/dev/null)
-    printf '%s\n' "$_hmi_journal" |
-        grep -aE 'NAC_HMI_QSF|IInternalApp interface is not available|ISettings interface is not available|IDateTimeService.*not available' |
-        tail -n 60 |
-        while IFS= read -r line; do
-            echo "NAC_FULLOS_HMIAFKW_QSF ${line}"
-        done
-    na_int=$(printf '%s\n' "$_hmi_journal" |
-        grep -ac 'IInternalApp interface is not available')
-    na_set=$(printf '%s\n' "$_hmi_journal" |
-        grep -ac 'ISettings interface is not available')
-    na_dt=$(printf '%s\n' "$_hmi_journal" |
-        grep -ac 'IDateTimeService.*not available')
-    echo "NAC_FULLOS_HMIAFKW_MISSING internalapp=${na_int:-0} settings=${na_set:-0} datetime=${na_dt:-0}"
-    /usr/bin/journalctl -u nac-broker.service --no-pager -n 400 2>/dev/null |
-        grep -aE 'NAC_FULLOS_BROKER|NAC_FULLOS_HMIAFKW' | tail -n 40 |
-        while IFS= read -r line; do
-            echo "NAC_FULLOS_BROKER_LOG ${line}"
-        done
+    # Keep the missing-interface counts over the same journal window.
+    # Stream through awk once so normal boots never buffer or echo the log.
+    /usr/bin/journalctl -u ovip-sys-hmi-uifwkappprocess.service \
+        --no-pager -n 2000 2>/dev/null |
+        awk -v dump="${NAC_FULL_REPORT_DUMP:-0}" '
+            /IInternalApp interface is not available/ { ni++ }
+            /ISettings interface is not available/ { ns++ }
+            /IDateTimeService.*not available/ { nd++ }
+            dump == "1" && /NAC_HMI_QSF|IInternalApp interface is not available|ISettings interface is not available|IDateTimeService.*not available/ {
+                lines[n++ % 60] = $0
+            }
+            END {
+                for (i = n > 60 ? n - 60 : 0; i < n; i++)
+                    print "NAC_FULLOS_HMIAFKW_QSF " lines[i % 60]
+                printf "NAC_FULLOS_HMIAFKW_MISSING internalapp=%d settings=%d datetime=%d\n", ni, ns, nd
+            }'
+    if [ "${NAC_FULL_REPORT_DUMP:-0}" = 1 ]; then
+        /usr/bin/journalctl -u nac-broker.service --no-pager -n 400 2>/dev/null |
+            grep -aE 'NAC_FULLOS_BROKER|NAC_FULLOS_HMIAFKW' | tail -n 40 |
+            while IFS= read -r line; do
+                echo "NAC_FULLOS_BROKER_LOG ${line}"
+            done
+    fi
 fi
 echo "NAC_FULLOS_HMIAFKW_END"
 
@@ -878,43 +885,48 @@ echo "NAC_FULLOS_HMIAFKW_END"
 if [ -x /run/nac-full/crash-extract.sh ]; then
     NAC_FULLOS_CRASH_WAIT="$crash_wait" /run/nac-full/crash-extract.sh
 fi
-echo "NAC_FULLOS_DLT_BEGIN"
-ls -l /tmp/dltoffline 2>/dev/null | head -n 20
-# Bound the DLT evidence dump: every matching console line costs ~0.2 s on
-# the emulated UART, and three rotated 5 MB files used to emit ~1000 lines
-# (~200 s of the report). Keep the newest matching lines plus an honest
-# timeout marker if a conversion is cut short.
-dlt_timeout=${NAC_FULLOS_DLT_TIMEOUT_SECS:-15}
-case "$dlt_timeout" in ''|*[!0-9]*) dlt_timeout=15 ;; esac
-dlt_max=${NAC_FULLOS_DLT_LINES:-60}
-case "$dlt_max" in ''|*[!0-9]*|0) dlt_max=60 ;; esac
-dlt_tmp=/tmp/nac-fullos-dlt.txt
-dlt_rc=/tmp/nac-fullos-dlt.rc
-: >"$dlt_tmp"
-for f in /tmp/dltoffline/*.dlt; do
-    [ -f "$f" ] || continue
-    echo "NAC_FULLOS_DLT_FILE $f"
-    # B3 status-line data path: the shipped HMI/master log the real
-    # SettingsSharedMemory getters and the external-temperature state to DLT.
-    # Surface those lines so the fail-closed statusline_acceptance readout can
-    # see master consumption; the console is only a transport, the strings and
-    # values are the stock processes' own. Keep the display filter too.
-    : >"$dlt_rc"
-    ( /usr/bin/timeout -t "$dlt_timeout" /usr/bin/dlt-convert -a "$f" 2>/dev/null
-      echo $? >"$dlt_rc" ) |
-        grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display|DateTimeDisp|isDateTimeDisp|ExtTemp|TemperatureGroup|CKey|mDateTimeDisp|STATE_EXT_TEMP|DAT_LI_EXT_TEMP|CExtTemperature|INFO_SET_EXT_TEMP' >>"$dlt_tmp"
-    dlt_file_rc=$(cat "$dlt_rc" 2>/dev/null)
-    case "$dlt_file_rc" in
-        124|137) echo "NAC_FULLOS_DLT_TIMEOUT file=$f seconds=$dlt_timeout" ;;
-    esac
-done
-dlt_total=$(wc -l <"$dlt_tmp" 2>/dev/null | tr -d ' ')
-tail -n "$dlt_max" "$dlt_tmp"
-if [ "${dlt_total:-0}" -gt "$dlt_max" ]; then dlt_shown=$dlt_max; else dlt_shown=${dlt_total:-0}; fi
-echo "NAC_FULLOS_DLT_LINES total=${dlt_total:-0} shown=${dlt_shown:-0}"
-echo "NAC_FULLOS_DLT_END"
+# Conversion and UART output are expensive under TCG. Opt in on the
+# guest report service with NAC_FULL_REPORT_DUMP=1 for forensic captures.
+if [ "${NAC_FULL_REPORT_DUMP:-0}" = 1 ]; then
+    echo "NAC_FULLOS_DLT_BEGIN"
+    ls -l /tmp/dltoffline 2>/dev/null | head -n 20
+    # Bound the DLT evidence dump: every matching console line costs ~0.2 s on
+    # the emulated UART, and three rotated 5 MB files used to emit ~1000 lines
+    # (~200 s of the report). Keep the newest matching lines plus an honest
+    # timeout marker if a conversion is cut short.
+    dlt_timeout=${NAC_FULLOS_DLT_TIMEOUT_SECS:-15}
+    case "$dlt_timeout" in ''|*[!0-9]*) dlt_timeout=15 ;; esac
+    dlt_max=${NAC_FULLOS_DLT_LINES:-60}
+    case "$dlt_max" in ''|*[!0-9]*|0) dlt_max=60 ;; esac
+    dlt_tmp=/tmp/nac-fullos-dlt.txt
+    dlt_rc=/tmp/nac-fullos-dlt.rc
+    : >"$dlt_tmp"
+    for f in /tmp/dltoffline/*.dlt; do
+        [ -f "$f" ] || continue
+        echo "NAC_FULLOS_DLT_FILE $f"
+        # B3 status-line data path: the shipped HMI/master log the real
+        # SettingsSharedMemory getters and the external-temperature state to DLT.
+        # Surface those lines so the fail-closed statusline_acceptance readout can
+        # see master consumption; the console is only a transport, the strings and
+        # values are the stock processes' own. Keep the display filter too.
+        : >"$dlt_rc"
+        ( /usr/bin/timeout -t "$dlt_timeout" /usr/bin/dlt-convert -a "$f" 2>/dev/null
+          echo $? >"$dlt_rc" ) |
+            grep -aiE 'DispMgr|DisplayConfig|DisplayManager|SurfaceManager|wayland|display|DateTimeDisp|isDateTimeDisp|ExtTemp|TemperatureGroup|CKey|mDateTimeDisp|STATE_EXT_TEMP|DAT_LI_EXT_TEMP|CExtTemperature|INFO_SET_EXT_TEMP' >>"$dlt_tmp"
+        dlt_file_rc=$(cat "$dlt_rc" 2>/dev/null)
+        case "$dlt_file_rc" in
+            124|137) echo "NAC_FULLOS_DLT_TIMEOUT file=$f seconds=$dlt_timeout" ;;
+        esac
+    done
+    dlt_total=$(wc -l <"$dlt_tmp" 2>/dev/null | tr -d ' ')
+    tail -n "$dlt_max" "$dlt_tmp"
+    if [ "${dlt_total:-0}" -gt "$dlt_max" ]; then dlt_shown=$dlt_max; else dlt_shown=${dlt_total:-0}; fi
+    echo "NAC_FULLOS_DLT_LINES total=${dlt_total:-0} shown=${dlt_shown:-0}"
+    echo "NAC_FULLOS_DLT_END"
+    # Final verdict. The host can stop QEMU after REPORT_DONE, so finish the dump here.
+fi
 
-# Final verdict. The host requires multi-user + the bus + NSM + master.
+# The host requires multi-user + the bus + NSM + master.
 # systemd 204 in this image can report `unknown` from is-system-running while
 # multi-user is active and systemctl unit queries work; the unit state is the
 # authoritative fact, so accept running/degraded/starting/unknown when
@@ -959,15 +971,17 @@ if [ -e /run/nac-full/with-radio-mock ] || [ "${NAC_STOCK_RADIO_MOCK:-0}" = "1" 
         fi
         echo "NAC_FULLOS_FAILED_LATE unit=ovip-sys-radio-app.service active=failed"
     fi
-    echo "NAC_FULLOS_RADIO_APP_JOURNAL_BEGIN unit=ovip-sys-radio-app.service"
-    if [ -x /usr/bin/journalctl ]; then
-        /usr/bin/journalctl -u ovip-sys-radio-app.service --no-pager -n 80 2>/dev/null |
-            tail -n 40 |
-            while IFS= read -r line; do
-                echo "NAC_FULLOS_RADIO_APP_JOURNAL line=${line}"
-            done
+    if [ "${NAC_FULL_REPORT_DUMP:-0}" = 1 ]; then
+        echo "NAC_FULLOS_RADIO_APP_JOURNAL_BEGIN unit=ovip-sys-radio-app.service"
+        if [ -x /usr/bin/journalctl ]; then
+            /usr/bin/journalctl -u ovip-sys-radio-app.service --no-pager -n 80 2>/dev/null |
+                tail -n 40 |
+                while IFS= read -r line; do
+                    echo "NAC_FULLOS_RADIO_APP_JOURNAL line=${line}"
+                done
+        fi
+        echo "NAC_FULLOS_RADIO_APP_JOURNAL_END"
     fi
-    echo "NAC_FULLOS_RADIO_APP_JOURNAL_END"
 fi
 echo "NAC_FULLOS_READY verdict=${verdict} failed_units=${failed_count}"
 

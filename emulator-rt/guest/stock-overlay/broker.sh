@@ -586,13 +586,43 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             case "$t" in ''|*[!0-9]*) t=0 ;; esac
             echo "$t"
         }
+        # is-active prints one state per argument in order, even when
+        # its exit status is nonzero (none active). Reject a short batch
+        # rather than attributing a later unit's state to an earlier one.
+        snapshot_states() {
+            _states=
+            [ "$#" -gt 0 ] || return 0
+            _units=
+            for _spec do
+                _units="$_units ${_spec%%:*}"
+            done
+            _states=$(systemctl is-active $_units 2>/dev/null || true)
+            _expected=$#
+            set -- $_states
+            if [ "$#" -eq "$_expected" ]; then
+                _states="$* "
+            else
+                _states=
+            fi
+        }
+        next_state() {
+            if [ -z "$_states" ]; then
+                st=$(systemctl is-active "$1" 2>/dev/null || true)
+                return
+            fi
+            st=${_states%% *}
+            _states=${_states#* }
+        }
         prestart_spent=0
         prestart_start=$(uptime_now)
         st_wayland=
         st_surface=
         while :; do
-            st_wayland=$(systemctl is-active wayland.service 2>/dev/null || true)
-            st_surface=$(systemctl is-active ovip-sys-hmi-uifwksurfacemanager.service 2>/dev/null || true)
+            snapshot_states wayland.service ovip-sys-hmi-uifwksurfacemanager.service
+            next_state wayland.service
+            st_wayland=$st
+            next_state ovip-sys-hmi-uifwksurfacemanager.service
+            st_surface=$st
             if [ "$st_wayland" = active ] && [ "$st_surface" = active ]; then
                 break
             fi
@@ -623,10 +653,11 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # job, and the starts are paced by $stagger instead of one 15 s wait
         # after another: systemd still owns the whole queue, nothing here
         # blocks a unit behind another unit's readiness.
+        snapshot_states $hmi_app_specs
         for spec in $hmi_app_specs; do
             unit=${spec%%:*}
             bus=${spec#*:}
-            st=$(systemctl is-active "$unit" 2>/dev/null || true)
+            next_state "$unit"
             bus_owner=0
             refresh_bus_names
             [ -n "$bus" ] && owned "$bus" && bus_owner=1
@@ -699,10 +730,11 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             [ "$wall" -gt "$spent" ] && spent=$wall
             still=""
             refresh_bus_names
+            snapshot_states $pending
             for spec in $pending; do
                 unit=${spec%%:*}
                 bus=${spec#*:}
-                st=$(systemctl is-active "$unit" 2>/dev/null || true)
+                next_state "$unit"
                 bus_owner=0
                 [ -n "$bus" ] && owned "$bus" && bus_owner=1
                 if [ "$st" = "active" ] || [ "$bus_owner" = 1 ]; then
@@ -744,10 +776,11 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # activating is NOT a reason to hold up the queue (2026-12-18 headed
         # run: Climate sat in `activating` for its whole budget and the old
         # `break` kept Settings/Drive/Internet/Phone/Media from ever starting).
+        snapshot_states $pending
         for spec in $pending; do
             unit=${spec%%:*}
             bus=${spec#*:}
-            st=$(systemctl is-active "$unit" 2>/dev/null || true)
+            next_state "$unit"
             bus_owner=0
             refresh_bus_names
             [ -n "$bus" ] && owned "$bus" && bus_owner=1
