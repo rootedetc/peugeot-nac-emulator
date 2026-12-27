@@ -1117,6 +1117,8 @@ int main(int argc, char **argv)
     int kmsg_fd = -1, total_lines = 0;
     int width, height, stride, bpp = 32;
     int map_rows, active_yoff = 0, wayland_logged = 0, hold = 0;
+    int hmi_confirm_streak = 0;
+    enum { NAC_HMI_CONFIRM_POLLS = 5 };
     size_t page_bytes, map_bytes;
     uint32_t rgb_mask;
     uint32_t *shadow = NULL;
@@ -1326,52 +1328,72 @@ int main(int argc, char **argv)
                 clean_splash_page(old_page, shadow, width, height,
                                   canvas.stride, rgb_mask);
                 if (nb >= o.hmi_min_pixels) {
-                    reason = "hmi-frame";
-                    percent = 100;
-                    break;
-                }
-                active_yoff = cur_yoff;
-                if (nb > 0) {
-                    /* The new scanout page already carries non-splash pixels
-                     * below the genuine-HMI threshold. Never write over them:
-                     * keep tracking the pan, but hold mirroring until this page
-                     * is cleared back to black or becomes a real HMI frame. */
+                    /* Require sustained foreign content across consecutive
+                     * polls before permanent handoff so a transient flash
+                     * cannot kill verbose boot logging early. */
+                    active_yoff = cur_yoff;
                     hold = 1;
                     con.mirror_px = NULL;
-                    printf("NAC_BOOT_SPLASH PAN yoffset=%d action=hold\n",
-                           active_yoff);
+                    hmi_confirm_streak++;
+                    printf("NAC_BOOT_SPLASH HMI candidate streak=%d/%d nb=%d\n",
+                           hmi_confirm_streak, NAC_HMI_CONFIRM_POLLS, nb);
+                    if (hmi_confirm_streak >= NAC_HMI_CONFIRM_POLLS) {
+                        reason = "hmi-frame";
+                        percent = 100;
+                        break;
+                    }
+                    drew = 1;
                 } else {
-                    hold = 0;
-                    con.mirror_px = new_page;
-                    console_mirror_rows(&con, 0, height);
-                    printf("NAC_BOOT_SPLASH PAN yoffset=%d action=follow\n",
-                           active_yoff);
+                    active_yoff = cur_yoff;
+                    hmi_confirm_streak = 0;
+                    if (nb > 0) {
+                        /* Below genuine-HMI threshold: hold mirroring until
+                         * cleared back to black or sustained HMI arrives. */
+                        hold = 1;
+                        con.mirror_px = NULL;
+                        printf("NAC_BOOT_SPLASH PAN yoffset=%d action=hold\n",
+                               active_yoff);
+                    } else {
+                        hold = 0;
+                        con.mirror_px = new_page;
+                        console_mirror_rows(&con, 0, height);
+                        printf("NAC_BOOT_SPLASH PAN yoffset=%d action=follow\n",
+                               active_yoff);
+                    }
+                    drew = 1;
                 }
-                drew = 1;
             } else {
                 int any_nb = 0;
                 int foreign = page_foreign_pixels(
                     old_page, shadow, width, height, canvas.stride, rgb_mask,
                     frame & 1, 2, o.hmi_min_pixels, &any_nb);
                 if (foreign >= o.hmi_min_pixels) {
-                    /* Compositor painted directly onto the visible page (or
-                     * double-flipped between ticks): erase only untouched
-                     * splash spans, leaving every HMI pixel intact, and exit. */
-                    clean_splash_page(old_page, shadow, width, height,
-                                      canvas.stride, rgb_mask);
-                    reason = "hmi-frame";
-                    percent = 100;
-                    break;
-                }
-                if (!any_nb && con.lines > 0 &&
+                    /* Hold mirroring without overwriting foreign pixels; exit
+                     * only once the candidate persists across polls. */
+                    hold = 1;
+                    con.mirror_px = NULL;
+                    hmi_confirm_streak++;
+                    printf("NAC_BOOT_SPLASH HMI candidate streak=%d/%d foreign=%d\n",
+                           hmi_confirm_streak, NAC_HMI_CONFIRM_POLLS, foreign);
+                    if (hmi_confirm_streak >= NAC_HMI_CONFIRM_POLLS) {
+                        clean_splash_page(old_page, shadow, width, height,
+                                          canvas.stride, rgb_mask);
+                        reason = "hmi-frame";
+                        percent = 100;
+                        break;
+                    }
+                } else if (!any_nb && con.lines > 0 &&
                     page_nonblack_count(old_page, width, height, canvas.stride,
                                         rgb_mask, 0, 1, 1) == 0) {
+                    hmi_confirm_streak = 0;
                     if (hold) {
                         hold = 0;
                         con.mirror_px = old_page;
                     }
                     console_mirror_rows(&con, 0, height);
                     drew = 1;
+                } else {
+                    hmi_confirm_streak = 0;
                 }
             }
             if (!wayland_logged && wayland_ready(&o)) {
