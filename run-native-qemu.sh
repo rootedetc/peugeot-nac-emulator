@@ -252,6 +252,7 @@ prepare_only=0
 stock_ui=1
 full_lane=0
 light=0
+light_no_nav=0
 display_flag=
 scale=1
 zoom_to_fit=
@@ -294,6 +295,7 @@ while [ "$#" -gt 0 ]; do
             export NAC_STOCK_CONNECTIVITY_MOCKS=1 NAC_STOCK_RADIO_MOCK=1
             shift ;;
         --light) light=1; shift ;;
+        --light-no-nav) light=1; light_no_nav=1; shift ;;
         --prepare-only) prepare_only=1; shift ;;
         --headless) display_flag=none; shift ;;
         --display)
@@ -368,6 +370,7 @@ With no options the launcher opens the stock UI with HMI apps and a virtual
 car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
 
   --light                 Cold boot without SWL installer and MirrorLink
+  --light-no-nav          Also disable navapp and navkit for non-navigation tests
   --full                  Stock UI plus Phone/BT, Wi-Fi and radio mocks
   --stock-ui              Interactive stock UI (bare command default)
   --connectivity-mocks    Enable Phone/BT and Wi-Fi mocks
@@ -2440,15 +2443,53 @@ EOF
         cat "$tmp/boot.img" "$guest_hook_cpio" > "$tmp/boot-hooks.img"
         mv "$tmp/boot-hooks.img" "$tmp/boot.img"
     fi
+    # Stage only explicitly enabled, already-built compatibility libraries.
+    compat_root="$tmp/compat/nac-full"
+    for spec in "${NAC_VLOW_STUB:-0}:libNacVLowStub.so:vlow" \
+                "${NAC_GYRO_SLEEP:-0}:libNacGyroSleep.so:gyro" \
+                "${NAC_ERG_DEFAULTS:-0}:libNacErgDefaults.so:erg" \
+                "${NAC_LUC_COMPAT:-0}:libNacLucCompat.so:luc"; do
+        enabled=${spec%%:*}; rest=${spec#*:}; lib=${rest%%:*}; feature=${rest#*:}
+        [ "$enabled" = 1 ] || continue
+        lib_path="emulator-rt/guest/$lib"
+        [ -s "$lib_path" ] || lib_path="$assets/emulator-rt/guest/$lib"
+        if [ ! -s "$lib_path" ]; then
+            echo "NAC_COMPAT feature=$feature enabled=0 reason=library-missing" >&2
+            continue
+        fi
+        if [ "$feature" = luc ]; then
+            case ${NAC_LUC_UNIT:-} in
+                ''|*[!A-Za-z0-9_.@-]*) echo 'NAC_COMPAT feature=luc enabled=0 reason=invalid-unit' >&2; continue ;;
+            esac
+        fi
+        mkdir -p "$compat_root/helpers" "$compat_root/compat"
+        cp "$lib_path" "$compat_root/helpers/$lib"
+        if [ "$feature" = luc ]; then
+            printf '%s\n' "$NAC_LUC_UNIT" > "$compat_root/compat/luc"
+        else
+            : > "$compat_root/compat/$feature"
+        fi
+    done
+    if [ -d "$compat_root" ]; then
+        (cd "$tmp/compat" && find nac-full -print | sort | cpio -o -H newc > "$tmp/compat.cpio")
+        gzip -c "$tmp/compat.cpio" >> "$tmp/boot.img"
+    fi
     if [ "$light" = 1 ]; then
         light_root="$tmp/light/nac-full/run/systemd/system"
         for unit in ovip-sys-swl-app-installer ovip-sys-mirrorlink; do
             mkdir -p "$light_root/$unit.service.d"
             printf '[Unit]\nConditionPathExists=/qemu/never\n' > "$light_root/$unit.service.d/zz-nac-light.conf"
         done
+        if [ "$light_no_nav" = 1 ]; then
+            : > "$tmp/light/nac-full/with-light-no-nav"
+        fi
         (cd "$tmp/light" && find nac-full -print | sort | cpio -o -H newc > "$tmp/light.cpio")
         gzip -c "$tmp/light.cpio" >> "$tmp/boot.img"
-        echo 'NAC_LIGHT_PROFILE units=ovip-sys-swl-app-installer,ovip-sys-mirrorlink navigation=unchanged dlt=unchanged' >&2
+        if [ "$light_no_nav" = 1 ]; then
+            echo 'NAC_LIGHT_PROFILE units=ovip-sys-swl-app-installer,ovip-sys-mirrorlink,navapp,navkit navigation=disabled dlt=unchanged' >&2
+        else
+            echo 'NAC_LIGHT_PROFILE units=ovip-sys-swl-app-installer,ovip-sys-mirrorlink navigation=unchanged dlt=unchanged' >&2
+        fi
     fi
     boot_initrd=$tmp/boot.img
 fi

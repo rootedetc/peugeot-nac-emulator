@@ -739,6 +739,14 @@ EOF
         echo "NAC_FULLOS_STAGE_NAV_START enabled=1 dropins=6"
     fi
 
+    if $BB test -e /nac-full/with-light-no-nav; then
+        for _light_nav_unit in navapp.service navkit.service; do
+            $BB rm -f "/run/nac-etc-systemd/$_light_nav_unit"
+            $BB ln -s /dev/null "/run/nac-etc-systemd/$_light_nav_unit"
+        done
+    fi
+
+    $BB sh /nac-full/scripts/compat-stage.sh || echo "NAC_COMPAT stage=failed"
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
         echo "NAC_FULLOS_STAGE_FAIL reason=bind-/etc/systemd/system"
         exit 1
