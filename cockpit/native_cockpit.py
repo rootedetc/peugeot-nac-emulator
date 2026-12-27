@@ -134,10 +134,14 @@ def main():
     parser.add_argument('--qmp', help='QMP Unix socket of a running emulator')
     parser.add_argument('--home', help='NAC_VUC_HOME path printed by the launcher')
     parser.add_argument('--queue', help='NAC_VUC_INJECT path printed by the launcher')
-    parser.add_argument('--can-socket', help='Unix SOCK_SEQPACKET socket of a VuC CAN peer')
+    transport = parser.add_mutually_exclusive_group()
+    transport.add_argument('--can-tcp', type=int, metavar='PORT', help='Framed VuC CAN peer on 127.0.0.1')
+    transport.add_argument('--can-socket', help='Unix SOCK_SEQPACKET socket of a VuC CAN peer')
     args = parser.parse_args()
     can_socket = None
-    if args.can_socket:
+    if args.can_tcp is not None:
+        can_socket = socket.create_connection(('127.0.0.1', args.can_tcp))
+    elif args.can_socket:
         can_socket = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         try:
             can_socket.connect(args.can_socket)

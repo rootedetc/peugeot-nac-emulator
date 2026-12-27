@@ -148,10 +148,10 @@ class Vehicle:
     # ------------------------------------------------------------------ what the NAC sends
     def on_tx(self, can_id, data):
         """A frame sent by the NAC: the car's reaction, as changes of its own frames."""
-        before = self.seen.get(can_id)
-        self.seen[can_id] = bytes(data)
         if len(data) != 8:
             return
+        before = self.seen.get(can_id)
+        self.seen[can_id] = bytes(data)
         if can_id == 0x15B:
             for valid, fields in SETTINGS.items():
                 if get(data, *valid, 1):
@@ -194,7 +194,7 @@ class Vehicle:
         self.tick_clock()
         out = []
         for can_id, at in self.due_at.items():
-            if at <= now and now - self.sent.get(can_id, 0.0) >= GAP * 0.9:
+            if at <= now and now >= self.sent.get(can_id, -GAP) + GAP:
                 self.sent[can_id] = now
                 self.due_at[can_id] = now + self.period[can_id]
                 out.append((can_id, bytes(self.frames[can_id])))

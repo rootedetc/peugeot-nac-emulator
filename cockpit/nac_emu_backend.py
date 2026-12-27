@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import native_vuc_rtp
-from can_bridge import CanBridge, set_ignition, socket_sender
+from can_bridge import CanBridge, set_ignition, SocketTransport
 
 
 class Backend:
@@ -19,9 +19,9 @@ class Backend:
         if can_send is not None and can_socket is not None:
             raise ValueError("choose one CAN transport")
         self.can_socket = can_socket
-        if can_socket is not None:
-            can_socket.setblocking(False)
-            can_send = socket_sender(can_socket)
+        self.transport = SocketTransport(can_socket) if can_socket is not None else None
+        if self.transport:
+            can_send = self.transport.send
         self.can = CanBridge(send=can_send)
         self.bus = None
 
@@ -48,21 +48,16 @@ class Backend:
         self.can.receive(packet)
 
     def flush_can(self):
-        if self.can_socket is not None:
-            while True:
-                try:
-                    packet = self.can_socket.recv(4096)
-                except BlockingIOError:
-                    break
-                if not packet:
-                    raise ConnectionError("CAN transport disconnected")
-                self.receive_can(packet)
-        self.can.flush()
+        if self.transport:
+            self.transport.poll(self.can)
+        else:
+            self.can.flush()
 
     def close(self):
         if self.can_socket is not None:
             self.can_socket.close()
             self.can_socket = None
+            self.transport = None
 
     def ignition(self, state):
         if self.bus is None:

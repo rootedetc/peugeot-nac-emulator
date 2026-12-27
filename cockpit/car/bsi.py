@@ -38,7 +38,10 @@ import socket
 import sys
 import time
 
-from vehicle import Vehicle
+if __package__:
+    from .vehicle import Vehicle
+else:
+    from vehicle import Vehicle
 
 # button signal id -> (byte, bit mask) in CAN 0x364
 BUTTONS = {253: (0, 0x80), 254: (0, 0x40), 255: (0, 0x20), 256: (0, 0x10), 257: (0, 0x08), 258: (0, 0x04),
@@ -205,7 +208,7 @@ class Bsi:
             os.unlink(args.socket)
         try:
             self.listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-        except OSError:
+        except (AttributeError, OSError):
             # Darwin lacks AF_UNIX SOCK_SEQPACKET. The native cockpit uses this
             # listener only for its local simulation, not as a guest relay.
             if not getattr(args, "local_only", False):
