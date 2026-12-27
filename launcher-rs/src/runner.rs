@@ -299,6 +299,7 @@ pub struct ProcessSnapshot {
     pub running: bool,
     pub exit_code: Option<i32>,
     pub logs: Vec<String>,
+    pub vuc: crate::vuc::Paths,
 }
 
 /// Manages a single background child process (emulator or QEMU build) with log capture.
@@ -319,6 +320,10 @@ impl ManagedProcess {
             child: None,
             state: Arc::new(Mutex::new(ProcessSnapshot::default())),
         }
+    }
+
+    pub fn vuc_paths(&self) -> crate::vuc::Paths {
+        self.state.lock().map(|s| s.vuc.clone()).unwrap_or_default()
     }
 
     pub fn snapshot(&self) -> ProcessSnapshot {
@@ -442,6 +447,7 @@ impl Drop for ManagedProcess {
 
 fn push_log(state: &Arc<Mutex<ProcessSnapshot>>, line: String) {
     if let Ok(mut st) = state.lock() {
+        st.vuc.observe(&line);
         if st.logs.len() >= MAX_LOG_LINES {
             let drain = st.logs.len() + 1 - MAX_LOG_LINES;
             st.logs.drain(0..drain);
@@ -454,6 +460,18 @@ fn push_log(state: &Arc<Mutex<ProcessSnapshot>>, line: String) {
 mod tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn vuc_paths_survive_log_rotation() {
+        let state = Arc::new(Mutex::new(ProcessSnapshot::default()));
+        push_log(&state, "NAC_VUC_INJECT path=/tmp/queue".into());
+        for _ in 0..MAX_LOG_LINES {
+            push_log(&state, "boot".into());
+        }
+        let snapshot = state.lock().unwrap();
+        assert_eq!(snapshot.logs[0], "boot");
+        assert_eq!(snapshot.vuc.queue.as_deref(), Some(Path::new("/tmp/queue")));
+    }
 
     fn make_temp_dir(label: &str) -> PathBuf {
         let nanos = SystemTime::now()

@@ -2,8 +2,10 @@
 //! Native GPUI desktop launcher for the PSA NAC Wave 4 Emulator.
 
 mod config;
+mod controls;
 mod runner;
 mod updater;
+mod vuc;
 
 use std::path::PathBuf;
 
@@ -40,6 +42,7 @@ const MUTED: u32 = 0x8e8e96;
 enum ActiveView {
     Main,
     Settings,
+    Controls,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -57,6 +60,7 @@ struct NacLauncher {
     repo_root: PathBuf,
     view: ActiveView,
     emu_proc: ManagedProcess,
+    controls: controls::Controls,
     build_proc: ManagedProcess,
     error_message: Option<String>,
     polling: Option<gpui::Task<()>>,
@@ -74,6 +78,7 @@ impl NacLauncher {
             repo_root,
             view: ActiveView::Main,
             emu_proc: ManagedProcess::new(),
+            controls: controls::Controls::default(),
             build_proc: ManagedProcess::new(),
             error_message: None,
             polling: None,
@@ -227,6 +232,7 @@ impl NacLauncher {
         if let Err(err) = self.emu_proc.spawn(&argv, &env, &self.repo_root) {
             self.error_message = Some(err);
         } else {
+            self.controls = controls::Controls::default();
             self.ensure_polling(cx);
         }
         cx.notify();
@@ -702,6 +708,7 @@ fn segments(
 impl Render for NacLauncher {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = self.view == ActiveView::Settings;
+        let controls = self.view == ActiveView::Controls;
         let running = self.emu_proc.is_running();
         let building = self.build_proc.is_running();
         let status = self.status();
@@ -731,13 +738,31 @@ impl Render for NacLauncher {
                 div()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(if settings { "Settings" } else { APP_TITLE }),
+                    .child(if controls {
+                        "Controls"
+                    } else if settings {
+                        "Settings"
+                    } else {
+                        APP_TITLE
+                    }),
             )
             .child(
                 div()
                     .flex_1()
                     .text_color(rgb(MUTED))
                     .child(env!("CARGO_PKG_VERSION")),
+            )
+            .child(
+                button("controls", if controls { "Back" } else { "Controls" }).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.view = if controls {
+                            ActiveView::Main
+                        } else {
+                            ActiveView::Controls
+                        };
+                        cx.notify();
+                    }),
+                ),
             )
             .child(
                 button("view", if settings { "Back" } else { "Settings" }).on_click(cx.listener(
@@ -791,7 +816,9 @@ impl Render for NacLauncher {
                     .on_click(move |_, _, cx| cx.open_url(url)),
             );
         }
-        let body = if settings {
+        let body = if controls {
+            self.controls_view(cx).into_any_element()
+        } else if settings {
             self.settings(running, building, cx).into_any_element()
         } else {
             self.main_view(&status, running, building, cx)
@@ -807,7 +834,8 @@ impl Render for NacLauncher {
             .child(header)
             .child(body)
             .when(
-                !snap.logs.is_empty()
+                !controls
+                    && !snap.logs.is_empty()
                     && (settings || running || snap.exit_code.is_some_and(|c| c != 0)),
                 |d| {
                     d.child(
