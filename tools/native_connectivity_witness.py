@@ -92,7 +92,8 @@ def resolve_assets(env=None) -> Path:
     return ROOT
 
 
-def analyse(text: str, *, drive_required: bool = False) -> dict:
+def analyse(text: str, *, drive_required: bool = False,
+            carplay_owner_required: bool = False) -> dict:
     """Pure console parser (used by the witness and offline tests)."""
     names: dict[str, str] = {}
     units: dict[str, dict[str, str]] = {}
@@ -100,6 +101,21 @@ def analyse(text: str, *, drive_required: bool = False) -> dict:
     failed_count = None
     lines = []
     crashes = []
+    carplay_owner = {
+        "main_pid": None,
+        "owner_pid": None,
+        "match": None,
+        "mapped": None,
+        "iface": None,
+    }
+    dipo_pcl = {
+        "ok": False,
+        "app": None,
+        "state": None,
+        "seed_lines": [],
+    }
+    device_list_transitions: list[str] = []
+    transport_selection: list[str] = []
     markers = {
         "phone_name_owned": False,
         "phone_mode": None,
@@ -169,6 +185,29 @@ def analyse(text: str, *, drive_required: bool = False) -> dict:
             kv = dict(tok.split("=", 1) for tok in s.split()[1:] if "=" in tok)
             if "name" in kv:
                 markers["connectivity_names"][kv["name"]] = kv.get("owner", "0")
+        elif s.startswith(("CPS3_OWNER ", "NAC_CARPLAY_OWNER ")):
+            kv = dict(tok.split("=", 1) for tok in s.split()[1:] if "=" in tok)
+            if "main" in kv:
+                carplay_owner["main_pid"] = kv["main"]
+            if "owner_pid" in kv:
+                carplay_owner["owner_pid"] = kv["owner_pid"]
+            if "match" in kv:
+                carplay_owner["match"] = (kv["match"] == "1")
+            if "mapped" in kv:
+                carplay_owner["mapped"] = (kv["mapped"] == "1")
+            if "iface" in kv:
+                carplay_owner["iface"] = kv["iface"]
+        elif s.startswith(("CPS3_DEVICE_LIST ", "NAC_CARPLAY_DEVICE_LIST ")):
+            device_list_transitions.append(s)
+        elif s.startswith(("CPS3_TRANSPORT ", "NAC_CARPLAY_TRANSPORT ")):
+            transport_selection.append(s)
+        elif s.startswith(("NAC_CARPLAY_DIPO_", "CPS3_DIPO_")):
+            if len(dipo_pcl["seed_lines"]) < 20:
+                dipo_pcl["seed_lines"].append(s)
+            if s.startswith("NAC_CARPLAY_DIPO_DONE "):
+                kv = dict(tok.split("=", 1) for tok in s.split()[1:] if "=" in tok)
+                dipo_pcl["app"] = kv.get("app")
+                dipo_pcl["state"] = kv.get("state")
         if s.startswith(("NAC_PHONE_MOCK_", "NAC_WIFI_MOCK_", "NAC_MOCK_WIFI",
                          "NAC_MOCK_PHONE", "NAC_CONNECTIVITY_", "CPS3_",
                          "NAC_CARPLAY_DIPO_",
@@ -178,12 +217,18 @@ def analyse(text: str, *, drive_required: bool = False) -> dict:
 
     markers["dipo_readback"] = bool(re.search(
         r"^NAC_CARPLAY_DIPO_DONE ok=1 ", text, re.MULTILINE))
+    dipo_pcl["ok"] = markers["dipo_readback"]
     drive = re.search(
         r"^NAC_CONNECTIVITY_DRIVE .* match=([01])\s*$", text, re.MULTILINE)
     markers["drive_owner_match"] = (drive[1] == "1") if drive else None
     problems = []
     if not markers["dipo_readback"]:
         problems.append("CarPlay DIPO fixture did not pass PCL readback")
+    if carplay_owner_required and not carplay_owner["match"]:
+        problems.append(
+            "CarPlayQtService owner PID was not sampled"
+            if carplay_owner["match"] is None
+            else "CarPlayQtService owner PID did not match the shipped unit")
     if drive_required and not markers["drive_owner_match"]:
         problems.append("DriveService owner PID was not sampled" if drive is None
                         else "DriveService owner PID did not match the shipped unit")
@@ -223,12 +268,33 @@ def analyse(text: str, *, drive_required: bool = False) -> dict:
     if crashes:
         problems.append(f"stock crash report present: {len(crashes)}")
 
+    carplay_baseline = {
+        "carplay_service_owner": names.get("com.ovip.carplay.CarPlayQtService"),
+        "owner": carplay_owner,
+        "dipo_pcl": dipo_pcl,
+        "service_ownership": {
+            "com.ovip.hmi.internet.InternetDataService": names.get(
+                "com.ovip.hmi.internet.InternetDataService"),
+            "com.contiautomotive.WIFI.MgrService": names.get(
+                "com.contiautomotive.WIFI.MgrService"),
+            "com.contiautomotive.TelephonyService": names.get(
+                "com.contiautomotive.TelephonyService"),
+            "com.contiautomotive.PhonePlugin_BT": names.get(
+                "com.contiautomotive.PhonePlugin_BT"),
+            "com.ovip.carplay.CarPlayQtService": names.get(
+                "com.ovip.carplay.CarPlayQtService"),
+        },
+        "device_list_transitions": device_list_transitions,
+        "transport_selection": transport_selection,
+    }
+
     return {
         "names": names,
         "units": units,
         "failed_units": failed,
         "failed_count": failed_count,
         "markers": markers,
+        "carplay_baseline": carplay_baseline,
         "crashes": crashes,
         "lines": lines[-200:],
         "problems": problems,

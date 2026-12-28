@@ -752,6 +752,45 @@ class WitnessParser(unittest.TestCase):
                 self.assertFalse(got["pass"], label)
                 self.assertTrue(got["problems"], label)
 
+    def test_carplay_s3_s5_baseline_fields(self):
+        import native_connectivity_witness as witness
+        base = self._good_console()
+        # Backward compatible: without optional owner/transition markers, pass holds
+        res = witness.analyse(base)
+        self.assertTrue(res["pass"])
+        cb = res["carplay_baseline"]
+        self.assertEqual(cb["carplay_service_owner"], "1")
+        self.assertTrue(cb["dipo_pcl"]["ok"])
+        self.assertIsNone(cb["owner"]["match"])
+        for svc in (
+            "com.ovip.hmi.internet.InternetDataService",
+            "com.contiautomotive.WIFI.MgrService",
+            "com.contiautomotive.TelephonyService",
+            "com.contiautomotive.PhonePlugin_BT",
+            "com.ovip.carplay.CarPlayQtService",
+        ):
+            self.assertEqual(cb["service_ownership"][svc], "1")
+        self.assertFalse(witness.analyse(base, carplay_owner_required=True)["pass"])
+
+        # With full S3/S5 baseline markers
+        rich = base + "\n".join([
+            "CPS3_OWNER main=123 owner_pid=123 match=1 mapped=1 iface=eth0",
+            "NAC_CARPLAY_DIPO_DONE ok=1 app=ovip-sys-conn-carplay state=seeded",
+            "CPS3_DEVICE_LIST seq=1 count=1 action=added",
+            "CPS3_TRANSPORT selected=wifi iface=eth0",
+        ]) + "\n"
+        rich_res = witness.analyse(rich, carplay_owner_required=True)
+        self.assertTrue(rich_res["pass"], rich_res["problems"])
+        rcb = rich_res["carplay_baseline"]
+        self.assertEqual(rcb["owner"]["main_pid"], "123")
+        self.assertEqual(rcb["owner"]["owner_pid"], "123")
+        self.assertTrue(rcb["owner"]["match"])
+        self.assertTrue(rcb["owner"]["mapped"])
+        self.assertEqual(rcb["owner"]["iface"], "eth0")
+        self.assertEqual(rcb["dipo_pcl"]["state"], "seeded")
+        self.assertEqual(len(rcb["device_list_transitions"]), 1)
+        self.assertEqual(len(rcb["transport_selection"]), 1)
+
 
 class LauncherKnob(unittest.TestCase):
     def _config(self, env_extra=None):
