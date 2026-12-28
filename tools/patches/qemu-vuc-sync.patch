@@ -1,8 +1,8 @@
 diff --git a/hw/arm/fsl-imx6.c b/hw/arm/fsl-imx6.c
-index eec9673..753d5f8 100644
+index eec9673..58807c6 100644
 --- a/hw/arm/fsl-imx6.c
 +++ b/hw/arm/fsl-imx6.c
-@@ -372,6 +372,13 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+@@ -372,6 +372,15 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
          };
  
          /* Initialize the SPI */
@@ -12,12 +12,14 @@ index eec9673..753d5f8 100644
 +                g_getenv("NAC_VUC_HOME_TRIGGER_PATH");
 +            s->spi[i].vuc_inject_path =
 +                g_getenv("NAC_VUC_INJECT_PATH");
++            s->spi[i].vuc_tx_capture_path =
++                g_getenv("NAC_VUC_TX_CAPTURE_PATH");
 +        }
          if (!sysbus_realize(SYS_BUS_DEVICE(&s->spi[i]), errp)) {
              return;
          }
 diff --git a/hw/ssi/imx_spi.c b/hw/ssi/imx_spi.c
-index 8e014b7..560c28f 100644
+index 8e014b7..e743c00 100644
 --- a/hw/ssi/imx_spi.c
 +++ b/hw/ssi/imx_spi.c
 @@ -9,6 +9,9 @@
@@ -91,10 +93,45 @@ index 8e014b7..560c28f 100644
      level = s->regs[ECSPI_STATREG] & s->regs[ECSPI_INTREG] ? 1 : 0;
  
      qemu_set_irq(s->irq, level);
-@@ -232,6 +275,333 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
+@@ -232,6 +275,374 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
              fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
  }
  
++/* Opt-in guest->host ECSPI1 TX export. Each complete, checksum-valid RTP
++ * frame the guest sends is appended as one lowercase hex line under an
++ * O_APPEND write, so a host bridge can tail it without racing the guest.
++ * Disabled (a single NULL/empty check per validated frame) when the path is
++ * unset, keeping the default emulation overhead at zero. */
++static void vuc_capture_tx(IMXSPIState *s, const uint8_t *frame, unsigned len)
++{
++    static const char hex[] = "0123456789abcdef";
++    char line[2 * 256 + 2];
++    int fd;
++    unsigned i;
++
++    if (!s->vuc_tx_capture_path || !s->vuc_tx_capture_path[0] ||
++        len < 5 || len > 256) {
++        return;
++    }
++    for (i = 0; i < len; i++) {
++        line[i * 2] = hex[frame[i] >> 4];
++        line[i * 2 + 1] = hex[frame[i] & 0xf];
++    }
++    line[len * 2] = '\n';
++    /* O_NONBLOCK makes a FIFO with no reader fail the open instead of
++     * stalling the vCPU; a regular file is simply appended in one write. */
++    fd = open(s->vuc_tx_capture_path,
++              O_WRONLY | O_APPEND | O_CREAT | O_NONBLOCK, 0600);
++    if (fd < 0) {
++        return;
++    }
++    if (write(fd, line, len * 2 + 1) != (ssize_t)(len * 2 + 1)) {
++        qemu_log("NAC_VUC_TX_CAPTURE write of %u bytes failed\n",
++                 len * 2 + 1);
++    }
++    close(fd);
++}
++
 +/* External master for the Continental ECSPI1 slave. Clock one FIFO
 + * transaction after the guest has filled TX. */
 +static void vuc_clock(void *opaque)
@@ -135,7 +172,13 @@ index 8e014b7..560c28f 100644
 +        } else if (tx[i + len + 4] == (uint8_t)((sum << 3) | 1)) {
 +            check = 2;
 +        }
-+        if (!check || used + 13 > sizeof(rx)) {
++        if (!check) {
++            continue;
++        }
++        if (s->vuc_tx_capture_path) {
++            vuc_capture_tx(s, tx + i, len + 5);
++        }
++        if (used + 13 > sizeof(rx)) {
 +            continue;
 +        }
 +        s->vuc_crc_type = check;
@@ -425,7 +468,7 @@ index 8e014b7..560c28f 100644
  static void imx_spi_common_reset(IMXSPIState *s)
  {
      int i;
-@@ -293,6 +663,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
+@@ -293,6 +704,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
  
      if (imx_spi_is_enabled(s)) {
          switch (index) {
@@ -438,7 +481,7 @@ index 8e014b7..560c28f 100644
          case ECSPI_RXDATA:
              if (fifo32_is_empty(&s->rx_fifo)) {
                  /* value is undefined */
-@@ -365,6 +741,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
+@@ -365,6 +782,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
          }
  
          fifo32_push(&s->tx_fifo, (uint32_t)value);
@@ -448,7 +491,7 @@ index 8e014b7..560c28f 100644
  
          if (imx_spi_channel_is_master(s) &&
              (s->regs[ECSPI_CONREG] & ECSPI_CONREG_SMC)) {
-@@ -460,6 +839,23 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
+@@ -460,6 +880,23 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
      IMXSPIState *s = IMX_SPI(dev);
      int i;
  
@@ -473,10 +516,10 @@ index 8e014b7..560c28f 100644
  
      memory_region_init_io(&s->iomem, OBJECT(dev), &imx_spi_ops, s,
 diff --git a/include/hw/ssi/imx_spi.h b/include/hw/ssi/imx_spi.h
-index 9a95127..0c5b1cc 100644
+index 9a95127..feb94f9 100644
 --- a/include/hw/ssi/imx_spi.h
 +++ b/include/hw/ssi/imx_spi.h
-@@ -101,6 +101,19 @@ struct IMXSPIState {
+@@ -101,6 +101,20 @@ struct IMXSPIState {
      Fifo32 rx_fifo;
      Fifo32 tx_fifo;
  
@@ -486,6 +529,7 @@ index 9a95127..0c5b1cc 100644
 +    QEMUTimer *vuc_home_poll;
 +    const char *vuc_inject_path;
 +    QEMUTimer *vuc_inject_poll;
++    const char *vuc_tx_capture_path;
 +    uint32_t vuc_home_seen;
 +    struct stat vuc_home_stat;
 +    uint32_t vuc_home_cached_seen;

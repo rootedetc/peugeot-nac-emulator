@@ -9,6 +9,14 @@ The QEMU ECSPI1 VUC peer (``tools/patches/qemu-vuc-sync.patch``, opt-in via
 * ``NAC_VUC_INJECT_PATH`` — the generalized queue added here: complete,
   already-framed RTP packets, one hex line per frame, that the peer clocks to
   the guest exactly like guest-side ECSPI1 traffic.
+* ``NAC_VUC_TX_CAPTURE_PATH`` — optional guest->host export: the same peer
+  appends every checksum-valid guest ECSPI1 TX RTP frame as one hex line when
+  the variable is set (zero overhead when unset). ``TxCaptureReader``,
+  ``VucBridge`` and ``TcpVucBridge`` decode those frames and bridge a framed
+  TCP VuC peer (the launcher's localhost BSI server) both ways:
+
+      python3 tools/native_vuc_rtp.py --queue PATH --tx-capture PATH \
+          --connect-tcp 127.0.0.1:PORT
 
 Everything in this module is offline: it encodes frames and (optionally)
 appends them to a queue file. No guest, no QEMU run, no firmware bytes.
@@ -19,6 +27,8 @@ The host CLI writes one frame per invocation into a running guest's queue:
     python3 tools/native_vuc_rtp.py --queue PATH can <hex>
     python3 tools/native_vuc_rtp.py --queue PATH chan 7 <hex>
     python3 tools/native_vuc_rtp.py --slot N home
+    python3 tools/native_vuc_rtp.py --queue PATH --tx-capture TX \
+        --connect-tcp 127.0.0.1:PORT
 
 A fresh process per frame means the encoded data sequence restarts at 0 every
 invocation, so it is only advisory: the QEMU peer stamps the link's own
@@ -51,7 +61,9 @@ import argparse
 import fcntl
 import os
 import re
+import socket
 import subprocess
+import time
 from functools import reduce
 from operator import xor
 from pathlib import Path
@@ -80,6 +92,25 @@ def decode(packet, *, crc_type=1):
     if len(packet) < 5 or packet != frame(packet[2], packet[4:-1], crc_type=crc_type):
         raise ValueError("bad RTP frame")
     return packet[2], packet[4:-1]
+
+
+def decode_tx_packet(packet):
+    """Decode a guest TX RTP frame using either negotiated checksum type.
+
+    Returns ``(crc_type, control, payload)``. The ECSPI1 peer negotiates XOR
+    (type 1) or the shifted sum (type 2) at boot, so a capture line written by
+    QEMU may carry either checksum.
+    """
+    packet = bytes(packet)
+    if len(packet) < 5 or packet[:2] != b"\xaa\xaa":
+        raise ValueError("bad RTP frame")
+    for crc_type in (1, 2):
+        try:
+            control, payload = decode(packet, crc_type=crc_type)
+            return crc_type, control, payload
+        except ValueError:
+            pass
+    raise ValueError("bad RTP frame")
 
 
 def user_on_request(payload):
@@ -262,6 +293,50 @@ def record_frame(seq, channel, body, *, crc_type=1):
     if not 0 <= seq < MAX_SEQ:
         raise ValueError("RTP data sequence must be in 0..31")
     return frame(seq, record_payload(channel, body), crc_type=crc_type)
+
+
+def parse_can_packet(packet):
+    """Validate one VuC ``/dev/vuc_can`` packet and return (id, data)."""
+    packet = bytes(packet)
+    if len(packet) < 5 or packet[:2] not in (b"\x42\x01", b"\x42\x02"):
+        raise ValueError("not a VuC CAN frame")
+    can_id, length = int.from_bytes(packet[2:4], "big"), packet[4]
+    if can_id > 0x7ff or length > 8 or len(packet) != 5 + length:
+        raise ValueError("invalid VuC CAN frame")
+    return can_id, packet[5:]
+
+
+def can_channel_payload(packet):
+    """Channel-1 wire payload ``01`` + complete VuC CAN packet."""
+    parse_can_packet(packet)
+    return bytes((VUC_CAN_CHANNEL,)) + bytes(packet)
+
+
+def channel_payload_to_can(payload):
+    """Strip the channel-1 byte and validate the VuC CAN packet."""
+    payload = bytes(payload)
+    if payload[:1] != bytes((VUC_CAN_CHANNEL,)):
+        raise ValueError("expected CAN channel 1")
+    packet = payload[1:]
+    parse_can_packet(packet)
+    return packet
+
+
+def decode_guest_tx_packet(packet):
+    """Decode one guest TX RTP frame into ``(control, can_id, data)``."""
+    _crc_type, control, payload = decode_tx_packet(packet)
+    if control >= MAX_SEQ:
+        raise ValueError("guest TX frame is not a data frame")
+    can_packet = channel_payload_to_can(payload)
+    can_id, data = parse_can_packet(can_packet)
+    return control, can_id, data
+
+
+def decode_tx_line(line):
+    """Decode one hex line from ``NAC_VUC_TX_CAPTURE_PATH``."""
+    text = str(line).split("#", 1)[0]
+    packet = _hex(text)
+    return decode_guest_tx_packet(packet)
 
 
 class Sequencer:
@@ -501,6 +576,188 @@ class InjectQueue:
         """Locked whole-line append (alias of send_frames)."""
         self.send_frames(packets)
 
+    def encode_can(self, packet):
+        """Encode one complete VuC CAN packet as a channel-1 RTP frame."""
+        body = can_channel_payload(packet)
+        channel = VUC_CAN_CHANNEL
+        seq = self.sequencer.take(channel)
+        return record_frame(seq, channel, body, crc_type=self.crc_type)
+
+    def send_can(self, *packets):
+        """Queue complete VuC CAN packets on channel 1; returns the frames."""
+        frames = [self.encode_can(packet) for packet in packets]
+        self.send_frames(frames)
+        return frames
+
+
+class TxCaptureReader:
+    """Incremental tailer/parser for ``NAC_VUC_TX_CAPTURE_PATH``.
+
+    QEMU appends one complete RTP frame as a lowercase hex line. Poll reads
+    only new bytes, keeps a partial trailing line buffered, and restarts from
+    offset zero if the file is truncated or replaced.
+    """
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.offset = 0
+        self.identity = None
+        self.mtime_ns = None
+        self.pending = b""
+
+    def feed(self, data):
+        self.pending += bytes(data)
+        frames = []
+        while b"\n" in self.pending:
+            line, self.pending = self.pending.split(b"\n", 1)
+            text = line.decode("ascii", "replace").strip()
+            if not text or text.startswith("#"):
+                continue
+            try:
+                frames.append(decode_tx_line(text))
+            except ValueError:
+                continue
+        return frames
+
+    def poll(self):
+        try:
+            stat = self.path.stat()
+        except OSError:
+            return []
+        identity = (stat.st_dev, stat.st_ino)
+        rewritten = (stat.st_size == self.offset and self.offset > 0
+                     and self.mtime_ns is not None
+                     and stat.st_mtime_ns != self.mtime_ns)
+        if (stat.st_size < self.offset
+                or (self.identity is not None and self.identity != identity)
+                or rewritten):
+            self.offset = 0
+            self.pending = b""
+        self.identity = identity
+        self.mtime_ns = stat.st_mtime_ns
+        if stat.st_size <= self.offset:
+            return []
+        try:
+            with self.path.open("rb") as handle:
+                handle.seek(self.offset)
+                data = handle.read()
+        except OSError:
+            return []
+        self.offset += len(data)
+        try:
+            after = self.path.stat()
+            self.identity = (after.st_dev, after.st_ino)
+            self.mtime_ns = after.st_mtime_ns
+        except OSError:
+            pass
+        return self.feed(data)
+
+
+class VucBridge:
+    """Bidirectional bridge between a host CAN source and VUC inject/TX files."""
+
+    def __init__(self, queue=None, tx_capture=None, *, crc_type=1):
+        self.queue = InjectQueue(queue, crc_type=crc_type) if queue is not None else None
+        self.tx = TxCaptureReader(tx_capture) if tx_capture is not None else None
+        self.crc_type = crc_type
+
+    def send_packet(self, packet):
+        """Queue one VuC CAN packet as a channel-1 RTP frame."""
+        if self.queue is None:
+            raise RuntimeError("No VUC injection queue configured")
+        return self.queue.send_can(packet)[0]
+
+    def send_can(self, can_id, data):
+        data = bytes(data)
+        if not 0 <= can_id <= 0x7ff or len(data) > 8:
+            raise ValueError("CAN frame must have an 11-bit ID and at most 8 bytes")
+        packet = b"\x42\x01" + can_id.to_bytes(2, "big") + bytes((len(data),)) + data
+        return self.send_packet(packet)
+
+    def poll_tx(self):
+        """Return new guest->host ``(can_id, data)`` frames from TX capture."""
+        if self.tx is None:
+            return []
+        out = []
+        for _control, can_id, data in self.tx.poll():
+            out.append((can_id, data))
+        return out
+
+
+def encode_record(packet):
+    """u16 big-endian length prefix used by the framed VuC TCP protocol."""
+    packet = bytes(packet)
+    return len(packet).to_bytes(2, "big") + packet
+
+
+def decode_records(buffer):
+    """Consume complete u16-length-prefixed records from ``buffer`` in place."""
+    packets = []
+    while len(buffer) >= 2:
+        size = int.from_bytes(buffer[:2], "big")
+        if not 2 <= size <= 13:
+            raise ValueError("invalid VuC record size")
+        if len(buffer) < 2 + size:
+            break
+        packets.append(bytes(buffer[2:2 + size]))
+        del buffer[:2 + size]
+    return packets
+
+
+class TcpVucBridge:
+    """Bridge a framed TCP VuC peer (e.g. launcher bsi::Server) with VucBridge.
+
+    Complete VuC CAN packets read from the socket are encoded onto the VUC
+    inject queue; guest TX frames tailed from the capture file are sent back as
+    framed VuC CAN packets. Control packets (READY/CATALOGUE/shutdown) are
+    consumed by the handshake. ``send_ready`` sends READY on construction so a
+    listening launcher BSI server immediately emits its state snapshot.
+    """
+
+    def __init__(self, sock, bridge, *, send_ready=True):
+        self.sock = sock
+        self.bridge = bridge
+        self.input = bytearray()
+        self.output = bytearray()
+        if send_ready:
+            self._queue(b"\x42\x00\x00\x00\x00\x01")
+            self._drain()
+
+    def _queue(self, packet):
+        self.output.extend(encode_record(packet))
+
+    def _drain(self):
+        while self.output:
+            try:
+                count = self.sock.send(self.output)
+            except BlockingIOError:
+                return
+            if not count:
+                raise ConnectionError("CAN transport disconnected")
+            del self.output[:count]
+
+    def poll(self):
+        self._drain()
+        while True:
+            try:
+                chunk = self.sock.recv(4096)
+            except BlockingIOError:
+                break
+            if not chunk:
+                raise ConnectionError("CAN transport disconnected")
+            self.input.extend(chunk)
+            for packet in decode_records(self.input):
+                if packet[:2] in (b"\x42\x01", b"\x42\x02"):
+                    self.bridge.send_packet(packet)
+                elif len(packet) == 3 and packet[:2] == b"\x42\x0e":
+                    # Catalogue acknowledged by the peer; send the ack back.
+                    self._queue(b"\x42\x0f\x00")
+        for can_id, data in self.bridge.poll_tx():
+            packet = b"\x42\x01" + can_id.to_bytes(2, "big") + bytes((len(data),)) + data
+            self._queue(packet)
+        self._drain()
+        return self
+
 
 # --- slot path discovery ----------------------------------------------------
 #
@@ -525,6 +782,7 @@ _ENV_KEYS = (
     "NAC_VUC_INJECT_PATH",
     "NAC_VUC_INJECT",
     "NAC_VUC_HOME_TRIGGER_PATH",
+    "NAC_VUC_TX_CAPTURE_PATH",
     "NAC_QEMU_SLOT",
 )
 _DTB_RE = re.compile(r"(?:^|\s)-dtb\s+(\S+)")
@@ -686,7 +944,7 @@ def discover_slot_vuc_paths(slot, *, gate=None, table=None, environ_fn=None,
         rows = dict(rows)
         rows[pid] = (0, "")
     env_of = read_process_environ if environ_fn is None else environ_fn
-    queue = home = None
+    queue = home = tx_capture = None
     source = None
     qemu_cmd = ""
     for child in descendant_pids(pid, rows):
@@ -696,17 +954,21 @@ def discover_slot_vuc_paths(slot, *, gate=None, table=None, environ_fn=None,
         if slot_env and slot_env.isdigit() and int(slot_env) != slot:
             continue
         found_queue, found_home = paths_from_environ(env)
+        found_tx = env.get("NAC_VUC_TX_CAPTURE_PATH")
+        found_tx = Path(found_tx) if found_tx else None
         is_qemu = "qemu-system-arm" in command
         if is_qemu:
             qemu_cmd = command
-        if found_queue is not None or found_home is not None:
+        if found_queue is not None or found_home is not None or found_tx is not None:
             if is_qemu or source != "qemu-environ":
                 if found_queue is not None:
                     queue = found_queue
                 if found_home is not None:
                     home = found_home
+                if found_tx is not None:
+                    tx_capture = found_tx
                 source = "qemu-environ" if is_qemu else "launcher-environ"
-            if is_qemu and queue is not None and home is not None:
+            if is_qemu and queue is not None and home is not None and tx_capture is not None:
                 break
     if (queue is None or home is None) and qemu_cmd:
         fallback_queue, fallback_home = paths_from_qemu_argv(qemu_cmd)
@@ -725,6 +987,7 @@ def discover_slot_vuc_paths(slot, *, gate=None, table=None, environ_fn=None,
         "pid": pid,
         "queue": queue,
         "home_counter": home,
+        "tx_capture": tx_capture,
         "source": source or "unknown",
         "lock": lock_dir,
     }
@@ -765,6 +1028,12 @@ def build_parser():
     parser.add_argument("--queue", metavar="PATH",
                         help="NAC_VUC_INJECT_PATH file of the running guest "
                              "(the NAC_VUC_INJECT path=... marker line)")
+    parser.add_argument("--tx-capture", metavar="PATH",
+                        help="NAC_VUC_TX_CAPTURE_PATH file of the running guest "
+                             "(for --connect-tcp bidirectional bridging)")
+    parser.add_argument("--connect-tcp", metavar="HOST:PORT",
+                        help="connect to a framed VuC TCP peer and bridge its "
+                             "CAN frames to --queue / --tx-capture")
     parser.add_argument("--crc-type", type=int, choices=(1, 2), default=1,
                         help="negotiated RTP checksum type (default 1)")
     parser.add_argument("--seq", type=int, default=None,
@@ -774,7 +1043,7 @@ def build_parser():
                         help="first sequence for a fresh queue (default 0)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the frame and queue nothing")
-    parser.add_argument("command", nargs="+", metavar="COMMAND",
+    parser.add_argument("command", nargs="*", metavar="COMMAND",
                         help=COMMAND_HELP)
     return parser
 
@@ -806,6 +1075,8 @@ def resolve_cli_targets(args, parser):
             args.queue = str(found["queue"])
         if args.home_counter is None and found["home_counter"] is not None:
             args.home_counter = str(found["home_counter"])
+        if args.tx_capture is None and found.get("tx_capture") is not None:
+            args.tx_capture = str(found["tx_capture"])
     if args.home_counter and args.queue and args.slot is None:
         parser.error("use either --home-counter or --queue, not both")
     if not args.home_counter and not args.queue:
@@ -813,11 +1084,47 @@ def resolve_cli_targets(args, parser):
     return args
 
 
+def parse_host_port(text):
+    host, sep, port = str(text).rpartition(":")
+    if not sep or not host or not port.isdigit():
+        raise ValueError("expected HOST:PORT")
+    port = int(port)
+    if not 1 <= port <= 65535:
+        raise ValueError("port must be in 1..65535")
+    return host, port
+
+
 def main(argv=None):
     """CLI entry point; returns the process exit status."""
     parser = build_parser()
     args = parser.parse_args(argv)
     resolve_cli_targets(args, parser)
+    if args.connect_tcp:
+        if args.command:
+            parser.error("--connect-tcp bridges a socket; do not pass a command")
+        if args.home_counter and not args.queue:
+            parser.error("--connect-tcp needs --queue or --slot")
+        try:
+            host, port = parse_host_port(args.connect_tcp)
+            tx_capture = args.tx_capture or os.environ.get(
+                "NAC_VUC_TX_CAPTURE_PATH") or None
+            bridge = VucBridge(args.queue, tx_capture, crc_type=args.crc_type)
+            with socket.create_connection((host, port), timeout=10) as sock:
+                sock.setblocking(False)
+                link = TcpVucBridge(sock, bridge)
+                while True:
+                    try:
+                        link.poll()
+                    except BlockingIOError:
+                        pass
+                    except ConnectionError:
+                        break
+                    time.sleep(0.01)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, "native_vuc_rtp.py: bridge failed: %s\n" % exc)
+        return 0
+    if not args.command:
+        parser.error("provide an injection command or --connect-tcp")
     line = " ".join(args.command)
     if args.home_counter and (line == "home" and not args.dry_run
                               and args.seq is None):

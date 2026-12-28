@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Native 508 II feedback and VuC stream transport. See cockpit/car/{bsi,vehicle}.py.
-use crate::vuc::{Ac, Bsi};
+use crate::vuc::{Ac, Bsi, InjectQueue, Paths};
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::io::{self, ErrorKind, Read, Write};
+use std::fs::{self, File};
+use std::io::{self, ErrorKind, Read, Seek, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const PROFILE: &str = include_str!("../../cockpit/car/profile.txt");
@@ -28,6 +30,50 @@ fn parse_frame(packet: &[u8]) -> Option<(u16, &[u8])> {
     };
     let id = u16::from_be_bytes([*hi, *lo]);
     (id <= 0x7ff && *len <= 8 && data.len() == *len as usize).then_some((id, data))
+}
+
+/// Decode one guest->host ECSPI1 TX capture RTP frame.
+///
+/// The QEMU peer writes one complete validated RTP frame per line; a CAN TX
+/// frame is a data frame (control < 32) whose channel-1 payload is a complete
+/// VuC `42 01|02 <id> <len> <data>` packet.
+pub fn decode_guest_tx_frame(packet: &[u8]) -> Option<(u16, Vec<u8>)> {
+    let (control, payload) = crate::vuc::decode_rtp_any(packet)?;
+    if control >= 32 {
+        return None;
+    }
+    let packet = payload.strip_prefix(&[crate::vuc::VUC_CAN_CHANNEL])?;
+    let (id, data) = parse_frame(packet)?;
+    Some((id, data.to_vec()))
+}
+
+/// Decode one hex line from `NAC_VUC_TX_CAPTURE_PATH`.
+pub fn decode_tx_line(line: &str) -> Option<(u16, Vec<u8>)> {
+    let cleaned: Vec<u8> = line
+        .split('#')
+        .next()
+        .unwrap_or_default()
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if cleaned.is_empty() || cleaned.len() % 2 != 0 {
+        return None;
+    }
+    let mut packet = Vec::with_capacity(cleaned.len() / 2);
+    for pair in cleaned.chunks_exact(2) {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        packet.push((hi * 16 + lo) as u8);
+    }
+    decode_guest_tx_frame(&packet)
+}
+
+/// Validate an `id:hexdata` manual injection line into a VuC CAN packet.
+pub fn parse_inject_line(line: &str) -> Result<Vec<u8>, &'static str> {
+    let invalid = "Expected 000–7FF:hexdata (0–8 bytes)";
+    let (id, hex) = line.trim().split_once(':').ok_or(invalid)?;
+    let id = u16::from_str_radix(id.trim_start_matches("0x"), 16).map_err(|_| invalid)?;
+    frame_packet(id, &hex_data(hex).ok_or(invalid)?).ok_or(invalid)
 }
 
 pub fn bridge_to_queue(packet: &[u8]) -> Option<Vec<u8>> {
@@ -329,6 +375,231 @@ impl BsiEngine {
     }
 }
 
+/// Tail `NAC_VUC_TX_CAPTURE_PATH`, parsing complete framed lines as they are
+/// appended. Partial trailing lines stay buffered for the next poll, and a
+/// truncated/replaced file restarts from offset zero.
+#[derive(Debug, Clone)]
+pub struct TxCapture {
+    path: PathBuf,
+    offset: u64,
+    identity: Option<(u64, u64)>,
+    modified: Option<std::time::SystemTime>,
+    pending: Vec<u8>,
+}
+
+impl TxCapture {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            offset: 0,
+            identity: None,
+            modified: None,
+            pending: Vec::new(),
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn feed(&mut self, bytes: &[u8]) -> Vec<(u16, Vec<u8>)> {
+        self.pending.extend_from_slice(bytes);
+        let mut frames = Vec::new();
+        while let Some(pos) = self.pending.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = self.pending.drain(..=pos).collect();
+            let text = String::from_utf8_lossy(&line[..line.len() - 1]);
+            if let Some(frame) = decode_tx_line(&text) {
+                frames.push(frame);
+            }
+        }
+        frames
+    }
+
+    pub fn poll(&mut self) -> Vec<(u16, Vec<u8>)> {
+        let Ok(meta) = fs::metadata(&self.path) else {
+            return Vec::new();
+        };
+        let size = meta.len();
+        let modified = meta.modified().ok();
+        #[cfg(unix)]
+        let identity = {
+            use std::os::unix::fs::MetadataExt;
+            Some((meta.dev(), meta.ino()))
+        };
+        #[cfg(not(unix))]
+        let identity = None;
+        let truncated = size < self.offset;
+        let replaced = self.identity.is_some() && self.identity != identity;
+        let rewritten = size == self.offset
+            && self.offset > 0
+            && self.modified.is_some()
+            && self.modified != modified;
+        if truncated || replaced || rewritten {
+            self.offset = 0;
+            self.pending.clear();
+        }
+        self.identity = identity;
+        self.modified = modified;
+        if size <= self.offset {
+            return Vec::new();
+        }
+        let Ok(mut file) = File::open(&self.path) else {
+            return Vec::new();
+        };
+        if file.seek(io::SeekFrom::Start(self.offset)).is_err() {
+            return Vec::new();
+        }
+        let mut bytes = Vec::new();
+        if file.read_to_end(&mut bytes).is_err() {
+            return Vec::new();
+        }
+        self.offset += bytes.len() as u64;
+        if let Ok(after) = fs::metadata(&self.path) {
+            self.modified = after.modified().ok();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                self.identity = Some((after.dev(), after.ino()));
+            }
+        }
+        self.feed(&bytes)
+    }
+}
+
+/// Bidirectional bridge between the launcher BSI engine and the guest's VUC
+/// ECSPI1 peer: paced channel-1 RTP frames are appended atomically to the
+/// inject queue, and guest TX capture frames are parsed back into the engine.
+pub struct VucBridge {
+    queue: Option<InjectQueue>,
+    tx: Option<TxCapture>,
+    last: HashMap<u16, Instant>,
+    pub error: Option<String>,
+}
+
+impl VucBridge {
+    pub fn new(queue: Option<PathBuf>, tx_capture: Option<PathBuf>) -> Self {
+        Self {
+            queue: queue.and_then(|path| InjectQueue::new(path, 1)),
+            tx: tx_capture.map(TxCapture::new),
+            last: HashMap::new(),
+            error: None,
+        }
+    }
+
+    pub fn from_paths(paths: &Paths) -> Option<Self> {
+        (paths.queue.is_some() || paths.tx.is_some())
+            .then(|| Self::new(paths.queue.clone(), paths.tx.clone()))
+    }
+
+    pub fn has_queue(&self) -> bool {
+        self.queue.is_some()
+    }
+
+    pub fn has_tx(&self) -> bool {
+        self.tx.is_some()
+    }
+
+    pub fn queue_path(&self) -> Option<&Path> {
+        self.queue.as_ref().map(|q| q.path.as_path())
+    }
+
+    pub fn tx_path(&self) -> Option<&Path> {
+        self.tx.as_ref().map(TxCapture::path)
+    }
+
+    fn eligible(&self, id: u16, now: Instant) -> bool {
+        self.last
+            .get(&id)
+            .is_none_or(|&last| now >= last + GAP)
+    }
+
+    fn enqueue_payload(&mut self, payload: &[u8]) -> io::Result<Option<Vec<u8>>> {
+        let Some(queue) = self.queue.as_mut() else {
+            return Ok(None);
+        };
+        let frames = queue.send_payloads(&[payload])?;
+        Ok(frames.into_iter().next())
+    }
+
+    /// Encode one complete VuC CAN packet as a channel-1 RTP frame and append
+    /// it to the inject queue under the shared flock.
+    pub fn enqueue_packet(&mut self, packet: &[u8]) -> io::Result<Option<Vec<u8>>> {
+        let payload = bridge_to_queue(packet)
+            .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "Invalid VuC CAN packet"))?;
+        self.enqueue_payload(&payload)
+    }
+
+    /// Send one `id:hexdata` manual injection packet to the queue.
+    pub fn inject_line(&mut self, line: &str) -> Result<(), &'static str> {
+        if !self.has_queue() {
+            return Err("No VUC injection queue configured");
+        }
+        let packet = parse_inject_line(line)?;
+        let payload = bridge_to_queue(&packet).ok_or("Invalid CAN frame")?;
+        self.enqueue_payload(&payload)
+            .map_err(|_| "Cannot write VUC queue")?;
+        Ok(())
+    }
+
+    /// Append every BSI engine frame due now, paced per CAN ID at `GAP`.
+    pub fn flush(&mut self, engine: &mut BsiEngine) -> io::Result<usize> {
+        if self.queue.is_none() {
+            return Ok(0);
+        }
+        let now = Instant::now();
+        let mut payloads: Vec<Vec<u8>> = Vec::new();
+        let mut metas: Vec<(u16, Duration, Data)> = Vec::new();
+        for (&id, frame) in engine.frames.iter() {
+            if now >= frame.due && self.eligible(id, now) {
+                if let Some(packet) = frame_packet(id, &frame.data) {
+                    if let Some(payload) = bridge_to_queue(&packet) {
+                        payloads.push(payload);
+                        metas.push((id, frame.period, frame.data));
+                    }
+                }
+            }
+        }
+        if payloads.is_empty() {
+            return Ok(0);
+        }
+        let refs: Vec<&[u8]> = payloads.iter().map(Vec::as_slice).collect();
+        match self.queue.as_mut().unwrap().send_payloads(&refs) {
+            Ok(_) => {
+                let count = metas.len();
+                for (id, period, data) in metas {
+                    self.last.insert(id, now);
+                    if let Some(frame) = engine.frames.get_mut(&id) {
+                        frame.due = now + period;
+                    }
+                    engine.log("BSI", id, &data);
+                }
+                Ok(count)
+            }
+            Err(err) => {
+                self.error = Some(err.to_string());
+                Err(err)
+            }
+        }
+    }
+
+    /// Tail the guest TX capture and feed frames back into the BSI engine.
+    pub fn poll_tx(&mut self, engine: &mut BsiEngine) -> usize {
+        let Some(tx) = self.tx.as_mut() else {
+            return 0;
+        };
+        let frames = tx.poll();
+        let mut count = 0;
+        for (id, data) in frames {
+            engine.log("NAC", id, &data);
+            if let Ok(bytes) = data.as_slice().try_into() {
+                engine.receive(id, bytes);
+            }
+            count += 1;
+        }
+        count
+    }
+}
+
 fn wall() -> libc::time_t {
     // SAFETY: a null out-parameter requests only the return value.
     unsafe { libc::time(std::ptr::null_mut()) }
@@ -390,7 +661,12 @@ impl Session {
 
     // Only a record already started owns a tail. A new READY cannot interrupt
     // it. Measure the next gap from completion, even after a stalled write.
-    fn finish(&mut self, engine: &mut BsiEngine, writer: &mut impl Write) -> io::Result<()> {
+    fn finish_with(
+        &mut self,
+        engine: &mut BsiEngine,
+        writer: &mut impl Write,
+        mut vuc: Option<&mut VucBridge>,
+    ) -> io::Result<()> {
         while !self.tail.is_empty() {
             match writer.write(&self.tail) {
                 Ok(0) => return Err(ErrorKind::WriteZero.into()),
@@ -405,8 +681,17 @@ impl Session {
             let (id, data) = parse_frame(&packet).unwrap();
             self.last.insert(id, Instant::now());
             engine.log("BSI", id, data);
+            if let Some(vuc) = vuc.as_deref_mut() {
+                if let Err(err) = vuc.enqueue_packet(&packet) {
+                    vuc.error = Some(err.to_string());
+                }
+            }
         }
         Ok(())
+    }
+
+    fn finish(&mut self, engine: &mut BsiEngine, writer: &mut impl Write) -> io::Result<()> {
+        self.finish_with(engine, writer, None)
     }
 
     fn start(&mut self, writer: &mut impl Write, packet: &[u8]) -> io::Result<()> {
@@ -425,15 +710,20 @@ impl Session {
         Ok(())
     }
 
-    fn flush(&mut self, engine: &mut BsiEngine, writer: &mut impl Write) -> io::Result<()> {
-        self.finish(engine, writer)?;
+    fn flush_with(
+        &mut self,
+        engine: &mut BsiEngine,
+        writer: &mut impl Write,
+        mut vuc: Option<&mut VucBridge>,
+    ) -> io::Result<()> {
+        self.finish_with(engine, writer, vuc.as_deref_mut())?;
         if !self.ready {
             return Ok(());
         }
         if self.ack {
             self.start(writer, CATALOGUE)?;
             self.ack = false;
-            self.finish(engine, writer)?;
+            self.finish_with(engine, writer, vuc.as_deref_mut())?;
         }
         engine.tick();
         let now = Instant::now();
@@ -445,7 +735,7 @@ impl Session {
                 let packet = packet.clone();
                 self.start(writer, &packet)?;
                 self.manual.remove(i);
-                self.finish(engine, writer)?;
+                self.finish_with(engine, writer, vuc.as_deref_mut())?;
             } else {
                 i += 1;
             }
@@ -460,12 +750,21 @@ impl Session {
             let f = engine.frames.get_mut(&id).unwrap();
             self.start(writer, &frame_packet(id, &f.data).unwrap())?;
             f.due = now + f.period;
-            self.finish(engine, writer)?;
+            self.finish_with(engine, writer, vuc.as_deref_mut())?;
         }
         Ok(())
     }
 
-    fn poll(&mut self, engine: &mut BsiEngine, stream: &mut TcpStream) -> io::Result<()> {
+    fn flush(&mut self, engine: &mut BsiEngine, writer: &mut impl Write) -> io::Result<()> {
+        self.flush_with(engine, writer, None)
+    }
+
+    fn poll_with(
+        &mut self,
+        engine: &mut BsiEngine,
+        stream: &mut TcpStream,
+        vuc: Option<&mut VucBridge>,
+    ) -> io::Result<()> {
         let mut buf = [0; 4096];
         for _ in 0..64 {
             match stream.read(&mut buf) {
@@ -476,14 +775,17 @@ impl Session {
                 Err(e) => return Err(e),
             }
         }
-        self.flush(engine, stream)
+        self.flush_with(engine, stream, vuc)
     }
+
 }
 
 pub struct Server {
     listener: TcpListener,
     pub port: u16,
     peer: Option<(TcpStream, Session)>,
+    vuc: Option<VucBridge>,
+    vuc_paths: (Option<PathBuf>, Option<PathBuf>),
 }
 
 impl Server {
@@ -494,6 +796,8 @@ impl Server {
             port: listener.local_addr()?.port(),
             listener,
             peer: None,
+            vuc: None,
+            vuc_paths: (None, None),
         })
     }
 
@@ -505,21 +809,44 @@ impl Server {
         }
     }
 
-    pub fn inject(&mut self, line: &str) -> Result<(), &'static str> {
-        let invalid = "Expected 000–7FF:hexdata (0–8 bytes)";
-        let (id, hex) = line.trim().split_once(':').ok_or(invalid)?;
-        let id = u16::from_str_radix(id.trim_start_matches("0x"), 16).map_err(|_| invalid)?;
-        let packet = frame_packet(id, &hex_data(hex).ok_or(invalid)?).ok_or(invalid)?;
-        let (_, session) = self
-            .peer
-            .as_mut()
-            .filter(|(_, s)| s.ready)
-            .ok_or("Waiting for READY")?;
-        if session.manual.len() >= 256 {
-            return Err("Send queue full");
+    /// Attach or refresh the VUC inject queue and guest TX capture paths.
+    pub fn configure_vuc(&mut self, paths: &Paths) {
+        let wanted = (paths.queue.clone(), paths.tx.clone());
+        if self.vuc_paths == wanted {
+            return;
         }
-        session.manual.push_back(packet);
-        Ok(())
+        self.vuc_paths = wanted;
+        self.vuc = VucBridge::from_paths(paths);
+    }
+
+    pub fn set_vuc_paths(&mut self, queue: Option<PathBuf>, tx_capture: Option<PathBuf>) {
+        let paths = Paths {
+            queue,
+            tx: tx_capture,
+            ..Paths::default()
+        };
+        self.configure_vuc(&paths);
+    }
+
+    pub fn vuc_error(&self) -> Option<&str> {
+        self.vuc.as_ref().and_then(|v| v.error.as_deref())
+    }
+
+    pub fn inject(&mut self, line: &str) -> Result<(), &'static str> {
+        let packet = parse_inject_line(line)?;
+        if let Some((_, session)) = self.peer.as_mut().filter(|(_, s)| s.ready) {
+            if session.manual.len() >= 256 {
+                return Err("Send queue full");
+            }
+            session.manual.push_back(packet);
+            return Ok(());
+        }
+        if let Some(vuc) = self.vuc.as_mut() {
+            if vuc.has_queue() {
+                return vuc.inject_line(line);
+            }
+        }
+        Err("Waiting for READY")
     }
 
     pub fn poll(&mut self, engine: &mut BsiEngine) -> io::Result<()> {
@@ -530,18 +857,36 @@ impl Server {
                     stream.set_nodelay(true)?;
                     self.peer = Some((stream, Session::default()));
                 }
-                Err(e) if e.kind() == ErrorKind::WouldBlock => return Ok(()),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
                 Err(e) => return Err(e),
             }
         }
-        let (stream, session) = self.peer.as_mut().unwrap();
-        match session.poll(engine, stream) {
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => Ok(()),
-            Err(e) => {
-                self.peer = None;
+        let Server {
+            peer, vuc, ..
+        } = self;
+        let (outcome, peer_ready) = match peer.as_mut() {
+            Some((stream, session)) => {
+                let outcome = session.poll_with(engine, stream, vuc.as_mut());
+                (Some(outcome), session.ready)
+            }
+            None => (None, false),
+        };
+        if let Some(vuc) = vuc.as_mut() {
+            vuc.poll_tx(engine);
+            if !peer_ready {
+                let _ = vuc.flush(engine);
+            }
+        }
+        match outcome {
+            None => Ok(()),
+            Some(Ok(())) => Ok(()),
+            Some(Err(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
+                Ok(())
+            }
+            Some(Err(e)) => {
+                *peer = None;
                 Err(e)
             }
-            Ok(()) => Ok(()),
         }
     }
 }
@@ -759,6 +1104,189 @@ mod tests {
                 assert!(Instant::now() < deadline);
             }
         }
+    }
+
+    fn temp_paths(label: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!(
+            "bsi-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        (root.clone(), root.join("queue.hex"), root.join("tx.hex"))
+    }
+
+    fn hex_of(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn queue_can(path: &Path) -> Vec<(u16, Vec<u8>)> {
+        fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| !line.is_empty())
+            .map(|line| {
+                let bytes: Vec<u8> = (0..line.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&line[i..i + 2], 16).unwrap())
+                    .collect();
+                let (control, payload) = crate::vuc::decode_rtp_any(&bytes).unwrap();
+                assert!(control < 32);
+                let packet = payload.strip_prefix(&[1]).unwrap();
+                let (id, data) = parse_frame(packet).unwrap();
+                (id, data.to_vec())
+            })
+            .collect()
+    }
+
+    fn tx_capture_line(seq: u8, id: u16, data: &[u8]) -> String {
+        let packet = frame_packet(id, data).unwrap();
+        let payload = bridge_to_queue(&packet).unwrap();
+        let frame = crate::vuc::record_frame(seq, 1, &payload, 1).unwrap();
+        hex_of(&frame)
+    }
+
+    #[test]
+    fn vuc_bridge_flushes_paced_channel1_frames_and_roundtrips_capture() {
+        let (root, queue, tx) = temp_paths("bridge");
+        let mut engine = BsiEngine::default();
+        let far = Instant::now() + Duration::from_secs(3600);
+        for frame in engine.frames.values_mut() {
+            frame.due = far;
+        }
+        engine.set_state(Bsi {
+            temp: [12, 11],
+            ..engine.state
+        });
+        let mut bridge = VucBridge::new(Some(queue.clone()), Some(tx.clone()));
+        assert!(bridge.has_queue() && bridge.has_tx());
+        assert_eq!(bridge.queue_path(), Some(queue.as_path()));
+        assert_eq!(bridge.tx_path(), Some(tx.as_path()));
+
+        let sent = bridge.flush(&mut engine).unwrap();
+        assert!(sent >= 1);
+        let lines: Vec<_> = fs::read_to_string(&queue)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(lines.len(), sent);
+        // Whole-line framing parity with tools/native_vuc_rtp.py, starting at 0.
+        assert!(lines[0].starts_with("aaaa00"));
+        let decoded = queue_can(&queue);
+        assert!(decoded.iter().any(|(id, data)| *id == 0x350 && data[3] & 0x1f == 12));
+        // Same ID cannot be queued again inside GAP even if it is marked due.
+        engine.frames.get_mut(&0x350).unwrap().due = Instant::now();
+        assert_eq!(bridge.flush(&mut engine).unwrap(), 0);
+        bridge.last.insert(0x350, Instant::now() - GAP);
+        assert_eq!(bridge.flush(&mut engine).unwrap(), 1);
+        let lines: Vec<_> = fs::read_to_string(&queue).unwrap().lines().map(str::to_owned).collect();
+        assert!(lines.last().unwrap().starts_with("aaaa"));
+
+        // Guest TX capture feeds back into engine history and state, across a
+        // partial trailing line that only completes on the next poll.
+        let first = tx_capture_line(0, 0x364, &[128, 0, 0, 0, 0, 0, 0, 0]);
+        fs::write(&tx, format!("{first}\n")).unwrap();
+        assert_eq!(bridge.poll_tx(&mut engine), 1);
+        assert_eq!(engine.state.temp[0], 13);
+        assert!(engine.recent.iter().any(|line| line == "NAC  364:8000000000000000"));
+        let second = tx_capture_line(1, 0x364, &[0; 8]);
+        fs::write(&tx, format!("{first}\n{}", &second[..10])).unwrap();
+        assert_eq!(bridge.poll_tx(&mut engine), 0);
+        {
+            let mut file = fs::OpenOptions::new().append(true).open(&tx).unwrap();
+            file.write_all(format!("{}\n", &second[10..]).as_bytes()).unwrap();
+        }
+        assert_eq!(bridge.poll_tx(&mut engine), 1);
+
+        // Manual injection encodes the same channel-1 framing and sequence.
+        bridge.inject_line("701:dead").unwrap();
+        let decoded = queue_can(&queue);
+        assert_eq!(decoded.last().unwrap(), &(0x701, vec![0xde, 0xad]));
+        assert!(bridge.inject_line("800:00").is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn server_injects_to_queue_and_tails_guest_tx_into_history() {
+        let (root, queue, tx) = temp_paths("server");
+        let mut server = Server::bind(0).unwrap();
+        server.set_vuc_paths(Some(queue.clone()), Some(tx.clone()));
+        let mut engine = BsiEngine::default();
+        // No TCP peer is connected: manual injection uses the VUC queue.
+        server.inject("701:dead").unwrap();
+        assert!(server.inject("800:00").is_err());
+        let decoded = queue_can(&queue);
+        assert_eq!(decoded, vec![(0x701, vec![0xde, 0xad])]);
+
+        let line = tx_capture_line(0, 0x364, &[128, 0, 0, 0, 0, 0, 0, 0]);
+        fs::write(&tx, format!("{line}\n")).unwrap();
+        server.poll(&mut engine).unwrap();
+        assert_eq!(engine.state.temp[0], 12);
+        assert!(engine.recent.iter().any(|line| line == "NAC  364:8000000000000000"));
+        assert!(server.vuc_error().is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn server_mirrors_tcp_session_snapshot_and_manual_frames_to_queue() {
+        let (root, queue, _tx) = temp_paths("mirror");
+        let mut server = Server::bind(0).unwrap();
+        server.set_vuc_paths(Some(queue.clone()), None);
+        let mut engine = BsiEngine::default();
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port)).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        client.write_all(&record(READY)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while server.status() != "Ready" {
+            server.poll(&mut engine).unwrap();
+            assert!(Instant::now() < deadline);
+        }
+        while queue_can(&queue).len() < engine.frames.len() {
+            server.poll(&mut engine).unwrap();
+            assert!(Instant::now() < deadline);
+        }
+        let mirrored = queue_can(&queue);
+        assert!(mirrored.iter().any(|(id, data)| *id == 0x350 && data[3] & 0x1f == 11));
+        assert!(mirrored.iter().any(|(id, _)| *id == 0xf6));
+
+        server.inject("701:dead").unwrap();
+        while !queue_can(&queue).contains(&(0x701, vec![0xde, 0xad])) {
+            server.poll(&mut engine).unwrap();
+            assert!(Instant::now() < deadline);
+        }
+        // Drain the client so the server's writes cannot back up.
+        let mut buf = [0; 4096];
+        client
+            .set_read_timeout(Some(Duration::from_millis(10)))
+            .unwrap();
+        while client.read(&mut buf).is_ok() {}
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tx_capture_handles_malformed_and_rotated_files() {
+        let (root, _queue, tx) = temp_paths("tail");
+        let mut tail = TxCapture::new(&tx);
+        assert_eq!(tail.path(), tx.as_path());
+        let line = tx_capture_line(0, 0x350, &[1, 2]);
+        // Incomplete, malformed and admin/other-channel lines are ignored.
+        let bad = format!("zz\n{}\n", hex_of(&crate::vuc::rtp_frame(0x60, b"", 1).unwrap()));
+        let frames = tail.feed(format!("{bad}{line}\n").as_bytes());
+        assert_eq!(frames, vec![(0x350, vec![1, 2])]);
+        assert!(tail.feed(format!("{line}\n").as_bytes()).len() == 1);
+        fs::write(&tx, format!("{line}\n")).unwrap();
+        assert_eq!(tail.poll(), vec![(0x350, vec![1, 2])]);
+        // Truncating/rewriting the capture restarts from offset zero.
+        let shorter = tx_capture_line(1, 0x701, &[0xde, 0xad]);
+        fs::write(&tx, format!("{shorter}\n")).unwrap();
+        assert_eq!(tail.poll(), vec![(0x701, vec![0xde, 0xad])]);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

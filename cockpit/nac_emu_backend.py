@@ -8,21 +8,37 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import native_vuc_rtp
-from can_bridge import CanBridge, set_ignition, SocketTransport
+if __package__:
+    from .can_bridge import CanBridge, frame_packet, set_ignition, SocketTransport
+else:
+    from can_bridge import CanBridge, frame_packet, set_ignition, SocketTransport
 
 
 class Backend:
-    def __init__(self, qmp=None, home=None, queue=None, timeout=1.0, can_send=None, can_socket=None):
+    def __init__(self, qmp=None, home=None, queue=None, timeout=1.0, can_send=None,
+                 can_socket=None, tx_capture=None):
         self.qmp, self.home_path, self.queue_path = qmp, home, queue
+        self.tx_capture = tx_capture
         self.timeout = timeout
         self._pressed = False
         if can_send is not None and can_socket is not None:
             raise ValueError("choose one CAN transport")
         self.can_socket = can_socket
+        self.vuc_bridge = (native_vuc_rtp.VucBridge(queue, tx_capture)
+                           if queue is not None or tx_capture is not None else None)
         self.transport = SocketTransport(can_socket) if can_socket is not None else None
+        direct_queue = False
         if self.transport:
             can_send = self.transport.send
+        elif can_send is None and queue is not None:
+            # The VUC inject queue has no READY/CATALOGUE handshake: it is a
+            # one-way sink for host->guest frames and guest TX comes back from
+            # the optional capture file.
+            can_send = self.vuc_bridge.send_packet
+            direct_queue = True
         self.can = CanBridge(send=can_send)
+        if direct_queue:
+            self.can.ready = True
         self.bus = None
 
     def attach_bus(self, bus):
@@ -52,6 +68,9 @@ class Backend:
             self.transport.poll(self.can)
         else:
             self.can.flush()
+        if self.vuc_bridge is not None:
+            for can_id, data in self.vuc_bridge.poll_tx():
+                self.can.receive(frame_packet(can_id, data))
 
     def close(self):
         if self.can_socket is not None:

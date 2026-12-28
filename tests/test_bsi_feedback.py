@@ -3,11 +3,15 @@
 import select
 import socket
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 
 from cockpit.bsi_feedback import BsiFeedback
 from cockpit.can_bridge import (CATALOGUE, GAP, READY, bridge_to_queue,
                                 frame_packet, parse_frame, queue_to_bridge)
+from cockpit.nac_emu_backend import Backend
 
 ZERO = bytes(8)
 
@@ -224,6 +228,37 @@ class TransportTest(unittest.TestCase):
         bsi.poll()
         self.assertEqual(peer.sent[:5], record(CATALOGUE))
         self.assertEqual(len(peer.sent), 5 + 71 * 15)
+
+    def test_backend_queue_transport_and_guest_tx_feedback(self):
+        import native_vuc_rtp as v
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = Path(tmp) / 'inject.hex'
+            tx = Path(tmp) / 'tx.hex'
+            backend = Backend(queue=queue, tx_capture=tx)
+            seen = []
+            bus = SimpleNamespace(
+                frame=SimpleNamespace(connect=lambda cb: None),
+                resend=lambda: seen.append('ready'),
+                from_nac=lambda can_id, data: seen.append((can_id, data)),
+                sim=SimpleNamespace(
+                    vehicle=SimpleNamespace(on_tx=lambda *args: None),
+                    frame_364=lambda data: None))
+            backend.attach_bus(bus)
+            self.assertTrue(backend.can.ready)
+            backend._from_bus('rx', 0x350, b'\x01\x02')
+            backend.flush_can()
+            lines = queue.read_text().splitlines()
+            self.assertEqual(len(lines), 1)
+            _crc, control, payload = v.decode_tx_packet(bytes.fromhex(lines[0]))
+            self.assertLess(control, 32)
+            self.assertEqual(v.channel_payload_to_can(payload),
+                             frame_packet(0x350, b'\x01\x02'))
+            data = b'\x80' + bytes(7)
+            guest = v.record_frame(
+                0, 1, v.can_channel_payload(frame_packet(0x364, data)))
+            tx.write_text(guest.hex() + '\n')
+            backend.flush_can()
+            self.assertIn((0x364, data), seen)
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux Unix packet sockets')
     def test_seqpacket(self):

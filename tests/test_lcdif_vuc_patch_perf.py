@@ -42,6 +42,70 @@ class PatchPerformance(unittest.TestCase):
         positions = [poll.index(op) for op in operations]
         self.assertEqual(positions, sorted(positions))
 
+    def test_vuc_tx_capture_is_env_gated_and_vmstate_free(self):
+        vuc = patched_lines(VUC)
+        self.assertIn('NAC_VUC_TX_CAPTURE_PATH', vuc)
+        self.assertIn('vuc_tx_capture_path', vuc)
+        self.assertIn('static void vuc_capture_tx', vuc)
+        self.assertIn('O_WRONLY | O_APPEND | O_CREAT | O_NONBLOCK', vuc)
+        self.assertIn('if (s->vuc_tx_capture_path) {', vuc)
+        self.assertIn('vuc_capture_tx(s, tx + i, len + 5);', vuc)
+        self.assertIn('!s->vuc_tx_capture_path', vuc)
+        # The TX capture path must stay host-only: no migration state added,
+        # and no capture check runs before the RTP checksum validates.
+        utc = VUC.read_text()
+        self.assertNotIn('vuc_tx_capture', utc.split('VMSTATE_', 1)[1]
+                         .split('static const VMStateDescription vmstate_imx_spi ', 1)[0])
+        clock = vuc[vuc.index('static void vuc_clock'):vuc.index('static void vuc_push_rx')]
+        self.assertLess(clock.index('if (!check) {'),
+                        clock.index('vuc_capture_tx(s, tx + i, len + 5);'))
+
+    @unittest.skipUnless(shutil.which('cc'), 'requires a C compiler')
+    def test_vuc_tx_capture_appends_hex_only_when_configured(self):
+        vuc = patched_lines(VUC)
+        capture = vuc[vuc.index('static void vuc_capture_tx'):
+                      vuc.index('/* External master for the Continental ECSPI1 slave.')]
+        source = r'''
+#include <assert.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#define qemu_log(...) ((void)0)
+typedef struct { const char *vuc_tx_capture_path; } IMXSPIState;
+''' + capture + r'''
+static char *slurp(const char *path) {
+    static char buf[1024];
+    FILE *f = fopen(path, "r");
+    assert(f);
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return buf;
+}
+int main(void) {
+    const uint8_t sync[] = { 0xaa, 0xaa, 0x60, 0x00, 0x60 };
+    const uint8_t data[] = { 0xaa, 0xaa, 0x01, 0x03, 0x01, 0x02, 0x02, 0x03 };
+    IMXSPIState off = { .vuc_tx_capture_path = NULL };
+    IMXSPIState empty = { .vuc_tx_capture_path = "" };
+    IMXSPIState on = { .vuc_tx_capture_path = "out.hex" };
+    vuc_capture_tx(&off, sync, sizeof(sync));
+    vuc_capture_tx(&empty, sync, sizeof(sync));
+    assert(access("out.hex", F_OK) != 0);
+    vuc_capture_tx(&on, sync, sizeof(sync));
+    vuc_capture_tx(&on, data, sizeof(data));
+    vuc_capture_tx(&on, sync, 4);
+    assert(!strcmp(slurp("out.hex"),
+                   "aaaa600060\naaaa010301020203\n"));
+    return 0;
+}
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['cc', '-std=gnu11', '-Wall', '-Werror', '-x', 'c',
+                            '-', '-o', 'check'], cwd=tmp, input=source, text=True, check=True)
+            subprocess.run(['./check'], cwd=tmp, check=True)
+
     @unittest.skipUnless(shutil.which('cc'), 'requires a C compiler')
     def test_deadlines_and_home_reads(self):
         lcd = patched_lines(LCD)

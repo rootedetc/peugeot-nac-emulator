@@ -216,6 +216,13 @@
 #   python3 tools/native_vuc_rtp.py --queue PATH home
 #   python3 tools/native_vuc_rtp.py --queue PATH can <hex>
 #   (home|lc|sync|key <hex>|can <hex>|chan <n> <hex>; --dry-run prints only)
+# NAC_VUC_TX_CAPTURE_PATH (host-only, exported, never an argv word, opt-in)
+# names a file the patched ECSPI1 peer appends guest->host CAN/RTP frames to as
+# one hex line per validated frame. Unset means the peer skips the capture path
+# entirely (zero overhead); when set the launcher prints one
+#   NAC_VUC_TX path=/tmp/nac-native.XXXXXXXX/nac-vuc-tx.hex
+# marker so a bridge (tools/native_vuc_rtp.py --connect-tcp, cockpit/native_cockpit.py
+# --tx-capture) can tail guest TX frames back into the host BSI.
 # NAC_VUC_HOME_TRIGGER_PATH keeps its old HOME-counter semantics on every lane.
 #
 # Requires the staged native assets from README.md. NAC_ASSETS may point to a
@@ -1174,6 +1181,9 @@ if [ "$print_config" = 1 ]; then
     if [ "$vuc_inject" = 1 ]; then
         echo "NAC_VUC_INJECT path=${NAC_VUC_INJECT_PATH:-per-run}"
     fi
+    if [ -n "${NAC_VUC_TX_CAPTURE_PATH:-}" ]; then
+        echo "NAC_VUC_TX path=$NAC_VUC_TX_CAPTURE_PATH"
+    fi
     if [ "$net" = 1 ]; then
         echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend auto=$net_auto source=$net_source"
     fi
@@ -1380,6 +1390,11 @@ if [ "$vuc_inject" = 1 ]; then
     vuc_inject_path=${NAC_VUC_INJECT_PATH:-$tmp/nac-vuc-inject.hex}
     export NAC_VUC_INJECT_PATH="$vuc_inject_path"
     echo "NAC_VUC_INJECT path=$vuc_inject_path" >&2
+fi
+# Optional guest->host ECSPI1 TX capture (opt-in, host-only, never in argv).
+if [ -n "${NAC_VUC_TX_CAPTURE_PATH:-}" ]; then
+    export NAC_VUC_TX_CAPTURE_PATH
+    echo "NAC_VUC_TX path=$NAC_VUC_TX_CAPTURE_PATH" >&2
 fi
 audio_streamer_pid=
 bt_hci_pid=
@@ -2741,6 +2756,9 @@ if [ -n "$snapshot_mode" ]; then
         if [ "$vuc_inject" = 1 ] && [ -n "${NAC_VUC_INJECT_PATH:-}" ]; then
             echo "NAC_VUC_INJECT path=$NAC_VUC_INJECT_PATH" >&2
             print_quick_button_hint
+        fi
+        if [ -n "${NAC_VUC_TX_CAPTURE_PATH:-}" ]; then
+            echo "NAC_VUC_TX path=$NAC_VUC_TX_CAPTURE_PATH" >&2
         fi
         set -- -loadvm nac-ready "$@"
     fi

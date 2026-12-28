@@ -80,6 +80,10 @@ A guest ready packet triggers the catalogue response and a fresh vehicle snapsho
 CAN IDs are paced independently at a minimum 20 ms between successful sends.
 A full socket retains queued packets for retry; each ID retains at most 256
 pending updates, keeping older transitions and the latest state on overflow.
-Without a sender, the backend uses a no-op demo sink. The native cockpit does not
+Without a sender, the backend uses a no-op demo sink. When `queue` is set and no
+other CAN transport is chosen, the VUC inject queue becomes the CAN sender
+(channel-1 RTP frames paced per CAN ID); an optional `tx_capture` path tails
+guest->host ECSPI1 TX frames back into `on_frame`, completing the bidirectional
+bridge. The native cockpit does not
 automatically connect a guest CAN transport. `backend.ignition("off" | "on" |
 "run")` updates the simulated vehicle's 0x0F6 ignition signals.

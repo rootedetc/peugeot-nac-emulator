@@ -1,4 +1,6 @@
+import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -9,15 +11,21 @@ from pathlib import Path as _Path
 
 from native_vuc_rtp import (VUC_CAN_CHANNEL, VUC_HOME_KEY_PAYLOAD,
                             VUC_KEY_CHANNEL, VUC_LC_ON_REQUEST_PAYLOAD,
-                            VUC_FMUX_KEYS,
-                            InjectQueue, Sequencer, admin_sync_frame, decode,
-                            encode_command, format_queue_entry, frame,
+                            VUC_FMUX_KEYS, InjectQueue, Sequencer,
+                            TcpVucBridge, TxCaptureReader, VucBridge,
+                            admin_sync_frame, can_channel_payload,
+                            channel_payload_to_can, decode,
+                            decode_guest_tx_packet, decode_records,
+                            decode_tx_line, decode_tx_packet, encode_command,
+                            encode_record, format_queue_entry, frame,
                             fmux_key_frame, fmux_key_payload,
-                            frames_from_script, home_key_frame, queue_text,
-                            record_frame, record_payload, trigger_vuc_home,
+                            frames_from_script, home_key_frame,
+                            parse_can_packet, queue_text, record_frame,
+                            record_payload, trigger_vuc_home,
                             user_on_request)
 
 PATCH = _Path(__file__).resolve().parent / 'patches' / 'qemu-vuc-sync.patch'
+FIXTURE = _Path(__file__).resolve().parents[1] / 'tests' / 'fixtures' / 'vuc_rtp_vectors.json'
 
 
 class Peer(unittest.TestCase):
@@ -240,6 +248,157 @@ class InjectQueueFile(unittest.TestCase):
             q.send_frames([])
             self.assertEqual(len(q.path.read_text().splitlines()), 3)
 
+class SharedVectorParity(unittest.TestCase):
+    """Rust launcher-rs and Python share the exact RTP/can framing vectors."""
+
+    def test_frames_records_and_can_frames_match_fixture(self):
+        data = json.loads(FIXTURE.read_text())
+        for entry in data['frames']:
+            with self.subTest(name=entry['name']):
+                payload = bytes.fromhex(entry['payload_hex'])
+                packet = frame(entry['control'], payload, crc_type=entry['crc_type'])
+                self.assertEqual(packet.hex(), entry['packet_hex'])
+                self.assertEqual(decode(packet, crc_type=entry['crc_type']),
+                                 (entry['control'], payload))
+                self.assertEqual(decode_tx_packet(packet),
+                                 (entry['crc_type'], entry['control'], payload))
+        for entry in data['records']:
+            with self.subTest(name=entry['name']):
+                pkt = record_frame(entry['seq'], entry['channel'],
+                                   bytes.fromhex(entry['body_hex']),
+                                   crc_type=entry['crc_type'])
+                self.assertEqual(pkt.hex(), entry['packet_hex'])
+        for entry in data['can_frames']:
+            with self.subTest(name=entry['name']):
+                packet = bytes.fromhex(entry['packet_hex'])
+                payload = can_channel_payload(packet)
+                self.assertEqual(payload.hex(), entry['channel1_payload_hex'])
+                self.assertEqual(channel_payload_to_can(payload), packet)
+                rtp = record_frame(entry['seq'], VUC_CAN_CHANNEL, payload,
+                                   crc_type=entry['crc_type'])
+                self.assertEqual(rtp.hex(), entry['rtp_hex'])
+                self.assertEqual(decode_guest_tx_packet(rtp),
+                                 (entry['seq'], entry['can_id'],
+                                  bytes.fromhex(entry['data_hex'])))
+                self.assertEqual(parse_can_packet(packet),
+                                 (entry['can_id'], bytes.fromhex(entry['data_hex'])))
+
+
+class Channel1QueueAndTxCapture(unittest.TestCase):
+    def test_inject_queue_encodes_channel1_can_and_detects_tx(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            queue_path = _Path(tmp) / 'queue.hex'
+            packet = bytes.fromhex('42 01 03 64 08 80 00 00 00 00 00 00 00')
+            q = InjectQueue(queue_path)
+            frames = q.send_can(packet)
+            self.assertEqual(q.pending(), 39)
+            self.assertEqual(decode_tx_packet(frames[0])[2][:1],
+                             bytes((VUC_CAN_CHANNEL,)))
+            self.assertEqual(channel_payload_to_can(decode(frames[0])[1]), packet)
+            q.send_can(packet)
+            lines = queue_path.read_text().splitlines()
+            self.assertEqual([decode(bytes.fromhex(line))[0] for line in lines],
+                             [0, 1])
+            self.assertEqual([parse_can_packet(channel_payload_to_can(
+                decode(bytes.fromhex(line))[1])) for line in lines],
+                [(0x364, packet[5:])] * 2)
+            self.assertEqual(decode_guest_tx_packet(bytes.fromhex(lines[0])),
+                             (0, 0x364, packet[5:]))
+            with self.assertRaises(ValueError):
+                q.send_can(b'\x42\x08\x00\x00')
+
+    def test_tx_capture_reader_handles_partial_lines_and_rotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _Path(tmp) / 'tx.hex'
+            packet = bytes.fromhex('42 01 03 64 08 80 00 00 00 00 00 00 00')
+            payload = can_channel_payload(packet)
+            frame1 = record_frame(0, 1, payload)
+            frame2 = record_frame(1, 1, payload, crc_type=2)
+            reader = TxCaptureReader(path)
+            self.assertEqual(reader.poll(), [])
+            path.write_text(frame1.hex() + '\n' + frame2.hex()[:12])
+            self.assertEqual(reader.poll(), [(0, 0x364, packet[5:])])
+            with path.open('a') as handle:
+                handle.write(frame2.hex()[12:] + '\n')
+            self.assertEqual(reader.poll(), [(1, 0x364, packet[5:])])
+            self.assertEqual(reader.poll(), [])
+            # malformed/admin lines are ignored; truncation restarts at zero
+            bad = 'zz\n' + admin_sync_frame().hex() + '\n'
+            path.write_text(bad + frame1.hex()[:8])
+            self.assertEqual(reader.poll(), [])
+            with path.open('a') as handle:
+                handle.write(frame1.hex()[8:] + '\n')
+            self.assertEqual(reader.poll(), [(0, 0x364, packet[5:])])
+
+    def test_vuc_bridge_sends_channel1_and_polls_guest_tx(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'queue.hex'
+            tx = _Path(tmp) / 'tx.hex'
+            bridge = VucBridge(queue, tx)
+            packet = bytes.fromhex('42 01 07 01 02 de ad')
+            sent = bridge.send_packet(packet)
+            self.assertEqual(decode(sent)[1], can_channel_payload(packet))
+            self.assertEqual(bridge.poll_tx(), [])
+            guest = record_frame(0, 1, can_channel_payload(packet))
+            tx.write_text(guest.hex() + '\n')
+            self.assertEqual(bridge.poll_tx(), [(0x701, b'\xde\xad')])
+            with self.assertRaises(ValueError):
+                bridge.send_packet(b'not a can frame')
+            with self.assertRaises(ValueError):
+                decode_tx_line(guest.hex()[:-1] + '0')
+            with self.assertRaises(RuntimeError):
+                VucBridge().send_packet(packet)
+
+    def test_tcp_bridge_cli_parses_target_and_rejects_bad_address(self):
+        import native_vuc_rtp as v
+        args = v.build_parser().parse_args([
+            '--queue', '/tmp/q', '--tx-capture', '/tmp/t',
+            '--connect-tcp', '127.0.0.1:1234'])
+        self.assertEqual(v.parse_host_port(args.connect_tcp), ('127.0.0.1', 1234))
+        for bad in ('nope', '127.0.0.1:', ':1', '127.0.0.1:0',
+                    '127.0.0.1:70000'):
+            with self.assertRaises(ValueError):
+                v.parse_host_port(bad)
+
+    def test_framed_tcp_bridge_round_trips_both_directions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            queue = _Path(tmp) / 'queue.hex'
+            tx = _Path(tmp) / 'tx.hex'
+            peer, client = socket.socketpair()
+            with peer, client:
+                peer.setblocking(False)
+                client.setblocking(False)
+                bridge = VucBridge(queue, tx)
+                link = TcpVucBridge(peer, bridge, send_ready=True)
+                ready = client.recv(64)
+                while len(ready) < 8:
+                    ready += client.recv(64)
+                self.assertEqual(ready, encode_record(bytes.fromhex('42 00 00 00 00 01')))
+                packet = bytes.fromhex('42 01 07 01 02 de ad')
+                client.send(encode_record(packet) + encode_record(
+                    bytes.fromhex('42 0e 00')))
+                link.poll()
+                lines = queue.read_text().splitlines()
+                self.assertEqual(len(lines), 1)
+                self.assertEqual(channel_payload_to_can(
+                    decode(bytes.fromhex(lines[0]))[1]), packet)
+                # CATALOGUE was acknowledged with a catalogue-ack control record.
+                ack = client.recv(64)
+                while len(ack) < 5:
+                    ack += client.recv(64)
+                self.assertEqual(ack, encode_record(bytes.fromhex('42 0f 00')))
+                guest = record_frame(0, 1, can_channel_payload(packet))
+                tx.write_text(guest.hex() + '\n')
+                link.poll()
+                out = client.recv(64)
+                while len(out) < 2:
+                    out += client.recv(64)
+                records = decode_records(bytearray(out))
+                self.assertEqual(records, [packet])
+                self.assertEqual(decode_records(bytearray(
+                    encode_record(packet)[:3])), [])
+
+
 class QemuPatchContract(unittest.TestCase):
     """The QEMU extension must stay additive and keep HOME/vmstate intact."""
 
@@ -269,6 +428,23 @@ class QemuPatchContract(unittest.TestCase):
         self.assertIn('f[n - 1] == x', self.text)
         self.assertIn('(sum << 3) | 1', self.text)
         self.assertIn('f[3] + 5 != n', self.text)
+
+    def test_tx_capture_is_env_gated_and_vmstate_free(self):
+        self.assertIn('NAC_VUC_TX_CAPTURE_PATH', self.text)
+        self.assertIn('vuc_tx_capture_path', self.text)
+        self.assertIn('static void vuc_capture_tx', self.text)
+        self.assertIn('O_WRONLY | O_APPEND | O_CREAT | O_NONBLOCK', self.text)
+        self.assertIn('vuc_capture_tx(s, tx + i, len + 5);', self.text)
+        self.assertIn('!s->vuc_tx_capture_path', self.text)
+        added_vmstate = [line for line in self.text.splitlines()
+                         if line.startswith('+') and 'VMSTATE_' in line]
+        self.assertFalse([line for line in added_vmstate
+                          if 'tx_capture' in line or 'tx' in line.split(',')[0][-8:]])
+        # The capture call is only reached after a checksum-valid frame.
+        clock = self.text.split('static void vuc_clock', 1)[1]
+        clock = clock.split('static void vuc_push_rx', 1)[0]
+        self.assertLess(clock.index('if (!check) {'),
+                        clock.index('vuc_capture_tx(s, tx + i, len + 5);'))
 
     def test_inject_restamps_the_rtp_sequence(self):
         """A process per frame restarts the host sequence at 0; the peer must
@@ -503,6 +679,20 @@ class LauncherWiring(unittest.TestCase):
         self.assertIn('export NAC_VUC_HOME_TRIGGER_PATH', script)
         self.assertIn('NAC_VUC_HOME_TRIGGER_PATH', (
             _Path(__file__).resolve().parent / 'w91_carousel_probe.py').read_text())
+
+    def test_tx_capture_marker_is_opt_in_and_never_argv(self):
+        cfg, stdout = print_config('--stock-ui',
+                                   NAC_VUC_TX_CAPTURE_PATH='/tmp/nac-q/tx.hex')
+        self.assertEqual(cfg['vuc_inject'], '1')
+        self.assertIn('NAC_VUC_TX path=/tmp/nac-q/tx.hex', stdout.splitlines())
+        cfg, stdout = print_config('--stock-ui')
+        self.assertFalse([line for line in stdout.splitlines()
+                          if line.startswith('NAC_VUC_TX ')])
+        script = LAUNCHER.read_text()
+        self.assertIn('export NAC_VUC_TX_CAPTURE_PATH', script)
+        self.assertIn('echo "NAC_VUC_TX path=$NAC_VUC_TX_CAPTURE_PATH" >&2', script)
+        boot = script.split('"$qemu" -M sabrelite -accel', 1)[1]
+        self.assertNotIn('NAC_VUC_TX', boot)
 
 class PortedControlsTest(unittest.TestCase):
     def test_control_codes_and_bsi_separation(self):

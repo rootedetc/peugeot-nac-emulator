@@ -134,6 +134,8 @@ def main():
     parser.add_argument('--qmp', help='QMP Unix socket of a running emulator')
     parser.add_argument('--home', help='NAC_VUC_HOME path printed by the launcher')
     parser.add_argument('--queue', help='NAC_VUC_INJECT path printed by the launcher')
+    parser.add_argument('--tx-capture',
+                        help='NAC_VUC_TX_CAPTURE path printed by the launcher (guest->host CAN)')
     transport = parser.add_mutually_exclusive_group()
     transport.add_argument('--can-tcp', type=int, metavar='PORT', help='Framed VuC CAN peer on 127.0.0.1')
     transport.add_argument('--can-socket', help='Unix SOCK_SEQPACKET socket of a VuC CAN peer')
@@ -150,7 +152,8 @@ def main():
             raise
     app = QApplication([])
     with tempfile.TemporaryDirectory(prefix='nac-cockpit-run-') as run:
-        win = Window(Backend(args.qmp, args.home, args.queue, can_socket=can_socket), Path(run))
+        win = Window(Backend(args.qmp, args.home, args.queue,
+                             tx_capture=args.tx_capture, can_socket=can_socket), Path(run))
         win.resize(1400, 1000)
         win.show()
         return app.exec()

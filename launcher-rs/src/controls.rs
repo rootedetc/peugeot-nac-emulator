@@ -370,9 +370,11 @@ impl NacLauncher {
         if self.controls.server.take().is_some() {
             self.controls.polling = None;
         } else {
+            let paths = self.paths();
             match bsi::Server::bind(0) {
                 Err(e) => self.controls.feedback = Some(e.to_string()),
-                Ok(server) => {
+                Ok(mut server) => {
+                    server.configure_vuc(&paths);
                     self.controls.server = Some(server);
                     self.controls.polling = Some(cx.spawn(async move |this, cx| {
                         let mut redraw = std::time::Instant::now();
@@ -382,10 +384,19 @@ impl NacLauncher {
                                 .await;
                             if this
                                 .update(cx, |this, cx| {
+                                    let paths = if this.emu_proc.is_running() {
+                                        this.emu_proc.vuc_paths()
+                                    } else {
+                                        vuc::Paths::default()
+                                    };
                                     let c = &mut this.controls;
                                     if let Some(server) = &mut c.server {
+                                        server.configure_vuc(&paths);
                                         if let Err(e) = server.poll(&mut c.engine) {
                                             c.feedback = Some(format!("CAN · {e}"));
+                                        }
+                                        if let Some(err) = server.vuc_error() {
+                                            c.feedback = Some(format!("VUC · {err}"));
                                         }
                                     }
                                     if this.view == ActiveView::Controls

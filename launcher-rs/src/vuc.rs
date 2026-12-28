@@ -8,10 +8,193 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub const VUC_KEY_CHANNEL: u8 = 5;
+pub const VUC_CAN_CHANNEL: u8 = 1;
+pub const MAX_SEQ: u8 = 32;
+
+/// Encode one complete Continental RTP frame, matching
+/// `tools/native_vuc_rtp.py`'s `frame()` byte for byte.
+pub fn rtp_frame(control: u8, payload: &[u8], crc_type: u8) -> Option<Vec<u8>> {
+    if control >= 128 || payload.len() > 251 {
+        return None;
+    }
+    // Admin (control >= 0x20) carries no payload; data (control < 0x20) does.
+    let admin = control >> 5 != 0;
+    if admin == !payload.is_empty() {
+        return None;
+    }
+    let mut frame = Vec::with_capacity(payload.len() + 5);
+    frame.extend_from_slice(&[0xaa, 0xaa, control, payload.len() as u8]);
+    frame.extend_from_slice(payload);
+    let check = match crc_type {
+        1 => frame[2..].iter().fold(0u8, |acc, &byte| acc ^ byte),
+        2 => {
+            let sum: u32 = frame[2..].iter().map(|&byte| u32::from(byte)).sum();
+            (((sum << 3) | 1) & 0xff) as u8
+        }
+        _ => return None,
+    };
+    frame.push(check);
+    Some(frame)
+}
+
+/// Validate one complete RTP frame with the selected checksum type.
+pub fn decode_rtp(packet: &[u8], crc_type: u8) -> Option<(u8, &[u8])> {
+    if packet.len() < 5 {
+        return None;
+    }
+    let control = packet[2];
+    let payload = &packet[4..packet.len() - 1];
+    (rtp_frame(control, payload, crc_type).as_deref() == Some(packet))
+        .then_some((control, payload))
+}
+
+/// Validate one complete RTP frame with either negotiated checksum type.
+pub fn decode_rtp_any(packet: &[u8]) -> Option<(u8, &[u8])> {
+    decode_rtp(packet, 1).or_else(|| decode_rtp(packet, 2))
+}
+
+/// Validate a wire payload whose first byte is the VUC channel.
+pub fn record_payload(channel: u8, body: &[u8]) -> Option<&[u8]> {
+    (channel > 0
+        && channel < MAX_SEQ
+        && !body.is_empty()
+        && body[0] == channel
+        && body.len() <= 251)
+        .then_some(body)
+}
+
+/// Encode one data frame on `channel`, matching `record_frame()`.
+pub fn record_frame(seq: u8, channel: u8, body: &[u8], crc_type: u8) -> Option<Vec<u8>> {
+    if seq >= MAX_SEQ {
+        return None;
+    }
+    let payload = record_payload(channel, body)?;
+    rtp_frame(seq, payload, crc_type)
+}
+
+/// Per-channel 5-bit RTP data sequence, wrapping 31 -> 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sequencer {
+    start: u8,
+    next: [u8; MAX_SEQ as usize],
+}
+
+impl Sequencer {
+    pub fn new() -> Self {
+        Self {
+            start: 0,
+            next: [0; MAX_SEQ as usize],
+        }
+    }
+
+    pub fn with_start(start: u8) -> Option<Self> {
+        (start < MAX_SEQ).then(|| Self {
+            start,
+            next: [start; MAX_SEQ as usize],
+        })
+    }
+
+    pub fn take(&mut self, channel: u8) -> Option<u8> {
+        if channel == 0 || channel >= MAX_SEQ {
+            return None;
+        }
+        let seq = self.next[channel as usize];
+        self.next[channel as usize] = (seq + 1) % MAX_SEQ;
+        Some(seq)
+    }
+
+    pub fn peek(&self, channel: u8) -> Option<u8> {
+        (channel > 0 && channel < MAX_SEQ).then_some(self.next[channel as usize])
+    }
+}
+
+impl Default for Sequencer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Append complete frames as lowercase hex lines under the shared queue's
+/// exclusive `flock`, matching Python `InjectQueue.send_frames()`.
+pub fn append_queue_block(path: &Path, block: &str) -> io::Result<()> {
+    if block.is_empty() {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let mut file = OpenOptions::new().append(true).create(true).open(path)?;
+    // The QEMU peer reads/rewrites under LOCK_EX|LOCK_NB; a blocking LOCK_EX
+    // here serializes with it and with other host writers without losing a
+    // whole line. The lock is released when `file` drops.
+    file.lock()?;
+    file.write_all(block.as_bytes())?;
+    file.flush()
+}
+
+/// Append-only RTP frame queue backed by `NAC_VUC_INJECT_PATH`.
+#[derive(Clone, Debug)]
+pub struct InjectQueue {
+    pub path: PathBuf,
+    pub crc_type: u8,
+    pub sequencer: Sequencer,
+}
+
+impl InjectQueue {
+    pub fn new(path: impl Into<PathBuf>, crc_type: u8) -> Option<Self> {
+        matches!(crc_type, 1 | 2).then(|| Self {
+            path: path.into(),
+            crc_type,
+            sequencer: Sequencer::new(),
+        })
+    }
+
+    pub fn encode_record(&mut self, channel: u8, body: &[u8]) -> Option<Vec<u8>> {
+        let seq = self.sequencer.take(channel)?;
+        record_frame(seq, channel, body, self.crc_type)
+    }
+
+    pub fn encode_payload(&mut self, payload: &[u8]) -> Option<Vec<u8>> {
+        let channel = *payload.first()?;
+        self.encode_record(channel, payload)
+    }
+
+    pub fn pending(&self) -> u64 {
+        fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0)
+    }
+
+    pub fn send_frames(&self, frames: &[Vec<u8>]) -> io::Result<()> {
+        let mut block = String::new();
+        for frame in frames {
+            for byte in frame {
+                write!(block, "{byte:02x}").unwrap();
+            }
+            block.push('\n');
+        }
+        append_queue_block(&self.path, &block)
+    }
+
+    pub fn send_payloads(&mut self, payloads: &[&[u8]]) -> io::Result<Vec<Vec<u8>>> {
+        let mut frames = Vec::with_capacity(payloads.len());
+        for payload in payloads {
+            let frame = self
+                .encode_payload(payload)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Invalid VUC payload"))?;
+            frames.push(frame);
+        }
+        self.send_frames(&frames)?;
+        Ok(frames)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Paths {
     pub home: Option<PathBuf>,
     pub queue: Option<PathBuf>,
+    pub tx: Option<PathBuf>,
 }
 
 impl Paths {
@@ -26,6 +209,7 @@ impl Paths {
         match marker {
             "NAC_VUC_HOME" => self.home = Some(path.into()),
             "NAC_VUC_INJECT" => self.queue = Some(path.into()),
+            "NAC_VUC_TX" | "NAC_VUC_TX_CAPTURE" => self.tx = Some(path.into()),
             _ => {}
         }
     }
@@ -73,29 +257,27 @@ impl Paths {
             .queue
             .as_ref()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "Waiting for VM…"))?;
-        // QEMU restamps the sequence and checksum. Each batch uses one channel.
+        // QEMU restamps the sequence and checksum. Each batch starts at zero.
         let mut batch = String::new();
         for (seq, payload) in payloads.iter().enumerate() {
-            let size = payload.len() as u8;
-            let seq = seq as u8 & 31;
-            let mut check = seq ^ size;
-            write!(batch, "aaaa{seq:02x}{size:02x}").unwrap();
-            for byte in *payload {
-                check ^= byte;
+            let frame = rtp_frame(seq as u8 & 31, payload, 1)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Invalid VUC payload"))?;
+            for byte in frame {
                 write!(batch, "{byte:02x}").unwrap();
             }
-            writeln!(batch, "{check:02x}").unwrap();
+            batch.push('\n');
         }
         let mut queue = OpenOptions::new().append(true).create(true).open(path)?;
         queue.try_lock()?;
-        queue.write_all(batch.as_bytes())
+        queue.write_all(batch.as_bytes())?;
+        queue.flush()
     }
 
     pub fn event(&self, key: Key, phase: Phase) -> io::Result<()> {
         let frames: Vec<_> = key
             .codes(phase)
             .iter()
-            .map(|&code| [5, 1, key as u8, code])
+            .map(|&code| [VUC_KEY_CHANNEL, 1, key as u8, code])
             .collect();
         self.send(&frames.iter().map(|f| f.as_slice()).collect::<Vec<_>>())
     }
@@ -383,8 +565,10 @@ mod tests {
         assert_eq!(p, Paths::default());
         p.observe("NAC_VUC_HOME path=/tmp/My VM/home.count\r\n");
         p.observe("NAC_VUC_INJECT path=/tmp/My VM/inject.hex");
+        p.observe("NAC_VUC_TX path=/tmp/My VM/tx.hex");
         assert_eq!(p.home.unwrap(), Path::new("/tmp/My VM/home.count"));
         assert_eq!(p.queue.unwrap(), Path::new("/tmp/My VM/inject.hex"));
+        assert_eq!(p.tx.unwrap(), Path::new("/tmp/My VM/tx.hex"));
     }
 
     #[test]
@@ -403,6 +587,7 @@ mod tests {
         let mut p = Paths {
             home: Some(home.clone()),
             queue: Some(queue.clone()),
+            ..Paths::default()
         };
         fs::write(&home, "41\n").unwrap();
         p.home().unwrap();
@@ -434,6 +619,177 @@ mod tests {
                 "aaaa0004050201fffd\n"
             )
         );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    fn fixture() -> serde_json::Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tests/fixtures/vuc_rtp_vectors.json");
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn unhex(text: &str) -> Vec<u8> {
+        (0..text.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn rtp_framing_matches_shared_python_vectors() {
+        let fixture = fixture();
+        for entry in fixture["frames"].as_array().unwrap() {
+            let control = entry["control"].as_u64().unwrap() as u8;
+            let payload = unhex(entry["payload_hex"].as_str().unwrap());
+            let crc_type = entry["crc_type"].as_u64().unwrap() as u8;
+            let expected = entry["packet_hex"].as_str().unwrap();
+            let packet = rtp_frame(control, &payload, crc_type).unwrap();
+            assert_eq!(packet.iter().map(|b| format!("{b:02x}")).collect::<String>(), expected,
+                       "{}", entry["name"]);
+            assert_eq!(decode_rtp(&packet, crc_type), Some((control, payload.as_slice())));
+            assert!(decode_rtp_any(&packet).is_some());
+        }
+        for entry in fixture["records"].as_array().unwrap() {
+            let seq = entry["seq"].as_u64().unwrap() as u8;
+            let channel = entry["channel"].as_u64().unwrap() as u8;
+            let body = unhex(entry["body_hex"].as_str().unwrap());
+            let crc_type = entry["crc_type"].as_u64().unwrap() as u8;
+            let expected = entry["packet_hex"].as_str().unwrap();
+            let packet = record_frame(seq, channel, &body, crc_type).unwrap();
+            assert_eq!(packet.iter().map(|b| format!("{b:02x}")).collect::<String>(), expected,
+                       "{}", entry["name"]);
+        }
+        assert!(rtp_frame(0x60, b"\x01", 1).is_none());
+        assert!(rtp_frame(0, b"", 1).is_none());
+        assert!(rtp_frame(128, b"", 1).is_none());
+        assert!(rtp_frame(0, &[1; 252], 1).is_none());
+        assert!(rtp_frame(0, b"\x01", 3).is_none());
+        assert!(record_frame(0, 0, &[1], 1).is_none());
+        assert!(record_frame(0, 1, &[2], 1).is_none());
+    }
+
+    #[test]
+    fn sequencer_is_per_channel_and_wraps() {
+        let mut seq = Sequencer::with_start(0).unwrap();
+        assert_eq!([seq.take(5), seq.take(5), seq.take(5)], [Some(0), Some(1), Some(2)]);
+        assert_eq!(seq.take(1), Some(0));
+        assert_eq!(seq.peek(5), Some(3));
+        let mut wrap = Sequencer::with_start(30).unwrap();
+        assert_eq!([wrap.take(1), wrap.take(1), wrap.take(1), wrap.take(1)],
+                   [Some(30), Some(31), Some(0), Some(1)]);
+        assert!(Sequencer::with_start(32).is_none());
+        assert_eq!(Sequencer::new().take(0), None);
+        assert_eq!(Sequencer::new().take(32), None);
+        assert_eq!(Sequencer::new().peek(0), None);
+    }
+
+    #[test]
+    fn inject_queue_matches_python_framing_and_persists_sequence() {
+        let root = std::env::temp_dir().join(format!(
+            "vuc-queue-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = root.join("nested").join("vuc-inject.hex");
+        let mut queue = InjectQueue::new(&path, 1).unwrap();
+        assert_eq!(queue.pending(), 0);
+        let first = queue.send_payloads(&[&[1, 2, 2]]).unwrap();
+        assert_eq!(first[0], unhex("aaaa000301020202"));
+        let fixture = fixture();
+        for entry in fixture["can_frames"].as_array().unwrap() {
+            let expected = entry["rtp_hex"].as_str().unwrap();
+            let payload = unhex(entry["channel1_payload_hex"].as_str().unwrap());
+            let mut one = InjectQueue::new(&path, entry["crc_type"].as_u64().unwrap() as u8).unwrap();
+            one.sequencer = Sequencer::with_start(entry["seq"].as_u64().unwrap() as u8).unwrap();
+            let frame = one.encode_payload(&payload).unwrap();
+            assert_eq!(frame.iter().map(|b| format!("{b:02x}")).collect::<String>(), expected,
+                       "{}", entry["name"]);
+        }
+        let second = queue.send_payloads(&[&[1, 2, 2]]).unwrap();
+        assert_eq!(second[0], unhex("aaaa010301020203"));
+        let lines: Vec<_> = fs::read_to_string(&path).unwrap().lines().map(str::to_owned).collect();
+        assert_eq!(lines, vec![
+            "aaaa000301020202".to_string(),
+            "aaaa010301020203".to_string()
+        ]);
+        assert_eq!(queue.pending(), 34);
+        let frames = vec![unhex("aaaa000301020202")];
+        queue.send_frames(&frames).unwrap();
+        queue.send_frames(&[]).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 3);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn inject_queue_append_blocks_on_flock_and_is_whole_line_atomic() {
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let root = std::env::temp_dir().join(format!(
+            "vuc-lock-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("queue.hex");
+        let locked = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&path)
+            .unwrap();
+        locked.lock().unwrap();
+        let (locked_tx, locked_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let holder = std::thread::spawn(move || {
+            locked_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            drop(locked);
+        });
+        locked_rx.recv().unwrap();
+        let write_path = path.clone();
+        let writer = std::thread::spawn(move || {
+            let mut queue = InjectQueue::new(write_path, 1).unwrap();
+            queue.send_payloads(&[&[1, 2, 2]])
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!writer.is_finished(), "writer must wait for LOCK_EX");
+        release_tx.send(()).unwrap();
+        let frames = writer.join().unwrap().unwrap();
+        holder.join().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(),
+                   format!("{}\n", frames[0].iter().map(|b| format!("{b:02x}")).collect::<String>()));
+
+        // Concurrent writers each append complete lines, never interleaved bytes.
+        let path = std::sync::Arc::new(path);
+        let mut handles = Vec::new();
+        for n in 0..8u8 {
+            let path = std::sync::Arc::clone(&path);
+            handles.push(std::thread::spawn(move || {
+                let mut queue = InjectQueue::new(path.as_path(), 1).unwrap();
+                queue.sequencer = Sequencer::with_start(n).unwrap();
+                for _ in 0..8 {
+                    queue.send_payloads(&[&[5, 1, 0x24, 5, 1]]).unwrap();
+                }
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        let text = fs::read_to_string(path.as_path()).unwrap();
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 1 + 64);
+        for line in lines {
+            let bytes = unhex(line);
+            assert!(decode_rtp_any(&bytes).is_some(), "corrupt line {line}");
+        }
         fs::remove_dir_all(root).unwrap();
     }
 

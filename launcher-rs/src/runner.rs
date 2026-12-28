@@ -665,12 +665,14 @@ mod tests {
     fn vuc_paths_survive_log_rotation() {
         let state = Arc::new(Mutex::new(ProcessSnapshot::default()));
         push_log(&state, "NAC_VUC_INJECT path=/tmp/queue".into());
+        push_log(&state, "NAC_VUC_TX path=/tmp/tx.hex".into());
         for _ in 0..MAX_LOG_LINES {
             push_log(&state, "boot".into());
         }
         let snapshot = state.lock().unwrap();
         assert_eq!(snapshot.logs[0], "boot");
         assert_eq!(snapshot.vuc.queue.as_deref(), Some(Path::new("/tmp/queue")));
+        assert_eq!(snapshot.vuc.tx.as_deref(), Some(Path::new("/tmp/tx.hex")));
     }
 
     fn make_temp_dir(label: &str) -> PathBuf {

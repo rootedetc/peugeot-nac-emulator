@@ -1,0 +1,104 @@
+{
+  "frames": [
+    {
+      "name": "admin_sync_xor",
+      "control": 96,
+      "payload_hex": "",
+      "crc_type": 1,
+      "packet_hex": "aaaa600060"
+    },
+    {
+      "name": "admin_sync_sum",
+      "control": 96,
+      "payload_hex": "",
+      "crc_type": 2,
+      "packet_hex": "aaaa600001"
+    },
+    {
+      "name": "home_xor",
+      "control": 0,
+      "payload_hex": "0501240501",
+      "crc_type": 1,
+      "packet_hex": "aaaa0005050124050121"
+    },
+    {
+      "name": "home_sum",
+      "control": 0,
+      "payload_hex": "0501240501",
+      "crc_type": 2,
+      "packet_hex": "aaaa00050501240501a9"
+    },
+    {
+      "name": "fmux_media_xor",
+      "control": 7,
+      "payload_hex": "0501030501",
+      "crc_type": 1,
+      "packet_hex": "aaaa0705050103050101"
+    },
+    {
+      "name": "data_lc_sum",
+      "control": 31,
+      "payload_hex": "010202",
+      "crc_type": 2,
+      "packet_hex": "aaaa1f0301020239"
+    }
+  ],
+  "records": [
+    {
+      "name": "lc_xor",
+      "seq": 0,
+      "channel": 1,
+      "body_hex": "010202",
+      "crc_type": 1,
+      "packet_hex": "aaaa000301020202"
+    },
+    {
+      "name": "lc_sum",
+      "seq": 31,
+      "channel": 1,
+      "body_hex": "010202",
+      "crc_type": 2,
+      "packet_hex": "aaaa1f0301020239"
+    },
+    {
+      "name": "key_home_xor",
+      "seq": 3,
+      "channel": 5,
+      "body_hex": "0501240501",
+      "crc_type": 1,
+      "packet_hex": "aaaa0305050124050122"
+    }
+  ],
+  "can_frames": [
+    {
+      "name": "buttons_0x364_xor",
+      "can_id": 868,
+      "data_hex": "8000000000000000",
+      "packet_hex": "42010364088000000000000000",
+      "channel1_payload_hex": "0142010364088000000000000000",
+      "seq": 0,
+      "crc_type": 1,
+      "rtp_hex": "aaaa000e0142010364088000000000000000a3"
+    },
+    {
+      "name": "climate_0x350_sum",
+      "can_id": 848,
+      "data_hex": "0100000c0b100000",
+      "packet_hex": "42010350080100000c0b100000",
+      "channel1_payload_hex": "0142010350080100000c0b100000",
+      "seq": 31,
+      "crc_type": 2,
+      "rtp_hex": "aaaa1f0e0142010350080100000c0b100000a1"
+    },
+    {
+      "name": "manual_0x701_xor",
+      "can_id": 1793,
+      "data_hex": "dead",
+      "packet_hex": "4201070102dead",
+      "channel1_payload_hex": "014201070102dead",
+      "seq": 5,
+      "crc_type": 1,
+      "rtp_hex": "aaaa0508014201070102dead38"
+    }
+  ]
+}
