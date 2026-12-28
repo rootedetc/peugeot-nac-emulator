@@ -58,12 +58,12 @@ if [ "${NAC_WAYLAND_EGL_HOST:-0}" = "1" ]; then
     fi
 else
     "$ZIG" cc -DNAC_WLEGL_ARM32_LAYOUT=1 -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -O2 \
-        -fno-stack-protector -fno-builtin -nostdlib -fno-unwind-tables \
+        -fno-stack-protector -fno-builtin -nostdlib -lc -fno-unwind-tables \
         -fno-asynchronous-unwind-tables -fPIC -c -o "$work/wlegl.o" "$SRC"
 
     "$ZIG" ld.lld -m armelf_linux_eabi -shared --hash-style=both \
         --no-undefined --allow-shlib-undefined -soname libNacWaylandEgl.so \
-        -o "$work/libNacWaylandEgl.so" "$work/wlegl.o" "$rootfs/lib/libc.so.6"
+        -o "$work/libNacWaylandEgl.so" "$work/wlegl.o" "$rootfs/lib/libc.so.6" "$rootfs/lib/ld-linux-armhf.so.3"
 fi
 
 mkdir -p "$(dirname "$OUT")"

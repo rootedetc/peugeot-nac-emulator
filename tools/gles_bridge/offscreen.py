@@ -21,9 +21,12 @@ class Offscreen:
     """One thread, one pbuffer. Call close on that thread before unloading EGL."""
 
     def __init__(self, width, height, library_dir=None):
+        if type(width) is not int or type(height) is not int:
+            raise ValueError("integer pbuffer dimensions required")
         if not (0 < width <= 4096 and 0 < height <= 4096 and width * height <= 4194304):
             raise ValueError("invalid pbuffer dimensions")
         self.width, self.height = width, height
+        self.vbo = U()
         self.display = self.surface = self.context = None
         if sys.platform == "darwin" and not library_dir:
             raise ValueError("provide a trusted ANGLE library directory")
@@ -86,10 +89,83 @@ class Offscreen:
         self._read_pixels = _bind(gl, "glReadPixels", None, I, I, I, I, U, U, P)
         self._get_error = _bind(gl, "glGetError", U)
 
+    def make_current(self, active):
+        surface = self.surface if active else None
+        context = self.context if active else None
+        if not self.context or not _bind(self.egl, "eglMakeCurrent", U, P, P, P, P)(
+                self.display, surface, surface, context):
+            raise RuntimeError("cannot change current pbuffer")
+
+    def clear_rgba8(self, *channels):
+        if not self.context:
+            raise RuntimeError("closed context")
+        color = _bind(self.gl, "glClearColor", None, *([c.c_float] * 4))
+        color(*(v / 255 for v in channels))
+        _bind(self.gl, "glClear", None, U)(0x4000)
+        if _bind(self.gl, "glGetError", U)():
+            raise RuntimeError("GLES clear failed")
+
+    def _check(self):
+        error = _bind(self.gl, "glGetError", U)()
+        if error:
+            raise RuntimeError(f"GLES error {error:#x}")
+
+    def compile_shader(self, kind, source):
+        gl = self.gl
+        shader = _bind(gl, "glCreateShader", U, U)(kind)
+        _bind(gl, "glShaderSource", None, U, I, P, P)(shader, 1, c.byref(S(source)), None)
+        _bind(gl, "glCompileShader", None, U)(shader)
+        status = I()
+        _bind(gl, "glGetShaderiv", None, U, U, P)(shader, 0x8B81, c.byref(status))
+        self._check()
+        if not status.value:
+            _bind(gl, "glDeleteShader", None, U)(shader)
+            return 0
+        return shader
+
+    def link_program(self, vertex, fragment):
+        gl = self.gl
+        program = _bind(gl, "glCreateProgram", U)()
+        attach = _bind(gl, "glAttachShader", None, U, U)
+        attach(program, vertex)
+        attach(program, fragment)
+        _bind(gl, "glBindAttribLocation", None, U, U, S)(program, 0, b"position")
+        _bind(gl, "glLinkProgram", None, U)(program)
+        status = I()
+        _bind(gl, "glGetProgramiv", None, U, U, P)(program, 0x8B82, c.byref(status))
+        self._check()
+        if not status.value:
+            _bind(gl, "glDeleteProgram", None, U)(program)
+            return 0
+        return program
+
+    def use_program(self, program):
+        _bind(self.gl, "glUseProgram", None, U)(program)
+        self._check()
+
+    def position2f(self, data):
+        # One context-owned VBO. The pointer is a byte offset, never a guest address.
+        gl = self.gl
+        if not self.vbo.value:
+            _bind(gl, "glGenBuffers", None, I, P)(1, c.byref(self.vbo))
+            self._check()
+        _bind(gl, "glBindBuffer", None, U, U)(0x8892, self.vbo)
+        _bind(gl, "glBufferData", None, U, c.c_ssize_t, P, U)(0x8892, len(data), data, 0x88E4)
+        _bind(gl, "glVertexAttribPointer", None, U, I, U, c.c_ubyte, I, P)(
+            0, 2, 0x1406, 0, 0, None)
+        _bind(gl, "glEnableVertexAttribArray", None, U)(0)
+        self._check()
+
+    def draw_triangles(self, first, count):
+        _bind(self.gl, "glViewport", None, I, I, I, I)(0, 0, self.width, self.height)
+        _bind(self.gl, "glDrawArrays", None, U, I, I)(4, first, count)
+        self._check()
+
     def read_rgba(self):
         """Synchronous top-down RGBA8 readback."""
         if not self.context:
             raise RuntimeError("closed context")
+        _bind(self.gl, "glPixelStorei", None, U, I)(0x0D05, 4)  # GL_PACK_ALIGNMENT
         stride = self.width * 4
         total = stride * self.height
         if total > 16 << 20:

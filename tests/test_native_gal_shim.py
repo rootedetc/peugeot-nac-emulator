@@ -1966,7 +1966,9 @@ class MesaWaylandHardening(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             elf = arm.read_bytes()
             self.assertTrue(elf.startswith(b'\x7fELF'))
-            self.assertEqual(self._elf_needed(elf), ['libc.so.6'])
+            # Per-thread shm tracking resolves TLS through the stock ARM loader.
+            self.assertIn(b'__tls_get_addr', elf)
+            self.assertEqual(self._elf_needed(elf), ['libc.so.6', 'ld-linux-armhf.so.3'])
             for symbol in (
                 b'wl_egl_window_create',
                 b'wl_egl_window_destroy',

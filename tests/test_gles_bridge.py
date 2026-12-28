@@ -1,4 +1,4 @@
-"""Offline cross-language checks. No QEMU, GPU, guest assets or display."""
+"""Offline cross-language checks. Rendering tests use host GLES2."""
 import ctypes as ct
 import os
 from pathlib import Path
@@ -9,7 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -132,7 +132,9 @@ class RenderProtocol(unittest.TestCase):
         self.assertEqual(opted.supported, h.CORE | h.RENDER)
 
     def _render_session(self):
-        backend = rb.RenderBackend(4, 4)
+        if sys.platform == "darwin" and not os.getenv("NAC_GLES_LIBDIR"):
+            self.skipTest("set NAC_GLES_LIBDIR to a trusted ANGLE directory")
+        backend = rb.RenderBackend(4, 4, library_dir=os.getenv("NAC_GLES_LIBDIR"))
         session = h.Session(render=backend)
         self.addCleanup(session.close)
         self.assertEqual(session.dispatch(Op.HELLO, words(RENDER_MASK))[0], h.OK)
@@ -183,6 +185,74 @@ class RenderProtocol(unittest.TestCase):
         self.assertIn("shaders", backend.last_error)
 
 
+class Render(unittest.TestCase):
+    def test_unavailable(self):
+        factory = Mock(side_effect=OSError("missing EGL"))
+        s = h.Session(offscreen_factory=factory)
+        mask = h.CORE | h.RENDER
+        self.assertEqual(s.dispatch(Op.HELLO, words(mask | h.HARNESS))[0], h.UNSUPPORTED)
+        self.assertEqual(s.dispatch(Op.HELLO, words(mask)), (h.OK, mask))
+        self.assertEqual(s.dispatch(Op.CREATE_CONTEXT, words(2, 0)), (h.UNSUPPORTED, 0))
+        self.assertIsNone(s.backend)
+
+    def test_triangle_validation(self):
+        backend = Mock()
+        s = h.Session(offscreen_factory=lambda: backend)
+        self.addCleanup(s.close)
+        def call(op, *args, data=b""):
+            return s.dispatch(op, words(*args) + data)
+        call(Op.HELLO, h.CORE | h.RENDER)
+        call(Op.CREATE_CONTEXT, 2, 0)
+        call(Op.MAKE_CURRENT, 1, 7, 7)
+        self.assertEqual(call(Op.COMPILE_SHADER, 0x8B31, data=b"x\0"), (h.INVALID, 0))
+        backend.compile_shader.assert_not_called()
+        vs = call(Op.COMPILE_SHADER, 0x8B31, data=b"vs")[1]
+        fs = call(Op.COMPILE_SHADER, 0x8B30, data=b"fs")[1]
+        self.assertEqual(call(Op.LINK_PROGRAM, fs, vs), (h.BAD_STATE, 0))
+        self.assertEqual(call(Op.USE_PROGRAM, vs), (h.BAD_STATE, 0))
+        program = call(Op.LINK_PROGRAM, vs, fs)[1]
+        self.assertEqual(call(Op.USE_PROGRAM, program), (h.OK, 0))
+        self.assertEqual(call(Op.POSITION2F, data=bytes(7)), (h.INVALID, 0))
+        self.assertEqual(call(Op.POSITION2F, data=bytes(24)), (h.OK, 0))
+        self.assertEqual(call(Op.DRAW_ARRAYS, 4, 1, 3), (h.INVALID, 0))
+        self.assertEqual(call(Op.DRAW_ARRAYS, 5, 0, 3), (h.UNSUPPORTED, 0))
+        backend.draw_triangles.assert_not_called()
+        harness = h.Session()
+        harness.dispatch(Op.HELLO, words(MASK))
+        self.assertEqual(harness.dispatch(Op.POSITION2F, bytes(24)), (h.UNSUPPORTED, 0))
+
+    def test_fail_closed(self):
+        backend = Mock()
+        s = h.Session(offscreen_factory=lambda: backend)
+        def status(op, *args):
+            return s.dispatch(op, words(*args))[0]
+        self.assertEqual(status(Op.HELLO, h.CORE | h.RENDER), h.OK)
+        self.assertEqual(status(Op.CREATE_CONTEXT, 2, 0), h.OK)
+        self.assertEqual(status(Op.MAKE_CURRENT, 1, 7, 8), h.BAD_STATE)
+        self.assertEqual(status(Op.MAKE_CURRENT, 1, 7, 7), h.OK)
+        self.assertEqual(status(Op.CLEAR_RGBA8, 256, 1, 2, 3), h.INVALID)
+        self.assertEqual(status(Op.CLEAR_RGBA8, 1, 2, 3), h.INVALID)
+        backend.clear_rgba8.assert_not_called()
+        self.assertEqual(status(Op.DRAW_ARRAYS, 4, 0, 3), h.UNSUPPORTED)
+        backend.read_bgra.side_effect = RuntimeError("read failed")
+        self.assertEqual(status(Op.SWAP, 7), h.UNSUPPORTED)
+        self.assertEqual((s.last_bgra, s.swaps, s.draws), (None, 0, 0))
+        backend.close.assert_called_once_with()
+
+    @unittest.skipUnless(os.environ.get("NAC_TEST_GLES") == "1", "requires host GLES")
+    def test_real_pbuffer(self):
+        from tools.gles_bridge.offscreen import Offscreen
+        s = h.Session(offscreen_factory=lambda: Offscreen(3, 2, os.getenv("NAC_GLES_LIBDIR")))
+        self.addCleanup(s.close)
+        mask = h.CORE | h.RENDER
+        self.assertEqual(s.dispatch(Op.HELLO, words(mask)), (h.OK, mask))
+        self.assertEqual(s.dispatch(Op.CREATE_CONTEXT, words(2, 0)), (h.OK, 1))
+        self.assertEqual(s.dispatch(Op.MAKE_CURRENT, words(1, 7, 7)), (h.OK, 0))
+        self.assertEqual(s.dispatch(Op.CLEAR_RGBA8, words(255, 0, 0, 255)), (h.OK, 0))
+        self.assertEqual(s.dispatch(Op.SWAP, words(7)), (h.OK, 0))
+        self.assertEqual(s.last_bgra, bytes.fromhex("0000ffff" * 6))
+
+
 class Transport(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -195,6 +265,14 @@ class Transport(unittest.TestCase):
         cls.lib.ng_start.argtypes = [ct.POINTER(Client), ct.c_int, U]
         cls.lib.ng_call.argtypes = [ct.POINTER(Client), U, ct.POINTER(U), U,
                                     ct.c_void_p, U, ct.POINTER(U)]
+
+        client = ct.POINTER(Client)
+        cls.lib.ng_compile_shader.argtypes = [client, U, ct.c_char_p, U, ct.POINTER(U)]
+        cls.lib.ng_link_program.argtypes = [client, U, U, ct.POINTER(U)]
+        cls.lib.ng_use_program.argtypes = [client, U]
+        cls.lib.ng_position2f.argtypes = [client, ct.POINTER(ct.c_float), U]
+        cls.lib.ng_swap_bgra.argtypes = [client, U, U, U, U, ct.c_void_p, U]
+        cls.lib.ng_draw_triangles.argtypes = [client, U, U]
 
     def setUp(self):
         self.c = Client()
@@ -231,7 +309,9 @@ class Transport(unittest.TestCase):
         self.addCleanup(finish)
 
     def render_session(self, width, height, **kwargs):
-        session = h.RenderSession(width, height, **kwargs)
+        if sys.platform == "darwin" and not os.getenv("NAC_GLES_LIBDIR"):
+            self.skipTest("set NAC_GLES_LIBDIR to a trusted ANGLE directory")
+        session = h.RenderSession(width, height, library_dir=os.getenv("NAC_GLES_LIBDIR"), **kwargs)
         self.serve(session)
         return session
 
@@ -263,6 +343,9 @@ class Transport(unittest.TestCase):
         self.assertEqual(s.last_frame["bgra"], bytes.fromhex("00ff00ff") * 64)
         self.assertEqual((s.swaps, s.draws, s.uploaded), (2, 2, 2 * len(red)))
         self.assertEqual(s.render.frames, 2)
+        pixels = ct.create_string_buffer(256)
+        self.assertTrue(self.lib.ng_swap_bgra(self.c, 11, 8, 8, 32, pixels, 256))
+        self.assertEqual(pixels.raw, bytes.fromhex("00ff00ff") * 64)
 
     def test_render_top_down_orientation(self):
         s = self.render_session(8, 8)
@@ -311,6 +394,126 @@ class Transport(unittest.TestCase):
                                    data=indices), 0)
         self.assertEqual(self.call(Op.SWAP, 11), 0)
         self.assertEqual(s.last_frame["rgba"], bytes.fromhex("ff00ffff") * 64)
+
+    def test_render_bounds(self):
+        mask = h.CORE | h.RENDER
+        for invalid in (
+            lambda: self.call(Op.COMPILE_SHADER, 0x8B31, data=b"a\0b"),
+            lambda: self.call(Op.COMPILE_SHADER, 0x8B31),
+            lambda: self.call(Op.COMPILE_SHADER, 0, data=b"x"),
+            lambda: self.call(Op.POSITION2F, data=b"1234"),
+        ):
+            self.peer.sendall(words(h.MAGIC, 1, h.REPLY | 1, 1, 8, 0, mask))
+            self.assertTrue(self.start(mask))
+            h.read_request(self.peer, 1)
+            self.assertIsNone(invalid())
+            self.assertEqual((self.c.fd, self.c.serial), (-1, 1))
+        self.c.caps = mask
+        self.assertFalse(self.lib.ng_position2f(self.c, (ct.c_float * 2)(), 0x20000001))
+        self.assertEqual((self.c.caps, self.c.serial), (0, 1))
+
+    @unittest.skipUnless(os.getenv("NAC_TEST_GLES") == "1", "requires host GLES")
+    def test_triangle_transport(self):
+        from tools.gles_bridge.offscreen import Offscreen
+        s = h.Session(offscreen_factory=lambda: Offscreen(32, 32, os.getenv("NAC_GLES_LIBDIR")))
+        self.serve(s)
+        self.assertTrue(self.start(h.CORE | h.RENDER))
+        self.assertEqual(self.call(Op.CREATE_CONTEXT, 2, 0), 1)
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 1, 7, 7), 0)
+        vs, fs, program = U(), U(), U()
+        for kind, source, handle in ((0x8B31, TriangleTests.vertex, vs),
+                                     (0x8B30, TriangleTests.fragment, fs)):
+            self.assertTrue(self.lib.ng_compile_shader(self.c, kind, source, len(source), handle))
+        self.assertTrue(self.lib.ng_link_program(self.c, vs, fs, program))
+        self.assertTrue(self.lib.ng_use_program(self.c, program))
+        self.assertEqual(self.call(Op.CLEAR_RGBA8, 0, 0, 255, 255), 0)
+        xy = (ct.c_float * 6)(-.75, -.75, .75, -.75, 0, .75)
+        self.assertTrue(self.lib.ng_position2f(self.c, xy, 3))
+        self.assertTrue(self.lib.ng_draw_triangles(self.c, 0, 3))
+        pixels = ct.create_string_buffer(4096)
+        if sys.platform == "darwin":
+            self.assertIn("Metal", str(s.backend.renderer))
+        self.assertTrue(self.lib.ng_swap_bgra(self.c, 7, 32, 32, 128, pixels, 4096))
+        self.assertEqual(pixels.raw, s.last_bgra)
+        self.assertEqual((s.draws, s.uploaded, s.swaps), (1, 24, 1))
+        self.assertEqual(len(s.last_bgra), 32 * 32 * 4)
+        for x, y, color in [(16, 16, "0000ffff"), (1, 1, "ff0000ff")]:
+            offset = (32*y + x)*4
+            self.assertEqual(pixels.raw[offset:offset+4], bytes.fromhex(color))
+
+    def test_frame_then_ordinary_swap(self):
+        backend = Mock(width=512, height=512)
+        data = bytes(range(256)) * 4096
+        backend.read_bgra.return_value = data
+        self.serve(h.Session(offscreen_factory=lambda: backend))
+        self.assertTrue(self.start(h.CORE | h.RENDER))
+        self.assertEqual(self.call(Op.CREATE_CONTEXT, 2, 0), 1)
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 1, 7, 7), 0)
+        buf = ct.create_string_buffer(len(data))
+        self.assertTrue(self.lib.ng_swap_bgra(self.c, 7, 512, 512, 2048, buf, len(data)))
+        self.assertEqual(buf.raw, data)
+        self.assertEqual(self.call(Op.SWAP, 7), 0)
+
+    def test_frame_host_limits(self):
+        backend = Mock(width=2, height=1)
+        s = h.Session(offscreen_factory=lambda: backend)
+        self.addCleanup(s.close)
+        for op, args in [(Op.HELLO, (h.CORE | h.RENDER,)), (Op.CREATE_CONTEXT, (2, 0)),
+                         (Op.MAKE_CURRENT, (1, 7, 7))]:
+            self.assertEqual(s.dispatch(op, words(*args))[0], h.OK)
+        for dims in [(0, 1, 0), (4097, 1, 16388), (1, 4097, 4), (2, 1, 7),
+                     (1, 2, 4), (2048, 2048, 8192)]:
+            self.assertNotEqual(s.dispatch(Op.SWAP, words(7, *dims))[0], h.OK)
+        backend.read_bgra.assert_not_called()
+        for data in [bytes(7), bytes(9), None]:
+            backend.read_bgra.return_value = data
+            self.assertEqual(s.dispatch(Op.SWAP, words(7, 2, 1, 8))[0], h.INVALID)
+        self.assertEqual(s.swaps, 0)
+
+    def test_frame_client_limits(self):
+        buf = ct.create_string_buffer(8)
+        for args in [(0, 1, 0, 8), (4097, 1, 16388, 16388), (1, 4097, 4, 16388),
+                     (2, 1, 9, 9), (2, 1, 8, 7), (2048, 2048, 8192, 1 << 24)]:
+            self.c = Client(self.sock.fileno(), os.getpid(), 1, h.CORE | h.RENDER)
+            w, height, stride, capacity = args
+            self.assertFalse(self.lib.ng_swap_bgra(self.c, 7, w, height, stride, buf, capacity))
+            self.assertEqual((self.c.fd, self.c.serial), (-1, 1))
+
+    def test_bad_frame_replies(self):
+        header = (h.MAGIC, 1, h.REPLY | Op.SWAP, 2)
+        good = words(*header, 28, 0, 0, 2, 1, 8) + bytes(8)
+        packets = [good[:i] for i in range(len(good))]
+        packets += [words(*header, size, 0, 0, w, height, stride) + bytes(8)
+                    for size, w, height, stride in [(28, 0xffffffff, 1, 8), (28, 2, 0, 8),
+                        (28, 2, 1, 12), (29, 2, 1, 8), (0xffffffff, 2, 1, 8)]]
+        packets.append(words(*header, 8, h.LIMIT, 0))
+        for packet in packets:
+            a, b = socket.socketpair()
+            with a, b:
+                b.sendall(packet)
+                b.shutdown(socket.SHUT_WR)
+                client = Client(a.fileno(), os.getpid(), 1, h.CORE | h.RENDER)
+                buf = ct.create_string_buffer(b"!" * 10, 10)
+                self.assertFalse(self.lib.ng_swap_bgra(client, 7, 2, 1, 8, ct.byref(buf, 1), 8))
+                self.assertEqual((client.fd, client.caps), (-1, 0))
+                self.assertEqual(buf[0] + buf[9], b"!!")
+
+    def test_render_transport(self):
+        backend = Mock()
+        backend.read_bgra.return_value = b"pixels"
+        s = h.Session(offscreen_factory=lambda: backend)
+        self.serve(s)
+        self.assertTrue(self.start(h.CORE | h.RENDER))
+        self.assertEqual(self.call(Op.CREATE_CONTEXT, 2, 0), 1)
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 1, 7, 7), 0)
+        self.assertEqual(self.call(Op.CLEAR_RGBA8, 255, 0, 0, 255), 0)
+        backend.clear_rgba8.assert_called_once_with(255, 0, 0, 255)
+        self.assertEqual(self.call(Op.SWAP, 7), 0)
+        self.assertEqual(s.last_bgra, b"pixels")
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 0, 0, 0), 0)
+        backend.make_current.assert_called_with(False)
+        self.assertIsNone(self.call(Op.SWAP, 7))
+        self.assertEqual(s.swaps, 1)
 
     def test_round_trip(self):
         s = h.Session(uint_indices=True)
@@ -399,6 +602,52 @@ class Transport(unittest.TestCase):
     def test_stalled_peer(self):
         self.assertFalse(self.start())
         self.assertEqual(self.c.caps, 0)
+
+
+@unittest.skipUnless(os.getenv("NAC_TEST_GLES") == "1", "requires host GLES")
+class TriangleTests(unittest.TestCase):
+    vertex = b"attribute vec2 position; void main(){gl_Position=vec4(position,0.,1.);}"
+    fragment = b"precision mediump float; void main(){gl_FragColor=vec4(1.,0.,0.,1.);}"
+
+    def setUp(self):
+        from tools.gles_bridge.offscreen import Offscreen
+        self.s = h.Session(offscreen_factory=lambda: Offscreen(32, 32, os.getenv("NAC_GLES_LIBDIR")))
+        self.addCleanup(self.s.close)
+        self.call(Op.HELLO, h.CORE | h.RENDER)
+        self.call(Op.CREATE_CONTEXT, 2, 0)
+        self.call(Op.MAKE_CURRENT, 1, 7, 7)
+
+    def call(self, op, *args, data=b"", expected=h.OK):
+        status, value = self.s.dispatch(op, words(*args) + data)
+        self.assertEqual(status, expected, op)
+        return value
+
+    def test_triangle(self):
+        vs = self.call(Op.COMPILE_SHADER, 0x8B31, data=self.vertex)
+        fs = self.call(Op.COMPILE_SHADER, 0x8B30, data=self.fragment)
+        program = self.call(Op.LINK_PROGRAM, vs, fs)
+        self.call(Op.USE_PROGRAM, program)
+        self.call(Op.CLEAR_RGBA8, 0, 0, 255, 255)
+        vertices = struct.pack("<6f", -.75, -.75, .75, -.75, 0, .75)
+        self.call(Op.POSITION2F, data=vertices)
+        self.call(Op.DRAW_ARRAYS, 4, 0, 3)
+        self.call(Op.SWAP, 7)
+        self.assertEqual((self.s.draws, self.s.uploaded), (1, 24))
+        for x, y, bgra in [(16, 16, "0000ffff"), (1, 1, "ff0000ff"),
+                           (9, 24, "0000ffff"), (9, 7, "ff0000ff")]:
+            offset = (32*y + x)*4
+            self.assertEqual(self.s.last_bgra[offset:offset+4], bytes.fromhex(bgra))
+
+    def test_compile_error(self):
+        self.call(Op.COMPILE_SHADER, 0x8B31, data=b"invalid GLSL", expected=h.INVALID)
+        self.assertFalse(self.s.objects)
+
+    def test_link_error(self):
+        vs = self.call(Op.COMPILE_SHADER, 0x8B31, data=self.vertex)
+        fs = self.call(Op.COMPILE_SHADER, 0x8B30,
+                       data=b"varying mediump vec4 missing; void main(){gl_FragColor=missing;}")
+        self.call(Op.LINK_PROGRAM, vs, fs, expected=h.INVALID)
+        self.assertEqual(len(self.s.objects), 2)
 
 
 if __name__ == '__main__':

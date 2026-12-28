@@ -46,8 +46,7 @@ bits. The offscreen context is created lazily on `NG_CREATE_CONTEXT`; a
 missing EGL/GLES driver produces a clean error status (and session retirement)
 rather than a host crash.
 
-NGLS v1 has no shader-source or attribute-layout opcodes, so `NG_RENDER`
-defines a fixed GLES2 pipeline over the existing commands:
+The RenderBackend profile uses a fixed GLES2 pipeline.
 
 - `NG_CREATE_SHADER(type)` compiles a standard GLES2 vertex or fragment shader.
 - `NG_CREATE_PROGRAM` attaches the latest vertex and fragment shaders, binds
@@ -64,7 +63,16 @@ defines a fixed GLES2 pipeline over the existing commands:
   `backend.last_bgra`, `backend.last_frame`). The bound is 16 MiB per frame and
   surfaces remain limited to 4096x4096 with at most 4194304 pixels.
 
-One attacker/guest-facing socket still has one `Session().serve(sock)` on one
+For the guest shader mirror, select
+`Session(offscreen_factory=lambda: Offscreen(w, h, libdir))`. This profile
+accepts a harness handshake or a RENDER handshake with one ES2 context,
+clear, shader source, linking, program selection, packed position pairs and
+triangle draws. It does not support indexed draws or general uploads.
+Both renderers accept extended SWAP for top-down BGRA8 readback. The packed
+frame plus its 20-byte prefix must fit within 16 MiB. Select the profile
+before connecting since HELLO does not distinguish their command sets.
+
+One guest-facing socket still has one `Session().serve(sock)` on one
 thread; close the renderer on that thread via session teardown.
 
 ## Contract
@@ -73,9 +81,8 @@ Use one dedicated connected stream socket per session, one calling thread,
 and one host `Session().serve(sock)` per connection. The host owns its socket.
 The caller owns the guest fd and must close it on retirement. Set
 `NAC_GLES_BRIDGE=1` and call `ng_start(&client, fd, NG_CORE | NG_HARNESS)`
-for validation only, or `NG_CORE | NG_RENDER` when the host has opted into
-`RenderBackend`/`RenderSession`. Each host session advertises only its selected
-backend and rejects the other; a harness session never advertises NG_RENDER.
+for validation only, or `NG_CORE | NG_RENDER` when the host has enabled
+either renderer. A connection negotiates exactly one backend bit.
 Add NG_UINT_INDICES if required and enable `Session(uint_indices=True)` or
 `RenderSession(..., uint_indices=True)`. Unknown extensions require softpipe.
 
@@ -93,6 +100,40 @@ context and repaint from application state after loss. Never retry a swap
 with uncertain completion or pass bridge handles to Mesa. The library signals
 fallback to its caller. It does not interpose on EGL or migrate GL state.
 
+## Optional guest dispatch mirror
+
+Build with `NAC_GLES_DISPATCH=1` using the same build script. Load before
+globally visible EGL/GLES libraries, set `NAC_GLES_BRIDGE=1` and call
+`ng_attach(connected_fd)` before creating a context on that thread. The caller
+owns the socket. Call `ng_attach(-1)` before closing it. No launcher enables
+this. A failed handshake leaves only the real next calls active.
+
+Mesa receives each call once and owns guest handles, glReadPixels and presentation.
+The mirror queries Mesa's compiled shader sources and live attribute zero at
+draw time. It accepts a single unshared ES2 context with the version-only
+attribute list, one surface, one shader pair and packed client float pairs.
+Unsupported wrapped draws or transport errors retire the mirror. Unwrapped
+symbols and proc-address calls go directly to Mesa, so other state changes
+can make host captures incomplete. A cooperating presenter registers pools and buffers with
+`nac_wlegl_track_pool` and `nac_wlegl_track_buffer` on the swap thread.
+The shim keeps up to eight writable shared mappings of at most 16 MiB each
+and 32 buffer records per thread. Keep backing files stable during swaps.
+Drop buffers on destruction and drop pools before resize, unmap, destruction
+or thread exit. Pool removal invalidates all associated buffers.
+
+Call `nac_wlegl_before_attach` after filling a released ARGB8888 or XRGB8888
+buffer, immediately before attaching it to the window's Wayland surface.
+The bridge stages packed BGRA8 and copies complete rows only after success,
+preserving padding. Always continue with the ordinary attach. A zero result
+leaves softpipe bytes intact. Only the offline fixture calls these hooks.
+Stock Mesa still uses host-only SWAP when the mirror is active.
+Do not enable this for arbitrary GLES workloads.
+Run `python3 -m unittest discover -s tests -p 'test_gles*.py'` for offline
+checks including the next-library fixture and ARM build when assets exist.
+With `NAC_TEST_GLES=1` and `NAC_GLES_LIBDIR` pointing to ANGLE, the fixture
+also sends a triangle through the mirror and verifies interior and background
+pixels from the host's 32×32 BGRA capture.
+
 ## Integration sequence
 
 1. Check guest kernel support and machine wiring for virtio-vsock. Otherwise
@@ -100,7 +141,7 @@ fallback to its caller. It does not interpose on EGL or migrate GL state.
    and relay through a guest socket pair. The C transport uses send/recv,
    so a raw serial fd needs an adapter. Bound host idle time and session
    resources, and invalidate sessions across snapshot restore.
-2. Add EGL/GLES dispatch including eglGetProcAddress and context lifetime.
+2. Extend dispatch to eglGetProcAddress and full context lifetime.
    Preserve the Mesa ARM32 40-byte wl_egl_window layout and Vivante guard in
    nac_wayland_egl.c. Track surface IDs in a side table with resize and destroy
    events. Extend the protocol for surface sizes, shader source, compile/link,
