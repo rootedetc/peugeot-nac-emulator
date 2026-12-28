@@ -1,8 +1,24 @@
 diff --git a/block.c b/block.c
-index e72268d..55ee0c8 100644
+index e72268d..0e85332 100644
 --- a/block.c
 +++ b/block.c
-@@ -3905,6 +3905,47 @@ BlockDriverState *bdrv_open_blockdev_ref(BlockdevRef *ref, Error **errp)
+@@ -66,6 +66,15 @@
+ #include <windows.h>
+ #endif
+ 
++#ifdef __linux__
++#include <linux/fs.h>
++#include <sys/ioctl.h>
++#endif
++
++#ifdef __APPLE__
++#include <sys/clonefile.h>
++#endif
++
+ #define NOT_DONE 0x7fffffff /* used while emulated sync operation in progress */
+ 
+ /* Protected by BQL */
+@@ -3905,6 +3914,252 @@ BlockDriverState *bdrv_open_blockdev_ref(BlockdevRef *ref, Error **errp)
      return bs;
  }
  
@@ -14,23 +30,228 @@ index e72268d..55ee0c8 100644
 + * directory is what makes a saved VM state outlive the unlink() of the
 + * temp child and makes a resumed VM start from the same image instead of
 + * a freshly created one.
++ *
++ * Loading a saved snapshot used to copy the whole qcow2 with read/write(2)
++ * on every --loadvm. Try the host's fastest clone/copy primitive first
++ * (reflink ioctl or in-kernel copy on Linux, clonefile on macOS) and always
++ * keep the portable 64 KiB read/write loop as the final fallback, so bytes,
++ * size and permissions stay exact on every filesystem.
 + */
-+static int nac_snapshot_seed(const char *src, const char *dst)
++#ifdef __linux__
++#ifndef SEEK_DATA
++#define SEEK_DATA 3
++#define SEEK_HOLE 4
++#endif
++
++static int nac_snapshot_rewind(int in_fd, int out_fd)
++{
++    if (ftruncate(out_fd, 0) < 0) {
++        return errno;
++    }
++    if (lseek(in_fd, 0, SEEK_SET) < 0) {
++        return errno;
++    }
++    if (lseek(out_fd, 0, SEEK_SET) < 0) {
++        return errno;
++    }
++    return 0;
++}
++
++static int nac_snapshot_copy_sparse(int in_fd, int out_fd, off_t size)
 +{
 +    g_autofree char *buf = g_malloc(1 << 16);
++    off_t pos = 0;
++
++    if (ftruncate(out_fd, size) < 0) {
++        return errno;
++    }
++    while (pos < size) {
++        off_t data = lseek(in_fd, pos, SEEK_DATA);
++        off_t hole;
++        off_t remaining;
++
++        if (data < 0) {
++            if (errno == ENXIO) {
++                break;
++            }
++            return errno;
++        }
++        if (data >= size) {
++            break;
++        }
++        hole = lseek(in_fd, data, SEEK_HOLE);
++        if (hole < 0) {
++            return errno;
++        }
++        if (hole > size) {
++            hole = size;
++        }
++        if (hole <= data) {
++            return EIO;
++        }
++        if (lseek(in_fd, data, SEEK_SET) < 0
++            || lseek(out_fd, data, SEEK_SET) < 0) {
++            return errno;
++        }
++        remaining = hole - data;
++        while (remaining > 0) {
++            size_t want = remaining < (1 << 16) ?
++                          (size_t)remaining : (size_t)(1 << 16);
++            ssize_t got = read(in_fd, buf, want);
++
++            if (got < 0) {
++                if (errno == EINTR) {
++                    continue;
++                }
++                return errno;
++            }
++            if (got == 0) {
++                return EIO;
++            }
++            if (qemu_write_full(out_fd, buf, got) != got) {
++                return errno;
++            }
++            remaining -= got;
++        }
++        pos = hole;
++    }
++    if (ftruncate(out_fd, size) < 0) {
++        return errno;
++    }
++    return 0;
++}
++
++#ifdef HAVE_COPY_FILE_RANGE
++static int nac_snapshot_copy_range(int in_fd, int out_fd, off_t size)
++{
++    off_t copied = 0;
++
++    while (copied < size) {
++        size_t want = size - copied < (1 << 20) ?
++                      (size_t)(size - copied) : (size_t)(1 << 20);
++        ssize_t got = copy_file_range(in_fd, NULL, out_fd, NULL, want, 0);
++
++        if (got < 0) {
++            if (errno == EINTR) {
++                continue;
++            }
++            return errno;
++        }
++        if (got == 0) {
++            break;
++        }
++        copied += got;
++    }
++    if (ftruncate(out_fd, size) < 0) {
++        return errno;
++    }
++    return 0;
++}
++#endif
++#endif /* __linux__ */
++
++static int nac_snapshot_seed(const char *src, const char *dst)
++{
++    g_autofree char *buf = NULL;
 +    int in_fd, out_fd, err = 0;
 +    ssize_t n;
++#ifdef __linux__
++    struct stat src_st;
++#endif
 +
++#ifdef __APPLE__
++    {
++        struct stat dst_st;
++        mode_t dst_mode = 0600;
++        bool dst_needs_create = false;
++
++        if (stat(dst, &dst_st) == 0) {
++            dst_mode = dst_st.st_mode & 07777;
++        }
++        if (unlink(dst) == 0 || errno == ENOENT) {
++            if (clonefile(src, dst, CLONE_NOFOLLOW) == 0) {
++                if (chmod(dst, dst_mode) < 0) {
++                    return errno;
++                }
++                return 0;
++            }
++            dst_needs_create = true;
++        }
++
++        in_fd = qemu_open_old(src, O_RDONLY | O_BINARY);
++        if (in_fd < 0) {
++            return errno;
++        }
++        if (dst_needs_create) {
++            out_fd = qemu_open_old(dst,
++                                   O_WRONLY | O_TRUNC | O_CREAT | O_BINARY,
++                                   dst_mode);
++        } else {
++            out_fd = qemu_open_old(dst, O_WRONLY | O_TRUNC | O_BINARY);
++        }
++    }
++#else
 +    in_fd = qemu_open_old(src, O_RDONLY | O_BINARY);
 +    if (in_fd < 0) {
 +        return errno;
 +    }
 +    out_fd = qemu_open_old(dst, O_WRONLY | O_TRUNC | O_BINARY);
++#endif
 +    if (out_fd < 0) {
 +        err = errno;
 +        close(in_fd);
 +        return err;
 +    }
++
++#ifdef __linux__
++    if (fstat(in_fd, &src_st) == 0 && S_ISREG(src_st.st_mode)) {
++        bool sparse = (off_t)src_st.st_blocks * 512 < src_st.st_size;
++        bool seeded = false;
++
++        if (ioctl(out_fd, FICLONE, in_fd) == 0) {
++            seeded = true;
++        }
++        if (!seeded) {
++            err = nac_snapshot_rewind(in_fd, out_fd);
++            if (err == 0 && sparse
++                && nac_snapshot_copy_sparse(in_fd, out_fd,
++                                            src_st.st_size) == 0) {
++                seeded = true;
++            }
++#ifdef HAVE_COPY_FILE_RANGE
++            if (err == 0 && !seeded) {
++                if (sparse) {
++                    err = nac_snapshot_rewind(in_fd, out_fd);
++                }
++                if (err == 0
++                    && nac_snapshot_copy_range(in_fd, out_fd,
++                                               src_st.st_size) == 0) {
++                    seeded = true;
++                }
++            }
++#endif
++        }
++        if (seeded || err != 0) {
++            if (seeded) {
++                err = 0;
++            }
++            if (close(out_fd) < 0 && err == 0) {
++                err = errno;
++            }
++            close(in_fd);
++            return err;
++        }
++        /* No in-kernel fast path worked: reset and use read/write. */
++        err = nac_snapshot_rewind(in_fd, out_fd);
++        if (err != 0) {
++            close(out_fd);
++            close(in_fd);
++            return err;
++        }
++    }
++#endif
++
++    buf = g_malloc(1 << 16);
 +    while ((n = read(in_fd, buf, 1 << 16)) > 0) {
 +        if (qemu_write_full(out_fd, buf, n) != n) {
 +            err = errno;
@@ -50,7 +271,7 @@ index e72268d..55ee0c8 100644
  static BlockDriverState *bdrv_append_temp_snapshot(BlockDriverState *bs,
                                                     int flags,
                                                     QDict *snapshot_options,
-@@ -3947,6 +3988,47 @@ static BlockDriverState *bdrv_append_temp_snapshot(BlockDriverState *bs,
+@@ -3947,6 +4202,47 @@ static BlockDriverState *bdrv_append_temp_snapshot(BlockDriverState *bs,
          goto out;
      }
  

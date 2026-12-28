@@ -1,5 +1,7 @@
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -10,6 +12,250 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import native_snapshot as snapshot
+
+
+SEED_PATCH = ROOT / 'tools/patches/qemu-snapshot-seed.patch'
+
+
+def _seed_functions():
+    """Extract every added nac_snapshot_* function from the QEMU patch."""
+    lines = [line[1:] for line in SEED_PATCH.read_text().splitlines()
+             if line.startswith('+') and not line.startswith('+++')]
+    functions = []
+    index = 0
+    while index < len(lines):
+        if not lines[index].startswith(
+                ('static int nac_snapshot_', 'static void nac_snapshot_')):
+            index += 1
+            continue
+        start = index
+        depth = 0
+        opened = False
+        while index < len(lines):
+            depth += lines[index].count('{') - lines[index].count('}')
+            if '{' in lines[index]:
+                opened = True
+            index += 1
+            if opened and depth == 0:
+                break
+        functions.append('\n'.join(lines[start:index]))
+    return '\n\n'.join(functions)
+
+
+SEED_HOST = r"""
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <linux/fs.h>
+#include <unistd.h>
+
+#ifndef O_BINARY
+#define O_BINARY 0
+#endif
+
+static void seed_free(char **ptr) { free(*ptr); }
+#define g_autofree __attribute__((cleanup(seed_free)))
+#define g_malloc malloc
+
+static int qemu_open_old(const char *name, int flags, ...)
+{
+    if (flags & O_CREAT) {
+        va_list ap;
+        mode_t mode;
+
+        va_start(ap, flags);
+        mode = va_arg(ap, mode_t);
+        va_end(ap);
+        return open(name, flags, mode);
+    }
+    return open(name, flags);
+}
+
+static ssize_t qemu_write_full(int fd, const void *buf, size_t count)
+{
+    const char *p = buf;
+    size_t done = 0;
+
+    while (done < count) {
+        ssize_t n = write(fd, p + done, count - done);
+        if (n < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return n;
+        }
+        done += n;
+    }
+    return (ssize_t)done;
+}
+
+#ifdef NAC_FORCE_FALLBACK
+static int fake_ioctl(int fd, unsigned long request, ...)
+{
+    (void)fd;
+    (void)request;
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+static ssize_t fake_copy_file_range(int in_fd, off_t *in_off, int out_fd,
+                                    off_t *out_off, size_t len,
+                                    unsigned int flags)
+{
+    (void)in_fd;
+    (void)in_off;
+    (void)out_fd;
+    (void)out_off;
+    (void)len;
+    (void)flags;
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+#define ioctl fake_ioctl
+#define copy_file_range fake_copy_file_range
+#endif
+"""
+
+SEED_CHECK = r"""
+static void fill_pattern(unsigned char *data, size_t len, unsigned seed)
+{
+    size_t i;
+
+    for (i = 0; i < len; i++) {
+        data[i] = (unsigned char)((i * 131 + seed * 17 + (i >> 8)) & 0xff);
+    }
+}
+
+static void write_dense(const char *path, size_t size, unsigned seed)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    unsigned char chunk[8192];
+    size_t done = 0;
+
+    assert(fd >= 0);
+    while (done < size) {
+        size_t want = size - done > sizeof(chunk) ? sizeof(chunk) : size - done;
+        fill_pattern(chunk, want, seed + (unsigned)(done >> 13));
+        assert(write(fd, chunk, want) == (ssize_t)want);
+        done += want;
+    }
+    assert(close(fd) == 0);
+}
+
+static void assert_equal(const char *src, const char *dst, off_t size)
+{
+    struct stat s_st, d_st;
+    unsigned char a[65536], b[65536];
+    off_t offset = 0;
+    int fa, fb;
+
+    assert(stat(src, &s_st) == 0 && stat(dst, &d_st) == 0);
+    assert(s_st.st_size == size && d_st.st_size == size);
+    fa = open(src, O_RDONLY);
+    fb = open(dst, O_RDONLY);
+    assert(fa >= 0 && fb >= 0);
+    while (offset < size) {
+        size_t want = size - offset < (off_t)sizeof(a) ?
+                      (size_t)(size - offset) : sizeof(a);
+        ssize_t na = read(fa, a, want);
+        ssize_t nb = read(fb, b, want);
+
+        assert(na == (ssize_t)want && nb == na);
+        assert(memcmp(a, b, (size_t)na) == 0);
+        offset += na;
+    }
+    {
+        unsigned char extra;
+        assert(read(fa, &extra, 1) == 0 && read(fb, &extra, 1) == 0);
+    }
+    close(fa);
+    close(fb);
+}
+
+static void check_mode(const char *path, mode_t mode)
+{
+    struct stat st;
+
+    assert(stat(path, &st) == 0);
+    assert((st.st_mode & 07777) == mode);
+}
+
+static void test_dense(const char *mode)
+{
+    const size_t size = 2 * 1024 * 1024 + 12345;
+    int fd;
+
+    write_dense("src.dense", size, 7);
+    write_dense("dst.dense", 4096, 9);
+    assert(chmod("dst.dense", 0640) == 0);
+    assert(nac_snapshot_seed("src.dense", "dst.dense") == 0);
+    assert_equal("src.dense", "dst.dense", (off_t)size);
+    check_mode("dst.dense", 0640);
+    if (!strcmp(mode, "normal")) {
+        struct stat st;
+        assert(stat("src.dense", &st) == 0);
+        assert((off_t)st.st_blocks * 512 >= st.st_size);
+    }
+
+    /* Empty file, destination previously non-empty. */
+    fd = open("src.empty", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0 && close(fd) == 0);
+    write_dense("dst.empty", 8192, 3);
+    assert(chmod("dst.empty", 0604) == 0);
+    assert(nac_snapshot_seed("src.empty", "dst.empty") == 0);
+    assert_equal("src.empty", "dst.empty", 0);
+    check_mode("dst.empty", 0604);
+}
+
+static void test_sparse(const char *mode)
+{
+    const off_t size = 4 * 1024 * 1024;
+    unsigned char data[8192];
+    struct stat st;
+    int fd;
+
+    fill_pattern(data, sizeof(data), 21);
+    fd = open("src.sparse", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0);
+    assert(ftruncate(fd, size) == 0);
+    assert(pwrite(fd, data, 4096, 65536) == 4096);
+    assert(pwrite(fd, data, sizeof(data), 2 * 1024 * 1024) ==
+           (ssize_t)sizeof(data));
+    assert(close(fd) == 0);
+    assert(stat("src.sparse", &st) == 0);
+    assert((off_t)st.st_blocks * 512 < st.st_size);
+
+    write_dense("dst.sparse", 99999, 5);
+    assert(chmod("dst.sparse", 0641) == 0);
+    assert(nac_snapshot_seed("src.sparse", "dst.sparse") == 0);
+    assert_equal("src.sparse", "dst.sparse", size);
+    check_mode("dst.sparse", 0641);
+    if (!strcmp(mode, "normal")) {
+        assert(stat("dst.sparse", &st) == 0);
+        assert((off_t)st.st_blocks * 512 < st.st_size);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    const char *mode = argc > 1 ? argv[1] : "normal";
+
+    test_dense(mode);
+    test_sparse(mode);
+    assert(nac_snapshot_seed("missing.src", "dst.missing") == ENOENT);
+    return 0;
+}
+"""
 
 
 class NativeSnapshotTest(unittest.TestCase):
@@ -91,13 +337,21 @@ class NativeSnapshotTest(unittest.TestCase):
         self.assertNotEqual(subprocess.run(cmd + ['--savevm', 'test']).returncode, 0)
 
     def test_seed_patch_is_portable(self):
-        """The overlay staging must be POSIX; macOS-only copyfile(3) silently
-        produced no saved state on a Linux host (and the launcher refused to
-        start there at all)."""
-        patch = (ROOT / 'tools/patches/qemu-snapshot-seed.patch').read_text()
-        self.assertNotIn('__APPLE__', patch)
+        """The overlay staging must stay POSIX-first: macOS clonefile(3) is
+        only an optional fast path, never a copyfile(3) replacement that
+        leaves Linux without a saved state."""
+        patch = SEED_PATCH.read_text()
         self.assertNotIn('copyfile', patch)
         self.assertIn('nac_snapshot_seed', patch)
+        self.assertIn('FICLONE', patch)
+        self.assertIn('copy_file_range', patch)
+        self.assertIn('SEEK_DATA', patch)
+        self.assertIn('SEEK_HOLE', patch)
+        self.assertIn('clonefile', patch)
+        self.assertIn('CLONE_NOFOLLOW', patch)
+        # The portable 64 KiB read/write loop must remain the final fallback.
+        self.assertIn('read(in_fd, buf, 1 << 16)', patch)
+        self.assertIn('qemu_write_full(out_fd, buf, n)', patch)
         self.assertIn('link(tmp_filename, saved)', patch)
         self.assertIn('unlink(saved)', patch)
         # block.c is owned by exactly one patch now.
@@ -105,6 +359,81 @@ class NativeSnapshotTest(unittest.TestCase):
         self.assertNotIn('block.c', secure)
         build = (ROOT / 'tools/build_qemu_native.sh').read_text()
         self.assertIn('qemu-snapshot-seed.patch', build)
+
+    @unittest.skipUnless(sys.platform.startswith('linux') and shutil.which('cc'),
+                         'requires Linux host cc')
+    def test_seed_fast_path_and_fallback_bytes(self):
+        """Compile the patch's real seed helper: dense/sparse/empty files
+        must be byte exact with mode preserved on both the fast path and the
+        forced read/write fallback."""
+        functions = _seed_functions()
+        self.assertIn('static int nac_snapshot_seed', functions)
+        self.assertIn('nac_snapshot_copy_sparse', functions)
+        self.assertIn('nac_snapshot_copy_range', functions)
+        source = SEED_HOST + functions + SEED_CHECK
+        compiler = shutil.which('cc')
+        with tempfile.TemporaryDirectory() as tmp:
+            source_path = Path(tmp) / 'seed_test.c'
+            source_path.write_text(source)
+            normal = Path(tmp) / 'seed_normal'
+            fallback = Path(tmp) / 'seed_fallback'
+            common = [compiler, '-std=gnu11', '-O2', '-Wall', '-Werror',
+                      '-D_GNU_SOURCE=1', '-DHAVE_COPY_FILE_RANGE=1',
+                      str(source_path)]
+            subprocess.run(common + ['-o', str(normal)], check=True)
+            subprocess.run(common + ['-o', str(fallback),
+                                     '-DNAC_FORCE_FALLBACK', '-DSEEK_DATA=999'],
+                           check=True)
+            work = Path(tmp) / 'work'
+            work.mkdir()
+            subprocess.run([str(normal), 'normal'], cwd=work, check=True)
+            work_fallback = Path(tmp) / 'work_fallback'
+            work_fallback.mkdir()
+            subprocess.run([str(fallback), 'fallback'], cwd=work_fallback,
+                           check=True)
+
+    def test_qemu_sha256_cache_hit_and_invalidation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            qemu = Path(tmp) / 'qemu-system-arm'
+            cache = Path(tmp) / 'qemu-sha256.json'
+            v1 = b'qemu-fixture-one'
+            v2 = b'qemu-fixture-two'
+            v3 = b'qemu-fixture-three-longer'
+            h1 = hashlib.sha256(v1).hexdigest()
+            h2 = hashlib.sha256(v2).hexdigest()
+            h3 = hashlib.sha256(v3).hexdigest()
+            qemu.write_bytes(v1)
+            env = patch.dict(os.environ, NAC_QEMU_SHA256_CACHE=str(cache))
+            env.start()
+            self.addCleanup(env.stop)
+            snapshot._QEMU_SHA256_CACHE.clear()
+            self.addCleanup(snapshot._QEMU_SHA256_CACHE.clear)
+            with patch.object(hashlib, 'sha256',
+                              wraps=hashlib.sha256) as digest:
+                self.assertEqual(snapshot.qemu_sha256(qemu), h1)
+                self.assertEqual(digest.call_count, 1)
+                # In-process cache hit.
+                self.assertEqual(snapshot.qemu_sha256(qemu), h1)
+                self.assertEqual(digest.call_count, 1)
+                # Cross-process cache hit via the small disk cache.
+                snapshot._QEMU_SHA256_CACHE.clear()
+                self.assertEqual(snapshot.qemu_sha256(qemu), h1)
+                self.assertEqual(digest.call_count, 1)
+                self.assertTrue(cache.is_file())
+                self.assertEqual(
+                    json.loads(cache.read_text())[str(qemu.resolve())]
+                    ['sha256'], h1)
+                # Same size, changed mtime -> rehash.
+                qemu.write_bytes(v2)
+                st = qemu.stat()
+                os.utime(qemu, ns=(st.st_atime_ns,
+                                   st.st_mtime_ns + 2_000_000_000))
+                self.assertEqual(snapshot.qemu_sha256(qemu), h2)
+                self.assertEqual(digest.call_count, 2)
+                # Changed size -> rehash.
+                qemu.write_bytes(v3)
+                self.assertEqual(snapshot.qemu_sha256(qemu), h3)
+                self.assertEqual(digest.call_count, 3)
 
     def test_launcher_snapshot_platform_contract(self):
         """savevm/loadvm are POSIX lanes: no Darwin-only exit, a private

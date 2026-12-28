@@ -2,8 +2,8 @@
 
 POSIX hosts share one implementation: the launcher exports the snapshot
 directory and tools/patches/qemu-snapshot-seed.patch stages the overlay with
-read/write(2) + link(2). The window differs (macOS Cocoa, Linux SDL2 or
-headless).
+the host's fastest clone/copy primitive (falling back to read/write(2)) plus
+link(2). The window differs (macOS Cocoa, Linux SDL2 or headless).
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,15 +94,113 @@ def normalize_topology(topology):
     return out or None
 
 
+# QEMU is ~95 MB and launcher/CLI flows validate the same binary repeatedly
+# (inspect, validate, save). Cache the digest by resolved path+stat identity
+# in-process and in a small per-user JSON cache so separate invocations skip
+# re-reading the entire binary unless mtime or size changed.
+_QEMU_SHA256_CACHE = {}
+_QEMU_SHA256_CACHE_LIMIT = 32
+_QEMU_SHA256_DISK_LIMIT = 64
+
+
+def _qemu_sha256_cache_path():
+    override = os.environ.get('NAC_QEMU_SHA256_CACHE')
+    if override:
+        return Path(override)
+    cache_home = os.environ.get('XDG_CACHE_HOME')
+    if not cache_home:
+        try:
+            cache_home = str(Path.home() / '.cache')
+        except RuntimeError:
+            return None
+    return Path(cache_home) / 'nac-emulator' / 'qemu-sha256.json'
+
+
+def _read_qemu_sha256_disk_cache():
+    cache_path = _qemu_sha256_cache_path()
+    if cache_path is None or not cache_path.is_file():
+        return {}
+    try:
+        data = json.loads(cache_path.read_text())
+    except (OSError, json.JSONDecodeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_qemu_sha256_disk_cache(resolved, metadata, value):
+    cache_path = _qemu_sha256_cache_path()
+    if cache_path is None:
+        return
+    data = _read_qemu_sha256_disk_cache()
+    key = str(resolved)
+    data.pop(key, None)
+    data[key] = {
+        'mtime_ns': metadata.st_mtime_ns,
+        'size': metadata.st_size,
+        'sha256': value,
+    }
+    if len(data) > _QEMU_SHA256_DISK_LIMIT:
+        for stale in list(data)[:-_QEMU_SHA256_DISK_LIMIT]:
+            data.pop(stale, None)
+    temp = cache_path.with_name(
+        '%s.tmp.%d' % (cache_path.name, os.getpid()))
+    try:
+        cache_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temp.write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
+        os.replace(temp, cache_path)
+    except OSError:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+
+
+def _remember_qemu_sha256(key, value):
+    _QEMU_SHA256_CACHE.pop(key, None)
+    _QEMU_SHA256_CACHE[key] = value
+    while len(_QEMU_SHA256_CACHE) > _QEMU_SHA256_CACHE_LIMIT:
+        _QEMU_SHA256_CACHE.pop(next(iter(_QEMU_SHA256_CACHE)))
+
+
 def qemu_sha256(qemu):
     path = Path(qemu) if qemu else default_qemu()
-    if not path.is_file():
+    try:
+        resolved = path.resolve(strict=True)
+        metadata = resolved.stat()
+    except (OSError, RuntimeError):
         return None
+    if not stat.S_ISREG(metadata.st_mode):
+        return None
+    key = (str(resolved), metadata.st_mtime_ns, metadata.st_size)
+    cached = _QEMU_SHA256_CACHE.get(key)
+    if cached is not None:
+        return cached
+    entry = _read_qemu_sha256_disk_cache().get(str(resolved))
+    if (isinstance(entry, dict)
+            and entry.get('mtime_ns') == metadata.st_mtime_ns
+            and entry.get('size') == metadata.st_size
+            and isinstance(entry.get('sha256'), str)
+            and len(entry['sha256']) == 64):
+        _remember_qemu_sha256(key, entry['sha256'])
+        return entry['sha256']
     digest = hashlib.sha256()
-    with path.open('rb') as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
+    try:
+        with resolved.open('rb') as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b''):
+                digest.update(chunk)
+    except OSError:
+        return None
+    value = digest.hexdigest()
+    try:
+        after = resolved.stat()
+    except OSError:
+        after = None
+    if (after is not None
+            and after.st_mtime_ns == metadata.st_mtime_ns
+            and after.st_size == metadata.st_size):
+        _remember_qemu_sha256(key, value)
+        _write_qemu_sha256_disk_cache(resolved, metadata, value)
+    return value
 
 
 def manifest_path(directory):
