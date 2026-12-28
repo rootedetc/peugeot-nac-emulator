@@ -69,7 +69,13 @@ draw time. It accepts a single unshared ES2 context with the version-only
 attribute list, one surface, one shader pair and packed client float pairs.
 Unsupported wrapped draws or transport errors retire the mirror. Unwrapped
 symbols and proc-address calls go directly to Mesa, so other state changes
-can make host captures incomplete. SWAP captures BGRA on the host only.
+can make host captures incomplete. During a matching swap a cooperating presenter can call
+`nac_wlegl_present` once after filling a released ARGB8888 buffer and before
+attaching it. The bridge stages packed BGRA8 and copies complete rows only
+after success, preserving destination padding. A zero result leaves the
+softpipe buffer intact. Without a callback, SWAP remains host-only. The
+stock Mesa binary supplies no callback. Only the test fixture currently
+provides a writable target. Do not enable this for arbitrary GLES workloads.
 Run `python3 -m unittest discover -s tests -p 'test_gles*.py'` for offline
 checks including the next-library fixture and ARM build when assets exist.
 With `NAC_TEST_GLES=1` and `NAC_GLES_LIBDIR` pointing to ANGLE, the fixture

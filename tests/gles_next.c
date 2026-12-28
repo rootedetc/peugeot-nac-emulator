@@ -7,7 +7,20 @@ static float triangle[] = {0,0,1,0,0,1};
 U draws, swaps, clears, buffer;
 E eglCreateContext(E d,E cfg,E share,const int *attrs) { return (E)42; }
 U eglMakeCurrent(E d,E draw,E read,E ctx) { return 1; }
-U eglSwapBuffers(E d,E s) { ++swaps; return 1; }
+#include "../emulator-rt/guest-src/nac_gles_present.h"
+extern struct wl_egl_window *wl_egl_window_create(void *, int, int);
+extern void wl_egl_window_destroy(struct wl_egl_window *);
+int width = 2, height = 2, stride = 12, format, presented, window_width = 2;
+unsigned char target[4224];
+U eglSwapBuffers(E d,E s) {
+    ++swaps;
+    memset(target, 0xab, sizeof target);
+    struct wl_egl_window *win = wl_egl_window_create(s, window_width, height);
+    presented = nac_wlegl_present(win, s, target, width, height, stride,
+                                   format, sizeof target);
+    wl_egl_window_destroy(win);
+    return 1;
+}
 void glClearColor(float r,float g,float b,float a) {}
 void glClear(U mask) { ++clears; }
 U glCreateShader(U type) { return type == 0x8b31 ? 71 : 72; }

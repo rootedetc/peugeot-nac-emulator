@@ -1,7 +1,8 @@
-/* Diagnostic mirror. Mesa owns every guest handle, error and displayed frame.
+/* Diagnostic mirror. Mesa owns every guest handle, error and swap.
  * One ES2 context, one surface, one shader pair per attached thread. */
 #define _GNU_SOURCE
 #include "nac_gles_bridge_client.h"
+#include "nac_gles_present.h"
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,7 @@ typedef unsigned U;
 typedef void *E;
 static _Thread_local struct {
     struct ng_client client;
-    E context, surface;
+    E context, surface, swapping;
     U host, current, rgba[4];
     U shader[2], compiled[2], attached[2], program, linked;
 } state;
@@ -71,11 +72,38 @@ U eglDestroyContext(E display, E ctx)
     return ok;
 }
 
+int ng_present_bgra(E surface, void *pixels, U width, U height, U stride,
+                    size_t capacity)
+{
+    if (!active() || !surface || surface != state.swapping) return 0;
+    state.swapping = NULL; /* consume this swap exactly once */
+    const char *enabled = getenv("NAC_GLES_BRIDGE");
+    if (!enabled || strcmp(enabled, "1") || !pixels || !width || !height ||
+        width > NG_MAX_DIM || height > NG_MAX_DIM || stride < width*4 ||
+        stride % 4 || (uint64_t)stride*height > capacity ||
+        width*4*height > NG_MAX_PAYLOAD - NG_FRAME_PREFIX) return 0;
+
+    /* A short receive can modify its destination before reporting EOF. */
+    U row = width*4, bytes = row*height;
+    unsigned char *frame = malloc(bytes);
+    if (!frame) return 0;
+    int ok = ng_swap_bgra(&state.client, 1, width, height, row, frame, bytes);
+    if (ok)
+        for (U y = 0; y < height; ++y)
+            memcpy((unsigned char *)pixels + (size_t)y*stride, frame + y*row, row);
+    free(frame);
+    return ok;
+}
+
 U eglSwapBuffers(E display, E surface)
 {
     __typeof__(&eglSwapBuffers) next = NEXT(eglSwapBuffers);
+    state.swapping = active() && surface == state.surface ? surface : NULL;
     U ok = next && next(display, surface);
-    if (ok && active() && surface == state.surface)
+    E uncaptured = state.swapping;
+    state.swapping = NULL;
+    const char *enabled = getenv("NAC_GLES_BRIDGE");
+    if (ok && uncaptured && enabled && !strcmp(enabled, "1"))
         ng_call(&state.client, NG_SWAP, (U[]){1}, 1, NULL, 0, NULL);
     return ok;
 }

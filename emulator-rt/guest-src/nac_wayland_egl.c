@@ -21,6 +21,9 @@ extern void free(void *ptr);
 extern long write(int fd, const void *buf, size_t count);
 extern void *dlsym(void *handle, const char *name)
     __attribute__((weak));
+#ifdef __APPLE__
+#include <dlfcn.h>
+#endif
 #ifndef RTLD_DEFAULT
 #define RTLD_DEFAULT ((void *)0)
 #endif
@@ -181,4 +184,21 @@ void wl_egl_window_get_attached_size(struct wl_egl_window *egl_window,
     if (height) {
         *height = egl_window->attached_height;
     }
+}
+
+#include "nac_gles_present.h"
+
+int nac_wlegl_present(struct wl_egl_window *win, void *surface, void *pixels,
+                      int width, int height, int stride, unsigned format,
+                      size_t capacity)
+{
+    const char *enabled = getenv("NAC_GLES_BRIDGE");
+    if (!enabled || enabled[0] != '1' || enabled[1] || !dlsym ||
+        !nac_wlegl_backend_is_safe() || !win || !win->surface ||
+        width <= 0 || height <= 0 || stride <= 0 ||
+        width != win->width || height != win->height ||
+        format != 0) /* WL_SHM_FORMAT_ARGB8888 on little-endian ARM */
+        return 0;
+    __typeof__(&ng_present_bgra) present = dlsym(RTLD_DEFAULT, "ng_present_bgra");
+    return present && present(surface, pixels, width, height, stride, capacity);
 }

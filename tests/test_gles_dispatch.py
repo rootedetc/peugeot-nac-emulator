@@ -23,20 +23,36 @@ def exercise(lib, fixture, case):
         # Load ANGLE before the fixture and initialize the platform on main.
         with Offscreen(1, 1, os.getenv('NAC_GLES_LIBDIR')):
             pass
-    gl = c.CDLL(lib, mode=c.RTLD_LOCAL)
+    gl = c.CDLL(lib, mode=c.RTLD_GLOBAL)
     real = c.CDLL(fixture, mode=c.RTLD_LOCAL)
     gl.eglCreateContext.restype = c.c_void_p
     gl.glClearColor.argtypes = [c.c_float] * 4
     backend = Mock()
     backend.compile_shader.side_effect = [101, 102]
     backend.link_program.return_value = 103
-    backend.read_bgra.return_value = b'bgra'
+    backend.width = 3 if case == 'dimension' else 2
+    backend.height = 2
+    backend.read_bgra.return_value = b'short' if case == 'failed' else bytes(range(16))
+    settings = {'stride': {'stride': 4}, 'format': {'format': 1},
+                'resize': {'window_width': 3}, 'capacity': {'stride': 4096},
+                'gpu': {'width': 32, 'window_width': 32, 'height': 32, 'stride': 132}}
+    for key, value in settings.get(case, {}).items():
+        c.c_int.in_dll(real, key).value = value
     def factory():
         if case == 'gpu':
             return Offscreen(32, 32, os.getenv('NAC_GLES_LIBDIR'))
         return backend
     session = Session(offscreen_factory=factory)
     sock, peer = socket.socketpair()
+    if case == 'partial':
+        class Truncated(socket.socket):
+            def sendall(self, data):
+                if data == bytes(range(16)):
+                    super().sendall(data[:9])
+                    self.shutdown(socket.SHUT_WR)
+                else:
+                    super().sendall(data)
+        peer = Truncated(fileno=peer.detach())
     if case == 'absent':
         peer.close()
     worker = threading.Thread(target=session.serve, args=(peer,), daemon=True)
@@ -65,6 +81,16 @@ def exercise(lib, fixture, case):
     if case != 'absent':
         worker.join(2)
         assert not worker.is_alive()
+    shown = case in ('on', 'gpu')
+    assert c.c_int.in_dll(real, 'presented').value == shown
+    expected = bytearray([0xab]) * 4224
+    if shown:
+        size = 32 if case == 'gpu' else 2
+        row = size * 4
+        for y in range(size):
+            start = y * (row + 4)
+            expected[start:start+row] = session.last_bgra[y*row:(y+1)*row]
+    assert bytes((c.c_ubyte * 4224).in_dll(real, 'target')) == expected
     for name in ('draws', 'swaps', 'clears'):
         assert c.c_uint.in_dll(real, name).value == 1
     if case == 'gpu':
@@ -80,8 +106,8 @@ def exercise(lib, fixture, case):
         backend.use_program.assert_called_once_with(103)
         if case == 'on':
             backend.draw_triangles.assert_called_once_with(0, 3)
-            assert session.last_bgra == b'bgra'
-        else:
+            assert session.last_bgra == bytes(range(16))
+        elif case in ('lines', 'vbo', 'disconnect'):
             backend.position2f.assert_not_called()
             backend.read_bgra.assert_not_called()
 
@@ -98,24 +124,34 @@ class Dispatch(unittest.TestCase):
             lib = Path(tmp) / 'dispatch.so'
             subprocess.run([BUILD, lib], check=True,
                            env=dict(os.environ, NAC_GLES_HOST='0', NAC_GLES_DISPATCH='1'))
-            header = lib.read_bytes()[:52]
-            self.assertEqual(header[:6], b'\x7fELF\x01\x01')
-            self.assertEqual(header[16:20], b'\x03\0\x28\0')
-            self.assertEqual(header[39], 5)
+            shim = Path(tmp) / 'wayland.so'
+            subprocess.run(['sh', BUILD.parent / 'build_wayland_egl.sh'], check=True,
+                           env=dict(os.environ, NAC_WAYLAND_EGL_HOST='0',
+                                    NAC_WAYLAND_EGL_OUT=str(shim)))
+            for artifact in (lib, shim):
+                self.check_arm_header(artifact)
+
+    def check_arm_header(self, lib):
+        header = lib.read_bytes()[:52]
+        self.assertEqual(header[:6], b'\x7fELF\x01\x01')
+        self.assertEqual(header[16:20], b'\x03\0\x28\0')
+        self.assertEqual(header[39], 5)
 
     def test_next(self):
         with tempfile.TemporaryDirectory() as tmp:
             lib, fixture = [str(Path(tmp) / s) for s in ('dispatch.so', 'next.so')]
             env = dict(os.environ, NAC_GLES_HOST='1', NAC_GLES_DISPATCH='1')
             subprocess.run([env.get('CC', 'cc'), '-shared', '-fPIC',
-                            ROOT / 'tests/gles_next.c', '-o', fixture], check=True)
+                            ROOT / 'tests/gles_next.c', BUILD.parent / 'nac_wayland_egl.c',
+                            '-ldl', '-o', fixture], check=True)
             guest = BUILD.parent
             link = [] if sys.platform == 'darwin' else ['-Wl,--no-as-needed']
             subprocess.run([env.get('CC', 'cc'), '-shared', '-fPIC', '-Wall', '-Wextra',
                             '-Werror', guest / 'nac_gles_bridge_client.c',
                             guest / 'nac_gles_bridge_dispatch.c', *link, fixture,
                             '-ldl', '-o', lib], check=True)
-            cases = ['unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect']
+            cases = ['unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect',
+                     'stride', 'dimension', 'failed', 'partial', 'format', 'resize', 'capacity']
             if env.get('NAC_TEST_GLES') == '1':
                 cases.append('gpu')
             for case in cases:
