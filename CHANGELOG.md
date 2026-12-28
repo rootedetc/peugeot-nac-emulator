@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.2
+
+### Highlights
+- **Host-backed GLES/EGL bridge pipeline (Tasks 1–8):**
+  - Routed opt-in NGLS clear, shader compile, program link, vertex attribute upload, `glDrawArrays(GL_TRIANGLES)`, and bounded top-down BGRA8 `SWAP` readback through the isolated GLES2/ANGLE Metal pbuffer (`tools/gles_bridge/`).
+  - Connected the native C client (`nac_gles_bridge_client.*`) and opt-in dispatch library (`NAC_GLES_BRIDGE=1`) end-to-end over real socket transport while keeping Mesa softpipe as the default fallback.
+  - Added bounded `wl_shm` pool/buffer mapping tracking and opt-in Wayland proxy lifecycle hooks (`wl_proxy_marshal_array_constructor`) for pre-attach BGRA presentation.
+  - Verified ARM EABI5 cross-builds across the dispatch and Wayland shims.
+
+### Known limits
+- Guest Qt5 applications still default to Mesa softpipe until live guest presentation is enabled and validated in QEMU.
+
 ## v0.3.1
 
 ### Highlights
