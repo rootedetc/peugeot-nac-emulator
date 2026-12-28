@@ -1397,7 +1397,7 @@ bt_hci_pid=
 #
 # So --audio-live asks the pinned binary itself, once, before the boot, and
 # falls back to the ttymxc1 witness lane instead of failing. The probe is a
-# paused (-S) QEMU that never executes guest code and is killed immediately;
+# paused (-S) QEMU that never executes guest code and quits via QMP;
 # it runs inside the gate the launcher already holds, one QEMU at a time.
 #   NAC_AUDIO_USB_PROBE=auto|1|0   auto (default): probe; 1/0: pin the verdict
 # The verdict is cached for the run and reported as a marker, never inferred
@@ -1454,19 +1454,31 @@ if [ "$audio_device" = usb ]; then
         # Assemble/print lanes never boot, so they never probe.
         echo "NAC_NATIVE_AUDIO_USB qemu=unprobed device=usb-audio bus=$audio_usb_bus" >&2
     elif [ "$usb_probe" = auto ]; then
-        usb_probe=1
-        "$qemu" -M sabrelite -display none -monitor none -serial none -nic none -S \
-            -audiodev none,id=nacprobe \
-            -device "usb-audio,audiodev=nacprobe,bus=$audio_usb_bus" \
-            >/dev/null 2>&1 &
+        # QMP processes quit in the main loop, after device realization.
+        # A speed mismatch exits nonzero before that. Bound a stuck monitor
+        # and reap the paused process before starting the actual guest.
+        printf '%s\n' '{"execute":"qmp_capabilities"}' '{"execute":"quit"}' |
+            "$qemu" -M sabrelite -display none -monitor none -serial none -nic none -S \
+                -qmp stdio -audiodev none,id=nacprobe \
+                -device "usb-audio,audiodev=nacprobe,bus=$audio_usb_bus" \
+                >/dev/null 2>&1 &
         probe_pid=$!
-        sleep "${NAC_AUDIO_USB_PROBE_WAIT:-2}"
+        if [ -n "${NAC_AUDIO_USB_PROBE_WAIT:-}" ]; then
+            sleep "$NAC_AUDIO_USB_PROBE_WAIT"
+        else
+            ticks=0
+            while [ "$ticks" -lt 40 ] && kill -0 "$probe_pid" 2>/dev/null; do
+                sleep 0.05
+                ticks=$((ticks + 1))
+            done
+        fi
+        usb_probe=0
         if kill -0 "$probe_pid" 2>/dev/null; then
             kill "$probe_pid" 2>/dev/null || true
-        else
-            usb_probe=0
+            wait "$probe_pid" 2>/dev/null || true
+        elif wait "$probe_pid" 2>/dev/null; then
+            usb_probe=1
         fi
-        wait "$probe_pid" 2>/dev/null || true
     fi
     if [ "$usb_probe" = auto ]; then
         : # assemble/print only: the requested lane stays as-is, no verdict
@@ -2424,27 +2436,29 @@ EOF
     if [ -n "$radio_mock_cpio" ]; then
         cat "$radio_mock_cpio" >> "$tmp/overlay.img"
     fi
-    if [ -n "$vuc_cpio" ]; then
-        # Appended LAST so the hook's own files win over every earlier member;
-        # with NAC_STOCK_VUC_PERSIST=0 this branch is never taken and the two
-        # concatenations produce the same bytes as the single cat above.
+    # Keep the pre-VUC overlay available for prepare-only inspection.
+    # Live boots can append in place, avoiding repeated copies of the base.
+    if [ "$prepare_only" = 1 ] && [ -n "$vuc_cpio" ]; then
         cat "$tmp/overlay.img" "$vuc_cpio" > "$tmp/boot.img"
     else
         mv "$tmp/overlay.img" "$tmp/boot.img"
+        if [ -n "$vuc_cpio" ]; then
+            cat "$vuc_cpio" >> "$tmp/boot.img"
+        fi
     fi
-    if [ -n "$nav_map_cpio" ]; then
-        cat "$tmp/boot.img" "$nav_map_cpio" > "$tmp/boot-nav.img"
-        mv "$tmp/boot-nav.img" "$tmp/boot.img"
-    fi
-    if [ -n "$nav_holder_cpio" ]; then
-        cat "$tmp/boot.img" "$nav_holder_cpio" > "$tmp/boot-nav-holder.img"
-        mv "$tmp/boot-nav-holder.img" "$tmp/boot.img"
-    fi
+    # Connectivity's mask.list must win over the VUC and navigation layers.
+    for layer in "$nav_map_cpio" "$nav_holder_cpio"; do
+        if [ -n "$layer" ]; then
+            cat "$layer" >> "$tmp/boot.img"
+        fi
+    done
     if [ -n "$connectivity_cpio" ]; then
-        # Appended LAST so the connectivity overlay's mask.list (hardware-only
-        # stock units off, Wayland and persistence unmasking preserved) wins.
-        cat "$tmp/boot.img" "$connectivity_cpio" > "$tmp/boot-conn.img"
-        mv "$tmp/boot-conn.img" "$tmp/boot.img"
+        if [ "$prepare_only" = 1 ]; then
+            cat "$tmp/boot.img" "$connectivity_cpio" > "$tmp/boot-conn.img"
+            mv "$tmp/boot-conn.img" "$tmp/boot.img"
+        else
+            cat "$connectivity_cpio" >> "$tmp/boot.img"
+        fi
     fi
     if [ -n "${NAC_GUEST_HOOK_DIR:-}" ]; then
         guest_hook_cpio="$tmp/guest-hooks.cpio.gz"
@@ -2453,8 +2467,7 @@ EOF
         else
             python3 tools/native_guest_hooks.py --overlay-out "$guest_hook_cpio" --hook-dir "$NAC_GUEST_HOOK_DIR"
         fi
-        cat "$tmp/boot.img" "$guest_hook_cpio" > "$tmp/boot-hooks.img"
-        mv "$tmp/boot-hooks.img" "$tmp/boot.img"
+        cat "$guest_hook_cpio" >> "$tmp/boot.img"
     fi
     # Refresh the entry point and its helpers even with a cached stock initrd.
     compat_root="$tmp/compat/nac-full"

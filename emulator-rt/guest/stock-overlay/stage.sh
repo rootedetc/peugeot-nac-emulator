@@ -107,8 +107,20 @@ else
     # One full-rootfs busybox shell keeps the per-entry test/mkdir decisions as
     # shell builtins (the initramfs `[` applet is absent and each `$BB test`
     # fork costs TCG time). Only the actual copy and a missing-directory mkdir
-    # remain separate processes.
+    # remain external. Group copies by destination directory.
     $BB sh <<'NAC_STAGE_OVERLAY'
+copy_group() {
+    test "$#" -gt 0 || return 0
+    test -d "$parent" || $BB mkdir -p "$parent" 2>/dev/null
+    $BB cp -a "$@" "$parent/" 2>/dev/null && return 0
+    # Retain per-entry diagnostics if the batch was only partly copied.
+    for src do
+        $BB cp -a "$src" "$parent/" 2>/dev/null ||
+            echo "NAC_FULLOS_STAGE_OVERLAY_FAIL file=${src#/nac-full/run/systemd/system/}"
+    done
+}
+parent=
+set --
 for overlay_src in /nac-full/run/systemd/system/* /nac-full/run/systemd/system/*/*; do
     test -e "$overlay_src" || continue
     test -d "$overlay_src" && continue
@@ -126,13 +138,14 @@ for overlay_src in /nac-full/run/systemd/system/* /nac-full/run/systemd/system/*
         esac
     fi
     overlay_dst=/run/nac-etc-systemd/$rel
-    case "$rel" in
-        */*)
-            test -d "${overlay_dst%/*}" || $BB mkdir -p "${overlay_dst%/*}" 2>/dev/null ;;
-    esac
-    $BB cp -a "$overlay_src" "$overlay_dst" 2>/dev/null ||
-        echo "NAC_FULLOS_STAGE_OVERLAY_FAIL file=$rel"
+    if test "$parent" != "${overlay_dst%/*}"; then
+        copy_group "$@"
+        set --
+        parent=${overlay_dst%/*}
+    fi
+    set -- "$@" "$overlay_src"
 done
+copy_group "$@"
 NAC_STAGE_OVERLAY
     if $BB test "$stock_gal" = 1; then
         # Restore only the non-display virtualization-boundary ordering, bus,
@@ -443,6 +456,9 @@ done
 stage_root=/run/nac-etc-systemd/
 matches=$($BB grep -rl '^[[:space:]]*OnFailure[[:space:]]*=.*recovery@' "${stage_root%/}" 2>/dev/null) || matches=""
 test -n "$matches" || exit 0
+batch=
+first_unit=
+set --
 while IFS= read -r candidate; do
     test -n "$candidate" || continue
     # Match the original glob scope: top-level units and *.d/*.conf drop-ins
@@ -450,11 +466,33 @@ while IFS= read -r candidate; do
     case "$candidate" in
         "$stage_root"*.d/*.conf) ;;
         "$stage_root"*/*) continue ;;
-        "$stage_root"*) ;;
+        "$stage_root"*)
+            if test -n "$first_unit"; then
+                batch=${stage_root}.nac-recovery-$$
+            fi
+            first_unit=$candidate ;;
         *) continue ;;
     esac
-    ram_unit=$candidate
-    if $BB awk '
+    set -- "$@" "$candidate"
+done <<EOF
+$matches
+EOF
+test "$#" -gt 0 || exit 0
+# Run awk once across the selected units. Close each output before opening
+# the next, including for units consisting solely of a removed directive.
+# The stock tree has 110 top-level matches. Stage them under their
+# original names so one mv can install them all. Drop-ins stay separate.
+if test -n "$batch"; then
+    $BB mkdir "$batch" || exit 1
+fi
+if ! $BB awk -v root="$stage_root" -v batch="$batch" '
+        FNR == 1 {
+            if (out != "") close(out)
+            name = substr(FILENAME, length(root) + 1)
+            out = FILENAME ".tmp"
+            if (batch != "" && !index(name, "/")) out = batch "/" name
+            printf "%s", "" > out
+        }
         /^[[:space:]]*OnFailure[[:space:]]*=/ {
             original = $0
             sub(/^[^=]*=/, "", $0)
@@ -465,23 +503,33 @@ while IFS= read -r candidate; do
                 else if (words[i] != "") keep = keep " " words[i]
             }
             if (removed) {
-                if (keep != "") print "OnFailure=" substr(keep, 2)
+                if (keep != "") print "OnFailure=" substr(keep, 2) > out
                 next
             }
             $0 = original
         }
-        { print }
-    ' "$ram_unit" > "$ram_unit.tmp" &&
-       $BB mv "$ram_unit.tmp" "$ram_unit"; then
-        :
-    else
-        $BB rm -f "$ram_unit.tmp"
+        { print > out }
+    ' "$@"; then
+    echo "NAC_FULLOS_STAGE_RECOVERY_FAIL file=batch"
+    exit 1
+fi
+if test -n "$batch"; then
+    $BB mv "$batch"/* "$stage_root" || {
+        echo "NAC_FULLOS_STAGE_RECOVERY_FAIL file=batch"
+        exit 1
+    }
+    $BB rmdir "$batch" || exit 1
+fi
+for ram_unit do
+    case "${ram_unit#"$stage_root"}" in
+        */*) ;;
+        *) test -z "$batch" || continue ;;
+    esac
+    $BB mv "$ram_unit.tmp" "$ram_unit" || {
         echo "NAC_FULLOS_STAGE_RECOVERY_FAIL file=$ram_unit"
         exit 1
-    fi
-done <<EOF
-$matches
-EOF
+    }
+done
 NAC_STAGE_FILTER
     echo "NAC_FULLOS_STAGE_RECOVERY filtered=1"
 

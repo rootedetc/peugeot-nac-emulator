@@ -174,7 +174,9 @@ fd_check() {   # pid tag -> QSF sqlite DB fd (opened only during lookup)
     tag=$2
     found=0
     for fd in "/proc/$pid/fd"/*; do
-        [ -e "$fd" ] || continue
+        # SQLite databases are regular files. Skip sockets, pipes and devices
+        # before paying for an external readlink under TCG.
+        [ -f "$fd" ] || continue
         target=$(readlink "$fd" 2>/dev/null) || continue
         case "$target" in
             *QtServiceFramework*|*services.db*)
@@ -312,15 +314,17 @@ hmi=""
 i=0
 HWAIT=${NAC_FULLOS_BROKER_HMI_SECS:-240}
 while [ "$i" -lt "$HWAIT" ]; do
-    hmi=$(proc_pid HMIInternalApplication)
     refresh_bus_names
-    if [ -n "${hmi:-}" ] && owned "$IDEST"; then
-        break
+    # Avoid a full /proc scan on every tick before the service registers.
+    if owned "$IDEST"; then
+        hmi=$(proc_pid HMIInternalApplication)
+        [ -n "$hmi" ] && break
     fi
     i=$((i + 1))
     sleep 1
 done
 clear_bus_names
+[ -n "$hmi" ] || hmi=$(proc_pid HMIInternalApplication)
 echo "NAC_FULLOS_BROKER_HMI hmi=${hmi:-0} internal_service=$(owned "$IDEST" && echo 1 || echo 0) wait=${i}s"
 if [ -n "${hmi:-}" ]; then
     [ -d /run/nac-boot/milestones ] && : > /run/nac-boot/milestones/85-hmi-internal 2>/dev/null
@@ -447,7 +451,7 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
                 read -r hmi_now _rest < /proc/uptime || hmi_now=0
                 hmi_now=${hmi_now%.*}
                 [ $((hmi_now - hmi_start)) -lt "$hmi_deadline" ] || break
-                sleep 2
+                sleep 1
             done
             clear_bus_names
             if [ "$hmi_responsive" != 1 ]; then
@@ -470,9 +474,9 @@ if [ "${NAC_STOCK_FOREGROUND:-0}" = 1 ]; then
                     tries=$((tries + 1))
                     sleep 1
                 done
-                refresh_bus_names
-                if [ "$settings_owner" = 0 ] && owned "$settings_bus"; then
-                    settings_owner=1
+                if [ "$settings_owner" = 0 ]; then
+                    refresh_bus_names
+                    owned "$settings_bus" && settings_owner=1
                 fi
                 clear_bus_names
                 echo "NAC_STOCK_SETTINGS=queued owner=$settings_owner waits=$tries"
@@ -768,7 +772,7 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 climate_only_spent=0
                 climate_only_start=
             fi
-            [ -n "${pending# }" ] && sleep 1
+            [ "$spent" -lt "$queue_budget" ] && [ -n "${pending# }" ] && sleep 1
         done
         IFS=' ' read -r queue_end _uptime_rest 2>/dev/null </proc/uptime || queue_end=unknown
         echo "NAC_STOCK_HMI_QUEUE_SPAN begin=$queue_begin end=$queue_end"
