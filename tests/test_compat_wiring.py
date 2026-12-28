@@ -28,6 +28,7 @@ class CompatStageTests(unittest.TestCase):
         self.bb.write_text('#!/bin/sh\ncmd=$1; shift\nexec "$cmd" "$@"\n')
         self.bb.chmod(0o755)
         script = STAGE.read_text().replace('/run/nac-etc-systemd', str(self.units))
+        script = script.replace('/run/nac-vlow.so', str(self.root / 'run/nac-vlow.so'))
         script = script.replace('/run/nac-iio', str(self.root / 'run/nac-iio'))
         script = script.replace('/nac-full/', str(self.payload) + '/')
         script = script.replace('/mnt/root/', str(self.root / 'guest') + '/')
@@ -105,6 +106,19 @@ class CompatStageTests(unittest.TestCase):
         result = self.run_stage()
         self.assertIn('reason=complex-preload', result.stdout)
         self.assertFalse((self.units / (MASTER + '.d/zzz-nac-compat.conf')).exists())
+
+    def test_vlow_bind_uses_tmpfs_copy(self):
+        self.enable('vlow', 'libNacVLowStub.so')
+        target = self.root / 'guest/usr/lib/libssw_vlow_plugin.so.1.0.0'
+        target.parent.mkdir(parents=True)
+        target.write_bytes(b'original')
+        self.bb.write_text(self.bb.read_text().replace(
+            'exec "$cmd"', 'if [ "$cmd" = mount ]; then echo "$@"; exit 0; fi\nexec "$cmd"'))
+        result = self.run_stage()
+        staged = self.root / 'run/nac-vlow.so'
+        self.assertIn(f'--bind {staged} {target}', result.stdout)
+        self.assertEqual(staged.read_bytes(), b'shim')
+        self.assertEqual(target.read_bytes(), b'original')
 
     def test_vlow_missing_target_is_graceful(self):
         self.enable('vlow', 'libNacVLowStub.so')

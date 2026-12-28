@@ -71,8 +71,11 @@ UNIT
 fi
 
 if requested vlow libNacVLowStub.so; then
+    # initramfs rootfs cannot be bind-mounted on this kernel. Use the same
+    # movable /run tmpfs as the systemd tree and the AirPlay config.
     if $BB test -f /mnt/root/usr/lib/libssw_vlow_plugin.so.1.0.0 &&
-       $BB mount --bind /nac-full/helpers/libNacVLowStub.so /mnt/root/usr/lib/libssw_vlow_plugin.so.1.0.0; then
+       $BB cp /nac-full/helpers/libNacVLowStub.so /run/nac-vlow.so &&
+       $BB mount --bind /run/nac-vlow.so /mnt/root/usr/lib/libssw_vlow_plugin.so.1.0.0; then
         echo 'NAC_COMPAT feature=vlow enabled=1'
     else
         echo 'NAC_COMPAT feature=vlow enabled=0 reason=mount-or-file'
