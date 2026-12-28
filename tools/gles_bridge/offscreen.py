@@ -71,6 +71,22 @@ class Offscreen:
         if sys.platform == "darwin" and "metal" not in self.renderer.lower():
             raise RuntimeError("ANGLE did not select Metal")
 
+    def make_current(self, active):
+        surface = self.surface if active else None
+        context = self.context if active else None
+        if not self.context or not _bind(self.egl, "eglMakeCurrent", U, P, P, P, P)(
+                self.display, surface, surface, context):
+            raise RuntimeError("cannot change current pbuffer")
+
+    def clear_rgba8(self, *channels):
+        if not self.context:
+            raise RuntimeError("closed context")
+        color = _bind(self.gl, "glClearColor", None, *([c.c_float] * 4))
+        color(*(v / 255 for v in channels))
+        _bind(self.gl, "glClear", None, U)(0x4000)
+        if _bind(self.gl, "glGetError", U)():
+            raise RuntimeError("GLES clear failed")
+
     def read_bgra(self):
         """Synchronous top-down BGRA8 for a little-endian ARGB8888 shm buffer."""
         if not self.context:

@@ -16,7 +16,7 @@
 #define NG_CORE 1u
 #define NG_UINT_INDICES 2u /* GL_OES_element_index_uint */
 #define NG_HARNESS 4u      /* validation only, never presents */
-#define NG_RENDER 8u       /* reserved for a real backend */
+#define NG_RENDER 8u       /* one host pbuffer; SWAP captures BGRA8 on host */
 enum ng_status { NG_OK, NG_UNSUPPORTED, NG_INVALID, NG_BAD_STATE, NG_LIMIT };
 enum ng_op {
     NG_HELLO = 1,         /* required mask including exactly one backend */
@@ -28,6 +28,7 @@ enum ng_op {
     NG_DRAW_ARRAYS = 7,   /* mode, first, count */
     NG_DRAW_ELEMENTS = 8, /* mode, count, type + inline index bytes */
     NG_TEX_IMAGE = 9,     /* texture id, width, height + packed RGBA8 level 0 */
-    NG_BUFFER_DATA = 10   /* buffer id, target, usage + raw bytes */
+    NG_BUFFER_DATA = 10,  /* buffer id, target, usage + raw bytes */
+    NG_CLEAR_RGBA8 = 11   /* RENDER only: four u32 channels, each 0..255 */
 };
 #endif

@@ -106,9 +106,9 @@ int ng_start(struct ng_client *c, int fd, uint32_t required)
 int ng_call(struct ng_client *c, uint32_t op, const uint32_t *a,
             uint32_t count, const void *data, uint32_t n, uint32_t *out)
 {
-    static const unsigned char words[] = {0,0,2,3,1,1,0,3,3,3,3};
+    static const unsigned char words[] = {0,0,2,3,1,1,0,3,3,3,3,4};
     if (!c) return 0;
-    if (!c->caps || op < NG_CREATE_CONTEXT || op > NG_BUFFER_DATA ||
+    if (!c->caps || op < NG_CREATE_CONTEXT || op > NG_CLEAR_RGBA8 ||
         count != words[op] || (count && !a) || (n && !data) ||
         n > NG_MAX_PAYLOAD - count*4)
         return fallback(c);

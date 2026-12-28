@@ -9,7 +9,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -82,6 +82,48 @@ class Framing(unittest.TestCase):
         self.assertEqual((s.swaps, s.draws, s.uploaded), (0, 0, 0))
 
 
+class Render(unittest.TestCase):
+    def test_unavailable(self):
+        factory = Mock(side_effect=OSError("missing EGL"))
+        s = h.Session(offscreen_factory=factory)
+        mask = h.CORE | h.RENDER
+        self.assertEqual(s.dispatch(Op.HELLO, words(mask | h.HARNESS))[0], h.UNSUPPORTED)
+        self.assertEqual(s.dispatch(Op.HELLO, words(mask)), (h.OK, mask))
+        self.assertEqual(s.dispatch(Op.CREATE_CONTEXT, words(2, 0)), (h.UNSUPPORTED, 0))
+        self.assertIsNone(s.backend)
+
+    def test_fail_closed(self):
+        backend = Mock()
+        s = h.Session(offscreen_factory=lambda: backend)
+        def status(op, *args):
+            return s.dispatch(op, words(*args))[0]
+        self.assertEqual(status(Op.HELLO, h.CORE | h.RENDER), h.OK)
+        self.assertEqual(status(Op.CREATE_CONTEXT, 2, 0), h.OK)
+        self.assertEqual(status(Op.MAKE_CURRENT, 1, 7, 8), h.BAD_STATE)
+        self.assertEqual(status(Op.MAKE_CURRENT, 1, 7, 7), h.OK)
+        self.assertEqual(status(Op.CLEAR_RGBA8, 256, 1, 2, 3), h.INVALID)
+        self.assertEqual(status(Op.CLEAR_RGBA8, 1, 2, 3), h.INVALID)
+        backend.clear_rgba8.assert_not_called()
+        self.assertEqual(status(Op.DRAW_ARRAYS, 4, 0, 3), h.UNSUPPORTED)
+        backend.read_bgra.side_effect = RuntimeError("read failed")
+        self.assertEqual(status(Op.SWAP, 7), h.UNSUPPORTED)
+        self.assertEqual((s.last_bgra, s.swaps, s.draws), (None, 0, 0))
+        backend.close.assert_called_once_with()
+
+    @unittest.skipUnless(os.environ.get("NAC_TEST_GLES") == "1", "requires host GLES")
+    def test_real_pbuffer(self):
+        from tools.gles_bridge.offscreen import Offscreen
+        s = h.Session(offscreen_factory=lambda: Offscreen(3, 2, os.getenv("NAC_GLES_LIBDIR")))
+        self.addCleanup(s.close)
+        mask = h.CORE | h.RENDER
+        self.assertEqual(s.dispatch(Op.HELLO, words(mask)), (h.OK, mask))
+        self.assertEqual(s.dispatch(Op.CREATE_CONTEXT, words(2, 0)), (h.OK, 1))
+        self.assertEqual(s.dispatch(Op.MAKE_CURRENT, words(1, 7, 7)), (h.OK, 0))
+        self.assertEqual(s.dispatch(Op.CLEAR_RGBA8, words(255, 0, 0, 255)), (h.OK, 0))
+        self.assertEqual(s.dispatch(Op.SWAP, words(7)), (h.OK, 0))
+        self.assertEqual(s.last_bgra, bytes.fromhex("0000ffff" * 6))
+
+
 class Transport(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -128,6 +170,23 @@ class Transport(unittest.TestCase):
             self.assertFalse(worker.is_alive())
             self.assertEqual(errors, [])
         self.addCleanup(finish)
+
+    def test_render_transport(self):
+        backend = Mock()
+        backend.read_bgra.return_value = b"pixels"
+        s = h.Session(offscreen_factory=lambda: backend)
+        self.serve(s)
+        self.assertTrue(self.start(h.CORE | h.RENDER))
+        self.assertEqual(self.call(Op.CREATE_CONTEXT, 2, 0), 1)
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 1, 7, 7), 0)
+        self.assertEqual(self.call(Op.CLEAR_RGBA8, 255, 0, 0, 255), 0)
+        backend.clear_rgba8.assert_called_once_with(255, 0, 0, 255)
+        self.assertEqual(self.call(Op.SWAP, 7), 0)
+        self.assertEqual(s.last_bgra, b"pixels")
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 0, 0, 0), 0)
+        backend.make_current.assert_called_with(False)
+        self.assertIsNone(self.call(Op.SWAP, 7))
+        self.assertEqual(s.swaps, 1)
 
     def test_round_trip(self):
         s = h.Session(uint_indices=True)

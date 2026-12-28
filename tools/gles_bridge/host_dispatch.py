@@ -1,5 +1,6 @@
-"""NGLS v1 validation backend. One Session per connected stream."""
+"""NGLS v1 validation and optional pbuffer backends. One Session per connected stream."""
 import struct
+from contextlib import closing
 from enum import IntEnum
 
 HEADER = struct.Struct("<5I")
@@ -20,9 +21,10 @@ class Op(IntEnum):
     DRAW_ELEMENTS = 8
     TEX_IMAGE = 9
     BUFFER_DATA = 10
+    CLEAR_RGBA8 = 11
 
 
-WORDS = (0, 1, 2, 3, 1, 1, 0, 3, 3, 3, 3)
+WORDS = (0, 1, 2, 3, 1, 1, 0, 3, 3, 3, 3, 4)
 
 
 class ProtocolError(ValueError):
@@ -54,17 +56,30 @@ def read_request(sock, expected):
 
 
 class Session:
-    def __init__(self, *, uint_indices=False):
+    def __init__(self, *, uint_indices=False, offscreen_factory=None):
+        """Pass e.g. lambda: Offscreen(w, h, libdir) to enable RENDER.
+        Direct dispatch callers must close on the same thread.
+        """
+        self.offscreen_factory = offscreen_factory
+        self.backend = self.last_bgra = self.surface = None
         self.supported = CORE | HARNESS | (UINT_INDICES if uint_indices else 0)
+        if offscreen_factory is not None:
+            self.supported |= RENDER
         self.caps = 0
         self.objects = {}
         self.current = (0, 0, 0)
         self.swaps = self.draws = 0
         self.uploaded = 0
 
+    def close(self):
+        if self.backend is not None:
+            self.backend.close()
+            self.backend = None
+            self.current = (0, 0, 0)
+
     def serve(self, sock):
         """Own and close sock. Framing errors are fatal; never resynchronize."""
-        with sock:
+        with sock, closing(self):
             serial = 1
             while True:
                 request = read_request(sock, serial)
@@ -88,16 +103,26 @@ class Session:
         if (op == Op.HELLO) != (self.caps == 0):
             return BAD_STATE, 0
         words = WORDS[op]
-        if len(payload) < words * 4 or (op < Op.DRAW_ELEMENTS and len(payload) != words * 4):
+        variable = op in (Op.DRAW_ELEMENTS, Op.TEX_IMAGE, Op.BUFFER_DATA)
+        if len(payload) < words * 4 or (not variable and len(payload) != words * 4):
             return INVALID, 0
         args = struct.unpack_from(f"<{words}I", payload)
         data = memoryview(payload)[words * 4:]
         if op == Op.HELLO:
             mask, = args
-            if mask & ~self.supported or mask & (CORE | HARNESS) != CORE | HARNESS:
+            valid = (CORE | HARNESS, CORE | HARNESS | UINT_INDICES, CORE | RENDER)
+            if mask & ~self.supported or mask not in valid:
                 return UNSUPPORTED, 0
             self.caps = mask
             return OK, mask
+        if self.caps & RENDER:
+            try:
+                return self._render(op, args)
+            except (OSError, RuntimeError, ValueError, AttributeError):
+                self.close()
+                return UNSUPPORTED, 0
+        if op == Op.CLEAR_RGBA8:
+            return UNSUPPORTED, 0
         ctx, draw, _ = self.current
         if op == Op.CREATE_CONTEXT:
             if args != (2, 0):
@@ -146,4 +171,41 @@ class Session:
             handle = len(self.objects) + 1
             self.objects[handle] = (op, 0 if op == Op.CREATE_CONTEXT else ctx)
             return OK, handle
+        return OK, 0
+
+    def _render(self, op, args):
+        # One fixed-size pbuffer per stream. Never acknowledge validation-only draws.
+        if op == Op.CREATE_CONTEXT:
+            if args != (2, 0):
+                return UNSUPPORTED, 0
+            if self.backend is not None:
+                return LIMIT, 0
+            self.backend = self.offscreen_factory()
+            self.backend.make_current(False)
+            return OK, 1
+        if op == Op.MAKE_CURRENT:
+            ctx, draw, read = args
+            if any(args):
+                if ctx != 1 or not self.backend or not draw or draw != read:
+                    return BAD_STATE, 0
+                if self.surface is not None and draw != self.surface:
+                    return UNSUPPORTED, 0
+                self.surface = draw
+            if self.backend is not None:
+                self.backend.make_current(bool(ctx))
+            self.current = args
+            return OK, 0
+        if not self.current[0]:
+            return BAD_STATE, 0
+        if op == Op.CLEAR_RGBA8:
+            if max(args) > 255:
+                return INVALID, 0
+            self.backend.clear_rgba8(*args)
+        elif op == Op.SWAP:
+            if args != (self.surface,):
+                return BAD_STATE, 0
+            self.last_bgra = self.backend.read_bgra()
+            self.swaps += 1
+        else:
+            return UNSUPPORTED, 0
         return OK, 0
