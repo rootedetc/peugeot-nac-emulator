@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read, Seek, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const PROFILE: &str = include_str!("../../cockpit/car/profile.txt");
@@ -398,6 +400,7 @@ impl TxCapture {
         }
     }
 
+    #[cfg(test)]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -495,14 +498,17 @@ impl VucBridge {
         self.queue.is_some()
     }
 
+    #[cfg(test)]
     pub fn has_tx(&self) -> bool {
         self.tx.is_some()
     }
 
+    #[cfg(test)]
     pub fn queue_path(&self) -> Option<&Path> {
         self.queue.as_ref().map(|q| q.path.as_path())
     }
 
+    #[cfg(test)]
     pub fn tx_path(&self) -> Option<&Path> {
         self.tx.as_ref().map(TxCapture::path)
     }
@@ -690,6 +696,7 @@ impl Session {
         Ok(())
     }
 
+    #[cfg(test)]
     fn finish(&mut self, engine: &mut BsiEngine, writer: &mut impl Write) -> io::Result<()> {
         self.finish_with(engine, writer, None)
     }
@@ -755,6 +762,7 @@ impl Session {
         Ok(())
     }
 
+    #[cfg(test)]
     fn flush(&mut self, engine: &mut BsiEngine, writer: &mut impl Write) -> io::Result<()> {
         self.flush_with(engine, writer, None)
     }
@@ -819,6 +827,7 @@ impl Server {
         self.vuc = VucBridge::from_paths(paths);
     }
 
+    #[cfg(test)]
     pub fn set_vuc_paths(&mut self, queue: Option<PathBuf>, tx_capture: Option<PathBuf>) {
         let paths = Paths {
             queue,

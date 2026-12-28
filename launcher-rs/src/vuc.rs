@@ -88,6 +88,7 @@ impl Sequencer {
         }
     }
 
+    #[cfg(test)]
     pub fn with_start(start: u8) -> Option<Self> {
         (start < MAX_SEQ).then(|| Self {
             start,
@@ -104,6 +105,7 @@ impl Sequencer {
         Some(seq)
     }
 
+    #[cfg(test)]
     pub fn peek(&self, channel: u8) -> Option<u8> {
         (channel > 0 && channel < MAX_SEQ).then_some(self.next[channel as usize])
     }
@@ -162,6 +164,7 @@ impl InjectQueue {
         self.encode_record(channel, payload)
     }
 
+    #[cfg(test)]
     pub fn pending(&self) -> u64 {
         fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0)
     }
