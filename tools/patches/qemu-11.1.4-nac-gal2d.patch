@@ -63,10 +63,10 @@ index 23265f6..f4ab40d 100644
  system_ss.add(when: 'CONFIG_ARM11SCU', if_true: files('arm11scu.c'))
 diff --git a/hw/misc/nac-gal2d.c b/hw/misc/nac-gal2d.c
 new file mode 100644
-index 0000000..0ed1104
+index 0000000..753ff2a
 --- /dev/null
 +++ b/hw/misc/nac-gal2d.c
-@@ -0,0 +1,635 @@
+@@ -0,0 +1,911 @@
 +/*
 + * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
 + *
@@ -204,6 +204,9 @@ index 0000000..0ed1104
 +    uint32_t regs[0x40 / 4];
 +    uint32_t status;
 +    uint32_t pixels;
++    /* Reusable staging buffer for GVA source snapshots (device-owned). */
++    uint8_t *gva_scratch;
++    uint32_t gva_scratch_cap;
 +};
 +
 +static void nac_gal2d_set_status(NacGal2DState *s, uint32_t status)
@@ -268,7 +271,12 @@ index 0000000..0ed1104
 +    address_space_unmap(&address_space_memory, host, len, write, len);
 +}
 +
-+/* Stage each fragment once, including pages shared by adjacent rows. */
++/*
++ * Stage each 4 KiB guest page once, including pages shared by adjacent rows.
++ * A run inside a page is copied by one cpu_memory_rw_debug() call (memcpy in
++ * the host RAM fast path), so contiguous bytes never incur per-byte debug
++ * accesses and each page is translated exactly once.
++ */
 +static bool nac_gal2d_gva_read(hwaddr va, uint8_t *buf, uint32_t len)
 +{
 +    while (len) {
@@ -296,20 +304,79 @@ index 0000000..0ed1104
 + */
 +#define NAC_GAL2D_GVA_LIMIT (16 * MiB)
 +
-+static uint8_t *nac_gal2d_gva_check(hwaddr base, hwaddr span)
++/* Pure bounds predicate for a guest-virtual source span. */
++static bool nac_gal2d_gva_check(hwaddr base, hwaddr span)
++{
++    return span && span <= NAC_GAL2D_GVA_LIMIT &&
++           base <= UINT32_MAX && span - 1 <= UINT32_MAX - base;
++}
++
++/*
++ * Device-owned staging buffer, grown geometrically on demand and bounded by
++ * NAC_GAL2D_GVA_LIMIT.  It is reused by every command (and every GVA source
++ * inside one batch) instead of malloc/freeing up to 16 MiB per blit.  Only
++ * the bytes handed out during the current transaction are preserved when a
++ * batch needs to grow the buffer; old contents are never observable.
++ */
++static bool nac_gal2d_gva_reserve(NacGal2DState *s, uint32_t need,
++                                  uint32_t preserve)
++{
++    uint32_t cap;
++    uint8_t *buf;
++
++    if (need <= s->gva_scratch_cap) {
++        return true;
++    }
++    cap = s->gva_scratch_cap ? s->gva_scratch_cap : NAC_GAL2D_GVA_PAGE;
++    while (cap < need) {
++        if (cap > NAC_GAL2D_GVA_LIMIT / 2) {
++            cap = NAC_GAL2D_GVA_LIMIT;
++            break;
++        }
++        cap *= 2;
++    }
++    if (cap < need) {
++        return false;
++    }
++    buf = g_try_malloc(cap);
++    if (!buf) {
++        return false;
++    }
++    if (s->gva_scratch && preserve) {
++        memcpy(buf, s->gva_scratch, preserve);
++    }
++    g_free(s->gva_scratch);
++    s->gva_scratch = buf;
++    s->gva_scratch_cap = cap;
++    return true;
++}
++
++typedef struct NacGalScratch {
++    NacGal2DState *dev;
++    uint32_t used;
++} NacGalScratch;
++
++/* Reserve a slice of the device scratch and snapshot BASE..BASE+SPAN into it.
++ * Returns the slice offset, not a pointer: a later op in the same batch may
++ * grow (and move) the shared buffer, so offsets stay valid while pointers
++ * are resolved against the current buffer at paint time. */
++static bool nac_gal2d_gva_stage(NacGalScratch *sc, hwaddr base,
++                                uint32_t span, uint32_t *off)
 +{
 +    uint8_t *buf;
 +
-+    if (!span || span > NAC_GAL2D_GVA_LIMIT ||
-+        base > UINT32_MAX || span - 1 > UINT32_MAX - base) {
-+        return NULL;
++    if (!sc || !nac_gal2d_gva_check(base, span) ||
++        span > NAC_GAL2D_GVA_LIMIT - sc->used ||
++        !nac_gal2d_gva_reserve(sc->dev, sc->used + span, sc->used)) {
++        return false;
 +    }
-+    buf = g_try_malloc(span);
-+    if (!buf || !nac_gal2d_gva_read(base, buf, span)) {
-+        g_free(buf);
-+        return NULL;
++    buf = sc->dev->gva_scratch + sc->used;
++    if (!nac_gal2d_gva_read(base, buf, span)) {
++        return false;
 +    }
-+    return buf;
++    *off = sc->used;
++    sc->used += span;
++    return true;
 +}
 +
 +/* Byte span of HEIGHT rows of ROW_BYTES each, ROW_STRIDE apart. */
@@ -329,8 +396,19 @@ index 0000000..0ed1104
 +    return true;
 +}
 +
-+static void nac_gal2d_fill(uint8_t *base, uint32_t w, uint32_t h,
-+                           uint32_t bpp, hwaddr stride, uint32_t color)
++#if !defined(NAC_GAL2D_DISABLE_SIMD) && \
++    defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
++#if defined(__x86_64__) || defined(__SSE2__)
++#include <emmintrin.h>
++#define NAC_GAL2D_SIMD_SSE2 1
++#elif defined(__aarch64__)
++#include <arm_neon.h>
++#define NAC_GAL2D_SIMD_NEON 1
++#endif
++#endif
++
++static void nac_gal2d_fill_scalar(uint8_t *base, uint32_t w, uint32_t h,
++                                  uint32_t bpp, hwaddr stride, uint32_t color)
 +{
 +    uint8_t px[4] = { color & 0xff, (color >> 8) & 0xff,
 +                      (color >> 16) & 0xff, (color >> 24) & 0xff };
@@ -338,7 +416,7 @@ index 0000000..0ed1104
 +
 +    for (y = 0; y < h; y++) {
 +        uint8_t *row = base + (uint32_t)y * stride;
-+        /* Constant-width stores also work on unaligned rows. */
++
 +        if (bpp == 1) {
 +            memset(row, px[0], w);
 +        } else if (bpp == 2) {
@@ -355,6 +433,74 @@ index 0000000..0ed1104
 +            }
 +        }
 +    }
++}
++
++static void nac_gal2d_fill(uint8_t *base, uint32_t w, uint32_t h,
++                           uint32_t bpp, hwaddr stride, uint32_t color)
++{
++#if defined(NAC_GAL2D_SIMD_SSE2) || defined(NAC_GAL2D_SIMD_NEON)
++    uint8_t px[4] = { color & 0xff, (color >> 8) & 0xff,
++                      (color >> 16) & 0xff, (color >> 24) & 0xff };
++    uint32_t x, y;
++
++    if (bpp == 2) {
++        for (y = 0; y < h; y++) {
++            uint8_t *row = base + (uint32_t)y * stride;
++
++            x = 0;
++#if defined(NAC_GAL2D_SIMD_SSE2)
++            if (w >= 8) {
++                __m128i splat = _mm_set1_epi16((short)(uint16_t)color);
++
++                for (; x + 8 <= w; x += 8) {
++                    _mm_storeu_si128((__m128i *)(void *)(row + 2 * x), splat);
++                }
++            }
++#elif defined(NAC_GAL2D_SIMD_NEON)
++            if (w >= 8) {
++                uint16x8_t splat = vdupq_n_u16((uint16_t)color);
++
++                for (; x + 8 <= w; x += 8) {
++                    vst1q_u16((uint16_t *)(void *)(row + 2 * x), splat);
++                }
++            }
++#endif
++            for (; x < w; x++) {
++                memcpy(row + 2 * x, px, 2);
++            }
++        }
++        return;
++    }
++    if (bpp == 4) {
++        for (y = 0; y < h; y++) {
++            uint8_t *row = base + (uint32_t)y * stride;
++
++            x = 0;
++#if defined(NAC_GAL2D_SIMD_SSE2)
++            if (w >= 4) {
++                __m128i splat = _mm_set1_epi32((int)color);
++
++                for (; x + 4 <= w; x += 4) {
++                    _mm_storeu_si128((__m128i *)(void *)(row + 4 * x), splat);
++                }
++            }
++#elif defined(NAC_GAL2D_SIMD_NEON)
++            if (w >= 4) {
++                uint32x4_t splat = vdupq_n_u32(color);
++
++                for (; x + 4 <= w; x += 4) {
++                    vst1q_u32((uint32_t *)(void *)(row + 4 * x), splat);
++                }
++            }
++#endif
++            for (; x < w; x++) {
++                memcpy(row + 4 * x, px, 4);
++            }
++        }
++        return;
++    }
++#endif
++    nac_gal2d_fill_scalar(base, w, h, bpp, stride, color);
 +}
 +
 +/*
@@ -374,7 +520,79 @@ index 0000000..0ed1104
 +    return 0xff000000u | rb | ((g / 255) << 8);
 +}
 +
-+static void nac_gal2d_blend_row(uint8_t *dst, const uint8_t *src, uint32_t len)
++#if defined(NAC_GAL2D_SIMD_SSE2)
++/*
++ * Four pixels (16 bytes) at a time, two pixels per 16-bit lane group.
++ * The arithmetic is identical to nac_gal2d_blend_px: per channel
++ * n = s*a + d*(255-a) <= 65025 fits in uint16, and floor(n / 255) is
++ * (n + 1 + (n >> 8)) >> 8 with logical shifts (no lane carry).
++ * src alpha 0 keeps the destination pixel (including its alpha byte);
++ * every other alpha writes 0xff into the alpha byte.
++ */
++static inline __m128i nac_gal2d_blend_u16_sse2(__m128i s16, __m128i d16)
++{
++    const __m128i zero = _mm_setzero_si128();
++    const __m128i ff = _mm_set1_epi16(255);
++    const __m128i one = _mm_set1_epi16(1);
++    const __m128i alpha_lanes = _mm_setr_epi16(0, 0, 0, -1, 0, 0, 0, -1);
++    __m128i a, inv, n, q, mask0, dalpha, alpha_vals;
++
++    a = _mm_shufflehi_epi16(_mm_shufflelo_epi16(s16, 0xff), 0xff);
++    inv = _mm_sub_epi16(ff, a);
++    n = _mm_add_epi16(_mm_mullo_epi16(s16, a),
++                      _mm_mullo_epi16(d16, inv));
++    q = _mm_add_epi16(_mm_add_epi16(n, one), _mm_srli_epi16(n, 8));
++    q = _mm_srli_epi16(q, 8);
++
++    mask0 = _mm_cmpeq_epi16(a, zero);
++    dalpha = _mm_shufflehi_epi16(_mm_shufflelo_epi16(d16, 0xff), 0xff);
++    alpha_vals = _mm_or_si128(_mm_and_si128(mask0, dalpha),
++                              _mm_andnot_si128(mask0, ff));
++    q = _mm_andnot_si128(alpha_lanes, q);
++    return _mm_or_si128(q, _mm_and_si128(alpha_lanes, alpha_vals));
++}
++
++static inline void nac_gal2d_blend_block16_sse2(uint8_t *dst,
++                                                const uint8_t *src)
++{
++    __m128i zero = _mm_setzero_si128();
++    __m128i sv = _mm_loadu_si128((const __m128i *)(const void *)src);
++    __m128i dv = _mm_loadu_si128((const __m128i *)(const void *)dst);
++    __m128i q_lo = nac_gal2d_blend_u16_sse2(
++        _mm_unpacklo_epi8(sv, zero), _mm_unpacklo_epi8(dv, zero));
++    __m128i q_hi = nac_gal2d_blend_u16_sse2(
++        _mm_unpackhi_epi8(sv, zero), _mm_unpackhi_epi8(dv, zero));
++
++    _mm_storeu_si128((__m128i *)(void *)dst, _mm_packus_epi16(q_lo, q_hi));
++}
++#elif defined(NAC_GAL2D_SIMD_NEON)
++static inline uint8x16_t nac_gal2d_blend_u8_neon(uint8x16_t sv, uint8x16_t dv)
++{
++    const uint8x16_t idx = { 3, 3, 3, 3, 7, 7, 7, 7,
++                             11, 11, 11, 11, 15, 15, 15, 15 };
++    const uint8x16_t alpha_pos = { 0, 0, 0, 0xff, 0, 0, 0, 0xff,
++                                   0, 0, 0, 0xff, 0, 0, 0, 0xff };
++    uint8x16_t sa = vqtbl1q_u8(sv, idx);
++    uint8x16_t da = vqtbl1q_u8(dv, idx);
++    uint8x16_t inv = vsubq_u8(vdupq_n_u8(255), sa);
++    uint16x8_t nlo = vaddq_u16(vmull_u8(vget_low_u8(sv), vget_low_u8(sa)),
++                               vmull_u8(vget_low_u8(dv), vget_low_u8(inv)));
++    uint16x8_t nhi = vaddq_u16(vmull_high_u8(sv, sa),
++                               vmull_high_u8(dv, inv));
++    uint8x8_t qlo = vshrn_n_u16(
++        vaddq_u16(vaddq_u16(nlo, vdupq_n_u16(1)), vshrq_n_u16(nlo, 8)), 8);
++    uint8x8_t qhi = vshrn_n_u16(
++        vaddq_u16(vaddq_u16(nhi, vdupq_n_u16(1)), vshrq_n_u16(nhi, 8)), 8);
++    uint8x16_t out = vcombine_u8(qlo, qhi);
++    uint8x16_t alpha = vbslq_u8(vceqq_u8(sa, vdupq_n_u8(0)),
++                                da, vdupq_n_u8(255));
++
++    return vbslq_u8(alpha_pos, alpha, out);
++}
++#endif
++
++static void nac_gal2d_blend_row_scalar(uint8_t *dst, const uint8_t *src,
++                                       uint32_t len)
 +{
 +    uint32_t i = 0;
 +
@@ -410,12 +628,39 @@ index 0000000..0ed1104
 +    }
 +}
 +
++static void nac_gal2d_blend_row(uint8_t *dst, const uint8_t *src, uint32_t len)
++{
++    uint32_t i = 0;
++    /* Keep forward pixel order for overlapping physical surfaces. */
++    bool overlap = (uintptr_t)dst - (uintptr_t)src < len ||
++                   (uintptr_t)src - (uintptr_t)dst < len;
++
++    if (overlap) {
++        nac_gal2d_blend_row_scalar(dst, src, len);
++        return;
++    }
++#if defined(NAC_GAL2D_SIMD_SSE2)
++    for (; i + 16 <= len; i += 16) {
++        nac_gal2d_blend_block16_sse2(dst + i, src + i);
++    }
++#elif defined(NAC_GAL2D_SIMD_NEON)
++    for (; i + 16 <= len; i += 16) {
++        vst1q_u8(dst + i, nac_gal2d_blend_u8_neon(
++            vld1q_u8(src + i), vld1q_u8(dst + i)));
++    }
++#endif
++    if (i < len) {
++        nac_gal2d_blend_row_scalar(dst + i, src + i, len - i);
++    }
++}
++
 +/* Hold every mapping until validation of the entire submission succeeds.
 + * No translation, allocation or other fallible operation during painting. */
 +typedef struct NacGalOp {
 +    uint32_t cmd, w, h, bpp, color, dstride, sstride;
 +    hwaddr dspan, sspan;
 +    uint8_t *dbase, *sbase;
++    uint32_t soff;      /* GVA scratch offset (valid when gva is true) */
 +    bool gva;
 +} NacGalOp;
 +
@@ -424,17 +669,15 @@ index 0000000..0ed1104
 +    if (op->dbase) {
 +        nac_gal2d_unmap(op->dbase, op->dspan, true);
 +    }
-+    if (op->sbase) {
-+        if (op->gva) {
-+            g_free(op->sbase);
-+        } else {
-+            nac_gal2d_unmap(op->sbase, op->sspan, false);
-+        }
++    if (op->sbase && !op->gva) {
++        nac_gal2d_unmap(op->sbase, op->sspan, false);
 +    }
++    /* GVA snapshots live in the device-owned scratch, not an allocation. */
 +}
 +
 +static uint32_t nac_gal2d_prepare(NacGalOp *op, const uint32_t *r,
-+                                  uint32_t cmd, hwaddr *budget)
++                                  uint32_t cmd, hwaddr *budget,
++                                  NacGalScratch *scratch)
 +{
 +    uint32_t w = r[R_WIDTH / 4], h = r[R_HEIGHT / 4], bpp = r[R_BPP / 4];
 +    hwaddr dst = r[R_DST_ADDR / 4], src = r[R_SRC_ADDR / 4];
@@ -443,7 +686,6 @@ index 0000000..0ed1104
 +    bool src_gva = (flags & GAL2D_FLAG_SRC_GVA) != 0;
 +    hwaddr dspan, sspan;
 +    uint8_t *sbase, *dbase;
-+    g_autofree uint8_t *snapshot = NULL;
 +
 +    if (!w || !h || w > NAC_GAL2D_MAX_DIM || h > NAC_GAL2D_MAX_DIM ||
 +        bpp < 1 || bpp > 4 || cmd < CMD_FILL || cmd > CMD_BLIT_BLEND ||
@@ -472,19 +714,20 @@ index 0000000..0ed1104
 +            return ST_EBOUNDS;
 +        }
 +        if (src_gva) {
-+            if (sspan > *budget) {
++            if (sspan > *budget || !nac_gal2d_gva_check(src, sspan)) {
 +                return ST_EBOUNDS;
 +            }
 +            *budget -= sspan;
-+            snapshot = nac_gal2d_gva_check(src, sspan);
-+            sbase = snapshot;
++            if (!nac_gal2d_gva_stage(scratch, src, sspan, &op->soff)) {
++                return ST_EBOUNDS;
++            }
++            sbase = NULL;
 +        } else {
 +            sbase = nac_gal2d_map(src, sspan, false);
++            if (!sbase) {
++                return ST_EBOUNDS;
++            }
 +        }
-+        if (!sbase) {
-+            return ST_EBOUNDS;
-+        }
-+        snapshot = NULL; /* transfer ownership to the prepared operation */
 +        op->sbase = sbase;
 +        op->sspan = sspan;
 +        op->gva = src_gva;
@@ -505,8 +748,9 @@ index 0000000..0ed1104
 +    return ST_OK;
 +}
 +
-+static void nac_gal2d_paint(const NacGalOp *op)
++static void nac_gal2d_paint(NacGal2DState *s, const NacGalOp *op)
 +{
++    const uint8_t *sbase = op->gva ? s->gva_scratch + op->soff : op->sbase;
 +    uint32_t y, bytes = op->w * op->bpp;
 +
 +    if (op->cmd == CMD_FILL) {
@@ -514,8 +758,24 @@ index 0000000..0ed1104
 +                       op->color);
 +        return;
 +    }
++    /* Rows with no padding form one contiguous span.  A GVA source is a
++     * device scratch snapshot, so it can never alias the destination; a
++     * physical source is merged only when the spans are provably disjoint. */
++    if (op->dstride == bytes && op->sstride == bytes &&
++        (op->gva ||
++         (uintptr_t)op->dbase + (uintptr_t)op->dspan <=
++             (uintptr_t)sbase ||
++         (uintptr_t)sbase + (uintptr_t)op->sspan <=
++             (uintptr_t)op->dbase)) {
++        if (op->cmd == CMD_BLIT_BLEND) {
++            nac_gal2d_blend_row(op->dbase, sbase, (uint32_t)op->dspan);
++        } else {
++            memcpy(op->dbase, sbase, (size_t)op->dspan);
++        }
++        return;
++    }
 +    for (y = 0; y < op->h; y++) {
-+        const uint8_t *src = op->sbase + y * op->sstride;
++        const uint8_t *src = sbase + y * op->sstride;
 +        uint8_t *dst = op->dbase + y * op->dstride;
 +
 +        if (op->cmd == CMD_BLIT_BLEND) {
@@ -529,12 +789,13 @@ index 0000000..0ed1104
 +static uint32_t nac_gal2d_exec(NacGal2DState *s, uint32_t cmd)
 +{
 +    NacGalOp op = { 0 };
++    NacGalScratch scratch = { .dev = s, .used = 0 };
 +    hwaddr budget = NAC_GAL2D_GVA_LIMIT;
-+    uint32_t status = nac_gal2d_prepare(&op, s->regs, cmd, &budget);
++    uint32_t status = nac_gal2d_prepare(&op, s->regs, cmd, &budget, &scratch);
 +
 +    s->pixels = 0;
 +    if (status == ST_OK) {
-+        nac_gal2d_paint(&op);
++        nac_gal2d_paint(s, &op);
 +        s->pixels = op.w * op.h;
 +    }
 +    nac_gal2d_release(&op);
@@ -559,6 +820,7 @@ index 0000000..0ed1104
 +{
 +    uint8_t ring[4 * (2 + BATCH_SLOTS * BATCH_WORDS)];
 +    NacGalOp ops[BATCH_SLOTS] = { 0 };
++    NacGalScratch scratch = { .dev = s, .used = 0 };
 +    hwaddr budget = NAC_GAL2D_GVA_LIMIT;
 +    uint32_t head, count, i, j, total = 0, status = ST_OK;
 +
@@ -581,7 +843,8 @@ index 0000000..0ed1104
 +        for (j = 1; j < BATCH_WORDS; j++) {
 +            r[R_WIDTH / 4 + j - 1] = ldl_le_p(desc + j * 4);
 +        }
-+        status = nac_gal2d_prepare(&ops[i], r, ldl_le_p(desc), &budget);
++        status = nac_gal2d_prepare(&ops[i], r, ldl_le_p(desc), &budget,
++                                   &scratch);
 +        if (status != ST_OK) {
 +            goto out;
 +        }
@@ -593,7 +856,7 @@ index 0000000..0ed1104
 +        total += pixels;
 +    }
 +    for (i = 0; i < count; i++) {
-+        nac_gal2d_paint(&ops[i]);
++        nac_gal2d_paint(s, &ops[i]);
 +    }
 +    s->pixels = total;
 +out:
@@ -653,6 +916,9 @@ index 0000000..0ed1104
 +    s->regs[R_BPP / 4] = 4;
 +    s->status = ST_OK;
 +    s->pixels = 0;
++    g_free(s->gva_scratch);
++    s->gva_scratch = NULL;
++    s->gva_scratch_cap = 0;
 +}
 +
 +static void nac_gal2d_realize(DeviceState *dev, Error **errp)
@@ -662,6 +928,15 @@ index 0000000..0ed1104
 +    memory_region_init_io(&s->iomem, OBJECT(s), &nac_gal2d_ops, s,
 +                          TYPE_NAC_GAL2D, NAC_GAL2D_SIZE);
 +    sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
++}
++
++static void nac_gal2d_unrealize(DeviceState *dev)
++{
++    NacGal2DState *s = NAC_GAL2D(dev);
++
++    g_free(s->gva_scratch);
++    s->gva_scratch = NULL;
++    s->gva_scratch_cap = 0;
 +}
 +
 +static const VMStateDescription vmstate_nac_gal2d = {
@@ -681,6 +956,7 @@ index 0000000..0ed1104
 +    DeviceClass *dc = DEVICE_CLASS(klass);
 +
 +    dc->realize = nac_gal2d_realize;
++    dc->unrealize = nac_gal2d_unrealize;
 +    /* the register file is the only state: migrate it so a
 +     * savevm/loadvm round-trip cannot desynchronise the guest library
 +     * from the device's view of the last command */

@@ -18,12 +18,14 @@ HOST = r"""
 #define MiB (1u << 20)
 #define g_try_malloc malloc
 #define g_free free
-static void release(uint8_t **p) { free(*p); }
-#define g_autofree __attribute__((cleanup(release)))
 typedef uint64_t hwaddr;
-typedef struct { uint32_t regs[16], status, pixels; } NacGal2DState;
+typedef struct {
+    uint32_t regs[16], status, pixels;
+    uint8_t *gva_scratch;
+    uint32_t gva_scratch_cap;
+} NacGal2DState;
 #define NAC_GAL2D(p) ((NacGal2DState *)(p))
-static uint8_t ram[16384];
+static uint8_t ram[32768];
 static int current_cpu = 1, maps, bells, singles, completions;
 static uint32_t fault, window[16];
 static NacGal2DState device;
@@ -142,6 +144,50 @@ int main(void) {
     nac_gal2d_write(&device,R_BATCH,BASE,4);
     assert(!device.status && device.pixels==2 && !maps);
     assert(ldl_le_p(ram+516)==0xffabcdef); /* ordered fill -> copy */
+
+    /*
+     * Two GVA snapshots in one batch share the device scratch.  The first
+     * is small (forces an initial 4 KiB allocation), the second grows the
+     * buffer to 8 KiB (the first staged snapshot must be copied, not lost),
+     * and the first op overwrites the second op's GVA source in RAM after
+     * both snapshots are taken: painting must use the submit-time snapshot.
+     */
+    {
+        uint8_t exp0[2048], exp1[6000];
+        for (unsigned i = 0; i < sizeof(exp0); i++)
+            exp0[i] = (uint8_t)(i * 13 + 5);
+        for (unsigned i = 0; i < sizeof(exp1); i++)
+            exp1[i] = (uint8_t)(i * 31 + 7);
+        memcpy(ram + 1024, exp0, sizeof(exp0));
+        memcpy(ram + 8192, exp1, sizeof(exp1));
+        memset(ram + 16384, 0xee, sizeof(exp1));
+        g_ring.head = 0;
+        g_ring.count = 2;
+        g_ring.slots[0] = (struct gal2d_desc){
+            CMD_BLIT_COPY, 512, 1, 8192, 2048, 1024, 2048,
+            0, 255, 4, GAL2D_FLAG_SRC_GVA };
+        g_ring.slots[1] = (struct gal2d_desc){
+            CMD_BLIT_COPY, 1500, 1, 16384, 6000, 8192, 6000,
+            0, 255, 4, GAL2D_FLAG_SRC_GVA };
+        memcpy(ram + BASE, &g_ring, sizeof(g_ring));
+        nac_gal2d_write(&device, R_BATCH, BASE, 4);
+        assert(!device.status && device.pixels == 512 + 1500 && !maps);
+        assert(device.gva_scratch && device.gva_scratch_cap >= 8048);
+        assert(!memcmp(ram + 8192, exp0, sizeof(exp0)));
+        assert(!memcmp(ram + 16384, exp1, sizeof(exp1)));
+        /* Same batch again reuses the grown scratch buffer. */
+        memcpy(ram + 1024, exp0, sizeof(exp0));
+        memcpy(ram + 8192, exp1, sizeof(exp1));
+        memset(ram + 16384, 0xee, sizeof(exp1));
+        memcpy(ram + BASE, &g_ring, sizeof(g_ring));
+        uint32_t cap = device.gva_scratch_cap;
+        uint8_t *ptr = device.gva_scratch;
+        nac_gal2d_write(&device, R_BATCH, BASE, 4);
+        assert(!device.status && device.pixels == 512 + 1500 && !maps);
+        assert(device.gva_scratch == ptr && device.gva_scratch_cap == cap);
+        assert(!memcmp(ram + 8192, exp0, sizeof(exp0)));
+        assert(!memcmp(ram + 16384, exp1, sizeof(exp1)));
+    }
     return 0;
 }
 """
