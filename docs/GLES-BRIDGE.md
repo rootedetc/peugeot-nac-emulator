@@ -18,6 +18,19 @@ Tests build a native library with CC and use local socket pairs. The separate
 ARM build uses Zig and Wave 4 eglibc from NAC_ASSETS (default
 `$HOME/Documents/peugeot`) or NAC_GAL_ZIG and NAC_GAL_ROOTFS overrides.
 
+## Host GLES readback
+
+`tools/gles_bridge/offscreen.py` creates a bounded RGBA8 GLES2 pbuffer on a
+dedicated thread and reads it back as top-down BGRA8. On macOS supply a trusted
+ANGLE distribution with Metal support. Run the optional pixel test with
+`NAC_TEST_GLES=1 NAC_GLES_LIBDIR=/path/to/angle python3 -m unittest discover -s tests -p test_gles_offscreen.py`.
+If the libraries use @rpath, provide the same directory in DYLD_LIBRARY_PATH
+for this process. Linux defaults to system EGL and GLES with a surfaceless
+display. The test checks row direction and channel order using a scissored
+clear. It does not exercise Qt, the guest transport or the HMI. The host
+context is deliberately isolated from the validation protocol until real
+guest GL dispatch and presentation are available.
+
 ## Contract
 
 Use one dedicated connected stream socket per session, one calling thread,
