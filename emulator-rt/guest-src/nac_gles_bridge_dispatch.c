@@ -5,6 +5,12 @@
 #include "nac_gles_present.h"
 #include <dlfcn.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <pthread.h>
 #include <string.h>
 
 typedef unsigned U;
@@ -16,14 +22,52 @@ static _Thread_local struct {
     U shader[2], compiled[2], attached[2], program, linked;
 } state;
 
+/* Only launcher-created sockets belong to the mirror. */
+static pthread_key_t stream_key;
+static pthread_once_t stream_once = PTHREAD_ONCE_INIT;
+static int key_ready;
+static void close_stream(void *token) { close((int)(intptr_t)token - 1); }
+static void make_key(void) { key_ready = !pthread_key_create(&stream_key, close_stream); }
+static void retire(void)
+{
+    state.client.caps = 0;
+    pthread_once(&stream_once, make_key);
+    void *token = key_ready ? pthread_getspecific(stream_key) : NULL;
+    if (token && !pthread_setspecific(stream_key, NULL)) close_stream(token);
+}
+
 /* The caller retains the stream and must detach before closing it. */
 int ng_attach(int fd)
 {
+    retire();
     memset(&state, 0, sizeof state);
     return ng_start(&state.client, fd, NG_CORE | NG_RENDER);
 }
 
-static void retire(void) { state.client.caps = 0; }
+static int bridge_enabled(void);
+
+static void connect_mirror(void)
+{
+    const char *port = getenv("NAC_GLES_PORT");
+    if (!bridge_enabled() || !port || strcmp(port, "49562")) return;
+    struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(49562),
+                               .sin_addr.s_addr = htonl(0x0a000202)}; /* slirp */
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return;
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) || fcntl(fd, F_SETFL, O_NONBLOCK)) goto fail;
+    if (connect(fd, (struct sockaddr *)&addr, sizeof addr)) {
+        struct pollfd p = {fd, POLLOUT, 0};
+        int error = 0;
+        socklen_t len = sizeof error;
+        if (errno != EINPROGRESS || poll(&p, 1, 300) != 1 ||
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) || error) goto fail;
+    }
+    if (ng_attach(fd) && key_ready &&
+        !pthread_setspecific(stream_key, (void *)(intptr_t)(fd + 1))) return;
+    retire();
+fail:
+    close(fd);
+}
 static int active(void) { return state.client.caps && state.current; }
 
 #define NEXT(fn) ((__typeof__(&fn))dlsym(RTLD_NEXT, #fn))
@@ -38,12 +82,16 @@ E eglCreateContext(E display, E config, E share, const int *attrs)
 {
     __typeof__(&eglCreateContext) next = NEXT(eglCreateContext);
     E ctx = next ? next(display, config, share, attrs) : NULL;
+    if (ctx && !state.client.caps && !state.context && !share && attrs &&
+        attrs[0] == 0x3098 && attrs[1] == 2 && attrs[2] == 0x3038)
+        connect_mirror();
     if (!ctx || !state.client.caps) return ctx;
     if (state.context || share || !attrs || attrs[0] != 0x3098 ||
         attrs[1] != 2 || attrs[2] != 0x3038) {
         retire();
     } else if (ng_call(&state.client, NG_CREATE_CONTEXT, (U[]){2,0}, 2,
                        NULL, 0, &state.host)) state.context = ctx;
+    else retire();
     return ctx;
 }
 
@@ -60,7 +108,7 @@ U eglMakeCurrent(E display, E draw, E read, E ctx)
     if (ctx) state.surface = draw;
     state.current = !!ctx;
     U args[] = {ctx ? state.host : 0, !!ctx, !!ctx};
-    ng_call(&state.client, NG_MAKE_CURRENT, args, 3, NULL, 0, NULL);
+    if (!ng_call(&state.client, NG_MAKE_CURRENT, args, 3, NULL, 0, NULL)) retire();
     return ok;
 }
 
@@ -91,6 +139,7 @@ int ng_present_bgra(E surface, void *pixels, U width, U height, U stride,
     if (ok)
         for (U y = 0; y < height; ++y)
             memcpy((unsigned char *)pixels + (size_t)y*stride, frame + y*row, row);
+    if (!ok) retire();
     free(frame);
     return ok;
 }
@@ -103,8 +152,8 @@ U eglSwapBuffers(E display, E surface)
     E uncaptured = state.swapping;
     state.swapping = NULL;
     const char *enabled = getenv("NAC_GLES_BRIDGE");
-    if (ok && uncaptured && enabled && !strcmp(enabled, "1"))
-        ng_call(&state.client, NG_SWAP, (U[]){1}, 1, NULL, 0, NULL);
+    if (ok && uncaptured && enabled && !strcmp(enabled, "1") &&
+        !ng_call(&state.client, NG_SWAP, (U[]){1}, 1, NULL, 0, NULL)) retire();
     return ok;
 }
 
@@ -120,7 +169,7 @@ void glClear(U mask)
 {
     FORWARD(glClear, mask);
     if (mask != 0x4000) { retire(); return; }
-    ng_call(&state.client, NG_CLEAR_RGBA8, state.rgba, 4, NULL, 0, NULL);
+    if (!ng_call(&state.client, NG_CLEAR_RGBA8, state.rgba, 4, NULL, 0, NULL)) retire();
 }
 
 U glCreateShader(U type)
@@ -150,8 +199,8 @@ void glCompileShader(U id)
     if (!buf) { retire(); return; }
     source(id, n, &written, buf);
     if (written <= 0 || written >= n) retire();
-    else ng_compile_shader(&state.client, i ? 0x8b30 : 0x8b31, buf, written,
-                           &state.compiled[i]);
+    else if (!ng_compile_shader(&state.client, i ? 0x8b30 : 0x8b31, buf, written,
+                           &state.compiled[i])) retire();
     free(buf);
 }
 
@@ -170,14 +219,14 @@ void glLinkProgram(U program)
     FORWARD(glLinkProgram, program);
     if (program != state.program || !state.attached[0] || !state.attached[1] ||
         !state.compiled[0] || !state.compiled[1]) { retire(); return; }
-    ng_link_program(&state.client, state.compiled[0], state.compiled[1], &state.linked);
+    if (!ng_link_program(&state.client, state.compiled[0], state.compiled[1], &state.linked)) retire();
 }
 
 void glUseProgram(U program)
 {
     FORWARD(glUseProgram, program);
     if (!state.linked || program != state.program) { retire(); return; }
-    ng_use_program(&state.client, state.linked);
+    if (!ng_use_program(&state.client, state.linked)) retire();
 }
 
 /* Read live client arrays at draw time. Never dereference a VBO offset. */
@@ -198,8 +247,8 @@ void glDrawArrays(U mode, int first, int count)
     }
     pointer(0, 0x8645, &xy);
     if (!xy) { retire(); return; }
-    if (ng_position2f(&state.client, (const float *)xy + 2*first, count))
-        ng_draw_triangles(&state.client, 0, count);
+    if (!ng_position2f(&state.client, (const float *)xy + 2*first, count) ||
+        !ng_draw_triangles(&state.client, 0, count)) retire();
 }
 
 /* EGLSurface is opaque and distinct from both Wayland handles. */

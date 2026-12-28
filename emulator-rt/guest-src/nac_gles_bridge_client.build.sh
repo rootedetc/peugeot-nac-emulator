@@ -20,7 +20,7 @@ for src do
 done
 set -- "$obj"/*.o "$root/lib/libc.so.6"
 if [ "${NAC_GLES_DISPATCH:-0}" = 1 ]; then
-    set -- "$@" "$root/lib/libdl.so.2" "$root/lib/ld-linux-armhf.so.3"
+    set -- "$@" "$root/lib/libpthread.so.0" "$root/lib/libdl.so.2" "$root/lib/ld-linux-armhf.so.3"
 fi
 "$zig" ld.lld -m armelf_linux_eabi -shared --hash-style=both --no-undefined \
     --allow-shlib-undefined -soname libNacGlesBridge.so -o "$out" "$@"

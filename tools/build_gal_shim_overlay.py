@@ -550,6 +550,11 @@ def input_material(mode: str, base: Path, libgal: Path | None,
         f'diag={1 if diag else 0}',
         f'stock_ui={1 if stock_ui else 0}',
     ]
+    if env.get('NAC_GLES_BRIDGE') == '1':
+        if mode != 'shim' or not libgal or not wayland_egl:
+            raise SystemExit('NAC_GLES_BRIDGE requires GAL and Wayland shims')
+        material.append('gles=' + overlay_cache.fingerprint_file(
+            Path(libgal).with_name('libNacGlesBridge.so')))
     for key in GAL_ENV_KEYS:
         if key == 'NAC_VUC_HOME_TRIGGER_PATH':
             # Only its presence is consulted (the path is per-launch/tmp);
@@ -957,8 +962,16 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
             probe = _build_guest_so(name, ROOT / 'emulator-rt/guest-src/nac_egl_swap_trace.c',
                                     _zig_binary())
             members.append(('nac-full/helpers/' + name, probe, 0o755))
+        bridge = os.environ.get('NAC_GLES_BRIDGE') == '1'
+        if bridge:
+            name = 'libNacGlesBridge.so'
+            members.append(('nac-full/helpers/' + name,
+                            Path(libgal).with_name(name).read_bytes(), 0o755))
         for unit in mesa_wayland_units:
             body = MESA_WAYLAND_DROPIN_BODY
+            if bridge:
+                body = body.replace(b'LD_PRELOAD=', b'LD_PRELOAD=/tmp/nac/libNacGlesBridge.so:')
+                body += b'Environment=NAC_GLES_BRIDGE=1\nEnvironment=NAC_GLES_PORT=49562\n'
             if trace_swap:
                 body = body.replace(b'LD_PRELOAD=', b'LD_PRELOAD=/tmp/nac/libNacEglSwapTrace.so:')
                 body += (b'Environment=NAC_WLEGL_TRACE=1\n'

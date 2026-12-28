@@ -370,6 +370,7 @@ while [ "$#" -gt 0 ]; do
             shift ;;
         --vcar) vcar_flag=1; shift ;;
         --no-vcar) NAC_STOCK_VCAR=0; export NAC_STOCK_VCAR; shift ;;
+        --gles-bridge) export NAC_GLES_BRIDGE=1; shift ;;
         --net) net_flag=1; shift ;;
         --no-net) NAC_NATIVE_NET=0; export NAC_NATIVE_NET; shift ;;
         --mem)
@@ -390,6 +391,7 @@ DISPLAY or WAYLAND_DISPLAY is set and the QEMU build includes SDL2.
 With no options the launcher opens the stock UI with HMI apps and a virtual
 car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
 
+  --gles-bridge           Experimental GLES2 mirror (stock UI with --net)
   --light                 Cold boot without SWL installer and MirrorLink
   --light-no-nav          Also disable navapp and navkit for non-navigation tests
   --full                  Stock UI plus Phone/BT, Wi-Fi and radio mocks
@@ -844,6 +846,17 @@ fi
 # fails here instead of silently booting something else.
 gal_stub=${NAC_STOCK_GALCORE_STUB:-0}
 gal_shim=${NAC_STOCK_GAL_SHIM:-0}
+gles_bridge=${NAC_GLES_BRIDGE:-0}
+case $gles_bridge in
+    0) ;;
+    1)
+        if [ "$stock_ui:$gal_shim:$gal_stub:$net" != 1:1:1:1 ] || [ -n "$snapshot_mode" ]; then
+            echo "NAC_GLES_BRIDGE=1 requires --stock-ui --net with GAL shim and no snapshot" >&2
+            exit 2
+        fi
+        net_auto=0 ;;
+    *) echo "NAC_GLES_BRIDGE must be 0 or 1" >&2; exit 2 ;;
+esac
 gal2d=${NAC_GAL2D:-1}
 case $gal_stub in 0|1) ;; *) echo "NAC_STOCK_GALCORE_STUB must be 0 or 1 (got $gal_stub)" >&2; exit 2 ;; esac
 case $gal_shim in 0|1) ;; *) echo "NAC_STOCK_GAL_SHIM must be 0 or 1 (got $gal_shim)" >&2; exit 2 ;; esac
@@ -1602,7 +1615,12 @@ if [ "$audio_device" = usb ]; then
         fi
     fi
 fi
+gles_pid=
 cleanup_native() {
+    if [ -n "$gles_pid" ]; then
+        kill "$gles_pid" 2>/dev/null || true
+        wait "$gles_pid" 2>/dev/null || true
+    fi
     if [ -n "${bt_hci_pid:-}" ]; then
         kill "$bt_hci_pid" 2>/dev/null || true
     fi
@@ -1813,6 +1831,10 @@ EOF
         gal_mode=stub
         if [ "$gal_shim" = 1 ]; then gal_mode=shim; fi
         mkdir -p "$tmp/gal"
+        if [ "$gles_bridge" = 1 ]; then
+            NAC_ASSETS="$assets" NAC_GAL_ZIG="$zig" NAC_GLES_HOST=0 NAC_GLES_DISPATCH=1 \
+                sh emulator-rt/guest-src/nac_gles_bridge_client.build.sh "$tmp/gal/libNacGlesBridge.so"
+        fi
         gal_mt_touch=0
         if [ "$input_fix" = 1 ] && [ "$mt_touch" = 1 ]; then gal_mt_touch=1; fi
         gal_jukebox=0
@@ -3092,6 +3114,19 @@ if [ "${NAC_NATIVE_PRINT_ARGV:-0}" = 1 ]; then
     # with --net. Two argv words either way (`-nic`, spec).
     echo "NAC_NATIVE_ARGV_NIC -nic $net_nic_spec"
     exit 0
+fi
+if [ "$gles_bridge" = 1 ]; then
+    python3 -m tools.gles_bridge.listener "$tmp/gles.ready" &
+    gles_pid=$!
+    attempts=100
+    while [ ! -f "$tmp/gles.ready" ]; do
+        if ! kill -0 "$gles_pid" 2>/dev/null || [ "$attempts" -eq 0 ]; then
+            echo "NGLS listener failed to start on 127.0.0.1:49562" >&2
+            exit 1
+        fi
+        attempts=$((attempts - 1))
+        sleep 0.05
+    done
 fi
 # Host pointer-grab guard, built into this run's private temp dir (see
 # display_arg above). Fail-open: with no host compiler the lane still runs with

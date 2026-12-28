@@ -1,12 +1,33 @@
 # Wave 4 GLES bridge foundation
 
 The default path stays Mesa 13 softpipe → Wayland wl_shm → Winston → fb0.
-Nothing loads this client automatically. `NG_HARNESS` validates commands and
+The default boot loads no bridge. `NG_HARNESS` validates commands and
 allocates synthetic handles; a successful harness swap only increments a
 counter. `NG_RENDER` is an opt-in host-backed GLES2 renderer that executes the
 validated stream in an offscreen EGL/GLES2 context and reads frames back on
-`SWAP`. Guest Qt integration, presentation and live QEMU wiring are still not
-enabled; no speedup or full GPU compatibility is claimed.
+`SWAP`. Live guest Qt5 presentation and frame rate remain unverified.
+
+## Experimental stock boot
+
+On Linux with EGL/GLES2 installed, run
+
+```sh
+./run-native-qemu.sh --stock-ui --net --gles-bridge
+```
+
+On macOS set `NAC_GLES_LIBDIR` to a trusted ANGLE Metal directory first
+(see below). `NAC_GLES_BRIDGE=1` is equivalent to the flag. Use a cold boot
+with the GAL shim and libslirp. Snapshot modes are rejected. The launcher
+starts a loopback-only listener on TCP 49562 and stops it on exit. Use a
+trusted host and guest since local clients can submit shaders. The listener
+allows eight sessions with a 30-second socket timeout.
+
+Only opted-in Mesa service drop-ins preload the RAM-built dispatch library.
+An eligible unshared ES2 context connects to 10.0.2.2:49562 via slirp.
+The shader mirror targets 1920×720. The Wayland interposer requests BGRA8
+before attach for tracked buffers. Size mismatches and failed readbacks
+leave Mesa bytes intact. An incomplete mirror can still produce incorrect
+pixels. This is diagnostic and makes no speedup claim.
 
 ## Offline use
 
@@ -105,8 +126,7 @@ fallback to its caller. It does not interpose on EGL or migrate GL state.
 Build with `NAC_GLES_DISPATCH=1` using the same build script. Load before
 globally visible EGL/GLES libraries, set `NAC_GLES_BRIDGE=1` and call
 `ng_attach(connected_fd)` before creating a context on that thread. The caller
-owns the socket. Call `ng_attach(-1)` before closing it. No launcher enables
-this. A failed handshake leaves only the real next calls active.
+owns the socket. Call `ng_attach(-1)` before closing it. The stock opt-in manages its own sockets. A failed handshake leaves only the real next calls active.
 
 Mesa receives each call once and owns guest handles, glReadPixels and presentation.
 The mirror queries Mesa's compiled shader sources and live attribute zero at
@@ -125,8 +145,8 @@ Call `nac_wlegl_before_attach` after filling a released ARGB8888 or XRGB8888
 buffer, immediately before attaching it to the window's Wayland surface.
 The bridge stages packed BGRA8 and copies complete rows only after success,
 preserving padding. Always continue with the ordinary attach. A zero result
-leaves softpipe bytes intact. Only the offline fixture calls these hooks.
-Stock Mesa still uses host-only SWAP when the mirror is active.
+leaves softpipe bytes intact. The dispatch preload intercepts Wayland 1.3 marshal-array constructors
+to call these hooks. Missed attaches use host-only SWAP.
 Do not enable this for arbitrary GLES workloads.
 Run `python3 -m unittest discover -s tests -p 'test_gles*.py'` for offline
 checks including the next-library fixture and ARM build when assets exist.
@@ -136,26 +156,15 @@ pixels from the host's 32×32 BGRA capture.
 
 ## Integration sequence
 
-1. Check guest kernel support and machine wiring for virtio-vsock. Otherwise
-   connect a dedicated virtio-serial port to a private QEMU socket chardev
-   and relay through a guest socket pair. The C transport uses send/recv,
-   so a raw serial fd needs an adapter. Bound host idle time and session
-   resources, and invalidate sessions across snapshot restore.
+1. Verify the slirp handshake, buffer lifecycle and actual visible output
+   on a cold guest boot. Measure transaction timeouts and frame rate.
 2. Extend dispatch to eglGetProcAddress and full context lifetime.
    Preserve the Mesa ARM32 40-byte wl_egl_window layout and Vivante guard in
    nac_wayland_egl.c. Track surface IDs in a side table with resize and destroy
    events. Extend the protocol for surface sizes, shader source, compile/link,
    uniforms, bindings, vertex data, GL errors and deletion before enabling
    rendering. Batch commands after measuring synchronous round trips.
-3. Map validated handles to offscreen GLES2 contexts on a host render thread.
-   Select ANGLE Metal on macOS and EGL surfaceless/pbuffer on Linux with
-   native GLES or ANGLE Vulkan. Probe actual extensions and advertise NG_RENDER
-   only after a working presentation path exists.
-4. Add a bounded frame return path with dimensions, stride, format and fences.
-   First read back into released guest wl_shm buffers, handling orientation
-   and channel conversion. Attach, damage and commit to the original surface.
-   Keep Winston composition, GAL2D MMIO blits and LCDIF scanout separate.
-   Correlate NAC_WLEGL and NAC_EGL_SWAP with compositor submissions and visible
+3. Correlate NAC_WLEGL and NAC_EGL_SWAP with compositor submissions and visible
    frames. Preserve application EGL errors and test disconnect recovery.
 
 vehicle_tested=false, installable=false, installability_verified=false
