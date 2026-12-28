@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.0
+
+### Highlights
+- **GAL2D SIMD & ABI v3 hardware offload:** bit-exact SSE2/NEON straight-alpha blend (~5.1× faster at 1920×720) and fill (~1.5×), reusable device-owned GVA scratch buffer, plus host-offloaded global-opacity fades, premultiplied blends, and nearest-neighbor scaled blits (with v1/v2 backwards compatibility).
+- **Instant snapshot seeding & launch latency:** Linux `FICLONE` / sparse `SEEK_DATA` / `copy_file_range` and macOS `clonefile` fast seeding in `qemu-snapshot-seed.patch` (<50 ms QEMU restore on a 624 MB snapshot), `qemu_sha256` caching, 15 ms VUC host polling, and cached `--audio-live` probe verdict.
+- **Bidirectional BSI/CAN ↔ VUC ECSPI1 bridge:** opt-in `NAC_VUC_TX_CAPTURE_PATH` guest→host TX capture (verified live with 9 checksum-valid guest RTP frames), byte-compatible Rust RTP/queue/TX bridge in `launcher-rs`, and Python/cockpit TCP ↔ VUC bridging.
+- **Opt-in host GLES2 renderer (`NG_RENDER`):** wired real Linux EGL/GLES2 (and macOS ANGLE/Metal) offscreen execution into `tools/gles_bridge/host_dispatch.py` (~63.7 fps at 1920×720 on Linux Mesa Intel Iris Xe; standalone/opt-in foundation).
+- **Linux launcher, AppImage & Wave 4 guest-hook fixes:** fixed Wave 4 BusyBox v1.21.1 `command -v` / `timeout -t` guest-hook hang (verified live `NAC_USER_HOOKS_DONE n=1 fail=0`), added `PR_SET_PDEATHSIG`/signal teardown & AppImage manifest/Exec fixes, and brought `tools/check_host.sh` to 0 failures across 2,132 tests.
+
+### Known limits
+- `NG_RENDER` is not yet wired into guest Qt5 apps.
+- `--full --loadvm` still repacks overlays before QEMU exec.
+- Single-boot 6/6 HMI apps and live audio sink routing are still in progress.
+
 ## v0.3.1
 
 ### Highlights
