@@ -253,13 +253,55 @@ def overlay(statusline=None, mock_vehicle=None):
     return builder.finish()
 
 
+def build_overlay_file(out, helper=None, mock_vehicle=None, env=None):
+    """Build/cache the vcar overlay cpio.gz at `out`."""
+    import overlay_cache
+    env = os.environ if env is None else env
+    out = Path(out)
+    helper = Path(helper) if helper is not None else None
+    mock_vehicle = Path(mock_vehicle) if mock_vehicle is not None else None
+    material = [
+        "code=" + overlay_cache.fingerprint_file(Path(__file__)),
+        "hmi_apps_probe=" + overlay_cache.fingerprint_file(
+            Path(native_hmi_apps_probe.__file__)),
+        "make_rct_fixture=" + overlay_cache.fingerprint_file(
+            Path(make_rct_fixture.__file__)),
+        "stock_full_boot=" + overlay_cache.fingerprint_file(
+            Path(stock.__file__)),
+        "overlay_tree=" + overlay_cache.tree_fingerprint(OVERLAY),
+    ]
+    for name in APPS:
+        material.append(
+            f"pcl_{name}=" + overlay_cache.fingerprint_file(
+                stock.asset_path(f"emulator-rt/guest/assets/pcl-{name}.txt"),
+                required=False))
+    material.append("pcl_seed=" + overlay_cache.fingerprint_file(
+        stock.asset_path("emulator-rt/guest/libNacPclSeed.so"),
+        required=False))
+    for key in ("NAC_MOCK_VEHICLE_OBSERVE", "NAC_TCG_WATCHDOG",
+                "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE",
+                "NAC_TCG_RADIO_BUDGET", "NAC_NATIVE_VUC_SYNC"):
+        material.append(f"env {key}=" + str(env.get(key, "<unset>")))
+    for label, path in (("statusline", helper),
+                        ("mock_vehicle", mock_vehicle)):
+        if path is None:
+            material.append(f"{label}=none")
+        else:
+            material.append(f"{label}=" + overlay_cache.fingerprint_file(path))
+    material.append("codec=gzip-mtime0-default")
+    overlay_cache.cached_bytes(
+        "vcar-overlay", material, out,
+        lambda: gzip.compress(overlay(helper, mock_vehicle), mtime=0),
+        mode=0o644)
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) in (3, 4, 5) and sys.argv[1] == "--overlay-out":
         out = Path(sys.argv[2])
         helper = Path(sys.argv[3]) if len(sys.argv) >= 4 else None
         mock_vehicle = Path(sys.argv[4]) if len(sys.argv) == 5 else None
-        out.write_bytes(gzip.compress(overlay(helper, mock_vehicle), mtime=0))
+        build_overlay_file(out, helper, mock_vehicle)
     else:
         path = stock.build_image(True)
         with path.open("ab") as archive:

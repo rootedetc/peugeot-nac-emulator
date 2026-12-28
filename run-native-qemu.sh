@@ -234,6 +234,20 @@ set -eu
 # compositor-scoped libGAL shim). A restrictive host umask (e.g. 0007) otherwise
 # packs directories as 0770 root:root and silently forces stock libGAL.
 umask 022
+# Shared host cache root for derived artifacts (packed overlays, probe
+# verdicts, ...). Callers can override it; the default matches the historical
+# XDG per-user cache used by the USB-audio probe. NAC_BUILD_CACHE=0 disables
+# every consumer of this cache (the builders then take the direct path).
+if [ -z "${HOST_CACHE_DIR:-}" ]; then
+    _cache_home=${XDG_CACHE_HOME:-${HOME:-}}
+    if [ -n "$_cache_home" ]; then
+        HOST_CACHE_DIR=$_cache_home/psa-nac-emulator
+    fi
+fi
+if [ -n "${HOST_CACHE_DIR:-}" ]; then
+    export HOST_CACHE_DIR
+fi
+unset _cache_home
 # Homebrew e2fsprogs is keg-only on macOS: mkfs.ext4/debugfs live under
 # opt/e2fsprogs/sbin and are otherwise invisible to PATH lookups. Prepend
 # those dirs when they exist so persist staging and nav-map debugfs dumps
@@ -1799,6 +1813,26 @@ EOF
         gal_mode=stub
         if [ "$gal_shim" = 1 ]; then gal_mode=shim; fi
         mkdir -p "$tmp/gal"
+        gal_mt_touch=0
+        if [ "$input_fix" = 1 ] && [ "$mt_touch" = 1 ]; then gal_mt_touch=1; fi
+        gal_jukebox=0
+        if [ -n "$usb_mp3" ] || [ "$audio_live" = 1 ] || \
+           [ -n "${NAC_AUDIO_SOCK:-}" ] || [ "$stock_ui" = 1 ]; then
+            gal_jukebox=1
+        fi
+        if [ -f tools/gal_block.py ]; then
+            python3 tools/gal_block.py \
+                --tmp "$tmp" --assets "$assets" --zig "$zig" \
+                --base "$base" --mode "$gal_mode" \
+                --gal-shim "$gal_shim" --gal2d "$gal2d" \
+                --stock-ui "$stock_ui" --prepare-only "$prepare_only" \
+                --diag "$gal_diag" --home-call "$home_call" \
+                --home-bus "$home_bus" --vuc-watch "$vuc_watch" \
+                --mt-touch "$gal_mt_touch" \
+                --mt-touch-out "$tmp/input/nac-full/scripts/nac-mt-touch-bridge" \
+                --jukebox "$gal_jukebox" \
+                --jukebox-out "$tmp/nac-jukebox-count"
+        else
         libgal_arg=""
         wlegl_arg=""
         gal2d_map_arg=""
@@ -1887,11 +1921,18 @@ EOF
             --mode "$gal_mode" --base "$base" $libgal_arg $wlegl_arg \
             $gal2d_map_arg $stock_ui_payload \
             --out "$tmp/gal.cpio.gz" $diag $listing
+        fi
         gal_cpio="$tmp/gal.cpio.gz"
     fi
     mesa_cpio=""
     if [ "$gal_shim" = 1 ]; then
-        if python3 tools/build_mesa_display_overlay.py --check-base "$base"; then
+        if [ -f tools/mesa_block.py ]; then
+            python3 tools/mesa_block.py --tmp "$tmp" --assets "$assets" \
+                --base "$base"
+            if [ -f "$tmp/mesa-display.cpio.gz" ]; then
+                mesa_cpio="$tmp/mesa-display.cpio.gz"
+            fi
+        elif python3 tools/build_mesa_display_overlay.py --check-base "$base"; then
             echo "NAC_STOCK_MESA_DISPLAY state=present-in-base"
         else
             mesa_guest_root="$PWD/emulator-rt/guest"
@@ -1949,6 +1990,9 @@ EOF
             # CAP_SYS_MODULE, which wayland.service's restrict.conf drops;
             # the unit's READY edge guarantees the node before the seat
             # script runs).
+            if [ -x "$tmp/input/nac-full/scripts/nac-mt-touch-bridge" ]; then
+                :
+            else
             python3 tools/host_build_cache.py --name mt-touch-bridge \
                 --out "$tmp/input/nac-full/scripts/nac-mt-touch-bridge" \
                 --out-env NAC_MT_OUT \
@@ -1956,6 +2000,7 @@ EOF
                 --key-file emulator-rt/guest-src/nac_mt_touch_bridge.c \
                 --tool "$zig" \
                 -- sh emulator-rt/guest-src/build_nac_mt_touch_bridge.sh
+            fi
             cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.sh \
                "$tmp/input/nac-full/scripts/nac-mt-touch.sh"
             cp emulator-rt/guest/stock-overlay/gal-shim/nac-mt-touch.rules \
@@ -2035,6 +2080,13 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
     fi
     vuc_audio_cpio=""
     if [ "$vuc_audio_offline" = 1 ]; then
+        vuc_audio_cpio="$tmp/vuc-audio.cpio.gz"
+        if NAC_ASSETS="$assets" python3 tools/build_vuc_audio_overlay.py \
+                --out "$vuc_audio_cpio" --work "$tmp/vuc-audio" \
+                --assets "$assets" --zig "$zig"; then
+            :
+        else
+        vuc_audio_cpio=""
         vuc_audio_dir="$tmp/vuc-audio/nac-full"
         adapter_dropin="$vuc_audio_dir/run/systemd/system/ovip-core-audio-system-adapter.service.d"
         mkdir -p "$vuc_audio_dir/helpers" "$vuc_audio_dir/scripts" "$adapter_dropin"
@@ -2076,6 +2128,7 @@ EOF
         vuc_audio_cpio="$tmp/vuc-audio.cpio.gz"
         gzip -c "$tmp/vuc-audio.cpio" > "$vuc_audio_cpio"
         echo "NAC_STOCK_VUC_AUDIO_OFFLINE overlay=$vuc_audio_cpio"
+        fi
     fi
     hmi_lang_cpio=""
     if [ "$stock_ui" = 1 ]; then
@@ -2089,9 +2142,10 @@ EOF
     lang_qm="$tmp/lang/nac-full/scripts/lang/en-EN.qm"
     if [ -s "$lang_tar" ]; then
         mkdir -p "${lang_qm%/*}"
-        if tar -xzf "$lang_tar" -O \
-                ./media/datastore/ui/HMILanguages/en-EN.qm > "$lang_qm" 2>/dev/null &&
-                [ -s "$lang_qm" ]; then
+        if python3 tools/overlay_cache.py tar-member \
+                --name hmi-lang-qm --archive "$lang_tar" \
+                --member ./media/datastore/ui/HMILanguages/en-EN.qm \
+                --out "$lang_qm" && [ -s "$lang_qm" ]; then
             (cd "$tmp/lang" && find nac-full -print | sort | cpio -o -H newc > "$tmp/lang.cpio")
             hmi_lang_cpio="$tmp/lang.cpio.gz"
             gzip -c "$tmp/lang.cpio" > "$hmi_lang_cpio"
@@ -2110,6 +2164,11 @@ EOF
     vcar_cpio=""
     if [ "$vcar" = 1 ]; then
         vcar_cpio="$tmp/vcar.cpio.gz"
+        if [ -f tools/vcar_block.py ]; then
+            python3 tools/vcar_block.py \
+                --tmp "$tmp" --assets "$assets" --zig "$zig" \
+                --prepare-only "$prepare_only"
+        else
         NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
             --name statusline-shm \
             --out "$tmp/libNacStatuslineShm.so" \
@@ -2141,6 +2200,7 @@ EOF
             gzip -dc "$vcar_cpio" | cpio -it 2>/dev/null \
                 | grep -E 'libNac(MockVehicle|StatuslineShm|PclSeed)\.so' \
                 | sed 's/^/NAC_STOCK_VCAR_HELPER /'
+        fi
         fi
     fi
     radio_mock_cpio=""
@@ -2283,7 +2343,10 @@ EOF
     # default stock UI boot's jukebox observer.
     if [ -n "$usb_mp3" ] || [ "$audio_live" = 1 ] || [ -n "${NAC_AUDIO_SOCK:-}" ] || [ "$stock_ui" = 1 ]; then
         jukebox_count_bin="$tmp/nac-jukebox-count"
-        if NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+        if [ -x "$jukebox_count_bin" ]; then
+            chmod 0755 "$jukebox_count_bin"
+            echo "NAC_JUKEBOX_COUNT path=$jukebox_count_bin source=built"
+        elif NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
                 --name jukebox-count --out "$jukebox_count_bin" \
                 --key-file emulator-rt/guest-src/build_jukebox_count.sh \
                 --key-file emulator-rt/guest-src/nac_jukebox_count.c \
@@ -2566,6 +2629,14 @@ EOF
     # Refresh the entry point and its helpers even with a cached stock initrd.
     compat_root="$tmp/compat/nac-full"
     compat_src=emulator-rt/guest/stock-overlay
+    if [ -f tools/stage_compat_overlay.py ]; then
+        python3 tools/stage_compat_overlay.py \
+            --out "$tmp/compat.cpio.gz" \
+            --boot-initrd "$tmp/boot.img" \
+            --assets "$assets" \
+            --zig "${zig:-}" \
+            --prepare-only "${prepare_only:-0}"
+    else
     mkdir -p "$compat_root/scripts"
     cp "$compat_src/stage.sh" "$compat_root/"
     for helper in compat-stage gyro-fifo sensordatatx-ready sensordatatx-wait; do
@@ -2633,6 +2704,7 @@ EOF
     stage_compat_lib "${NAC_FB2_SHIM:-0}" fb2 libNacFb2Shim.so libNacfb2Shim.so
     (cd "$tmp/compat" && find nac-full -print | sort | cpio -o -H newc > "$tmp/compat.cpio")
     gzip -c "$tmp/compat.cpio" >> "$tmp/boot.img"
+    fi
     if [ "$light" = 1 ]; then
         light_root="$tmp/light/nac-full/run/systemd/system"
         for unit in ovip-sys-swl-app-installer ovip-sys-mirrorlink; do
@@ -2733,14 +2805,11 @@ if [ -n "$snapshot_mode" ]; then
         export NAC_SNAPSHOT_CAPTURE=1
     else
         echo "NAC_SNAPSHOT_INSPECT dir=$snapshot_dir" >&2
-        # Human topology summary first; validate still fail-closes the resume.
+        # Human topology summary plus fail-closed validate in one invocation.
         # shellcheck disable=SC2086
-        python3 tools/native_snapshot.py inspect "$snapshot_dir" \
-            --qemu "$qemu" $snapshot_topology_args >&2 || true
-        # shellcheck disable=SC2086
-        python3 tools/native_snapshot.py validate "$snapshot_dir" \
+        python3 tools/native_snapshot.py inspect "$snapshot_dir" --validate \
             --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} \
-            $snapshot_topology_args || {
+            $snapshot_topology_args >&2 || {
             echo "run-native-qemu.sh: --loadvm refused $snapshot_dir (missing, corrupt, unsaved, or incompatible snapshot)" >&2
             echo "  re-run: python3 tools/native_snapshot.py inspect $snapshot_dir --qemu $qemu $snapshot_topology_args" >&2
             exit 2
@@ -2792,7 +2861,7 @@ if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
 fi
 if [ "$nav_map_flag" = 0 ] && [ -n "${usb_mp3_img:-}" ] && [ -z "${vuc_qemu_args:-}" ]; then
-    set -- "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on" \
+    set -- "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on,cache=unsafe" \
         -device "usb-storage,drive=nacjukebox,bus=usb-bus.0" "$@"
 fi
 audio_sock=""
@@ -2894,13 +2963,13 @@ if [ "$nav_map_flag" = 1 ]; then
         _desc=""
         _d1="" _d2="" _d3="" _d4="" _d5="" _d6=""
         if [ -n "${usb_mp3_img:-}" ]; then
-            _d1="file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on"
+            _d1="file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on,cache=unsafe"
             _d2="scsi-hd,drive=nacjukebox,id=nacjukebox-hd,bus=nacusbstorage.0,scsi-id=0,lun=$_lun"
             _desc="lun$_lun=nacjukebox"
             _lun=$((_lun + 1))
         fi
         if [ -n "$nav_persist_img" ]; then
-            _d3="file=$nav_persist_img,if=none,id=nacvucpersist,format=raw,snapshot=on"
+            _d3="file=$nav_persist_img,if=none,id=nacvucpersist,format=raw,snapshot=on,cache=unsafe"
             _d4="scsi-hd,drive=nacvucpersist,id=nacvucpersist-hd,bus=nacusbstorage.0,scsi-id=0,lun=$_lun"
             _desc="${_desc:+$_desc,}lun$_lun=nacvucpersist"
             _lun=$((_lun + 1))
@@ -2932,9 +3001,9 @@ elif [ -n "${usb_mp3_img:-}" ] && [ -n "${vuc_qemu_args:-}" ]; then
     [ -n "$persist_img" ] || { echo "run-native-qemu.sh: persist hook did not name a drive image for the usb-bot LUN" >&2; exit 2; }
     vuc_qemu_args=""
     set -- -device "usb-bot,id=nacusbstorage,bus=usb-bus.0" \
-        "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on" \
+        "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on,cache=unsafe" \
         -device "scsi-hd,drive=nacjukebox,id=nacjukebox-hd,bus=nacusbstorage.0,scsi-id=0,lun=0" \
-        "-drive" "file=$persist_img,if=none,id=nacvucpersist,format=raw,snapshot=on" \
+        "-drive" "file=$persist_img,if=none,id=nacvucpersist,format=raw,snapshot=on,cache=unsafe" \
         -device "scsi-hd,drive=nacvucpersist,id=nacvucpersist-hd,bus=nacusbstorage.0,scsi-id=0,lun=1" \
         "$@"
     echo "NAC_USB_STORAGE mode=usb-bot-multilun bus=usb-bus.0 lun0=nacjukebox,lun1=nacvucpersist" >&2
@@ -3069,5 +3138,5 @@ fi
     -display "$display_arg" $full_screen_arg -monitor none -serial stdio $bt_qemu_args -nic "$net_nic_spec" "$@" \
     -kernel "$img/zImage" -dtb "$tmp/board.dtb" -initrd "$boot_initrd" \
     -append "$append" \
-    -drive "file=$img/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on" \
+    -drive "file=$img/rootfs-sd.img,if=none,id=nacroot,format=raw,snapshot=on,cache=unsafe" \
     -device sd-card,drive=nacroot,bus=sd-bus -device usb-tablet,bus=usb-bus.3

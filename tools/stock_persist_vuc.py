@@ -64,6 +64,8 @@ from pathlib import Path
 
 from host_e2fsprogs import find_e2fs_tool
 
+import overlay_cache
+
 
 class FrameFormatError(ValueError):
     """A frame buffer does not decode under the module's framing rules."""
@@ -644,7 +646,7 @@ def build_stock_overlay(out_dir, mask_list, ntw_ko=None, device=None,
 
     out_dir.mkdir(parents=True, exist_ok=True)
     image = out_dir / 'mnt-wt.img'
-    build_persist_image(image, size_mib=size_mib, fs='ext4')
+    archive_path = out_dir / 'vuc-persist.cpio.gz'
 
     entries = {
         'nac-full': (stat.S_IFDIR | 0o755, b''),
@@ -672,10 +674,46 @@ def build_stock_overlay(out_dir, mask_list, ntw_ko=None, device=None,
         entries['nac-full/scripts/modules'] = (stat.S_IFDIR | 0o755, b'')
         entries['nac-full/scripts/modules/ntw.ko'] = (
             stat.S_IFREG | 0o644, ntw_bytes)
-    archive_path = out_dir / 'vuc-persist.cpio.gz'
-    with archive_path.open('wb') as raw:
-        with gzip.GzipFile(filename='', mode='wb', fileobj=raw, mtime=0) as zipped:
-            zipped.write(_newc_archive(entries))
+
+    def write_cpio(target):
+        with Path(target).open('wb') as raw:
+            with gzip.GzipFile(filename='', mode='wb', fileobj=raw,
+                               mtime=0) as zipped:
+                zipped.write(_newc_archive(entries))
+
+    mkfs = find_e2fs_tool('mkfs.ext4') or find_e2fs_tool('mke2fs')
+    material = [
+        'code=' + overlay_cache.fingerprint_file(Path(__file__)),
+        'effective_mask=' + overlay_cache.sha256_bytes(
+            effective_mask.encode('utf-8')),
+        'persist_rule=' + overlay_cache.sha256_bytes(persist_rule.encode('utf-8')),
+        'helper=' + overlay_cache.sha256_bytes(helper),
+        'unit=' + overlay_cache.sha256_bytes(unit),
+        'module_sha256=' + str(module['sha256']),
+        'module_source=' + str(module['ntw_source']),
+        'module_ko=' + str(module['ntw_ko']),
+        'module_guest=' + str(module['guest_path']),
+        'device=' + str(device or ''),
+        'label=' + label,
+        'size_mib=' + str(size_mib),
+        'gal_shim=' + ('1' if gal_shim else '0'),
+        'mkfs=' + (overlay_cache.tool_fingerprint(Path(mkfs)) if mkfs
+                   else 'missing'),
+        'codec=gzip-file-mtime0',
+    ]
+    overlay_cache.cached_files('stock-persist-overlay', material, {
+        'mnt-wt.img': {
+            'dest': image,
+            'producer': lambda target: build_persist_image(
+                target, size_mib=size_mib, fs='ext4'),
+            'mode': 0o644,
+        },
+        'vuc-persist.cpio.gz': {
+            'dest': archive_path,
+            'producer': write_cpio,
+            'mode': 0o644,
+        },
+    })
     return {'image': str(image), 'cpio': str(archive_path), 'device': device,
             'label': label, 'rule': rule_kind,
             'ntw_source': module['ntw_source'],

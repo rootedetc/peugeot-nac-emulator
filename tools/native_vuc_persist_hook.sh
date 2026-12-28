@@ -93,7 +93,7 @@ case $nac_vuc_persist in
         # the launcher rewrites this argv onto one usb-bot on usb-bus.0 with
         # scsi-hd LUNs. The persist disk is aliased to /dev/persist by its
         # ext4 label, not by its sdX letter.
-        NAC_VUC_PERSIST_QEMU_ARGS="-drive file=$persist_dir/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on -device usb-storage,drive=nacvucpersist,bus=usb-bus.1"
+        NAC_VUC_PERSIST_QEMU_ARGS="-drive file=$persist_dir/mnt-wt.img,if=none,id=nacvucpersist,format=raw,snapshot=on,cache=unsafe -device usb-storage,drive=nacvucpersist,bus=usb-bus.1"
         ;;
     *)
         echo "NAC_STOCK_VUC_PERSIST must be 0 or 1 (got $nac_vuc_persist)" >&2

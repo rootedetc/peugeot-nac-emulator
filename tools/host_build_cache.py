@@ -79,17 +79,26 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+_TOOL_FINGERPRINT_CACHE: dict[tuple[str, int, int], str] = {}
+
+
 def tool_fingerprint(path: Path) -> str:
     """Path + file identity + `--version` of a host tool (the Zig binary).
 
     The version string is the authoritative signal but costs one short
     subprocess; the stat data keeps the key stable if the tool is replaced by
     an identically-versioned build and still changes if the invocation fails.
+    Repeated calls in one process (launcher/batch helpers) reuse the cached
+    fingerprint while path/size/mtime are unchanged.
     """
     try:
         info = path.stat()
     except OSError as exc:
         return f"missing path={path} err={exc.errno}"
+    cache_key = (str(path), info.st_size, info.st_mtime_ns)
+    cached = _TOOL_FINGERPRINT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     parts = [f"path={path}", f"real={path.resolve()}",
              f"size={info.st_size}", f"mtime_ns={info.st_mtime_ns}"]
     try:
@@ -100,7 +109,9 @@ def tool_fingerprint(path: Path) -> str:
                                    else f"unavailable(rc={out.returncode})"))
     except (OSError, subprocess.SubprocessError) as exc:
         parts.append(f"version=unavailable({type(exc).__name__})")
-    return " ".join(parts)
+    result = " ".join(parts)
+    _TOOL_FINGERPRINT_CACHE[cache_key] = result
+    return result
 
 
 def file_fingerprint(path: Path, required: bool) -> str:

@@ -771,6 +771,8 @@ def _cli(argv=None):
     parser.add_argument('--smp')
     parser.add_argument('--json', action='store_true',
                         help='inspect: emit the compatibility report as JSON')
+    parser.add_argument('--validate', action='store_true',
+                        help='inspect: also run the full fail-closed validate')
     args = parser.parse_args(argv)
     topology = {
         'gal2d': args.gal2d,
@@ -800,6 +802,9 @@ def _cli(argv=None):
                 print(json.dumps(report, indent=2, sort_keys=True))
             else:
                 sys.stdout.write(format_inspect_report(report))
+            if args.validate:
+                validate(args.path, args.vuc, qemu=args.qemu,
+                         topology=topology)
             return 0 if report.get('compatible') else 2
         else:
             save(args.path, qemu=args.qemu, topology=topology)

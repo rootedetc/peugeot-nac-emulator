@@ -83,6 +83,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 from stock_full_boot import (Builder, cpio_parse, OVERLAY,  # noqa: E402
                              MAGIC, TRAILER)
+import overlay_cache  # noqa: E402
 
 SHIM_DIR = OVERLAY / 'gal-shim'
 MASK_MEMBER = 'nac-full/mask.list'
@@ -512,11 +513,134 @@ def add_stock_ui_payload(builder: Builder, base: Path) -> None:
     print('NAC_STOCK_UI_PAYLOAD source=overlay')
 
 
+GAL_ENV_KEYS = (
+    'NAC_ASSETS', 'NAC_GAL_ROOTFS', 'NAC_GAL_ZIG',
+    'NAC_NATIVE_VUC_SYNC', 'NAC_VUC_LATE_HOME',
+    'NAC_VUC_HOME_TRIGGER_PATH',
+    'NAC_STOCK_GAL_LAYER_ALPHA', 'NAC_WAYLAND_SERVER_TRACE',
+    'NAC_STOCK_GAL2D_WITNESS', 'NAC_GAL2D_WITNESS', 'NAC_GAL2D_STATS',
+    'NAC_GAL2D_BATCH', 'NAC_GAL2D_LAYER_TRACE',
+    'NAC_STOCK_HMI_STAGGER_SECS', 'NAC_STOCK_HMI_QUEUE_SECS',
+    'NAC_STOCK_HMI_PRESTART_SECS', 'NAC_STOCK_HMI_PROBE_TRIES',
+    'NAC_STOCK_HMI_APPS', 'NAC_STOCK_SETTINGS_START',
+    'NAC_STOCK_NSM_ADVANCE', 'NAC_STOCK_HOME_RETRY',
+    'NAC_STOCK_HOME_CALL', 'NAC_STOCK_HOME_SKIP',
+    'NAC_STOCK_GAL_FILTER_DAMAGE', 'NAC_STOCK_GAL_TRACE',
+    'NAC_STOCK_HOME_BUS', 'NAC_STOCK_VUC_WATCH',
+    'NAC_STOCK_HOME_TRACE', 'NAC_HOME_TRACE_CAROUSEL_ROUND_TRIPS',
+    'NAC_STOCK_DISPMGR_TRACE', 'NAC_STOCK_REPORT_TRACE',
+    'NAC_STOCK_RADIO_MOCK', 'NAC_WLEGL_TRACE',
+)
+
+
+def input_material(mode: str, base: Path, libgal: Path | None,
+                   diag: bool, wayland_egl: Path | None,
+                   gal2d_map: Path | None, stock_ui: bool,
+                   env=None) -> list[str]:
+    """Exact input material for the GAL overlay cache key.
+
+    Every file the packer reads (code, stock-overlay tree, base archive,
+    compiled helpers, stock UI asset trees) is content-hashed and every env
+    knob the packer consults is recorded, so an input or knob change always
+    produces a fresh archive with zero stale-cache risk.
+    """
+    env = os.environ if env is None else env
+    material = [
+        f'mode={mode}',
+        f'diag={1 if diag else 0}',
+        f'stock_ui={1 if stock_ui else 0}',
+    ]
+    for key in GAL_ENV_KEYS:
+        if key == 'NAC_VUC_HOME_TRIGGER_PATH':
+            # Only its presence is consulted (the path is per-launch/tmp);
+            # hashing the random path itself would miss on every boot.
+            material.append('env NAC_VUC_HOME_TRIGGER_PATH=' +
+                            ('set' if env.get(key) else 'unset'))
+        else:
+            material.append(f'env {key}={env.get(key, "<unset>")}')
+    for label, path in (
+        ('build_gal_shim_overlay.py', Path(__file__)),
+        ('stock_full_boot.py', ROOT / 'tools/stock_full_boot.py'),
+        ('native_vuc_whd.py', ROOT / 'tools/native_vuc_whd.py'),
+        ('firmware_assets.py', ROOT / 'tools/firmware_assets.py'),
+    ):
+        material.append(f'code {label}=' + overlay_cache.fingerprint_file(path))
+    material.append('overlay_tree=' +
+                    overlay_cache.tree_fingerprint(OVERLAY))
+    material.append('carplay_harness=' +
+                    overlay_cache.tree_fingerprint(
+                        ROOT / 'tools/carplay-wireless-harness'))
+    material.append('base=' + overlay_cache.fingerprint_file(base))
+    for label, path in (('libgal', libgal), ('wayland_egl', wayland_egl),
+                        ('gal2d_map', gal2d_map)):
+        if path is None:
+            material.append(f'{label}=none')
+        else:
+            material.append(f'{label}=' + overlay_cache.fingerprint_file(
+                path, required=False))
+    if libgal is not None:
+        for name in ('libNacHomeCall.so', 'nac-home-bus', 'nac-vuc-watch'):
+            helper = Path(libgal).with_name(name)
+            material.append(f'helper {name}=' + overlay_cache.fingerprint_file(
+                helper, required=False))
+    for rel in ('emulator-rt/guest-src/nac_egl_swap_trace.c',
+                'emulator-rt/guest-src/nac_qscreen_probe.c'):
+        material.append(f'src {rel}=' + overlay_cache.fingerprint_file(
+            ROOT / rel, required=False))
+    if stock_ui:
+        guest = Path(env.get('NAC_ASSETS') or ROOT) / 'emulator-rt/guest'
+        for rel in ('mesa/lib', 'mesa/dri',
+                    'assets/pixel-ambiance', 'assets/pixel-whd'):
+            material.append(f'guest_tree {rel}=' +
+                            overlay_cache.tree_fingerprint(guest / rel))
+        for rel in ('assets/readwrite-data.tar.gz',
+                    'assets/ui-app-data-resource.tar.gz',
+                    'datetimedisp-seed.sh', 'libNacPclSeed.so',
+                    'libNacAfwInit.so', 'libNacX11Grab.so', 'libEmpty.so',
+                    'assets/rct-master-datetimedisp.itz'):
+            material.append(f'guest_file {rel}=' +
+                            overlay_cache.fingerprint_file(
+                                guest / rel, required=False))
+    if env.get('NAC_NATIVE_VUC_SYNC') == '1':
+        vuc_root = Path(env.get('NAC_ASSETS', str(ROOT)))
+        archive = vuc_root / (
+            'firmware/w4-44.07.33.32/extract/SWL/'
+            '001315031692686757/Firmware/AUTO/Universes/'
+            'ui-pixel-hd.tar.gz')
+        material.append('vuc_archive=' + overlay_cache.fingerprint_file(
+            archive, required=False))
+        bundled = Path(env.get('NAC_ASSETS') or ROOT) / 'emulator-rt/guest/assets'
+        for rel in ('pixel-ambiance', 'pixel-whd'):
+            material.append(f'vuc_bundled {rel}=' +
+                            overlay_cache.tree_fingerprint(bundled / rel))
+    material.append('mesa_units=' + ','.join(
+        discover_mesa_wayland_client_units()))
+    zig = _zig_binary()
+    material.append('zig=' + (overlay_cache.tool_fingerprint(Path(zig))
+                              if Path(zig).is_file()
+                              else f'missing:{zig}'))
+    material.append('codec=gzip-mtime0-default')
+    return material
+
+
 def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
                        out: Path, diag: bool = False,
                        wayland_egl: Path | None = None,
                        gal2d_map: Path | None = None,
                        stock_ui: bool = False) -> dict:
+    out = Path(out)
+    material = input_material(mode, base, libgal, diag, wayland_egl,
+                              gal2d_map, stock_ui)
+    cached = overlay_cache.fetch_existing(
+        'gal-shim-overlay', material, {'artifact': {'dest': out}},
+        quiet=False)
+    if cached is not None:
+        summary = dict(cached.get('extra') or {})
+        summary['out'] = str(out)
+        summary['bytes'] = cached['files']['artifact']['bytes']
+        summary['cache'] = 'hit'
+        summary['cache_key'] = cached['key']
+        return summary
     builder = Builder()
     members: list[tuple[str, bytes, int]] = []
 
@@ -879,17 +1003,25 @@ def build_overlay_cpio(mode: str, base: Path, libgal: Path | None,
         builder.add_file(name, data, mode_bits)
         summary['members'].append(name)
 
-    payload = gzip.compress(builder.finish(), mtime=0)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    staged = out.with_suffix(out.suffix + '.building')
-    staged.write_bytes(payload)
-    staged.replace(out)
+    raw_payload = builder.finish()
+    stored_summary = dict(summary)
+
+    def write_archive(target):
+        Path(target).write_bytes(gzip.compress(raw_payload, mtime=0))
+
+    cache_result = overlay_cache.cached_files(
+        'gal-shim-overlay', material,
+        {'artifact': {'dest': out, 'producer': write_archive,
+                      'mode': 0o644}},
+        extra_fn=lambda: stored_summary)
     summary['out'] = str(out)
-    summary['bytes'] = len(payload)
+    summary['bytes'] = cache_result['files']['artifact']['bytes']
+    summary['cache'] = cache_result.get('result')
+    summary['cache_key'] = cache_result.get('key')
     return summary
 
 
-def main() -> int:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--mode', choices=('stub', 'shim'), required=True)
     ap.add_argument('--base', required=True, type=Path,
@@ -910,7 +1042,7 @@ def main() -> int:
                     help='supply missing Mesa and shipped UI data for stock UI')
     ap.add_argument('--print-listing', action='store_true',
                     help='print the member list for --prepare-only runs')
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     if not args.base.is_file():
         raise SystemExit(f'base image missing: {args.base}')

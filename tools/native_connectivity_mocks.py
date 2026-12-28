@@ -43,6 +43,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import overlay_cache
+
 ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = ROOT / "emulator-rt/guest/stock-overlay"
 CONNECTIVITY = OVERLAY / "connectivity"
@@ -382,6 +384,79 @@ def build_helpers(assets: Path, zig: Path, outdir: Path) -> tuple[Path, Path]:
     return phone_out, wifi_out
 
 
+def _cache_helper_artifacts(assets: Path, zig: Path):
+    """Best-effort host-cache artifact paths for the two mock helpers.
+
+    Used to avoid rebuilding (or even spawning) the per-helper cache helper
+    when both artifacts are already cached; a miss returns None and the normal
+    build_helpers path populates the cache.
+    """
+    try:
+        import host_build_cache
+    except ImportError:
+        return None
+    if not host_build_cache.cache_enabled():
+        return None
+    libs = [_guest_lib(assets, rel) for rel in LIBS]
+    specs = (
+        ("phone-mock",
+         ROOT / "emulator-rt/guest-src/build_phone_mock.sh",
+         [ROOT / "emulator-rt/guest-src/nac_phone_mock.c"]),
+        ("wifi-mock",
+         ROOT / "emulator-rt/guest-src/build_wifi_mock.sh",
+         [ROOT / "emulator-rt/guest-src/nac_wifi_mock.c",
+          ROOT / "emulator-rt/guest-src/wifi_mock_marshal.inc"]),
+    )
+    root = host_build_cache.cache_root()
+    paths = []
+    for name, builder_script, sources in specs:
+        ns = argparse.Namespace(
+            name=name, key_text=[], key_env=[], key_tree=[],
+            tool=[str(zig)],
+            key_file=[str(builder_script)] + [str(s) for s in sources],
+            key_file_optional=[str(lib) for lib in libs])
+        try:
+            digest, _ = host_build_cache.compute_key(ns)
+        except Exception:
+            return None
+        artifact = root / f"{name}-{digest[:32]}" / "artifact"
+        if not artifact.is_file():
+            return None
+        paths.append(artifact)
+    return paths
+
+
+def cache_material(args, phone_so: bytes, wifi_so: bytes, env=None) -> list[str]:
+    """Exact input material for the connectivity overlay cache key.
+
+    Covers the packer code, the shared cpio builder, the whole connectivity
+    overlay tree, the mask source and every ordered base-initrd archive whose
+    mask.list can override it, the built helper bytes, and every env knob that
+    changes phone.env/wifi.env or mask.list.  Any change misses the cache.
+    """
+    env = os.environ if env is None else env
+    phone_env_bytes, wifi_env_bytes = render_env(env)
+    material = [
+        "packer=" + overlay_cache.fingerprint_file(Path(__file__)),
+        "stock_full_boot=" + overlay_cache.fingerprint_file(
+            ROOT / "tools/stock_full_boot.py"),
+        "connectivity_tree=" + overlay_cache.tree_fingerprint(CONNECTIVITY),
+        "base_mask=" + overlay_cache.fingerprint_file(BASE_MASK),
+        "phone_so=" + overlay_cache.sha256_bytes(phone_so),
+        "wifi_so=" + overlay_cache.sha256_bytes(wifi_so),
+        "phone_env=" + overlay_cache.sha256_bytes(phone_env_bytes),
+        "wifi_env=" + overlay_cache.sha256_bytes(wifi_env_bytes),
+        "NAC_NATIVE_BT_HCI=" + str(env.get("NAC_NATIVE_BT_HCI", "0")),
+        "codec=gzip-mtime0-default",
+    ]
+    for index, archive in enumerate(args.mask_initrds or []):
+        # Paths differ per launcher slot; order + content define mask extraction.
+        material.append(
+            f"base_initrd[{index}]=" +
+            overlay_cache.fingerprint_file(archive, required=False))
+    return material
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--overlay-out", required=True, type=Path)
@@ -404,15 +479,23 @@ def main(argv=None) -> int:
             parser.error("--no-build needs --phone-so and --wifi-so")
         assets = args.assets.resolve() if args.assets else _assets_root(os.environ)
         zig = _resolve_zig(assets, args.zig)
-        with tempfile.TemporaryDirectory(prefix="nac-conn-build-") as tmp:
-            phone_path, wifi_path = build_helpers(assets, zig, Path(tmp))
-            phone_so = phone_path.read_bytes()
-            wifi_so = wifi_path.read_bytes()
+        cached_helpers = _cache_helper_artifacts(assets, zig)
+        if cached_helpers:
+            phone_so = cached_helpers[0].read_bytes()
+            wifi_so = cached_helpers[1].read_bytes()
+        else:
+            with tempfile.TemporaryDirectory(prefix="nac-conn-build-") as tmp:
+                phone_path, wifi_path = build_helpers(assets, zig, Path(tmp))
+                phone_so = phone_path.read_bytes()
+                wifi_so = wifi_path.read_bytes()
 
-    data = overlay(phone_so, wifi_so, env=os.environ,
-                   base_initrd=args.mask_initrds)
-    args.overlay_out.parent.mkdir(parents=True, exist_ok=True)
-    args.overlay_out.write_bytes(gzip.compress(data, mtime=0))
+    material = cache_material(args, phone_so, wifi_so, env=os.environ)
+    overlay_cache.cached_bytes(
+        "connectivity-overlay", material, args.overlay_out,
+        lambda: gzip.compress(
+            overlay(phone_so, wifi_so, env=os.environ,
+                    base_initrd=args.mask_initrds), mtime=0),
+        mode=0o644)
     print(f"NAC_STOCK_CONNECTIVITY overlay={args.overlay_out} "
           f"phone_so={len(phone_so)} wifi_so={len(wifi_so)}")
     return 0
