@@ -1,0 +1,131 @@
+"""Exercise the actual RTLD_NEXT chain in an isolated host process."""
+import ctypes as c
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import Mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools.gles_bridge.host_dispatch import Session
+from tools.gles_bridge.offscreen import Offscreen
+sys.path.pop(0)
+BUILD = ROOT / 'emulator-rt/guest-src/nac_gles_bridge_client.build.sh'
+
+
+def exercise(lib, fixture, case):
+    if case == 'gpu':
+        # Load ANGLE before the fixture and initialize the platform on main.
+        with Offscreen(1, 1, os.getenv('NAC_GLES_LIBDIR')):
+            pass
+    gl = c.CDLL(lib, mode=c.RTLD_LOCAL)
+    real = c.CDLL(fixture, mode=c.RTLD_LOCAL)
+    gl.eglCreateContext.restype = c.c_void_p
+    gl.glClearColor.argtypes = [c.c_float] * 4
+    backend = Mock()
+    backend.compile_shader.side_effect = [101, 102]
+    backend.link_program.return_value = 103
+    backend.read_bgra.return_value = b'bgra'
+    def factory():
+        if case == 'gpu':
+            return Offscreen(32, 32, os.getenv('NAC_GLES_LIBDIR'))
+        return backend
+    session = Session(offscreen_factory=factory)
+    sock, peer = socket.socketpair()
+    if case == 'absent':
+        peer.close()
+    worker = threading.Thread(target=session.serve, args=(peer,), daemon=True)
+    if case != 'absent':
+        worker.start()
+    with sock:
+        assert gl.ng_attach(sock.fileno()) == (case not in ('off', 'unset', 'absent'))
+        attrs = (c.c_int * 3)(0x3098, 2, 0x3038)
+        assert gl.eglCreateContext(None, None, None, attrs) == 42
+        assert gl.eglMakeCurrent(None, 9, 9, 42)
+        gl.glClearColor(1, .5, 0, 1)
+        gl.glClear(0x4000)
+        for kind, name in [(0x8b31, 71), (0x8b30, 72)]:
+            assert gl.glCreateShader(kind) == name
+            gl.glCompileShader(name)
+            gl.glAttachShader(81, name)
+        gl.glLinkProgram(81)
+        gl.glUseProgram(81)
+        c.c_uint.in_dll(real, 'buffer').value = int(case == 'vbo')
+        if case == 'disconnect':
+            peer.shutdown(socket.SHUT_RDWR)
+        gl.glDrawArrays(1 if case == 'lines' else 4, 0, 3)
+        assert gl.eglSwapBuffers(None, 9)
+        assert gl.eglMakeCurrent(None, None, None, None)
+        gl.ng_attach(-1)
+    if case != 'absent':
+        worker.join(2)
+        assert not worker.is_alive()
+    for name in ('draws', 'swaps', 'clears'):
+        assert c.c_uint.in_dll(real, name).value == 1
+    if case == 'gpu':
+        assert session.draws == session.swaps == 1
+        offset = (11 * 32 + 20) * 4
+        assert session.last_bgra[offset:offset+4] == bytes((0, 255, 0, 255))
+        assert session.last_bgra[:4] == bytes((0, 128, 255, 255))
+    elif case in ('off', 'unset', 'absent'):
+        assert not backend.mock_calls
+    else:
+        backend.clear_rgba8.assert_called_once_with(255, 128, 0, 255)
+        backend.link_program.assert_called_once_with(101, 102)
+        backend.use_program.assert_called_once_with(103)
+        if case == 'on':
+            backend.draw_triangles.assert_called_once_with(0, 3)
+            assert session.last_bgra == b'bgra'
+        else:
+            backend.position2f.assert_not_called()
+            backend.read_bgra.assert_not_called()
+
+
+class Dispatch(unittest.TestCase):
+    def test_arm_build(self):
+        assets = Path(os.environ.get('NAC_ASSETS', Path.home() / 'Documents/peugeot'))
+        zig = Path(os.environ.get('NAC_GAL_ZIG', assets / 'tools/zig/zig'))
+        root = Path(os.environ.get('NAC_GAL_ROOTFS', assets /
+                    'firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root'))
+        if not zig.is_file() or not (root / 'lib/libc.so.6').is_file():
+            self.skipTest('Wave 4 sysroot and Zig required')
+        with tempfile.TemporaryDirectory() as tmp:
+            lib = Path(tmp) / 'dispatch.so'
+            subprocess.run([BUILD, lib], check=True,
+                           env=dict(os.environ, NAC_GLES_HOST='0', NAC_GLES_DISPATCH='1'))
+            header = lib.read_bytes()[:52]
+            self.assertEqual(header[:6], b'\x7fELF\x01\x01')
+            self.assertEqual(header[16:20], b'\x03\0\x28\0')
+            self.assertEqual(header[39], 5)
+
+    def test_next(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lib, fixture = [str(Path(tmp) / s) for s in ('dispatch.so', 'next.so')]
+            env = dict(os.environ, NAC_GLES_HOST='1', NAC_GLES_DISPATCH='1')
+            subprocess.run([env.get('CC', 'cc'), '-shared', '-fPIC',
+                            ROOT / 'tests/gles_next.c', '-o', fixture], check=True)
+            guest = BUILD.parent
+            link = [] if sys.platform == 'darwin' else ['-Wl,--no-as-needed']
+            subprocess.run([env.get('CC', 'cc'), '-shared', '-fPIC', '-Wall', '-Wextra',
+                            '-Werror', guest / 'nac_gles_bridge_client.c',
+                            guest / 'nac_gles_bridge_dispatch.c', *link, fixture,
+                            '-ldl', '-o', lib], check=True)
+            cases = ['unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect']
+            if env.get('NAC_TEST_GLES') == '1':
+                cases.append('gpu')
+            for case in cases:
+                with self.subTest(case=case):
+                    env.pop('NAC_GLES_BRIDGE', None)
+                    if case != 'unset':
+                        env['NAC_GLES_BRIDGE'] = '0' if case == 'off' else '1'
+                    subprocess.run([sys.executable, __file__, lib, fixture, case],
+                                   env=env, check=True, timeout=30 if case == 'gpu' else 10)
+
+
+if __name__ == '__main__':
+    exercise(*sys.argv[1:])

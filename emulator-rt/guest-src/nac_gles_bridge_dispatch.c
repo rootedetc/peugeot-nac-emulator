@@ -1,0 +1,175 @@
+/* Diagnostic mirror. Mesa owns every guest handle, error and displayed frame.
+ * One ES2 context, one surface, one shader pair per attached thread. */
+#define _GNU_SOURCE
+#include "nac_gles_bridge_client.h"
+#include <dlfcn.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef unsigned U;
+typedef void *E;
+static _Thread_local struct {
+    struct ng_client client;
+    E context, surface;
+    U host, current, rgba[4];
+    U shader[2], compiled[2], attached[2], program, linked;
+} state;
+
+/* The caller retains the stream and must detach before closing it. */
+int ng_attach(int fd)
+{
+    memset(&state, 0, sizeof state);
+    return ng_start(&state.client, fd, NG_CORE | NG_RENDER);
+}
+
+static void retire(void) { state.client.caps = 0; }
+static int active(void) { return state.client.caps && state.current; }
+
+#define NEXT(fn) ((__typeof__(&fn))dlsym(RTLD_NEXT, #fn))
+#define FORWARD(fn, ...) do { \
+    __typeof__(&fn) next = NEXT(fn); \
+    if (!next) { retire(); return; } \
+    next(__VA_ARGS__); \
+    if (!active()) return; \
+} while (0)
+
+E eglCreateContext(E display, E config, E share, const int *attrs)
+{
+    __typeof__(&eglCreateContext) next = NEXT(eglCreateContext);
+    E ctx = next ? next(display, config, share, attrs) : NULL;
+    if (!ctx || !state.client.caps) return ctx;
+    if (state.context || share || !attrs || attrs[0] != 0x3098 ||
+        attrs[1] != 2 || attrs[2] != 0x3038) {
+        retire();
+    } else if (ng_call(&state.client, NG_CREATE_CONTEXT, (U[]){2,0}, 2,
+                       NULL, 0, &state.host)) state.context = ctx;
+    return ctx;
+}
+
+U eglMakeCurrent(E display, E draw, E read, E ctx)
+{
+    __typeof__(&eglMakeCurrent) next = NEXT(eglMakeCurrent);
+    U ok = next && next(display, draw, read, ctx);
+    if (!ok || !state.client.caps) return ok;
+    if (ctx && (ctx != state.context || !draw || draw != read ||
+                (state.surface && draw != state.surface))) {
+        retire();
+        return ok;
+    }
+    if (ctx) state.surface = draw;
+    state.current = !!ctx;
+    U args[] = {ctx ? state.host : 0, !!ctx, !!ctx};
+    ng_call(&state.client, NG_MAKE_CURRENT, args, 3, NULL, 0, NULL);
+    return ok;
+}
+
+U eglDestroyContext(E display, E ctx)
+{
+    __typeof__(&eglDestroyContext) next = NEXT(eglDestroyContext);
+    U ok = next && next(display, ctx);
+    if (ok && ctx == state.context) retire();
+    return ok;
+}
+
+U eglSwapBuffers(E display, E surface)
+{
+    __typeof__(&eglSwapBuffers) next = NEXT(eglSwapBuffers);
+    U ok = next && next(display, surface);
+    if (ok && active() && surface == state.surface)
+        ng_call(&state.client, NG_SWAP, (U[]){1}, 1, NULL, 0, NULL);
+    return ok;
+}
+
+void glClearColor(float r, float g, float b, float a)
+{
+    FORWARD(glClearColor, r,g,b,a);
+    float v[] = {r,g,b,a};
+    for (int i = 0; i < 4; ++i)
+        state.rgba[i] = !(v[i] > 0) ? 0 : v[i] >= 1 ? 255 : (U)(v[i]*255 + .5f);
+}
+
+void glClear(U mask)
+{
+    FORWARD(glClear, mask);
+    if (mask != 0x4000) { retire(); return; }
+    ng_call(&state.client, NG_CLEAR_RGBA8, state.rgba, 4, NULL, 0, NULL);
+}
+
+U glCreateShader(U type)
+{
+    __typeof__(&glCreateShader) next = NEXT(glCreateShader);
+    U id = next ? next(type) : 0;
+    if (active() && id) {
+        int i = type == 0x8b30;
+        if ((!i && type != 0x8b31) || state.shader[i]) retire();
+        else state.shader[i] = id;
+    }
+    return id;
+}
+
+/* Query Mesa's copy, including concatenated strings and explicit lengths. */
+void glCompileShader(U id)
+{
+    FORWARD(glCompileShader, id);
+    int i = id == state.shader[1], n = 0, written = 0;
+    void (*query)(U,U,int *) = dlsym(RTLD_NEXT, "glGetShaderiv");
+    void (*source)(U,int,int *,char *) = dlsym(RTLD_NEXT, "glGetShaderSource");
+    if (!id || id != state.shader[i] || !query || !source) { retire(); return; }
+    query(id, 0x8b81, &n);
+    if (!n) { retire(); return; }
+    query(id, 0x8b88, &n);
+    char *buf = n > 1 && (U)n <= NG_MAX_PAYLOAD ? malloc(n) : NULL;
+    if (!buf) { retire(); return; }
+    source(id, n, &written, buf);
+    if (written <= 0 || written >= n) retire();
+    else ng_compile_shader(&state.client, i ? 0x8b30 : 0x8b31, buf, written,
+                           &state.compiled[i]);
+    free(buf);
+}
+
+void glAttachShader(U program, U shader)
+{
+    FORWARD(glAttachShader, program, shader);
+    int i = shader == state.shader[1];
+    if (!shader || shader != state.shader[i] || !program ||
+        (state.program && state.program != program)) { retire(); return; }
+    state.program = program;
+    state.attached[i] = shader;
+}
+
+void glLinkProgram(U program)
+{
+    FORWARD(glLinkProgram, program);
+    if (program != state.program || !state.attached[0] || !state.attached[1] ||
+        !state.compiled[0] || !state.compiled[1]) { retire(); return; }
+    ng_link_program(&state.client, state.compiled[0], state.compiled[1], &state.linked);
+}
+
+void glUseProgram(U program)
+{
+    FORWARD(glUseProgram, program);
+    if (!state.linked || program != state.program) { retire(); return; }
+    ng_use_program(&state.client, state.linked);
+}
+
+/* Read live client arrays at draw time. Never dereference a VBO offset. */
+void glDrawArrays(U mode, int first, int count)
+{
+    FORWARD(glDrawArrays, mode, first, count);
+    void (*query)(U,U,int *) = dlsym(RTLD_NEXT, "glGetVertexAttribiv");
+    void (*pointer)(U,U,void **) = dlsym(RTLD_NEXT, "glGetVertexAttribPointerv");
+    void *xy = NULL;
+    if (!query || !pointer || mode != 4 || first < 0 || count <= 0 ||
+        (U)first + (U)count > NG_MAX_PAYLOAD / 8) { retire(); return; }
+    const U keys[] = {0x889f, 0x8622, 0x8623, 0x8625, 0x8624};
+    const int expected[] = {0, 1, 2, 0x1406, 0};
+    for (int i = 0; i < 5; ++i) {
+        int value = -1;
+        query(0, keys[i], &value);
+        if (value != expected[i] && !(i == 4 && value == 8)) { retire(); return; }
+    }
+    pointer(0, 0x8645, &xy);
+    if (!xy) { retire(); return; }
+    if (ng_position2f(&state.client, (const float *)xy + 2*first, count))
+        ng_draw_triangles(&state.client, 0, count);
+}

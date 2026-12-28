@@ -55,6 +55,27 @@ context and repaint from application state after loss. Never retry a swap
 with uncertain completion or pass bridge handles to Mesa. The library signals
 fallback to its caller. It does not interpose on EGL or migrate GL state.
 
+## Optional guest dispatch mirror
+
+Build with `NAC_GLES_DISPATCH=1` using the same build script. Load before
+globally visible EGL/GLES libraries, set `NAC_GLES_BRIDGE=1` and call
+`ng_attach(connected_fd)` before creating a context on that thread. The caller
+owns the socket. Call `ng_attach(-1)` before closing it. No launcher enables
+this. A failed handshake leaves only the real next calls active.
+
+Mesa receives each call once and owns guest handles, glReadPixels and presentation.
+The mirror queries Mesa's compiled shader sources and live attribute zero at
+draw time. It accepts a single unshared ES2 context with the version-only
+attribute list, one surface, one shader pair and packed client float pairs.
+Unsupported wrapped draws or transport errors retire the mirror. Unwrapped
+symbols and proc-address calls go directly to Mesa, so other state changes
+can make host captures incomplete. SWAP captures BGRA on the host only.
+Run `python3 -m unittest discover -s tests -p 'test_gles*.py'` for offline
+checks including the next-library fixture and ARM build when assets exist.
+With `NAC_TEST_GLES=1` and `NAC_GLES_LIBDIR` pointing to ANGLE, the fixture
+also sends a triangle through the mirror and verifies interior and background
+pixels from the host's 32×32 BGRA capture.
+
 ## Integration sequence
 
 1. Check guest kernel support and machine wiring for virtio-vsock. Otherwise
@@ -62,7 +83,7 @@ fallback to its caller. It does not interpose on EGL or migrate GL state.
    and relay through a guest socket pair. The C transport uses send/recv,
    so a raw serial fd needs an adapter. Bound host idle time and session
    resources, and invalidate sessions across snapshot restore.
-2. Add EGL/GLES dispatch including eglGetProcAddress and context lifetime.
+2. Extend dispatch to eglGetProcAddress and full context lifetime.
    Preserve the Mesa ARM32 40-byte wl_egl_window layout and Vivante guard in
    nac_wayland_egl.c. Track surface IDs in a side table with resize and destroy
    events. Extend the protocol for surface sizes, shader source, compile/link,

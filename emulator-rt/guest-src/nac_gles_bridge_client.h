@@ -10,6 +10,8 @@ struct ng_client {
     int pid;
     uint32_t serial, caps;
 };
+/* Optional dispatch library only. Attach before context creation, -1 detaches. */
+int ng_attach(int fd);
 int ng_start(struct ng_client *, int fd, uint32_t required);
 int ng_call(struct ng_client *, uint32_t op, const uint32_t *args,
             uint32_t nargs, const void *data, uint32_t bytes, uint32_t *value);
