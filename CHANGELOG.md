@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0
+
+### Highlights
+- **Stale/unpatched QEMU warning & Rebuild button:** the launcher verifies required `nac-gal2d` / `NAC_NATIVE_VUC_SYNC` markers and the new `.nac-patches-sha256` patch manifest, warning users with a one-click **Rebuild QEMU** banner when their binary predates current patches.
+- **GAL2D command batching enabled by default:** `tools/build_gal_shim_overlay.py` now forwards `NAC_GAL2D_BATCH=1` into `wayland.service` (opt out with `NAC_GAL2D_BATCH=0`).
+- **Faster boot & responsiveness:** batched Wave 4 RAM unit staging, QMP-driven USB probe completion, trimmed broker waits, immediate touch wakeup with complete MT reports, and optimized GAL2D layer fades & scaled blits.
+- **Persistent boot splash fix:** keeps verbose boot progress visible through black Wayland wipes until a real HMI frame appears.
+- **Removed fake cluster screen:** reverted the host-drawn Peugeot 208 cluster mockup so the app never ships fabricated dashboard UI.
+- **QEMU 11.1.4 retained:** verified against upstream `v11.2.0` (no verified Cortex-A9 speedup, one Kconfig conflict in `nac-gal2d`).
+
 ## v0.2.0
 
 ### Highlights
