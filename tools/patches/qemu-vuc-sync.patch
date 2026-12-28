@@ -197,7 +197,7 @@ index 8e014b7..560c28f 100644
 +    char buf[32] = { 0 };
 +    unsigned long target = 0;
 +
-+    timer_mod(s->vuc_home_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
++    timer_mod(s->vuc_home_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 15);
 +    if (!imx_spi_is_enabled(s) || imx_spi_channel_is_master(s) ||
 +        !s->vuc_home_trigger_path || !s->vuc_home_trigger_path[0]) {
 +        return;
@@ -352,7 +352,7 @@ index 8e014b7..560c28f 100644
 +    unsigned frames = 0, dropped = 0;
 +    int fd;
 +
-+    timer_mod(s->vuc_inject_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
++    timer_mod(s->vuc_inject_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 15);
 +    if (!imx_spi_is_enabled(s) || imx_spi_channel_is_master(s) ||
 +        !s->vuc_inject_path || !s->vuc_inject_path[0]) {
 +        return;
@@ -460,13 +460,13 @@ index 8e014b7..560c28f 100644
 +            s->vuc_home_poll = timer_new_ms(QEMU_CLOCK_REALTIME,
 +                                            vuc_home_poll, s);
 +            timer_mod(s->vuc_home_poll,
-+                      qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
++                      qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 15);
 +        }
 +        if (s->vuc_inject_path && s->vuc_inject_path[0]) {
 +            s->vuc_inject_poll = timer_new_ms(QEMU_CLOCK_REALTIME,
 +                                              vuc_inject_poll, s);
 +            timer_mod(s->vuc_inject_poll,
-+                      qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100);
++                      qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 15);
 +        }
 +    }
      s->bus = ssi_create_bus(dev, "spi");

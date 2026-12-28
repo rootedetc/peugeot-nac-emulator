@@ -443,7 +443,7 @@ def increment_home_counter(path):
 class InjectQueue:
     """Append-only queue of RTP frames for ``NAC_VUC_INJECT_PATH``.
 
-    The QEMU peer polls the file every 100 ms, clocks every checksum-valid
+    The QEMU peer polls the file every 15 ms, clocks every checksum-valid
     whole line to the guest, then truncates what it consumed and leaves a
     partial trailing line queued. Sends are therefore whole-line atomic appends
     (one ``write`` per batch) taken under ``fcntl.flock(LOCK_EX)``, which the

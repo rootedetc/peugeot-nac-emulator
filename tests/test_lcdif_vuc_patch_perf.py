@@ -30,7 +30,11 @@ class PatchPerformance(unittest.TestCase):
         self.assertIn('timer_mod(s->vuc_clock, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 1)', vuc)
         for timer in ('home', 'inject'):
             self.assertIn(f'timer_mod(s->vuc_{timer}_poll, '
-                          'qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100)', vuc)
+                          'qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 15)', vuc)
+        # Both callbacks and both initial realize arms share the 15 ms tick.
+        self.assertEqual(
+            vuc.count('qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 15'), 4)
+        self.assertNotIn('qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 100', vuc)
         poll = vuc.split('static void vuc_inject_poll')[1]
         operations = ['stat(s->vuc_inject_path, &st) || !st.st_size',
                       'open(s->vuc_inject_path, O_RDWR)', 'flock(fd, LOCK_EX | LOCK_NB)',
@@ -94,6 +98,7 @@ int main(void) {
     assert(armed == fake_now + FRAME_PERIOD_NS - 1);
 
     vuc_home_poll(&spi);
+    assert(armed == 15);
     write_count("");
     vuc_home_poll(&spi);
     assert(!reads && !presses);

@@ -1400,8 +1400,11 @@ bt_hci_pid=
 # paused (-S) QEMU that never executes guest code and quits via QMP;
 # it runs inside the gate the launcher already holds, one QEMU at a time.
 #   NAC_AUDIO_USB_PROBE=auto|1|0   auto (default): probe; 1/0: pin the verdict
-# The verdict is cached for the run and reported as a marker, never inferred
-# from a QEMU version string.
+# The verdict is reported as a marker, never inferred from a QEMU version
+# string, and cached on the host keyed by the QEMU binary identity (path,
+# size, mtime and its sibling .nac-patches-sha256 when present) so repeated
+# --audio-live launches skip the paused probe entirely. NAC_BUILD_CACHE=0
+# disables the cache; NAC_USB_PROBE_CACHE_DIR overrides its directory.
 if [ "$audio_device" = usb ]; then
     # One device per ChipIdea root port. Every ChipIdea bus is a single-port
     # EHCI (no companion controller, no hub), so a second device on an occupied
@@ -1454,30 +1457,106 @@ if [ "$audio_device" = usb ]; then
         # Assemble/print lanes never boot, so they never probe.
         echo "NAC_NATIVE_AUDIO_USB qemu=unprobed device=usb-audio bus=$audio_usb_bus" >&2
     elif [ "$usb_probe" = auto ]; then
-        # QMP processes quit in the main loop, after device realization.
-        # A speed mismatch exits nonzero before that. Bound a stuck monitor
-        # and reap the paused process before starting the actual guest.
-        printf '%s\n' '{"execute":"qmp_capabilities"}' '{"execute":"quit"}' |
-            "$qemu" -M sabrelite -display none -monitor none -serial none -nic none -S \
-                -qmp stdio -audiodev none,id=nacprobe \
-                -device "usb-audio,audiodev=nacprobe,bus=$audio_usb_bus" \
-                >/dev/null 2>&1 &
-        probe_pid=$!
-        if [ -n "${NAC_AUDIO_USB_PROBE_WAIT:-}" ]; then
-            sleep "$NAC_AUDIO_USB_PROBE_WAIT"
-        else
-            ticks=0
-            while [ "$ticks" -lt 40 ] && kill -0 "$probe_pid" 2>/dev/null; do
-                sleep 0.05
-                ticks=$((ticks + 1))
-            done
+        # Cache the paused-probe verdict under the host cache. The key covers
+        # the QEMU path, size, mtime and the patch manifest beside it, so a
+        # rebuilt or swapped binary re-probes while repeated launches hit in a
+        # few shell builtins plus two stat() calls. A missing cache root or
+        # NAC_BUILD_CACHE=0 simply runs the probe as before.
+        probe_cache_dir=${NAC_USB_PROBE_CACHE_DIR:-${HOST_CACHE_DIR:-}}
+        if [ -z "$probe_cache_dir" ]; then
+            probe_cache_home=${XDG_CACHE_HOME:-${HOME:-}}
+            if [ -n "$probe_cache_home" ]; then
+                probe_cache_dir=$probe_cache_home/psa-nac-emulator
+            fi
         fi
-        usb_probe=0
-        if kill -0 "$probe_pid" 2>/dev/null; then
-            kill "$probe_pid" 2>/dev/null || true
-            wait "$probe_pid" 2>/dev/null || true
-        elif wait "$probe_pid" 2>/dev/null; then
-            usb_probe=1
+        probe_cache_on=1
+        case ${NAC_BUILD_CACHE:-1} in
+            0|off|false|no|disabled|'') probe_cache_on=0 ;;
+        esac
+        probe_cache_file=
+        probe_cache_key=
+        if [ "$probe_cache_on" = 1 ] && [ -n "$probe_cache_dir" ] && [ -r "$qemu" ]; then
+            probe_qemu_meta=$(stat -c '%s:%.9Y:%Z' "$qemu" 2>/dev/null ||
+                stat -f '%z:%m:%c' "$qemu" 2>/dev/null || echo missing)
+            case $qemu in
+                */*) probe_stamp=${qemu%/*}/.nac-patches-sha256 ;;
+                *) probe_stamp=./.nac-patches-sha256 ;;
+            esac
+            if [ -r "$probe_stamp" ]; then
+                probe_stamp_meta=$(cksum < "$probe_stamp" 2>/dev/null || echo unreadable)
+            else
+                probe_stamp_meta=absent
+            fi
+            probe_cache_key="v1|$qemu|$probe_qemu_meta|$probe_stamp_meta|$audio_usb_bus"
+            # File name keys on the binary identity; the recorded line also
+            # carries the manifest so a patch-change rewrites the same entry.
+            probe_cache_id="v1|$qemu|$probe_qemu_meta|$audio_usb_bus"
+            probe_ck=$(printf '%s\n' "$probe_cache_id" | cksum)
+            probe_crc=${probe_ck%% *}
+            probe_len=${probe_ck#* }
+            probe_len=${probe_len%% *}
+            probe_cache_file=$probe_cache_dir/usb-audio-probe-$probe_crc-$probe_len
+        fi
+        usb_probe=
+        if [ -n "$probe_cache_file" ] && [ -r "$probe_cache_file" ]; then
+            probe_cached_key=
+            probe_cached_verdict=
+            {
+                IFS= read -r probe_cached_key || true
+                IFS= read -r probe_cached_verdict || true
+            } < "$probe_cache_file"
+            if [ "$probe_cached_key" = "$probe_cache_key" ]; then
+                case $probe_cached_verdict in
+                    0|1)
+                        usb_probe=$probe_cached_verdict
+                        echo "NAC_NATIVE_AUDIO_USB_PROBE cache=hit verdict=$usb_probe" >&2
+                        ;;
+                esac
+            fi
+        fi
+        if [ -z "$usb_probe" ]; then
+            if [ -n "$probe_cache_file" ]; then
+                echo "NAC_NATIVE_AUDIO_USB_PROBE cache=miss" >&2
+            fi
+            # QMP processes quit in the main loop, after device realization.
+            # A speed mismatch exits nonzero before that. Bound a stuck monitor
+            # and reap the paused process before starting the actual guest.
+            printf '%s\n' '{"execute":"qmp_capabilities"}' '{"execute":"quit"}' |
+                "$qemu" -M sabrelite -display none -monitor none -serial none -nic none -S \
+                    -qmp stdio -audiodev none,id=nacprobe \
+                    -device "usb-audio,audiodev=nacprobe,bus=$audio_usb_bus" \
+                    >/dev/null 2>&1 &
+            probe_pid=$!
+            if [ -n "${NAC_AUDIO_USB_PROBE_WAIT:-}" ]; then
+                sleep "$NAC_AUDIO_USB_PROBE_WAIT"
+            else
+                ticks=0
+                while [ "$ticks" -lt 40 ] && kill -0 "$probe_pid" 2>/dev/null; do
+                    sleep 0.05
+                    ticks=$((ticks + 1))
+                done
+            fi
+            usb_probe=0
+            if kill -0 "$probe_pid" 2>/dev/null; then
+                kill "$probe_pid" 2>/dev/null || true
+                wait "$probe_pid" 2>/dev/null || true
+            elif wait "$probe_pid" 2>/dev/null; then
+                usb_probe=1
+            fi
+            if [ -n "$probe_cache_file" ]; then
+                if mkdir -p "$probe_cache_dir" 2>/dev/null; then
+                    probe_cache_tmp="$probe_cache_file.$$"
+                    if printf '%s\n%s\n' "$probe_cache_key" "$usb_probe" > "$probe_cache_tmp" 2>/dev/null; then
+                        if mv -f "$probe_cache_tmp" "$probe_cache_file" 2>/dev/null; then
+                            echo "NAC_NATIVE_AUDIO_USB_PROBE cache=store verdict=$usb_probe" >&2
+                        else
+                            rm -f "$probe_cache_tmp" 2>/dev/null || true
+                        fi
+                    else
+                        rm -f "$probe_cache_tmp" 2>/dev/null || true
+                    fi
+                fi
+            fi
         fi
     fi
     if [ "$usb_probe" = auto ]; then
