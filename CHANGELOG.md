@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.1
+
+### Highlights
+- **Verified QEMU binary + patch manifest preflight:** launcher now checks both the selected `qemu-system-arm` executable hash and all bundled `tools/patches/*.patch` hashes (`tools/qemu_manifest.py`), respects `NAC_REPO_ROOT`, uses a separate source cache per patch set, and offers a clean **Rebuild QEMU** action.
+- **Packaged helper library auto-build:** missing ARM compatibility helper `.so` files are now compiled on demand into the host build cache for packaged apps (verified 3 builds / 3 cache hits).
+- **Boot & splash fixes:** preserve guest pixels on framebuffer pan, bind VLow from the movable RAM filesystem instead of initramfs, and use Wave 4's `systemctl is-active` before guest hooks.
+- **Standalone Metal/ANGLE GLES2 readback:** added isolated GLES2 pbuffer verifying Apple Silicon Metal readback orientation and channels (standalone foundation only — guest GL offload is not wired yet).
+- **Verified slot 8 headless run:** `REPORT_DONE`, `failed=0`, `GAL2D hit=256 sw=0` on freshly rebuilt native Cocoa QEMU `0033a0a8…`.
+
+### Known limits
+- VLow RAM bind and older-`systemctl` guest hook fixes landed after the slot 8 boot (verified by offline tests; gyro service remains masked).
+- Host-backed GLES/EGL is verified standalone only; guest Qt apps still render with Mesa softpipe until the bridge is connected.
+
 ## v0.3.0
 
 ### Highlights
