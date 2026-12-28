@@ -8,16 +8,15 @@ ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
 ASSETS=${NAC_ASSETS:-$ROOT}
 ZIG="$ROOT/tools/zig/zig"
 [ -x "$ZIG" ] || ZIG="$ASSETS/tools/zig/zig"
-[ -x "$ZIG" ] || ZIG="${NAC_ASSETS:-$REPO}/tools/zig/zig"
 ROOTFS="$ASSETS/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
-[ -d "$ROOTFS" ] || ROOTFS="${NAC_ASSETS:-$REPO}/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
 [ -x "$ZIG" ] || { echo "build_erg_defaults: missing zig" >&2; exit 1; }
 [ -f "$ROOTFS/lib/libc.so.6" ] && [ -f "$ROOTFS/lib/libdl.so.2" ] || {
     echo "build_erg_defaults: missing guest libc or libdl" >&2; exit 1;
 }
-mkdir -p "$ROOT/emulator-rt/build"
-OBJ="$ROOT/emulator-rt/build/erg_defaults.o"
-OUT="$ROOT/emulator-rt/guest/libNacErgDefaults.so"
+OUT=${NAC_COMPAT_OUT:-$ROOT/emulator-rt/guest/libNacErgDefaults.so}
+mkdir -p "$(dirname "$OUT")"
+OBJ=$(mktemp "${TMPDIR:-/tmp}/nac-erg.XXXXXXXX")
+trap 'rm -f "$OBJ"' EXIT
 ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR=/tmp \
   "$ZIG" cc -target arm-linux.3.10.0-gnueabihf.2.18 -mcpu=cortex_a9 -Os \
   -fno-stack-protector -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables \

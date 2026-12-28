@@ -2492,6 +2492,27 @@ EOF
                 if [ -f "$lib_path" ] && [ -s "$lib_path" ]; then break 2; fi
             done
         done
+        # Packaged apps omit ARM shared objects. Build missing defaults
+        # into the host cache without writing inside a signed application.
+        if [ ! -s "$lib_path" ] && [ -x "${zig:-}" ] && [ "${prepare_only:-0}" != 1 ]; then
+            case "$feature" in
+                vlow) stem=vlow_stub ;;
+                gyro) stem=gyro_sleep ;;
+                erg) stem=erg_defaults ;;
+                *) stem= ;;
+            esac
+            if [ -n "$stem" ]; then
+                builder="emulator-rt/guest-src/build_$stem.sh"
+                rootfs_lib="$assets/firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root/lib"
+                if NAC_ASSETS="$assets" python3 tools/host_build_cache.py \
+                    --name "compat-$feature" --out "$tmp/$lib" --out-env NAC_COMPAT_OUT \
+                    --key-file "$builder" --key-file "emulator-rt/guest-src/nac_$stem.c" \
+                    --key-file-optional "$rootfs_lib/libc.so.6" --key-file-optional "$rootfs_lib/libdl.so.2" \
+                    --tool "$zig" -- sh "$builder"; then
+                    lib_path="$tmp/$lib"
+                fi
+            fi
+        fi
         if [ ! -f "$lib_path" ] || [ ! -s "$lib_path" ]; then
             echo "NAC_COMPAT feature=$feature enabled=0 reason=library-missing library=$lib" >&2
             return 0
