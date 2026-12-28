@@ -21,6 +21,8 @@ class Offscreen:
     """One thread, one pbuffer. Call close on that thread before unloading EGL."""
 
     def __init__(self, width, height, library_dir=None):
+        if type(width) is not int or type(height) is not int:
+            raise ValueError("integer pbuffer dimensions required")
         if not (0 < width <= 4096 and 0 < height <= 4096 and width * height <= 4194304):
             raise ValueError("invalid pbuffer dimensions")
         self.width, self.height = width, height
@@ -148,6 +150,7 @@ class Offscreen:
         """Synchronous top-down BGRA8 for a little-endian ARGB8888 shm buffer."""
         if not self.context:
             raise RuntimeError("closed context")
+        _bind(self.gl, "glPixelStorei", None, U, I)(0x0D05, 4)  # GL_PACK_ALIGNMENT
         stride = self.width * 4
         src = bytearray(stride * self.height)
         pixels = (c.c_ubyte * len(src)).from_buffer(src)

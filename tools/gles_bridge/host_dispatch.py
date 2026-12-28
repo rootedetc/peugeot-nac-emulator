@@ -6,6 +6,7 @@ from enum import IntEnum
 HEADER = struct.Struct("<5I")
 MAGIC, VERSION, REPLY = 0x534C474E, 1, 0x80000000
 MAX_PAYLOAD, MAX_DIM, MAX_OBJECTS = 16 << 20, 4096, 65536
+FRAME_PREFIX = struct.Struct("<5I")
 CORE, UINT_INDICES, HARNESS, RENDER = 1, 2, 4, 8
 OK, UNSUPPORTED, INVALID, BAD_STATE, LIMIT = range(5)
 
@@ -95,8 +96,14 @@ class Session:
                     return
                 op, payload = request
                 status, value = self.dispatch(op, payload)
-                sock.sendall(HEADER.pack(MAGIC, VERSION, op | REPLY, serial, 8)
-                             + struct.pack("<II", status, value))
+                if status == OK and op == Op.SWAP and len(payload) == 16:
+                    size = FRAME_PREFIX.size + len(self.last_bgra)
+                    sock.sendall(HEADER.pack(MAGIC, VERSION, op | REPLY, serial, size)
+                                 + struct.pack("<II", status, value) + payload[4:])
+                    sock.sendall(self.last_bgra)
+                else:
+                    sock.sendall(HEADER.pack(MAGIC, VERSION, op | REPLY, serial, 8)
+                                 + struct.pack("<II", status, value))
                 if status != OK:
                     return
                 serial += 1
@@ -111,6 +118,8 @@ class Session:
         if (op == Op.HELLO) != (self.caps == 0):
             return BAD_STATE, 0
         words = WORDS[op]
+        if op == Op.SWAP and self.caps & RENDER and len(payload) == 16:
+            words = 4
         variable = op in (Op.DRAW_ELEMENTS, Op.TEX_IMAGE, Op.BUFFER_DATA,
                           Op.COMPILE_SHADER, Op.POSITION2F)
         if len(payload) < words * 4 or (not variable and len(payload) != words * 4):
@@ -252,9 +261,21 @@ class Session:
                 return INVALID, 0
             self.backend.clear_rgba8(*args)
         elif op == Op.SWAP:
-            if args != (self.surface,):
+            if args[0] != self.surface:
                 return BAD_STATE, 0
-            self.last_bgra = self.backend.read_bgra()
+            self.last_bgra = None
+            if len(args) == 4:
+                w, h, stride = args[1:]
+                if not (0 < w <= MAX_DIM and 0 < h <= MAX_DIM and stride == 4*w):
+                    return INVALID, 0
+                if stride*h > MAX_PAYLOAD - FRAME_PREFIX.size:
+                    return LIMIT, 0
+                if (w, h) != (self.backend.width, self.backend.height):
+                    return INVALID, 0
+            pixels = self.backend.read_bgra()
+            if len(args) == 4 and (not isinstance(pixels, bytes) or len(pixels) != stride*h):
+                return INVALID, 0
+            self.last_bgra = pixels
             self.swaps += 1
         else:
             return UNSUPPORTED, 0

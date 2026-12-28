@@ -168,6 +168,7 @@ class Transport(unittest.TestCase):
         cls.lib.ng_link_program.argtypes = [client, U, U, ct.POINTER(U)]
         cls.lib.ng_use_program.argtypes = [client, U]
         cls.lib.ng_position2f.argtypes = [client, ct.POINTER(ct.c_float), U]
+        cls.lib.ng_swap_bgra.argtypes = [client, U, U, U, U, ct.c_void_p, U]
         cls.lib.ng_draw_triangles.argtypes = [client, U, U]
 
     def setUp(self):
@@ -239,12 +240,73 @@ class Transport(unittest.TestCase):
         xy = (ct.c_float * 6)(-.75, -.75, .75, -.75, 0, .75)
         self.assertTrue(self.lib.ng_position2f(self.c, xy, 3))
         self.assertTrue(self.lib.ng_draw_triangles(self.c, 0, 3))
-        self.assertEqual(self.call(Op.SWAP, 7), 0)
+        pixels = ct.create_string_buffer(4096)
+        if sys.platform == "darwin":
+            self.assertIn("Metal", str(s.backend.renderer))
+        self.assertTrue(self.lib.ng_swap_bgra(self.c, 7, 32, 32, 128, pixels, 4096))
+        self.assertEqual(pixels.raw, s.last_bgra)
         self.assertEqual((s.draws, s.uploaded, s.swaps), (1, 24, 1))
         self.assertEqual(len(s.last_bgra), 32 * 32 * 4)
         for x, y, color in [(16, 16, "0000ffff"), (1, 1, "ff0000ff")]:
             offset = (32*y + x)*4
-            self.assertEqual(s.last_bgra[offset:offset+4], bytes.fromhex(color))
+            self.assertEqual(pixels.raw[offset:offset+4], bytes.fromhex(color))
+
+    def test_frame_then_ordinary_swap(self):
+        backend = Mock(width=512, height=512)
+        data = bytes(range(256)) * 4096
+        backend.read_bgra.return_value = data
+        self.serve(h.Session(offscreen_factory=lambda: backend))
+        self.assertTrue(self.start(h.CORE | h.RENDER))
+        self.assertEqual(self.call(Op.CREATE_CONTEXT, 2, 0), 1)
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 1, 7, 7), 0)
+        buf = ct.create_string_buffer(len(data))
+        self.assertTrue(self.lib.ng_swap_bgra(self.c, 7, 512, 512, 2048, buf, len(data)))
+        self.assertEqual(buf.raw, data)
+        self.assertEqual(self.call(Op.SWAP, 7), 0)
+
+    def test_frame_host_limits(self):
+        backend = Mock(width=2, height=1)
+        s = h.Session(offscreen_factory=lambda: backend)
+        self.addCleanup(s.close)
+        for op, args in [(Op.HELLO, (h.CORE | h.RENDER,)), (Op.CREATE_CONTEXT, (2, 0)),
+                         (Op.MAKE_CURRENT, (1, 7, 7))]:
+            self.assertEqual(s.dispatch(op, words(*args))[0], h.OK)
+        for dims in [(0, 1, 0), (4097, 1, 16388), (1, 4097, 4), (2, 1, 7),
+                     (1, 2, 4), (2048, 2048, 8192)]:
+            self.assertNotEqual(s.dispatch(Op.SWAP, words(7, *dims))[0], h.OK)
+        backend.read_bgra.assert_not_called()
+        for data in [bytes(7), bytes(9), None]:
+            backend.read_bgra.return_value = data
+            self.assertEqual(s.dispatch(Op.SWAP, words(7, 2, 1, 8))[0], h.INVALID)
+        self.assertEqual(s.swaps, 0)
+
+    def test_frame_client_limits(self):
+        buf = ct.create_string_buffer(8)
+        for args in [(0, 1, 0, 8), (4097, 1, 16388, 16388), (1, 4097, 4, 16388),
+                     (2, 1, 9, 9), (2, 1, 8, 7), (2048, 2048, 8192, 1 << 24)]:
+            self.c = Client(self.sock.fileno(), os.getpid(), 1, h.CORE | h.RENDER)
+            w, height, stride, capacity = args
+            self.assertFalse(self.lib.ng_swap_bgra(self.c, 7, w, height, stride, buf, capacity))
+            self.assertEqual((self.c.fd, self.c.serial), (-1, 1))
+
+    def test_bad_frame_replies(self):
+        header = (h.MAGIC, 1, h.REPLY | Op.SWAP, 2)
+        good = words(*header, 28, 0, 0, 2, 1, 8) + bytes(8)
+        packets = [good[:i] for i in range(len(good))]
+        packets += [words(*header, size, 0, 0, w, height, stride) + bytes(8)
+                    for size, w, height, stride in [(28, 0xffffffff, 1, 8), (28, 2, 0, 8),
+                        (28, 2, 1, 12), (29, 2, 1, 8), (0xffffffff, 2, 1, 8)]]
+        packets.append(words(*header, 8, h.LIMIT, 0))
+        for packet in packets:
+            a, b = socket.socketpair()
+            with a, b:
+                b.sendall(packet)
+                b.shutdown(socket.SHUT_WR)
+                client = Client(a.fileno(), os.getpid(), 1, h.CORE | h.RENDER)
+                buf = ct.create_string_buffer(b"!" * 10, 10)
+                self.assertFalse(self.lib.ng_swap_bgra(client, 7, 2, 1, 8, ct.byref(buf, 1), 8))
+                self.assertEqual((client.fd, client.caps), (-1, 0))
+                self.assertEqual(buf[0] + buf[9], b"!!")
 
     def test_render_transport(self):
         backend = Mock()

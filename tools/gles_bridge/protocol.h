@@ -11,6 +11,10 @@
 #define NG_REPLY 0x80000000u
 #define NG_MAX_PAYLOAD (16u * 1024u * 1024u)
 #define NG_MAX_DIM 4096u
+/* Extended RENDER SWAP request: surface, width, height, stride=4*width.
+ * Success: status, zero, width, height, stride, then top-down packed BGRA8.
+ * Errors and ordinary one-word SWAP retain the standard two-word reply. */
+#define NG_FRAME_PREFIX 20u
 #define NG_MAX_ARGS 5u
 
 #define NG_CORE 1u

@@ -15,7 +15,10 @@ int ng_attach(int fd);
 int ng_start(struct ng_client *, int fd, uint32_t required);
 int ng_call(struct ng_client *, uint32_t op, const uint32_t *args,
             uint32_t nargs, const void *data, uint32_t bytes, uint32_t *value);
-/* RENDER helpers. Source excludes the terminator. SWAP captures on the host. */
+/* RENDER only. Destination is valid only on success (may be partial on EOF). */
+int ng_swap_bgra(struct ng_client *, uint32_t surface, uint32_t width,
+                 uint32_t height, uint32_t stride, void *pixels, uint32_t capacity);
+/* RENDER helpers. Source excludes the terminator. */
 int ng_compile_shader(struct ng_client *, uint32_t type, const char *source,
                       uint32_t bytes, uint32_t *shader);
 int ng_link_program(struct ng_client *, uint32_t vertex, uint32_t fragment,
