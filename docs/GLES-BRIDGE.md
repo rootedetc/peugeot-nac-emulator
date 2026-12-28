@@ -69,13 +69,20 @@ draw time. It accepts a single unshared ES2 context with the version-only
 attribute list, one surface, one shader pair and packed client float pairs.
 Unsupported wrapped draws or transport errors retire the mirror. Unwrapped
 symbols and proc-address calls go directly to Mesa, so other state changes
-can make host captures incomplete. During a matching swap a cooperating presenter can call
-`nac_wlegl_present` once after filling a released ARGB8888 buffer and before
-attaching it. The bridge stages packed BGRA8 and copies complete rows only
-after success, preserving destination padding. A zero result leaves the
-softpipe buffer intact. Without a callback, SWAP remains host-only. The
-stock Mesa binary supplies no callback. Only the test fixture currently
-provides a writable target. Do not enable this for arbitrary GLES workloads.
+can make host captures incomplete. A cooperating presenter registers pools and buffers with
+`nac_wlegl_track_pool` and `nac_wlegl_track_buffer` on the swap thread.
+The shim keeps up to eight writable shared mappings of at most 16 MiB each
+and 32 buffer records per thread. Keep backing files stable during swaps.
+Drop buffers on destruction and drop pools before resize, unmap, destruction
+or thread exit. Pool removal invalidates all associated buffers.
+
+Call `nac_wlegl_before_attach` after filling a released ARGB8888 or XRGB8888
+buffer, immediately before attaching it to the window's Wayland surface.
+The bridge stages packed BGRA8 and copies complete rows only after success,
+preserving padding. Always continue with the ordinary attach. A zero result
+leaves softpipe bytes intact. Only the offline fixture calls these hooks.
+Stock Mesa still uses host-only SWAP when the mirror is active.
+Do not enable this for arbitrary GLES workloads.
 Run `python3 -m unittest discover -s tests -p 'test_gles*.py'` for offline
 checks including the next-library fixture and ARM build when assets exist.
 With `NAC_TEST_GLES=1` and `NAC_GLES_LIBDIR` pointing to ANGLE, the fixture

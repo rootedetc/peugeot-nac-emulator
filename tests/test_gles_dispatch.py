@@ -33,7 +33,11 @@ def exercise(lib, fixture, case):
     backend.width = 3 if case == 'dimension' else 2
     backend.height = 2
     backend.read_bgra.return_value = b'short' if case == 'failed' else bytes(range(16))
-    settings = {'stride': {'stride': 4}, 'format': {'format': 1},
+    settings = {'stride': {'stride': 4}, 'format': {'format': 2},
+                'xrgb': {'format': 1}, 'offset': {'offset': 4244},
+                'overrun': {'offset': 4220}, 'destroy': {'drop_pool': 1},
+                'released_proxy': {'drop_buffer': 1}, 'short': {'short_file': 1},
+                'readonly': {'read_only': 1},
                 'resize': {'window_width': 3}, 'capacity': {'stride': 4096},
                 'gpu': {'width': 32, 'window_width': 32, 'height': 32, 'stride': 132}}
     for key, value in settings.get(case, {}).items():
@@ -81,7 +85,8 @@ def exercise(lib, fixture, case):
     if case != 'absent':
         worker.join(2)
         assert not worker.is_alive()
-    shown = case in ('on', 'gpu')
+    assert c.c_int.in_dll(real, 'tracked').value == (case not in ('unset', 'off', 'short', 'readonly'))
+    shown = case in ('on', 'gpu', 'xrgb')
     assert c.c_int.in_dll(real, 'presented').value == shown
     expected = bytearray([0xab]) * 4224
     if shown:
@@ -151,7 +156,8 @@ class Dispatch(unittest.TestCase):
                             guest / 'nac_gles_bridge_dispatch.c', *link, fixture,
                             '-ldl', '-o', lib], check=True)
             cases = ['unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect',
-                     'stride', 'dimension', 'failed', 'partial', 'format', 'resize', 'capacity']
+                     'stride', 'dimension', 'failed', 'partial', 'format', 'resize', 'capacity',
+                     'xrgb', 'offset', 'overrun', 'destroy', 'released_proxy', 'short', 'readonly']
             if env.get('NAC_TEST_GLES') == '1':
                 cases.append('gpu')
             for case in cases:
