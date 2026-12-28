@@ -24,6 +24,7 @@ class Offscreen:
         if not (0 < width <= 4096 and 0 < height <= 4096 and width * height <= 4194304):
             raise ValueError("invalid pbuffer dimensions")
         self.width, self.height = width, height
+        self.vbo = U()
         self.display = self.surface = self.context = None
         if sys.platform == "darwin" and not library_dir:
             raise ValueError("provide a trusted ANGLE library directory")
@@ -86,6 +87,62 @@ class Offscreen:
         _bind(self.gl, "glClear", None, U)(0x4000)
         if _bind(self.gl, "glGetError", U)():
             raise RuntimeError("GLES clear failed")
+
+    def _check(self):
+        error = _bind(self.gl, "glGetError", U)()
+        if error:
+            raise RuntimeError(f"GLES error {error:#x}")
+
+    def compile_shader(self, kind, source):
+        gl = self.gl
+        shader = _bind(gl, "glCreateShader", U, U)(kind)
+        _bind(gl, "glShaderSource", None, U, I, P, P)(shader, 1, c.byref(S(source)), None)
+        _bind(gl, "glCompileShader", None, U)(shader)
+        status = I()
+        _bind(gl, "glGetShaderiv", None, U, U, P)(shader, 0x8B81, c.byref(status))
+        self._check()
+        if not status.value:
+            _bind(gl, "glDeleteShader", None, U)(shader)
+            return 0
+        return shader
+
+    def link_program(self, vertex, fragment):
+        gl = self.gl
+        program = _bind(gl, "glCreateProgram", U)()
+        attach = _bind(gl, "glAttachShader", None, U, U)
+        attach(program, vertex)
+        attach(program, fragment)
+        _bind(gl, "glBindAttribLocation", None, U, U, S)(program, 0, b"position")
+        _bind(gl, "glLinkProgram", None, U)(program)
+        status = I()
+        _bind(gl, "glGetProgramiv", None, U, U, P)(program, 0x8B82, c.byref(status))
+        self._check()
+        if not status.value:
+            _bind(gl, "glDeleteProgram", None, U)(program)
+            return 0
+        return program
+
+    def use_program(self, program):
+        _bind(self.gl, "glUseProgram", None, U)(program)
+        self._check()
+
+    def position2f(self, data):
+        # One context-owned VBO. The pointer is a byte offset, never a guest address.
+        gl = self.gl
+        if not self.vbo.value:
+            _bind(gl, "glGenBuffers", None, I, P)(1, c.byref(self.vbo))
+            self._check()
+        _bind(gl, "glBindBuffer", None, U, U)(0x8892, self.vbo)
+        _bind(gl, "glBufferData", None, U, c.c_ssize_t, P, U)(0x8892, len(data), data, 0x88E4)
+        _bind(gl, "glVertexAttribPointer", None, U, I, U, c.c_ubyte, I, P)(
+            0, 2, 0x1406, 0, 0, None)
+        _bind(gl, "glEnableVertexAttribArray", None, U)(0)
+        self._check()
+
+    def draw_triangles(self, first, count):
+        _bind(self.gl, "glViewport", None, I, I, I, I)(0, 0, self.width, self.height)
+        _bind(self.gl, "glDrawArrays", None, U, I, I)(4, first, count)
+        self._check()
 
     def read_bgra(self):
         """Synchronous top-down BGRA8 for a little-endian ARGB8888 shm buffer."""

@@ -22,9 +22,13 @@ class Op(IntEnum):
     TEX_IMAGE = 9
     BUFFER_DATA = 10
     CLEAR_RGBA8 = 11
+    COMPILE_SHADER = 12
+    LINK_PROGRAM = 13
+    USE_PROGRAM = 14
+    POSITION2F = 15
 
 
-WORDS = (0, 1, 2, 3, 1, 1, 0, 3, 3, 3, 3, 4)
+WORDS = (0, 1, 2, 3, 1, 1, 0, 3, 3, 3, 3, 4, 1, 2, 1, 0)
 
 
 class ProtocolError(ValueError):
@@ -70,11 +74,15 @@ class Session:
         self.current = (0, 0, 0)
         self.swaps = self.draws = 0
         self.uploaded = 0
+        self.vertices = 0
+        self.program = None
 
     def close(self):
         if self.backend is not None:
             self.backend.close()
-            self.backend = None
+            self.backend = self.surface = self.program = None
+            self.objects.clear()
+            self.vertices = 0
             self.current = (0, 0, 0)
 
     def serve(self, sock):
@@ -103,7 +111,8 @@ class Session:
         if (op == Op.HELLO) != (self.caps == 0):
             return BAD_STATE, 0
         words = WORDS[op]
-        variable = op in (Op.DRAW_ELEMENTS, Op.TEX_IMAGE, Op.BUFFER_DATA)
+        variable = op in (Op.DRAW_ELEMENTS, Op.TEX_IMAGE, Op.BUFFER_DATA,
+                          Op.COMPILE_SHADER, Op.POSITION2F)
         if len(payload) < words * 4 or (not variable and len(payload) != words * 4):
             return INVALID, 0
         args = struct.unpack_from(f"<{words}I", payload)
@@ -117,11 +126,11 @@ class Session:
             return OK, mask
         if self.caps & RENDER:
             try:
-                return self._render(op, args)
+                return self._render(op, args, data)
             except (OSError, RuntimeError, ValueError, AttributeError):
                 self.close()
                 return UNSUPPORTED, 0
-        if op == Op.CLEAR_RGBA8:
+        if op >= Op.CLEAR_RGBA8:
             return UNSUPPORTED, 0
         ctx, draw, _ = self.current
         if op == Op.CREATE_CONTEXT:
@@ -173,7 +182,7 @@ class Session:
             return OK, handle
         return OK, 0
 
-    def _render(self, op, args):
+    def _render(self, op, args, data):
         # One fixed-size pbuffer per stream. Never acknowledge validation-only draws.
         if op == Op.CREATE_CONTEXT:
             if args != (2, 0):
@@ -197,7 +206,48 @@ class Session:
             return OK, 0
         if not self.current[0]:
             return BAD_STATE, 0
-        if op == Op.CLEAR_RGBA8:
+        if op in (Op.COMPILE_SHADER, Op.LINK_PROGRAM):
+            if len(self.objects) >= MAX_OBJECTS:
+                return LIMIT, 0
+            handle = len(self.objects) + 2  # 1 is the context
+            if op == Op.COMPILE_SHADER:
+                kind, = args
+                if kind not in (0x8B31, 0x8B30):
+                    return UNSUPPORTED, 0
+                if not data or 0 in data:
+                    return INVALID, 0
+                name = self.backend.compile_shader(kind, bytes(data))
+            else:
+                vertex, fragment = (self.objects.get(i) for i in args)
+                if not vertex or vertex[0] != 0x8B31 or not fragment or fragment[0] != 0x8B30:
+                    return BAD_STATE, 0
+                kind = Op.LINK_PROGRAM
+                name = self.backend.link_program(vertex[1], fragment[1])
+            if not name:
+                return INVALID, 0
+            self.objects[handle] = (kind, name)
+            return OK, handle
+        if op == Op.USE_PROGRAM:
+            program = self.objects.get(args[0])
+            if not program or program[0] != Op.LINK_PROGRAM:
+                return BAD_STATE, 0
+            self.backend.use_program(program[1])
+            self.program = args[0]
+        elif op == Op.POSITION2F:
+            if not data or len(data) % 8:
+                return INVALID, 0
+            self.backend.position2f(bytes(data))
+            self.vertices = len(data) // 8
+            self.uploaded += len(data)
+        elif op == Op.DRAW_ARRAYS:
+            mode, first, count = args
+            if mode != 4 or not self.program:
+                return UNSUPPORTED, 0
+            if first + count > self.vertices:
+                return INVALID, 0
+            self.backend.draw_triangles(first, count)
+            self.draws += 1
+        elif op == Op.CLEAR_RGBA8:
             if max(args) > 255:
                 return INVALID, 0
             self.backend.clear_rgba8(*args)

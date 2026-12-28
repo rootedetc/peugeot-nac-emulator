@@ -29,6 +29,11 @@ enum ng_op {
     NG_DRAW_ELEMENTS = 8, /* mode, count, type + inline index bytes */
     NG_TEX_IMAGE = 9,     /* texture id, width, height + packed RGBA8 level 0 */
     NG_BUFFER_DATA = 10,  /* buffer id, target, usage + raw bytes */
-    NG_CLEAR_RGBA8 = 11   /* RENDER only: four u32 channels, each 0..255 */
+    NG_CLEAR_RGBA8 = 11,  /* RENDER only: four u32 channels, each 0..255 */
+    /* RENDER only. Shader and program handles are local to the stream. */
+    NG_COMPILE_SHADER = 12, /* type + GLSL bytes without NUL -> shader */
+    NG_LINK_PROGRAM = 13,   /* vertex shader, fragment shader -> program */
+    NG_USE_PROGRAM = 14,    /* linked program */
+    NG_POSITION2F = 15      /* packed float32 xy pairs for attribute position at 0 */
 };
 #endif

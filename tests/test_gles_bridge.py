@@ -92,6 +92,32 @@ class Render(unittest.TestCase):
         self.assertEqual(s.dispatch(Op.CREATE_CONTEXT, words(2, 0)), (h.UNSUPPORTED, 0))
         self.assertIsNone(s.backend)
 
+    def test_triangle_validation(self):
+        backend = Mock()
+        s = h.Session(offscreen_factory=lambda: backend)
+        self.addCleanup(s.close)
+        def call(op, *args, data=b""):
+            return s.dispatch(op, words(*args) + data)
+        call(Op.HELLO, h.CORE | h.RENDER)
+        call(Op.CREATE_CONTEXT, 2, 0)
+        call(Op.MAKE_CURRENT, 1, 7, 7)
+        self.assertEqual(call(Op.COMPILE_SHADER, 0x8B31, data=b"x\0"), (h.INVALID, 0))
+        backend.compile_shader.assert_not_called()
+        vs = call(Op.COMPILE_SHADER, 0x8B31, data=b"vs")[1]
+        fs = call(Op.COMPILE_SHADER, 0x8B30, data=b"fs")[1]
+        self.assertEqual(call(Op.LINK_PROGRAM, fs, vs), (h.BAD_STATE, 0))
+        self.assertEqual(call(Op.USE_PROGRAM, vs), (h.BAD_STATE, 0))
+        program = call(Op.LINK_PROGRAM, vs, fs)[1]
+        self.assertEqual(call(Op.USE_PROGRAM, program), (h.OK, 0))
+        self.assertEqual(call(Op.POSITION2F, data=bytes(7)), (h.INVALID, 0))
+        self.assertEqual(call(Op.POSITION2F, data=bytes(24)), (h.OK, 0))
+        self.assertEqual(call(Op.DRAW_ARRAYS, 4, 1, 3), (h.INVALID, 0))
+        self.assertEqual(call(Op.DRAW_ARRAYS, 5, 0, 3), (h.UNSUPPORTED, 0))
+        backend.draw_triangles.assert_not_called()
+        harness = h.Session()
+        harness.dispatch(Op.HELLO, words(MASK))
+        self.assertEqual(harness.dispatch(Op.POSITION2F, bytes(24)), (h.UNSUPPORTED, 0))
+
     def test_fail_closed(self):
         backend = Mock()
         s = h.Session(offscreen_factory=lambda: backend)
@@ -275,6 +301,52 @@ class Transport(unittest.TestCase):
     def test_stalled_peer(self):
         self.assertFalse(self.start())
         self.assertEqual(self.c.caps, 0)
+
+
+@unittest.skipUnless(os.getenv("NAC_TEST_GLES") == "1", "requires host GLES")
+class TriangleTests(unittest.TestCase):
+    vertex = b"attribute vec2 position; void main(){gl_Position=vec4(position,0.,1.);}"
+    fragment = b"precision mediump float; void main(){gl_FragColor=vec4(1.,0.,0.,1.);}"
+
+    def setUp(self):
+        from tools.gles_bridge.offscreen import Offscreen
+        self.s = h.Session(offscreen_factory=lambda: Offscreen(32, 32, os.getenv("NAC_GLES_LIBDIR")))
+        self.addCleanup(self.s.close)
+        self.call(Op.HELLO, h.CORE | h.RENDER)
+        self.call(Op.CREATE_CONTEXT, 2, 0)
+        self.call(Op.MAKE_CURRENT, 1, 7, 7)
+
+    def call(self, op, *args, data=b"", expected=h.OK):
+        status, value = self.s.dispatch(op, words(*args) + data)
+        self.assertEqual(status, expected, op)
+        return value
+
+    def test_triangle(self):
+        vs = self.call(Op.COMPILE_SHADER, 0x8B31, data=self.vertex)
+        fs = self.call(Op.COMPILE_SHADER, 0x8B30, data=self.fragment)
+        program = self.call(Op.LINK_PROGRAM, vs, fs)
+        self.call(Op.USE_PROGRAM, program)
+        self.call(Op.CLEAR_RGBA8, 0, 0, 255, 255)
+        vertices = struct.pack("<6f", -.75, -.75, .75, -.75, 0, .75)
+        self.call(Op.POSITION2F, data=vertices)
+        self.call(Op.DRAW_ARRAYS, 4, 0, 3)
+        self.call(Op.SWAP, 7)
+        self.assertEqual((self.s.draws, self.s.uploaded), (1, 24))
+        for x, y, bgra in [(16, 16, "0000ffff"), (1, 1, "ff0000ff"),
+                           (9, 24, "0000ffff"), (9, 7, "ff0000ff")]:
+            offset = (32*y + x)*4
+            self.assertEqual(self.s.last_bgra[offset:offset+4], bytes.fromhex(bgra))
+
+    def test_compile_error(self):
+        self.call(Op.COMPILE_SHADER, 0x8B31, data=b"invalid GLSL", expected=h.INVALID)
+        self.assertFalse(self.s.objects)
+
+    def test_link_error(self):
+        vs = self.call(Op.COMPILE_SHADER, 0x8B31, data=self.vertex)
+        fs = self.call(Op.COMPILE_SHADER, 0x8B30,
+                       data=b"varying mediump vec4 missing; void main(){gl_FragColor=missing;}")
+        self.call(Op.LINK_PROGRAM, vs, fs, expected=h.INVALID)
+        self.assertEqual(len(self.s.objects), 2)
 
 
 if __name__ == '__main__':
