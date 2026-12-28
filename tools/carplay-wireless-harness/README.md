@@ -89,9 +89,29 @@ free it takes the gate and runs `run_harness.py`, which:
   `/run/nac-full/scripts/carplay-wireless-harness.sh`).
 - `carplay-wireless-harness.service` — opt-in unit template.
 - `host_probe.py` — host-side DNS-SD/SRV/RTSP probe.
+- `probe_live.py` — bounded IPv4/IPv6 mDNS PTR + TCP/RTSP active probe emitting JSON compatible with `readiness.py` and `carplay_milestone_check.py`.
 - `readiness.py` — offline CLI summarizer for mDNS/listener/RTSP evidence.
 - `tests/test_carplay_wireless_harness.py` — offline tests (gate refusal,
   RAM-only audit, unit parse, opt-in isolation, driver dry-run).
+- `tests/test_carplay_probe_live.py` — offline tests for `probe_live.py` (DNS codec, loopback TCP/RTSP server, error-path `inconclusive`).
+
+## Live active probe (`probe_live.py`)
+
+Send bounded IPv4/IPv6 mDNS PTR queries (`224.0.0.251:5353`, `ff02::fb:5353`)
+plus TCP port probes (default `7000,7001,7100`) and an optional RTSP
+`GET /info RTSP/1.0` check against a target host:
+
+```
+python3 tools/carplay-wireless-harness/probe_live.py \
+    --host 10.0.2.15 \
+    --ports 7000,7001,7100 \
+    --rtsp
+```
+
+Permission or network errors are reported as `inconclusive` (never fabricated).
+Output JSON is directly compatible with `readiness.py` and
+`tools/carplay_milestone_check.py` and always sets
+`vehicle_tested=false`, `installable=false`, `real_iphone=false`.
 
 ## Offline readiness & witness CLI
 
