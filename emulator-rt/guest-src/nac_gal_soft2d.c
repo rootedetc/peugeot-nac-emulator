@@ -957,9 +957,8 @@ static int filter_window(const struct shim_surf *dst,
 /* The rectangle the stock pipeline spends its time in is UNSCALED: the      */
 /* plugin composites the 1920x720 WHD surface 1:1 into the fb.  The generic  */
 /* sampler loop at the bottom of blit_region() is exact for every format     */
-/* and scale, but it pays, per pixel, two softdiv() calls (a 32-iteration    */
-/* shift/subtract division on a guest CPU with no divide instruction), two   */
-/* format switches (fetch_px + the one inside store_px) and a dst re-read.   */
+/* and scale. Per-pixel format switches and software division are expensive  */
+/* under emulation, especially on guest CPUs without a divide instruction.   */
 /*                                                                          */
 /* The paths below produce byte-identical output for the cases where that    */
 /* cost is pure overhead:                                                   */
@@ -969,7 +968,7 @@ static int filter_window(const struct shim_surf *dst,
 /*   - A8R8G8B8 / X8R8G8B8 (the only 32-bit pair the plugin hands over):     */
 /*     one 32-bit word per pixel, with the format switch resolved once per   */
 /*     row instead of once per pixel; and                                    */
-/*   - genuinely scaled rectangles: the horizontal index is walked          */
+/*   - genuinely scaled rectangles: both axes are walked                    */
 /*     incrementally (floor(a*sw/span) advances by sw/span plus a carry)     */
 /*     instead of divided per pixel, with the same floor() result.           */
 /* ------------------------------------------------------------------------ */
@@ -1056,15 +1055,17 @@ static void copy_opaque_argb_row(unsigned char *dst, const unsigned char *src,
  * keep_top is only set for an A8R8G8B8 destination fed by an A8R8G8B8
  * source: every other combination writes 0xff in the top byte. */
 static void blend_word_argb(int src_real_alpha, int keep_top, int straight,
+                            int opacity,
                             const unsigned char *sp, unsigned char *dp) {
     gctUINT32 sv, dv, out;
     int a, r, g, b;
     sv = load_u32(sp);
-    if (!src_real_alpha) {
+    if (!src_real_alpha && opacity == 255) {
         store_u32(dp, keep_top ? sv : (sv | 0xff000000u));
         return;
     }
-    a = (int)(sv >> 24);
+    a = src_real_alpha ? (int)(sv >> 24) : 255;
+    if (opacity != 255) a = a * opacity / 255;
     if (a >= 255) {
         store_u32(dp, sv | 0xff000000u);      /* top byte is already 0xff */
         return;
@@ -1082,10 +1083,15 @@ static void blend_word_argb(int src_real_alpha, int keep_top, int straight,
         g = (sg * a + g * (255 - a)) / 255;
         b = (sb * a + b * (255 - a)) / 255;
     } else {
-        /* premultiplied: out = s + d*(1-a), source unscaled */
+        /* Match blend_px: truncate each premultiplied term separately. */
         int sr = (int)((sv >> 16) & 0xff);
         int sg = (int)((sv >>  8) & 0xff);
         int sb = (int)(sv & 0xff);
+        if (opacity != 255) {
+            sr = sr * opacity / 255;
+            sg = sg * opacity / 255;
+            sb = sb * opacity / 255;
+        }
         r = sr + (r * (255 - a)) / 255;
         g = sg + (g * (255 - a)) / 255;
         b = sb + (b * (255 - a)) / 255;
@@ -1104,11 +1110,24 @@ static void blend_word_argb(int src_real_alpha, int keep_top, int straight,
  * per-pixel format branches there is worth the extra code. */
 static void blit_band_argb(struct shim_surf *src, struct shim_surf *dst,
                            int sx0, int sy0, int dx0, int dy0, int dw, int dh,
-                           int straight) {
+                           int straight, int opacity) {
     int src_a8 = (src->format == GAL_FMT_A8R8G8B8);
     int src_alpha = src_a8 && g_2d.alpha_enable;
     int keep_top = src_a8 && (dst->format == GAL_FMT_A8R8G8B8);
     int x, y;
+    /* During a layer fade opacity is 1..254 and alpha is enabled.
+     * Avoid generic format dispatch for each source and destination pixel. */
+    if (opacity != 255) {
+        for (y = 0; y < dh; y++) {
+            const unsigned char *sp = src->logical +
+                (gctSIZE_T)(sy0 + y) * src->stride + (gctSIZE_T)sx0 * 4;
+            unsigned char *dp = dst->logical +
+                (gctSIZE_T)(dy0 + y) * dst->stride + (gctSIZE_T)dx0 * 4;
+            for (x = 0; x < dw; x++, sp += 4, dp += 4)
+                blend_word_argb(src_alpha, keep_top, straight, opacity, sp, dp);
+        }
+        return;
+    }
     if (!src_alpha) {
         /* Opaque composite: copy every source word, forcing the top byte for
          * an X8R8G8B8 destination (and X8 sources), exactly store_px(). */
@@ -1195,23 +1214,25 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
                                   const struct gcsRECT *sr, const struct gcsRECT *dr,
                                   int dw, int dh, int sw, int sh,
                                   int orig_dw, int orig_dh,
-                                  const struct gcsRECT *dr_in, int straight) {
+                                  const struct gcsRECT *dr_in, int straight, int opacity) {
     int src_a8 = (src->format == GAL_FMT_A8R8G8B8);
     int src_alpha = src_a8 && g_2d.alpha_enable;
     int keep_top = src_a8 && (dst->format == GAL_FMT_A8R8G8B8);
-    struct srcwalk wx;
+    struct srcwalk start, wy;
     int x, y;
-    srcwalk_init(&wx, sw, orig_dw);
+    srcwalk_init(&start, sw, orig_dw);
+    srcwalk_row(&start, dr->left - dr_in->left);
+    srcwalk_init(&wy, sh, orig_dh);
+    srcwalk_row(&wy, dr->top - dr_in->top);
     for (y = 0; y < dh; y++) {
-        int sy = sr->top + (int)softdiv((gctUINT32)((dr->top + y - dr_in->top) * sh),
-                                       (gctUINT32)orig_dh);
+        struct srcwalk wx = start;
+        int sy = sr->top + srcwalk_take(&wy);
         const unsigned char *srow = src->logical +
             (gctSIZE_T)sy * src->stride + (gctSIZE_T)sr->left * 4;
         unsigned char *dp = dst->logical +
             (gctSIZE_T)(dr->top + y) * dst->stride + (gctSIZE_T)dr->left * 4;
-        srcwalk_row(&wx, dr->left - dr_in->left);
         for (x = 0; x < dw; x++, dp += 4)
-            blend_word_argb(src_alpha, keep_top, straight,
+            blend_word_argb(src_alpha, keep_top, straight, opacity,
                             srow + (gctSIZE_T)srcwalk_take(&wx) * 4, dp);
     }
 }
@@ -2036,10 +2057,10 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         /* 32-bit ARGB/BGRX word band: covers the opaque A8↔X8 conversions and
          * the straight/premultiplied source-over the pixel loop would run,
          * one 32-bit word per pixel. */
-        if (opacity == 255 && bpp_bytes == 4 && in_bounds &&
+        if (bpp_bytes == 4 && in_bounds &&
             gal_word_argb(src->format) && gal_word_argb(dst->format)) {
             blit_band_argb(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
-                           straight);
+                           straight, opacity);
             return;
         }
         /* 1:1 but not a word format: the same fetch/blend pipeline with the
@@ -2058,10 +2079,10 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         }
     }
     if (q) return; /* preparation cannot paint in software */
-    /* Scaled: vertical index is one softdiv() per row (cheap), the horizontal
-     * one is walked incrementally — same floor() result as the division. */
+    /* Scaled: walk both axes incrementally. The clipped horizontal start
+     * is identical for every row, so compute its quotient/remainder once. */
     gal2d_stats_miss(&g_gal2d_st_scale);
-    if (opacity == 255 && gal_word_argb(src->format) && gal_word_argb(dst->format)) {
+    if (gal_word_argb(src->format) && gal_word_argb(dst->format)) {
         /* 32-bit word pipeline for A8R8G8B8/X8R8G8B8: same bound rule as the
          * 1:1 band, expressed through the sampler's own indices.  Sampled
          * columns are bounded by sr (validated above), so only the sampled
@@ -2072,16 +2093,19 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
         if ((src->w <= 0 || maxsx < src->w) &&
             (dst->w <= 0 || dr.left + dw <= dst->w)) {
             blit_band_argb_scaled(src, dst, &sr, &dr, dw, dh, sw, sh,
-                                   orig_dw, orig_dh, dr_in, straight);
+                                   orig_dw, orig_dh, dr_in, straight, opacity);
             return;
         }
     }
     {
-        struct srcwalk wx;
-        srcwalk_init(&wx, sw, orig_dw);
+        struct srcwalk start, wy;
+        srcwalk_init(&start, sw, orig_dw);
+        srcwalk_row(&start, dr.left - dr_in->left);
+        srcwalk_init(&wy, sh, orig_dh);
+        srcwalk_row(&wy, dr.top - dr_in->top);
         for (y = 0; y < dh; y++) {
-            int sy = sr.top + (int)softdiv((gctUINT32)((dr.top + y - dr_in->top) * sh), (gctUINT32)orig_dh);
-            srcwalk_row(&wx, dr.left - dr_in->left);
+            struct srcwalk wx = start;
+            int sy = sr.top + srcwalk_take(&wy);
             for (x = 0; x < dw; x++) {
                 int sx = sr.left + srcwalk_take(&wx);
                 struct rgba px;

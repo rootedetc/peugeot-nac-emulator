@@ -51,6 +51,7 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -215,21 +216,44 @@ static int parse_code(unsigned int type, const char *s, unsigned short *out)
 
 struct emit_sink {
     int fd;          /* uinput fd, or -1 in replay mode */
-    int emitted;     /* events emitted since the last SYN_REPORT */
+    unsigned int pending;
+    struct input_event frame[8];  /* seven events for a press including SYN */
 };
+
+/* Older uinput drivers may consume only one event per write. */
+static void flush_events(struct emit_sink *sink)
+{
+    if (sink->fd >= 0) {
+        unsigned int sent = 0;
+        while (sent < sink->pending) {
+            size_t size = sizeof(sink->frame[0]);
+            ssize_t n = write(sink->fd, sink->frame + sent,
+                              (sink->pending - sent) * size);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0 || (size_t)n % size) {
+                fprintf(stderr, "NAC_MT_TOUCH write=FAILED errno=%d\n",
+                        n < 0 ? errno : EIO);
+                break;
+            }
+            sent += (size_t)n / size;
+        }
+    }
+    sink->pending = 0;
+}
 
 static void out_event(struct emit_sink *sink, unsigned int type,
                       unsigned short code, int value)
 {
-    struct input_event ev;
-
+    /* Split long passthrough frames without adding a SYN. Keep at least
+     * one pending event so the source SYN still closes the frame. */
+    if (sink->pending == sizeof(sink->frame) / sizeof(sink->frame[0]))
+        flush_events(sink);
     if (sink->fd >= 0) {
-        memset(&ev, 0, sizeof(ev));
-        ev.type = type;
-        ev.code = code;
-        ev.value = value;
-        if (write(sink->fd, &ev, sizeof(ev)) != (ssize_t)sizeof(ev))
-            fprintf(stderr, "NAC_MT_TOUCH write=FAILED errno=%d\n", errno);
+        struct input_event *ev = &sink->frame[sink->pending];
+        memset(ev, 0, sizeof(*ev));
+        ev->type = type;
+        ev->code = code;
+        ev->value = value;
     } else {
         const char *cname = code_to_name(type, code);
         char codebuf[16];
@@ -239,7 +263,9 @@ static void out_event(struct emit_sink *sink, unsigned int type,
         }
         printf("EMIT %s %s %d\n", type_name(type), cname, value);
     }
-    sink->emitted++;
+    sink->pending++;
+    if (type == EV_SYN && code == SYN_REPORT)
+        flush_events(sink);
 }
 
 /* --------------------------------------------------------------- MT state */
@@ -381,6 +407,8 @@ static void handle_source_event(struct emit_sink *sink, struct mt_state *st,
              * (Winston ignores it: its MT branch has no non-touch case). */
             if (st->down && st->have_pos) {
                 emit_slot_pos(sink, st);
+            }
+            if (sink->pending) {
                 out_event(sink, EV_SYN, SYN_REPORT, 0);
             }
             st->have_pos = 0;
@@ -531,7 +559,7 @@ static int run_replay(const char *path)
     }
     memset(&st, 0, sizeof(st));
     sink.fd = -1;
-    sink.emitted = 0;
+    sink.pending = 0;
     print_setup_plan();
     while (fgets(line, sizeof(line), f)) {
         char t[32], c[48];
@@ -609,20 +637,26 @@ static int run_guest(const char *source, const char *uinput_path)
 
     memset(&st, 0, sizeof(st));
     sink.fd = ufd;
-    sink.emitted = 0;
+    sink.pending = 0;
     signal(SIGTERM, on_signal);
     signal(SIGINT, on_signal);
 
     while (!stop_requested) {
-        ssize_t n = read(src, ev, sizeof(ev));
-        ssize_t i, count;
+        struct pollfd input = { src, POLLIN, 0 };
+        /* Readiness wakes immediately. Bound the signal-before-poll race. */
+        int ready = poll(&input, 1, 250);
+        ssize_t n, i, count;
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready == 0) continue;
+        if (ready < 0 || !(input.revents & POLLIN)) {
+            fprintf(stderr, "NAC_MT_TOUCH poll=FAILED revents=%d errno=%d\n",
+                    input.revents, ready < 0 ? errno : 0);
+            break;
+        }
+        n = read(src, ev, sizeof(ev));
+        if (n == 0) break;
         if (n < 0) {
-            if (errno == EINTR)
-                continue;
-            if (errno == EAGAIN) {
-                usleep(4000);
-                continue;
-            }
+            if (errno == EINTR || errno == EAGAIN) continue;
             fprintf(stderr, "NAC_MT_TOUCH read=FAILED errno=%d\n", errno);
             break;
         }
