@@ -10,6 +10,8 @@ case "$1" in
         trap 'rm -f "$tmp"' EXIT
         if ! awk '
             $0 == "load-module module-alsa-sink device=hw:imxesai,0 ignore_dB=1 tsched=0" {
+                # Keep the stock null default for clients that use it by name.
+                print "load-module module-null-sink sink_name=alsa_output.hw_imxesai_0"
                 alsa++; next
             }
             $0 == "load-module module-null-sink" { sink++ }

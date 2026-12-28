@@ -623,7 +623,7 @@ def check_alsa_usb_card(card: int = 5, pcm: int = 0) -> dict:
         ready = (
             result.returncode == 0
             and expected in config
-            and "sink_name=nac_native_alsa" in config
+            and "sink_name=alsa_output.hw_imxesai_0" in config
             and ("card=%d pcm=%d sink=module-alsa-sink" % (card, pcm))
             in result.stdout
         )

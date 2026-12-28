@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "emulator-rt/guest/stock-overlay/native-audio/nac-native-audio.sh"
 
 PIPE_LINE = ("load-module module-pipe-sink file=/tmp/nac-native-audio.pcm "
-             "sink_name=nac_native_pcm format=s16le rate=44100 channels=2")
-ALSASINK = "load-module module-alsa-sink sink_name=nac_native_alsa device=hw:%s ignore_dB=1 tsched=0"
+             "sink_name=alsa_output.hw_imxesai_0 format=s16le rate=44100 channels=2")
+ALSASINK = "load-module module-alsa-sink sink_name=alsa_output.hw_imxesai_0 device=hw:%s ignore_dB=1 tsched=0"
 NATIVE_UNIX = "load-module module-native-protocol-unix"
 PIPE_MARKER = ("NAC_NATIVE_AUDIO_PREPARE card=none sink=module-pipe-sink "
                "pcm=/tmp/nac-native-audio.pcm")
@@ -113,7 +113,7 @@ class NativeAudioPrepareTests(unittest.TestCase):
         self.assertEqual(self.prepared_lines(), [
             ".fail",
             ALSASINK % "1,3",
-            "set-default-sink nac_native_alsa",
+            "set-default-sink alsa_output.hw_imxesai_0",
             NATIVE_UNIX,
         ])
         self.assertEqual(
@@ -194,7 +194,7 @@ class NativeAudioPrepareTests(unittest.TestCase):
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.prepared_lines(), [
-            ".fail", PIPE_LINE, "set-default-sink nac_native_pcm", NATIVE_UNIX])
+            ".fail", PIPE_LINE, "set-default-sink alsa_output.hw_imxesai_0", NATIVE_UNIX])
         self.assertEqual(result.stdout.strip(), PIPE_MARKER)
 
     def test_first_capture_only_card_does_not_hide_the_usb_card(self):
@@ -221,7 +221,7 @@ class NativeAudioPrepareTests(unittest.TestCase):
         self.assertEqual(missing.stdout.strip(), PIPE_MARKER)
         self.assertEqual(self.out.read_text(),
                          "\n".join([".fail", PIPE_LINE,
-                                    "set-default-sink nac_native_pcm",
+                                    "set-default-sink alsa_output.hw_imxesai_0",
                                     NATIVE_UNIX]) + "\n")
         (self.asound / "cards").write_text("")
         empty = self.prepare()

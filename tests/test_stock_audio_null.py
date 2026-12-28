@@ -16,7 +16,8 @@ HELPER = ROOT / 'emulator-rt/guest/stock-overlay/audio-null/nac-stock-audio-null
 ESAI = 'load-module module-alsa-sink device=hw:imxesai,0 ignore_dB=1 tsched=0\n'
 NULL = 'load-module module-null-sink\n'
 DEFAULT = 'set-default-sink null\n'
-EXPECTED_CONFIG = '.fail\n' + NULL + 'load-module module-native-protocol-unix\n' + DEFAULT
+EXPECTED_CONFIG = ('.fail\nload-module module-null-sink sink_name=alsa_output.hw_imxesai_0\n'
+                   + NULL + 'load-module module-native-protocol-unix\n' + DEFAULT)
 STOCK_CONFIG = ('.fail\n' + ESAI + NULL + 'load-module module-native-protocol-unix\n'
                 + DEFAULT)
 
@@ -268,7 +269,7 @@ class StockAudioNullTests(unittest.TestCase):
         return subprocess.run(['sh', HELPER, *args], capture_output=True,
                               text=True, env=env, timeout=10)
 
-    def test_ram_config_removes_only_the_exact_stock_alsa_load(self):
+    def test_ram_config_replaces_esai_with_named_null_and_preserves_default(self):
         stock = self.work / 'stock.pa'
         ram = self.work / 'ram.pa'
         stock.write_text(STOCK_CONFIG)

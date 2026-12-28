@@ -197,7 +197,7 @@ class GuestCardSelection(unittest.TestCase):
             res, conf = self.prepare(tmp)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("device=hw:1,0", conf)
-            self.assertIn("sink_name=nac_native_alsa", conf)
+            self.assertIn("sink_name=alsa_output.hw_imxesai_0", conf)
             self.assertIn("sink=module-alsa-sink", res.stdout)
 
     def test_no_card_falls_back_to_the_pipe_sink(self):

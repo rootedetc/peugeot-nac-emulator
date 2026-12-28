@@ -271,13 +271,14 @@ prepare)
     trap 'rm -f "$tmp"' EXIT
     {
         echo '.fail'
+        # Wave 4 clients address ESAI by name. Give the safe backend that
+        # name directly so no ESAI DMA or optional remap module is needed.
         if [ "$use_alsa" = 1 ]; then
-                echo "load-module module-alsa-sink sink_name=nac_native_alsa device=hw:$card,$pcm ignore_dB=1 tsched=0"
-                echo 'set-default-sink nac_native_alsa'
+            echo "load-module module-alsa-sink sink_name=alsa_output.hw_imxesai_0 device=hw:$card,$pcm ignore_dB=1 tsched=0"
         else
-            echo 'load-module module-pipe-sink file=/tmp/nac-native-audio.pcm sink_name=nac_native_pcm format=s16le rate=44100 channels=2'
-                echo 'set-default-sink nac_native_pcm'
+            echo 'load-module module-pipe-sink file=/tmp/nac-native-audio.pcm sink_name=alsa_output.hw_imxesai_0 format=s16le rate=44100 channels=2'
         fi
+        echo 'set-default-sink alsa_output.hw_imxesai_0'
         echo 'load-module module-native-protocol-unix'
     } >"$tmp"
     mv -f "$tmp" "$out"
@@ -309,7 +310,7 @@ ready)
         exit 0
     fi
     if printf '%s\n' "$sinks" | grep -q 'module-pipe-sink.c'; then
-        echo "NAC_NATIVE_AUDIO_READY socket=$socket sink=nac_native_pcm driver=module-pipe-sink"
+        echo "NAC_NATIVE_AUDIO_READY socket=$socket sink=alsa_output.hw_imxesai_0 driver=module-pipe-sink"
         exit 0
     fi
     echo "NAC_NATIVE_AUDIO_UNREADY reason=no-native-sink sockets=$sinks"
