@@ -163,6 +163,13 @@ class Transport(unittest.TestCase):
         cls.lib.ng_call.argtypes = [ct.POINTER(Client), U, ct.POINTER(U), U,
                                     ct.c_void_p, U, ct.POINTER(U)]
 
+        client = ct.POINTER(Client)
+        cls.lib.ng_compile_shader.argtypes = [client, U, ct.c_char_p, U, ct.POINTER(U)]
+        cls.lib.ng_link_program.argtypes = [client, U, U, ct.POINTER(U)]
+        cls.lib.ng_use_program.argtypes = [client, U]
+        cls.lib.ng_position2f.argtypes = [client, ct.POINTER(ct.c_float), U]
+        cls.lib.ng_draw_triangles.argtypes = [client, U, U]
+
     def setUp(self):
         self.c = Client()
         self.sock, self.peer = socket.socketpair()
@@ -196,6 +203,48 @@ class Transport(unittest.TestCase):
             self.assertFalse(worker.is_alive())
             self.assertEqual(errors, [])
         self.addCleanup(finish)
+
+    def test_render_bounds(self):
+        mask = h.CORE | h.RENDER
+        for invalid in (
+            lambda: self.call(Op.COMPILE_SHADER, 0x8B31, data=b"a\0b"),
+            lambda: self.call(Op.COMPILE_SHADER, 0x8B31),
+            lambda: self.call(Op.COMPILE_SHADER, 0, data=b"x"),
+            lambda: self.call(Op.POSITION2F, data=b"1234"),
+        ):
+            self.peer.sendall(words(h.MAGIC, 1, h.REPLY | 1, 1, 8, 0, mask))
+            self.assertTrue(self.start(mask))
+            h.read_request(self.peer, 1)
+            self.assertIsNone(invalid())
+            self.assertEqual((self.c.fd, self.c.serial), (-1, 1))
+        self.c.caps = mask
+        self.assertFalse(self.lib.ng_position2f(self.c, (ct.c_float * 2)(), 0x20000001))
+        self.assertEqual((self.c.caps, self.c.serial), (0, 1))
+
+    @unittest.skipUnless(os.getenv("NAC_TEST_GLES") == "1", "requires host GLES")
+    def test_triangle_transport(self):
+        from tools.gles_bridge.offscreen import Offscreen
+        s = h.Session(offscreen_factory=lambda: Offscreen(32, 32, os.getenv("NAC_GLES_LIBDIR")))
+        self.serve(s)
+        self.assertTrue(self.start(h.CORE | h.RENDER))
+        self.assertEqual(self.call(Op.CREATE_CONTEXT, 2, 0), 1)
+        self.assertEqual(self.call(Op.MAKE_CURRENT, 1, 7, 7), 0)
+        vs, fs, program = U(), U(), U()
+        for kind, source, handle in ((0x8B31, TriangleTests.vertex, vs),
+                                     (0x8B30, TriangleTests.fragment, fs)):
+            self.assertTrue(self.lib.ng_compile_shader(self.c, kind, source, len(source), handle))
+        self.assertTrue(self.lib.ng_link_program(self.c, vs, fs, program))
+        self.assertTrue(self.lib.ng_use_program(self.c, program))
+        self.assertEqual(self.call(Op.CLEAR_RGBA8, 0, 0, 255, 255), 0)
+        xy = (ct.c_float * 6)(-.75, -.75, .75, -.75, 0, .75)
+        self.assertTrue(self.lib.ng_position2f(self.c, xy, 3))
+        self.assertTrue(self.lib.ng_draw_triangles(self.c, 0, 3))
+        self.assertEqual(self.call(Op.SWAP, 7), 0)
+        self.assertEqual((s.draws, s.uploaded, s.swaps), (1, 24, 1))
+        self.assertEqual(len(s.last_bgra), 32 * 32 * 4)
+        for x, y, color in [(16, 16, "0000ffff"), (1, 1, "ff0000ff")]:
+            offset = (32*y + x)*4
+            self.assertEqual(s.last_bgra[offset:offset+4], bytes.fromhex(color))
 
     def test_render_transport(self):
         backend = Mock()
