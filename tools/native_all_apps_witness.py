@@ -41,6 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from PIL import Image  # noqa: E402
+from compositor_pick import analyze_log  # noqa: E402
 from native_p0_witness import (  # noqa: E402
     Qmp,
     atomic_write_json,
@@ -403,6 +404,37 @@ def classify_open_frame(frame_path: Path, before_path: Path, carousel_path: Path
     }
 
 
+def annotate_foreground(open_info, fg, console, offset, tap_xy):
+    """Report tap-to-capture history, never infer a synchronized layer stack.
+
+    GAL2D samples sparse RGB occupancy. The EGL hook observes attach before
+    forwarding, so src_nz=0 alone cannot establish wl_surface.commit order.
+    """
+    if not fg["settled"] or fg["settle_kind"] != "app":
+        open_info["open"] = False
+        open_info["reasons"].append("foreground_unsettled")
+    black_polls = [m["poll"] for m in fg["timeline"]
+                   if m["center_bright"] < MIN_CENTER_BRIGHT
+                   or m["center_body_bright"] < MIN_CENTER_BODY_BRIGHT]
+    if not black_polls and not {"black_or_dim_centre", "empty_centre_body"}.intersection(
+            open_info["reasons"]):
+        return
+    diagnosis = {"black_polls": black_polls, "console_start_byte": offset,
+                 "scope": "tap_to_final_capture", "z_is_trace_order": True}
+    open_info["compositor"] = diagnosis
+    try:
+        with console.open("rb") as log:
+            log.seek(offset)
+            lines = log.read().decode(errors="replace").splitlines()
+            diagnosis["console_end_byte"] = log.tell()
+        diagnosis.update(analyze_log(lines, points=[(960, 360), tap_xy]))
+        if not diagnosis["layers"]:
+            diagnosis["layer_evidence"] = "unavailable"
+            diagnosis["points"] = []
+    except (OSError, ValueError) as exc:
+        diagnosis["error"] = str(exc)
+
+
 def counted_home_ok(trace: dict | None, six_tiles: bool,
                     diff_vs_app: int | None = None) -> tuple[bool, list[str]]:
     """HOME return requires filter accepted, counted show_call, six tiles."""
@@ -455,7 +487,14 @@ def sidebar_ready_for_tap(png_path: Path) -> bool:
     unfocused, so the gear tap is swallowed. The gear lives on the always-
     visible right sidebar and must be tapped only after the popup closes.
     """
-    return not carousel_ready_for_tap(png_path)
+    try:
+        with Image.open(png_path) as im:
+            if im.size != (1920, 720):
+                return False
+            im.load()
+        return not has_six_carousel_tiles(png_path)
+    except (OSError, ValueError):
+        return False
 
 
 def pretap_action_for_tile(kind: str, png_path: Path) -> str:
@@ -1124,7 +1163,6 @@ def run_live(args, env=None) -> dict:
                         result["stop_reason"] = f"tile_failed:{name}"
                         atomic_write_json(out / "summary.json", result)
                         continue
-                    capture_png(qmp, pretap_png)
                     pretap_diag = capture_diagnostics(pretap_png)
                 elif pretap_action == "rehome":
                     # Stock carousel popup timed out; reopen it before tapping.
@@ -1183,16 +1221,20 @@ def run_live(args, env=None) -> dict:
                         result["stop_reason"] = f"tile_failed:{name}"
                         atomic_write_json(out / "summary.json", result)
                         continue
-                    capture_png(qmp, pretap_png)
                     pretap_diag = capture_diagnostics(pretap_png)
                 app_png = out / f"{index + 2:02d}-{name}-app.png"
+                # Use the exact frame validated by the poll, including after
+                # re-HOME. Never tap on an unchecked replacement capture.
+                if pretap_action_for_tile(info["kind"], pretap_png) != "tap":
+                    raise RuntimeError(f"{name} invalid final pretap frame")
+                console_offset = console.stat().st_size
                 tap_t0 = time.monotonic()
                 tap_point(qmp, tx, ty)
                 fg = poll_for_foreground(
                     qmp, app_png, pretap_png, pretap_png,
                     timeout_s=float(args.open_timeout),
                     interval_s=2.0,
-                    wait_past_stable_ui=True,
+                    require_stable_app=True,
                     min_center_bright=MIN_CENTER_BRIGHT,
                 )
                 # Pixel helpers are the pass gate: loading, black centre, or a
@@ -1202,6 +1244,7 @@ def run_live(args, env=None) -> dict:
                     app_png, pretap_png, pretap_png,
                     previous_app_path=previous_app_png)
                 open_s = round(time.monotonic() - tap_t0, 2)
+                annotate_foreground(open_info, fg, console, console_offset, (tx, ty))
                 previous_app_png = app_png
 
                 home_png = out / f"{index + 2:02d}-{name}-home.png"

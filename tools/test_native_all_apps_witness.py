@@ -671,6 +671,60 @@ class ConsoleAccounting(unittest.TestCase):
             self.assertFalse(witness.carousel_ready_for_tap(blank))
             self.assertFalse(witness.carousel_ready_for_tap(app))
 
+    def test_invalid_capture_never_authorizes_a_tap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.png"
+            for data in (None, b"broken", b"small"):
+                if data == b"small":
+                    Image.new("RGB", (10, 10)).save(path)
+                elif data:
+                    path.write_bytes(data)
+                for kind in ("gear", "carousel"):
+                    self.assertNotEqual(witness.pretap_action_for_tile(kind, path), "tap")
+
+    def test_black_poll_then_two_app_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "app.png"
+            frames = iter([False, False, True, True])
+
+            def classify(*args, **kwargs):
+                painted = next(frames)
+                return painted, dict(center_bright=10000, center_body_bright=5000 if painted else 0,
+                                     six_tiles=False, loading_panel=False,
+                                     diff_vs_before=50000, diff_vs_carousel=50000)
+
+            with mock.patch.object(probe, "capture_png", lambda q, p: p.touch()), \
+                    mock.patch.object(probe, "is_foreground_frame", side_effect=classify), \
+                    mock.patch.object(probe, "diff_pixels", return_value=100):
+                fg = probe.poll_for_foreground(None, path, path, path, interval_s=0,
+                                               require_stable_app=True)
+            self.assertEqual(fg["poll"], 4)
+            self.assertEqual(fg["settle_kind"], "app")
+            log = Path(tmp) / "console"
+            layer = "NAC_GAL2D_LAYER sw=1280 sh=720 dx=320 dy=0 dw=1280 dh=720 opacity=255 alpha=0 skip=0 src_nz=0\n"
+            log.write_text(layer * 2 + "wl_touch@5.down(10, 11, wl_surface@8, 0, 3.0, 2.0)\n")
+            info = {"open": True, "reasons": []}
+            witness.annotate_foreground(info, fg, log, len(layer), (1810, 142))
+            report = info["compositor"]
+            self.assertTrue(info["open"])
+            self.assertEqual(report["black_polls"], [1, 2])
+            self.assertEqual(len(report["visible_layers"]), 1)
+            self.assertEqual(report["layers"][0]["src_nz"], 0)
+            self.assertEqual(report["points"][0]["status"], "hit")
+            self.assertEqual(len(report["touch_events"]), 1)
+
+    def test_timeout_cannot_pass_on_last_paint_or_invent_layer_miss(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "console"
+            log.touch()
+            info = {"open": True, "reasons": []}
+            fg = dict(settled=False, settle_kind=None,
+                      timeline=[dict(poll=1, center_bright=0, center_body_bright=0)])
+            witness.annotate_foreground(info, fg, log, 0, (565, 120))
+            self.assertFalse(info["open"])
+            self.assertIn("foreground_unsettled", info["reasons"])
+            self.assertEqual(info["compositor"]["points"], [])
+
     def test_sidebar_gear_waits_for_modal_carousel_close(self):
         """Settings gear needs RWHD focus; an open carousel popup swallows the tap."""
         self.assertEqual(witness.TILES["settings"]["kind"], "gear")

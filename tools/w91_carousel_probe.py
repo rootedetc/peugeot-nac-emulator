@@ -453,10 +453,12 @@ def poll_for_foreground(
     stable_diff_max: int = 5000,
     wait_past_stable_ui: bool = False,
     min_center_bright: int = 15000,
+    require_stable_app: bool = False,
 ) -> dict:
     t0 = time.monotonic()
     prev_png = out_png.with_name(out_png.stem + ".prev.png")
     have_prev = False
+    previous_fg = False
     settled = False
     settle_kind = None
     timeline: list[dict] = []
@@ -495,8 +497,15 @@ def poll_for_foreground(
                     "diff_vs_prev") if k in metrics})
             last_metrics = metrics
             deadline_reached = time.monotonic() - t0 >= timeout_s
-            if stable and (is_fg or (ui_progress and
-                                     (not wait_past_stable_ui or deadline_reached))):
+            # A small first paint can cross the brightness floor while
+            # remaining within stable_diff_max of an empty body.
+            if require_stable_app:
+                ready = is_fg and previous_fg
+            else:
+                ready = is_fg or (ui_progress and
+                                  (not wait_past_stable_ui or deadline_reached))
+            previous_fg = is_fg
+            if stable and ready:
                 settled = True
                 settle_kind = "app" if is_fg else "stable_ui"
                 break
