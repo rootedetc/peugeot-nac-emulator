@@ -10,6 +10,7 @@ threads.
 """
 import mmap
 import os
+import re
 import shutil
 import signal
 import struct
@@ -545,6 +546,21 @@ def crop(frame, x, y, w, h):
     return QImage(memoryview(plane), rgb.width, rgb.height, plane.line_size, QImage.Format_RGB888).copy(x, y, w, h)
 
 
+def map_crop(rootfs):
+    """The part of the phone's picture that feature 06, as installed in this system, shows on the full map: CROP_FULL
+    of its config (nac_unchained 2.0) or SRC_FULL (1.6, and older configs that 2.0 keeps). Its other cut of 2.0, for
+    the time of a route (CROP_FULL_ROUTE), is not followed."""
+    try:
+        config = (Path(rootfs) / "opt/nac-unchained/features/06-aa-cluster-map/config").read_text(errors="replace")
+    except OSError:
+        return MAP_CROP
+    for name in ("CROP_FULL", "SRC_FULL"):
+        lines = re.findall(rf"^{name}=(.*)$", config, re.M)
+        if lines and (cut := re.match(r'"?(\d+),(\d+),(\d+),(\d+)\b', lines[-1])):
+            return tuple(map(int, cut.groups()))
+    return MAP_CROP
+
+
 def phone_turns(text):
     """The link's command file for the cluster's navigation widget (/tmp/nacu06-turns of NAC UNCHAINED's feature
     06, written by libnacu06usb.so for its libnacu06nav.so) -> {word: value}; None for a file not written to its
@@ -700,6 +716,7 @@ class AaBench(QObject):
                 continue
             link.settimeout(0.3)
             codec = h264()
+            box = map_crop(MODS_ROOTFS)
             while not quit.is_set():
                 try:
                     unit = link.recv(1 << 21)
@@ -710,7 +727,7 @@ class AaBench(QObject):
                 if not unit:
                     break
                 if (frame := decode(codec, unit)) is not None:
-                    self._offer("map", self._map, crop(frame, *MAP_CROP))
+                    self._offer("map", self._map, crop(frame, *box))
             link.close()
             self._offer("map", self._map, None)
         if server:
