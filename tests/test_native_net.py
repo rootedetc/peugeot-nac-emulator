@@ -199,7 +199,18 @@ class NetLaneArgvTests(unittest.TestCase):
         (self.stub / "dtc").write_text("#!/bin/sh\nexit 0\n")
         (self.stub / "cpio").write_text(
             "#!/bin/sh\ncase \"$*\" in *-it*) cat ;; *) cat >/dev/null ;; esac\n")
-        (self.stub / "gzip").write_text("#!/bin/sh\ncat\n")
+        (self.stub / "gzip").write_text(textwrap.dedent("""\
+            #!/bin/sh
+            while [ "$#" -gt 0 ]; do
+                case "$1" in
+                    --) shift; break ;;
+                    -) break ;;
+                    -*) shift ;;
+                    *) break ;;
+                esac
+            done
+            exec cat "$@"
+            """))
         for name in ("dtc", "cpio", "gzip"):
             (self.stub / name).chmod(0o755)
 
