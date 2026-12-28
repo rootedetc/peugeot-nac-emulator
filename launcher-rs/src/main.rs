@@ -2,6 +2,7 @@
 //! Native GPUI desktop launcher for the PSA NAC Wave 4 Emulator.
 
 mod bsi;
+mod cluster;
 mod config;
 mod controls;
 mod runner;

@@ -80,6 +80,7 @@ fn profile() -> BTreeMap<u16, Frame> {
 
 pub struct BsiEngine {
     pub state: Bsi,
+    pub cluster: crate::cluster::ClusterState,
     frames: BTreeMap<u16, Frame>,
     seen: HashMap<u16, Data>,
     before_off: u8,
@@ -92,6 +93,7 @@ impl Default for BsiEngine {
     fn default() -> Self {
         let mut engine = Self {
             state: Bsi::default(),
+            cluster: Default::default(),
             frames: profile(),
             seen: HashMap::new(),
             before_off: 0,
@@ -101,6 +103,9 @@ impl Default for BsiEngine {
         };
         engine.set_state(engine.state);
         engine.tick();
+        for (id, frame) in &engine.frames {
+            engine.cluster.decode(*id, &frame.data);
+        }
         engine
     }
 }
@@ -131,6 +136,7 @@ impl BsiEngine {
                     d[i] = d[i] & !masks[i] | data[i] & masks[i];
                 }
             });
+            self.cluster.decode(id, &self.frames[&id].data);
         }
     }
 
@@ -372,6 +378,7 @@ impl Session {
                 [0x42, 15, _] => (),
                 _ => {
                     let (id, data) = parse_frame(packet).ok_or(ErrorKind::InvalidData)?;
+                    engine.cluster.decode(id, data);
                     engine.log("NAC", id, data);
                     if let Ok(d) = data.try_into() {
                         engine.receive(id, d);
@@ -441,9 +448,11 @@ impl Session {
         while i < self.manual.len() {
             // Visit in FIFO order, skipping paced IDs without blocking others.
             let packet = &self.manual[i];
-            if self.eligible(parse_frame(packet).unwrap().0, now) {
+            let (id, _) = parse_frame(packet).unwrap();
+            if self.eligible(id, now) {
                 let packet = packet.clone();
                 self.start(writer, &packet)?;
+                engine.cluster.decode(id, parse_frame(&packet).unwrap().1);
                 self.manual.remove(i);
                 self.finish(engine, writer)?;
             } else {
@@ -697,6 +706,27 @@ mod tests {
         let mut output = vec![];
         s.flush(&mut e, &mut output).unwrap();
         assert!(output.is_empty());
+    }
+
+    #[test]
+    fn cluster_tracks_guest_and_manual_frames_across_periodic_output() {
+        let mut session = Session::default();
+        let mut engine = BsiEngine::default();
+        session.feed(&mut engine, &record(READY)).unwrap();
+        let mut expected = engine.cluster.clone();
+        let motion = [0x19, 0, 0x13, 0x88, 0, 0, 0, 0];
+        let lamps = [0x42, 0, 0, 0, 0, 0, 0, 0];
+        session
+            .feed(&mut engine, &record(&frame_packet(0xb6, &motion).unwrap()))
+            .unwrap();
+        expected.decode(0xb6, &motion);
+        assert_eq!(engine.cluster, expected);
+        session
+            .manual
+            .push_back(frame_packet(0x128, &lamps).unwrap());
+        session.flush(&mut engine, &mut Vec::new()).unwrap();
+        expected.decode(0x128, &lamps);
+        assert_eq!(engine.cluster, expected);
     }
 
     #[test]

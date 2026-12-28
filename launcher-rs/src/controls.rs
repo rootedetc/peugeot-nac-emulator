@@ -5,6 +5,8 @@ use vuc::{Ac, Bsi, Ignition, Key, Paths, Phase, Rotary};
 
 #[derive(Default)]
 pub(super) struct Controls {
+    cluster_open: bool,
+    pub(super) demo: cluster::Demo,
     engine: bsi::BsiEngine,
     server: Option<bsi::Server>,
     polling: Option<gpui::Task<()>>,
@@ -19,6 +21,7 @@ pub(super) struct Controls {
 impl Controls {
     pub fn reset_vm(&mut self) {
         self.held = None;
+        self.demo = Default::default();
         self.error = None;
         if self.server.is_none() {
             self.engine = bsi::BsiEngine::default();
@@ -124,8 +127,13 @@ impl NacLauncher {
             "Waiting for VM…"
         };
         let mut panel = div()
-            .id("control-panel")
+            .id(if self.controls.cluster_open {
+                "cluster-panel"
+            } else {
+                "control-panel"
+            })
             .flex_1()
+            .h_full()
             .min_h_0()
             .overflow_y_scroll()
             .flex()
@@ -134,6 +142,26 @@ impl NacLauncher {
             .px(px(20.))
             .py_2()
             .text_size(px(12.))
+            .child(
+                strip().children(["Controls", "Cluster"].into_iter().enumerate().map(
+                    |(i, label)| {
+                        button(("controls-tab", i), label)
+                            .when(self.controls.cluster_open == (i == 1), active)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.controls.cluster_open = i == 1;
+                                cx.notify();
+                            }))
+                    },
+                )),
+            );
+        if self.controls.cluster_open {
+            return panel.child(cluster::view(
+                &self.controls.engine.cluster,
+                &self.controls.demo,
+                cx,
+            ));
+        }
+        panel = panel
             .child(
                 hint(if ready {
                     "Press and hold a button just as you would in the car."
