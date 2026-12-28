@@ -130,11 +130,20 @@ bundle_id="$(python3 "$APP_SHARE/tools/qemu_manifest.py")"
 
 # Bundle patched QEMU binary and accompanying license/share files.
 if [ -x "$QEMU_DIR/qemu-system-arm" ]; then
+    # Refuse to bundle an executable that does not carry the exact patch and
+    # binary manifest of this app; the launcher would otherwise reject it and
+    # every user would be sent through a rebuild on first launch.
+    stamp_expected="$WORK_DIR/qemu-stamp.expected"
+    python3 "$REPO_ROOT/tools/qemu_manifest.py" "$QEMU_DIR/qemu-system-arm" > "$stamp_expected"
+    if [ ! -f "$QEMU_DIR/.nac-patches-sha256" ] ||
+       ! cmp -s "$QEMU_DIR/.nac-patches-sha256" "$stamp_expected"; then
+        printf 'Error: %s/.nac-patches-sha256 is missing or does not match the QEMU binary and patch set.\n' "$QEMU_DIR" >&2
+        printf 'Rebuild it with: QEMU_DEST=%s sh tools/build_qemu_native.sh\n' "$QEMU_DIR" >&2
+        exit 1
+    fi
     cp "$QEMU_DIR/qemu-system-arm" "$APP_BIN/qemu-system-arm"
     chmod +x "$APP_BIN/qemu-system-arm"
-    if [ -f "$QEMU_DIR/.nac-patches-sha256" ]; then
-        cp "$QEMU_DIR/.nac-patches-sha256" "$APP_BIN/"
-    fi
+    cp "$QEMU_DIR/.nac-patches-sha256" "$APP_BIN/"
     for extra in PROJECT-LICENSE.txt QEMU-COPYING.txt runtime-libraries.txt; do
         if [ -f "$QEMU_DIR/$extra" ]; then
             cp "$QEMU_DIR/$extra" "$APP_LICENSES/$extra"
@@ -196,7 +205,10 @@ log() {
 }
 
 if [ ! -t 2 ]; then
-    exec 2>>"$LOG_FILE"
+    # Best-effort log capture: a read-only home must not prevent launch.
+    if { : >>"$LOG_FILE"; } 2>/dev/null; then
+        exec 2>>"$LOG_FILE"
+    fi
 fi
 
 log "Starting PSA NAC Emulator AppRun"
@@ -205,6 +217,10 @@ export PATH="$HERE/usr/bin:$PATH"
 export NAC_REPO_ROOT="$APP_DIR"
 if [ -x "$HERE/usr/bin/qemu-system-arm" ]; then
     export NAC_QEMU_BIN="$HERE/usr/bin/qemu-system-arm"
+    # Both the launchers and run-native-qemu.sh understand NAC_QEMU. Keep an
+    # explicit caller override, otherwise prefer the verified bundled binary
+    # over an older ~/nac-qemu-native build.
+    export NAC_QEMU="${NAC_QEMU:-$HERE/usr/bin/qemu-system-arm}"
 fi
 export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
 

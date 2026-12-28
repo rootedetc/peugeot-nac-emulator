@@ -10,6 +10,7 @@ mod vuc;
 
 use std::path::PathBuf;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gpui::{
@@ -42,6 +43,14 @@ const SURFACE: u32 = 0x1d1d20;
 const LINE: u32 = 0x2b2b30;
 const TEXT: u32 = 0xf0f0f2;
 const MUTED: u32 = 0x8e8e96;
+
+#[cfg(unix)]
+static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(unix)]
+extern "C" fn on_shutdown_signal(_: libc::c_int) {
+    SHUTDOWN_REQUESTED.store(true, Ordering::SeqCst);
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveView {
@@ -1155,7 +1164,34 @@ impl Render for NacLauncher {
 }
 
 fn main() {
+    // Closing a terminal or logging out sends SIGHUP/SIGTERM. Convert them
+    // into a normal GPUI quit so the window teardown stops the emulator's
+    // process group instead of leaving an orphaned QEMU holding the gate lock.
+    #[cfg(unix)]
+    // SAFETY: the handler only stores to an AtomicBool, which is
+    // async-signal-safe.
+    unsafe {
+        for signal in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+            libc::signal(
+                signal,
+                on_shutdown_signal as *const () as libc::sighandler_t,
+            );
+        }
+    }
     application().run(|cx: &mut App| {
+        #[cfg(unix)]
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                if SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
+                    cx.update(|cx| cx.quit());
+                    break;
+                }
+            }
+        })
+        .detach();
         cx.set_quit_mode(gpui::QuitMode::Explicit);
         cx.bind_keys([KeyBinding::new(
             if cfg!(target_os = "macos") {

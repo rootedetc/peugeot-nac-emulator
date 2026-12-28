@@ -22,6 +22,7 @@ use serde_json::Value;
 pub const GITHUB_LATEST_RELEASE_API: &str =
     "https://api.github.com/repos/rootedetc/psa-nac-emulation/releases/latest";
 pub const CHECKSUMS_ASSET_NAME: &str = "SHA256SUMS.txt";
+#[cfg(target_os = "macos")]
 pub const MACOS_APP_BUNDLE_NAME: &str = "PSA NAC Emulator.app";
 
 const GITHUB_RELEASE_TAG_BASE: &str = "https://github.com/rootedetc/psa-nac-emulation/releases/tag";
@@ -1462,6 +1463,66 @@ mod tests {
             )),
             None
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_appimage_install_replaces_atomically_with_exec_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = TempDirGuard::new("psa-nac-appimage-test").unwrap();
+        let downloaded = tmp.path().join("downloaded.AppImage");
+        fs::write(&downloaded, b"new image").unwrap();
+        let apps = tmp.path().join("apps");
+        fs::create_dir_all(&apps).unwrap();
+        let target = apps.join("PSA-NAC-Emulator-linux-x86_64.AppImage");
+        fs::write(&target, b"old image").unwrap();
+
+        let installed = install_linux_appimage(&downloaded, &target).unwrap();
+        assert_eq!(installed, target);
+        assert_eq!(fs::read(&target).unwrap(), b"new image");
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
+        assert!(
+            fs::read_dir(&apps).unwrap().all(|entry| !entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains(".psa-nac-update-stage-")),
+            "staging AppImage was left behind"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_relaunch_spawns_detached_appimage() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = TempDirGuard::new("psa-nac-relaunch-test").unwrap();
+        let marker = tmp.path().join("ran");
+        let appimage = tmp.path().join("PSA-NAC-Emulator.AppImage");
+        fs::write(
+            &appimage,
+            format!("#!/bin/sh\nprintf ok > '{}'\n", marker.display()),
+        )
+        .unwrap();
+        let mut perms = fs::metadata(&appimage).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&appimage, perms).unwrap();
+
+        relaunch_app(&appimage).unwrap();
+        let start = std::time::Instant::now();
+        while !marker.exists() {
+            assert!(
+                start.elapsed() < std::time::Duration::from_secs(5),
+                "relaunched AppImage did not run"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(fs::read_to_string(&marker).unwrap(), "ok");
+        assert!(relaunch_app(&tmp.path().join("missing.AppImage")).is_err());
     }
 
     #[test]

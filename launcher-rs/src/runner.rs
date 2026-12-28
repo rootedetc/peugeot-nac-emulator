@@ -33,6 +33,27 @@ fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|w| w == needle)
 }
 
+/// Extract the patch filenames listed in `tools/build_qemu_native.sh`.
+///
+/// Mirrors `tools/qemu_manifest.py` so the Rust launcher and the packager
+/// reject the same inconsistent patch sets.
+fn patch_names_in_build_script(script: &str) -> Vec<String> {
+    const NEEDLE: &str = "\"$here/patches/";
+    let mut names = Vec::new();
+    let mut rest = script;
+    while let Some(start) = rest.find(NEEDLE) {
+        let after = &rest[start + NEEDLE.len()..];
+        let Some(end) = after.find('"') else { break };
+        let name = &after[..end];
+        if name.ends_with(".patch") {
+            names.push(name.to_string());
+        }
+        rest = &after[end + 1..];
+    }
+    names.sort();
+    names
+}
+
 /// Build a sorted `<sha256>  <filename>\n` manifest for `tools/patches/*.patch`.
 fn compute_patches_manifest(patch_dir: &Path) -> Option<String> {
     let entries = fs::read_dir(patch_dir).ok()?;
@@ -45,6 +66,14 @@ fn compute_patches_manifest(patch_dir: &Path) -> Option<String> {
         return None;
     }
     patches.sort();
+    let mut names = Vec::with_capacity(patches.len());
+    for patch in &patches {
+        names.push(patch.file_name()?.to_str()?.to_string());
+    }
+    let script = fs::read_to_string(patch_dir.parent()?.join("build_qemu_native.sh")).ok()?;
+    if patch_names_in_build_script(&script) != names {
+        return None;
+    }
     let mut out = String::new();
     for patch in patches {
         let name = patch.file_name()?.to_str()?;
@@ -176,6 +205,12 @@ pub fn current_env_map() -> HashMap<String, String> {
     std::env::vars().collect()
 }
 
+/// Expand a leading `~` before handing a configured path to a child process,
+/// whose environment and argv are not subject to shell tilde expansion.
+fn expand_config_path(path: &str) -> String {
+    expand_tilde(path).to_string_lossy().into_owned()
+}
+
 /// Locate the native patched `qemu-system-arm` binary.
 pub fn detect_qemu_binary(
     config_override: &str,
@@ -197,7 +232,10 @@ pub fn detect_qemu_binary(
         candidates.push(h.join("nac-qemu-native").join("qemu-system-arm"));
     }
     if let Some(bundled) = env_map.get("NAC_QEMU_BIN") {
-        candidates.push(PathBuf::from(bundled));
+        let trimmed = bundled.trim();
+        if !trimmed.is_empty() {
+            candidates.push(expand_tilde(trimmed));
+        }
     }
     if let Some(h) = home {
         candidates.push(h.join("nac-qemu-native-vuc").join("qemu-system-arm"));
@@ -337,11 +375,11 @@ pub fn build_launch_command(
 
     if !cfg.usb_mp3_dir.is_empty() {
         argv.push("--usb-mp3".to_string());
-        argv.push(cfg.usb_mp3_dir.clone());
+        argv.push(expand_config_path(&cfg.usb_mp3_dir));
     }
     if !cfg.nav_map_img.is_empty() {
         argv.push("--nav-map".to_string());
-        argv.push(cfg.nav_map_img.clone());
+        argv.push(expand_config_path(&cfg.nav_map_img));
     }
     if using_snapshot {
         let flag = if cfg.snapshot_mode == "save" {
@@ -350,19 +388,22 @@ pub fn build_launch_command(
             "--loadvm"
         };
         argv.push(flag.to_string());
-        argv.push(cfg.snapshot_dir.clone());
+        argv.push(expand_config_path(&cfg.snapshot_dir));
     }
     if !cfg.guest_hook_dir.is_empty() {
         argv.push("--guest-hook".to_string());
-        argv.push(cfg.guest_hook_dir.clone());
+        argv.push(expand_config_path(&cfg.guest_hook_dir));
     }
 
     let mut env = base_env.cloned().unwrap_or_else(current_env_map);
     if !cfg.firmware_dir.is_empty() {
-        env.insert("NAC_ASSETS".to_string(), cfg.firmware_dir);
+        env.insert(
+            "NAC_ASSETS".to_string(),
+            expand_config_path(&cfg.firmware_dir),
+        );
     }
     if !cfg.qemu_bin.is_empty() {
-        env.insert("NAC_QEMU".to_string(), cfg.qemu_bin);
+        env.insert("NAC_QEMU".to_string(), expand_config_path(&cfg.qemu_bin));
     }
 
     (argv, env)
@@ -467,7 +508,24 @@ impl ManagedProcess {
         let mut cmd = Command::new(program);
         // Keep the gate, its keeper and the emulator in a private process group.
         #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+            // On Linux, make the child group leader receive SIGTERM if the
+            // launcher dies without unwinding (SIGKILL, crash), so the gate's
+            // TERM trap still releases its lock and terminates QEMU.
+            #[cfg(target_os = "linux")]
+            // SAFETY: prctl(PR_SET_PDEATHSIG) is async-signal-safe and only
+            // installs a parent-death signal in the forked child.
+            unsafe {
+                cmd.pre_exec(|| {
+                    if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) != 0 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+        }
         let (reader, writer) = io::pipe().map_err(|e| e.to_string())?;
         cmd.args(args)
             .current_dir(cwd)
@@ -705,6 +763,45 @@ mod tests {
     }
 
     #[test]
+    fn detect_firmware_uses_assets_env_and_rejects_missing_override() {
+        let tmp = make_temp_dir("firmware-env");
+        let env_assets = tmp.join("env-assets");
+        fs::create_dir_all(&env_assets).unwrap();
+        let repo = tmp.join("repo");
+        fs::create_dir_all(&repo).unwrap();
+        let mut env = HashMap::new();
+        env.insert(
+            "NAC_ASSETS".to_string(),
+            env_assets.to_string_lossy().into_owned(),
+        );
+        assert_eq!(
+            detect_firmware_dir("", &env, &repo),
+            Some(env_assets.clone())
+        );
+
+        let missing_override = tmp.join("missing");
+        assert_eq!(
+            detect_firmware_dir(missing_override.to_str().unwrap(), &env, &repo),
+            None
+        );
+
+        fs::create_dir_all(repo.join(FW_SUBDIR)).unwrap();
+        assert_eq!(
+            detect_firmware_dir("", &HashMap::new(), &repo),
+            Some(repo.clone())
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn linux_log_directory_uses_state_dir() {
+        if let Some(dir) = log_directory() {
+            assert!(dir.ends_with("psa-nac-emulator"));
+        }
+    }
+
+    #[test]
     fn compute_mode_labels() {
         let mut cfg = LauncherConfig::default();
         assert_eq!(compute_mode_label(&cfg), "Full OS");
@@ -845,6 +942,12 @@ mod tests {
         let tmp = make_temp_dir("qemu-health");
         let patch_dir = tmp.join("tools").join("patches");
         fs::create_dir_all(&patch_dir).unwrap();
+        let script = tmp.join("tools").join("build_qemu_native.sh");
+        fs::write(
+            &script,
+            "for patch in \"$here/patches/01-test.patch\"; do :; done\n",
+        )
+        .unwrap();
         let patch = patch_dir.join("01-test.patch");
         fs::write(&patch, "diff --git a/x b/x\n").unwrap();
 
@@ -878,6 +981,77 @@ mod tests {
             QemuHealth::Outdated(_)
         ));
 
+        // A patch file that the native build script does not apply is a
+        // mismatched bundle, exactly as tools/qemu_manifest.py reports.
+        assert!(compute_patches_manifest(&patch_dir).is_some());
+        fs::write(
+            &script,
+            "for patch in \"$here/patches/other.patch\"; do :; done\n",
+        )
+        .unwrap();
+        assert!(compute_patches_manifest(&patch_dir).is_none());
+        fs::write(
+            &script,
+            "for patch in \"$here/patches/01-test.patch\"; do :; done\n",
+        )
+        .unwrap();
+        assert!(compute_patches_manifest(&patch_dir).is_some());
+
         fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[test]
+    fn detect_qemu_honors_bundled_env_and_trims_it() {
+        let home = make_temp_dir("qemu-bundled-home");
+        let bundled = home.join("appimage").join("qemu-system-arm");
+        make_executable(&bundled);
+        let mut env = HashMap::new();
+        env.insert(
+            "NAC_QEMU_BIN".to_string(),
+            format!("  {}  ", bundled.display()),
+        );
+        assert_eq!(detect_qemu_binary("", &env, Some(&home)), Some(bundled));
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn build_launch_command_expands_tilde_in_configured_paths() {
+        let Some(home) = dirs::home_dir() else {
+            return;
+        };
+        let cfg = LauncherConfig {
+            firmware_dir: "~/fw".into(),
+            usb_mp3_dir: "~/mp3".into(),
+            nav_map_img: "~/map.img".into(),
+            snapshot_dir: "~/snap".into(),
+            snapshot_mode: "load".into(),
+            guest_hook_dir: "~/hooks".into(),
+            qemu_bin: "~/qemu-system-arm".into(),
+            ..Default::default()
+        };
+        let (argv, env) = build_launch_command(&cfg, Some(&HashMap::new()));
+        let home_str = home.to_string_lossy();
+        assert_eq!(
+            env.get("NAC_ASSETS").map(String::as_str),
+            Some(home.join("fw").to_string_lossy().as_ref())
+        );
+        assert_eq!(
+            env.get("NAC_QEMU").map(String::as_str),
+            Some(home.join("qemu-system-arm").to_string_lossy().as_ref())
+        );
+        let expected = [
+            home.join("mp3").to_string_lossy().into_owned(),
+            home.join("map.img").to_string_lossy().into_owned(),
+            home.join("snap").to_string_lossy().into_owned(),
+            home.join("hooks").to_string_lossy().into_owned(),
+        ];
+        for path in expected {
+            assert!(
+                argv.contains(&path),
+                "missing expanded path {path}: {argv:?}"
+            );
+            assert!(path.starts_with(home_str.as_ref()));
+        }
+        assert!(argv.iter().all(|arg| !arg.starts_with("~/")));
     }
 }

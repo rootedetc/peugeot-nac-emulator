@@ -51,7 +51,13 @@ impl Paths {
             .and_then(|n| n.checked_add(1))
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid HOME counter"))?;
         let tmp = sibling(".tmp");
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+        // The lock serializes writers, so a leftover .tmp from an earlier
+        // crashed run is stale and must not block every future HOME press.
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)?;
         let result = writeln!(file, "{next}").and_then(|_| fs::rename(&tmp, path));
         if result.is_err() {
             let _ = fs::remove_file(tmp);
@@ -405,6 +411,11 @@ mod tests {
         fs::write(&home, "broken").unwrap();
         assert!(p.home().is_err());
         assert_eq!(fs::read_to_string(&home).unwrap(), "broken");
+        fs::write(&home, "7\n").unwrap();
+        fs::write(root.join("home.tmp"), "stale partial write").unwrap();
+        p.home().unwrap();
+        assert_eq!(fs::read_to_string(&home).unwrap(), "8\n");
+        assert!(!root.join("home.tmp").exists());
         p.home = None;
         p.home().unwrap();
         p.event(SeekDown, Down).unwrap();
