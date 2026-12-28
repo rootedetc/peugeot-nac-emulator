@@ -188,6 +188,8 @@ class PointerGuardArgvTests(unittest.TestCase):
                       res.stdout)
         self.assertNotIn("show-cursor=on", res.stdout)
 
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "cocoa display is macOS-only")
     def test_cocoa_lane_carries_show_cursor_without_sdl_nograb(self):
         res = self._run("cocoa")
         self.assertEqual(res.returncode, 0, res.stderr)

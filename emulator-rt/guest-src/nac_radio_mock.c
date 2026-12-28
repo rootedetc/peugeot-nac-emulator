@@ -91,10 +91,14 @@ typedef struct _IO_FILE FILE;
 extern FILE *stderr;
 #endif
 
+#ifdef NAC_RADIO_MOCK_HOST_TEST
+#include <stdint.h>
+#else
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
 typedef unsigned int uint32_t;
 typedef unsigned long long uint64_t;
+#endif
 typedef void *pointer;
 
 #define DBUS_BUS_SYSTEM 1

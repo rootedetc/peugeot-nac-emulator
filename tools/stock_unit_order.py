@@ -33,9 +33,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from tools import firmware_assets  # noqa: E402
 OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
 STARTUP_ORDER = OVERLAY / 'scripts/startup-order.list'
-EVIDENCE = ROOT / 'evidence'
+EVIDENCE = firmware_assets.require('evidence')
 STOCK_INVENTORY = EVIDENCE / 'm5-static' / 'm5-units.tsv'
 STOCK_DESCRIPTIONS = EVIDENCE / 'm5-static' / 'm5-units.json'
 HMI_APP_UNIT = 'ovip-sys-hmi-uifwkappprocess.service'

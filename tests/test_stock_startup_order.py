@@ -13,6 +13,7 @@ import subprocess
 import unittest
 from unittest import mock
 
+from tools import firmware_assets
 from tools import stock_full_boot as sfb
 from tools import stock_unit_order as suo
 
@@ -20,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = ROOT / 'emulator-rt/guest/stock-overlay'
 ORDER = OVERLAY / 'scripts/startup-order.list'
 REPORT = OVERLAY / 'report.sh'
-EVIDENCE = ROOT / 'evidence'
+EVIDENCE = firmware_assets.require('evidence')
 WATCHED_UNITS = (
     'multi-user.target nac-prepare.service nac-xvfb.service dbus.service '
     'node-state-manager.service node-startup-controller.service '

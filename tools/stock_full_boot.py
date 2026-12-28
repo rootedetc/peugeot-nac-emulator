@@ -23,6 +23,21 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def asset_path(relative: str) -> Path:
+    """Resolve an out-of-band asset in this worktree, then under NAC_ASSETS."""
+    local = ROOT / relative
+    if local.exists():
+        return local
+    assets = os.environ.get('NAC_ASSETS')
+    if assets:
+        candidate = Path(assets) / relative
+        if candidate.exists():
+            return candidate
+    return local
+
+
 FW = ROOT / 'firmware/w4-44.07.33.32'
 FW_INITRD = FW / 'emulator/images/earlyaudio-dynamic-emmc.cpio'
 # The stock lane's board-headless.dtb has the FEC node disabled; the NACF
@@ -37,7 +52,7 @@ STARTUP_ORDER = OVERLAY / 'scripts/startup-order.list'
 # file for lanes whose base image has no UI-data payload (see
 # add_hmi_language()). It is read out of the firmware asset archive, never
 # synthesised.
-LANG_TAR = ROOT / 'emulator-rt/guest/assets/ui-app-data-resource.tar.gz'
+LANG_TAR = asset_path('emulator-rt/guest/assets/ui-app-data-resource.tar.gz')
 LANG_TAR_MEMBER = './media/datastore/ui/HMILanguages/en-EN.qm'
 LANG_MEMBER = 'nac-full/scripts/lang/en-EN.qm'
 # Scripts that are always packed into /nac-full/scripts (stage.sh copies the
@@ -63,19 +78,6 @@ REQUIRED_NAMES = ('org.freedesktop.DBus', 'org.genivi.NodeStateManager', 'org.ov
 HMI_PATTERNS = ('HMIInternalApplication', 'HMISystemApplication')
 ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 MARKER = re.compile(r'^(NAC_FULLOS_[A-Z0-9_]+)(?:\s+(.*))?$')
-
-
-def asset_path(relative: str) -> Path:
-    """Resolve an out-of-band asset in this worktree, then under NAC_ASSETS."""
-    local = ROOT / relative
-    if local.exists():
-        return local
-    assets = os.environ.get('NAC_ASSETS')
-    if assets:
-        candidate = Path(assets) / relative
-        if candidate.exists():
-            return candidate
-    return local
 
 
 # --------------------------------------------------------------------- cpio
@@ -617,7 +619,7 @@ def add_carplay_unit(builder: Builder, env: dict = None):
             b'/usr/lib/ovip/AppFwk/Domains/HLS\n'
         )
         if env.get('NAC_FULLOS_CARPLAY_S3_TRACE') == '1':
-            spy = ROOT / 'emulator-rt/guest/libNacCarPlayInitSpy.so'
+            spy = asset_path('emulator-rt/guest/libNacCarPlayInitSpy.so')
             if not spy.is_file():
                 raise SystemExit(
                     f'{spy} is missing; run '
@@ -675,15 +677,16 @@ def add_carplay_dipo(builder: Builder, env: dict = None,
         raise SystemExit('CarPlay DIPO seed requires --with-display '
                          '(the diagnostic /nac payload carries the seeder, '
                          'the RCT asset and the seed script)')
-    for path in (ROOT / 'emulator-rt/guest/carplay-dipo-seed.sh',
-                 ROOT / 'emulator-rt/guest/assets/'
-                 'rct-factory-carplay-dipo.itz'):
+    script = ROOT / 'emulator-rt/guest/carplay-dipo-seed.sh'
+    fixture = asset_path('emulator-rt/guest/assets/'
+                         'rct-factory-carplay-dipo.itz')
+    for path in (script, fixture):
         if not path.is_file():
             raise SystemExit(f'{path} is missing (the DIPO seed payload)')
-        # Override stale copies from the cached diagnostic initramfs.
-        name = path.relative_to(ROOT / 'emulator-rt/guest')
-        builder.add_file(f'nac/{name}', path.read_bytes(),
-                         0o755 if path.suffix == '.sh' else 0o644)
+    # Override stale copies from the cached diagnostic initramfs.
+    builder.add_file('nac/carplay-dipo-seed.sh', script.read_bytes(), 0o755)
+    builder.add_file('nac/assets/rct-factory-carplay-dipo.itz',
+                     fixture.read_bytes(), 0o644)
     builder.add_file(CARPLAY_DIPO_MARKER, b'1\n', 0o644)
     print(f'  + {CARPLAY_DIPO_UNIT} (opt-in, {CARPLAY_DIPO_KEY}=01 '
           'through the real PCL client, RAM-only overlay)')
@@ -791,7 +794,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # python, so the guest-side wire evidence comes from this small ARM
         # binary (source: emulator-rt/guest-src/cwh_capture.c). Refusing here is
         # better than a silent "no capture" in the run.
-        capture = ROOT / 'emulator-rt/guest/cwh_capture'
+        capture = asset_path('emulator-rt/guest/cwh_capture')
         if not capture.is_file():
             raise SystemExit(f'{capture} is missing; run '
                              'sh emulator-rt/guest-src/build_cwh_capture.sh')
@@ -872,7 +875,7 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
         # Stage the runtime shim into /tmp/nac (via nac-full/helpers, which
         # stage.sh copies in both display and no-display lanes). Only packed
         # when a profile is requested: the default image stays byte-identical.
-        shim = ROOT / 'emulator-rt/guest/libNacCarPlayProfile.so'
+        shim = asset_path('emulator-rt/guest/libNacCarPlayProfile.so')
         if not shim.is_file():
             raise SystemExit(f'{shim} is missing; run sh emulator-rt/guest-src/build_carplay_profile.sh')
         builder.add_file('nac-full/helpers/libNacCarPlayProfile.so',

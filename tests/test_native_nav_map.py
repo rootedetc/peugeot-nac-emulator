@@ -8,16 +8,20 @@ import shutil
 import sqlite3
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+import firmware_assets  # noqa: E402
 LAUNCHER = REPO / "run-native-qemu.sh"
 HELPER = REPO / "emulator-rt/guest/stock-overlay/nav-map/nac-nav-map.sh"
 UNIT = REPO / "emulator-rt/guest/stock-overlay/nav-map/nac-nav-map.service"
-FIRMWARE_TAR = REPO / "emulator-rt/guest/assets/nav-app-data-resource.tar.gz"
+FIRMWARE_TAR = firmware_assets.require(
+    "emulator-rt/guest/assets/nav-app-data-resource.tar.gz")
 
 
 def make_sqlite(path: Path, tables=None) -> Path:

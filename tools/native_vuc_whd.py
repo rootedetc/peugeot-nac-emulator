@@ -13,9 +13,11 @@ import io
 import sys
 import tarfile
 
+import firmware_assets
+
 ARCHIVE = Path("firmware/w4-44.07.33.32/extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-pixel-hd.tar.gz")
 PREFIX = "./media/datastore/ui/HMIResources/Universes/Pixel_hd/assets/images/ambiance_1/"
-BUNDLED = Path(__file__).resolve().parents[1] / "emulator-rt/guest/assets"
+BUNDLED = firmware_assets.require("emulator-rt/guest/assets")
 WHITE = ("Apps", "Phone", "Climate", "Drive", "Media", "Settings", "Nav",
          "androidAuto", "carplay")
 

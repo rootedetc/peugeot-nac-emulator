@@ -162,7 +162,7 @@ DRIVE_FUNCTION_ROWS = {
 }
 
 def calibration(name):
-    source = OVERLAY.parent / "assets" / f"pcl-{name}.txt"
+    source = stock.asset_path(f"emulator-rt/guest/assets/pcl-{name}.txt")
     rows = {}
     for line in source.read_text().splitlines():
         if line.strip() and not line.startswith("#"):
@@ -229,7 +229,8 @@ def overlay(statusline=None, mock_vehicle=None):
                      (OVERLAY / "scripts/vcar-seed.sh").read_bytes(), 0o755)
     # Calibration also runs on the minimal base, which has no display payload.
     builder.add_file("nac-full/helpers/libNacPclSeed.so",
-                     (OVERLAY.parent / "libNacPclSeed.so").read_bytes(), 0o755)
+                     stock.asset_path("emulator-rt/guest/libNacPclSeed.so").read_bytes(),
+                     0o755)
     if statusline is not None:
         builder.add_file("nac-full/helpers/libNacStatuslineShm.so",
                          statusline.read_bytes(), 0o755)

@@ -56,7 +56,7 @@ class BusEnd(unittest.TestCase):
 
 class W87Readout(unittest.TestCase):
     def test_reads_captured_producer_traces_and_site_policy(self):
-        evidence = ROOT / 'evidence/w87-carousel-gate'
+        evidence = firmware_assets.require('evidence/w87-carousel-gate')
         wide = (evidence / 'wide-order.txt').read_text()
         result = h.w87_readout('armed api=7 sites=44\n' + wide)
         self.assertTrue(result['valid'], result)
@@ -82,7 +82,8 @@ class W87Readout(unittest.TestCase):
             self.assertLessEqual(item['homes'], 2)
 
     def test_retained_18_site_trace_remains_supported(self):
-        fixture = (ROOT / 'evidence/w87-carousel-gate/wide-order.txt').read_text()
+        fixture = firmware_assets.require(
+            'evidence/w87-carousel-gate/wide-order.txt').read_text()
         result = h.w87_readout('armed api=7 sites=44\n' + fixture)
         self.assertTrue(result['valid'], result)
         self.assertEqual(result['observer']['aec_sites'], 18)
@@ -101,7 +102,8 @@ class W87Readout(unittest.TestCase):
         self.assertIn('opcode_reject site=%u count=%u', source)
 
     def test_committed_slot8_captures_match_producer_versions(self):
-        key_trace = (ROOT / 'evidence/w87-key-slot8/witness/home-trace.local').read_text()
+        key_trace = firmware_assets.require(
+            'evidence/w87-key-slot8/witness/home-trace.local').read_text()
         key_result = h.w87_readout(key_trace)
         self.assertTrue(key_result['valid'], key_result)
         self.assertEqual(key_result['observer']['aec_sites'], 28)
@@ -112,7 +114,9 @@ class W87Readout(unittest.TestCase):
         self.assertEqual(key_events[2]['key_equal'], 0)
 
         fingerprint_trace = (
-            ROOT / 'evidence/w87-fingerprint-slot8/witness/home-trace.local').read_text()
+            firmware_assets.require(
+                'evidence/w87-fingerprint-slot8/witness/home-trace.local'
+            )).read_text()
         fingerprint_result = h.w87_readout(fingerprint_trace)
         self.assertTrue(fingerprint_result['valid'], fingerprint_result)
         self.assertEqual(fingerprint_result['observer']['aec_sites'], 27)
@@ -304,7 +308,8 @@ class W87Readout(unittest.TestCase):
 
     def test_rejects_impossible_and_unbounded_counts(self):
         captured = ('armed api=7 sites=44\n' +
-                    (ROOT / 'evidence/w87-carousel-gate/wide-order.txt').read_text())
+                    firmware_assets.require(
+                        'evidence/w87-carousel-gate/wide-order.txt').read_text())
         impossible_homes = captured.replace(
             'carousel event=handler homes=2 cpu=3',
             'carousel event=handler homes=3 cpu=3', 1)

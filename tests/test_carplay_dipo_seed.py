@@ -32,8 +32,8 @@ APP = 'ovip-sys-conn-carplay'
 KEY = 'ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000'
 CAP = 'ERG_OVIP_LOADING_SETUP_VARIANTS'
 VARIANTS = bytes.fromhex('00001000000000000000')
-FIXTURE = (REPO / 'emulator-rt' / 'guest' / 'assets' /
-           'rct-factory-carplay-dipo.itz')
+FIXTURE = firmware_assets.require(
+    'emulator-rt/guest/assets/rct-factory-carplay-dipo.itz')
 SCRIPT = REPO / 'emulator-rt' / 'guest' / 'carplay-dipo-seed.sh'
 UNIT = (REPO / 'emulator-rt' / 'guest' / 'stock-overlay' / 'run' /
         'systemd' / 'system' / 'nac-carplay-dipo.service')
@@ -86,8 +86,8 @@ class DipoRctFixture(unittest.TestCase):
     def test_default_fixture_stays_out_of_the_lane(self):
         # The DIPO row is a separate asset; the default lane must not gain it
         # implicitly (value 01 is a fixture choice, not the shipped default).
-        rows = rows_of(REPO / 'emulator-rt' / 'guest' / 'assets' /
-                       'rct-localdb.itz')
+        rows = rows_of(firmware_assets.require(
+            'emulator-rt/guest/assets/rct-localdb.itz'))
         self.assertNotIn(KEY, rows)
 
     def test_registry_row_pins_the_namespace_and_default(self):

@@ -24,12 +24,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import firmware_assets  # noqa: E402
 import host_e2fsprogs as e2fs  # noqa: E402
 import native_nav_map_preflight as pfp  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
-FIRMWARE_TAR = REPO / "emulator-rt" / "guest" / "assets" / \
-    "nav-app-data-resource.tar.gz"
+FIRMWARE_TAR = firmware_assets.require(
+    "emulator-rt/guest/assets/nav-app-data-resource.tar.gz"
+)
 
 
 def make_sqlite(path, tables=None, rows=1):

@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import w91_carousel_probe as probe
+import native_home_trace as home_trace
 
 
 class TileModeTests(unittest.TestCase):
@@ -964,6 +965,9 @@ class TestOfflinePrerequisites(unittest.TestCase):
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = Path('/opt/homebrew/opt/qemu/include/qemu-plugin.h')
+QEMU_HEADER = next(
+    (path for path in home_trace.header_candidates() if path.is_file()),
+    HEADER)
 
 
 @unittest.skipUnless(sys.platform == 'darwin' and HEADER.exists(), 'native QEMU headers')
@@ -1021,6 +1025,7 @@ class RetainHmiExceptionTests(unittest.TestCase):
         self.assertIn("error", r)
 
 
+@unittest.skipUnless(QEMU_HEADER.is_file(), 'native QEMU headers')
 class HomeTraceRam(unittest.TestCase):
     def test_guest_ram_bounds(self):
         source = r'''
@@ -1048,10 +1053,14 @@ int main(void) {
 '''
         flags = subprocess.check_output(
             ['pkg-config', '--cflags', '--libs', 'glib-2.0'], text=True).split()
+        link = (['-Wl,-dead_strip'] if sys.platform == 'darwin' else
+                ['-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections'])
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / 'bounds'
-            subprocess.run(['cc', '-O2', '-Wl,-dead_strip', '-I' + str(HEADER.parent),
-                            '-I' + str(ROOT / 'tools'), *flags, '-x', 'c', '-', '-o', binary],
+            subprocess.run(['cc', '-O2', *link,
+                            '-I' + str(QEMU_HEADER.parent),
+                            '-I' + str(ROOT / 'tools'), '-x', 'c', '-', *flags,
+                            '-o', binary],
                            input=source, text=True, check=True)
             subprocess.run([binary], check=True)
 

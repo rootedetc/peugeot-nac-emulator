@@ -319,8 +319,10 @@ class TestNativeVirtualCar(unittest.TestCase):
     def test_overlay_supplies_pcl_preload_without_display_base(self):
         members = {entry['name']: entry for entry in vcar.stock.cpio_parse(vcar.overlay())}
         preload = members['nac-full/helpers/libNacPclSeed.so']
-        self.assertEqual(preload['body'],
-                         (vcar.OVERLAY.parent / 'libNacPclSeed.so').read_bytes())
+        self.assertEqual(
+            preload['body'],
+            vcar.stock.asset_path(
+                'emulator-rt/guest/libNacPclSeed.so').read_bytes())
 
     def test_overlay_cpio_contains_dropins_and_fixtures(self):
         raw = vcar.overlay()

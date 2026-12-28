@@ -134,7 +134,13 @@ extern void  *memcpy(void *d, const void *s, gctSIZE_T n);
 extern void  *memset(void *s, int c, gctSIZE_T n);
 extern int    strcmp(const char *a, const char *b);
 extern char  *getenv(const char *name);
+#ifdef NAC_GAL2D_HOST_TEST
+/* 64-bit host libc ssize_t is long; matching it avoids clashing with the
+ * <unistd.h> declaration when a harness includes system headers first. */
 extern long   write(int fd, const void *buf, unsigned long n);
+#else
+extern int    write(int fd, const void *buf, unsigned long n);
+#endif
 /* Fork-safe engine lock (see eng_lock): the owner's PID distinguishes a
  * contended lock from one inherited across fork(). Both are plain libc calls
  * that touch no device; the shim still cannot open/ioctl/mmap anything. */

@@ -24,9 +24,26 @@ MAX_FILE = 2 * 1024 * 1024
 MAX_TOTAL = 32 * 1024 * 1024
 
 
+_GIT_GLOBAL_OPTIONS = None
+
+
+def _git_global_options():
+    """Git options for release reads, supporting hosts without --no-lazy-fetch."""
+    global _GIT_GLOBAL_OPTIONS
+    if _GIT_GLOBAL_OPTIONS is None:
+        probe = subprocess.run(
+            ["git", "--no-lazy-fetch", "--version"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        _GIT_GLOBAL_OPTIONS = ["--no-replace-objects"]
+        if probe.returncode == 0:
+            _GIT_GLOBAL_OPTIONS.append("--no-lazy-fetch")
+    return _GIT_GLOBAL_OPTIONS
+
+
 def git(*args):
     return subprocess.check_output(
-        ["git", "--no-replace-objects", "--no-lazy-fetch", "-C", str(ROOT), *args]
+        ["git", *_git_global_options(), "-C", str(ROOT), *args]
     )
 
 

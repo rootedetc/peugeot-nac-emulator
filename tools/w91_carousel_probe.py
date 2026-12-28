@@ -46,6 +46,7 @@ from native_p0_witness import (
 )
 from native_vuc_rtp import trigger_vuc_home
 from native_vuc_whd import ARCHIVE as WHD_ARCHIVE
+import firmware_assets
 
 ROOT = Path(__file__).resolve().parents[1]
 # Asset paths are relative to the asset root run-native-qemu.sh resolves.
@@ -610,7 +611,8 @@ def hmi_crash_accounting(console_text: str) -> dict:
 def settings_seed_readback(console_text: str) -> bool:
     """Verify all profile bytes read back within the shipped PCL namespace."""
     app = "ovip-sys-hmi-settings"
-    fixture = ROOT / "emulator-rt/guest/assets/pcl-settings-userprofile.txt"
+    fixture = firmware_assets.require(
+        "emulator-rt/guest/assets/pcl-settings-userprofile.txt")
     expected = dict(line.split() for line in fixture.read_text().splitlines()
                     if line and not line.startswith("#"))
     active = False
