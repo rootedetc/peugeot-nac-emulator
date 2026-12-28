@@ -201,3 +201,59 @@ void glDrawArrays(U mode, int first, int count)
     if (ng_position2f(&state.client, (const float *)xy + 2*first, count))
         ng_draw_triangles(&state.client, 0, count);
 }
+
+/* EGLSurface is opaque and distinct from both Wayland handles. */
+static _Thread_local E native_window, window_surface;
+
+static int bridge_enabled(void)
+{
+    const char *s = getenv("NAC_GLES_BRIDGE");
+    return s && !strcmp(s, "1");
+}
+
+E eglCreateWindowSurface(E display, E config, E window, const int *attrs)
+{
+    __typeof__(&eglCreateWindowSurface) next = NEXT(eglCreateWindowSurface);
+    E surface = next ? next(display, config, window, attrs) : NULL;
+    if (surface && bridge_enabled()) {
+        native_window = window;
+        window_surface = surface;
+    }
+    return surface;
+}
+
+U eglDestroySurface(E display, E surface)
+{
+    __typeof__(&eglDestroySurface) next = NEXT(eglDestroySurface);
+    U ok = next && next(display, surface);
+    if (ok && surface == window_surface) native_window = window_surface = NULL;
+    return ok;
+}
+
+/* The supplied libwayland-client.so.0.3.0 routes marshal, marshal_constructor
+ * and marshal_array through this PLT entry. Leave all va_list decoding there.
+ * Keep this interposer out of the default Wayland shim. */
+struct wl_proxy *wl_proxy_marshal_array_constructor(struct wl_proxy *proxy,
+    U op, union wl_argument *args, const struct wl_interface *interface)
+{
+    __typeof__(&wl_proxy_marshal_array_constructor) next =
+        NEXT(wl_proxy_marshal_array_constructor);
+    if (!next) return NULL;
+    if (!bridge_enabled() || !proxy || op > 2)
+        return next(proxy, op, args, interface);
+
+    const char *(*get_class)(struct wl_proxy *) = dlsym(RTLD_NEXT, "wl_proxy_get_class");
+    __typeof__(&nac_wlegl_request) request = dlsym(RTLD_DEFAULT, "nac_wlegl_request");
+    if (!get_class || !request) return next(proxy, op, args, interface);
+    const char *name = get_class(proxy);
+    if (!interface)
+        request(name, op, args, NULL, proxy, NULL,
+                state.swapping == window_surface ? native_window : NULL, state.swapping);
+    struct wl_proxy *result = next(proxy, op, args, interface);
+    if (interface && result && !op) {
+        const char *type;
+        memcpy(&type, interface, sizeof type);
+        if (type) request(name, op, args, type, proxy, result, NULL, NULL);
+    }
+    return result;
+}

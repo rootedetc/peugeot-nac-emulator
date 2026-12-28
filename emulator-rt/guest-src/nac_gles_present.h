@@ -19,4 +19,11 @@ int nac_wlegl_track_buffer(void *pool, void *buffer, int offset, int width,
 void nac_wlegl_drop_buffer(void *buffer);
 int nac_wlegl_before_attach(struct wl_egl_window *, void *egl_surface,
                             struct wl_surface *dest, void *buffer);
+/* Wayland 1.3 client ABI. Only the public interface name prefix is needed. */
+struct wl_interface;
+struct wl_proxy;
+union wl_argument { int i, h; unsigned u; void *o; };
+void nac_wlegl_request(const char *class_name, unsigned opcode,
+                       union wl_argument *args, const char *result_class,
+                       void *proxy, void *result, void *window, void *surface);
 #endif

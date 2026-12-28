@@ -27,6 +27,13 @@ def exercise(lib, fixture, case):
     real = c.CDLL(fixture, mode=c.RTLD_LOCAL)
     gl.eglCreateContext.restype = c.c_void_p
     gl.glClearColor.argtypes = [c.c_float] * 4
+    proxy = case.startswith('proxy') or case in ('off', 'unset')
+    if proxy:
+        real.make_window.restype = c.c_void_p
+        c.c_void_p.in_dll(real, 'marshal').value = c.cast(
+            gl.wl_proxy_marshal_array_constructor, c.c_void_p).value
+        c.c_int.in_dll(real, 'invalidate').value = {
+            'proxy_resize': 1, 'proxy_pool': 2, 'proxy_buffer': 3}.get(case, 0)
     backend = Mock()
     backend.compile_shader.side_effect = [101, 102]
     backend.link_program.return_value = 103
@@ -66,6 +73,8 @@ def exercise(lib, fixture, case):
         assert gl.ng_attach(sock.fileno()) == (case not in ('off', 'unset', 'absent'))
         attrs = (c.c_int * 3)(0x3098, 2, 0x3038)
         assert gl.eglCreateContext(None, None, None, attrs) == 42
+        if proxy:
+            assert gl.eglCreateWindowSurface(None, None, c.c_void_p(real.make_window()), None) == 9
         assert gl.eglMakeCurrent(None, 9, 9, 42)
         gl.glClearColor(1, .5, 0, 1)
         gl.glClear(0x4000)
@@ -81,12 +90,19 @@ def exercise(lib, fixture, case):
         gl.glDrawArrays(1 if case == 'lines' else 4, 0, 3)
         assert gl.eglSwapBuffers(None, 9)
         assert gl.eglMakeCurrent(None, None, None, None)
+        if proxy:
+            assert gl.eglDestroySurface(None, 9)
         gl.ng_attach(-1)
     if case != 'absent':
         worker.join(2)
         assert not worker.is_alive()
-    assert c.c_int.in_dll(real, 'tracked').value == (case not in ('unset', 'off', 'short', 'readonly'))
-    shown = case in ('on', 'gpu', 'xrgb')
+    if proxy:
+        count = 7 + int(case.startswith('proxy_'))
+        assert c.c_int.in_dll(real, 'forwards').value == count
+        assert c.c_int.in_dll(real, 'lookups').value == (0 if case in ('unset', 'off') else count - 1)
+    else:
+        assert c.c_int.in_dll(real, 'tracked').value == (case not in ('short', 'readonly'))
+    shown = case in ('on', 'gpu', 'xrgb', 'proxy')
     assert c.c_int.in_dll(real, 'presented').value == shown
     expected = bytearray([0xab]) * 4224
     if shown:
@@ -155,7 +171,8 @@ class Dispatch(unittest.TestCase):
                             '-Werror', guest / 'nac_gles_bridge_client.c',
                             guest / 'nac_gles_bridge_dispatch.c', *link, fixture,
                             '-ldl', '-o', lib], check=True)
-            cases = ['unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect',
+            cases = ['proxy', 'proxy_resize', 'proxy_pool', 'proxy_buffer',
+                     'unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect',
                      'stride', 'dimension', 'failed', 'partial', 'format', 'resize', 'capacity',
                      'xrgb', 'offset', 'overrun', 'destroy', 'released_proxy', 'short', 'readonly']
             if env.get('NAC_TEST_GLES') == '1':

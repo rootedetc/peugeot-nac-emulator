@@ -23,8 +23,69 @@ static void wl_surface_attach(E surface, E proxy, int x, int y) {
     memcpy(target, mapping + 16, sizeof target);
     for (int i = 0; i < 16; ++i) assert(mapping[i] == 0xab);
 }
+struct wl_interface { const char *name; };
+struct wl_proxy { const struct wl_interface *iface; };
+static const struct wl_interface shm_i = {"wl_shm"}, pool_i = {"wl_shm_pool"},
+    buffer_i = {"wl_buffer"}, surface_i = {"wl_surface"}, other_i = {"other"};
+static struct wl_proxy shm = {&shm_i}, pool_proxy = {&pool_i},
+    buf = {&buffer_i}, dest = {&surface_i}, other = {&other_i};
+int lookups, forwards, invalidate;
+static struct wl_egl_window *native;
+struct wl_egl_window *make_window(void) {
+    return native = wl_egl_window_create((void *)&dest, 2, 2);
+}
+E eglCreateWindowSurface(E d, E config, E window, const int *attrs) {
+    assert(window == native);
+    return (E)9;
+}
+U eglDestroySurface(E d, E surface) {
+    wl_egl_window_destroy(native);
+    return 1;
+}
+const char *wl_proxy_get_class(struct wl_proxy *p) {
+    ++lookups;
+    return p->iface->name;
+}
+struct wl_proxy *wl_proxy_marshal_array_constructor(struct wl_proxy *p, U op,
+    union wl_argument *args, const struct wl_interface *type) {
+    ++forwards;
+    if (type == &pool_i) return &pool_proxy;
+    if (type == &buffer_i) return &buf;
+    if (p == &dest && op == 1) {
+        assert(args[0].o == &buf);
+        memcpy(target, mapping + 16, sizeof target);
+        presented = target[0] != 0xab;
+    }
+    return NULL;
+}
+__typeof__(&wl_proxy_marshal_array_constructor) marshal;
+static U proxy_swap(void) {
+    char path[] = "/tmp/nac-proxy-XXXXXX";
+    int fd = mkstemp(path), size = sizeof target + 16;
+    assert(fd >= 0 && !unlink(path) && !ftruncate(fd, size));
+    mapping = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    assert(mapping != MAP_FAILED);
+    memset(mapping, 0xab, size);
+    union wl_argument create[] = {{.o=NULL},{.h=fd},{.i=size}};
+    union wl_argument pixels[] = {{.o=NULL},{.i=16},{.i=2},{.i=2},{.i=12},{.u=0}};
+    union wl_argument attach[] = {{.o=&buf},{.i=0},{.i=0}};
+    assert(marshal(&shm, 0, create, &pool_i) == &pool_proxy);
+    close(fd);
+    assert(marshal(&pool_proxy, 0, pixels, &buffer_i) == &buf);
+    marshal(&other, 1, NULL, NULL);
+    marshal(&pool_proxy, 99, NULL, NULL);
+    if (invalidate == 1) marshal(&pool_proxy, 2, &create[2], NULL);
+    if (invalidate == 2) marshal(&pool_proxy, 1, NULL, NULL);
+    if (invalidate == 3) marshal(&buf, 0, NULL, NULL);
+    marshal(&dest, 1, attach, NULL);
+    marshal(&buf, 0, NULL, NULL);
+    marshal(&pool_proxy, 1, NULL, NULL);
+    munmap(mapping, size);
+    return 1;
+}
 U eglSwapBuffers(E d,E s) {
     ++swaps;
+    if (marshal) return proxy_swap();
     struct wl_egl_window *win = wl_egl_window_create(s, window_width, height);
     char pool[] = "/tmp/nac-shm-XXXXXX";
     int fd = mkstemp(pool), size = sizeof target + 16;

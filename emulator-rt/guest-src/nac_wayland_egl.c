@@ -129,6 +129,10 @@ _Static_assert(__builtin_offsetof(struct wl_egl_window, destroy_window_callback)
                "destroy_window_callback must remain at offset 36");
 #endif
 
+static int tracking(void);
+/* Validate opaque EGL native handles before reading Mesa window fields. */
+static __thread struct wl_egl_window *windows[16];
+
 struct wl_egl_window *wl_egl_window_create(struct wl_surface *surface,
                                            int width, int height) {
     struct wl_egl_window *win;
@@ -142,6 +146,9 @@ struct wl_egl_window *wl_egl_window_create(struct wl_surface *surface,
     win->surface = surface;
     win->width = width;
     win->height = height;
+    if (tracking())
+        for (int i = 0; i < 16; ++i)
+            if (!windows[i]) { windows[i] = win; break; }
     trace_window("create", win);
     return win;
 }
@@ -154,6 +161,9 @@ void wl_egl_window_destroy(struct wl_egl_window *egl_window) {
     if (egl_window->destroy_window_callback) {
         egl_window->destroy_window_callback(egl_window->private);
     }
+    if (tracking())
+        for (int i = 0; i < 16; ++i)
+            if (windows[i] == egl_window) windows[i] = NULL;
     free(egl_window);
 }
 
@@ -310,4 +320,34 @@ int nac_wlegl_before_attach(struct wl_egl_window *win, void *surface,
             b->height, b->stride, b->format, p->size - b->offset);
     }
     return 0;
+}
+
+#include <string.h>
+
+/* Constructors run after successful allocation. All other requests run
+ * before forwarding, while the proxy and the released pixels are ours. */
+void nac_wlegl_request(const char *name, unsigned op, union wl_argument *a,
+                       const char *type, void *proxy, void *result,
+                       void *window, void *surface)
+{
+    if (!tracking() || !name || !proxy) return;
+    if (type) {
+        if (op || !a || !result) return;
+        /* Both signatures begin with a new_id slot (nhi / niiiiu). */
+        if (!strcmp(name, "wl_shm") && !strcmp(type, "wl_shm_pool"))
+            nac_wlegl_track_pool(result, a[1].h, a[2].i);
+        else if (!strcmp(name, "wl_shm_pool") && !strcmp(type, "wl_buffer"))
+            nac_wlegl_track_buffer(proxy, result, a[1].i, a[2].i,
+                                   a[3].i, a[4].i, a[5].u);
+    } else if (!strcmp(name, "wl_shm_pool") && (op == 1 || op == 2)) {
+        nac_wlegl_drop_pool(proxy); /* destroy or resize invalidates mapping */
+    } else if (!strcmp(name, "wl_buffer") && op == 0) {
+        nac_wlegl_drop_buffer(proxy);
+    } else if (!strcmp(name, "wl_surface") && op == 1 && a && window && surface) {
+        for (int i = 0; i < 16; ++i)
+            if (windows[i] == window) {
+                nac_wlegl_before_attach(window, surface, proxy, a[0].o);
+                break;
+            }
+    }
 }
