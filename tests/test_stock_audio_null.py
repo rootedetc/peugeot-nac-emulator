@@ -414,7 +414,10 @@ class StockAudioNullTests(unittest.TestCase):
                 native.decompress(boot_bytes[len(base.read_bytes()):])
                 self.assertTrue(native.eof)
                 if flag == '1':
-                    audio = zlib.decompress(native.unused_data, wbits=31)
+                    stream = zlib.decompressobj(wbits=31)
+                    audio = stream.decompress(native.unused_data)
+                    self.assertTrue(stream.eof)
+                    remaining = stream.unused_data
                     listing = subprocess.run(['cpio', '-it'], input=audio, check=True,
                                              capture_output=True, timeout=5).stdout.decode()
                     self.assertEqual([name for name in listing.splitlines()
@@ -425,4 +428,11 @@ class StockAudioNullTests(unittest.TestCase):
                     ])
                 else:
                     self.assertNotIn('NAC_STOCK_AUDIO_NULL_MEMBER', result.stdout)
-                    self.assertEqual(native.unused_data, b'')
+                    remaining = native.unused_data
+                # Every stock boot appends the compatibility scripts after audio.
+                compat = zlib.decompressobj(wbits=31)
+                archive = compat.decompress(remaining)
+                self.assertTrue(compat.eof)
+                self.assertIn(b'nac-full/scripts/compat-stage.sh', archive)
+                self.assertNotIn(b'nac-stock-audio-null.sh', archive)
+                self.assertEqual(compat.unused_data, b'')

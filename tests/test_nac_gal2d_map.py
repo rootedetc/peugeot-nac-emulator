@@ -475,7 +475,13 @@ class OverlayWiring(unittest.TestCase):
             body = members[DROPIN]['body'].decode()
             self.assertEqual(body, '[Service]\n'
                                    'Environment=LD_LIBRARY_PATH=/tmp/nac/gal-shim\n'
-                                   f'Environment=LD_PRELOAD={PRELOAD}\n')
+                                   f'Environment=LD_PRELOAD={PRELOAD}\n'
+                                   'Environment=NAC_GAL2D_BATCH=1\n')
+            from unittest.mock import patch
+            with patch.dict('os.environ', NAC_GAL2D_BATCH='0'):
+                build_gal_shim_overlay.build_overlay_cpio(
+                    'shim', self._base(tmp), self._libgal(tmp), out, gal2d_map=helper)
+                self.assertNotIn(b'NAC_GAL2D_BATCH', self._members(out)[DROPIN]['body'])
             # Nothing else new appears: the software libGAL bind is unchanged.
             self.assertIn('nac-full/helpers/libGAL.so', members)
             self.assertIn('nac-full/scripts/gal-bind.sh', members)

@@ -1354,9 +1354,12 @@ int main(int argc, char **argv)
             } else {
                 hmi_confirm_streak = 0;
             }
-            if (hold != (foreign >= o.hmi_min_pixels))
-                printf("NAC_BOOT_SPLASH hold=%d foreign=%d\n", foreign >= o.hmi_min_pixels, foreign);
-            hold = foreign >= o.hmi_min_pixels;
+            /* A newly panned page is owned by the compositor until it
+             * clears completely. On our own page, tolerate minor damage. */
+            int next_hold = published ? foreign >= o.hmi_min_pixels : foreign > 0;
+            if (hold != next_hold)
+                printf("NAC_BOOT_SPLASH hold=%d foreign=%d\n", next_hold, foreign);
+            hold = next_hold;
             if (!hold && (!published || damaged || wayland_logged)) {
                 con.mirror_px = page;
                 console_mirror_rows(&con, 0, height);
