@@ -111,6 +111,53 @@ class TestCarPlayMilestoneCheck(unittest.TestCase):
             self._assert_safety_flags(payload)
             self.assertIn("error", payload)
 
+    def test_real_slot6_markers_and_generic_audio_no_false_positive(self) -> None:
+        log = (
+            "NAC_CARPLAY_DIPO_DONE ok=1 app=ovip-sys-conn-carplay key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 value=01\n"
+            "CPS3_PID main=3609 owner=3609 mapped=1 iface=1\n"
+            "NAC_MOCK_WIFI_READY name=com.contiautomotive.WIFI.MgrService pid=1806 wait=0s\n"
+            "pulseaudio.service: audio daemon started and running\n"
+            "ALSA audio output active on default\n"
+        )
+        res = cmc.verify_session(text=log)
+        self._assert_safety_flags(res)
+        self.assertEqual(res["milestones"]["service_owned"], "pass")
+        self.assertEqual(res["milestones"]["audio_active"], "absent")
+        self.assertIs(res["real_iphone_verified"], False)
+
+        # CarPlay-scoped audio evidence still passes audio_active.
+        scoped = cmc.verify_session(text="CarPlay audio stream active\n")
+        self.assertEqual(scoped["milestones"]["audio_active"], "pass")
+
+    def test_witness_summary_json_carplay_baseline_input(self) -> None:
+        summary = {
+            "carplay_baseline": {
+                "carplay_service_owner": "1",
+                "owner": {
+                    "main_pid": "3609",
+                    "owner_pid": "3609",
+                    "match": True,
+                    "mapped": True,
+                    "iface": "1",
+                },
+                "dipo_pcl": {
+                    "ok": True,
+                    "app": "ovip-sys-conn-carplay",
+                    "state": None,
+                    "seed_lines": [
+                        "NAC_CARPLAY_DIPO_DONE ok=1 app=ovip-sys-conn-carplay "
+                        "key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 value=01"
+                    ],
+                },
+            }
+        }
+        res = cmc.verify_session(bundle=summary)
+        self._assert_safety_flags(res)
+        self.assertEqual(res["milestones"]["service_owned"], "pass")
+        self.assertEqual(res["milestones"]["audio_active"], "inconclusive")
+        self.assertFalse(any("empty input" in w for w in res["warnings"]))
+        self.assertIs(res["real_iphone_verified"], False)
+
 
 if __name__ == "__main__":
     unittest.main()

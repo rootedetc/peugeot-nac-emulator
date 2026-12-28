@@ -78,8 +78,14 @@ _MISSING_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
 
 _PASS_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "service_owned": (
-        re.compile(r"CarPlayQtService[^\n]*owner\s*=\s*1", re.IGNORECASE),
-        re.compile(r"\bDIPO\b[^\n]*(?:seed[^\n]*\b01\b|=\s*0x?01\b|\b01\b)", re.IGNORECASE),
+        re.compile(
+            r"(?:CarPlayQtService[^\n]*owner\s*=\s*1|\bCPS3_PID\b[^\n]*\bmain=([1-9]\d*)\b[^\n]*\bowner=\1\b)",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"(?:\bNAC_CARPLAY_DIPO_DONE\b[^\n]*\bok=1\b|\bDIPO\b[^\n]*(?:seed[^\n]*\b01\b|=\s*0x?01\b|\b01\b))",
+            re.IGNORECASE,
+        ),
     ),
     "iap2_transport": (
         re.compile(r"\biap2\b[^\n]*(?:connected|ready|started|session\s+active|link\s+up|ok)", re.IGNORECASE),
@@ -103,7 +109,9 @@ _PASS_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
         re.compile(r"(?:video|h\.?264|carplay)[^\n]*(?:first[-_\s]frame|idr\s+decoded|frame\s+rendered|frame_count\s*=\s*[1-9])", re.IGNORECASE),
     ),
     "audio_active": (
-        re.compile(r"\baudio\b[^\n]*(?:active|streaming|playing|started|running)", re.IGNORECASE),
+        re.compile(r"\bcarplay\b[^\n]*\baudio\b[^\n]*(?:active|streaming|playing|started|running)", re.IGNORECASE),
+        re.compile(r"\baudio\b[^\n]*\bcarplay\b[^\n]*(?:active|streaming|playing|started|running)", re.IGNORECASE),
+        re.compile(r"\bcarplay[-_ ]?audio\b[^\n]*(?:active|streaming|playing|started|running)", re.IGNORECASE),
     ),
     "touch_roundtrip": (
         re.compile(r"\btouch\b[^\n]*(?:roundtrip|acked|delivered|received\s+by\s+phone|injected.*ok)", re.IGNORECASE),
@@ -156,7 +164,16 @@ def verify_session(
     mock_detected = _detect_mock(combined_text, bundle)
     warnings: list[str] = []
 
-    if not combined_text.strip() and not (bundle and isinstance(bundle.get("milestones"), dict)):
+    carplay_baseline = (
+        bundle.get("carplay_baseline")
+        if bundle and isinstance(bundle.get("carplay_baseline"), dict)
+        else None
+    )
+    if (
+        not combined_text.strip()
+        and not (bundle and isinstance(bundle.get("milestones"), dict))
+        and carplay_baseline is None
+    ):
         warnings.append("empty input: no log text or milestone entries provided")
 
     if mock_detected:
@@ -169,6 +186,22 @@ def verify_session(
         explicit = _normalize_status(structured.get(name))
         if explicit is not None:
             statuses[name] = explicit
+            continue
+
+        if name == "service_owned" and carplay_baseline is not None and not combined_text.strip():
+            owner_info = carplay_baseline.get("owner") if isinstance(carplay_baseline.get("owner"), dict) else {}
+            dipo_info = carplay_baseline.get("dipo_pcl") if isinstance(carplay_baseline.get("dipo_pcl"), dict) else {}
+            has_owner = bool(
+                carplay_baseline.get("carplay_service_owner") == "1"
+                or owner_info.get("match") is True
+            )
+            has_dipo = bool(dipo_info.get("ok") is True)
+            if has_owner and has_dipo:
+                statuses[name] = STATUS_PASS
+            elif has_owner or has_dipo:
+                statuses[name] = STATUS_INCONCLUSIVE
+            else:
+                statuses[name] = STATUS_ABSENT
             continue
 
         if not combined_text.strip():

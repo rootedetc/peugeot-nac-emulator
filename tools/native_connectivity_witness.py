@@ -185,14 +185,21 @@ def analyse(text: str, *, drive_required: bool = False,
             kv = dict(tok.split("=", 1) for tok in s.split()[1:] if "=" in tok)
             if "name" in kv:
                 markers["connectivity_names"][kv["name"]] = kv.get("owner", "0")
-        elif s.startswith(("CPS3_OWNER ", "NAC_CARPLAY_OWNER ")):
+        elif s.startswith(("CPS3_OWNER ", "NAC_CARPLAY_OWNER ", "CPS3_PID ")):
             kv = dict(tok.split("=", 1) for tok in s.split()[1:] if "=" in tok)
             if "main" in kv:
                 carplay_owner["main_pid"] = kv["main"]
             if "owner_pid" in kv:
                 carplay_owner["owner_pid"] = kv["owner_pid"]
+            elif "owner" in kv:
+                carplay_owner["owner_pid"] = kv["owner"]
             if "match" in kv:
                 carplay_owner["match"] = (kv["match"] == "1")
+            elif carplay_owner["main_pid"] and carplay_owner["owner_pid"]:
+                carplay_owner["match"] = (
+                    carplay_owner["main_pid"] == carplay_owner["owner_pid"]
+                    and carplay_owner["owner_pid"] != "0"
+                )
             if "mapped" in kv:
                 carplay_owner["mapped"] = (kv["mapped"] == "1")
             if "iface" in kv:

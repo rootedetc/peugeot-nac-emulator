@@ -833,6 +833,26 @@ class WitnessParser(unittest.TestCase):
             self.assertTrue(pass_summary["pass"])
             self.assertTrue(pass_summary["carplay_baseline"]["owner"]["match"])
 
+    def test_real_slot6_cps3_pid_owner_marker(self):
+        import native_connectivity_witness as witness
+        console = (
+            self._good_console()
+            + "NAC_CARPLAY_DIPO_DONE ok=1 app=ovip-sys-conn-carplay "
+            "key=ERG_OVIP_DZR_BTEL_DIPO_ON_OFF_000 value=01\n"
+            + "CPS3_PID main=3609 owner=3609 mapped=1 iface=1\n"
+            + "NAC_MOCK_WIFI_READY name=com.contiautomotive.WIFI.MgrService pid=1806 wait=0s\n"
+        )
+        res = witness.analyse(console, carplay_owner_required=True)
+        self.assertTrue(res["pass"], res["problems"])
+        owner = res["carplay_baseline"]["owner"]
+        self.assertEqual(owner["main_pid"], "3609")
+        self.assertEqual(owner["owner_pid"], "3609")
+        self.assertTrue(owner["match"])
+        self.assertTrue(owner["mapped"])
+        self.assertEqual(owner["iface"], "1")
+        self.assertFalse(res["vehicle_tested"])
+        self.assertFalse(res["installable"])
+
 
 class LauncherKnob(unittest.TestCase):
     def _config(self, env_extra=None):
