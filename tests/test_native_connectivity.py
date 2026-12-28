@@ -791,6 +791,48 @@ class WitnessParser(unittest.TestCase):
         self.assertEqual(len(rcb["device_list_transitions"]), 1)
         self.assertEqual(len(rcb["transport_selection"]), 1)
 
+    def test_cli_require_carplay_owner_and_baseline_json(self):
+        import contextlib
+        import io
+        import json
+        import native_connectivity_witness as witness
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            console = root / "console.log"
+            out_fail = root / "out_fail"
+            out_pass = root / "out_pass"
+            console.write_text(self._good_console())
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_fail = witness.main([
+                    "--from-console", str(console),
+                    "--out", str(out_fail),
+                    "--require-carplay-owner",
+                ])
+            self.assertEqual(rc_fail, 1)
+            fail_summary = json.loads((out_fail / "summary.json").read_text())
+            self.assertFalse(fail_summary["pass"])
+            self.assertIn("carplay_baseline", fail_summary)
+            self.assertIn("carplay_baseline", json.loads(buf.getvalue()))
+
+            console.write_text(
+                self._good_console()
+                + "CPS3_OWNER main=123 owner_pid=123 match=1 mapped=1 iface=eth0\n"
+            )
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc_pass = witness.main([
+                    "--from-console", str(console),
+                    "--out", str(out_pass),
+                    "--require-carplay-owner",
+                ])
+            self.assertEqual(rc_pass, 0)
+            pass_summary = json.loads((out_pass / "summary.json").read_text())
+            self.assertTrue(pass_summary["pass"])
+            self.assertTrue(pass_summary["carplay_baseline"]["owner"]["match"])
+
 
 class LauncherKnob(unittest.TestCase):
     def _config(self, env_extra=None):

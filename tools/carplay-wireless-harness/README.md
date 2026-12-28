@@ -89,8 +89,34 @@ free it takes the gate and runs `run_harness.py`, which:
   `/run/nac-full/scripts/carplay-wireless-harness.sh`).
 - `carplay-wireless-harness.service` — opt-in unit template.
 - `host_probe.py` — host-side DNS-SD/SRV/RTSP probe.
+- `readiness.py` — offline CLI summarizer for mDNS/listener/RTSP evidence.
 - `tests/test_carplay_wireless_harness.py` — offline tests (gate refusal,
   RAM-only audit, unit parse, opt-in isolation, driver dry-run).
+
+## Offline readiness & witness CLI
+
+Summarize captured guest markers / mDNS / listener / RTSP probe outputs (use
+`-` to read any input from stdin; add `--strict` to exit non-zero on non-`pass`):
+
+```
+python3 tools/carplay-wireless-harness/readiness.py \
+    --markers evidence/run-1/guest-cwh.txt \
+    --probe evidence/run-1/probe.txt \
+    --json --strict
+```
+
+Separate mDNS capture and listener dump files are also accepted via `--mdns`
+and `--listeners`.
+
+For the S3/S5 connectivity witness, require a matching `CarPlayQtService`
+owner PID and emit `carplay_baseline` in `summary.json`:
+
+```
+python3 tools/native_connectivity_witness.py \
+    --from-console path/to/console.log \
+    --out /tmp/nac-conn-witness \
+    --require-carplay-owner
+```
 
 ## Revert
 

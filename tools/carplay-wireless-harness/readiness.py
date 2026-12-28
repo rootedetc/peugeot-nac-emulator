@@ -207,16 +207,58 @@ def summarize_readiness(markers: list[str], probe_text: str = "") -> dict:
     }
 
 
+def _read_source(path_arg: str | None) -> str:
+    if not path_arg:
+        return ""
+    if path_arg == "-":
+        import sys
+        return sys.stdin.read()
+    return Path(path_arg).read_text(errors="replace")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--markers", type=Path, help="path to guest-cwh.txt")
-    ap.add_argument("--probe", type=Path, help="path to probe.txt")
+    ap.add_argument("--markers", help="path to guest-cwh.txt (or '-' for stdin)")
+    ap.add_argument("--mdns", help="path to mDNS capture (or '-' for stdin)")
+    ap.add_argument("--listeners", help="path to listener dump (or '-' for stdin)")
+    ap.add_argument("--probe", help="path to RTSP probe output / probe.txt (or '-' for stdin)")
+    ap.add_argument("--json", action="store_true", help="emit JSON summary")
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit non-zero when verdict is not 'pass' (including 'absent')",
+    )
     args = ap.parse_args(argv)
-    markers = args.markers.read_text(errors="replace").splitlines() if args.markers else []
-    probe = args.probe.read_text(errors="replace") if args.probe else ""
-    summary = summarize_readiness(markers, probe)
-    print(json.dumps(summary, indent=2))
-    return 0 if summary["verdict"] == "pass" else 1
+
+    marker_parts: list[str] = []
+    if args.markers:
+        marker_parts.extend(_read_source(args.markers).splitlines())
+    if args.mdns:
+        marker_parts.extend(_read_source(args.mdns).splitlines())
+    if args.listeners:
+        listener_lines = _read_source(args.listeners).splitlines()
+        has_block = any(l.strip() == "CWH SOCK_BEGIN" for l in listener_lines)
+        if not has_block and listener_lines:
+            marker_parts.append("CWH SOCK_BEGIN")
+            marker_parts.extend(listener_lines)
+            marker_parts.append("CWH SOCK_END")
+        else:
+            marker_parts.extend(listener_lines)
+    probe = _read_source(args.probe) if args.probe else ""
+
+    summary = summarize_readiness(marker_parts, probe)
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(f"verdict: {summary['verdict']}")
+        for reason in summary["reasons"]:
+            print(f"  - {reason}")
+        print(
+            "scope: vehicle_tested=false installable=false real_iphone=false"
+        )
+    if args.strict and summary["verdict"] != "pass":
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

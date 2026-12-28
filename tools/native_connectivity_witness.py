@@ -374,7 +374,7 @@ def build_base_image(assets: Path, out_dir: Path, env=None) -> subprocess.Comple
 
 
 def run_live(out: Path, assets: Path, timeout: int, skip_build: bool,
-             hmi_apps: str) -> dict:
+             hmi_apps: str, carplay_owner_required: bool = False) -> dict:
     if os.environ.get("NAC_QEMU_GATE_HELD") != "1":
         raise SystemExit(
             "native_connectivity_witness: run through tools/qemu_gate.sh "
@@ -459,7 +459,8 @@ def run_live(out: Path, assets: Path, timeout: int, skip_build: bool,
     after = sha256(rootfs)
     (out / "rootfs-after.txt").write_text(after + "\n")
     text = console.read_text(errors="replace") if console.exists() else ""
-    result = analyse(text, drive_required=hmi_apps == "1")
+    result = analyse(text, drive_required=hmi_apps == "1",
+                     carplay_owner_required=carplay_owner_required)
     result.update({
         "report_done": report_done,
         "boot_rc": proc.returncode,
@@ -490,24 +491,31 @@ def main(argv=None) -> int:
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--skip-build", action="store_true")
     parser.add_argument("--hmi-apps", choices=("0", "1"), default="0")
+    parser.add_argument("--require-carplay-owner", action="store_true",
+                        help="fail if CarPlayQtService owner PID is missing or mismatched")
     parser.add_argument("--from-console", type=Path,
                         help="offline: analyse an existing console log")
     args = parser.parse_args(argv)
     out = args.out.resolve()
     if args.from_console:
         out.mkdir(parents=True, exist_ok=True)
-        result = analyse(args.from_console.read_text(errors="replace"))
+        result = analyse(
+            args.from_console.read_text(errors="replace"),
+            carplay_owner_required=args.require_carplay_owner,
+        )
         (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
         print(json.dumps(result, indent=2))
         return 0 if result["pass"] else 1
     result = run_live(out, resolve_assets(), args.timeout, args.skip_build,
-                      args.hmi_apps)
+                      args.hmi_apps,
+                      carplay_owner_required=args.require_carplay_owner)
     (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
     compact = {k: result[k] for k in (
         "pass", "failed_count", "problems", "rootfs_sha_match",
         "own_qemu_alive", "elapsed_s", "gate_slot")}
     compact["names"] = result["names"]
     compact["markers"] = result["markers"]
+    compact["carplay_baseline"] = result["carplay_baseline"]
     print(json.dumps(compact, indent=2))
     return 0 if result["pass"] else 1
 
