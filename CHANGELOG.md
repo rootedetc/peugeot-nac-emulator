@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.1
+
+- Combine the v0.4.0 GAL2D, snapshot, BSI/CAN and launcher changes with the v0.3.2 guest GLES mirror and Wayland buffer hooks.
+- Support bounded top-down BGRA8 SWAP replies from both the fixed GLES2 renderer and the shader mirror. Guest apps still default to Mesa softpipe. Live guest presentation remains unverified.
+- Cache packed initramfs overlays by input content to avoid repeat packing on unchanged launches. Set `NAC_BUILD_CACHE=0` to bypass the cache.
+
 ## v0.4.0
 
 ### Highlights
