@@ -31,8 +31,9 @@ PRELUDE = r"""
 #define error_report(...) fprintf(stderr, __VA_ARGS__)
 #define qemu_socket socket
 #define qemu_set_cloexec(fd) ((void)0)
-#define qemu_add_exit_notifier(n) ((void)0)
-#define qemu_remove_exit_notifier(n) ((void)0)
+static unsigned registrations, removals;
+#define qemu_add_exit_notifier(n) (++registrations)
+#define qemu_remove_exit_notifier(n) (++removals)
 #define qemu_set_irq(p,v) (*(p)=(v))
 typedef struct Notifier { void (*notify)(struct Notifier *,void *); } Notifier;
 typedef struct {
@@ -122,11 +123,36 @@ int main(void) {
     dev.nac_otg=true;
     nac_reset(&dev);
     assert(R(0x1a4)==0x1100);
-    W(0x1a4,BIT(27));
+    W(0x1a8,3);
     host=socket(AF_UNIX,SOCK_STREAM,0);
     assert(connect(host,(struct sockaddr *)&sa,sizeof(sa))==0);
     rd[dev.nac->server](&dev);
-    assert(irq && (R(0x1a4)&0x1900)==0x900);
+    NacUDC *u=dev.nac;
+    int server=u->server, client=u->client;
+    char *path=u->path;
+    unsigned ie=BIT(24)|BIT(27)|BIT(28);
+    assert(!irq && (R(0x1a4)&0x1900)==0x900);
+    assert((R(0x1a4)&0x90000)==0x90000);
+    W(0x1a4,BIT(24)|BIT(27));
+    assert(irq && nac_otg_irq(u));
+    W(0x1a4,ie|BIT(16));
+    assert(irq && !(R(0x1a4)&BIT(16)) && (R(0x1a4)&ie)==ie);
+    u->otg |= 0x007f0000;
+    W(0x1a4,0x7f7fff55);
+    assert(!irq && R(0x1a4)==0x7f000955);
+    W(0x1a8,2); W(0x140,1); W(0x1c4,0x800080);
+    u->used=3; u->queued=8; u->sent=2;
+    W(0x140,2);
+    assert(!R(0x140) && !R(0x1a8) && !u->ctrl[1]);
+    assert(u->used==3 && u->queued==8 && u->sent==2);
+    u->used=u->queued=u->sent=0;
+    nac_reset(&dev);
+    assert(dev.nac==u && u->server==server && u->client==client);
+    assert(u->path==path && !access(path,F_OK) && rd[server] && rd[client]);
+    assert(registrations==1 && !removals && R(0x1a4)==0x90900);
+    W(0x1a4,ie); assert(irq);
+    W(0x1a4,ie|BIT(16)); assert(irq);
+    W(0x1a4,ie|BIT(19)); assert(!irq);
     W(0x1a4,0x190000); assert(!irq);
     request(1,0,NULL,0); done(0,-19);
     W(0x1a8,2); assert(R(0x1c0)==0x00800080);
@@ -193,7 +219,7 @@ int main(void) {
     close(host);
     W(0x140,2); assert(!R(0x1a8) && !irq && !R(0x140));
     assert(dev.nac->server>=0);
-    nac_destroy(&dev); assert(access(sa.sun_path,F_OK)<0);
+    nac_destroy(&dev); assert(removals==1); assert(access(sa.sun_path,F_OK)<0);
 }
 """
 

@@ -14,10 +14,10 @@ index eec9673..9044251 100644
                          FSL_IMX6_USBOH3_USB_ADDR + i * 0x200);
 diff --git a/hw/usb/chipidea-udc.inc b/hw/usb/chipidea-udc.inc
 new file mode 100644
-index 0000000..5a7284d
+index 0000000..a8e8ce4
 --- /dev/null
 +++ b/hw/usb/chipidea-udc.inc
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,547 @@
 +/* Included by hcd-ehci.c. Only i.MX6 USB0 opts into this model. */
 +#include "system/dma.h"
 +#include "system/system.h"
@@ -78,6 +78,7 @@ index 0000000..5a7284d
 +        qemu_set_fd_handler(u->client, NULL, NULL, NULL);
 +        close(u->client);
 +        u->client = -1;
++        fprintf(stderr, "NAC_OTG client closed\n");
 +        u->otg |= BIT(19) | BIT(20);
 +        u->sts |= BIT(8) | BIT(2);
 +        u->used = u->queued = u->sent = u->primed = 0;
@@ -274,6 +275,11 @@ index 0000000..5a7284d
 +    uint8_t state[8];
 +    bool running = nac_device(s) && (u->cmd & 1);
 +
++    if (type >= NUDC_RESET && type <= NUDC_XFER_IN) {
++        static const char *const names[] = { "RESET", "SETUP", "OUT", "IN" };
++        fprintf(stderr, "NAC_OTG %s ep=%02x len=%u running=%d\n",
++                names[type - NUDC_RESET], ep, len, running);
++    }
 +    if (type == NUDC_PING && !len) {
 +        stl_le_p(state, u->cmd);
 +        stl_le_p(state + 4, s->nac_usbmode);
@@ -368,7 +374,8 @@ index 0000000..5a7284d
 +    }
 +    qemu_set_cloexec(fd);
 +    u->client = fd;
-+    u->otg |= BIT(19) | BIT(20);
++    fprintf(stderr, "NAC_OTG client connected\n");
++    u->otg |= BIT(16) | BIT(19) | BIT(20);
 +    qemu_set_fd_handler(fd, nac_receive, NULL, s);
 +    nac_irq(s);
 +}
@@ -384,27 +391,28 @@ index 0000000..5a7284d
 +        return;
 +    }
 +    if (strlen(path) >= sizeof(sa.sun_path)) {
-+        error_report("NAC_CHIPIDEA_SOCK path too long");
++        fprintf(stderr, "NAC_OTG NAC_CHIPIDEA_SOCK path too long\n");
 +        return;
 +    }
 +    strcpy(sa.sun_path, path);
 +    fd = qemu_socket(AF_UNIX, SOCK_STREAM, 0);
 +    if (fd < 0 || !qemu_set_blocking(fd, false, NULL) ||
 +        bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
-+        error_report("Cannot bind NUDC socket %s: %s", path, strerror(errno));
++        fprintf(stderr, "NAC_OTG Cannot bind NUDC socket %s: %s\n", path, strerror(errno));
 +        if (fd >= 0) {
 +            close(fd);
 +        }
 +        return;
 +    }
 +    if (chmod(path, 0600) || listen(fd, 1)) {
-+        error_report("Cannot listen on NUDC socket %s: %s", path, strerror(errno));
++        fprintf(stderr, "NAC_OTG Cannot listen on NUDC socket %s: %s\n", path, strerror(errno));
 +        close(fd);
 +        unlink(path);
 +        return;
 +    }
 +    u->path = g_strdup(path);
 +    u->server = fd;
++    fprintf(stderr, "NAC_OTG listening %s\n", path);
 +    qemu_set_fd_handler(fd, nac_accept, NULL, s);
 +}
 +#endif
@@ -440,17 +448,26 @@ index 0000000..5a7284d
 +
 +static void nac_reset(EHCIState *s)
 +{
-+    NacUDC *u;
++    NacUDC *u = s->nac;
 +
-+    nac_destroy(s);
-+    s->nac = u = g_new0(NacUDC, 1);
++    /* Controller reset leaves the host connection and partial frames intact. */
++    if (!u) {
++        s->nac = u = g_new0(NacUDC, 1);
++        u->server = u->client = -1;
++        u->exit.notify = nac_exit;
++        qemu_add_exit_notifier(&u->exit);
++    }
 +    s->nac_usbmode = 0;
-+    u->server = u->client = -1;
++    u->cmd = u->sts = u->intr = u->addr = u->list = u->phy = 0;
++    u->setup = u->primed = u->complete = 0;
++    u->otg = u->client >= 0 ? BIT(16) | BIT(19) : 0;
++    memset(u->req, 0, sizeof(u->req));
++    memset(u->ctrl, 0, sizeof(u->ctrl));
 +    u->ctrl[0] = 0x00800080;
-+    u->exit.notify = nac_exit;
-+    qemu_add_exit_notifier(&u->exit);
 +#ifndef _WIN32
-+    nac_listen(s);
++    if (u->server < 0) {
++        nac_listen(s);
++    }
 +#endif
 +}
 +
@@ -491,6 +508,9 @@ index 0000000..5a7284d
 +    }
 +    switch (off) {
 +    case 0x140:
++        if ((val & BIT(1)) || ((u->cmd ^ val) & BIT(0))) {
++            fprintf(stderr, "NAC_OTG USBCMD %08x -> %08x\n", u->cmd, val);
++        }
 +        if (val & BIT(1)) {
 +            nac_reset(s);
 +        } else {
@@ -511,9 +531,16 @@ index 0000000..5a7284d
 +    case 0x158: u->list = val & ~0x7ffu; break;
 +    case 0x184: u->phy = val & 0xf0000000; break;
 +    case 0x1a4:
-+        u->otg = (u->otg & 0x190000 & ~val) | (val & 0x190000ff);
++        if ((u->otg ^ val) & 0x7f000000u) {
++            fprintf(stderr, "NAC_OTG OTGSC IE=%02x\n", (val >> 24) & 0x7f);
++        }
++        u->otg = (u->otg & 0x007f0000u & ~val) | (val & 0x7f0000ffu);
 +        break;
 +    case 0x1a8:
++        if ((s->nac_usbmode ^ val) & 3) {
++            fprintf(stderr, "NAC_OTG USBMODE %u -> %u\n",
++                    s->nac_usbmode & 3, val & 3);
++        }
 +        s->nac_usbmode = val & 0x1f;
 +        break;
 +    case 0x1ac: u->setup &= ~val; break;
