@@ -42,6 +42,8 @@ def detect_qemu_binary(
     if env_map.get("NAC_QEMU"):
         candidates.append(Path(env_map["NAC_QEMU"]).expanduser())
     candidates.append(home_dir / "nac-qemu-native" / "qemu-system-arm")
+    if env_map.get("NAC_QEMU_BIN"):
+        candidates.append(Path(env_map["NAC_QEMU_BIN"]).expanduser())
     candidates.append(home_dir / "nac-qemu-native-vuc" / "qemu-system-arm")
 
     for cand in candidates:

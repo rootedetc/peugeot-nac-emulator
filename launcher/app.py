@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import subprocess
+
+from tools.qemu_manifest import warning as qemu_warning
 
 from PySide6.QtCore import QProcess, QRectF, Qt, QThread, QUrl, Signal
 from PySide6.QtGui import (
@@ -392,6 +395,7 @@ class QemuBuildThread(QThread):
             self._proc = subprocess.Popen(
                 cmd,
                 cwd=str(self._repo_root),
+                env=dict(os.environ, QEMU_DEST=str(Path.home() / "nac-qemu-native")),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -1080,8 +1084,35 @@ class MainWindow(QMainWindow):
         else:
             self._open_settings()
 
+    def _use_new_qemu(self) -> None:
+        self._config.qemu_bin = str(Path.home() / "nac-qemu-native/qemu-system-arm")
+        save_config(self._config)
+        self._refresh_ui()
+
     def _launch_emulator(self) -> None:
+        self._refresh_ui()
+        binary = self._status.qemu_path
+        if binary is None:
+            return
+        reason = qemu_warning(self._repo_root / "tools", binary)
+        if reason:
+            box = QMessageBox(self)
+            box.setWindowTitle("Rebuild QEMU?")
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setText(reason)
+            box.setInformativeText(
+                f"{binary}\n\nRebuild with this app’s patches and use the new build from ~/nac-qemu-native?"
+            )
+            rebuild = box.addButton("Rebuild QEMU", QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(QMessageBox.StandardButton.Cancel)
+            box.exec()
+            if box.clickedButton() == rebuild:
+                dlg = QemuBuildDialog(self._repo_root, self)
+                dlg.build_succeeded.connect(self._use_new_qemu)
+                dlg.exec()
+            return
         argv, env_dict = build_launch_command(self._config)
+        env_dict.update(NAC_QEMU=str(binary), NAC_VUC_QEMU=str(binary))
         proc = QProcess(self)
         proc.setWorkingDirectory(str(self._repo_root))
 

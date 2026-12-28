@@ -4,7 +4,9 @@
 # NAC_QEMU_HEADLESS_BUILD=1 forces a Linux headless build.
 set -eu
 here=$(CDPATH='' cd "$(dirname "$0")" && pwd)
-src=${QEMU_SRC:-/tmp/nac-native-11.1.4}
+# Never reapply a changed patch over an older partially patched checkout.
+patch_id=$(python3 "$here/qemu_manifest.py")
+src=${QEMU_SRC:-${XDG_CACHE_HOME:-$HOME/.cache}/nac-emulator/qemu-11.1.4-$patch_id}
 if [ -z "${QEMU_DEST:-}" ] && [ -z "${HOME:-}" ]; then
     echo 'tools/build_qemu_native.sh: HOME is unset; set HOME or QEMU_DEST' >&2
     exit 1
@@ -212,24 +214,18 @@ if [ "$host_os" = Linux ]; then
             ;;
     esac
 fi
-mkdir -p "$dest"
-rm -f "$dest/qemu-system-arm"
-cp qemu-system-arm "$dest/"
-chmod +x "$dest/qemu-system-arm"
-# The HOME trace plugin compiles against the matching header, so install the
-# v11.1.4 one beside the binary (tools/native_home_trace.py pins its digest).
+# Refuse to label a build with patches changed during compilation.
+[ "$patch_id" = "$(python3 "$here/qemu_manifest.py")" ] || {
+    echo 'QEMU patches changed during build. Rebuild to use the new set.' >&2
+    exit 1
+}
 mkdir -p "$dest/include"
-rm -f "$dest/include/qemu-plugin.h"
-cp ../include/plugins/qemu-plugin.h "$dest/include/"
-# Stamp the exact patch-set SHA-256 manifest so the launcher can warn users
-# when their installed QEMU predates newer repository patches.
-python3 - "$here/patches" "$dest/.nac-patches-sha256" <<'PY'
-import hashlib, pathlib, sys
-patch_dir = pathlib.Path(sys.argv[1])
-out_path = pathlib.Path(sys.argv[2])
-lines = []
-for p in sorted(patch_dir.glob("*.patch")):
-    h = hashlib.sha256(p.read_bytes()).hexdigest()
-    lines.append(f"{h}  {p.name}\n")
-out_path.write_text("".join(lines), encoding="utf-8")
-PY
+stage=$(mktemp -d "$dest/.build.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+cp qemu-system-arm "$stage/"
+chmod +x "$stage/qemu-system-arm"
+cp ../include/plugins/qemu-plugin.h "$stage/"
+python3 "$here/qemu_manifest.py" "$stage/qemu-system-arm" > "$stage/.nac-patches-sha256"
+mv -f "$stage/qemu-plugin.h" "$dest/include/"
+mv -f "$stage/qemu-system-arm" "$dest/"
+mv -f "$stage/.nac-patches-sha256" "$dest/"

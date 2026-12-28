@@ -92,7 +92,6 @@ Extract into `$HOME` (`tar -xzf nac-qemu-<platform>.tar.gz -C "$HOME"`) to insta
 
 ```sh
 # 1. Build patched QEMU 11.1.4 into ~/nac-qemu-native
-export QEMU_SRC=/tmp/nac-native-11.1.4
 sh tools/build_qemu_native.sh
 
 # 2. Check prerequisites and run offline tests (no QEMU booted)
@@ -106,7 +105,14 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 
 Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--nav-map ./owner-map.img`, `--headless`, `--savevm DIR`, `--loadvm DIR`, `--help`.
 
+The desktop uses Cocoa on macOS and SDL2 on Linux. Set `NAC_ASSETS` to the directory containing your firmware and staged tools. For optional quick controls, install `python3-tk` on Linux and run `/usr/bin/python3 tools/nac_quick_buttons.py`.
+
 ### Launchers & Packaging
+
+Each package carries its release’s patches. The launcher checks the selected QEMU executable and the patch hashes before launch. If the build record is missing or differs, **Rebuild QEMU** installs a matching local build in `~/nac-qemu-native`. The build uses a separate source cache for each patch set. Install an updated app to receive newer patches.
+
+Emulator evidence only. `vehicle_tested=false`, `installable=false`, `installability_verified=false`.
+
 
 - **Native GPUI/Rust launcher:** `cargo build --release --manifest-path launcher-rs/Cargo.toml`
 - **Python/PySide6 launcher:** `python3 -m launcher.main` *(optional; requires `PySide6`)*

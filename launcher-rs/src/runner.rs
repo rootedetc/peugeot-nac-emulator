@@ -54,16 +54,6 @@ fn compute_patches_manifest(patch_dir: &Path) -> Option<String> {
     Some(out)
 }
 
-fn newest_patch_mtime(patch_dir: &Path) -> Option<std::time::SystemTime> {
-    let entries = fs::read_dir(patch_dir).ok()?;
-    entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("patch"))
-        .filter_map(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
-        .max()
-}
-
 /// Inspect an installed `qemu-system-arm` binary for required NAC patches and staleness.
 pub fn check_qemu_health(qemu_path: &Path, repo_root: &Path) -> QemuHealth {
     let Ok(bytes) = fs::read(qemu_path) else {
@@ -83,35 +73,18 @@ pub fn check_qemu_health(qemu_path: &Path, repo_root: &Path) -> QemuHealth {
     }
 
     let patch_dir = repo_root.join("tools").join("patches");
-    if !patch_dir.is_dir() {
-        return QemuHealth::Current;
+    let Some(mut expected) = compute_patches_manifest(&patch_dir) else {
+        return QemuHealth::Outdated("cannot verify the app’s patches".into());
+    };
+    let Ok(hash) = crate::updater::compute_file_sha256(qemu_path) else {
+        return QemuHealth::Outdated("cannot verify this executable".into());
+    };
+    expected.push_str(&format!("{hash}  qemu-system-arm\n"));
+    match fs::read_to_string(qemu_path.with_file_name(PATCH_STAMP_FILENAME)) {
+        Ok(actual) if actual == expected => QemuHealth::Current,
+        Ok(_) => QemuHealth::Outdated("executable or patch set differs from this app".into()),
+        Err(_) => QemuHealth::Outdated("no verified build record".into()),
     }
-
-    let stamp_path = qemu_path
-        .parent()
-        .map(|dir| dir.join(PATCH_STAMP_FILENAME));
-    if let Some(stamp_path) = stamp_path {
-        if let Ok(installed_manifest) = fs::read_to_string(&stamp_path) {
-            if let Some(expected_manifest) = compute_patches_manifest(&patch_dir) {
-                if installed_manifest.trim() == expected_manifest.trim() {
-                    return QemuHealth::Current;
-                }
-                return QemuHealth::Outdated("newer QEMU patches available".to_string());
-            }
-        }
-    }
-
-    if let (Ok(bin_meta), Some(newest_patch)) =
-        (fs::metadata(qemu_path), newest_patch_mtime(&patch_dir))
-    {
-        if let Ok(bin_mtime) = bin_meta.modified() {
-            if bin_mtime < newest_patch {
-                return QemuHealth::Outdated("built before latest QEMU patches".to_string());
-            }
-        }
-    }
-
-    QemuHealth::Current
 }
 
 /// High-level readiness state for the launcher's primary button.
@@ -151,6 +124,11 @@ pub fn expand_tilde(path: &str) -> PathBuf {
 
 /// Locate the repository root containing `run-native-qemu.sh`.
 pub fn find_repo_root() -> PathBuf {
+    if let Some(root) = std::env::var_os("NAC_REPO_ROOT").map(PathBuf::from) {
+        if root.join("run-native-qemu.sh").is_file() {
+            return root;
+        }
+    }
     if let Ok(cwd) = std::env::current_dir() {
         for ancestor in cwd.ancestors() {
             if ancestor.join("run-native-qemu.sh").is_file() {
@@ -217,6 +195,11 @@ pub fn detect_qemu_binary(
     }
     if let Some(h) = home {
         candidates.push(h.join("nac-qemu-native").join("qemu-system-arm"));
+    }
+    if let Some(bundled) = env_map.get("NAC_QEMU_BIN") {
+        candidates.push(PathBuf::from(bundled));
+    }
+    if let Some(h) = home {
         candidates.push(h.join("nac-qemu-native-vuc").join("qemu-system-arm"));
     }
 
@@ -873,10 +856,22 @@ mod tests {
         ));
 
         fs::write(&qemu, b"nac-gal2d NAC_NATIVE_VUC_SYNC").unwrap();
-        let manifest = compute_patches_manifest(&patch_dir).unwrap();
+        assert!(matches!(
+            check_qemu_health(&qemu, &tmp),
+            QemuHealth::Outdated(_)
+        ));
+        let mut manifest = compute_patches_manifest(&patch_dir).unwrap();
+        let hash = crate::updater::compute_file_sha256(&qemu).unwrap();
+        manifest.push_str(&format!("{hash}  qemu-system-arm\n"));
         fs::write(tmp.join(PATCH_STAMP_FILENAME), &manifest).unwrap();
         assert_eq!(check_qemu_health(&qemu, &tmp), QemuHealth::Current);
 
+        fs::write(&qemu, b"old nac-gal2d NAC_NATIVE_VUC_SYNC").unwrap();
+        assert!(matches!(
+            check_qemu_health(&qemu, &tmp),
+            QemuHealth::Outdated(_)
+        ));
+        fs::write(&qemu, b"nac-gal2d NAC_NATIVE_VUC_SYNC").unwrap();
         fs::write(&patch, "diff --git a/x b/x\n+new line\n").unwrap();
         assert!(matches!(
             check_qemu_health(&qemu, &tmp),

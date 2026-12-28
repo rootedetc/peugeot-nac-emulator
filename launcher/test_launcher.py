@@ -32,6 +32,29 @@ def _make_executable(path: Path) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
+class PatchManifestTests(unittest.TestCase):
+    def test_patch_and_binary_must_both_match(self):
+        from tools.qemu_manifest import manifest, warning, STAMP
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "patches").mkdir()
+            (root / "build_qemu_native.sh").write_text('"$here/patches/a.patch"')
+            patch = root / "patches/a.patch"
+            patch.write_text("a")
+            binary = root / "qemu-system-arm"
+            binary.write_bytes(b"old")
+            self.assertTrue(warning(root, binary))
+            (root / STAMP).write_text(manifest(root, binary))
+            self.assertFalse(warning(root, binary))
+            binary.write_bytes(b"new")
+            self.assertTrue(warning(root, binary))
+            binary.write_bytes(b"old")
+            patch.write_text("b")
+            self.assertTrue(warning(root, binary))
+            patch.unlink()
+            self.assertTrue(warning(root, binary))
+
+
 class ConfigPersistenceTests(unittest.TestCase):
     def test_load_missing_returns_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

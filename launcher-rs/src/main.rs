@@ -76,6 +76,7 @@ struct NacLauncher {
     polling: Option<gpui::Task<()>>,
     update_state: UpdateState,
     qemu_health: Option<QemuHealth>,
+    checking_launch: bool,
     was_building: bool,
 }
 
@@ -113,6 +114,7 @@ impl NacLauncher {
             polling: None,
             update_state: UpdateState::Idle,
             qemu_health: None,
+            checking_launch: false,
             was_building: false,
         };
         this.refresh_qemu_health(cx);
@@ -216,6 +218,15 @@ impl NacLauncher {
                         let emu_running = launcher.emu_proc.is_running();
                         let build_running = launcher.build_proc.is_running();
                         if launcher.was_building && !build_running {
+                            if launcher.build_proc.snapshot().exit_code == Some(0) {
+                                if let Some(home) = dirs::home_dir() {
+                                    launcher.config.qemu_bin = home
+                                        .join("nac-qemu-native/qemu-system-arm")
+                                        .to_string_lossy()
+                                        .into_owned();
+                                    launcher.persist();
+                                }
+                            }
                             launcher.refresh_qemu_health(cx);
                         }
                         launcher.was_building = build_running;
@@ -284,7 +295,48 @@ impl NacLauncher {
 
     fn start_emulator(&mut self, cx: &mut Context<Self>) {
         self.error_message = None;
-        let (argv, env) = build_launch_command(&self.config, None);
+        if self.checking_launch {
+            return;
+        }
+        let Some(path) = self.status().qemu_path else {
+            return;
+        };
+        self.checking_launch = true;
+        let root = self.repo_root.clone();
+        let selected = path.clone();
+        cx.spawn(async move |this, cx| {
+            let health = cx.background_executor().spawn(async move {
+                check_qemu_health(&selected, &root)
+            }).await;
+            let _ = this.update(cx, |launcher, cx| {
+                launcher.checking_launch = false;
+                if launcher.emu_proc.is_running() || launcher.build_proc.is_running() { return; }
+                launcher.qemu_health = Some(health.clone());
+                cx.notify();
+                match health {
+                    QemuHealth::Current => launcher.launch_checked(path, cx),
+                    QemuHealth::Outdated(reason) | QemuHealth::MissingPatches(reason) => {
+                        use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
+                        let answer = MessageDialog::new()
+                            .set_level(MessageLevel::Warning)
+                            .set_title("Rebuild QEMU?")
+                            .set_description(format!("{}\n\nThis QEMU may be outdated or missing NAC patches ({reason}). Rebuild with the patches included in this app and use the new build from ~/nac-qemu-native?", path.display()))
+                            .set_buttons(MessageButtons::OkCancelCustom("Rebuild QEMU".into(), "Cancel".into()))
+                            .show();
+                        if answer == MessageDialogResult::Ok || answer == MessageDialogResult::Custom("Rebuild QEMU".into()) {
+                            launcher.start_qemu_build(cx);
+                        }
+                    }
+                }
+            });
+        }).detach();
+    }
+
+    fn launch_checked(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let (argv, mut env) = build_launch_command(&self.config, None);
+        for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
+            env.insert(key.into(), path.to_string_lossy().into_owned());
+        }
         if let Err(err) = self.emu_proc.spawn(&argv, &env, &self.repo_root) {
             self.error_message = Some(err);
         } else {
@@ -298,8 +350,17 @@ impl NacLauncher {
 
     fn start_qemu_build(&mut self, cx: &mut Context<Self>) {
         self.error_message = None;
+        if self.emu_proc.is_running() || self.build_proc.is_running() {
+            return;
+        }
         let argv = build_qemu_command();
-        let env = current_env_map();
+        let mut env = current_env_map();
+        if let Some(home) = dirs::home_dir() {
+            env.insert(
+                "QEMU_DEST".into(),
+                home.join("nac-qemu-native").to_string_lossy().into_owned(),
+            );
+        }
         if let Err(err) = self.build_proc.spawn(&argv, &env, &self.repo_root) {
             self.error_message = Some(err);
         } else {
@@ -614,7 +675,7 @@ impl NacLauncher {
         if let Some(banner) = update_banner {
             content = content.child(banner);
         }
-        let qemu_warning_banner = if building {
+        let qemu_warning_banner = if building || running {
             None
         } else {
             match &self.qemu_health {
@@ -623,7 +684,7 @@ impl NacLauncher {
                     {
                         format!("QEMU is missing patches ({reason})")
                     } else {
-                        format!("QEMU is outdated ({reason})")
+                        format!("Check QEMU before launch ({reason})")
                     };
                     Some(
                         div()
@@ -1085,13 +1146,7 @@ impl Render for NacLauncher {
             .bg(rgb(BG))
             .text_color(rgb(TEXT))
             .child(header)
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(body),
-            )
+            .child(div().flex_1().min_h_0().overflow_hidden().child(body))
             .when(!controls, |d| {
                 d.child(self.logs_panel(snap, process.log_path(), cx))
             })

@@ -123,10 +123,18 @@ if [ -n "$NATIVE_LAUNCHER_SRC" ]; then
     chmod +x "$APP_BIN/psa-nac-launcher"
 fi
 
+# Fail packaging if the runtime lacks any patch used by the build.
+source_id="$(python3 "$REPO_ROOT/tools/qemu_manifest.py")"
+bundle_id="$(python3 "$APP_SHARE/tools/qemu_manifest.py")"
+[ -n "$source_id" ] && [ "$source_id" = "$bundle_id" ] || exit 1
+
 # Bundle patched QEMU binary and accompanying license/share files.
 if [ -x "$QEMU_DIR/qemu-system-arm" ]; then
     cp "$QEMU_DIR/qemu-system-arm" "$APP_BIN/qemu-system-arm"
     chmod +x "$APP_BIN/qemu-system-arm"
+    if [ -f "$QEMU_DIR/.nac-patches-sha256" ]; then
+        cp "$QEMU_DIR/.nac-patches-sha256" "$APP_BIN/"
+    fi
     for extra in PROJECT-LICENSE.txt QEMU-COPYING.txt runtime-libraries.txt; do
         if [ -f "$QEMU_DIR/$extra" ]; then
             cp "$QEMU_DIR/$extra" "$APP_LICENSES/$extra"

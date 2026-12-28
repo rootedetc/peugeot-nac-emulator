@@ -62,14 +62,9 @@ ARMED = re.compile(r'armed api=7(?: sites=(?P<sites>[0-9]+))?\n')
 # exact QEMU binary and qemu-plugin.h it is loaded into. Both hosts build the
 # same v11.1.4 source, so the header digest is shared while the binaries differ.
 QEMU_PINS = {
-    # The current unified Cocoa build carries all nine tools/patches in
-    # tools/build_qemu_native.sh order (VUC sync with NAC_VUC_HOME_TRIGGER and
-    # RTP sequence stamping, I2C clean NACK, secure-CP15 migration, snapshot
-    # seed, GPT 3 MHz, LCDIF (+vsync), HS usb-audio, and nac-gal2d with the
-    # hardened RAM-only mapping from 2913f1d1). Re-pinned from the installed
-    # Dec-25 macOS build; the earlier 02c462bf... was the seven-patch Cocoa
-    # binary.
-    'darwin': 'c2caf83783dc4c417555da71ad93e241b3908050b126360148562a28d4587f9f',
+    # Dec 28 native Cocoa build, all nine patches verified by reverse
+    # apply checks, including the batch ring, phased LCDIF and idle VUC.
+    'darwin': '0033a0a80e2b8ee3ee7d3992215fdb23918ed4d315c13ab62de2a2f010a479e3',
     # The current unified build carries all nine tools/patches in
     # tools/build_qemu_native.sh order (VUC sync with NAC_VUC_HOME_TRIGGER and
     # RTP sequence stamping, I2C clean NACK, secure-CP15 migration, snapshot
