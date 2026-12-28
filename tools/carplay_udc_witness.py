@@ -17,6 +17,7 @@ SAMPLE = re.compile(
     r"udc=(yes|no|\?) modules=(g_ffs|g_ncm|both|none|\?) "
     r"bound=(g_ffs|g_ncm|\?) "
     r"state=(configured|addressed|default|powered|suspended|detached|\?)"
+    r"(?: speed=(low-speed|full-speed|high-speed|super-speed|unknown))?"
 )
 
 
@@ -29,9 +30,9 @@ def verify(log):
     before, after = samples
     if before[1] != "before" or after[1] != "after":
         return result
-    _, role, udc, modules, bound, state = after.groups()
+    _, role, udc, modules, bound, state, speed = after.groups()
     result.update(initial_role=before[2], final_role=role, udc=udc,
-                  modules=modules, bound=bound, state=state)
+                  modules=modules, bound=bound, state=state, current_speed=speed)
     if before[2] != "host" or before[6] == "configured":
         return result
     if udc == "no" and bound == state == "?":

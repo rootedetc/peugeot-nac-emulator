@@ -49,7 +49,17 @@ class UdcWitness(unittest.TestCase):
             log = capture()
             self.assertEqual(log.splitlines(True)[0], BEFORE)
             self.assertEqual(verify(log)["verdict"], "absent")
+            inputs = controller / "inputs"
+            inputs.mkdir()
+            mode = inputs / "usbmode"
+            mode.write_text("1\n")
+            self.assertEqual(verify(capture())["initial_role"], "device")
+            role.write_text("device\n")
+            mode.write_text("0\n")
+            self.assertEqual(verify(capture())["initial_role"], "host")
+            mode.unlink()
             udc.mkdir()
+            (udc / "current_speed").write_text("high-speed\n")
             role.write_text("gadget\n")
             (udc / "state").write_text("configured\n")
             for name, function in (("g_ffs", "FunctionFS"),
@@ -59,6 +69,7 @@ class UdcWitness(unittest.TestCase):
                     modules.write_text(f"{name} 42 0 - {status} 0x0\n")
                     after = capture().splitlines(True)[1]
                     report = verify(BEFORE + after)
+                    self.assertEqual(report["current_speed"], "high-speed")
                     expected = "pass" if status == "Live" else "inconclusive"
                     self.assertEqual(report["verdict"], expected, after)
                     for key in ("vehicle_tested", "installable", "installability_verified"):

@@ -167,17 +167,31 @@ int main(void) {
     request(2,0,setup,8); done(0,0);
     assert(!memcmp(ram+0x1028,setup,8) && R(0x1ac)==1 && irq);
     W(0x1ac,1); W(0x144,1); assert(!irq && !R(0x1ac));
-    W(0x154,0x0b000000);
+
     request(4,0x80,max,4);
     assert(dev.nac->req[1].pending);
     queue(1,8,0x3ffc);
     memcpy(ram+0x3ffc,"abcd",4); memcpy(ram+0x6000,"efgh",4);
     W(0x1b0,BIT(16)); reply(5,0x80,"abcdefgh",8);
-    assert(R(0x154)==0x0a000000 && irq && R(0x1bc)==BIT(16));
+    assert(!R(0x154) && irq && R(0x1bc)==BIT(16));
     assert(ldl_le_p(ram+0x2024)==0x8000 && ldl_le_p(ram+0x104c)==0x8000);
     W(0x1bc,BIT(16)); assert(!R(0x1bc));
     queue(0,0,0); W(0x1b0,1); request(3,0,NULL,0); done(0,0);
     assert(R(0x1bc)==1 && !R(0x1b8));
+    /* SET_ADDRESS and SET_CONFIGURATION each finish with EP0 IN ZLP. */
+    uint8_t address[8]={0,5,5}, configure[8]={0,9,1}, zero[4]={0};
+    for (unsigned j=0;j<2;j++) {
+        uint8_t *packet=j ? configure : address;
+        W(0x1bc,1); W(0x144,1);
+        request(2,0,packet,8); done(0,0);
+        assert(!memcmp(ram+0x1028,packet,8) && R(0x1ac)==1 && irq);
+        W(0x1ac,1); W(0x144,1);
+        if (!j) W(0x154,0x0b000000);
+        queue(1,0,0); W(0x1b0,BIT(16));
+        request(4,0x80,zero,4); reply(5,0x80,NULL,0);
+        assert(R(0x154)==0x0a000000 && irq && R(0x1bc)==BIT(16));
+        W(0x1bc,BIT(16)); W(0x144,1);
+    }
     request(3,1,"bulk",4); assert(dev.nac->req[2].pending);
     queue(2,8,0x7ffe); W(0x1b0,2); done(1,0);
     assert(!memcmp(ram+0x7ffe,"bu",2) && !memcmp(ram+0x6000,"lk",2));

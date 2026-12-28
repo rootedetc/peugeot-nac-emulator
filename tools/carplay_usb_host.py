@@ -483,6 +483,7 @@ def enumerate_guest(
     timeout: float = 5.0,
     wait_ready: float = 5.0,
     iap2_probe: bool = False,
+    hold_configured: float = 0,
 ) -> dict[str, Any]:
     report = _base_report(str(sock_path))
     try:
@@ -491,6 +492,8 @@ def enumerate_guest(
             report["state"] = state
 
             client.reset()
+            # RESET acknowledges injection, before the guest services the IRQ.
+            time.sleep(0.010)
 
             # Initial 8-byte device descriptor read, then full 18 bytes
             client.control_in(0x80, USB_REQ_GET_DESCRIPTOR, USB_DESC_DEVICE << 8, 0, 8)
@@ -553,6 +556,9 @@ def enumerate_guest(
             elif iap2_probe:
                 report["warnings"].append("iap2_probe requested but no vendor-specific bulk IN/OUT interface found")
 
+            if hold_configured > 0:
+                # Closing the socket drops VBUS before the guest can sample it.
+                time.sleep(hold_configured)
             report["ok"] = True
     except (NudcError, OSError, TimeoutError) as exc:
         report["error"] = str(exc)
@@ -566,6 +572,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sock", required=True, help="Path to NUDC v1 AF_UNIX SOCK_STREAM socket")
     parser.add_argument("--timeout", type=float, default=5.0, help="Per-operation socket timeout (seconds)")
     parser.add_argument("--wait-ready", type=float, default=5.0, help="Max wait for RS=1 and device mode (seconds)")
+    parser.add_argument("--hold-configured", type=float, default=0,
+                        help="Seconds to keep VBUS present after enumeration")
     parser.add_argument("--iap2-probe", action="store_true", help="Send iAP2 SYN on discovered vendor bulk OUT")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     parser.add_argument("--out", type=Path, help="Optional file path to write JSON report")
@@ -576,6 +584,7 @@ def main(argv: list[str] | None = None) -> int:
         timeout=args.timeout,
         wait_ready=args.wait_ready,
         iap2_probe=args.iap2_probe,
+        hold_configured=args.hold_configured,
     )
 
     text = json.dumps(report, indent=2)

@@ -81,6 +81,28 @@ class TestCarplayUdcLiveTest(unittest.TestCase):
                 chk = subprocess.run(["sh", "-n", str(hook_file)], capture_output=True, text=True)
                 self.assertEqual(chk.returncode, 0, msg=chk.stderr)
 
+    def test_role_switch_and_connect_in_fixture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inputs = root / "sys/bus/platform/devices/ci_hdrc.0/inputs"
+            udc = root / "sys/class/udc/ci_hdrc.0"
+            inputs.mkdir(parents=True)
+            udc.mkdir(parents=True)
+            (inputs / "usbmode").write_text("0\n")
+            (udc / "state").write_text("not attached\n")
+            (udc / "soft_connect").touch()
+            (udc / "current_speed").write_text("high-speed\n")
+            script = runner.render_guest_hook(enum_sleep=2).replace("/sys/", tmp + "/sys/")
+            script = script.replace("root=\n", f"root={tmp}\n")
+            stubs = "modprobe() { return 0; }\ndmesg() { :; }\nsleep() { :; }\n"
+            log = subprocess.check_output(["sh"], input=stubs + script, text=True)
+            self.assertEqual((inputs / "usbmode").read_bytes(), b"1")
+            self.assertEqual((udc / "soft_connect").read_bytes(), b"connect")
+            self.assertIn("NAC_UDC_ATTR before", log)
+            self.assertIn("NAC_UDC_ATTR after", log)
+            self.assertIn("after ci_hdrc.0 role=device", log)
+            self.assertIn("state=detached speed=high-speed", log)
+
     def test_offline_summary_aggregation(self) -> None:
         console = "\n".join([
             "NAC_OTG mode=device rs=1",

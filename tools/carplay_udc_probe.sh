@@ -12,7 +12,13 @@ read_attr() {
 }
 
 sample() {
-    role=$(read_attr "$controller/role")
+    role=$(read_attr "$controller/inputs/usbmode")
+    case "$role" in
+        0) role=host ;;
+        1) role=device ;;
+        host|gadget|device) ;;
+        *) role=$(read_attr "$controller/role") ;;
+    esac
     case "$role" in host|gadget|device) ;; *) role=? ;; esac
     registered=?
     if [ -d "$udc" ]; then
@@ -36,8 +42,13 @@ sample() {
         'not attached') state=detached ;;
         *) state=? ;;
     esac
-    printf 'NAC_UDC %s ci_hdrc.0 role=%s udc=%s modules=%s bound=%s state=%s\n' \
-        "$1" "$role" "$registered" "$modules" "$bound" "$state"
+    speed=$(read_attr "$udc/current_speed")
+    case "$speed" in
+        low-speed|full-speed|high-speed|super-speed|unknown) speed=" speed=$speed" ;;
+        *) speed= ;;
+    esac
+    printf 'NAC_UDC %s ci_hdrc.0 role=%s udc=%s modules=%s bound=%s state=%s%s\n' \
+        "$1" "$role" "$registered" "$modules" "$bound" "$state" "$speed"
 }
 
 sample before

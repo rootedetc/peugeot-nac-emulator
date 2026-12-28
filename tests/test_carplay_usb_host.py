@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -226,7 +227,11 @@ class TestCarplayUsbHost(unittest.TestCase):
         srv = FakeNudcServer(self.sock_path, ready_after_pings=2, reply_iap2_ack=True)
         srv.start()
         try:
-            report = usb_host.enumerate_guest(self.sock_path, timeout=2.0, wait_ready=2.0, iap2_probe=True)
+            with patch.object(usb_host.time, "sleep") as pause:
+                report = usb_host.enumerate_guest(self.sock_path, timeout=2.0, wait_ready=2.0,
+                                                  iap2_probe=True, hold_configured=10)
+                pause.assert_any_call(0.010)
+                pause.assert_called_with(10)
         finally:
             srv.stop()
 
