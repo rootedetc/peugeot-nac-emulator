@@ -13,11 +13,11 @@ echo "NAC_DBUS_HMI_SNAPSHOT_BEGIN"
 
 name_owner() {
     _name=$1
-    if ! command -v dbus-send >/dev/null 2>&1; then
+    if [ ! -x /usr/bin/dbus-send ]; then
         echo unknown
         return 0
     fi
-    if dbus-send --system --print-reply --reply-timeout=2000 \
+    if /usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
         --dest=org.freedesktop.DBus /org/freedesktop/DBus \
         org.freedesktop.DBus.NameHasOwner "string:$_name" 2>/dev/null |
         grep -q 'boolean true'; then

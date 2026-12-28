@@ -270,7 +270,7 @@ fi
 
 
 # CarInfo DateTime interface, for the exact SetTime signature (bounded, one call).
-if [ -n "$(command -v dbus-send 2>/dev/null || true)" ]; then
+if [ -x /usr/bin/dbus-send ]; then
     echo "NAC_FULLOS_CARINFO_DT_XML_BEGIN"
     /usr/bin/dbus-send --system --print-reply --reply-timeout=8000 \
         --dest=com.contiautomotive.carinfo /com/contiautomotive/carinfo/DateTime \

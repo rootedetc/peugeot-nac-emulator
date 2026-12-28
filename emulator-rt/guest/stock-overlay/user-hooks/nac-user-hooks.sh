@@ -62,18 +62,47 @@ safe_name() {
     esac
 }
 
+# Resolve an executable by walking PATH with the shell's [ -x ] test.
+# The shipped BusyBox v1.21.1 ash cannot see external commands via
+# `command -v` (it reports systemctl/journalctl absent even when executable),
+# so using it here skipped both report checks and let the wait loop sleep
+# through every iteration without ever emitting NAC_USER_HOOKS_REPORT.
+find_cmd() {
+    _find_name=$1
+    _find_found=
+    _find_old_ifs=$IFS
+    IFS=:
+    for _find_dir in ${PATH:-}; do
+        [ -n "$_find_dir" ] || _find_dir=.
+        if [ -x "$_find_dir/$_find_name" ] && [ ! -d "$_find_dir/$_find_name" ]; then
+            _find_found="$_find_dir/$_find_name"
+            break
+        fi
+    done
+    IFS=$_find_old_ifs
+    [ -n "$_find_found" ]
+}
+
 wait_for_report_done() {
     if [ "${NAC_USER_HOOKS_ASSUME_REPORT_DONE:-0}" = 1 ]; then
         echo "NAC_USER_HOOKS_REPORT ready=1 source=assume"
         return 0
     fi
     is_uint "$REPORT_WAIT" || fail bad_report_wait
+    _systemctl=
+    if find_cmd systemctl; then
+        _systemctl=$_find_found
+    fi
+    _journalctl=
+    if find_cmd journalctl; then
+        _journalctl=$_find_found
+    fi
     _i=0
     while [ "$_i" -lt "$REPORT_WAIT" ]; do
-        if command -v systemctl >/dev/null 2>&1; then
+        if [ -n "$_systemctl" ]; then
             # Wave 4 systemctl predates show --value. is-active prints the
             # state even when its exit code is nonzero (including failed).
-            _state=$(systemctl is-active nac-report.service 2>/dev/null || true)
+            _state=$("$_systemctl" is-active nac-report.service 2>/dev/null || true)
             if [ "$_state" = active ]; then
                 echo "NAC_USER_HOOKS_REPORT ready=1 source=nac-report.service state=active"
                 return 0
@@ -82,8 +111,8 @@ wait_for_report_done() {
                 fail report_failed
             fi
         fi
-        if command -v journalctl >/dev/null 2>&1; then
-            if journalctl -u nac-report.service --no-pager -o cat 2>/dev/null |
+        if [ -n "$_journalctl" ]; then
+            if "$_journalctl" -u nac-report.service --no-pager -o cat 2>/dev/null |
                     grep -q '^NAC_FULLOS_REPORT_DONE$'; then
                 echo "NAC_USER_HOOKS_REPORT ready=1 source=journal"
                 return 0
@@ -175,13 +204,25 @@ if [ ! -x "$TIMEOUT_BIN" ]; then
     fail missing_timeout
 fi
 
+# BusyBox v1.21.1 timeout only accepts `-t SECS PROG...`; a positional SECS
+# is parsed as PROG (rc 127). GNU coreutils timeout (host unit tests) only
+# accepts the positional form. Probe once so both keep working.
+TIMEOUT_STYLE=gnu
+if "$TIMEOUT_BIN" -t 1 true >/dev/null 2>&1; then
+    TIMEOUT_STYLE=busybox
+fi
+
 FAILS=0
 RAN=0
 for _path in "$DST"/*.sh; do
     [ -e "$_path" ] || continue
     _name=${_path##*/}
     echo "NAC_USER_HOOK_BEGIN name=$_name timeout=$HOOK_TIMEOUT"
-    "$TIMEOUT_BIN" "$HOOK_TIMEOUT" /bin/sh "$_path"
+    if [ "$TIMEOUT_STYLE" = busybox ]; then
+        "$TIMEOUT_BIN" -t "$HOOK_TIMEOUT" /bin/sh "$_path"
+    else
+        "$TIMEOUT_BIN" "$HOOK_TIMEOUT" /bin/sh "$_path"
+    fi
     _rc=$?
     echo "NAC_USER_HOOK_END name=$_name rc=$_rc"
     RAN=$((RAN + 1))

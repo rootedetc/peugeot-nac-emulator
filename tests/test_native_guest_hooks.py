@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import gzip
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -69,6 +70,27 @@ class SourceFilesPresent(unittest.TestCase):
         self.assertIn("ExecStart=/bin/sh /run/nac-full/nac-user-hooks.sh", text)
         self.assertIn("WantedBy=nac-full-os.target", text)
         self.assertNotIn("WantedBy=multi-user.target", text)
+
+    def test_guest_hook_scripts_avoid_busybox_command_v(self):
+        # BusyBox v1.21.1 ash cannot see external commands via `command -v`;
+        # it reported systemctl/journalctl absent and broke the report wait.
+        paths = [
+            RUNNER,
+            EXAMPLES / "01-sem-diag-probe.sh",
+            EXAMPLES / "02-dbus-hmi-snapshot.sh",
+        ]
+        for path in paths:
+            text = path.read_text()
+            for line in text.splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                self.assertNotIn("command -v", stripped, f"{path}: {line}")
+                # systemd 204 systemctl predates --value.
+                self.assertNotIn("--value", stripped, f"{path}: {line}")
+        runner = RUNNER.read_text()
+        self.assertIn("find_cmd()", runner)
+        self.assertIn('"$TIMEOUT_BIN" -t "$HOOK_TIMEOUT"', runner)
 
     def test_example_hooks_validate_and_stay_read_only(self):
         self.assertTrue(EXAMPLES.is_dir(), EXAMPLES)
@@ -329,7 +351,8 @@ class GuestRunner(unittest.TestCase):
             _write_script(src, name, body)
         return src, dst, marker_dir
 
-    def _run_guest(self, src: Path, dst: Path, marker_dir: Path, extra=None):
+    def _run_guest(self, src: Path, dst: Path, marker_dir: Path, extra=None,
+                   runner: Path | None = None):
         env = os.environ.copy()
         env.update({
             "NAC_USER_HOOKS_SRC": str(src),
@@ -345,7 +368,7 @@ class GuestRunner(unittest.TestCase):
         if extra:
             env.update(extra)
         return subprocess.run(
-            ["/bin/sh", str(RUNNER)],
+            ["/bin/sh", str(runner or RUNNER)],
             env=env, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
@@ -439,6 +462,71 @@ class GuestRunner(unittest.TestCase):
             out = proc.stdout + proc.stderr
             self.assertEqual(proc.returncode, 0, out)
             self.assertIn("source=nac-report.service state=active", out)
+
+    def test_runner_wait_works_when_command_v_cannot_see_externals(self):
+        # Reproduce the shipped BusyBox v1.21.1 ash behavior: `command -v`
+        # returns 127 even though systemctl exists and is executable. The
+        # runner must still query nac-report.service and emit REPORT + END.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src, dst, marker = self._stage(tmp_path, {"ok.sh": "exit 0\n"})
+            blind = tmp_path / "runner-blind-command.sh"
+            blind.write_text("command() { return 127; }\n" + RUNNER.read_text())
+            bindir = tmp_path / "bin"
+            bindir.mkdir()
+            stub = bindir / "systemctl"
+            stub.write_text(
+                "#!/bin/sh\n"
+                '[ "$*" = "is-active nac-report.service" ] || exit 1\n'
+                "echo active\n"
+            )
+            stub.chmod(0o755)
+            proc = self._run_guest(src, dst, marker, runner=blind, extra={
+                "NAC_USER_HOOKS_ASSUME_REPORT_DONE": "0",
+                "PATH": f"{bindir}:/usr/bin:/bin",
+            })
+            out = proc.stdout + proc.stderr
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertIn("NAC_USER_HOOKS_REPORT ready=1 "
+                          "source=nac-report.service state=active", out)
+            self.assertIn("NAC_USER_HOOK_END name=ok.sh rc=0", out)
+            self.assertIn("NAC_USER_HOOKS_DONE n=1 fail=0", out)
+
+    def test_runner_uses_guest_busybox_timeout_dash_t_syntax(self):
+        # BusyBox v1.21.1 timeout only accepts `-t SECS PROG`; a positional
+        # SECS is treated as the program name (rc 127). Use a strict shim that
+        # emulates that guest syntax over GNU timeout for the host test.
+        host_timeout = shutil.which("timeout") or "/usr/bin/timeout"
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            src, dst, marker = self._stage(tmp_path, {"ok.sh": "exit 0\n"})
+            bindir = tmp_path / "bin"
+            bindir.mkdir()
+            shim = bindir / "timeout"
+            shim.write_text(
+                "#!/bin/sh\n"
+                "secs=\n"
+                'while [ "$#" -gt 0 ]; do\n'
+                '    case "$1" in\n'
+                "        -t) secs=$2; shift 2 ;;\n"
+                "        -s) shift 2 ;;\n"
+                "        *) break ;;\n"
+                "    esac\n"
+                "done\n"
+                'if [ -z "$secs" ]; then\n'
+                '    exec "$@"\n'
+                "fi\n"
+                f'exec {host_timeout} "$secs" "$@"\n'
+            )
+            shim.chmod(0o755)
+            proc = self._run_guest(src, dst, marker, extra={
+                "NAC_USER_HOOK_TIMEOUT_BIN": str(shim),
+            })
+            out = proc.stdout + proc.stderr
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertIn("NAC_USER_HOOK_BEGIN name=ok.sh timeout=5", out)
+            self.assertIn("NAC_USER_HOOK_END name=ok.sh rc=0", out)
+            self.assertIn("NAC_USER_HOOKS_DONE n=1 fail=0", out)
 
     def test_runner_fail_closed_when_report_failed(self):
         with tempfile.TemporaryDirectory() as tmp:

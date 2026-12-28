@@ -371,6 +371,17 @@ fi
 exit 1
 EOF
 chmod +x "$APPDIR/AppRun"
+# The desktop entry's Exec=psa-nac-emulator must resolve to a real executable
+# inside the AppImage, whether a launcher resolves it from AppDir root or
+# $PATH (which AppRun puts at usr/bin). Keep both paths as thin AppRun aliases.
+ln -sf AppRun "$APPDIR/psa-nac-emulator"
+cat > "$APP_BIN/psa-nac-emulator" <<'EOF'
+#!/bin/sh
+# AppImage entry-point alias for the desktop Exec=psa-nac-emulator line.
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+exec "$HERE/AppRun" "$@"
+EOF
+chmod +x "$APP_BIN/psa-nac-emulator"
 
 APPIMAGE_PATH="$OUT_DIR/$APPIMAGE_NAME"
 rm -f "$APPIMAGE_PATH"

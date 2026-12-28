@@ -204,6 +204,15 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         self.assertIn("libsdl2-dev", help_text.stdout)
         self.assertIn("libpulse-dev", help_text.stdout)
 
+    def test_linux_appimage_desktop_exec_targets_a_real_executable(self):
+        text = (REPO / "packaging/linux/build_appimage.sh").read_text()
+        self.assertIn("Exec=psa-nac-emulator", text)
+        # The desktop entry must resolve inside the AppDir: both the AppDir
+        # root AppRun alias and the usr/bin wrapper are shipped.
+        self.assertIn('ln -sf AppRun "$APPDIR/psa-nac-emulator"', text)
+        self.assertIn('cat > "$APP_BIN/psa-nac-emulator"', text)
+        self.assertIn('exec "$HERE/AppRun" "$@"', text)
+
     def test_headed_quick_button_launch_line_is_platform_specific(self):
         text = LAUNCHER.read_text()
         self.assertIn('/usr/bin/python3 tools/nac_quick_buttons.py', text)

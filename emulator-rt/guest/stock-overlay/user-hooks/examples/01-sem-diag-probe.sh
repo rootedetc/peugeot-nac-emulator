@@ -15,8 +15,8 @@ echo "NAC_SEM_DIAG_BEGIN"
 
 name_owner() {
     _name=$1
-    if command -v dbus-send >/dev/null 2>&1; then
-        if dbus-send --system --print-reply --reply-timeout=2000 \
+    if [ -x /usr/bin/dbus-send ]; then
+        if /usr/bin/dbus-send --system --print-reply --reply-timeout=2000 \
             --dest=org.freedesktop.DBus /org/freedesktop/DBus \
             org.freedesktop.DBus.NameHasOwner "string:$_name" 2>/dev/null |
             grep -q 'boolean true'; then
@@ -31,9 +31,12 @@ name_owner() {
 
 unit_state() {
     _unit=$1
-    if command -v systemctl >/dev/null 2>&1; then
-        _active=$(systemctl show -p ActiveState --value "$_unit" 2>/dev/null || true)
-        _sub=$(systemctl show -p SubState --value "$_unit" 2>/dev/null || true)
+    if [ -x /usr/bin/systemctl ]; then
+        # systemd 204 systemctl has no --value; parse Property=Value.
+        _active=$(/usr/bin/systemctl show -p ActiveState "$_unit" 2>/dev/null |
+            sed -n 's/^ActiveState=//p' | head -n 1 || true)
+        _sub=$(/usr/bin/systemctl show -p SubState "$_unit" 2>/dev/null |
+            sed -n 's/^SubState=//p' | head -n 1 || true)
         echo "active=${_active:-unknown} sub=${_sub:-unknown}"
         return 0
     fi

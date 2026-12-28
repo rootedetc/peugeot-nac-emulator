@@ -105,7 +105,7 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 
 Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--nav-map ./owner-map.img`, `--headless`, `--savevm DIR`, `--loadvm DIR`, `--help`.
 
-The desktop uses Cocoa on macOS and SDL2 on Linux. Set `NAC_ASSETS` to the directory containing your firmware and staged tools. For optional quick controls, install `python3-tk` on Linux and run `/usr/bin/python3 tools/nac_quick_buttons.py`.
+The desktop uses Cocoa on macOS and SDL2 on Linux. Headless mode is optional on Linux: the desktop defaults to SDL2 when a display is available (`DISPLAY` or `WAYLAND_DISPLAY`), and `--headless` only disables the window. `--savevm` / `--loadvm` work on both macOS and Linux (Linux supports an SDL2 window or `--headless`); snapshots are tied to the host OS, architecture, and QEMU build. Set `NAC_ASSETS` to the directory containing your firmware and staged tools. For optional quick controls, install `python3-tk` on Linux and run `/usr/bin/python3 tools/nac_quick_buttons.py`.
 
 ### Launchers & Packaging
 
