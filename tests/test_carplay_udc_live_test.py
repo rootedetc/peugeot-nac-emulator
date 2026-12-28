@@ -62,7 +62,7 @@ class TestCarplayUdcLiveTest(unittest.TestCase):
             self.assertFalse(plan["vehicle_tested"])
             self.assertFalse(plan["installable"])
             self.assertFalse(plan["real_iphone_verified"])
-            self.assertTrue((out / "udc-hook.sh").is_file())
+            self.assertTrue((out / "hooks" / "udc-hook.sh").is_file())
             self.assertTrue((out / "summary.json").is_file())
 
     def test_generated_hook_busybox_syntax_and_contents(self) -> None:

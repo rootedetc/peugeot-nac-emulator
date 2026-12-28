@@ -278,8 +278,10 @@ def run_live(args: argparse.Namespace) -> dict[str, Any]:
 
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
+    hook_dir = out / "hooks"
+    hook_dir.mkdir(parents=True, exist_ok=True)
     sock_path = Path(args.sock) if args.sock else default_sock_path()
-    hook_path = out / "udc-hook.sh"
+    hook_path = hook_dir / "udc-hook.sh"
     hook_path.write_text(render_guest_hook(args.gadget), encoding="utf-8")
     hook_path.chmod(0o755)
 
@@ -296,7 +298,7 @@ def run_live(args: argparse.Namespace) -> dict[str, Any]:
         pass
 
     cmd, env_overrides = build_qemu_plan(
-        hook_dir=out,
+        hook_dir=hook_dir,
         sock_path=sock_path,
         qemu_bin=args.qemu.resolve() if args.qemu else None,
     )
@@ -400,12 +402,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         out = args.out.resolve()
         out.mkdir(parents=True, exist_ok=True)
+        hook_dir = out / "hooks"
+        hook_dir.mkdir(parents=True, exist_ok=True)
         sock_path = Path(args.sock) if args.sock else default_sock_path()
-        hook_path = out / "udc-hook.sh"
+        hook_path = hook_dir / "udc-hook.sh"
         hook_path.write_text(render_guest_hook(args.gadget), encoding="utf-8")
         hook_path.chmod(0o755)
         cmd, env_overrides = build_qemu_plan(
-            hook_dir=out,
+            hook_dir=hook_dir,
             sock_path=sock_path,
             qemu_bin=args.qemu.resolve() if args.qemu else None,
         )
