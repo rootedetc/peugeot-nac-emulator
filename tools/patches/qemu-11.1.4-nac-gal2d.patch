@@ -63,10 +63,10 @@ index 23265f6..f4ab40d 100644
  system_ss.add(when: 'CONFIG_ARM11SCU', if_true: files('arm11scu.c'))
 diff --git a/hw/misc/nac-gal2d.c b/hw/misc/nac-gal2d.c
 new file mode 100644
-index 0000000..2987549
+index 0000000..0ed1104
 --- /dev/null
 +++ b/hw/misc/nac-gal2d.c
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,635 @@
 +/*
 + * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
 + *
@@ -107,6 +107,12 @@ index 0000000..2987549
 + *                         1 GAL2D_FLAG_SRC_GVA - SRC_ADDR is a guest VIRTUAL
 + *                           address (a wl_shm client buffer) instead of a
 + *                           guest physical one
++ *
++ *   0x3c BATCH        read BAT1 capability, write aligned queue GVA.
++ *                     Synchronous completion via STATUS, total in PIXELS.
++ *                     LE32 head, count, 16 slots of CMD then WIDTH..FLAGS.
++ *                     Physical reads observe prior writes in queue order.
++ *                     GVA sources are independent snapshots at submit time.
 + *
 + * Commands:
 + *
@@ -165,6 +171,10 @@ index 0000000..2987549
 +#define R_SRC_ALPHA    0x30
 +#define R_BPP          0x34
 +#define R_FLAGS        0x38
++#define R_BATCH        0x3c
++#define BATCH_MAGIC    0x42415431u /* BAT1 */
++#define BATCH_SLOTS    16u
++#define BATCH_WORDS    11u
 +
 +/* R_FLAGS bits (VERSION >= 2).  0 keeps the VERSION 1 ABI exactly. */
 +#define GAL2D_FLAG_SRC_GVA 1u
@@ -212,6 +222,8 @@ index 0000000..2987549
 +        return s->status;
 +    case R_PIXELS:
 +        return s->pixels;
++    case R_BATCH:
++        return BATCH_MAGIC;
 +    case R_CMD:
 +        return CMD_NONE;
 +    default:
@@ -317,24 +329,13 @@ index 0000000..2987549
 +    return true;
 +}
 +
-+static uint32_t nac_gal2d_exec_fill(NacGal2DState *s, uint32_t w, uint32_t h,
-+                                    uint32_t bpp, hwaddr dst, hwaddr stride)
++static void nac_gal2d_fill(uint8_t *base, uint32_t w, uint32_t h,
++                           uint32_t bpp, hwaddr stride, uint32_t color)
 +{
-+    uint32_t color = s->regs[R_FILL_COLOR / 4];
-+    uint32_t row_bytes = w * bpp;
 +    uint8_t px[4] = { color & 0xff, (color >> 8) & 0xff,
 +                      (color >> 16) & 0xff, (color >> 24) & 0xff };
-+    hwaddr span;
-+    uint8_t *base;
 +    uint32_t x, y;
 +
-+    if (row_bytes / bpp != w || !nac_gal2d_span(h, row_bytes, stride, &span)) {
-+        return ST_EPARAM;
-+    }
-+    base = nac_gal2d_map(dst, span, true);
-+    if (!base) {
-+        return ST_EBOUNDS;
-+    }
 +    for (y = 0; y < h; y++) {
 +        uint8_t *row = base + (uint32_t)y * stride;
 +        /* Constant-width stores also work on unaligned rows. */
@@ -354,9 +355,6 @@ index 0000000..2987549
 +            }
 +        }
 +    }
-+    nac_gal2d_unmap(base, span, true);
-+    s->pixels = w * h;
-+    return ST_OK;
 +}
 +
 +/*
@@ -412,103 +410,142 @@ index 0000000..2987549
 +    }
 +}
 +
-+static uint32_t nac_gal2d_exec_blit(NacGal2DState *s, uint32_t w, uint32_t h,
-+                                    uint32_t bpp, hwaddr dst, hwaddr dstride,
-+                                    hwaddr src, hwaddr sstride, bool src_gva,
-+                                    bool blend)
-+{
-+    uint32_t row_bytes = w * bpp;
++/* Hold every mapping until validation of the entire submission succeeds.
++ * No translation, allocation or other fallible operation during painting. */
++typedef struct NacGalOp {
++    uint32_t cmd, w, h, bpp, color, dstride, sstride;
 +    hwaddr dspan, sspan;
 +    uint8_t *dbase, *sbase;
-+    g_autofree uint8_t *snapshot = NULL;
-+    uint32_t y;
++    bool gva;
++} NacGalOp;
 +
-+    if (blend && ((dstride | sstride) & 3)) {
++static void nac_gal2d_release(NacGalOp *op)
++{
++    if (op->dbase) {
++        nac_gal2d_unmap(op->dbase, op->dspan, true);
++    }
++    if (op->sbase) {
++        if (op->gva) {
++            g_free(op->sbase);
++        } else {
++            nac_gal2d_unmap(op->sbase, op->sspan, false);
++        }
++    }
++}
++
++static uint32_t nac_gal2d_prepare(NacGalOp *op, const uint32_t *r,
++                                  uint32_t cmd, hwaddr *budget)
++{
++    uint32_t w = r[R_WIDTH / 4], h = r[R_HEIGHT / 4], bpp = r[R_BPP / 4];
++    hwaddr dst = r[R_DST_ADDR / 4], src = r[R_SRC_ADDR / 4];
++    uint32_t dstride = r[R_DST_STRIDE / 4], sstride = r[R_SRC_STRIDE / 4];
++    uint32_t flags = r[R_FLAGS / 4];
++    bool src_gva = (flags & GAL2D_FLAG_SRC_GVA) != 0;
++    hwaddr dspan, sspan;
++    uint8_t *sbase, *dbase;
++    g_autofree uint8_t *snapshot = NULL;
++
++    if (!w || !h || w > NAC_GAL2D_MAX_DIM || h > NAC_GAL2D_MAX_DIM ||
++        bpp < 1 || bpp > 4 || cmd < CMD_FILL || cmd > CMD_BLIT_BLEND ||
++        !nac_gal2d_span(h, w * bpp, dstride, &dspan)) {
 +        return ST_EPARAM;
 +    }
-+    if (blend && s->regs[R_SRC_ALPHA / 4] != 255) {
-+        return ST_ENOTSUP;
-+    }
-+    if (!nac_gal2d_span(h, row_bytes, dstride, &dspan) ||
-+        !nac_gal2d_span(h, row_bytes, sstride, &sspan)) {
++    if (flags & ~GAL2D_FLAG_MASK) {
 +        return ST_EPARAM;
 +    }
-+    if (src_gva) {
-+        snapshot = nac_gal2d_gva_check(src, sspan);
-+        sbase = snapshot;
-+    } else {
-+        sbase = nac_gal2d_map(src, sspan, false);
-+    }
-+    if (!sbase) {
++    if (dspan - 1 > UINT32_MAX - dst) {
 +        return ST_EBOUNDS;
++    }
++    if (cmd == CMD_BLIT_BLEND) {
++        if (bpp != 4 || r[R_SRC_ALPHA / 4] != 255) {
++            return ST_ENOTSUP;
++        }
++        if ((dstride | sstride) & 3) {
++            return ST_EPARAM;
++        }
++    }
++    if (cmd != CMD_FILL) {
++        if (!nac_gal2d_span(h, w * bpp, sstride, &sspan)) {
++            return ST_EPARAM;
++        }
++        if (sspan - 1 > UINT32_MAX - src) {
++            return ST_EBOUNDS;
++        }
++        if (src_gva) {
++            if (sspan > *budget) {
++                return ST_EBOUNDS;
++            }
++            *budget -= sspan;
++            snapshot = nac_gal2d_gva_check(src, sspan);
++            sbase = snapshot;
++        } else {
++            sbase = nac_gal2d_map(src, sspan, false);
++        }
++        if (!sbase) {
++            return ST_EBOUNDS;
++        }
++        snapshot = NULL; /* transfer ownership to the prepared operation */
++        op->sbase = sbase;
++        op->sspan = sspan;
++        op->gva = src_gva;
 +    }
 +    dbase = nac_gal2d_map(dst, dspan, true);
 +    if (!dbase) {
-+        if (!src_gva) {
-+            nac_gal2d_unmap(sbase, sspan, false);
-+        }
 +        return ST_EBOUNDS;
 +    }
-+    for (y = 0; y < h; y++) {
-+        const uint8_t *srow = sbase + y * sstride;
-+        uint8_t *drow = dbase + y * dstride;
++    op->dbase = dbase;
++    op->dspan = dspan;
++    op->cmd = cmd;
++    op->w = w;
++    op->h = h;
++    op->bpp = bpp;
++    op->color = r[R_FILL_COLOR / 4];
++    op->dstride = dstride;
++    op->sstride = sstride;
++    return ST_OK;
++}
 +
-+        if (blend) {
-+            nac_gal2d_blend_row(drow, srow, row_bytes);
++static void nac_gal2d_paint(const NacGalOp *op)
++{
++    uint32_t y, bytes = op->w * op->bpp;
++
++    if (op->cmd == CMD_FILL) {
++        nac_gal2d_fill(op->dbase, op->w, op->h, op->bpp, op->dstride,
++                       op->color);
++        return;
++    }
++    for (y = 0; y < op->h; y++) {
++        const uint8_t *src = op->sbase + y * op->sstride;
++        uint8_t *dst = op->dbase + y * op->dstride;
++
++        if (op->cmd == CMD_BLIT_BLEND) {
++            nac_gal2d_blend_row(dst, src, bytes);
 +        } else {
-+            memmove(drow, srow, row_bytes);
++            memmove(dst, src, bytes);
 +        }
 +    }
-+    nac_gal2d_unmap(dbase, dspan, true);
-+    if (!src_gva) {
-+        nac_gal2d_unmap(sbase, sspan, false);
-+    }
-+    s->pixels = w * h;
-+    return ST_OK;
 +}
 +
 +static uint32_t nac_gal2d_exec(NacGal2DState *s, uint32_t cmd)
 +{
-+    uint32_t w = s->regs[R_WIDTH / 4];
-+    uint32_t h = s->regs[R_HEIGHT / 4];
-+    uint32_t bpp = s->regs[R_BPP / 4];
-+    hwaddr dst = s->regs[R_DST_ADDR / 4];
-+    hwaddr dstride = s->regs[R_DST_STRIDE / 4];
-+    hwaddr src = s->regs[R_SRC_ADDR / 4];
-+    hwaddr sstride = s->regs[R_SRC_STRIDE / 4];
-+    uint32_t flags = s->regs[R_FLAGS / 4];
-+    bool src_gva = (flags & GAL2D_FLAG_SRC_GVA) != 0;
++    NacGalOp op = { 0 };
++    hwaddr budget = NAC_GAL2D_GVA_LIMIT;
++    uint32_t status = nac_gal2d_prepare(&op, s->regs, cmd, &budget);
 +
 +    s->pixels = 0;
-+    if (!w || !h || w > NAC_GAL2D_MAX_DIM || h > NAC_GAL2D_MAX_DIM ||
-+        bpp < 1 || bpp > 4) {
-+        return ST_EPARAM;
++    if (status == ST_OK) {
++        nac_gal2d_paint(&op);
++        s->pixels = op.w * op.h;
 +    }
-+    /* An unknown flag means the guest expects a semantic this device does not
-+     * have: refuse instead of silently painting a different picture. */
-+    if (flags & ~GAL2D_FLAG_MASK) {
-+        return ST_EPARAM;
-+    }
-+    switch (cmd) {
-+    case CMD_FILL:
-+        return nac_gal2d_exec_fill(s, w, h, bpp, dst, dstride);
-+    case CMD_BLIT_COPY:
-+    case CMD_BLIT_BLEND:
-+        if (cmd == CMD_BLIT_BLEND && bpp != 4) {
-+            return ST_ENOTSUP;
-+        }
-+        return nac_gal2d_exec_blit(s, w, h, bpp, dst, dstride, src, sstride,
-+                                   src_gva, cmd == CMD_BLIT_BLEND);
-+    default:
-+        return ST_EPARAM;
-+    }
++    nac_gal2d_release(&op);
++    return status;
 +}
 +
 +static uint64_t nac_gal2d_read(void *opaque, hwaddr off, unsigned size)
 +{
 +    NacGal2DState *s = NAC_GAL2D(opaque);
 +
-+    if (off + size > NAC_GAL2D_SIZE) {
++    if (off >= sizeof(s->regs)) {
 +        return 0;
 +    }
 +    if (size != 4 || (off & 3)) {
@@ -518,12 +555,60 @@ index 0000000..2987549
 +    return nac_gal2d_get(s, off);
 +}
 +
++static uint32_t nac_gal2d_batch(NacGal2DState *s, uint32_t va)
++{
++    uint8_t ring[4 * (2 + BATCH_SLOTS * BATCH_WORDS)];
++    NacGalOp ops[BATCH_SLOTS] = { 0 };
++    hwaddr budget = NAC_GAL2D_GVA_LIMIT;
++    uint32_t head, count, i, j, total = 0, status = ST_OK;
++
++    s->pixels = 0;
++    if (!va || (va & 3) || sizeof(ring) - 1 > UINT32_MAX - va ||
++        !nac_gal2d_gva_read(va, ring, sizeof(ring))) {
++        return ST_EBOUNDS;
++    }
++    head = ldl_le_p(ring);
++    count = ldl_le_p(ring + 4);
++    if (head >= BATCH_SLOTS || !count || count > BATCH_SLOTS) {
++        return ST_EPARAM;
++    }
++    for (i = 0; i < count; i++) {
++        uint32_t slot = (head + i) % BATCH_SLOTS;
++        const uint8_t *desc = ring + 8 + slot * BATCH_WORDS * 4;
++        uint32_t r[R_FLAGS / 4 + 1] = { 0 };
++        uint32_t pixels;
++
++        for (j = 1; j < BATCH_WORDS; j++) {
++            r[R_WIDTH / 4 + j - 1] = ldl_le_p(desc + j * 4);
++        }
++        status = nac_gal2d_prepare(&ops[i], r, ldl_le_p(desc), &budget);
++        if (status != ST_OK) {
++            goto out;
++        }
++        pixels = ops[i].w * ops[i].h;
++        if (pixels > UINT32_MAX - total) {
++            status = ST_EBOUNDS;
++            goto out;
++        }
++        total += pixels;
++    }
++    for (i = 0; i < count; i++) {
++        nac_gal2d_paint(&ops[i]);
++    }
++    s->pixels = total;
++out:
++    for (i = 0; i < count; i++) {
++        nac_gal2d_release(&ops[i]);
++    }
++    return status;
++}
++
 +static void nac_gal2d_write(void *opaque, hwaddr off, uint64_t value,
 +                            unsigned size)
 +{
 +    NacGal2DState *s = NAC_GAL2D(opaque);
 +
-+    if (off + size > NAC_GAL2D_SIZE || size != 4 || (off & 3)) {
++    if (off >= sizeof(s->regs) || size != 4 || (off & 3)) {
 +        return;
 +    }
 +    switch (off) {
@@ -532,6 +617,9 @@ index 0000000..2987549
 +    case R_STATUS:
 +    case R_PIXELS:
 +        /* read-only */
++        return;
++    case R_BATCH:
++        nac_gal2d_set_status(s, nac_gal2d_batch(s, (uint32_t)value));
 +        return;
 +    case R_CMD:
 +        nac_gal2d_set_status(s, nac_gal2d_exec(s, (uint32_t)value));

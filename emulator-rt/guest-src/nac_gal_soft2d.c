@@ -1290,6 +1290,21 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
 #define GAL2D_CMD_BLIT_BLEND  3u
 
 #define GAL2D_STATUS_OK       0u
+#define GAL2D_R_BATCH         0x3cu
+#define GAL2D_BATCH_MAGIC     0x42415431u
+#define GAL2D_SLOTS           16u
+
+/* BAT1: little-endian head/count followed by CMD + WIDTH through FLAGS.
+ * One synchronous producer under eng_lock. No pointers survive a GAL call. */
+struct gal2d_desc {
+    gctUINT32 cmd, w, h, dst, dstride, src, sstride, color, alpha, bpp, flags;
+};
+struct gal2d_ring {
+    gctUINT32 head, count;
+    struct gal2d_desc slots[GAL2D_SLOTS];
+};
+static struct gal2d_ring g_ring;
+static int g_batch_enabled;
 
 /* The window address is a 32-bit guest value.  On a 64-bit host the cast is
  * exact only when the page really is below 4 GiB; a host test that cannot map
@@ -1621,6 +1636,10 @@ static int gal2d_usable(void) {
     if (g_gal2d_version >= GAL2D_VERSION_GVA)
         trace_once("gal: gal2d v2 gva source\n");
     g_gal2d_cache_valid = 0;
+    env = getenv("NAC_GAL2D_BATCH");
+    g_batch_enabled = env && env[0] == '1' && !env[1] &&
+        g_gal2d_version >= GAL2D_VERSION_GVA &&
+        g_gal2d[GAL2D_R_BATCH / 4] == GAL2D_BATCH_MAGIC;
     g_gal2d_state = 1;
     trace_once("gal: gal2d offload active\n");
     return 1;
@@ -1635,19 +1654,49 @@ static int gal2d_usable(void) {
  * it is a plain load - this library still imports no device syscall. */
 static void gal2d_touch_pages(const unsigned char *base, gctUINT32 span) {
     volatile const unsigned char *p = base;
-    gctUINT32 off;
-    for (off = 0; off < span; off += GAL2D_PAGE_BYTES)
+    gctUINT32 off = 0;
+    while (off < span) {
+        gctUINT32 step = GAL2D_PAGE_BYTES -
+            ((gal_uintptr)(p + off) & (GAL2D_PAGE_BYTES - 1));
         (void)p[off];
+        if (span - off <= step) break;
+        off += step;
+    }
 }
 
-/* Hand one 1:1 rectangle to the device.  Returns 1 only when the device
- * painted exactly W*H pixels with status OK, so the caller can return
- * instead of running the software loop; anything else returns 0 and the
- * caller paints the rectangle itself (the device validated the full span
- * before writing, so a failed command left guest memory untouched). */
+/* Emit the witness only after synchronous completion. */
+static void gal2d_completed(gctUINT32 cmd) {
+    if (!g_gal2d_reported) {
+        const char *report = getenv("NAC_GAL2D_WITNESS");
+        static const char marker[] = "NAC_GAL2D_BLIT status=ok\n";
+        g_gal2d_reported = 1;
+        if (report && report[0] == '1' && report[1] == '\0')
+            write(2, marker, sizeof(marker) - 1);
+    }
+    trace_once("gal: gal2d blit\n");
+    gal2d_stats_hit(cmd);
+}
+
+static int gal2d_submit(struct gal2d_ring *q) {
+    gctUINT32 i, status;
+    if (!q->count || q->count > GAL2D_SLOTS || q->head >= GAL2D_SLOTS)
+        return 0;
+    __sync_synchronize();
+    g_gal2d[GAL2D_R_BATCH / 4] = (gctUINT32)(gal_uintptr)q;
+    status = g_gal2d[GAL2D_R_STATUS / 4];
+    __sync_synchronize();
+    if (status != GAL2D_STATUS_OK) return 0;
+    for (i = 0; i < q->count; i++)
+        gal2d_completed(q->slots[(q->head + i) % GAL2D_SLOTS].cmd);
+    q->head = (q->head + q->count) % GAL2D_SLOTS;
+    return 1;
+}
+
+/* With a queue, success means staged only. Otherwise the command has
+ * completed and both status and pixel count have been checked. */
 static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
                       int sx, int sy, int dx, int dy, int w, int h,
-                      gctUINT32 cmd) {
+                      gctUINT32 cmd, struct gal2d_ring *q) {
     unsigned long long saddr, daddr;
     int bpp_bytes, src_gva = 0;
     gctUINT32 status, pixels, span;
@@ -1729,6 +1778,12 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
         return 0;
     }
 #endif
+    if (w > 16384 || h > 16384 ||
+        (unsigned long long)(h - 1) * src->stride + w * bpp_bytes >
+            0x100000000ull - (gctUINT32)saddr ||
+        (unsigned long long)(h - 1) * dst->stride + w * bpp_bytes >
+            0x100000000ull - daddr)
+        return 0;
     span = (gctUINT32)((unsigned long long)(h - 1) *
                        (unsigned long long)src->stride +
                        (unsigned long long)w * (unsigned long long)bpp_bytes);
@@ -1755,8 +1810,34 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
             return 0;
         }
     }
+    if (q && (q->count >= GAL2D_SLOTS || q->head >= GAL2D_SLOTS)) return 0;
+    if (q && src_gva) {
+        /* BAT1 snapshots all virtual sources before painting. Preserve
+         * sequential semantics for a read following an overlapping write. */
+        gctUINT32 i;
+        for (i = 0; i < q->count; i++) {
+            const struct gal2d_desc *prior =
+                &q->slots[(q->head + i) % GAL2D_SLOTS];
+            gctUINT32 bytes = (prior->h - 1) * prior->dstride +
+                              prior->w * prior->bpp;
+            if (spans_overlap((const unsigned char *)(gal_uintptr)saddr, span,
+                              dst->logical + (prior->dst - dst->physical), bytes))
+                return 0;
+        }
+    }
     if (src_gva)
         gal2d_touch_pages((const unsigned char *)(gal_uintptr)saddr, span);
+
+    if (q) {
+        gctUINT32 slot;
+        slot = (q->head + q->count) % GAL2D_SLOTS;
+        q->slots[slot] = (struct gal2d_desc){
+            cmd, w, h, daddr, dst->stride, saddr, src->stride, 0, 255,
+            bpp_bytes, src_gva ? GAL2D_FLAG_SRC_GVA : 0u
+        };
+        q->count++;
+        return 1;
+    }
 
     /* Account for unchanged registers once per command, including refusals. */
     gctUINT32 skipped = 0;
@@ -1829,21 +1910,14 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
         gal2d_stats_miss(&g_gal2d_st_status);
         return 0;
     }
-    if (!g_gal2d_reported) {
-        const char *report = getenv("NAC_GAL2D_WITNESS");
-        static const char marker[] = "NAC_GAL2D_BLIT status=ok\n";
-        g_gal2d_reported = 1;
-        if (report && report[0] == '1' && report[1] == '\0')
-            write(2, marker, sizeof(marker) - 1);
-    }
-    trace_once("gal: gal2d blit\n");
-    gal2d_stats_hit(cmd);
+    gal2d_completed(cmd);
     return 1;
 }
 
 static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                         const struct gcsRECT *sr_in, const struct gcsRECT *dr_in,
-                        const struct gcsRECT *damage, int damage_mode) {
+                        const struct gcsRECT *damage, int damage_mode,
+                        struct gal2d_ring *q) {
     struct gcsRECT sr = *sr_in, dr = *dr_in;
     int sw, sh, orig_dw, orig_dh, dw, dh, x, y;
     int straight = g_2d.src_alpha_mode != 2;
@@ -1894,8 +1968,9 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
             /* host-side rectangle copy when the emulator's 2D device is up and
              * both surfaces live in real guest memory (see gal2d_blit) */
             if (gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
-                           GAL2D_CMD_BLIT_COPY))
+                           GAL2D_CMD_BLIT_COPY, q))
                 return;
+            if (q) return; /* preparation cannot paint in software */
             /* gal2d_blit already classified the miss when stats are on. */
             /* Full-width rows with no horizontal offset are one contiguous
              * span in both surfaces: a single memcpy replaces the per-row
@@ -1939,12 +2014,13 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
             dst->format == GAL_FMT_A8R8G8B8;
         if (device_copy_xrgb &&
             gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
-                       GAL2D_CMD_BLIT_COPY))
+                       GAL2D_CMD_BLIT_COPY, q))
             return;
         if (device_blend &&
             gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
-                       GAL2D_CMD_BLIT_BLEND))
+                       GAL2D_CMD_BLIT_BLEND, q))
             return;
+        if (q) return; /* preparation cannot paint in software */
         if (!device_blend && !device_copy_xrgb && gal2d_stats_on()) {
             if (opacity != 255)
                 gal2d_stats_miss(0);  /* Layer alpha requires software blend. */
@@ -1981,6 +2057,7 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
             return;
         }
     }
+    if (q) return; /* preparation cannot paint in software */
     /* Scaled: vertical index is one softdiv() per row (cheap), the horizontal
      * one is walked incrementally — same floor() result as the division. */
     gal2d_stats_miss(&g_gal2d_st_scale);
@@ -2685,7 +2762,7 @@ gceSTATUS gcoSURF_CopyPixels(gcoSURF Src, gcoSURF Dst,
     if (Height > 0 && s->format == d->format && s->bpp == d->bpp) {
         eng_lock();
         if (gal2d_blit(s, d, SrcX, SrcY, DstX, DstY, Width, h,
-                       GAL2D_CMD_BLIT_COPY)) {
+                       GAL2D_CMD_BLIT_COPY, 0)) {
             eng_unlock();
             return GCVSTATUS_OK;
         }
@@ -2917,10 +2994,30 @@ gceSTATUS gco2D_Blit(gco2D Engine, gctUINT32 NumRects, const struct gcsRECT *Rec
             src_view.physical += g_2d.source_offset;
         if (dst_view.physical && g_2d.target_offset)
             dst_view.physical += g_2d.target_offset;
-        for (i = 0; i < NumRects && Rects; i++) {
-            if (!rect_ok(&Rects[i])) continue;
-            if (!rect_ok(&g_2d.src_rect)) blit_region(&src_view, &dst_view, &Rects[i], &Rects[i], 0, FILTER_DAMAGE_OFF);
-            else                           blit_region(&src_view, &dst_view, &g_2d.src_rect, &Rects[i], 0, FILTER_DAMAGE_OFF);
+        /* An oversized or unsupported list uses the original synchronous path.
+         * Prepare without painting. If any entry needs software or the
+         * doorbell refuses the batch, replay the whole list in order. */
+        int batch = Rects && NumRects > 1 && NumRects <= GAL2D_SLOTS &&
+                    gal2d_usable() && g_batch_enabled;
+        int fixed = rect_ok(&g_2d.src_rect);
+        if (batch) {
+            g_ring.count = 0;
+            for (i = 0; i < NumRects; i++) {
+                blit_region(&src_view, &dst_view,
+                            fixed ? &g_2d.src_rect : &Rects[i], &Rects[i],
+                            0, FILTER_DAMAGE_OFF, &g_ring);
+                if (g_ring.count != i + 1) break;
+            }
+            batch = i == NumRects && gal2d_submit(&g_ring);
+            g_ring.count = 0;
+        }
+        if (!batch) {
+            for (i = 0; i < NumRects && Rects; i++) {
+                if (!rect_ok(&Rects[i])) continue;
+                blit_region(&src_view, &dst_view,
+                            fixed ? &g_2d.src_rect : &Rects[i], &Rects[i],
+                            0, FILTER_DAMAGE_OFF, 0);
+            }
         }
     } else if (dst && !src) {
         /* unbound source: no pixels, no fill — visible failure only
@@ -3006,7 +3103,7 @@ gceSTATUS gco2D_FilterBlitEx2(gco2D Engine,
         }
         if (rect_ok(&sr) && rect_ok(&dr))
             blit_region(&src_view, &dst_view, &sr, &dr,
-                        compare ? DstSubRect : 0, damage_mode);
+                        compare ? DstSubRect : 0, damage_mode, 0);
         if (g_trace == 1) {
             trace_once("gal: filterblit\n");
             trace_hex("gal:   src-phys=", src->physical);
@@ -3056,6 +3153,8 @@ void nac_gal_soft2d_test_reset(void) {
      * process that changed NAC_GAL2D_MMIO) starts from a clean slate */
     g_gal2d = 0;
     g_gal2d_state = -1;
+    g_ring.head = g_ring.count = 0;
+    g_batch_enabled = 0;
     g_gal2d_cache_valid = 0;
     memset(&g_gal2d_cregs, 0, sizeof(g_gal2d_cregs));
     g_gal2d_stats = -1;
