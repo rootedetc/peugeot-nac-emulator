@@ -143,6 +143,9 @@ test "$(git rev-parse HEAD)" = "$(git rev-parse 'v11.1.4^{commit}')"
 # 1:1 fill/copy/blend rectangles to (runtime-opt-in in the guest via
 # NAC_GAL2D_MMIO, which names an already-mapped window; the library falls
 # back to its software loop whenever the window or its MAGIC is absent).
+# NAC_CHIPIDEA_OTG=1 at runtime enables USB0 role register diagnostics
+# on cold boots only. No endpoint DMA, VBUS, IRQ or snapshot support.
+# Apply last because its PORTSC hooks use the USB audio speed patch.
 for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/imx-i2c-clean-nack.patch" \
              "$here/patches/qemu-arm-secure-cp15-migrate.patch" \
              "$here/patches/qemu-snapshot-seed.patch" \
@@ -150,7 +153,8 @@ for patch in "$here/patches/qemu-vuc-sync.patch" "$here/patches/imx-i2c-clean-na
              "$here/patches/qemu-11.1.4-lcdif.patch" \
              "$here/patches/qemu-11.1.4-lcdif-vsync.patch" \
              "$here/patches/qemu-11.1.4-usb-audio-hs.patch" \
-             "$here/patches/qemu-11.1.4-nac-gal2d.patch"; do
+             "$here/patches/qemu-11.1.4-nac-gal2d.patch" \
+             "$here/patches/qemu-11.1.4-chipidea-otg.patch"; do
     git apply --reverse --check "$patch" 2>/dev/null || git apply "$patch"
 done
 mkdir -p build-arm

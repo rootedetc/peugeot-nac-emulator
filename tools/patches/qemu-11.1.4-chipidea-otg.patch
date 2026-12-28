@@ -1,0 +1,146 @@
+diff --git a/hw/arm/fsl-imx6.c b/hw/arm/fsl-imx6.c
+index c67ab23..b983646 100644
+--- a/hw/arm/fsl-imx6.c
++++ b/hw/arm/fsl-imx6.c
+@@ -354,6 +354,9 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+             FSL_IMX6_USB_HOST3_IRQ,
+         };
+ 
++        /* Only USB0 has the OTG connector. Diagnostic cold boots only. */
++        s->usb[i].parent_obj.ehci.nac_otg =
++            i == 0 && !g_strcmp0(g_getenv("NAC_CHIPIDEA_OTG"), "1");
+         sysbus_realize(SYS_BUS_DEVICE(&s->usb[i]), &error_abort);
+         sysbus_mmio_map(SYS_BUS_DEVICE(&s->usb[i]), 0,
+                         FSL_IMX6_USBOH3_USB_ADDR + i * 0x200);
+diff --git a/hw/usb/chipidea.c b/hw/usb/chipidea.c
+index 250c2b3..408cf3e 100644
+--- a/hw/usb/chipidea.c
++++ b/hw/usb/chipidea.c
+@@ -48,6 +48,53 @@ static const struct MemoryRegionOps chipidea_ops = {
+     },
+ };
+ 
++/* Relative to 0x1a4. Model a floating ID and no VBUS. No endpoint DMA. */
++static uint64_t nac_role_read(void *opaque, hwaddr offset, unsigned size)
++{
++    EHCIState *s = &((ChipideaState *)opaque)->parent_obj.ehci;
++
++    if (!s->nac_otg) {
++        return 0;
++    }
++    switch (offset) {
++    case 0:
++        fprintf(stderr, "NAC_OTG OTGSC read %08x\n", s->nac_otgsc | 0x1100);
++        return s->nac_otgsc | 0x1100; /* ID, B-session end */
++    case 4:
++        fprintf(stderr, "NAC_OTG USBMODE read %08x\n", s->nac_usbmode);
++        return s->nac_usbmode;
++    }
++    return 0;
++}
++
++static void nac_role_write(void *opaque, hwaddr offset, uint64_t val,
++                           unsigned size)
++{
++    EHCIState *s = &((ChipideaState *)opaque)->parent_obj.ehci;
++
++    if (!s->nac_otg) {
++        return;
++    }
++    switch (offset) {
++    case 0:
++        s->nac_otgsc = val & 0x7f0000ff; /* control and interrupt enables */
++        fprintf(stderr, "NAC_OTG OTGSC write %08x\n", (unsigned)val);
++        break;
++    case 4:
++        fprintf(stderr, "NAC_OTG USBMODE role %u -> %u\n",
++                s->nac_usbmode & 3, (unsigned)val & 3);
++        s->nac_usbmode = val & 0x1f;
++        break;
++    }
++}
++
++static const MemoryRegionOps nac_role_ops = {
++    .read = nac_role_read,
++    .write = nac_role_write,
++    .endianness = DEVICE_NATIVE_ENDIAN,
++    .impl = { .min_access_size = 4, .max_access_size = 4 },
++};
++
+ static uint64_t chipidea_dc_read(void *opaque, hwaddr offset,
+                                  unsigned size)
+ {
+@@ -61,6 +108,9 @@ static uint64_t chipidea_dc_read(void *opaque, hwaddr offset,
+          * but there doesn't seem to be much point in doing so, since
+          * we don't emulate that part.
+          */
++        if (((ChipideaState *)opaque)->parent_obj.ehci.nac_otg) {
++            return CHIPIDEA_USBx_DCCPARAMS_HC | BIT(7) | 8;
++        }
+         return CHIPIDEA_USBx_DCCPARAMS_HC;
+     }
+ 
+@@ -118,7 +168,7 @@ static void chipidea_init(Object *obj)
+                 .name   = TYPE_CHIPIDEA ".endpoints",
+                 .offset = 0x1A4,
+                 .size   = 0x1DC - 0x1A4 + 4,
+-                .ops    = &chipidea_ops,
++                .ops    = &nac_role_ops,
+             },
+             /*
+              * USB_x_DCIVERSION and USB_x_DCCPARAMS
+diff --git a/hw/usb/hcd-ehci.c b/hw/usb/hcd-ehci.c
+index 7ee8c46..08e7832 100644
+--- a/hw/usb/hcd-ehci.c
++++ b/hw/usb/hcd-ehci.c
+@@ -858,6 +858,9 @@ void ehci_reset(void *opaque)
+     USBDevice *devs[EHCI_PORTS];
+ 
+     trace_usb_ehci_reset();
++    if (s->nac_otg) {
++        s->nac_usbmode = s->nac_otgsc = s->nac_portsc = 0;
++    }
+ 
+     /*
+      * Do the detach before touching portsc, so that it correctly gets send to
+@@ -964,6 +967,12 @@ static uint64_t ehci_port_read(void *ptr, hwaddr addr,
+     uint32_t val;
+ 
+     val = (s->portsc[port] & ~PORTSC_PSPD) | ehci_port_speed_field(s, port);
++    if (s->nac_otg) {
++        if ((s->nac_usbmode & 3) == 2) {
++            val = s->nac_portsc;
++        }
++        fprintf(stderr, "NAC_OTG PORTSC read %08x\n", val);
++    }
+     trace_usb_ehci_portsc_read(addr + s->portscbase, port, val);
+     return val;
+ }
+@@ -1006,6 +1015,14 @@ static void ehci_port_write(void *ptr, hwaddr addr,
+     uint32_t old = *portsc;
+     USBDevice *dev = s->ports[port].dev;
+ 
++    if (s->nac_otg) {
++        fprintf(stderr, "NAC_OTG PORTSC write %08x\n", (unsigned)val);
++        if ((s->nac_usbmode & 3) == 2) {
++            /* PHY selection only. No fabricated connection or speed. */
++            s->nac_portsc = val & 0xf0000000;
++            return;
++        }
++    }
+     /* PORTSC[27:26] is read-only: ehci_port_read() derives it from the
+      * attached device, so never latch a guest write of those bits. */
+     val &= ~PORTSC_PSPD;
+diff --git a/hw/usb/hcd-ehci.h b/hw/usb/hcd-ehci.h
+index d038ee1..2004688 100644
+--- a/hw/usb/hcd-ehci.h
++++ b/hw/usb/hcd-ehci.h
+@@ -277,6 +277,8 @@ struct EHCIState {
+         };
+     };
+     uint32_t portsc[EHCI_PORTS];
++    bool nac_otg;
++    uint32_t nac_usbmode, nac_otgsc, nac_portsc;
+ 
+     /*
+      *  Internal states, shadow registers, etc

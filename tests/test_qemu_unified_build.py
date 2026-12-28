@@ -160,7 +160,8 @@ class BuildScriptStructure(unittest.TestCase):
             'qemu-imx6-gpt-3mhz.patch', 'qemu-11.1.4-lcdif.patch',
             'qemu-11.1.4-lcdif-vsync.patch',
             'qemu-11.1.4-usb-audio-hs.patch',
-            'qemu-11.1.4-nac-gal2d.patch'])
+            'qemu-11.1.4-nac-gal2d.patch',
+            'qemu-11.1.4-chipidea-otg.patch'])
         patch = (PATCH_DIR / name).read_text()
         self.assertEqual(patch.count('migration_cpreg_id(cpu->cpreg_indexes[i])'), 2)
         self.assertIn('tcg_enabled() && (id & CP_REG_ARCH_MASK) == CP_REG_ARM', patch)
@@ -304,12 +305,17 @@ class UsbAudioHighSpeedContract(unittest.TestCase):
                          'the usb-audio HS patch must stay inside hw/usb plus '
                          'the EHCI register header so it cannot collide with '
                          'any other patch: %r' % files)
-        # no sibling patch may touch these files, or the apply order matters
+        # Only the later OTG diagnostic may share the port callbacks.
         for other in sorted(PATCH_DIR.glob('*.patch')):
             if other.name == self.NAME:
                 continue
             touched = set(re.findall(r'^diff --git a/(\S+) b/',
                                      other.read_text(), re.M))
+            if other.name == 'qemu-11.1.4-chipidea-otg.patch':
+                self.assertEqual(touched & files, {'hw/usb/hcd-ehci.c'})
+                ehci = other.read_text().split('diff --git a/hw/usb/hcd-ehci.c ')[1]
+                self.assertNotRegex(ehci, r'(?m)^-[^-]')
+                continue
             self.assertFalse(touched & files,
                              '%s also edits %r' % (other.name,
                                                    sorted(touched & files)))
