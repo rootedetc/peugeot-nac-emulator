@@ -19,9 +19,7 @@
  * The page is cleared exactly once at startup. After that the helper is a
  * terminal, not an animator:
  *
- *   * a new log line (from /dev/kmsg or a milestone file) costs exactly one
- *     line: the text area is memmove()d up by one line height and the single
- *     new bottom line is drawn (`console_put`); nothing above it is touched;
+ *   * new records are appended in batches with at most one scroll per tick;
  *   * the progress bar is only extended, and only when the percentage actually
  *     changes (`console_bar`);
  *   * a tick that brings no new line and no new percentage performs ZERO
@@ -66,7 +64,8 @@
  *       leaves every HMI pixel untouched, erases only intact leftover splash
  *       spans on off-screen/undamaged regions, unmaps and exits 0
  *       (`reason=hmi-frame`).
- *   * Only real console records are rendered: the structured-dictionary
+ *   * During quiet periods an elapsed-time line reports the current wait.
+ *     For real console records, the structured-dictionary
  *     continuation lines `/dev/kmsg` returns (leading-space ` SUBSYSTEM=` /
  *     ` DEVICE=` metadata) and QEMU's benign `imx-sdma` register-dump spam are
  *     dropped, because they are record metadata and driver internals, not boot
@@ -579,21 +578,31 @@ static void kmsg_record(char *line)
     const char *msg = strchr(line, ';');
     msg = msg ? msg + 1 : line;
     if (kmsg_ignored(msg) || kmsg_ignored(line)) return;
-    if (strstr(msg, "nac-boot-splash")) return;      /* never echo ourselves */
+    if (strstr(msg, "nac-boot-splash") || strstr(msg, "NAC_BOOT_SPLASH")) return;      /* never echo ourselves */
     queue_push(classify(msg), msg);
 }
 
-static int kmsg_drain(int fd)
+static void kmsg_drain(int fd)
 {
-    char buf[1024];
-    int got = 0;
-    if (fd < 0) return 0;
-    for (;;) {
+    /* One kernel record (including escaped metadata) must fit in one
+     * read. Nonblocking alone does not bound a continuously busy writer. */
+    char buf[8193];
+    int budget = 16;
+    static int last_error;
+    while (budget-- > 0 && !nac_stop) {
         ssize_t n = read(fd, buf, sizeof(buf) - 1);
         char *p;
-        if (n <= 0) break;
+        if (n < 0) {
+            if (errno == EINTR || errno == EPIPE) continue; /* ring overrun */
+            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != last_error) {
+                last_error = errno;
+                printf("NAC_BOOT_SPLASH KMSG read_err=%d\n", last_error);
+            }
+            break;
+        }
+        if (!n) break;
+        last_error = 0;
         buf[n] = 0;
-        got = 1;
         p = buf;
         while (*p) {
             char *nl = strchr(p, '\n');
@@ -603,7 +612,6 @@ static int kmsg_drain(int fd)
             p = nl + 1;
         }
     }
-    return got;
 }
 
 /* ---------------------------------------------------------------- sentinels */
@@ -653,7 +661,6 @@ struct console {
     int bar_x, bar_y, bar_w, bar_h;
     int bar_fill;          /* pixels currently filled, never shrinks */
     int percent;           /* last percentage actually drawn, -1 = none yet */
-    int lines;             /* lines printed since the single clear */
 };
 
 /* Mirror a horizontal band [y0, y1) from the shadow canvas to the active fb0
@@ -722,7 +729,6 @@ static void console_clear(struct console *k)
     k->bar_fill = 0;
     k->percent = -1;
     k->next_row = 0;
-    k->lines = 0;
     console_mirror_rows(k, 0, c->height);
 }
 
@@ -756,31 +762,29 @@ static void console_draw_row(struct console *k, int row, int kind,
     draw_text(c, x, y, k->scale, text, budget, msg_col);
 }
 
-/* The append path: exactly one line of framebuffer traffic. When the text area
- * is full the whole block moves up by one line height (memmove, one pass over
- * the text area only -- never a repaint of its contents) and the single new
- * bottom row is cleared and drawn. The progress bar is untouched. */
+/* Reserve a whole burst in one scroll. Under ARM emulation a separate
+ * multi-megabyte scroll and framebuffer copy for each kernel message can
+ * starve the next scanout poll for seconds. */
+static void console_scroll(struct console *k, int rows)
+{
+    size_t pitch = (size_t)k->c.stride * k->line_h;
+    uint32_t *area = k->c.px + (size_t)k->top * k->c.stride;
+    k->next_row -= rows;
+    if (k->next_row)
+        memmove(area, area + pitch * rows, pitch * k->next_row * sizeof(*area));
+}
+
 static void console_put(struct console *k, int kind, const char *text)
 {
     struct canvas *c = &k->c;
-    int y, scrolled = 0;
-
-    if (k->next_row >= k->rows) {
-        size_t pitch = (size_t)c->stride * 4u;
-        unsigned char *area =
-            (unsigned char *)(c->px + (size_t)k->top * (size_t)c->stride);
-        size_t scroll = pitch * (size_t)k->line_h * (size_t)(k->rows - 1);
-        if (scroll > 0) memmove(area, area + pitch * (size_t)k->line_h, scroll);
-        k->next_row = k->rows - 1;
-        scrolled = 1;
-    }
+    int y, scrolled = k->next_row >= k->rows;
+    if (scrolled) console_scroll(k, 1);
     y = k->top + k->next_row * k->line_h;
     /* Clear just this row so scrolled-in stale pixels cannot survive. */
     fill_rect(c, k->mx, y, k->max_chars * k->char_w, k->line_h,
               pack_rgb(c, 0x00, 0x00, 0x00));
     console_draw_row(k, k->next_row, kind, text);
     ++k->next_row;
-    ++k->lines;
     if (scrolled) console_mirror_rows(k, k->top, k->top + k->rows * k->line_h);
     else console_mirror_rows(k, y, y + k->line_h);
 }
@@ -829,45 +833,22 @@ static int page_nonblack_count(const uint32_t *page, int width, int height,
     return count;
 }
 
-/* Scan the active framebuffer page against our shadow buffer. Counts foreign
- * non-black RGB pixels (pixels present in `page` whose RGB differs from our
- * `shadow`) and optionally reports whether ANY non-black pixel remains on the
- * page (`*out_any_nonblack`, so an external full-screen black wipe is noticed).
- * Uses a fast alternating-row pass first and confirms with a full-resolution
- * pass as soon as any foreign pixel appears. */
+/* Compare against the last image actually published on this page. A
+ * blacked-out glyph is damage even if the rest of the text/bar survives.
+ * Check both row parities so a thin horizontal line cannot be missed. */
 static int page_foreign_pixels(const uint32_t *page, const uint32_t *shadow,
                                int width, int height, int stride,
-                               uint32_t rgb_mask, int start_row, int row_step,
-                               int limit, int *out_any_nonblack)
+                               uint32_t rgb_mask, int limit, int *damaged)
 {
-    int y, x, foreign = 0, any_nb = 0;
-    if (!page || limit <= 0) {
-        if (out_any_nonblack) *out_any_nonblack = 0;
-        return 0;
-    }
-    if (row_step < 1) row_step = 1;
-    if (start_row < 0) start_row = 0;
-    for (y = start_row; y < height; y += row_step) {
-        const uint32_t *prow = page + (size_t)y * (size_t)stride;
-        const uint32_t *srow = shadow ? (shadow + (size_t)y * (size_t)stride) : NULL;
+    int y, x, foreign = 0;
+    for (y = 0; y < height; ++y) {
         for (x = 0; x < width; ++x) {
-            uint32_t fp = prow[x] & rgb_mask;
-            if (fp != 0) {
-                any_nb = 1;
-                if (!srow || fp != (srow[x] & rgb_mask)) {
-                    ++foreign;
-                    if (foreign >= limit) {
-                        if (out_any_nonblack) *out_any_nonblack = 1;
-                        return foreign;
-                    }
-                }
-            }
+            size_t i = (size_t)y * stride + x;
+            uint32_t fp = page[i] & rgb_mask;
+            if (fp == (shadow[i] & rgb_mask)) continue;
+            if (!fp) *damaged = 1;
+            else if (++foreign >= limit) return foreign;
         }
-    }
-    if (out_any_nonblack) *out_any_nonblack = any_nb;
-    if (foreign > 0 && row_step > 1) {
-        return page_foreign_pixels(page, shadow, width, height, stride,
-                                   rgb_mask, 0, 1, limit, out_any_nonblack);
     }
     return foreign;
 }
@@ -1116,17 +1097,19 @@ int main(int argc, char **argv)
     int fb_wait_ms = 0, fb_errno = 0;
     int kmsg_fd = -1, total_lines = 0;
     int width, height, stride, bpp = 32;
-    int map_rows, active_yoff = 0, wayland_logged = 0, hold = 0;
+    int map_rows, active_yoff = 0, wayland_logged = 0, hold = 0, published = 0;
     int hmi_confirm_streak = 0;
     enum { NAC_HMI_CONFIRM_POLLS = 5 };
     size_t page_bytes, map_bytes;
     uint32_t rgb_mask;
     uint32_t *shadow = NULL;
-    long long started;
+    long long started, last_line_ms = 0;
     const char *reason = "frames";
     const char *banner;
     void *map = NULL;
 
+    signal(SIGPIPE, SIG_IGN);
+    setvbuf(stdout, NULL, _IOLBF, 0);
     rc = parse_args(argc, argv, &o);
     if (rc != 0) return rc < 0 ? 2 : 0;
 
@@ -1247,9 +1230,10 @@ int main(int argc, char **argv)
     if (o.wait_hmi_frame) {
         uint32_t *cur_page = (uint32_t *)map +
                              (size_t)active_yoff * (size_t)canvas.stride;
-        if (page_nonblack_count(cur_page, width, height, canvas.stride,
-                                rgb_mask, 0, 1, o.hmi_min_pixels) >=
-            o.hmi_min_pixels) {
+        int nb = page_nonblack_count(cur_page, width, height, canvas.stride,
+                                     rgb_mask, 0, 1, o.hmi_min_pixels);
+        hold = nb > 0;
+        if (nb >= o.hmi_min_pixels) {
             printf("NAC_BOOT_SPLASH state=skipped reason=hmi-already-up\n");
             fflush(stdout);
             if (munmap(map, map_bytes) != 0) { /* best effort */ }
@@ -1270,14 +1254,18 @@ int main(int argc, char **argv)
         canvas.px = (uint32_t *)map;
     }
     printf("NAC_BOOT_SPLASH BEGIN fb=%s width=%d height=%d bpp=%d line_length=%d\n",
-           o.fb, width, height, bpp, stride * 4);
+           o.fb, width, height, bpp, stride);
     fflush(stdout);
 
-    if (o.kmsg[0]) kmsg_fd = open(o.kmsg, O_RDONLY | O_NONBLOCK);
+    if (o.kmsg[0]) {
+        kmsg_fd = open(o.kmsg, O_RDONLY | O_NONBLOCK);
+        if (kmsg_fd < 0) printf("NAC_BOOT_SPLASH KMSG open_err=%d\n", errno);
+    }
 
     memset(&con, 0, sizeof(con));
     con.c = canvas;
-    if (o.wait_hmi_frame) {
+    if (o.wait_hmi_frame && !hold) {
+        published = 1;
         con.mirror_px = (uint32_t *)map +
                         (size_t)active_yoff * (size_t)canvas.stride;
     }
@@ -1297,7 +1285,7 @@ int main(int argc, char **argv)
     started = now_ms();
 
     for (;;) {
-        int drew = 0;
+        int drew = 0, log_row = con.next_row, bar_changed;
         long long elapsed;
         struct qline line;
 
@@ -1305,116 +1293,103 @@ int main(int argc, char **argv)
 
         /* Handoff first: never write another pixel once a hard sentinel or a
          * real HMI frame has arrived. */
-        if (sentinel_hit(&o)) { reason = "wayland"; break; }
+        if (sentinel_hit(&o)) { reason = o.wait_hmi_frame ? "sentinel" : "wayland"; break; }
         if (nac_stop) { reason = "sigterm"; break; }
         elapsed = now_ms() - started;
         if (elapsed >= (long long)o.timeout_s * 1000) { reason = "timeout"; break; }
         if (o.frames > 0 && frame >= o.frames) { reason = "frames"; break; }
 
-        if (o.wait_hmi_frame) {
-            int cur_yoff = read_yoffset(fd, &o, have_var, height, map_rows,
-                                        active_yoff);
-            uint32_t *old_page = (uint32_t *)map +
-                                 (size_t)active_yoff * (size_t)canvas.stride;
-            if (cur_yoff != active_yoff) {
-                uint32_t *new_page = (uint32_t *)map +
-                                     (size_t)cur_yoff * (size_t)canvas.stride;
-                int nb = page_nonblack_count(new_page, width, height,
-                                             canvas.stride, rgb_mask, 0, 1,
-                                             o.hmi_min_pixels);
-                /* Clean our splash pixels off the page we just left (now the
-                 * compositor's off-screen backbuffer) so a later partial-damage
-                 * composite can never reveal stale console text. */
-                clean_splash_page(old_page, shadow, width, height,
-                                  canvas.stride, rgb_mask);
-                if (nb >= o.hmi_min_pixels) {
-                    /* Require sustained foreign content across consecutive
-                     * polls before permanent handoff so a transient flash
-                     * cannot kill verbose boot logging early. */
-                    active_yoff = cur_yoff;
-                    hold = 1;
-                    con.mirror_px = NULL;
-                    hmi_confirm_streak++;
-                    printf("NAC_BOOT_SPLASH HMI candidate streak=%d/%d nb=%d\n",
-                           hmi_confirm_streak, NAC_HMI_CONFIRM_POLLS, nb);
-                    if (hmi_confirm_streak >= NAC_HMI_CONFIRM_POLLS) {
-                        reason = "hmi-frame";
-                        percent = 100;
-                        break;
-                    }
-                    drew = 1;
-                } else {
-                    active_yoff = cur_yoff;
-                    hmi_confirm_streak = 0;
-                    if (nb > 0) {
-                        /* Below genuine-HMI threshold: hold mirroring until
-                         * cleared back to black or sustained HMI arrives. */
-                        hold = 1;
-                        con.mirror_px = NULL;
-                        printf("NAC_BOOT_SPLASH PAN yoffset=%d action=hold\n",
-                               active_yoff);
-                    } else {
-                        hold = 0;
-                        con.mirror_px = new_page;
-                        console_mirror_rows(&con, 0, height);
-                        printf("NAC_BOOT_SPLASH PAN yoffset=%d action=follow\n",
-                               active_yoff);
-                    }
-                    drew = 1;
-                }
-            } else {
-                int any_nb = 0;
-                int foreign = page_foreign_pixels(
-                    old_page, shadow, width, height, canvas.stride, rgb_mask,
-                    frame & 1, 2, o.hmi_min_pixels, &any_nb);
-                if (foreign >= o.hmi_min_pixels) {
-                    /* Hold mirroring without overwriting foreign pixels; exit
-                     * only once the candidate persists across polls. */
-                    hold = 1;
-                    con.mirror_px = NULL;
-                    hmi_confirm_streak++;
-                    printf("NAC_BOOT_SPLASH HMI candidate streak=%d/%d foreign=%d\n",
-                           hmi_confirm_streak, NAC_HMI_CONFIRM_POLLS, foreign);
-                    if (hmi_confirm_streak >= NAC_HMI_CONFIRM_POLLS) {
-                        clean_splash_page(old_page, shadow, width, height,
-                                          canvas.stride, rgb_mask);
-                        reason = "hmi-frame";
-                        percent = 100;
-                        break;
-                    }
-                } else if (!any_nb && con.lines > 0 &&
-                    page_nonblack_count(old_page, width, height, canvas.stride,
-                                        rgb_mask, 0, 1, 1) == 0) {
-                    hmi_confirm_streak = 0;
-                    if (hold) {
-                        hold = 0;
-                        con.mirror_px = old_page;
-                    }
-                    console_mirror_rows(&con, 0, height);
-                    drew = 1;
-                } else {
-                    hmi_confirm_streak = 0;
-                }
-            }
-            if (!wayland_logged && wayland_ready(&o)) {
-                wayland_logged = 1;
-                ms_note_percent(NAC_WAYLAND_READY_PCT);
-                queue_push(NAC_KIND_OK, NAC_WAYLAND_READY_TEXT);
-                printf("NAC_BOOT_SPLASH WAYLAND state=ready\n");
-                drew = 1;
-            }
+        /* Do filesystem and kernel I/O before checking scanout ownership. */
+        if (o.wait_hmi_frame && !wayland_logged && wayland_ready(&o)) {
+            wayland_logged = 1;
+            ms_note_percent(NAC_WAYLAND_READY_PCT);
+            queue_push(NAC_KIND_OK, NAC_WAYLAND_READY_TEXT);
+            printf("NAC_BOOT_SPLASH WAYLAND state=ready\n");
+            drew = 1;
         }
 
         poll_milestone_dir(o.milestones);
         if (kmsg_fd >= 0) kmsg_drain(kmsg_fd);
 
-        /* Append-only: one line per record, one row of pixels per line. */
-        while (queue_pop(&line)) {
-            int row = con.next_row < con.rows ? con.next_row : con.rows - 1;
-            console_put(&con, line.kind, line.text);
-            printf("NAC_BOOT_SPLASH LINE row=%d kind=%s text=%s\n", row,
-                   kind_name(line.kind), line.text);
-            ++total_lines;
+        if (o.wait_hmi_frame && elapsed - last_line_ms >= 3000 && !nac_q_count) {
+            char status[NAC_MAX_TEXT];
+            snprintf(status, sizeof(status), "Waiting for %s (%lld s elapsed)",
+                     wayland_logged ? "first NAC HMI frame" : "Wayland compositor",
+                     elapsed / 1000);
+            queue_push(NAC_KIND_START, status);
+        }
+
+        if (o.wait_hmi_frame) {
+            int cur_yoff = read_yoffset(fd, &o, have_var, height, map_rows,
+                                        active_yoff);
+            uint32_t *page = (uint32_t *)map + (size_t)cur_yoff * canvas.stride;
+            int panned = cur_yoff != active_yoff;
+            int damaged = 0, foreign;
+            if (panned) {
+                if (published)
+                    clean_splash_page((uint32_t *)map + (size_t)active_yoff * canvas.stride,
+                                      shadow, width, height, canvas.stride, rgb_mask);
+                active_yoff = cur_yoff;
+                published = 0;
+            }
+            foreign = published
+                ? page_foreign_pixels(page, shadow, width, height, canvas.stride,
+                                      rgb_mask, o.hmi_min_pixels, &damaged)
+                : page_nonblack_count(page, width, height, canvas.stride,
+                                      rgb_mask, 0, 1, o.hmi_min_pixels);
+            if (panned)
+                printf("NAC_BOOT_SPLASH PAN yoffset=%d action=%s\n",
+                       active_yoff, foreign ? "hold" : "follow");
+            if (foreign >= o.hmi_min_pixels) {
+                ++hmi_confirm_streak;
+                printf("NAC_BOOT_SPLASH HMI candidate streak=%d/%d foreign=%d\n",
+                       hmi_confirm_streak, NAC_HMI_CONFIRM_POLLS, foreign);
+                if (hmi_confirm_streak >= NAC_HMI_CONFIRM_POLLS) {
+                    if (published)
+                        clean_splash_page(page, shadow, width, height, canvas.stride, rgb_mask);
+                    reason = "hmi-frame";
+                    percent = 100;
+                    break;
+                }
+            } else {
+                hmi_confirm_streak = 0;
+            }
+            if (hold != (foreign > 0))
+                printf("NAC_BOOT_SPLASH hold=%d foreign=%d\n", foreign > 0, foreign);
+            hold = foreign > 0;
+            if (!hold && (!published || damaged)) {
+                con.mirror_px = page;
+                console_mirror_rows(&con, 0, height);
+                published = 1;
+            }
+        }
+        /* Freeze the reference while held. Drawing into it would turn our
+         * previous text into apparent foreign pixels on the next poll. */
+        if (hold) {
+            if (frame % 25 == 0)
+                printf("NAC_BOOT_SPLASH HOLD elapsed_ms=%lld pending=%d\n", elapsed, nac_q_count);
+            ++frame;
+            continue;
+        }
+        if (nac_q_count) {
+            int visible = nac_q_count < con.rows ? nac_q_count : con.rows;
+            int scroll = con.next_row + visible - con.rows;
+            uint32_t *mirror = con.mirror_px;
+            last_line_ms = elapsed;
+            if (scroll > 0) {
+                con.mirror_px = NULL;
+                console_scroll(&con, scroll);
+            }
+            /* Render the visible tail before serial output can delay the
+             * copy. Older records still get their individual log markers. */
+            for (int i = nac_q_count - visible; i < nac_q_count; ++i) {
+                const struct qline *queued = &nac_q[(nac_q_head + i) % NAC_QUEUE_LEN];
+                console_put(&con, queued->kind, queued->text);
+            }
+            if (scroll > 0) {
+                con.mirror_px = mirror;
+                console_mirror_rows(&con, con.top, con.top + con.rows * con.line_h);
+            }
             drew = 1;
         }
 
@@ -1432,7 +1407,14 @@ int main(int argc, char **argv)
             if (target > NAC_BAR_MAX_PCT) target = NAC_BAR_MAX_PCT;
             if (target > percent) percent = target;
         }
-        if (console_bar(&con, percent)) {
+        bar_changed = console_bar(&con, percent);
+        while (queue_pop(&line)) {
+            if (log_row >= con.rows) log_row = con.rows - 1;
+            printf("NAC_BOOT_SPLASH LINE row=%d kind=%s text=%s\n", log_row++,
+                   kind_name(line.kind), line.text);
+            ++total_lines;
+        }
+        if (bar_changed) {
             printf("NAC_BOOT_SPLASH BAR percent=%d\n", con.percent);
             drew = 1;
         }

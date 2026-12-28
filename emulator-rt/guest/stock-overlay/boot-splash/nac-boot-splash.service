@@ -43,6 +43,10 @@ ConditionPathExists=!/run/wayland-0
 
 [Service]
 Type=simple
+# Early boot can precede journald. The stock kernel console is ttymxc0.
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/console
 ExecStartPre=/bin/sh -c 'mkdir -p /run/nac-boot/milestones'
 ExecStart=/run/nac-full/nac-boot-splash --fb /dev/fb0 \
     --wait-hmi-frame \
