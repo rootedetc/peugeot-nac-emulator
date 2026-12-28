@@ -428,6 +428,7 @@ class GuestRunner(unittest.TestCase):
             stub = bindir / "systemctl"
             stub.write_text(
                 "#!/bin/sh\n"
+                '[ "$*" = "is-active nac-report.service" ] || exit 1\n'
                 "echo active\n"
             )
             stub.chmod(0o755)
@@ -446,7 +447,7 @@ class GuestRunner(unittest.TestCase):
             bindir = tmp_path / "bin"
             bindir.mkdir()
             stub = bindir / "systemctl"
-            stub.write_text("#!/bin/sh\necho failed\n")
+            stub.write_text("#!/bin/sh\necho failed\nexit 3\n")
             stub.chmod(0o755)
             proc = self._run_guest(src, dst, marker, extra={
                 "NAC_USER_HOOKS_ASSUME_REPORT_DONE": "0",

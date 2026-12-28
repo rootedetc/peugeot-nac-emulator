@@ -71,7 +71,9 @@ wait_for_report_done() {
     _i=0
     while [ "$_i" -lt "$REPORT_WAIT" ]; do
         if command -v systemctl >/dev/null 2>&1; then
-            _state=$(systemctl show -p ActiveState --value nac-report.service 2>/dev/null || true)
+            # Wave 4 systemctl predates show --value. is-active prints the
+            # state even when its exit code is nonzero (including failed).
+            _state=$(systemctl is-active nac-report.service 2>/dev/null || true)
             if [ "$_state" = active ]; then
                 echo "NAC_USER_HOOKS_REPORT ready=1 source=nac-report.service state=active"
                 return 0
