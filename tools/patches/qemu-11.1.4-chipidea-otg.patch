@@ -1,42 +1,556 @@
 diff --git a/hw/arm/fsl-imx6.c b/hw/arm/fsl-imx6.c
-index c67ab23..b983646 100644
+index eec9673..9044251 100644
 --- a/hw/arm/fsl-imx6.c
 +++ b/hw/arm/fsl-imx6.c
-@@ -354,6 +354,9 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
+@@ -351,6 +351,9 @@ static void fsl_imx6_realize(DeviceState *dev, Error **errp)
              FSL_IMX6_USB_HOST3_IRQ,
          };
- 
-+        /* Only USB0 has the OTG connector. Diagnostic cold boots only. */
+
++        /* Only USB0 has the OTG connector. Opt in on cold boots only. */
 +        s->usb[i].parent_obj.ehci.nac_otg =
 +            i == 0 && !g_strcmp0(g_getenv("NAC_CHIPIDEA_OTG"), "1");
          sysbus_realize(SYS_BUS_DEVICE(&s->usb[i]), &error_abort);
          sysbus_mmio_map(SYS_BUS_DEVICE(&s->usb[i]), 0,
                          FSL_IMX6_USBOH3_USB_ADDR + i * 0x200);
+diff --git a/hw/usb/chipidea-udc.inc b/hw/usb/chipidea-udc.inc
+new file mode 100644
+index 0000000..5a7284d
+--- /dev/null
++++ b/hw/usb/chipidea-udc.inc
+@@ -0,0 +1,520 @@
++/* Included by hcd-ehci.c. Only i.MX6 USB0 opts into this model. */
++#include "system/dma.h"
++#include "system/system.h"
++#include "qemu/sockets.h"
++#ifndef _WIN32
++#include <sys/un.h>
++#endif
++
++#define NUDC_MAX 65536
++#define NUDC_MAGIC 0x4344554e
++enum {
++    NUDC_RESET = 1, NUDC_SETUP, NUDC_XFER_OUT, NUDC_XFER_IN,
++    NUDC_DATA_IN, NUDC_XFER_DONE, NUDC_STATE, NUDC_PING,
++};
++
++typedef struct NacRequest {
++    bool pending;
++    unsigned len, descriptors, transferred;
++    uint8_t bytes[NUDC_MAX];
++} NacRequest;
++
++typedef struct NacUDC {
++    Notifier exit;
++    bool busy;
++    int server, client;
++    char *path;
++    uint8_t rx[12 + NUDC_MAX], tx[20 * (12 + NUDC_MAX)];
++    unsigned used, queued, sent;
++    NacRequest req[16];
++    uint32_t cmd, sts, intr, addr, list, phy, otg;
++    uint32_t setup, primed, complete, ctrl[8];
++} NacUDC;
++
++static bool nac_device(EHCIState *s)
++{
++    return s->nac_otg && (s->nac_usbmode & 3) == 2;
++}
++
++static bool nac_otg_irq(NacUDC *u)
++{
++    return u && (u->otg & (u->otg >> 8) & 0x190000);
++}
++
++static void nac_irq(EHCIState *s)
++{
++    NacUDC *u = s->nac;
++    bool level = nac_device(s) ? (u->sts & u->intr) != 0 :
++                 (s->usbsts & s->usbintr & USBINTR_MASK) != 0;
++
++    qemu_set_irq(s->irq, level || nac_otg_irq(u));
++}
++
++static void nac_disconnect(EHCIState *s)
++{
++    NacUDC *u = s->nac;
++
++    if (u->client >= 0) {
++        qemu_set_fd_handler(u->client, NULL, NULL, NULL);
++        close(u->client);
++        u->client = -1;
++        u->otg |= BIT(19) | BIT(20);
++        u->sts |= BIT(8) | BIT(2);
++        u->used = u->queued = u->sent = u->primed = 0;
++        memset(u->req, 0, sizeof(u->req));
++        nac_irq(s);
++    }
++}
++
++static void nac_receive(void *opaque);
++
++static void nac_send(void *opaque)
++{
++    EHCIState *s = opaque;
++    NacUDC *u = s->nac;
++    ssize_t n;
++
++    if (u->client < 0 || !u->queued) {
++        return;
++    }
++    n = send(u->client, u->tx + u->sent, u->queued - u->sent, 0);
++    if (n > 0) {
++        u->sent += n;
++        if (u->sent == u->queued) {
++            u->sent = u->queued = 0;
++        }
++    } else if (!n || (errno != EAGAIN && errno != EINTR &&
++                      errno != EWOULDBLOCK)) {
++        nac_disconnect(s);
++        return;
++    }
++    qemu_set_fd_handler(u->client, u->queued ? NULL : nac_receive,
++                        u->queued ? nac_send : NULL, s);
++}
++
++static void nac_reply(EHCIState *s, unsigned type, unsigned ep,
++                      const void *data, unsigned len)
++{
++    NacUDC *u = s->nac;
++    uint8_t *p = u->tx + u->queued;
++
++    if (u->client < 0 || len + 12 > sizeof(u->tx) - u->queued) {
++        nac_disconnect(s);
++        return;
++    }
++    stl_le_p(p, NUDC_MAGIC);
++    stw_le_p(p + 4, type);
++    stw_le_p(p + 6, ep);
++    stl_le_p(p + 8, len);
++    memcpy(p + 12, data, len);
++    u->queued += len + 12;
++    nac_send(s);
++}
++
++static void nac_done(EHCIState *s, unsigned ep, int status)
++{
++    uint8_t data[4];
++
++    stl_le_p(data, status);
++    nac_reply(s, NUDC_XFER_DONE, ep, data, 4);
++}
++
++/* Index in the interleaved RX/TX queue head array. */
++static uint32_t nac_mask(unsigned i)
++{
++    return BIT((i >> 1) + ((i & 1) ? 16 : 0));
++}
++
++static bool nac_dma(EHCIState *s, unsigned i, NacRequest *r)
++{
++    NacUDC *u = s->nac;
++    uint32_t q = u->list + 64 * i, next, token, addr;
++    uint8_t qh[64], td[28];
++    unsigned done = 0;
++    bool ioc = false;
++
++    if (dma_memory_read(s->as, q, qh, sizeof(qh), MEMTXATTRS_UNSPECIFIED)) {
++        return false;
++    }
++    next = ldl_le_p(qh + 8);
++    if (next & 1) {
++        return false;
++    }
++    while (!(next & 1)) {
++        unsigned left, amount, pos = 0, page;
++
++        if (r->descriptors >= 64) {
++            return false;
++        }
++        r->descriptors++;
++        addr = next & ~0x1fu;
++        if (dma_memory_read(s->as, addr, td, sizeof(td),
++                            MEMTXATTRS_UNSPECIFIED)) {
++            return false;
++        }
++        token = ldl_le_p(td + 4);
++        if (!(token & BIT(7))) {
++            return false;
++        }
++        left = (token >> 16) & 0x7fff;
++        amount = MIN(left, r->len - done);
++        if (amount > NUDC_MAX - r->transferred) {
++            return false;
++        }
++        r->transferred += amount;
++        for (page = 0; page < 5 && pos < amount; page++) {
++            uint32_t buf = ldl_le_p(td + 8 + 4 * page);
++            unsigned n;
++            uint8_t *p = r->bytes + done + pos;
++
++            if (page) {
++                buf &= ~0xfffu;
++            }
++            n = MIN(amount - pos, 4096u - (buf & 0xfff));
++            if ((i & 1) ?
++                dma_memory_read(s->as, buf, p, n, MEMTXATTRS_UNSPECIFIED) :
++                dma_memory_write(s->as, buf, p, n, MEMTXATTRS_UNSPECIFIED)) {
++                return false;
++            }
++            pos += n;
++        }
++        if (pos != amount) {
++            return false;
++        }
++        done += amount;
++        ioc |= !!(token & BIT(15));
++        token = (token & ~0x7fff0080u) | ((left - amount) << 16);
++        stl_le_p(td + 4, token);
++        next = ldl_le_p(td);
++        stl_le_p(qh + 4, addr);
++        memcpy(qh + 8, td, sizeof(td));
++        if (dma_memory_write(s->as, addr + 4, td + 4, 4,
++                             MEMTXATTRS_UNSPECIFIED) ||
++            dma_memory_write(s->as, q + 4, qh + 4, 32,
++                             MEMTXATTRS_UNSPECIFIED)) {
++            return false;
++        }
++        if (done == r->len || !left || (token & BIT(15))) {
++            break;
++        }
++    }
++    if ((next & 1) || r->descriptors == 64 || r->transferred == NUDC_MAX) {
++        u->primed &= ~nac_mask(i);
++    }
++    u->complete |= nac_mask(i);
++    if (ioc || (i >> 1) == 0) {
++        u->sts |= BIT(0);
++    }
++    if (i == 1) {
++        u->addr &= ~BIT(24);
++    }
++    r->len = done;
++    return true;
++}
++
++static void nac_service(EHCIState *s, unsigned i)
++{
++    NacUDC *u = s->nac;
++    NacRequest *r = &u->req[i];
++    unsigned ep = (i >> 1) | ((i & 1) << 7);
++
++    if (!r->pending || !(u->cmd & 1)) {
++        return;
++    }
++    if (u->ctrl[i >> 1] & ((i & 1) ? BIT(16) : BIT(0))) {
++        r->pending = false;
++        nac_done(s, ep, -32);
++    } else if (u->primed & nac_mask(i)) {
++        bool ok;
++
++        r->pending = false;
++
++        u->busy = true;
++        ok = nac_dma(s, i, r);
++        u->busy = false;
++        if (!ok) {
++            u->primed &= ~nac_mask(i);
++            u->sts |= BIT(1);
++            nac_done(s, ep, -32);
++        } else if (i & 1) {
++            nac_reply(s, NUDC_DATA_IN, ep, r->bytes, r->len);
++        } else {
++            nac_done(s, ep, 0);
++        }
++    }
++    nac_irq(s);
++}
++
++static void nac_dispatch(EHCIState *s, unsigned type, unsigned ep, unsigned len)
++{
++    NacUDC *u = s->nac;
++    uint8_t *data = u->rx + 12;
++    unsigned i = (ep & 7) * 2 + (ep >> 7);
++    NacRequest *r = &u->req[i];
++    uint8_t state[8];
++    bool running = nac_device(s) && (u->cmd & 1);
++
++    if (type == NUDC_PING && !len) {
++        stl_le_p(state, u->cmd);
++        stl_le_p(state + 4, s->nac_usbmode);
++        nac_reply(s, NUDC_STATE, 0, state, sizeof(state));
++    } else if (type == NUDC_RESET && !len) {
++        u->otg |= BIT(19);
++        u->sts |= BIT(6) | BIT(2);
++        u->addr = u->setup = u->primed = u->complete = 0;
++        memset(u->req, 0, sizeof(u->req));
++        nac_done(s, ep, running ? 0 : -19);
++    } else if (!running) {
++        nac_done(s, ep, -19);
++    } else if (type == NUDC_SETUP && !ep && len == 8) {
++        bool failed;
++
++        u->busy = true;
++        failed = dma_memory_write(s->as, u->list + 0x28, data, 8,
++                                  MEMTXATTRS_UNSPECIFIED);
++        u->busy = false;
++        if (failed) {
++            u->sts |= BIT(1);
++            nac_done(s, ep, -32);
++        } else {
++            u->ctrl[0] &= ~0x10001u;
++            u->setup |= 1;
++            u->sts |= 1;
++            nac_done(s, ep, 0);
++        }
++    } else if (!r->pending &&
++               ((type == NUDC_XFER_OUT && !(ep & 0x80)) ||
++                (type == NUDC_XFER_IN && (ep & 0x80) && len == 4 &&
++                 ldl_le_p(data) <= NUDC_MAX))) {
++        r->pending = true;
++        r->len = (ep & 0x80) ? ldl_le_p(data) : len;
++        if (!(ep & 0x80)) {
++            memcpy(r->bytes, data, len);
++        }
++        nac_service(s, i);
++    } else {
++        nac_done(s, ep, -32);
++    }
++    nac_irq(s);
++}
++
++static void nac_receive(void *opaque)
++{
++    EHCIState *s = opaque;
++    NacUDC *u = s->nac;
++    unsigned want = 12, len, ep;
++    ssize_t n;
++
++    if (u->client < 0) {
++        return;
++    }
++    if (u->used >= 12) {
++        want += ldl_le_p(u->rx + 8);
++    }
++    n = recv(u->client, u->rx + u->used, want - u->used, 0);
++    if (n <= 0) {
++        if (!n || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
++            nac_disconnect(s);
++        }
++        return;
++    }
++    u->used += n;
++    if (u->used < 12) {
++        return;
++    }
++    len = ldl_le_p(u->rx + 8);
++    ep = lduw_le_p(u->rx + 6);
++    if (ldl_le_p(u->rx) != NUDC_MAGIC || len > NUDC_MAX || (ep & ~0x87u)) {
++        nac_disconnect(s);
++    } else if (u->used == 12 + len) {
++        u->used = 0;
++        nac_dispatch(s, lduw_le_p(u->rx + 4), ep, len);
++    }
++}
++
++#ifndef _WIN32
++static void nac_accept(void *opaque)
++{
++    EHCIState *s = opaque;
++    NacUDC *u = s->nac;
++    int fd = accept(u->server, NULL, NULL);
++
++    if (fd < 0) {
++        return;
++    }
++    if (u->client >= 0 || !qemu_set_blocking(fd, false, NULL)) {
++        close(fd);
++        return;
++    }
++    qemu_set_cloexec(fd);
++    u->client = fd;
++    u->otg |= BIT(19) | BIT(20);
++    qemu_set_fd_handler(fd, nac_receive, NULL, s);
++    nac_irq(s);
++}
++
++static void nac_listen(EHCIState *s)
++{
++    NacUDC *u = s->nac;
++    const char *path = g_getenv("NAC_CHIPIDEA_SOCK");
++    struct sockaddr_un sa = { .sun_family = AF_UNIX };
++    int fd;
++
++    if (!path || !*path) {
++        return;
++    }
++    if (strlen(path) >= sizeof(sa.sun_path)) {
++        error_report("NAC_CHIPIDEA_SOCK path too long");
++        return;
++    }
++    strcpy(sa.sun_path, path);
++    fd = qemu_socket(AF_UNIX, SOCK_STREAM, 0);
++    if (fd < 0 || !qemu_set_blocking(fd, false, NULL) ||
++        bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
++        error_report("Cannot bind NUDC socket %s: %s", path, strerror(errno));
++        if (fd >= 0) {
++            close(fd);
++        }
++        return;
++    }
++    if (chmod(path, 0600) || listen(fd, 1)) {
++        error_report("Cannot listen on NUDC socket %s: %s", path, strerror(errno));
++        close(fd);
++        unlink(path);
++        return;
++    }
++    u->path = g_strdup(path);
++    u->server = fd;
++    qemu_set_fd_handler(fd, nac_accept, NULL, s);
++}
++#endif
++
++static void nac_exit(Notifier *notify, void *unused)
++{
++    NacUDC *u = container_of(notify, NacUDC, exit);
++
++    if (u->client >= 0) {
++        qemu_set_fd_handler(u->client, NULL, NULL, NULL);
++        close(u->client);
++        u->client = -1;
++    }
++    if (u->server >= 0) {
++        qemu_set_fd_handler(u->server, NULL, NULL, NULL);
++        close(u->server);
++        u->server = -1;
++        unlink(u->path);
++        g_free(u->path);
++        u->path = NULL;
++    }
++}
++
++static void nac_destroy(EHCIState *s)
++{
++    if (s->nac) {
++        qemu_remove_exit_notifier(&s->nac->exit);
++        nac_exit(&s->nac->exit, NULL);
++        g_free(s->nac);
++        s->nac = NULL;
++    }
++}
++
++static void nac_reset(EHCIState *s)
++{
++    NacUDC *u;
++
++    nac_destroy(s);
++    s->nac = u = g_new0(NacUDC, 1);
++    s->nac_usbmode = 0;
++    u->server = u->client = -1;
++    u->ctrl[0] = 0x00800080;
++    u->exit.notify = nac_exit;
++    qemu_add_exit_notifier(&u->exit);
++#ifndef _WIN32
++    nac_listen(s);
++#endif
++}
++
++uint32_t nac_read(EHCIState *s, unsigned off)
++{
++    NacUDC *u = s->nac;
++
++    if (!u || (off > 0x1a8 && !nac_device(s))) {
++        return 0;
++    }
++    switch (off) {
++    case 0x140: return u->cmd;
++    case 0x144: return u->sts;
++    case 0x148: return u->intr;
++    case 0x154: return u->addr;
++    case 0x158: return u->list;
++    case 0x184:
++        return u->phy | 0x08000000 |
++               ((u->client >= 0 && (u->cmd & 1)) ? 5 : 0);
++    case 0x1a4:
++        return u->otg | BIT(8) | (u->client >= 0 ? BIT(11) : BIT(12));
++    case 0x1a8: return s->nac_usbmode;
++    case 0x1ac: return u->setup;
++    case 0x1b8: return u->primed;
++    case 0x1bc: return u->complete;
++    default:
++        return off >= 0x1c0 && off <= 0x1dc ? u->ctrl[(off - 0x1c0) / 4] : 0;
++    }
++}
++
++void nac_write(EHCIState *s, unsigned off, uint32_t val)
++{
++    NacUDC *u = s->nac;
++    unsigned i;
++
++    if (!u || u->busy || (off > 0x1a8 && !nac_device(s))) {
++        return;
++    }
++    switch (off) {
++    case 0x140:
++        if (val & BIT(1)) {
++            nac_reset(s);
++        } else {
++            u->cmd = val & 0x6001;
++            if (!(u->cmd & 1)) {
++                for (i = 0; i < 16; i++) {
++                    if (u->req[i].pending) {
++                        u->req[i].pending = false;
++                        nac_done(s, (i >> 1) | ((i & 1) << 7), -19);
++                    }
++                }
++            }
++        }
++        break;
++    case 0x144: u->sts &= ~(val & 0x147); break;
++    case 0x148: u->intr = val & 0x147; break;
++    case 0x154: u->addr = val & 0xff000000; break;
++    case 0x158: u->list = val & ~0x7ffu; break;
++    case 0x184: u->phy = val & 0xf0000000; break;
++    case 0x1a4:
++        u->otg = (u->otg & 0x190000 & ~val) | (val & 0x190000ff);
++        break;
++    case 0x1a8:
++        s->nac_usbmode = val & 0x1f;
++        break;
++    case 0x1ac: u->setup &= ~val; break;
++    case 0x1b0:
++        u->primed |= val & 0x00ff00ff;
++        for (i = 0; i < 16; i++) {
++            if (val & nac_mask(i)) {
++                u->req[i].descriptors = u->req[i].transferred = 0;
++                nac_service(s, i);
++            }
++        }
++        break;
++    case 0x1b4: u->primed &= ~val; break;
++    case 0x1bc: u->complete &= ~val; break;
++    default:
++        if (off >= 0x1c0 && off <= 0x1dc) {
++            i = (off - 0x1c0) / 4;
++            u->ctrl[i] = val & ~0x00400040u;
++            nac_service(s, 2 * i);
++            nac_service(s, 2 * i + 1);
++        }
++    }
++    nac_irq(s);
++}
 diff --git a/hw/usb/chipidea.c b/hw/usb/chipidea.c
-index 250c2b3..408cf3e 100644
+index 250c2b3..899b248 100644
 --- a/hw/usb/chipidea.c
 +++ b/hw/usb/chipidea.c
-@@ -48,6 +48,53 @@ static const struct MemoryRegionOps chipidea_ops = {
+@@ -48,6 +48,28 @@ static const struct MemoryRegionOps chipidea_ops = {
      },
  };
- 
-+/* Relative to 0x1a4. Model a floating ID and no VBUS. No endpoint DMA. */
+
 +static uint64_t nac_role_read(void *opaque, hwaddr offset, unsigned size)
 +{
 +    EHCIState *s = &((ChipideaState *)opaque)->parent_obj.ehci;
 +
-+    if (!s->nac_otg) {
-+        return 0;
-+    }
-+    switch (offset) {
-+    case 0:
-+        fprintf(stderr, "NAC_OTG OTGSC read %08x\n", s->nac_otgsc | 0x1100);
-+        return s->nac_otgsc | 0x1100; /* ID, B-session end */
-+    case 4:
-+        fprintf(stderr, "NAC_OTG USBMODE read %08x\n", s->nac_usbmode);
-+        return s->nac_usbmode;
-+    }
-+    return 0;
++    return nac_read(s, 0x1a4 + offset);
 +}
 +
 +static void nac_role_write(void *opaque, hwaddr offset, uint64_t val,
@@ -44,20 +558,7 @@ index 250c2b3..408cf3e 100644
 +{
 +    EHCIState *s = &((ChipideaState *)opaque)->parent_obj.ehci;
 +
-+    if (!s->nac_otg) {
-+        return;
-+    }
-+    switch (offset) {
-+    case 0:
-+        s->nac_otgsc = val & 0x7f0000ff; /* control and interrupt enables */
-+        fprintf(stderr, "NAC_OTG OTGSC write %08x\n", (unsigned)val);
-+        break;
-+    case 4:
-+        fprintf(stderr, "NAC_OTG USBMODE role %u -> %u\n",
-+                s->nac_usbmode & 3, (unsigned)val & 3);
-+        s->nac_usbmode = val & 0x1f;
-+        break;
-+    }
++    nac_write(s, 0x1a4 + offset, val);
 +}
 +
 +static const MemoryRegionOps nac_role_ops = {
@@ -70,7 +571,7 @@ index 250c2b3..408cf3e 100644
  static uint64_t chipidea_dc_read(void *opaque, hwaddr offset,
                                   unsigned size)
  {
-@@ -61,6 +108,9 @@ static uint64_t chipidea_dc_read(void *opaque, hwaddr offset,
+@@ -61,6 +83,9 @@ static uint64_t chipidea_dc_read(void *opaque, hwaddr offset,
           * but there doesn't seem to be much point in doing so, since
           * we don't emulate that part.
           */
@@ -79,8 +580,8 @@ index 250c2b3..408cf3e 100644
 +        }
          return CHIPIDEA_USBx_DCCPARAMS_HC;
      }
- 
-@@ -118,7 +168,7 @@ static void chipidea_init(Object *obj)
+
+@@ -118,7 +143,7 @@ static void chipidea_init(Object *obj)
                  .name   = TYPE_CHIPIDEA ".endpoints",
                  .offset = 0x1A4,
                  .size   = 0x1DC - 0x1A4 + 4,
@@ -90,57 +591,119 @@ index 250c2b3..408cf3e 100644
              /*
               * USB_x_DCIVERSION and USB_x_DCCPARAMS
 diff --git a/hw/usb/hcd-ehci.c b/hw/usb/hcd-ehci.c
-index 7ee8c46..08e7832 100644
+index 7ee8c46..b106a75 100644
 --- a/hw/usb/hcd-ehci.c
 +++ b/hw/usb/hcd-ehci.c
-@@ -858,6 +858,9 @@ void ehci_reset(void *opaque)
+@@ -37,6 +37,7 @@
+ #include "qemu/main-loop.h"
+ #include "system/runstate.h"
+ #include "qemu/log.h"
++#include "chipidea-udc.inc"
+
+ #define FRAME_TIMER_FREQ 1000
+ #define FRAME_TIMER_NS   (NANOSECONDS_PER_SECOND / FRAME_TIMER_FREQ)
+@@ -207,6 +208,10 @@ static inline void ehci_update_irq(EHCIState *s)
+ {
+     int level = 0;
+
++    if (s->nac) {
++        nac_irq(s);
++        return;
++    }
+     if ((s->usbsts & USBINTR_MASK) & s->usbintr) {
+         level = 1;
+     }
+@@ -858,6 +863,9 @@ void ehci_reset(void *opaque)
      USBDevice *devs[EHCI_PORTS];
- 
+
      trace_usb_ehci_reset();
 +    if (s->nac_otg) {
-+        s->nac_usbmode = s->nac_otgsc = s->nac_portsc = 0;
++        nac_reset(s);
 +    }
- 
+
      /*
       * Do the detach before touching portsc, so that it correctly gets send to
-@@ -964,6 +967,12 @@ static uint64_t ehci_port_read(void *ptr, hwaddr addr,
+@@ -917,6 +925,9 @@ static uint64_t ehci_opreg_read(void *ptr, hwaddr addr,
+     EHCIState *s = ptr;
      uint32_t val;
- 
+
++    if (nac_device(s)) {
++        return nac_read(s, 0x140 + addr);
++    }
+     switch (addr) {
+     case FRINDEX:
+         /* Round down to mult of 8, else it can go backwards on migration */
+@@ -964,6 +975,9 @@ static uint64_t ehci_port_read(void *ptr, hwaddr addr,
+     uint32_t val;
+
      val = (s->portsc[port] & ~PORTSC_PSPD) | ehci_port_speed_field(s, port);
-+    if (s->nac_otg) {
-+        if ((s->nac_usbmode & 3) == 2) {
-+            val = s->nac_portsc;
-+        }
-+        fprintf(stderr, "NAC_OTG PORTSC read %08x\n", val);
++    if (nac_device(s)) {
++        return nac_read(s, 0x184);
 +    }
      trace_usb_ehci_portsc_read(addr + s->portscbase, port, val);
      return val;
  }
-@@ -1006,6 +1015,14 @@ static void ehci_port_write(void *ptr, hwaddr addr,
+@@ -1006,6 +1020,10 @@ static void ehci_port_write(void *ptr, hwaddr addr,
      uint32_t old = *portsc;
      USBDevice *dev = s->ports[port].dev;
- 
-+    if (s->nac_otg) {
-+        fprintf(stderr, "NAC_OTG PORTSC write %08x\n", (unsigned)val);
-+        if ((s->nac_usbmode & 3) == 2) {
-+            /* PHY selection only. No fabricated connection or speed. */
-+            s->nac_portsc = val & 0xf0000000;
-+            return;
-+        }
+
++    if (nac_device(s)) {
++        nac_write(s, 0x184, val);
++        return;
 +    }
      /* PORTSC[27:26] is read-only: ehci_port_read() derives it from the
       * attached device, so never latch a guest write of those bits. */
      val &= ~PORTSC_PSPD;
+@@ -1062,6 +1080,11 @@ static void ehci_opreg_write(void *ptr, hwaddr addr,
+     uint32_t old = *mmio;
+     int i;
+
++    if (nac_device(s) || (s->nac_otg && addr == USBCMD &&
++                          (val & USBCMD_HCRESET) && !(s->nac_usbmode & 3))) {
++        nac_write(s, 0x140 + addr, val);
++        return;
++    }
+     trace_usb_ehci_opreg_write(addr + s->opregbase, addr2str(addr), val);
+
+     switch (addr) {
+@@ -2302,6 +2325,9 @@ static void ehci_work_bh(void *opaque)
+     uint64_t uframes, skipped_uframes;
+     int i;
+
++    if (nac_device(ehci)) {
++        return;
++    }
+     if (ehci->working) {
+         return;
+     }
+@@ -2580,6 +2606,7 @@ void usb_ehci_realize(EHCIState *s, DeviceState *dev, Error **errp)
+ void usb_ehci_unrealize(EHCIState *s, DeviceState *dev)
+ {
+     trace_usb_ehci_unrealize();
++    nac_destroy(s);
+
+     if (s->frame_timer) {
+         timer_free(s->frame_timer);
 diff --git a/hw/usb/hcd-ehci.h b/hw/usb/hcd-ehci.h
-index d038ee1..2004688 100644
+index d038ee1..2e632a9 100644
 --- a/hw/usb/hcd-ehci.h
 +++ b/hw/usb/hcd-ehci.h
-@@ -277,6 +277,8 @@ struct EHCIState {
+@@ -277,6 +277,9 @@ struct EHCIState {
          };
      };
      uint32_t portsc[EHCI_PORTS];
 +    bool nac_otg;
-+    uint32_t nac_usbmode, nac_otgsc, nac_portsc;
- 
++    uint32_t nac_usbmode;
++    struct NacUDC *nac;
+
      /*
       *  Internal states, shadow registers, etc
+@@ -317,6 +320,8 @@ void usb_ehci_finalize(EHCIState *s);
+ void usb_ehci_realize(EHCIState *s, DeviceState *dev, Error **errp);
+ void usb_ehci_unrealize(EHCIState *s, DeviceState *dev);
+ void ehci_reset(void *opaque);
++uint32_t nac_read(EHCIState *s, unsigned off);
++void nac_write(EHCIState *s, unsigned off, uint32_t val);
+
+ #define TYPE_PCI_EHCI "pci-ehci-usb"
+ OBJECT_DECLARE_SIMPLE_TYPE(EHCIPCIState, PCI_EHCI)
