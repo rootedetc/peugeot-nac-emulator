@@ -43,16 +43,29 @@ class Offscreen:
     def _open(self):
         egl, gl = self.egl, self.gl
         get = _bind(egl, "eglGetProcAddress", P, S)
+        initialize = _bind(egl, "eglInitialize", U, P, P, P)
         ptr = get(b"eglGetPlatformDisplayEXT")
-        if not ptr:
+        displays = []
+        if ptr:
+            platform = c.CFUNCTYPE(P, U, P, P)(ptr)
+            if sys.platform == "darwin":
+                # EGL_PLATFORM_ANGLE_ANGLE, TYPE_ANGLE, TYPE_METAL_ANGLE
+                displays.append(lambda: platform(0x3202, None, _ints(0x3203, 0x3489)))
+            else:
+                displays.append(lambda: platform(0x31DD, None, None))  # SURFACELESS_MESA
+        elif sys.platform == "darwin":
             raise RuntimeError("no EGL platform display extension")
-        platform = c.CFUNCTYPE(P, U, P, P)(ptr)
-        if sys.platform == "darwin":
-            # EGL_PLATFORM_ANGLE_ANGLE, TYPE_ANGLE, TYPE_METAL_ANGLE
-            d = platform(0x3202, None, _ints(0x3203, 0x3489))
-        else:
-            d = platform(0x31DD, None, None)  # EGL_PLATFORM_SURFACELESS_MESA
-        if not d or not _bind(egl, "eglInitialize", U, P, P, P)(d, None, None):
+        if sys.platform != "darwin":
+            # Headless Linux EGL implementations may lack the platform extension.
+            default_display = _bind(egl, "eglGetDisplay", P, P)
+            displays.append(lambda: default_display(None))
+        d = None
+        for make_display in displays:
+            candidate = make_display()
+            if candidate and initialize(candidate, None, None):
+                d = candidate
+                break
+        if not d:
             raise RuntimeError("cannot initialize EGL display")
         self.display = d
         config, count = P(), I()
@@ -70,21 +83,31 @@ class Offscreen:
         self.renderer = (_bind(gl, "glGetString", S, U)(0x1F01) or b"").decode(errors="replace")
         if sys.platform == "darwin" and "metal" not in self.renderer.lower():
             raise RuntimeError("ANGLE did not select Metal")
+        self._read_pixels = _bind(gl, "glReadPixels", None, I, I, I, I, U, U, P)
+        self._get_error = _bind(gl, "glGetError", U)
 
-    def read_bgra(self):
-        """Synchronous top-down BGRA8 for a little-endian ARGB8888 shm buffer."""
+    def read_rgba(self):
+        """Synchronous top-down RGBA8 readback."""
         if not self.context:
             raise RuntimeError("closed context")
         stride = self.width * 4
-        src = bytearray(stride * self.height)
-        pixels = (c.c_ubyte * len(src)).from_buffer(src)
-        _bind(self.gl, "glReadPixels", None, I, I, I, I, U, U, P)(
-            0, 0, self.width, self.height, 0x1908, 0x1401, pixels)
-        error = _bind(self.gl, "glGetError", U)()
+        total = stride * self.height
+        if total > 16 << 20:
+            raise RuntimeError("readback exceeds bound")
+        src = bytearray(total)
+        pixels = (c.c_ubyte * total).from_buffer(src)
+        self._read_pixels(0, 0, self.width, self.height, 0x1908, 0x1401, pixels)
+        error = self._get_error()
         if error:
             raise RuntimeError(f"GLES error {error:#x}")
+        return b"".join(memoryview(src)[y:y+stride]
+                        for y in range(total - stride, -1, -stride))
+
+    def read_bgra(self):
+        """Synchronous top-down BGRA8 for a little-endian ARGB8888 shm buffer."""
+        src = bytearray(self.read_rgba())
         src[0::4], src[2::4] = src[2::4], src[0::4]
-        return b"".join(memoryview(src)[y:y+stride] for y in range(len(src)-stride, -1, -stride))
+        return bytes(src)
 
     def close(self):
         d = self.display
@@ -95,7 +118,8 @@ class Offscreen:
             if self.surface:
                 _bind(self.egl, "eglDestroySurface", U, P, P)(d, self.surface)
             _bind(self.egl, "eglTerminate", U, P)(d)
-            self.display = self.context = self.surface = None
+        self.display = self.context = self.surface = None
+        self._read_pixels = self._get_error = None
 
     def __enter__(self):
         return self
