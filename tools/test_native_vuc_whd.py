@@ -65,6 +65,7 @@ class WhdAssets(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             lib = Path(tmp) / "libGAL.so"
             lib.write_bytes(b"fixture")
+            (Path(tmp) / "base").write_bytes(b"base fixture")
             out = Path(tmp) / "overlay.gz"
             def build(sync, late, retry="0"):
                 with patch.dict(os.environ, NAC_NATIVE_VUC_SYNC=sync,
