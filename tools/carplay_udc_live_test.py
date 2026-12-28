@@ -122,6 +122,10 @@ sample() {{
 
 echo "NAC_UDC_HOOK_BEGIN gadget={gadget}"
 ls -la /sys/class/udc /sys/bus/platform/devices/ci_hdrc* 2>&1 || true
+ls -la /sys/bus/platform/devices/ci_hdrc.0/ /sys/class/udc/ci_hdrc.0/ 2>&1 || true
+for f in /sys/class/udc/ci_hdrc.0/state /sys/class/udc/ci_hdrc.0/current_speed /sys/class/udc/ci_hdrc.0/function /sys/bus/platform/devices/ci_hdrc.0/role; do
+    if [ -r "$f" ]; then echo "NAC_UDC_ATTR $f=$(cat "$f" 2>/dev/null)"; fi
+done
 dmesg | grep -iE 'ci_hdrc|udc|otg|gadget|usb0|2184000' 2>&1 || true
 
 sample before
