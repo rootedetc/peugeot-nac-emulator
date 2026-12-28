@@ -15,7 +15,104 @@ use std::thread;
 use crate::config::{LauncherConfig, VALID_MEMORY_OPTIONS};
 
 pub const FW_SUBDIR: &str = "firmware/w4-44.07.33.32";
+pub const PATCH_STAMP_FILENAME: &str = ".nac-patches-sha256";
 const MAX_LOG_LINES: usize = 500;
+
+/// Health status of the installed native QEMU binary relative to current patches.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QemuHealth {
+    Current,
+    MissingPatches(String),
+    Outdated(String),
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+/// Build a sorted `<sha256>  <filename>\n` manifest for `tools/patches/*.patch`.
+fn compute_patches_manifest(patch_dir: &Path) -> Option<String> {
+    let entries = fs::read_dir(patch_dir).ok()?;
+    let mut patches: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("patch"))
+        .collect();
+    if patches.is_empty() {
+        return None;
+    }
+    patches.sort();
+    let mut out = String::new();
+    for patch in patches {
+        let name = patch.file_name()?.to_str()?;
+        let hash = crate::updater::compute_file_sha256(&patch).ok()?;
+        out.push_str(&format!("{hash}  {name}\n"));
+    }
+    Some(out)
+}
+
+fn newest_patch_mtime(patch_dir: &Path) -> Option<std::time::SystemTime> {
+    let entries = fs::read_dir(patch_dir).ok()?;
+    entries
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("patch"))
+        .filter_map(|p| fs::metadata(p).and_then(|m| m.modified()).ok())
+        .max()
+}
+
+/// Inspect an installed `qemu-system-arm` binary for required NAC patches and staleness.
+pub fn check_qemu_health(qemu_path: &Path, repo_root: &Path) -> QemuHealth {
+    let Ok(bytes) = fs::read(qemu_path) else {
+        return QemuHealth::MissingPatches("could not read QEMU binary".to_string());
+    };
+    let has_gal2d = contains_bytes(&bytes, b"nac-gal2d");
+    let has_vuc = contains_bytes(&bytes, b"NAC_NATIVE_VUC_SYNC");
+    if !has_gal2d || !has_vuc {
+        let mut missing = Vec::new();
+        if !has_gal2d {
+            missing.push("nac-gal2d");
+        }
+        if !has_vuc {
+            missing.push("VUC sync");
+        }
+        return QemuHealth::MissingPatches(format!("missing {}", missing.join(" and ")));
+    }
+
+    let patch_dir = repo_root.join("tools").join("patches");
+    if !patch_dir.is_dir() {
+        return QemuHealth::Current;
+    }
+
+    let stamp_path = qemu_path
+        .parent()
+        .map(|dir| dir.join(PATCH_STAMP_FILENAME));
+    if let Some(stamp_path) = stamp_path {
+        if let Ok(installed_manifest) = fs::read_to_string(&stamp_path) {
+            if let Some(expected_manifest) = compute_patches_manifest(&patch_dir) {
+                if installed_manifest.trim() == expected_manifest.trim() {
+                    return QemuHealth::Current;
+                }
+                return QemuHealth::Outdated("newer QEMU patches available".to_string());
+            }
+        }
+    }
+
+    if let (Ok(bin_meta), Some(newest_patch)) =
+        (fs::metadata(qemu_path), newest_patch_mtime(&patch_dir))
+    {
+        if let Ok(bin_mtime) = bin_meta.modified() {
+            if bin_mtime < newest_patch {
+                return QemuHealth::Outdated("built before latest QEMU patches".to_string());
+            }
+        }
+    }
+
+    QemuHealth::Current
+}
 
 /// High-level readiness state for the launcher's primary button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -758,5 +855,34 @@ mod tests {
             build_qemu_command(),
             vec!["sh", "tools/build_qemu_native.sh"]
         );
+    }
+
+    #[test]
+    fn check_qemu_health_detects_missing_markers_and_patch_mismatch() {
+        let tmp = make_temp_dir("qemu-health");
+        let patch_dir = tmp.join("tools").join("patches");
+        fs::create_dir_all(&patch_dir).unwrap();
+        let patch = patch_dir.join("01-test.patch");
+        fs::write(&patch, "diff --git a/x b/x\n").unwrap();
+
+        let qemu = tmp.join("qemu-system-arm");
+        fs::write(&qemu, b"plain qemu binary").unwrap();
+        assert!(matches!(
+            check_qemu_health(&qemu, &tmp),
+            QemuHealth::MissingPatches(_)
+        ));
+
+        fs::write(&qemu, b"nac-gal2d NAC_NATIVE_VUC_SYNC").unwrap();
+        let manifest = compute_patches_manifest(&patch_dir).unwrap();
+        fs::write(tmp.join(PATCH_STAMP_FILENAME), &manifest).unwrap();
+        assert_eq!(check_qemu_health(&qemu, &tmp), QemuHealth::Current);
+
+        fs::write(&patch, "diff --git a/x b/x\n+new line\n").unwrap();
+        assert!(matches!(
+            check_qemu_health(&qemu, &tmp),
+            QemuHealth::Outdated(_)
+        ));
+
+        fs::remove_dir_all(tmp).unwrap();
     }
 }

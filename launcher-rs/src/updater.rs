@@ -648,7 +648,7 @@ fn download_file_https(url: &str, dest: &Path, timeout_secs: &str) -> Result<(),
     Ok(())
 }
 
-fn compute_file_sha256(path: &Path) -> Result<String, String> {
+pub(crate) fn compute_file_sha256(path: &Path) -> Result<String, String> {
     #[cfg(target_os = "macos")]
     let candidates: &[(&str, &[&str])] = &[("shasum", &["-a", "256"]), ("sha256sum", &[])];
     #[cfg(not(target_os = "macos"))]

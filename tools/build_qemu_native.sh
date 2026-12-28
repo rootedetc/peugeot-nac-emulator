@@ -221,3 +221,15 @@ chmod +x "$dest/qemu-system-arm"
 mkdir -p "$dest/include"
 rm -f "$dest/include/qemu-plugin.h"
 cp ../include/plugins/qemu-plugin.h "$dest/include/"
+# Stamp the exact patch-set SHA-256 manifest so the launcher can warn users
+# when their installed QEMU predates newer repository patches.
+python3 - "$here/patches" "$dest/.nac-patches-sha256" <<'PY'
+import hashlib, pathlib, sys
+patch_dir = pathlib.Path(sys.argv[1])
+out_path = pathlib.Path(sys.argv[2])
+lines = []
+for p in sorted(patch_dir.glob("*.patch")):
+    h = hashlib.sha256(p.read_bytes()).hexdigest()
+    lines.append(f"{h}  {p.name}\n")
+out_path.write_text("".join(lines), encoding="utf-8")
+PY

@@ -23,8 +23,9 @@ use config::{
     save_config,
 };
 use runner::{
-    ActionState, ManagedProcess, SetupStatus, build_launch_command, build_qemu_command,
-    current_env_map, detect_setup_status, find_repo_root, list_guest_hooks,
+    ActionState, ManagedProcess, QemuHealth, SetupStatus, build_launch_command, build_qemu_command,
+    check_qemu_health, current_env_map, detect_qemu_binary, detect_setup_status, find_repo_root,
+    list_guest_hooks,
 };
 use updater::{
     ReleaseInfo, UpdateState, check_for_update, download_and_install_update, relaunch_app,
@@ -74,6 +75,8 @@ struct NacLauncher {
     error_message: Option<String>,
     polling: Option<gpui::Task<()>>,
     update_state: UpdateState,
+    qemu_health: Option<QemuHealth>,
+    was_building: bool,
 }
 
 impl NacLauncher {
@@ -109,9 +112,34 @@ impl NacLauncher {
             error_message: None,
             polling: None,
             update_state: UpdateState::Idle,
+            qemu_health: None,
+            was_building: false,
         };
+        this.refresh_qemu_health(cx);
         this.start_update_check(cx);
         this
+    }
+
+    fn refresh_qemu_health(&mut self, cx: &mut Context<Self>) {
+        let env_map = current_env_map();
+        let home = dirs::home_dir();
+        let qemu_path = detect_qemu_binary(&self.config.qemu_bin, &env_map, home.as_deref());
+        let Some(qemu_path) = qemu_path else {
+            self.qemu_health = None;
+            return;
+        };
+        let repo_root = self.repo_root.clone();
+        cx.spawn(async move |this, cx| {
+            let health = cx
+                .background_executor()
+                .spawn(async move { check_qemu_health(&qemu_path, &repo_root) })
+                .await;
+            let _ = this.update(cx, |launcher, cx| {
+                launcher.qemu_health = Some(health);
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn start_update_check(&mut self, cx: &mut Context<Self>) {
@@ -187,6 +215,10 @@ impl NacLauncher {
                     .update(cx, |launcher, cx| {
                         let emu_running = launcher.emu_proc.is_running();
                         let build_running = launcher.build_proc.is_running();
+                        if launcher.was_building && !build_running {
+                            launcher.refresh_qemu_health(cx);
+                        }
+                        launcher.was_building = build_running;
                         cx.notify();
                         if !emu_running && !build_running {
                             launcher.polling = None;
@@ -272,6 +304,7 @@ impl NacLauncher {
             self.error_message = Some(err);
         } else {
             self.show_build = true;
+            self.was_building = true;
             self.log_scroll.scroll_to_bottom();
             self.ensure_polling(cx);
         }
@@ -579,6 +612,61 @@ impl NacLauncher {
             .min_h_0()
             .px(px(20.));
         if let Some(banner) = update_banner {
+            content = content.child(banner);
+        }
+        let qemu_warning_banner = if building {
+            None
+        } else {
+            match &self.qemu_health {
+                Some(QemuHealth::Outdated(reason)) | Some(QemuHealth::MissingPatches(reason)) => {
+                    let message = if matches!(self.qemu_health, Some(QemuHealth::MissingPatches(_)))
+                    {
+                        format!("QEMU is missing patches ({reason})")
+                    } else {
+                        format!("QEMU is outdated ({reason})")
+                    };
+                    Some(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .px(px(14.))
+                            .py(px(10.))
+                            .mt(px(10.))
+                            .rounded(px(8.))
+                            .bg(rgb(SURFACE))
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(TEXT))
+                                    .child(message),
+                            )
+                            .child(
+                                div()
+                                    .id("rebuild-qemu-banner-btn")
+                                    .flex_shrink_0()
+                                    .cursor_pointer()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(TEXT))
+                                    .hover(|d| d.text_color(rgb(0xffffff)))
+                                    .child("Rebuild QEMU")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.start_qemu_build(cx);
+                                    })),
+                            )
+                            .into_any_element(),
+                    )
+                }
+                _ => None,
+            }
+        };
+        if let Some(banner) = qemu_warning_banner {
             content = content.child(banner);
         }
         content
