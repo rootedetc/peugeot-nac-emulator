@@ -134,7 +134,7 @@ extern void  *memcpy(void *d, const void *s, gctSIZE_T n);
 extern void  *memset(void *s, int c, gctSIZE_T n);
 extern int    strcmp(const char *a, const char *b);
 extern char  *getenv(const char *name);
-extern int    write(int fd, const void *buf, unsigned long n);
+extern long   write(int fd, const void *buf, unsigned long n);
 /* Fork-safe engine lock (see eng_lock): the owner's PID distinguishes a
  * contended lock from one inherited across fork(). Both are plain libc calls
  * that touch no device; the shim still cannot open/ioctl/mmap anything. */
@@ -1244,13 +1244,16 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
 /* ------------------------------------------------------------------------ */
 /* Optional host-side 2D offload ("nac-gal2d" MMIO window).                  */
 /*                                                                          */
-/* The rectangles below (solid fill, 1:1 same-format copy, 1:1 straight      */
-/* source-over) are the whole cost of winston's compositing, and executing   */
-/* them pixel-by-pixel inside emulated ARMv7 TCG is the UI bottleneck.  The  */
-/* emulator's `nac-gal2d` device (hw/misc/nac-gal2d.c, added by               */
-/* tools/patches/qemu-11.1.4-nac-gal2d.patch, mapped at 0x0204c000 in the    */
-/* i.MX6 AIPS-1 hole) performs exactly these rectangles straight on guest    */
-/* RAM at host speed.                                                       */
+/* The rectangles below (solid fill, 1:1 same-format copy, straight /      */
+/* premultiplied source-over with optional global opacity, and nearest-     */
+/* neighbour scaled draws) are the whole cost of winston's compositing, and */
+/* executing them pixel-by-pixel inside emulated ARMv7 TCG is the UI        */
+/* bottleneck.  The emulator's `nac-gal2d` device (hw/misc/nac-gal2d.c,      */
+/* added by tools/patches/qemu-11.1.4-nac-gal2d.patch, mapped at 0x0204c000  */
+/* in the i.MX6 AIPS-1 hole) performs exactly these rectangles straight on   */
+/* guest RAM at host speed.  VERSION 3 adds commands 4/5 (global opacity,   */
+/* premultiplied source-over, scaled sampling); older devices cleanly fall  */
+/* back to the software loop.                                               */
 /*                                                                          */
 /* This library never maps or opens anything: it consumes an ALREADY-MAPPED  */
 /* 4 KiB window handed to it in the environment by the runtime lane          */
@@ -1276,8 +1279,9 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
 /*     through the vCPU page tables.  This is the majority of real client    */
 /*     traffic - with the physical-only rule, 100% of wl_shm blits stayed in */
 /*     the software loop;                                                     */
-/*   - the rectangle is 1:1, inside both surfaces' registered width, with    */
-/*     matching bytes per pixel (4 for the blend);                           */
+/*   - the rectangle is inside both surfaces' registered width, with         */
+/*     matching bytes per pixel (4 for blends; VERSION 3 also permits       */
+/*     nearest-neighbour scaling with the exact srcwalk fixed-point math);  */
 /*   - the device reports OK and the pixel count it painted.                 */
 /* ------------------------------------------------------------------------ */
 
@@ -1303,14 +1307,27 @@ static void blit_band_argb_scaled(struct shim_surf *src, struct shim_surf *dst,
  * it has read VERSION >= 2 from the window. */
 #define GAL2D_FLAG_SRC_GVA   1u
 #define GAL2D_VERSION_GVA    2u
+/* VERSION 3 adds global-opacity / premultiplied blends and nearest-neighbour
+ * scaled draws through commands 4/5.  It reuses the otherwise unused bits of
+ * SRC_ALPHA/BPP/FILL_COLOR/FLAGS so the command/register ABI and the QEMU
+ * device VMState stay byte-identical for the old commands 1..3. */
+#define GAL2D_VERSION_EXT    3u
+#define GAL2D_FLAG_SCALED    0x80000000u
+#define GAL2D_ALPHA_SRC_OPAQUE 0x00000100u
+#define GAL2D_ALPHA_KEEP_TOP   0x00000200u
 
 #define GAL2D_PAGE_BYTES     4096u         /* guest page = source translate unit */
 
 #define GAL2D_CMD_FILL        1u
 #define GAL2D_CMD_BLIT_COPY   2u
 #define GAL2D_CMD_BLIT_BLEND  3u
+#define GAL2D_CMD_BLIT_BLEND_OPACITY 4u
+#define GAL2D_CMD_BLIT_BLEND_PREMULT 5u
 
 #define GAL2D_STATUS_OK       0u
+#define GAL2D_STATUS_EPARAM   1u
+#define GAL2D_STATUS_EBOUNDS  2u
+#define GAL2D_STATUS_ENOTSUP  3u
 #define GAL2D_R_BATCH         0x3cu
 #define GAL2D_BATCH_MAGIC     0x42415431u
 #define GAL2D_SLOTS           16u
@@ -1340,6 +1357,7 @@ extern volatile gctUINT32 *nac_gal2d_host_window(gctUINT32 addr);
 static volatile gctUINT32 *g_gal2d;      /* register window, or 0          */
 static int g_gal2d_state = -1;           /* -1 unprobed, 0 absent, 1 usable */
 static gctUINT32 g_gal2d_version;        /* R_VERSION read at probe time   */
+static int g_gal2d_ext = -1;             /* -1 probe, 0 unsupported, 1 ok  */
 static int g_gal2d_reported;
 
 /* Shadow of the last value written to each parameter register.  The device
@@ -1351,7 +1369,7 @@ static struct {
     gctUINT32 width, height, bpp;
     gctUINT32 dst_addr, dst_stride;
     gctUINT32 src_addr, src_stride;
-    gctUINT32 src_alpha, flags;
+    gctUINT32 src_alpha, flags, fill_color;
 } g_gal2d_cregs;
 static int g_gal2d_cache_valid;
 
@@ -1469,7 +1487,9 @@ static void gal2d_stats_tick(void) {
 static void gal2d_stats_hit(gctUINT32 cmd) {
     if (!gal2d_stats_on()) return;
     g_gal2d_st_hit++;
-    if (cmd == GAL2D_CMD_BLIT_BLEND) g_gal2d_st_blend++;
+    if (cmd == GAL2D_CMD_BLIT_BLEND ||
+        cmd == GAL2D_CMD_BLIT_BLEND_OPACITY ||
+        cmd == GAL2D_CMD_BLIT_BLEND_PREMULT) g_gal2d_st_blend++;
     else g_gal2d_st_copy++;
     gal2d_stats_tick();
 }
@@ -1713,19 +1733,44 @@ static int gal2d_submit(struct gal2d_ring *q) {
     return 1;
 }
 
+/* Extended blend parameters: the packed register fields for VERSION 3
+ * commands 4/5 plus the 1:1 defaults used by the original commands 1..3. */
+struct gal2d_blit_opts {
+    int sw, sh;             /* source rectangle extent (0 = w/h)          */
+    int orig_dw, orig_dh;   /* original destination rect (0 = w/h)        */
+    int ox, oy;             /* clip/damage offset into destination rect   */
+    int opacity;            /* global source alpha 0..255                 */
+    int src_opaque;         /* source X8 / opaque regardless of high byte */
+    int keep_top;           /* preserve source high byte on opaque copy   */
+    int scaled;             /* nearest-neighbour sampling (FLAGS scaled)  */
+};
+
 /* With a queue, success means staged only. Otherwise the command has
  * completed and both status and pixel count have been checked. */
-static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
-                      int sx, int sy, int dx, int dy, int w, int h,
-                      gctUINT32 cmd, struct gal2d_ring *q) {
+static int gal2d_blit_ex(const struct shim_surf *src,
+                         const struct shim_surf *dst,
+                         int sx, int sy, int dx, int dy, int w, int h,
+                         gctUINT32 cmd, const struct gal2d_blit_opts *opt,
+                         struct gal2d_ring *q) {
     unsigned long long saddr, daddr;
     int bpp_bytes, src_gva = 0;
+    int scaled = (opt && opt->scaled) ? 1 : 0;
+    int sw = scaled && opt ? opt->sw : w;
+    int sh = scaled && opt ? opt->sh : h;
     gctUINT32 status, pixels, span;
+    gctUINT32 color_reg = 0u, alpha_reg = 255u, bpp_reg, flags_reg;
 
     if (!gal2d_usable()) {
         gal2d_stats_miss(&g_gal2d_st_mmio);
         return 0;
     }
+    /* VERSION >= 3 devices advertise the extended commands.  Against an
+     * older device, probe once with the command code itself: an old device
+     * rejects cmd 4/5 with STATUS=1/3 before painting, so the first refusal
+     * pins g_gal2d_ext=0 and every later blit stays on the software path. */
+    if (cmd >= GAL2D_CMD_BLIT_BLEND_OPACITY &&
+        g_gal2d_version < GAL2D_VERSION_EXT && g_gal2d_ext == 0)
+        return 0;
     if (!src || !dst || !src->logical || !dst->logical) {
         gal2d_stats_miss(0);
         return 0;
@@ -1747,7 +1792,8 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
         }
         src_gva = 1;
     }
-    if (sx < 0 || sy < 0 || dx < 0 || dy < 0 || w <= 0 || h <= 0) {
+    if (sx < 0 || sy < 0 || dx < 0 || dy < 0 || w <= 0 || h <= 0 ||
+        sw <= 0 || sh <= 0) {
         gal2d_stats_miss(0);
         return 0;
     }
@@ -1755,7 +1801,7 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
         gal2d_stats_miss(0);
         return 0;
     }
-    if (src->w > 0 && sx + w > src->w) {
+    if (src->w > 0 && sx + sw > src->w) {
         gal2d_stats_miss(0);
         return 0;
     }
@@ -1768,9 +1814,45 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
         gal2d_stats_miss(&g_gal2d_st_fmt);
         return 0;
     }
-    if (cmd == GAL2D_CMD_BLIT_BLEND && bpp_bytes != 4) {
+    if ((cmd == GAL2D_CMD_BLIT_BLEND ||
+         cmd >= GAL2D_CMD_BLIT_BLEND_OPACITY) && bpp_bytes != 4) {
         gal2d_stats_miss(&g_gal2d_st_fmt);
         return 0;
+    }
+    bpp_reg = (gctUINT32)bpp_bytes;
+    if (cmd >= GAL2D_CMD_BLIT_BLEND_OPACITY) {
+        if (!opt || opt->opacity < 0 || opt->opacity > 255) {
+            gal2d_stats_miss(0);
+            return 0;
+        }
+        if (!scaled && (sw != w || sh != h)) {
+            gal2d_stats_miss(0);
+            return 0;
+        }
+        alpha_reg = (gctUINT32)opt->opacity |
+            (opt->src_opaque ? GAL2D_ALPHA_SRC_OPAQUE : 0u) |
+            (opt->keep_top ? GAL2D_ALPHA_KEEP_TOP : 0u);
+        flags_reg = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
+        if (scaled) {
+            if (sw > 16384 || sh > 16384 ||
+                opt->orig_dw <= 0 || opt->orig_dh <= 0 ||
+                opt->orig_dw > 0xffff || opt->orig_dh > 0xffff ||
+                opt->ox < 0 || opt->oy < 0 ||
+                opt->ox > 0x7fff || opt->oy > 0x7fff ||
+                opt->ox + w > opt->orig_dw ||
+                opt->oy + h > opt->orig_dh) {
+                gal2d_stats_miss(0);
+                return 0;
+            }
+            color_reg = (gctUINT32)sw | ((gctUINT32)sh << 16);
+            alpha_reg |= (gctUINT32)opt->orig_dh << 16;
+            bpp_reg |= (gctUINT32)opt->orig_dw << 16;
+            flags_reg |= ((gctUINT32)opt->ox << 1) |
+                         ((gctUINT32)opt->oy << 16) |
+                         GAL2D_FLAG_SCALED;
+        }
+    } else {
+        flags_reg = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
     }
     if (src_gva) {
         saddr = (unsigned long long)(gal_uintptr)src->logical
@@ -1799,18 +1881,32 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
         return 0;
     }
 #endif
-    if (w > 16384 || h > 16384 ||
-        (unsigned long long)(h - 1) * src->stride + w * bpp_bytes >
+    if (w > 16384 || h > 16384 || sw > 16384 || sh > 16384 ||
+        (unsigned long long)(sh - 1) * src->stride +
+            (unsigned long long)sw * bpp_bytes >
             0x100000000ull - (gctUINT32)saddr ||
         (unsigned long long)(h - 1) * dst->stride + w * bpp_bytes >
-            0x100000000ull - daddr)
-        return 0;
-    span = (gctUINT32)((unsigned long long)(h - 1) *
-                       (unsigned long long)src->stride +
-                       (unsigned long long)w * (unsigned long long)bpp_bytes);
-    if (span < (gctUINT32)(w * bpp_bytes)) {
+            0x100000000ull - daddr) {
         gal2d_stats_miss(0);
-        return 0;   /* overflow */
+        return 0;
+    }
+    if (scaled) {
+        span = (gctUINT32)((unsigned long long)(sh - 1) *
+                           (unsigned long long)src->stride +
+                           (unsigned long long)sw *
+                           (unsigned long long)bpp_bytes);
+        if (span < (gctUINT32)(sw * bpp_bytes)) {
+            gal2d_stats_miss(0);
+            return 0;   /* overflow */
+        }
+    } else {
+        span = (gctUINT32)((unsigned long long)(h - 1) *
+                           (unsigned long long)src->stride +
+                           (unsigned long long)w * (unsigned long long)bpp_bytes);
+        if (span < (gctUINT32)(w * bpp_bytes)) {
+            gal2d_stats_miss(0);
+            return 0;   /* overflow */
+        }
     }
     /* Device copy is a forward row memcpy.  Overlapping source/destination
      * spans stay on the software path so a same-surface blit cannot tear. */
@@ -1840,7 +1936,7 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
             const struct gal2d_desc *prior =
                 &q->slots[(q->head + i) % GAL2D_SLOTS];
             gctUINT32 bytes = (prior->h - 1) * prior->dstride +
-                              prior->w * prior->bpp;
+                              prior->w * (prior->bpp & 7u);
             if (spans_overlap((const unsigned char *)(gal_uintptr)saddr, span,
                               dst->logical + (prior->dst - dst->physical), bytes))
                 return 0;
@@ -1853,8 +1949,8 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
         gctUINT32 slot;
         slot = (q->head + q->count) % GAL2D_SLOTS;
         q->slots[slot] = (struct gal2d_desc){
-            cmd, w, h, daddr, dst->stride, saddr, src->stride, 0, 255,
-            bpp_bytes, src_gva ? GAL2D_FLAG_SRC_GVA : 0u
+            cmd, w, h, daddr, dst->stride, saddr, src->stride,
+            color_reg, alpha_reg, bpp_reg, flags_reg
         };
         q->count++;
         return 1;
@@ -1874,9 +1970,9 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     } else {
         skipped++;
     }
-    if (!g_gal2d_cache_valid || g_gal2d_cregs.bpp != (gctUINT32)bpp_bytes) {
-        g_gal2d[GAL2D_R_BPP / 4]        = (gctUINT32)bpp_bytes;
-        g_gal2d_cregs.bpp = (gctUINT32)bpp_bytes;
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.bpp != bpp_reg) {
+        g_gal2d[GAL2D_R_BPP / 4]        = bpp_reg;
+        g_gal2d_cregs.bpp = bpp_reg;
     } else {
         skipped++;
     }
@@ -1906,17 +2002,27 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     } else {
         skipped++;
     }
-    if (!g_gal2d_cache_valid || g_gal2d_cregs.src_alpha != 255u) {
-        g_gal2d[GAL2D_R_SRC_ALPHA / 4]  = 255u;   /* the software path has none */
-        g_gal2d_cregs.src_alpha = 255u;
+    if (scaled) {
+        if (!g_gal2d_cache_valid ||
+            g_gal2d_cregs.fill_color != color_reg) {
+            g_gal2d[GAL2D_R_FILL_COLOR / 4] = color_reg;
+            g_gal2d_cregs.fill_color = color_reg;
+        } else {
+            skipped++;
+        }
+    }
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.src_alpha != alpha_reg) {
+        g_gal2d[GAL2D_R_SRC_ALPHA / 4]  = alpha_reg;
+        g_gal2d_cregs.src_alpha = alpha_reg;
     } else {
         skipped++;
     }
-    if (!g_gal2d_cache_valid ||
-        g_gal2d_cregs.flags != (src_gva ? GAL2D_FLAG_SRC_GVA : 0u)) {
+    if (!g_gal2d_cache_valid || g_gal2d_cregs.flags != flags_reg) {
         if (g_gal2d_version >= GAL2D_VERSION_GVA)
         g_gal2d[GAL2D_R_FLAGS / 4]  = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
-        g_gal2d_cregs.flags = src_gva ? GAL2D_FLAG_SRC_GVA : 0u;
+        if (flags_reg & ~GAL2D_FLAG_SRC_GVA)
+            g_gal2d[GAL2D_R_FLAGS / 4] = flags_reg;
+        g_gal2d_cregs.flags = flags_reg;
     } else {
         skipped++;
     }
@@ -1927,12 +2033,36 @@ static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
     status = g_gal2d[GAL2D_R_STATUS / 4];
     pixels = g_gal2d[GAL2D_R_PIXELS / 4];
     if (status != GAL2D_STATUS_OK || pixels != (gctUINT32)(w * h)) {
+        if (cmd >= GAL2D_CMD_BLIT_BLEND_OPACITY &&
+            g_gal2d_version < GAL2D_VERSION_EXT &&
+            (status == GAL2D_STATUS_EPARAM ||
+             status == GAL2D_STATUS_ENOTSUP))
+            g_gal2d_ext = 0;   /* older device: stay in software */
         trace_once("gal: gal2d refused, software path\n");
         gal2d_stats_miss(&g_gal2d_st_status);
         return 0;
     }
+    if (cmd >= GAL2D_CMD_BLIT_BLEND_OPACITY)
+        g_gal2d_ext = 1;
     gal2d_completed(cmd);
     return 1;
+}
+
+static int gal2d_blit(const struct shim_surf *src, const struct shim_surf *dst,
+                      int sx, int sy, int dx, int dy, int w, int h,
+                      gctUINT32 cmd, struct gal2d_ring *q) {
+    struct gal2d_blit_opts opt;
+    opt.sw = w;
+    opt.sh = h;
+    opt.orig_dw = w;
+    opt.orig_dh = h;
+    opt.ox = 0;
+    opt.oy = 0;
+    opt.opacity = 255;
+    opt.src_opaque = 0;
+    opt.keep_top = 0;
+    opt.scaled = 0;
+    return gal2d_blit_ex(src, dst, sx, sy, dx, dy, w, h, cmd, &opt, q);
 }
 
 static void blit_region(struct shim_surf *src, struct shim_surf *dst,
@@ -2019,27 +2149,50 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
          * A8R8G8B8 or X8R8G8B8 destination.  Both destinations take the same
          * 0xff000000 | rgb output from the straight blend (X8 just discards
          * alpha), while an X8R8G8B8 source is opaque regardless of its padding
-         * byte, which the device would read as alpha.  Premultiplied blending
-         * also has no device equivalent. */
+         * byte, which the device would read as alpha.  VERSION 3 also offloads
+         * global opacity, premultiplied blending and X8 sources through the
+         * extended commands (the old BLIT_COPY/BLEND commands stay unchanged
+         * for older devices). */
         int device_blend = g_2d.alpha_enable && opacity == 255 && straight &&
             src->format == GAL_FMT_A8R8G8B8 && gal_word_argb(dst->format);
         /* Opaque X8R8G8B8 -> A8R8G8B8 onto a real framebuffer.  LCDIF
          * scanout (imx6ul_lcdif_draw_line_xrgb8888) reads only RGB; GAL2D
          * BLIT_BLEND writes dest RGB and forces dest alpha to 255 without
-         * using the previous dest alpha.  BLIT_COPY therefore matches the
-         * visible result of the software path, which additionally stores
-         * 0xff in dest byte 3.  Restrict to real FB destinations
-         * (physical && !phys_size); gal2d_blit already enforces that. */
+         * using the previous dest alpha.  On older devices BLIT_COPY matches
+         * the visible result of the software path; VERSION 3 uses the exact
+         * extended opaque copy that also forces the top byte to 0xff. */
         int device_copy_xrgb = opacity == 255 && bpp_bytes == 4 && in_bounds &&
             src->format == GAL_FMT_X8R8G8B8 &&
             dst->format == GAL_FMT_A8R8G8B8;
-        if (device_copy_xrgb &&
-            gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
-                       GAL2D_CMD_BLIT_COPY, q))
-            return;
+        int word_blit = bpp_bytes == 4 && in_bounds &&
+            gal_word_argb(src->format) && gal_word_argb(dst->format);
         if (device_blend &&
             gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
                        GAL2D_CMD_BLIT_BLEND, q))
+            return;
+        if (word_blit && !device_blend) {
+            struct gal2d_blit_opts eopt;
+            int src_a8 = src->format == GAL_FMT_A8R8G8B8;
+            gctUINT32 ext_cmd = straight ? GAL2D_CMD_BLIT_BLEND_OPACITY
+                                         : GAL2D_CMD_BLIT_BLEND_PREMULT;
+            eopt.sw = dw;
+            eopt.sh = dh;
+            eopt.orig_dw = dw;
+            eopt.orig_dh = dh;
+            eopt.ox = 0;
+            eopt.oy = 0;
+            eopt.opacity = opacity;
+            eopt.src_opaque = !(src_a8 && g_2d.alpha_enable);
+            eopt.keep_top = src_a8 &&
+                dst->format == GAL_FMT_A8R8G8B8 && !g_2d.alpha_enable;
+            eopt.scaled = 0;
+            if (gal2d_blit_ex(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
+                              ext_cmd, &eopt, q))
+                return;
+        }
+        if (device_copy_xrgb &&
+            gal2d_blit(src, dst, sx0, sy0, dr.left, dr.top, dw, dh,
+                       GAL2D_CMD_BLIT_COPY, q))
             return;
         if (q) return; /* preparation cannot paint in software */
         if (!device_blend && !device_copy_xrgb && gal2d_stats_on()) {
@@ -2076,6 +2229,48 @@ static void blit_region(struct shim_surf *src, struct shim_surf *dst,
                 }
             }
             return;
+        }
+    }
+    if (sw != orig_dw || sh != orig_dh) {
+        int sbpp = (src->bpp % 8 == 0) ? src->bpp / 8 : 0;
+        if (sbpp == 4 && dst->bpp == src->bpp &&
+            gal_word_argb(src->format) && gal_word_argb(dst->format)) {
+            int maxsx = sr.left +
+                (int)softdiv((gctUINT32)((dr.left + dw - 1 - dr_in->left) * sw),
+                             (gctUINT32)orig_dw);
+            int maxsy = sr.top +
+                (int)softdiv((gctUINT32)((dr.top + dh - 1 - dr_in->top) * sh),
+                             (gctUINT32)orig_dh);
+            int ox = dr.left - dr_in->left;
+            int oy = dr.top - dr_in->top;
+            if ((src->w <= 0 || maxsx < src->w) &&
+                (src->h <= 0 || maxsy < src->h) &&
+                (dst->w <= 0 || dr.left + dw <= dst->w) &&
+                sw <= 16384 && sh <= 16384 &&
+                orig_dw <= 32768 && orig_dh <= 32768 &&
+                ox >= 0 && oy >= 0 && ox <= 0x7fff && oy <= 0x7fff) {
+                struct gal2d_blit_opts eopt;
+                int src_a8 = src->format == GAL_FMT_A8R8G8B8;
+                int src_opaque = !(src_a8 && g_2d.alpha_enable);
+                gctUINT32 ext_cmd =
+                    (straight || (src_opaque && opacity == 255)) ?
+                    GAL2D_CMD_BLIT_BLEND_OPACITY :
+                    GAL2D_CMD_BLIT_BLEND_PREMULT;
+                eopt.sw = sw;
+                eopt.sh = sh;
+                eopt.orig_dw = orig_dw;
+                eopt.orig_dh = orig_dh;
+                eopt.ox = ox;
+                eopt.oy = oy;
+                eopt.opacity = opacity;
+                eopt.src_opaque = src_opaque;
+                eopt.keep_top = src_a8 &&
+                    dst->format == GAL_FMT_A8R8G8B8 && !g_2d.alpha_enable;
+                eopt.scaled = 1;
+                if (gal2d_blit_ex(src, dst, sr.left, sr.top, dr.left, dr.top,
+                                  dw, dh, ext_cmd, &eopt, q))
+                    return;
+            }
         }
     }
     if (q) return; /* preparation cannot paint in software */
@@ -3179,6 +3374,7 @@ void nac_gal_soft2d_test_reset(void) {
     g_gal2d_state = -1;
     g_ring.head = g_ring.count = 0;
     g_batch_enabled = 0;
+    g_gal2d_ext = -1;
     g_gal2d_cache_valid = 0;
     memset(&g_gal2d_cregs, 0, sizeof(g_gal2d_cregs));
     g_gal2d_stats = -1;

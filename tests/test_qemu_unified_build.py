@@ -528,7 +528,9 @@ class Gal2dDeviceContract(unittest.TestCase):
         device translates the source page by page against the current vCPU's
         page tables instead.
         """
-        self.assertIn('#define NAC_GAL2D_VERSION   2u', self.text)
+        self.assertIn('#define NAC_GAL2D_VERSION   3u', self.text)
+        self.assertIn('#define GAL2D_FLAG_SCALED       0x80000000u',
+                      self.text)
         self.assertIn('#define R_FLAGS        0x38', self.text)
         self.assertIn('#define GAL2D_FLAG_SRC_GVA 1u', self.text)
         self.assertIn('#define NAC_GAL2D_GVA_PAGE 0x1000u', self.text)

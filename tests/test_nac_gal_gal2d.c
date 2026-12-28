@@ -30,8 +30,8 @@
  *   3. the fallback is automatic: no window, wrong magic, and a device
  *      that refuses the rectangle (out-of-range destination) all end in
  *      the software result with no pixel difference;
- *   4. the premultiplied alpha mode is never offloaded (blend_px's
- *      premultiplied arithmetic has no device equivalent).
+ *   4. VERSION 3 offloads global opacity, premultiplied blending and
+ *      nearest-neighbour scaling byte-identically to the software path.
  *
  * Compiled and run natively by tests/test_nac_gal_gal2d.py.
  * vehicle_tested=false · installable=false · installability_verified=false
@@ -138,36 +138,104 @@ static unsigned char *dev_translate(uint32_t pa, uint32_t len) {
     return 0;
 }
 
-static uint32_t dev_blend_px(uint32_t d, uint32_t src) {
-    uint32_t a = (src >> 24) & 0xff, r, g, b;
+static uint32_t dev_div255(uint32_t n) {
+    return (n + 1u + (n >> 8)) >> 8;
+}
+
+static uint32_t dev_blend_px_ex(uint32_t d, uint32_t src, uint32_t opacity,
+                                uint32_t src_opaque, uint32_t keep_top,
+                                uint32_t premult) {
+    uint32_t a, inv;
+    int sr, sg, sb, r, g, b;
+    if (src_opaque) {
+        if (opacity == 255)
+            return keep_top ? src : (src | 0xff000000u);
+        a = opacity;
+    } else {
+        a = dev_div255((src >> 24) * opacity);
+    }
+    if (a >= 255) return src | 0xff000000u;
     if (a == 0) return d;
-    if (a >= 255) return (src & 0x00ffffffu) | 0xff000000u;
-    r = (((src >> 16) & 0xff) * a + ((d >> 16) & 0xff) * (255 - a)) / 255;
-    g = (((src >> 8) & 0xff) * a + ((d >> 8) & 0xff) * (255 - a)) / 255;
-    b = ((src & 0xff) * a + (d & 0xff) * (255 - a)) / 255;
-    return 0xff000000u | (r << 16) | (g << 8) | b;
+    sr = (int)((src >> 16) & 0xff);
+    sg = (int)((src >> 8) & 0xff);
+    sb = (int)(src & 0xff);
+    r = (int)((d >> 16) & 0xff);
+    g = (int)((d >> 8) & 0xff);
+    b = (int)(d & 0xff);
+    inv = 255u - a;
+    if (!premult) {
+        r = (int)dev_div255((uint32_t)sr * a + (uint32_t)r * inv);
+        g = (int)dev_div255((uint32_t)sg * a + (uint32_t)g * inv);
+        b = (int)dev_div255((uint32_t)sb * a + (uint32_t)b * inv);
+    } else {
+        if (opacity != 255) {
+            sr = (int)dev_div255((uint32_t)sr * opacity);
+            sg = (int)dev_div255((uint32_t)sg * opacity);
+            sb = (int)dev_div255((uint32_t)sb * opacity);
+        }
+        r = sr + (int)dev_div255((uint32_t)r * inv);
+        g = sg + (int)dev_div255((uint32_t)g * inv);
+        b = sb + (int)dev_div255((uint32_t)b * inv);
+    }
+    return 0xff000000u | ((uint32_t)r << 16) |
+           ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+static uint32_t dev_blend_px(uint32_t d, uint32_t src) {
+    return dev_blend_px_ex(d, src, 255, 0, 0, 0);
 }
 
 /* Same span rule as nac_gal2d_span(), then the command itself. */
 static uint32_t dev_exec(uint32_t cmd) {
-    uint32_t w = dw_get(0x14), h = dw_get(0x18), bpp = dw_get(0x34);
+    uint32_t w = dw_get(0x14), h = dw_get(0x18), bpp_raw = dw_get(0x34);
     uint32_t dst = dw_get(0x1c), dstride = dw_get(0x20);
     uint32_t src = dw_get(0x24), sstride = dw_get(0x28), color = dw_get(0x2c);
-    uint32_t row_bytes = w * bpp, y, x;
+    uint32_t alpha_raw = dw_get(0x30), flags = dw_get(0x38);
+    uint32_t bpp, opacity = 255u, src_opaque = 0, keep_top = 0, premult = 0;
+    uint32_t scaled = 0, sw = w, sh = h, orig_dw = w, orig_dh = h, ox = 0, oy = 0;
+    uint32_t row_bytes, y, x;
     uint64_t dspan, sspan;
     unsigned char *dbase, *sbase;
 
-    if (!w || !h || bpp < 1 || bpp > 4 || row_bytes / bpp != w) return 1;
-    /* For this fixture, registered physical and virtual addresses are
-     * identity-mapped. Check the flag separately for the v2 client. */
-    CHECK(dw_get(0x38) == (dw_get(0x04) == 2 ? 1u : 0u));
-    if ((cmd == 3 && bpp != 4) || dw_get(0x30) != 255) return 3;
+    if (!w || !h || w > 16384 || h > 16384 || cmd < 1 || cmd > 5) return 1;
+    if (cmd <= 3) {
+        if (flags & ~GAL2D_FLAG_SRC_GVA) return 1;
+        bpp = bpp_raw;
+        if (bpp < 1 || bpp > 4) return 1;
+        if (cmd == 3 && (bpp != 4 || alpha_raw != 255)) return 3;
+        if ((flags & GAL2D_FLAG_SRC_GVA) && dw_get(0x04) < 2) return 3;
+    } else {
+        if ((alpha_raw & 0x0000fc00u) || (bpp_raw & 0x0000fff8u)) return 1;
+        bpp = bpp_raw & 7u;
+        if (bpp != 4) return 3;
+        opacity = alpha_raw & 0xffu;
+        src_opaque = (alpha_raw & GAL2D_ALPHA_SRC_OPAQUE) != 0;
+        keep_top = (alpha_raw & GAL2D_ALPHA_KEEP_TOP) != 0;
+        premult = (cmd == GAL2D_CMD_BLIT_BLEND_PREMULT);
+        scaled = (flags & GAL2D_FLAG_SCALED) != 0;
+        if (!scaled) {
+            if (flags & ~GAL2D_FLAG_SRC_GVA) return 1;
+        } else {
+            sw = color & 0xffffu;
+            sh = (color >> 16) & 0xffffu;
+            orig_dw = bpp_raw >> 16;
+            orig_dh = alpha_raw >> 16;
+            ox = (flags >> 1) & 0x7fffu;
+            oy = (flags >> 16) & 0x7fffu;
+            if (!sw || !sh || sw > 16384 || sh > 16384 ||
+                !orig_dw || !orig_dh || orig_dw > 32768 || orig_dh > 32768 ||
+                ox >= orig_dw || oy >= orig_dh ||
+                ox + w > orig_dw || oy + h > orig_dh) return 1;
+        }
+    }
+    row_bytes = w * bpp;
+    if (row_bytes / bpp != w) return 1;
     if (dstride < row_bytes) return 1;
     dspan = (uint64_t)(h - 1) * dstride + row_bytes;
-    sspan = dspan;
     if (cmd != 1) {
-        if (sstride < row_bytes) return 1;
-        sspan = (uint64_t)(h - 1) * sstride + row_bytes;
+        uint32_t srow_bytes = sw * bpp;
+        if (sstride < srow_bytes) return 1;
+        sspan = (uint64_t)(sh - 1) * sstride + srow_bytes;
         sbase = dev_translate(src, (uint32_t)sspan);
         if (!sbase) return 2;
     } else {
@@ -175,22 +243,59 @@ static uint32_t dev_exec(uint32_t cmd) {
     }
     dbase = dev_translate(dst, (uint32_t)dspan);
     if (!dbase) return 2;
-    for (y = 0; y < h; y++) {
-        unsigned char *drow = dbase + (size_t)y * dstride;
-        unsigned char *srow = sbase ? sbase + (size_t)y * sstride : 0;
-        if (cmd == 1) {
+    if (cmd == 1) {
+        for (y = 0; y < h; y++) {
+            unsigned char *drow = dbase + (size_t)y * dstride;
             unsigned char px[4];
             px[0] = color & 0xff; px[1] = (color >> 8) & 0xff;
             px[2] = (color >> 16) & 0xff; px[3] = (color >> 24) & 0xff;
             for (x = 0; x < w; x++) memcpy(drow + (size_t)x * bpp, px, bpp);
-        } else if (cmd == 2) {
-            memcpy(drow, srow, row_bytes);
-        } else {
+        }
+    } else if (cmd == 2) {
+        for (y = 0; y < h; y++)
+            memcpy(dbase + (size_t)y * dstride, sbase + (size_t)y * sstride,
+                   row_bytes);
+    } else if (cmd == 3) {
+        for (y = 0; y < h; y++) {
+            unsigned char *drow = dbase + (size_t)y * dstride;
+            unsigned char *srow = sbase + (size_t)y * sstride;
             for (x = 0; x < w; x++) {
                 uint32_t d, s;
                 memcpy(&d, drow + (size_t)x * 4, 4);
                 memcpy(&s, srow + (size_t)x * 4, 4);
                 d = dev_blend_px(d, s);
+                memcpy(drow + (size_t)x * 4, &d, 4);
+            }
+        }
+    } else if (scaled) {
+        struct srcwalk sxw, syw;
+        srcwalk_init(&sxw, (int)sw, (int)orig_dw);
+        srcwalk_row(&sxw, (int)ox);
+        srcwalk_init(&syw, (int)sh, (int)orig_dh);
+        srcwalk_row(&syw, (int)oy);
+        for (y = 0; y < h; y++) {
+            struct srcwalk wx = sxw;
+            int sy_off = srcwalk_take(&syw);
+            unsigned char *drow = dbase + (size_t)y * dstride;
+            unsigned char *srow = sbase + (size_t)sy_off * sstride;
+            for (x = 0; x < w; x++) {
+                int sx_off = srcwalk_take(&wx);
+                uint32_t d, s;
+                memcpy(&d, drow + (size_t)x * 4, 4);
+                memcpy(&s, srow + (size_t)sx_off * 4, 4);
+                d = dev_blend_px_ex(d, s, opacity, src_opaque, keep_top, premult);
+                memcpy(drow + (size_t)x * 4, &d, 4);
+            }
+        }
+    } else {
+        for (y = 0; y < h; y++) {
+            unsigned char *drow = dbase + (size_t)y * dstride;
+            unsigned char *srow = sbase + (size_t)y * sstride;
+            for (x = 0; x < w; x++) {
+                uint32_t d, s;
+                memcpy(&d, drow + (size_t)x * 4, 4);
+                memcpy(&s, srow + (size_t)x * 4, 4);
+                d = dev_blend_px_ex(d, s, opacity, src_opaque, keep_top, premult);
                 memcpy(drow + (size_t)x * 4, &d, 4);
             }
         }
@@ -380,7 +485,7 @@ static int dev_install(char *envbuf, size_t envlen) {
     }
     dactive = 1;
     dw_set(0x00, 0x4e414732u);           /* MAGIC "NAG2" */
-    dw_set(0x04, 1);                     /* VERSION */
+    dw_set(0x04, GAL2D_VERSION_EXT);     /* VERSION */
     dw_set(0x30, 255);                   /* SRC_ALPHA */
     memcpy(dshadow, dwin, sizeof(dshadow));
     dev_protect(PROT_READ);              /* stores fault, loads do not */
@@ -469,7 +574,7 @@ static void run_case(int blend, int dev, int format, int dst_format, int pan,
     } else {
         CHECK(dev_install(envbuf, sizeof(envbuf)));
         if (dev == DEV_BADMAGIC) dev_poke(0x00, 0xdeadbeefu);
-        if (client_gva) dev_poke(0x04, 2);
+        if (client_gva) dev_poke(0x04, GAL2D_VERSION_EXT);
         setenv("NAC_GAL2D_MMIO", envbuf, 1);
     }
 
@@ -773,7 +878,7 @@ static void overlap_case(void) {
     munmap(soft_fb, CSTRIDE * (CH + 8));
 }
 
-/* Scaled blit has no device command: software path, 0 device commands. */
+/* Scaled nearest-neighbour blit is offloaded by VERSION 3. */
 static void scale_case(void) {
     gcoSURF fb = 0, client = 0;
     gco2D eng = 0;
@@ -817,11 +922,11 @@ static void scale_case(void) {
     CHECK(gco2D_Blit(eng, 1, &drect, 204, 204, 212) == 0);
     cmds = dcmds;
     checks++;
-    if (cmds != 0) {
+    if (cmds != 1) {
         failures++;
-        printf("FAIL scale: %d device command(s), expected 0\n", cmds);
+        printf("FAIL scale: %d device command(s), expected 1\n", cmds);
     } else {
-        printf("ok scale: software path, 0 device command(s)\n");
+        printf("ok scale: identical to software, 1 device command(s)\n");
     }
     CHECK(off_fb[0] != 0x11);
     dev_remove();
@@ -920,18 +1025,18 @@ static void stock_layer_alpha_case(void) {
     frame[0] = base;
     CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
     CHECK(frame[0] == 0xff9f3f5fu);  /* RGB was already premultiplied. */
-    CHECK(dcmds == 1);  /* earlier opaque XRGB->ARGB FB copy */
+    CHECK(dcmds == 5);  /* opaque + opacity + premult + scaled offloads */
     CHECK(gco2D_SetPixelMultiplyModeAdvanced(eng, 1, 0, 1, 0) == 0);
     source[0] = 0x80ff0000u;
     frame[0] = base;
     CHECK(gco2D_Blit(eng, 1, &source_rect, 204, 204, 212) == 0);
     CHECK(frame[0] == 0xff9f3f5fu);
-    CHECK(dcmds == 2);  /* Full layer opacity keeps straight GAL2D offload. */
+    CHECK(dcmds == 6);  /* Full layer opacity straight GAL2D offload. */
 
     /* A readback conversion is counted separately from the visible blit. */
     CHECK(gcoSURF_Construct(0, 1, 1, 1, 6, 211, 8, &readback) == 0);
     CHECK(gcoSURF_CopyPixels(client, readback, 0, 0, 0, 0, 1, 1) == 0);
-    CHECK(dcmds == 2);
+    CHECK(dcmds == 6);
     printf("ok stock-layer-alpha: visibility, blend and offload\n");
     unsetenv("NAC_GAL_LAYER_ALPHA");
     munmap(frame, 16);
@@ -971,7 +1076,7 @@ static void xrgb_to_argb_fb_case(void) {
     nac_gal_soft2d_test_reset();
     dev_remove();
     CHECK(dev_install(envbuf, sizeof(envbuf)));
-    dev_poke(0x04, 2);
+    dev_poke(0x04, GAL2D_VERSION_EXT);
     setenv("NAC_GAL2D_MMIO", envbuf, 1);
     CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
     CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, 212, 8, &fb) == 0);
@@ -982,6 +1087,7 @@ static void xrgb_to_argb_fb_case(void) {
     CHECK(gcoSURF_SetWindow(client, 0, 0, CW, CH) == 0);
     CHECK(gco2D_SetSource(eng, &rect) == 0);
     CHECK(gco2D_DisableAlphaBlend(eng) == 0);
+    dev_register((gctUINT32)(uintptr_t)srcmem, CSTRIDE * CH, srcmem);
     dev_register((gctUINT32)(uintptr_t)off_fb, CSTRIDE * (CH + 8), off_fb);
     CHECK(gco2D_Blit(eng, 1, &dstrect, 204, 204, 212) == 0);
     cmds = dcmds;
@@ -1042,6 +1148,106 @@ static void xrgb_to_argb_fb_case(void) {
     munmap(srcmem, CSTRIDE * CH);
 }
 
+/* VERSION 3 end-to-end matrix: global opacity, premultiplied source-over,
+ * nearest-neighbour scaling, clipping offsets and A8/X8 source/destination
+ * formats, physical and GVA sources.  Every case must offload in one device
+ * command and be byte-identical to the software/compositor path. */
+static void run_ext_case(int premult, int opacity, int src_fmt, int dst_fmt,
+                         int clip, int gva, struct case_out *out) {
+    gcoSURF fb = 0, client = 0;
+    gco2D eng = 0;
+    unsigned char *srcmem = dev_alloc(CSTRIDE * CH);
+    struct gcsRECT srect = { 1, 1, 1 + CW / 2, 1 + CH / 2 };
+    struct gcsRECT drect = { 3, 2, 3 + CW, 2 + CH };
+    struct gcsRECT clipr = { 10, 6, 10 + CW - 8, 6 + CH - 4 };
+    char envbuf[32];
+    uint32_t i;
+    int y, x;
+
+    CHECK(srcmem != 0);
+    if (!srcmem) return;
+    nac_gal_soft2d_test_reset();
+    dev_remove();
+    CHECK(dev_install(envbuf, sizeof(envbuf)));
+    setenv("NAC_GAL2D_MMIO", envbuf, 1);
+    setenv("NAC_GAL_LAYER_ALPHA", "1", 1);
+    out->fb = dev_alloc(CSTRIDE * (CH + 8));
+    CHECK(out->fb != 0);
+    if (!out->fb) { munmap(srcmem, CSTRIDE * CH); return; }
+    for (y = 0; y < CH; y++) {
+        for (x = 0; x < CW; x++) {
+            uint32_t v = (uint32_t)(((x == 0) ? 0 :
+                                     (x % 5 == 0) ? 255 :
+                                     ((x * 37 + y * 53 + 17) & 255)) << 24) |
+                         (uint32_t)(((x * 73 + y * 29 + 3) & 255) << 16) |
+                         (uint32_t)(((x * 19 + y * 97 + 5) & 255) << 8) |
+                         (uint32_t)((x * 211 + y * 43 + 11) & 255);
+            memcpy(srcmem + (size_t)y * CSTRIDE + (size_t)x * 4, &v, 4);
+        }
+    }
+    for (i = 0; i < (gctUINT32)CSTRIDE * (CH + 8); i++)
+        out->fb[i] = (unsigned char)(i * 29 + 7);
+
+    dev_register((gctUINT32)(uintptr_t)srcmem, CSTRIDE * CH, srcmem);
+    dev_register((gctUINT32)(uintptr_t)out->fb, CSTRIDE * (CH + 8), out->fb);
+    CHECK(gcoHAL_Get2DEngine(0, &eng) == 0);
+    CHECK(gcoSURF_Construct(0, CW + 16, CH + 8, 1, 6, dst_fmt, 8, &fb) == 0);
+    CHECK(gcoSURF_SetBuffer(fb, 6, dst_fmt, CSTRIDE, out->fb,
+                            (gctUINT32)(uintptr_t)out->fb) == 0);
+    CHECK(gcoSURF_ConstructWrapper(0, &client) == 0);
+    CHECK(gcoSURF_SetBuffer(client, 6, src_fmt, CSTRIDE, srcmem,
+                            gva ? 0 : (gctUINT32)(uintptr_t)srcmem) == 0);
+    CHECK(gcoSURF_SetWindow(client, 0, 0, CW + 16, CH + 8) == 0);
+    CHECK(gco2D_SetSource(eng, &srect) == 0);
+    CHECK(gco2D_EnableAlphaBlendAdvanced(eng, 0, 0, 1, 0, 1, 3) == 0);
+    CHECK(gco2D_SetSourceGlobalColorAdvanced(eng,
+                                            ((gctUINT32)opacity << 24) |
+                                            0x00ffffffu) == 0);
+    CHECK(gco2D_SetPixelMultiplyModeAdvanced(eng, premult ? 0u : 1u,
+                                             0, 1, 0) == 0);
+    CHECK(gco2D_SetClipping(eng, clip ? &clipr : 0) == 0);
+    CHECK(gco2D_Blit(eng, 1, &drect, 204, 204, dst_fmt) == 0);
+    munmap(srcmem, CSTRIDE * CH);
+}
+
+static void ext_opacity_scale_case(void) {
+    static unsigned char snapshot[(size_t)CSTRIDE * (CH + 8)];
+    static const int fmts[2] = { 212, 211 };
+    static const int ops[2] = { 128, 255 };
+    int sf, df, premult, oi, clip, gva, cases = 0, bad = 0;
+
+    for (sf = 0; sf < 2; sf++)
+    for (df = 0; df < 2; df++)
+    for (premult = 0; premult < 2; premult++)
+    for (oi = 0; oi < 2; oi++)
+    for (clip = 0; clip < 2; clip++)
+    for (gva = 0; gva < 2; gva++) {
+        struct case_out off, soft;
+        int cmds;
+        run_ext_case(premult, ops[oi], fmts[sf], fmts[df], clip, gva, &off);
+        cmds = dcmds;
+        memcpy(snapshot, off.fb, sizeof(snapshot));
+        dev_remove();
+        run_ext_case(premult, ops[oi], fmts[sf], fmts[df], clip, gva, &soft);
+        checks++;
+        if (cmds != 1 || memcmp(snapshot, soft.fb, sizeof(snapshot)) != 0) {
+            failures++;
+            bad++;
+            printf("FAIL ext-case src=%d dst=%d premult=%d op=%d clip=%d "
+                   "gva=%d cmds=%d\n", fmts[sf], fmts[df], premult, ops[oi],
+                   clip, gva, cmds);
+        }
+        dev_remove();
+        munmap(off.fb, CSTRIDE * (CH + 8));
+        munmap(soft.fb, CSTRIDE * (CH + 8));
+        cases++;
+    }
+    unsetenv("NAC_GAL_LAYER_ALPHA");
+    if (!bad)
+        printf("ok ext-opacity-scale: %d clipped/scaled cases identical\n",
+               cases);
+}
+
 static void stats_case(void) {
     struct case_out off;
     /* Honour the process environment: the Python wrapper runs this binary
@@ -1060,12 +1266,12 @@ int main(void) {
     compare_case("copy", 0, DEV_OK, 1, 212, 212, 0);
     compare_case("alpha", 1, DEV_OK, 1, 212, 212, 0);
     compare_case("alpha-a8-to-x8", 1, DEV_OK, 1, 212, 211, 0);
-    compare_case("xrgb-zero-padding", 1, DEV_OK, 0, 211, 211, 0);
+    compare_case("xrgb-zero-padding", 1, DEV_OK, 1, 211, 211, 0);
     compare_case("panned-damage", 0, DEV_OK, 1, 212, 212, 1);
 
-    /* 3. premultiplied mode has no device equivalent: never offloaded */
-    compare_case("premultiplied", 2, DEV_OK, 0, 212, 212, 0);
-    compare_case("premultiplied-a8-to-x8", 2, DEV_OK, 0, 212, 211, 0);
+    /* 3. premultiplied mode is offloaded by the VERSION 3 blend command */
+    compare_case("premultiplied", 2, DEV_OK, 1, 212, 212, 0);
+    compare_case("premultiplied-a8-to-x8", 2, DEV_OK, 1, 212, 211, 0);
 
     /* 4. wrong MAGIC → silent automatic fallback */
     compare_case("bad-magic", 0, DEV_BADMAGIC, 0, 212, 212, 0);
@@ -1093,6 +1299,7 @@ int main(void) {
     /* 5f. opt-in stats stay silent unless NAC_GAL2D_STATS=1 */
     stats_case();
     stock_layer_alpha_case();
+    ext_opacity_scale_case();
 
     /* 6. the probe is lazy and cached, and a malformed window address is
      *    never dereferenced */

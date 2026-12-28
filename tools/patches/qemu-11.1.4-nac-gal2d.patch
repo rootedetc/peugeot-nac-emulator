@@ -66,7 +66,7 @@ new file mode 100644
 index 0000000..753ff2a
 --- /dev/null
 +++ b/hw/misc/nac-gal2d.c
-@@ -0,0 +1,911 @@
+@@ -0,0 +1,1171 @@
 +/*
 + * NAC emulator: host-accelerated 2D blitter ("nac-gal2d").
 + *
@@ -89,7 +89,7 @@ index 0000000..753ff2a
 + * Register file (all 32-bit, little endian, byte offsets):
 + *
 + *   0x00 MAGIC        RO  0x4e414732 ("NAG2")
-+ *   0x04 VERSION      RO  2
++ *   0x04 VERSION      RO  3
 + *   0x08 CMD          RW  write triggers an operation, reads 0
 + *   0x0c STATUS       RO  0 OK, 1 bad parameter, 2 out of bounds,
 + *                         3 unsupported combination
@@ -107,6 +107,14 @@ index 0000000..753ff2a
 + *                         1 GAL2D_FLAG_SRC_GVA - SRC_ADDR is a guest VIRTUAL
 + *                           address (a wl_shm client buffer) instead of a
 + *                           guest physical one
++ *                         VERSION 3 extends the blend commands 4/5 below
++ *                         with scaled nearest-neighbour sampling:
++ *                           0x80000000 GAL2D_FLAG_SCALED
++ *                           bits  1..15  clip/damage x offset into dst rect
++ *                           bits 16..30  clip/damage y offset into dst rect
++ *                         and packs the scale extents into otherwise unused
++ *                         bits of FILL_COLOR/SRC_ALPHA/BPP for commands 4/5
++ *                         (the old 1:1 commands 1..3 keep their ABI exactly).
 + *
 + *   0x3c BATCH        read BAT1 capability, write aligned queue GVA.
 + *                     Synchronous completion via STATUS, total in PIXELS.
@@ -125,6 +133,22 @@ index 0000000..753ff2a
 + *                 is bit-identical to nac_gal_soft2d.c blend_px() for the
 + *                 straight (non-premultiplied) alpha mode; SRC_ALPHA must
 + *                 be 255 (the software path has no global alpha).
++ *   4 BLIT_BLEND_OPACITY  32bpp straight source-over with global opacity.
++ *   5 BLIT_BLEND_PREMULT  32bpp premultiplied source-over with global
++ *                 opacity.  Both are bit-identical to the guest's
++ *                 blend_word_argb()/blit_band_argb[_scaled]() kernels and
++ *                 support unscaled and nearest-neighbour scaled blits.
++ *                 For commands 4/5 the packed register fields are:
++ *                   SRC_ALPHA bits 0..7 opacity 0..255
++ *                             bit 8 treat source as opaque (X8/opaque src)
++ *                             bit 9 preserve source high byte on opaque copy
++ *                             bits 16..31 original destination height
++ *                   BPP       bits 0..2 bytes per pixel (4)
++ *                             bits 16..31 original destination width
++ *                   FILL_COLOR bits 0..15 source rect width
++ *                              bits 16..31 source rect height
++ *                 (the source-width/height/original-destination fields are
++ *                 only meaningful when GAL2D_FLAG_SCALED is set).
 + *
 + * Every byte a command touches is bounds-checked through
 + * address_space_map(), which also dirties the guest pages: an
@@ -153,7 +177,7 @@ index 0000000..753ff2a
 +#include "qom/object.h"
 +
 +#define NAC_GAL2D_MAGIC     0x4e414732u  /* "NAG2" */
-+#define NAC_GAL2D_VERSION   2u
++#define NAC_GAL2D_VERSION   3u
 +
 +/* Register byte offsets (see the header comment). */
 +#define R_MAGIC        0x00
@@ -179,11 +203,19 @@ index 0000000..753ff2a
 +/* R_FLAGS bits (VERSION >= 2).  0 keeps the VERSION 1 ABI exactly. */
 +#define GAL2D_FLAG_SRC_GVA 1u
 +#define GAL2D_FLAG_MASK    GAL2D_FLAG_SRC_GVA
++/* VERSION 3 scaled-blend flag and packed parameter fields (commands 4/5). */
++#define GAL2D_FLAG_SCALED       0x80000000u
++#define GAL2D_ALPHA_SRC_OPAQUE  0x00000100u
++#define GAL2D_ALPHA_KEEP_TOP    0x00000200u
++#define GAL2D_ALPHA_RESERVED    0x0000fc00u
++#define GAL2D_BPP_RESERVED      0x0000fff8u
 +
 +#define CMD_NONE       0u
 +#define CMD_FILL       1u
 +#define CMD_BLIT_COPY  2u
 +#define CMD_BLIT_BLEND 3u
++#define CMD_BLIT_BLEND_OPACITY 4u
++#define CMD_BLIT_BLEND_PREMULT 5u
 +
 +#define ST_OK          0u
 +#define ST_EPARAM      1u
@@ -654,6 +686,135 @@ index 0000000..753ff2a
 +    }
 +}
 +
++/*
++ * Extended source-over for VERSION 3 commands 4/5.  This is the exact
++ * arithmetic of nac_gal_soft2d.c blend_word_argb(): global opacity is
++ * applied once to the source alpha, and for the premultiplied mode (and
++ * only there) once to each source RGB channel too, with integer truncation
++ * matching /255.  A source with SRC_OPAQUE uses alpha = opacity and ignores
++ * the source high byte (X8 padding); opacity 255 then copies the source word
++ * with the high byte forced to 0xff unless KEEP_TOP preserves it (A8 -> A8
++ * with alpha blending disabled).  The OR of the possibly out-of-range
++ * premultiplied channels is deliberate: it matches the guest's int shift/OR
++ * pipeline even for non-conformant premultiplied input pixels.
++ */
++static inline uint32_t nac_gal2d_div255(uint32_t n)
++{
++    return (n + 1u + (n >> 8)) >> 8;
++}
++
++static uint32_t nac_gal2d_blend_px_ex(uint32_t d, uint32_t src,
++                                      uint32_t opacity, uint32_t src_opaque,
++                                      uint32_t keep_top, uint32_t premult)
++{
++    uint32_t a, inv;
++    int sr, sg, sb, r, g, b;
++
++    if (src_opaque) {
++        if (opacity == 255) {
++            return keep_top ? src : (src | 0xff000000u);
++        }
++        a = opacity;
++    } else {
++        a = nac_gal2d_div255((src >> 24) * opacity);
++    }
++    if (a >= 255) {
++        return src | 0xff000000u;
++    }
++    if (a == 0) {
++        return d;
++    }
++    sr = (int)((src >> 16) & 0xff);
++    sg = (int)((src >> 8) & 0xff);
++    sb = (int)(src & 0xff);
++    r = (int)((d >> 16) & 0xff);
++    g = (int)((d >> 8) & 0xff);
++    b = (int)(d & 0xff);
++    inv = 255u - a;
++    if (!premult) {
++        r = (int)nac_gal2d_div255((uint32_t)sr * a + (uint32_t)r * inv);
++        g = (int)nac_gal2d_div255((uint32_t)sg * a + (uint32_t)g * inv);
++        b = (int)nac_gal2d_div255((uint32_t)sb * a + (uint32_t)b * inv);
++    } else {
++        if (opacity != 255) {
++            sr = (int)nac_gal2d_div255((uint32_t)sr * opacity);
++            sg = (int)nac_gal2d_div255((uint32_t)sg * opacity);
++            sb = (int)nac_gal2d_div255((uint32_t)sb * opacity);
++        }
++        r = sr + (int)nac_gal2d_div255((uint32_t)r * inv);
++        g = sg + (int)nac_gal2d_div255((uint32_t)g * inv);
++        b = sb + (int)nac_gal2d_div255((uint32_t)b * inv);
++    }
++    return 0xff000000u | ((uint32_t)r << 16) |
++           ((uint32_t)g << 8) | (uint32_t)b;
++}
++
++static void nac_gal2d_blend_row_ex_scalar(uint8_t *dst, const uint8_t *src,
++                                          uint32_t len, uint32_t opacity,
++                                          uint32_t src_opaque,
++                                          uint32_t keep_top, uint32_t premult)
++{
++    uint32_t i;
++
++    for (i = 0; i < len; i += 4) {
++        uint32_t d = ldl_le_p(dst + i);
++        uint32_t s = ldl_le_p(src + i);
++
++        stl_le_p(dst + i, nac_gal2d_blend_px_ex(d, s, opacity, src_opaque,
++                                                keep_top, premult));
++    }
++}
++
++static void nac_gal2d_blend_row_ex(uint8_t *dst, const uint8_t *src,
++                                   uint32_t len, uint32_t opacity,
++                                   uint32_t src_opaque, uint32_t keep_top,
++                                   uint32_t premult)
++{
++    if (opacity == 255 && !src_opaque && !premult) {
++        nac_gal2d_blend_row(dst, src, len);
++        return;
++    }
++    nac_gal2d_blend_row_ex_scalar(dst, src, len, opacity, src_opaque,
++                                  keep_top, premult);
++}
++
++/* Exact incremental floor((base + x) * step / span) used by the guest's
++ * blit_band_argb_scaled() and generic sampler. */
++struct nac_gal2d_srcwalk {
++    uint32_t step, span, q, r, rem, idx;
++};
++
++static void nac_gal2d_srcwalk_init(struct nac_gal2d_srcwalk *w,
++                                   uint32_t step, uint32_t span)
++{
++    w->step = step;
++    w->span = span;
++    w->q = step / span;
++    w->r = step - w->q * span;
++    w->rem = 0;
++    w->idx = 0;
++}
++
++static void nac_gal2d_srcwalk_row(struct nac_gal2d_srcwalk *w, uint32_t base)
++{
++    uint32_t prod = base * w->step;
++    w->idx = prod / w->span;
++    w->rem = prod - w->idx * w->span;
++}
++
++static uint32_t nac_gal2d_srcwalk_take(struct nac_gal2d_srcwalk *w)
++{
++    uint32_t cur = w->idx;
++
++    w->rem += w->r;
++    w->idx += w->q;
++    if (w->rem >= w->span) {
++        w->rem -= w->span;
++        w->idx++;
++    }
++    return cur;
++}
++
 +/* Hold every mapping until validation of the entire submission succeeds.
 + * No translation, allocation or other fallible operation during painting. */
 +typedef struct NacGalOp {
@@ -662,6 +823,8 @@ index 0000000..753ff2a
 +    uint8_t *dbase, *sbase;
 +    uint32_t soff;      /* GVA scratch offset (valid when gva is true) */
 +    bool gva;
++    uint32_t opacity, src_opaque, keep_top, premult, scaled;
++    uint32_t sw, sh, orig_w, orig_h, ox, oy;
 +} NacGalOp;
 +
 +static void nac_gal2d_release(NacGalOp *op)
@@ -672,42 +835,87 @@ index 0000000..753ff2a
 +    if (op->sbase && !op->gva) {
 +        nac_gal2d_unmap(op->sbase, op->sspan, false);
 +    }
-+    /* GVA snapshots live in the device-owned scratch, not an allocation. */
++    /* GVA snapshots live in the device scratch, not an allocation. */
 +}
 +
 +static uint32_t nac_gal2d_prepare(NacGalOp *op, const uint32_t *r,
 +                                  uint32_t cmd, hwaddr *budget,
 +                                  NacGalScratch *scratch)
 +{
-+    uint32_t w = r[R_WIDTH / 4], h = r[R_HEIGHT / 4], bpp = r[R_BPP / 4];
++    uint32_t w = r[R_WIDTH / 4], h = r[R_HEIGHT / 4];
++    uint32_t bpp_raw = r[R_BPP / 4], alpha_raw = r[R_SRC_ALPHA / 4];
++    uint32_t color_raw = r[R_FILL_COLOR / 4];
 +    hwaddr dst = r[R_DST_ADDR / 4], src = r[R_SRC_ADDR / 4];
 +    uint32_t dstride = r[R_DST_STRIDE / 4], sstride = r[R_SRC_STRIDE / 4];
 +    uint32_t flags = r[R_FLAGS / 4];
 +    bool src_gva = (flags & GAL2D_FLAG_SRC_GVA) != 0;
 +    hwaddr dspan, sspan;
 +    uint8_t *sbase, *dbase;
++    uint32_t bpp, opacity = 255u, src_opaque = 0, keep_top = 0, premult = 0;
++    uint32_t scaled = 0, sw = w, sh = h, orig_w = w, orig_h = h, ox = 0, oy = 0;
 +
 +    if (!w || !h || w > NAC_GAL2D_MAX_DIM || h > NAC_GAL2D_MAX_DIM ||
-+        bpp < 1 || bpp > 4 || cmd < CMD_FILL || cmd > CMD_BLIT_BLEND ||
-+        !nac_gal2d_span(h, w * bpp, dstride, &dspan)) {
++        cmd < CMD_FILL || cmd > CMD_BLIT_BLEND_PREMULT) {
 +        return ST_EPARAM;
 +    }
-+    if (flags & ~GAL2D_FLAG_MASK) {
++    if (cmd <= CMD_BLIT_BLEND) {
++        if (flags & ~GAL2D_FLAG_MASK) {
++            return ST_EPARAM;
++        }
++        bpp = bpp_raw;
++        if (bpp < 1 || bpp > 4) {
++            return ST_EPARAM;
++        }
++        if (cmd == CMD_BLIT_BLEND) {
++            if (bpp != 4 || alpha_raw != 255) {
++                return ST_ENOTSUP;
++            }
++            if ((dstride | sstride) & 3) {
++                return ST_EPARAM;
++            }
++        }
++    } else {
++        if ((alpha_raw & GAL2D_ALPHA_RESERVED) ||
++            (bpp_raw & GAL2D_BPP_RESERVED)) {
++            return ST_EPARAM;
++        }
++        bpp = bpp_raw & 7u;
++        if (bpp != 4) {
++            return ST_ENOTSUP;
++        }
++        opacity = alpha_raw & 0xffu;
++        src_opaque = (alpha_raw & GAL2D_ALPHA_SRC_OPAQUE) != 0;
++        keep_top = (alpha_raw & GAL2D_ALPHA_KEEP_TOP) != 0;
++        premult = (cmd == CMD_BLIT_BLEND_PREMULT);
++        scaled = (flags & GAL2D_FLAG_SCALED) != 0;
++        if (!scaled) {
++            if (flags & ~GAL2D_FLAG_SRC_GVA) {
++                return ST_EPARAM;
++            }
++        } else {
++            sw = color_raw & 0xffffu;
++            sh = (color_raw >> 16) & 0xffffu;
++            orig_w = bpp_raw >> 16;
++            orig_h = alpha_raw >> 16;
++            ox = (flags >> 1) & 0x7fffu;
++            oy = (flags >> 16) & 0x7fffu;
++            if (!sw || !sh || sw > NAC_GAL2D_MAX_DIM ||
++                sh > NAC_GAL2D_MAX_DIM ||
++                !orig_w || !orig_h || orig_w > 32768u || orig_h > 32768u ||
++                ox >= orig_w || oy >= orig_h ||
++                ox + w > orig_w || oy + h > orig_h) {
++                return ST_EPARAM;
++            }
++        }
++    }
++    if (!nac_gal2d_span(h, w * bpp, dstride, &dspan)) {
 +        return ST_EPARAM;
 +    }
 +    if (dspan - 1 > UINT32_MAX - dst) {
 +        return ST_EBOUNDS;
 +    }
-+    if (cmd == CMD_BLIT_BLEND) {
-+        if (bpp != 4 || r[R_SRC_ALPHA / 4] != 255) {
-+            return ST_ENOTSUP;
-+        }
-+        if ((dstride | sstride) & 3) {
-+            return ST_EPARAM;
-+        }
-+    }
 +    if (cmd != CMD_FILL) {
-+        if (!nac_gal2d_span(h, w * bpp, sstride, &sspan)) {
++        if (!nac_gal2d_span(sh, sw * bpp, sstride, &sspan)) {
 +            return ST_EPARAM;
 +        }
 +        if (sspan - 1 > UINT32_MAX - src) {
@@ -742,20 +950,65 @@ index 0000000..753ff2a
 +    op->w = w;
 +    op->h = h;
 +    op->bpp = bpp;
-+    op->color = r[R_FILL_COLOR / 4];
++    op->color = color_raw;
 +    op->dstride = dstride;
 +    op->sstride = sstride;
++    op->opacity = opacity;
++    op->src_opaque = src_opaque;
++    op->keep_top = keep_top;
++    op->premult = premult;
++    op->scaled = scaled;
++    op->sw = sw;
++    op->sh = sh;
++    op->orig_w = orig_w;
++    op->orig_h = orig_h;
++    op->ox = ox;
++    op->oy = oy;
 +    return ST_OK;
++}
++
++static void nac_gal2d_paint_scaled(const NacGalOp *op, const uint8_t *sbase)
++{
++    struct nac_gal2d_srcwalk sxw, syw;
++    uint32_t x, y;
++
++    nac_gal2d_srcwalk_init(&sxw, op->sw, op->orig_w);
++    nac_gal2d_srcwalk_row(&sxw, op->ox);
++    nac_gal2d_srcwalk_init(&syw, op->sh, op->orig_h);
++    nac_gal2d_srcwalk_row(&syw, op->oy);
++    for (y = 0; y < op->h; y++) {
++        struct nac_gal2d_srcwalk wx = sxw;
++        uint32_t sy_off = nac_gal2d_srcwalk_take(&syw);
++        const uint8_t *srow = sbase + (size_t)sy_off * op->sstride;
++        uint8_t *drow = op->dbase + (size_t)y * op->dstride;
++
++        for (x = 0; x < op->w; x++) {
++            uint32_t sx_off = nac_gal2d_srcwalk_take(&wx);
++            uint32_t s = ldl_le_p(srow + (size_t)sx_off * op->bpp);
++            uint32_t d = ldl_le_p(drow + (size_t)x * 4);
++
++            stl_le_p(drow + (size_t)x * 4,
++                     nac_gal2d_blend_px_ex(d, s, op->opacity, op->src_opaque,
++                                           op->keep_top, op->premult));
++        }
++    }
 +}
 +
 +static void nac_gal2d_paint(NacGal2DState *s, const NacGalOp *op)
 +{
 +    const uint8_t *sbase = op->gva ? s->gva_scratch + op->soff : op->sbase;
 +    uint32_t y, bytes = op->w * op->bpp;
++    bool blend = op->cmd == CMD_BLIT_BLEND ||
++                 op->cmd == CMD_BLIT_BLEND_OPACITY ||
++                 op->cmd == CMD_BLIT_BLEND_PREMULT;
 +
 +    if (op->cmd == CMD_FILL) {
 +        nac_gal2d_fill(op->dbase, op->w, op->h, op->bpp, op->dstride,
 +                       op->color);
++        return;
++    }
++    if (op->scaled) {
++        nac_gal2d_paint_scaled(op, sbase);
 +        return;
 +    }
 +    /* Rows with no padding form one contiguous span.  A GVA source is a
@@ -769,17 +1022,24 @@ index 0000000..753ff2a
 +             (uintptr_t)op->dbase)) {
 +        if (op->cmd == CMD_BLIT_BLEND) {
 +            nac_gal2d_blend_row(op->dbase, sbase, (uint32_t)op->dspan);
++        } else if (blend) {
++            nac_gal2d_blend_row_ex(op->dbase, sbase, (uint32_t)op->dspan,
++                                   op->opacity, op->src_opaque, op->keep_top,
++                                   op->premult);
 +        } else {
 +            memcpy(op->dbase, sbase, (size_t)op->dspan);
 +        }
 +        return;
 +    }
 +    for (y = 0; y < op->h; y++) {
-+        const uint8_t *src = sbase + y * op->sstride;
-+        uint8_t *dst = op->dbase + y * op->dstride;
++        const uint8_t *src = sbase + (size_t)y * op->sstride;
++        uint8_t *dst = op->dbase + (size_t)y * op->dstride;
 +
 +        if (op->cmd == CMD_BLIT_BLEND) {
 +            nac_gal2d_blend_row(dst, src, bytes);
++        } else if (blend) {
++            nac_gal2d_blend_row_ex(dst, src, bytes, op->opacity,
++                                   op->src_opaque, op->keep_top, op->premult);
 +        } else {
 +            memmove(dst, src, bytes);
 +        }

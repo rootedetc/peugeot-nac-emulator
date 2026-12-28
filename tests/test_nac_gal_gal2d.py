@@ -220,14 +220,27 @@ class DeviceContract(unittest.TestCase):
         self.assertEqual(dev_flags["SRC_GVA"], guest_flags["SRC_GVA"],
                          "GAL2D_FLAG_SRC_GVA differs between device and guest")
         self.assertEqual(dev_flags["SRC_GVA"], 1)
-        # and the version the device answers is exactly the one the guest
-        # requires before it will use the flag
+        # VERSION 2 introduced SRC_GVA; the device now answers VERSION 3
+        # (still >= 2, so the GVA contract is preserved) and the library
+        # gates the VERSION 3 extended blend/scale commands on it.
         dev_version = defines("\n".join(self.added), "NAC_GAL2D_")["VERSION"]
-        self.assertEqual(dev_version, 2)
-        self.assertEqual(defines(self.guest, "GAL2D_")["VERSION_GVA"],
+        self.assertEqual(dev_version, 3)
+        self.assertEqual(defines(self.guest, "GAL2D_")["VERSION_GVA"], 2)
+        self.assertEqual(defines(self.guest, "GAL2D_")["VERSION_EXT"],
                          dev_version,
-                         "the library must not use SRC_GVA against a v1 "
-                         "device, and must use it against this one")
+                         "the library advertises the same extended ABI "
+                         "version as the device")
+        self.assertIn("g_gal2d_version < GAL2D_VERSION_EXT", self.guest)
+        self.assertIn("g_gal2d_ext = 0", self.guest,
+                      "a refused extended command must gate later blits "
+                      "back to software on older devices")
+        dev_flags3 = defines("\n".join(self.added), "GAL2D_FLAG_")
+        guest_flags3 = defines(self.guest, "GAL2D_FLAG_")
+        for flag in ("SCALED",):
+            self.assertEqual(dev_flags3[flag], guest_flags3[flag])
+        for flag in ("ALPHA_SRC_OPAQUE", "ALPHA_KEEP_TOP"):
+            self.assertEqual(defines("\n".join(self.added), "GAL2D_")[flag],
+                             defines(self.guest, "GAL2D_")[flag])
 
     def test_v1_abi_stays_backwards_compatible(self):
         """FLAGS == 0 must reproduce the v1 semantics exactly."""
@@ -280,7 +293,8 @@ class DeviceContract(unittest.TestCase):
     def test_command_numbers_match(self):
         dev = defines("\n".join(self.added), "CMD_")
         guest = defines(self.guest, "GAL2D_CMD_")
-        for name in ("FILL", "BLIT_COPY", "BLIT_BLEND"):
+        for name in ("FILL", "BLIT_COPY", "BLIT_BLEND",
+                     "BLIT_BLEND_OPACITY", "BLIT_BLEND_PREMULT"):
             self.assertIn(name, dev)
             self.assertIn(name, guest)
             self.assertEqual(dev[name], guest[name],
