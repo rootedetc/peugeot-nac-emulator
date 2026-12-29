@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.5.0
+
+- **Better audio compatibility:** The emulator's virtual audio now uses the exact sound-output name the Peugeot infotainment software expects, helping the built-in Radio and Media apps run without audio errors.
+- **Early Apple CarPlay foundation (optional preview):** Added an optional virtual USB device mode so the emulated system can switch from USB host to USB device mode and load its built-in CarPlay network driver. Also added new diagnostic tools to check CarPlay readiness, wireless discovery, and connection milestones. *Note: connecting a real iPhone does not work yet.*
+- **Optional GPU acceleration bridge (`--gles-bridge`):** Added an opt-in launch flag to send graphics work to your computer's own GPU renderer. The normal, stable software renderer remains the default and is unchanged. *Note: still experimental — live in-app frame rates have not been verified yet.*
+- **Clearer screen & touch troubleshooting:** Added better tools to help figure out why an app screen shows black or misses a tap, and improved app-switching checks so brief blank loading frames aren't treated as failures.
+- **Automatic cockpit map framing:** The cockpit map view now automatically matches your installed crop settings and falls back safely to defaults when none are set.
+- **Snappier startup checks & cleaner tests:** Reduced unnecessary background overhead while waiting for dashboard apps to launch, and fixed a host network test that could previously get stuck. All **2,240 automated offline tests** (2,183 Python + 57 Rust) pass with zero failures.
+
+**What's still in progress**
+- **Real iPhone CarPlay:** Still needs the full USB handshake and Apple authentication before an actual phone can connect.
+- **Optional GPU bridge:** Live speed and visual checks inside running apps are still pending.
+- **All-in-one app launch:** Reliably opening all 6 built-in apps in a single boot is still being worked on.
+
+*Important: This is an emulator only — it has **not been tested on a real car** and **cannot be installed on a vehicle**.*
+
 ## v0.4.1
 
 - Combine the v0.4.0 GAL2D, snapshot, BSI/CAN and launcher changes with the v0.3.2 guest GLES mirror and Wayland buffer hooks.
