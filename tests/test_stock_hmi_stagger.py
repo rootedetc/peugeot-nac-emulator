@@ -295,7 +295,17 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         self.assertIn("waited=45s", waits[-1], waits)
         # The deadline is measured on the guest clock, so a probe that takes
         # longer than its 1 s tick cannot stretch it.
-        self.assertIn('wall=$(( $(uptime_now) - poll_start ))', self.queue)
+        self.assertIn('wall=$(( queue_clock - poll_start ))', self.queue)
+
+    def test_queue_clock_is_fork_free_and_handles_invalid_uptime(self):
+        self.assertNotIn('$(uptime_now)', self.queue)
+        self.assertNotIn('$(read_queue_clock)', self.queue)
+        reader = self.queue.split('read_queue_clock() {', 1)[1].split('\n        }', 1)[0]
+        for sample, expected in [('195.19 12.30', '195'), ('bad', '0'), ('', '0')]:
+            script = reader.replace('< /proc/uptime', '') + '\necho "$queue_clock"'
+            result = subprocess.run(['sh', '-eu', '-c', script], text=True,
+                                    input=sample + '\n', capture_output=True, check=True)
+            self.assertEqual(result.stdout.strip(), expected)
 
     def test_no_per_unit_retry_loop_in_the_queue(self):
         # One budget, no per-unit `tries < 15` polling loop any more (the

@@ -583,12 +583,12 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # Whole seconds on the guest clock.  Under TCG one D-Bus probe can take
         # longer than a 1 s tick, so the deadlines are real seconds; the tick
         # count stays a floor so the loops always terminate without /proc.
-        uptime_now() {
-            t=0
-            IFS=' ' read -r t _uptime_rest 2>/dev/null < /proc/uptime || t=0
-            t=${t%%.*}
-            case "$t" in ''|*[!0-9]*) t=0 ;; esac
-            echo "$t"
+        # Return through a shell variable so every deadline check avoids
+        # forking a command-substitution subshell under TCG.
+        read_queue_clock() {
+            IFS=' ' read -r queue_clock _uptime_rest 2>/dev/null < /proc/uptime || queue_clock=0
+            queue_clock=${queue_clock%%.*}
+            case "$queue_clock" in ''|*[!0-9]*) queue_clock=0 ;; esac
         }
         # is-active prints one state per argument in order, even when
         # its exit status is nonzero (none active). Reject a short batch
@@ -618,7 +618,8 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             _states=${_states#* }
         }
         prestart_spent=0
-        prestart_start=$(uptime_now)
+        read_queue_clock
+        prestart_start=$queue_clock
         st_wayland=
         st_surface=
         while :; do
@@ -633,14 +634,16 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
             if [ "$prestart_spent" -ge "$prestart_budget" ]; then
                 break
             fi
-            if [ $(( $(uptime_now) - prestart_start )) -ge "$prestart_budget" ]; then
+            read_queue_clock
+            if [ $(( queue_clock - prestart_start )) -ge "$prestart_budget" ]; then
                 break
             fi
             sleep 1
             prestart_spent=$((prestart_spent + 1))
         done
         echo "NAC_STOCK_HMI_PRESTART wayland=${st_wayland:-unknown} surface=${st_surface:-unknown} waited=${prestart_spent}s"
-        queue_start=$(uptime_now)
+        read_queue_clock
+        queue_start=$queue_clock
         queued_n=0
         prev_unit=""
         prev_bus=""
@@ -680,7 +683,8 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 prev_bus=${prev_spec#*:}
                 prev_ready=0
                 waited=0
-                pace_start=$(uptime_now)
+                read_queue_clock
+                pace_start=$queue_clock
                 while [ "$waited" -lt "$stagger" ]; do
                     refresh_bus_names
                     if [ -n "$prev_bus" ] && owned "$prev_bus"; then
@@ -691,7 +695,8 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                     clear_bus_names
                     # Never exceed the bound in wall time either: under TCG one
                     # `owned` probe can cost more than its 1 s tick.
-                    now=$(uptime_now)
+                    read_queue_clock
+                    now=$queue_clock
                     if [ $((now - pace_start)) -ge "$stagger" ]; then
                         break
                     fi
@@ -724,13 +729,15 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
         # only what is still unresolved, and never sleep per unit.  Nothing
         # here can cancel a queued unit: the jobs are already in systemd's
         # queue.
-        poll_start=$(uptime_now)
+        read_queue_clock
+        poll_start=$queue_clock
         spent=0
         climate_only_spent=0
         climate_only_start=
         while [ "$spent" -lt "$queue_budget" ] && [ -n "${pending# }" ]; do
             spent=$((spent + 1))
-            wall=$(( $(uptime_now) - poll_start ))
+            read_queue_clock
+            wall=$(( queue_clock - poll_start ))
             [ "$wall" -gt "$spent" ] && spent=$wall
             still=""
             refresh_bus_names
@@ -760,9 +767,10 @@ navapp.service:com.ovip.NavigationApplicationService.INavigation
                 done
             fi
             if [ "$climate_only" = 1 ]; then
-                [ -n "$climate_only_start" ] || climate_only_start=$(uptime_now)
+                read_queue_clock
+                [ -n "$climate_only_start" ] || climate_only_start=$queue_clock
                 climate_only_spent=$((climate_only_spent + 1))
-                climate_wall=$(( $(uptime_now) - climate_only_start ))
+                climate_wall=$(( queue_clock - climate_only_start ))
                 [ "$climate_wall" -gt "$climate_only_spent" ] && climate_only_spent=$climate_wall
                 if [ "$climate_only_spent" -ge "$climate_extra" ]; then
                     echo "NAC_STOCK_HMI_CLIMATE_HOLD waited=${climate_only_spent}s budget=${climate_extra}s"
