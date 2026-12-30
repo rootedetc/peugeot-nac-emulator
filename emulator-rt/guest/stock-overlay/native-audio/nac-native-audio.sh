@@ -1,6 +1,20 @@
 #!/bin/sh
 set -eu
 
+# Wave 4 ALSA card/device topology (stock guest):
+#   imxesai           ESAI card, PCM devices 0-3 (no usable DMA in emulation;
+#                     its ESAI sink watchdog-kills PulseAudio, so never pick it
+#                     as the emulator sink)
+#   soundbluetooth    Bluetooth SCO/stream PCM card
+#   soundtexttospee   text-to-speech PCM card (soundtexttospeech driver)
+#   soundsoundgener   sound-generator PCM card
+#   imxspdif          S/PDIF card (capture-only on this board)
+#   .asoundrc aliases primary, cpmedia, waveformrec, debug, and the
+#                     synchroloop-0/1 synchronous loopback devices
+# Native clients address ESAI by name; prepare exports the safe backend under
+# the PulseAudio sink name alsa_output.hw_imxesai_0 (genuine USB-Audio card
+# when it has playback evidence, otherwise the module-pipe-sink witness).
+#
 # ALSA card selection for the native-audio overlay.
 #
 # `--audio-live` now presents a genuine QEMU `usb-audio` device on the emulated
