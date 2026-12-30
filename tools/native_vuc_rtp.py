@@ -64,11 +64,80 @@ import re
 import socket
 import subprocess
 import time
+from enum import IntEnum
 from functools import reduce
 from operator import xor
 from pathlib import Path
 
 from qemu_slots import MAX_SLOT
+
+
+# Wave 2 reference records only. See docs/NACTWIN-REFERENCE.md.
+VUC_KEY3_CHANNEL = 0x33  # ntw device routing id; mirrored records retain 0x05
+EHnetFlux = IntEnum("EHnetFlux", """
+    CLIMATE NAVIGATION DRIVE MEDIA WEB SETTINGS PHONE MICROPHONE MODE SOURCE
+    WHEEL_SEEK_UP WHEEL_SEEK_DOWN WHEEL_VOLUME_UP WHEEL_VOLUME_DOWN
+    WHEEL_SOURCE_PHONE WHEEL_LIST WHEEL_AUDIO_OK WHEEL_SOURCE WHEEL_MENU_OK
+    WHEEL_BACK WHEEL_MODE LEFT_STALK WHEEL_PHONE WHEEL_PUSH_MODE RIGHT_STALK
+    CITY_PARK MEMORY WHEEL_MUTE MODE_SOURCE STANDBY WHEEL_VOICE EJECT
+    MULTI_DRIVE UNKNOWN_21 CLIMATE_OPTIONS DARK MENU LIST_MINUS LIST_PLUS
+    LIST_PHONE LIST_CONFIRM SOURCE_MUTE MASSAGE_DRIVER MASSAGE_PASSENGER
+""", start=0)
+EPressType = IntEnum("EPressType", """
+    P SUP MP RP UNKNOWN_04 SP LP VLP VVLP RELEASE SMP MPR LPALL LPW VLPW VVLPW VSP
+""", start=0)
+
+
+def key3_record(flux, press):
+    """Return (device id, mirrored key body) for offline routing."""
+    return VUC_KEY3_CHANNEL, bytes((5, 1, EHnetFlux(flux), EPressType(press)))
+
+
+def decode_key3(device, body):
+    if device != VUC_KEY3_CHANNEL or len(body) != 4 or body[:2] != b"\x05\x01":
+        raise ValueError("invalid key3 button record")
+    return EHnetFlux(body[2]), EPressType(body[3])
+
+
+# Name -> (request prefix, response prefix, allowed values)
+_OCTET = range(256)
+_SUBCHANNELS = {
+    "beep": (b"\x61\x01", b"\x21\x02", _OCTET),
+    "unmuted": (b"\x61\x04", None, (0, 1)),
+    "engine_sound": (b"\x4b\x01", b"\x0b\x02", (0, 1)),
+    "smps": (b"\x62\x01", b"\x22\x02", _OCTET),
+    "app_mode": (b"\x01\x02", None, (1, 2, 3, 0x30)),
+    "diagnosis": (b"\x01\x04", None, range(0, 0x40, 8)),
+    "emergency_shutdown": (b"\x01\x07", None, (0,)),
+    "popup": (b"\x01\x0b", None, (*range(1, 8), *range(129, 136))),
+    "degraded": (b"\x01\x10", None, _OCTET),
+    "fast_shutdown": (b"\x01\x11", None, (0,)),
+}
+
+
+def encode_subchannel(name, value, *, response=False):
+    request, reply, allowed = _SUBCHANNELS[name]
+    prefix = reply if response else request
+    if prefix is None or value not in allowed:
+        raise ValueError("unsupported direction or value")
+    return prefix + bytes([value])
+
+
+def decode_subchannel(data):
+    """Return (name, value, is_response). Accept zero-padded device writes."""
+    if len(data) < 3 or any(data[3:]):
+        raise ValueError("invalid subchannel length or padding")
+    for name, (request, reply, allowed) in _SUBCHANNELS.items():
+        if data[:2] in (request, reply) and data[2] in allowed:
+            return name, data[2], data[:2] == reply
+    raise ValueError("unknown subchannel message or invalid value")
+
+
+def subchannel_reply(data):
+    name, value, response = decode_subchannel(data)
+    if not response and _SUBCHANNELS[name][1] is not None:
+        return encode_subchannel(name, value, response=True)
+    return None
 
 
 def frame(control, payload=b"", *, crc_type=1):

@@ -70,7 +70,8 @@ for _label, (_key, _steps) in ROTARY_BUTTONS.items():
     BUTTON_COMMANDS[_label] = "rotary %s %d" % (_key, _steps)
 for _label in BSI_BUTTONS:
     BUTTON_COMMANDS[_label] = None
-LONG_PRESS_MS = 800  # assumed, not measured on a vehicle
+# Wave 2 release boundaries. The Tk interface only distinguishes short/long.
+LONG_PRESS_MS, VERY_LONG_PRESS_MS, VERY_VERY_LONG_PRESS_MS = 2000, 4000, 8000
 
 # Keyboard shortcuts for the Tk window. Unverified keys keep a shortcut so the
 # status line can explain why the control is disabled.
@@ -102,7 +103,7 @@ WINDOW_HINT = (
     "HOME opens the carousel. Grey buttons have no verified VUC frame. "
     "Keyboard: H/Home HOME, M Media, C Climate, O Climate options, N Nav, "
     "D Drive/Vehicle, P Phone, A Apps, S Settings, +/- volume. "
-    "Hold a key for a long press (0.8 s assumed). Status shows queue size."
+    "Hold a key for a long press (2 s, Wave 2 reference). Status shows queue size."
 )
 
 
@@ -127,7 +128,7 @@ def tip_for(label):
     if label in BSI_BUTTONS:
         return "BSI-only: requires a car control callback; no VUC frame." + shortcut
     if label in EXTRA_KEYS and command.startswith("event "):
-        return ("VUC EHnetFlux 0x%02x. Hold for long press (0.8 s assumed); "
+        return ("VUC EHnetFlux 0x%02x. Hold for long press (2 s, Wave 2 reference); "
                 "physical mapping and device routing unverified.%s" %
                 (VUC_CONTROLS[EXTRA_KEYS[label]], shortcut))
     if label in ROTARY_BUTTONS:
@@ -139,7 +140,7 @@ def tip_for(label):
     else:
         name = command.split()[1]
     flux = VUC_FMUX_KEYS[name]
-    return "VUC key frame %s (EHnetFlux 0x%02x). Hold for long press (0.8 s assumed).%s" % (
+    return "VUC key frame %s (EHnetFlux 0x%02x). Hold for long press (2 s, Wave 2 reference).%s" % (
         fmux_key_payload(name).hex(" "), flux, shortcut)
 
 
