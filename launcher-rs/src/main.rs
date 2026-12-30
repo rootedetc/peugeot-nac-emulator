@@ -630,7 +630,6 @@ impl NacLauncher {
             .font_weight(FontWeight::SEMIBOLD)
             .bg(rgb(TEXT))
             .text_color(rgb(BG))
-            .hover(|b| b.bg(rgb(0xffffff)))
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.emu_proc.is_running() || this.build_proc.is_running() {
                     this.shutdown();
