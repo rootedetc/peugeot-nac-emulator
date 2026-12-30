@@ -1,0 +1,128 @@
+"""Offline launcher checks. Never execute a VM."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import fast_usermode as fast
+sys.path.pop(0)
+RUN = "./run-native-qemu.sh"
+BUILD = "./tools/build_fast_usermode.sh"
+
+
+class FastTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name) / "VM files"
+        self.stock = Path(tmp.name) / "stock"
+        self.env = dict(NAC_FAST_USERMODE_DIR=str(self.base),
+                        NAC_FAST_ROOTFS=str(self.stock), NAC_ARCH="native")
+
+    def call(self, *args, **env):
+        return subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
+                              env={**os.environ, **self.env, **env}, timeout=10)
+
+    def test_invalid(self):
+        result = self.call(RUN, "--arch", "invalid")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Invalid --arch", result.stderr)
+
+    def test_unbuilt(self):
+        result = self.call(RUN, "--headless", "--arch", "fast-usermode")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(BUILD, result.stderr)
+        self.assertIn("kernel", result.stderr)
+
+    def test_environment(self):
+        result = self.call(RUN, NAC_ARCH="fast-usermode")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(BUILD, result.stderr)
+        result = self.call(RUN, "--arch", "native", "--help", NAC_ARCH="fast-usermode")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("--savevm", result.stdout)
+
+    def test_probe(self):
+        result = self.call(sys.executable, "tools/fast_usermode.py", "--probe", "--json")
+        report = json.loads(result.stdout)
+        self.assertFalse(report["ready"])
+        self.assertEqual(report["arch"], "fast-usermode")
+        self.assertIsInstance(report["accel_available"], bool)
+        self.assertIn(report["accel"], ("hvf", "kvm", "none"))
+        self.assertTrue({"host_os", "host_arch", "display_note"} <= report.keys())
+        self.assertIn(BUILD, report["build_hint"])
+        self.assertTrue({"kernel", "initrd", "stock_hmi", "qemu_arm"} <= set(report["missing"]))
+        for check in report["checks"]:
+            self.assertEqual(set(check), {"name", "ok", "detail", "path"})
+
+    def dry_command(self, system, arch):
+        for path in (self.base / "kernel", self.base / "initrd",
+                     self.base / "runtime/qemu-arm", self.stock / fast.HMI):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
+        output = io.StringIO()
+        with patch.dict(os.environ, self.env), patch.object(fast.platform, "system", return_value=system), \
+                patch.object(fast.platform, "machine", return_value=arch), \
+                patch.object(fast.shutil, "which", side_effect=lambda name: "/bin/" + name), \
+                patch.object(fast.subprocess, "check_output", return_value="1"), \
+                patch.object(os, "access", return_value=True), \
+                patch.object(sys, "argv", ["fast", "run", "--dry-run"]), \
+                contextlib.redirect_stdout(output):
+            os.environ.pop("NAC_FAST_QEMU", None)
+            self.assertTrue(fast.probe()["ready"])
+            self.assertIn("No OpenGL/virgl", fast.probe()["display_note"])
+            self.assertEqual(fast.main(), 0)
+        cmd = shlex.split(output.getvalue())
+        self.assertIn("/runtime/qemu-arm", cmd[cmd.index("-append") + 1])
+        self.assertEqual(output.getvalue().count("readonly=on"), 2)
+        self.assertIn("127.0.0.1:0", cmd)
+        return cmd
+
+    def test_hvf(self):
+        cmd = self.dry_command("Darwin", "arm64")
+        self.assertEqual(cmd[0], "/bin/qemu-system-aarch64")
+        self.assertIn("hvf", cmd)
+        self.assertIn("coreaudio,id=sound", cmd)
+        self.assertNotIn("virgl", " ".join(cmd))
+
+    def test_kvm(self):
+        for arch in ("x86_64", "aarch64"):
+            cmd = self.dry_command("Linux", arch)
+            self.assertEqual(cmd[0], "/bin/qemu-system-" + arch)
+            self.assertIn("kvm", cmd)
+            self.assertNotIn("-audiodev", cmd)
+
+    def test_build(self):
+        for script in (RUN, BUILD):
+            self.assertEqual(self.call("bash", "-n", script).returncode, 0)
+        for target in ("macos-hvf", "linux-kvm", "auto"):
+            result = self.call(BUILD, "--target", target, "--dry-run", "--out-dir", str(self.base))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Linux 6.6", result.stdout)
+        self.assertFalse(self.base.exists())
+        self.assertEqual(self.call(BUILD, "--target", "bogus").returncode, 2)
+        result = self.call(BUILD, "--check")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("MISSING", result.stdout)
+
+    def test_staging(self):
+        source = self.stock / fast.HMI
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"fixture")
+        result = self.call(BUILD, NAC_FAST_KERNEL=str(source), NAC_FAST_INITRD=str(source),
+                           NAC_FAST_QEMU_ARM=str(source))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.base / "runtime/qemu-arm").read_bytes(), b"fixture")
+
+
+if __name__ == "__main__":
+    unittest.main()

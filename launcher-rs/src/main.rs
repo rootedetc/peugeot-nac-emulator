@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Native GPUI desktop launcher for the PSA NAC Wave 4 Emulator.
 
+mod architecture;
 mod bsi;
 mod config;
 mod controls;
@@ -19,6 +20,7 @@ use gpui::{
 };
 use gpui_platform::application;
 
+use architecture::{EmulationArch, FastProbe};
 use config::{
     LauncherConfig, VALID_MEMORY_OPTIONS, VALID_SNAPSHOT_MODES, load_config, reset_defaults,
     save_config,
@@ -84,6 +86,8 @@ struct NacLauncher {
     error_message: Option<String>,
     polling: Option<gpui::Task<()>>,
     update_state: UpdateState,
+    fast_probe: Option<FastProbe>,
+    probing: bool,
     qemu_health: Option<QemuHealth>,
     checking_launch: bool,
     was_building: bool,
@@ -122,13 +126,41 @@ impl NacLauncher {
             error_message: None,
             polling: None,
             update_state: UpdateState::Idle,
+            fast_probe: None,
+            probing: false,
             qemu_health: None,
             checking_launch: false,
             was_building: false,
         };
         this.refresh_qemu_health(cx);
+        this.refresh_fast(cx);
         this.start_update_check(cx);
         this
+    }
+
+    fn refresh_fast(&mut self, cx: &mut Context<Self>) {
+        if self.probing {
+            return;
+        }
+        self.probing = true;
+        let firmware = self.config.firmware_dir.clone();
+        let selected = firmware.clone();
+        let root = self.repo_root.clone();
+        cx.spawn(async move |this, cx| {
+            let probe = cx
+                .background_executor()
+                .spawn(async move { FastProbe::run(&root, &selected) })
+                .await;
+            let _ = this.update(cx, |launcher, cx| {
+                launcher.fast_probe = probe;
+                launcher.probing = false;
+                if firmware != launcher.config.firmware_dir {
+                    launcher.refresh_fast(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn refresh_qemu_health(&mut self, cx: &mut Context<Self>) {
@@ -278,7 +310,10 @@ impl NacLauncher {
         if let Some(path) = picked {
             let value = path.to_string_lossy().to_string();
             match field {
-                PathField::Firmware => self.config.firmware_dir = value,
+                PathField::Firmware => {
+                    self.config.firmware_dir = value;
+                    self.refresh_fast(cx);
+                }
                 PathField::UsbMp3 => self.config.usb_mp3_dir = value,
                 PathField::NavMap => self.config.nav_map_img = value,
                 PathField::Snapshot => self.config.snapshot_dir = value,
@@ -292,7 +327,10 @@ impl NacLauncher {
 
     fn clear_path(&mut self, field: PathField, cx: &mut Context<Self>) {
         match field {
-            PathField::Firmware => self.config.firmware_dir.clear(),
+            PathField::Firmware => {
+                self.config.firmware_dir.clear();
+                self.refresh_fast(cx);
+            }
             PathField::UsbMp3 => self.config.usb_mp3_dir.clear(),
             PathField::NavMap => self.config.nav_map_img.clear(),
             PathField::Snapshot => self.config.snapshot_dir.clear(),
@@ -307,6 +345,14 @@ impl NacLauncher {
         if self.checking_launch {
             return;
         }
+        if self.config.arch == EmulationArch::FastUsermode {
+            if !self.probing && self.fast_probe.as_ref().is_some_and(|p| p.ready) {
+                self.launch_checked(None, cx);
+            } else {
+                self.refresh_fast(cx);
+            }
+            return;
+        }
         let Some(path) = self.status().qemu_path else {
             return;
         };
@@ -319,11 +365,11 @@ impl NacLauncher {
             }).await;
             let _ = this.update(cx, |launcher, cx| {
                 launcher.checking_launch = false;
-                if launcher.emu_proc.is_running() || launcher.build_proc.is_running() { return; }
+                if launcher.config.arch != EmulationArch::Native || launcher.emu_proc.is_running() || launcher.build_proc.is_running() { return; }
                 launcher.qemu_health = Some(health.clone());
                 cx.notify();
                 match health {
-                    QemuHealth::Current => launcher.launch_checked(path, cx),
+                    QemuHealth::Current => launcher.launch_checked(Some(path), cx),
                     QemuHealth::Outdated(reason) | QemuHealth::MissingPatches(reason) => {
                         use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
                         let answer = MessageDialog::new()
@@ -341,10 +387,12 @@ impl NacLauncher {
         }).detach();
     }
 
-    fn launch_checked(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    fn launch_checked(&mut self, path: Option<PathBuf>, cx: &mut Context<Self>) {
         let (argv, mut env) = build_launch_command(&self.config, None);
-        for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
-            env.insert(key.into(), path.to_string_lossy().into_owned());
+        if let Some(path) = path {
+            for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
+                env.insert(key.into(), path.to_string_lossy().into_owned());
+            }
         }
         if let Err(err) = self.emu_proc.spawn(&argv, &env, &self.repo_root) {
             self.error_message = Some(err);
@@ -542,15 +590,29 @@ impl NacLauncher {
             self.config.snapshot_mode.as_str(),
             self.config.snapshot_dir.is_empty(),
         ) {
-            ("load", false) => "Fast",
+            ("load", false) => "Resume",
             ("save", false) => "Full OS",
             _ if self.config.light_mode => "Light",
             _ => "Full OS",
+        };
+        let fast = self.config.arch == EmulationArch::FastUsermode;
+        let ready = if fast {
+            status.firmware_ready
+                && !self.probing
+                && self.fast_probe.as_ref().is_some_and(|p| p.ready)
+        } else {
+            status.action_state == ActionState::Ready
         };
         let (title, action) = if running {
             ("Running", "Stop")
         } else if building {
             ("Building QEMU…", "Stop")
+        } else if fast && !status.firmware_ready {
+            ("Choose your firmware folder", "Choose…")
+        } else if fast && !ready {
+            ("Fast prerequisites", "Recheck")
+        } else if fast {
+            ("Ready to launch", "Launch")
         } else {
             match status.action_state {
                 ActionState::Ready => ("Ready to launch", "Launch"),
@@ -573,12 +635,18 @@ impl NacLauncher {
                 if this.emu_proc.is_running() || this.build_proc.is_running() {
                     this.shutdown();
                 } else {
-                    match this.status().action_state {
-                        ActionState::Ready => this.start_emulator(cx),
-                        ActionState::MissingFirmware | ActionState::SetupRequired => {
-                            this.pick_path(PathField::Firmware, cx)
+                    if this.config.arch == EmulationArch::FastUsermode
+                        && this.status().firmware_ready
+                    {
+                        this.start_emulator(cx);
+                    } else {
+                        match this.status().action_state {
+                            ActionState::Ready => this.start_emulator(cx),
+                            ActionState::MissingFirmware | ActionState::SetupRequired => {
+                                this.pick_path(PathField::Firmware, cx)
+                            }
+                            ActionState::MissingQemu => this.start_qemu_build(cx),
                         }
-                        ActionState::MissingQemu => this.start_qemu_build(cx),
                     }
                 }
                 cx.notify();
@@ -684,7 +752,7 @@ impl NacLauncher {
         if let Some(banner) = update_banner {
             content = content.child(banner);
         }
-        let qemu_warning_banner = if building || running {
+        let qemu_warning_banner = if fast || building || running {
             None
         } else {
             match &self.qemu_health {
@@ -745,7 +813,7 @@ impl NacLauncher {
                     .h(px(72.))
                     .flex_shrink_0()
                     .child(div().size(px(7.)).rounded_full().bg(rgb(
-                        if running || building || status.action_state == ActionState::Ready {
+                        if running || building || ready {
                             TEXT
                         } else {
                             MUTED
@@ -774,26 +842,63 @@ impl NacLauncher {
                     ),
                 FIRMWARE_HINT,
             ))
-            .child(guided_row(
-                row("Mode").child(segments(
-                    "mode",
-                    &["Full OS", "Light", "Fast"],
-                    mode,
-                    cx,
-                    |this, choice, cx| {
-                        if choice == "Fast" && this.config.snapshot_dir.is_empty() {
-                            this.pick_path(PathField::Snapshot, cx);
-                            if this.config.snapshot_dir.is_empty() {
-                                return;
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .pb_2()
+                    .child(row("Architecture").border_0().child(segments(
+                        "architecture",
+                        EmulationArch::LABELS,
+                        self.config.arch.label(),
+                        cx,
+                        |this, choice, cx| {
+                            this.config.arch = if choice == EmulationArch::Native.label() {
+                                EmulationArch::Native
+                            } else {
+                                this.refresh_fast(cx);
+                                EmulationArch::FastUsermode
+                            };
+                        },
+                    )))
+                    .child(hint(
+                        "Native runs stock ARMv7 Linux 3.10 with warm snapshots (~2 s resume).",
+                    ))
+                    .child(hint(
+                        "Fast uses a hardware-assisted Linux 6.6 VM and static qemu-arm for speed.",
+                    ))
+                    .child(hint(
+                        "macOS HVF uses software graphics over VNC. No OpenGL/virgl acceleration.",
+                    ))
+                    .child(div().mt_1().text_size(px(12.)).child(if self.probing {
+                        "Checking Fast prerequisites…".to_string()
+                    } else {
+                        FastProbe::status(self.fast_probe.as_ref())
+                    })),
+            )
+            .when(!fast, |d| {
+                d.child(guided_row(
+                    row("Mode").child(segments(
+                        "mode",
+                        &["Full OS", "Light", "Resume"],
+                        mode,
+                        cx,
+                        |this, choice, cx| {
+                            if choice == "Resume" && this.config.snapshot_dir.is_empty() {
+                                this.pick_path(PathField::Snapshot, cx);
+                                if this.config.snapshot_dir.is_empty() {
+                                    return;
+                                }
                             }
-                        }
-                        this.config.light_mode = choice == "Light";
-                        this.config.snapshot_mode =
-                            if choice == "Fast" { "load" } else { "off" }.into();
-                    },
-                )),
-                mode_hint(mode),
-            ))
+                            this.config.light_mode = choice == "Light";
+                            this.config.snapshot_mode =
+                                if choice == "Resume" { "load" } else { "off" }.into();
+                        },
+                    )),
+                    mode_hint(mode),
+                ))
+            })
             .child(guided_row(
                 self.path_row(
                     PathField::GuestHooks,
@@ -855,6 +960,7 @@ impl NacLauncher {
             .overflow_y_scroll()
             .px(px(20.))
             .child(hint("Changes are saved automatically and apply on the next launch.").mt_3())
+            .when(cfg.arch == EmulationArch::FastUsermode, |d| d.child(hint("Fast uses only Memory and Headless here. Other settings apply to Native.")))
             .child(
                 div()
                     .flex_shrink_0()
@@ -877,7 +983,7 @@ impl NacLauncher {
             ))
             .child(guided_row(
                 self.path_row(PathField::Snapshot, "Snapshot", &cfg.snapshot_dir, cx),
-                "Folder used to save or resume a ~4 s HOME snapshot.",
+                "Folder used to save or resume a ~2 s native HOME snapshot.",
             ))
             .when(!cfg.snapshot_dir.is_empty(), |d| {
                 d.child(guided_row(
@@ -935,7 +1041,7 @@ const HOOKS_HINT: &str = "Optional folder of *.sh scripts that run in RAM after 
 
 fn mode_hint(mode: &str) -> &'static str {
     match mode {
-        "Fast" => "Resumes your saved HOME snapshot in about 4 seconds.",
+        "Resume" => "Resumes your saved HOME snapshot in about 2 seconds.",
         "Light" => "Boots faster by skipping the SWL installer and MirrorLink.",
         _ => "Boots the unmodified system with all 7 apps in about 5 minutes.",
     }
@@ -1119,7 +1225,7 @@ impl Render for NacLauncher {
             if !status.firmware_ready {
                 return "Firmware required".into();
             }
-            if !status.qemu_ready {
+            if self.config.arch == EmulationArch::Native && !status.qemu_ready {
                 return "QEMU required".into();
             }
             let count = list_guest_hooks(&self.config.guest_hook_dir).len();

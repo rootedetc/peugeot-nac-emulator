@@ -3,6 +3,7 @@
 //!
 //! Matches `~/.config/psa-nac-emulator/config.json` produced by `launcher/config.py`.
 
+use crate::architecture::EmulationArch;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -24,6 +25,8 @@ pub fn default_config_path() -> PathBuf {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LauncherConfig {
+    #[serde(default)]
+    pub arch: EmulationArch,
     pub firmware_dir: String,
     pub usb_mp3_dir: String,
     pub nav_map_img: String,
@@ -41,6 +44,7 @@ pub struct LauncherConfig {
 impl Default for LauncherConfig {
     fn default() -> Self {
         Self {
+            arch: EmulationArch::Native,
             firmware_dir: String::new(),
             usb_mp3_dir: String::new(),
             nav_map_img: String::new(),
@@ -71,6 +75,7 @@ impl LauncherConfig {
             "off".to_string()
         };
         Self {
+            arch: self.arch,
             firmware_dir: self.firmware_dir.trim().to_string(),
             usb_mp3_dir: self.usb_mp3_dir.trim().to_string(),
             nav_map_img: self.nav_map_img.trim().to_string(),
@@ -169,9 +174,18 @@ mod tests {
     }
 
     #[test]
+    fn legacy_config_defaults_to_native() {
+        let legacy: LauncherConfig = serde_json::from_str(r#"{"memory":"4G"}"#).unwrap();
+        assert_eq!(legacy.arch, EmulationArch::Native);
+        assert_eq!(legacy.memory, "4G");
+        assert_eq!(serde_json::to_value(legacy).unwrap()["arch"], "native");
+    }
+
+    #[test]
     fn round_trip_save_and_load() {
         let path = temp_config_path("roundtrip");
         let cfg = LauncherConfig {
+            arch: EmulationArch::FastUsermode,
             firmware_dir: "/opt/nac".into(),
             usb_mp3_dir: "/opt/mp3".into(),
             nav_map_img: "/opt/map.img".into(),

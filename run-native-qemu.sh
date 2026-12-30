@@ -229,6 +229,30 @@
 # populated main checkout when launching from an isolated worktree.
 # NAC_RT_SMP selects 1–4 vCPUs (default 4).
 set -eu
+
+# Strip only the architecture selector before native setup, preserving argv order.
+_nac_arch=${NAC_ARCH-native}
+_nac_remaining=$#
+while [ "$_nac_remaining" -gt 0 ]; do
+    _nac_remaining=$((_nac_remaining - 1))
+    case "$1" in
+        --arch)
+            [ "$_nac_remaining" -gt 0 ] || { echo "--arch requires native or fast-usermode" >&2; exit 2; }
+            _nac_arch=$2
+            shift
+            _nac_remaining=$((_nac_remaining - 1)) ;;
+        --arch=*) _nac_arch=${1#*=} ;;
+        *) set -- "$@" "$1" ;;
+    esac
+    shift
+done
+case "$_nac_arch" in
+    native) ;;
+    fast-usermode)
+        SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+        exec python3 "$SCRIPT_DIR/tools/fast_usermode.py" run "$@" ;;
+    *) echo "Invalid --arch '$_nac_arch' (expected native or fast-usermode)" >&2; exit 2 ;;
+esac
 # Host umask must not leak into appended RAM initramfs archives: the guest
 # wayland.service runs as User=graphic and must traverse /tmp/nac (helpers,
 # compositor-scoped libGAL shim). A restrictive host umask (e.g. 0007) otherwise
@@ -385,6 +409,8 @@ while [ "$#" -gt 0 ]; do
         -h|--help)
             cat <<'EOF'
 Usage: sh tools/qemu_gate.sh ./run-native-qemu.sh --full [OPTIONS]
+
+  --arch native|fast-usermode   Override NAC_ARCH (default native). See docs/FAST-USERMODE.md.
 
 One-command interactive session on both platforms (always through the gate):
   NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \

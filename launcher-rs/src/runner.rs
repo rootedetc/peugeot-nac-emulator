@@ -12,6 +12,7 @@ use std::process::{Child, Command};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use crate::architecture::EmulationArch;
 use crate::config::{LauncherConfig, VALID_MEMORY_OPTIONS};
 
 pub const FW_SUBDIR: &str = "firmware/w4-44.07.33.32";
@@ -207,7 +208,7 @@ pub fn current_env_map() -> HashMap<String, String> {
 
 /// Expand a leading `~` before handing a configured path to a child process,
 /// whose environment and argv are not subject to shell tilde expansion.
-fn expand_config_path(path: &str) -> String {
+pub(crate) fn expand_config_path(path: &str) -> String {
     expand_tilde(path).to_string_lossy().into_owned()
 }
 
@@ -349,21 +350,27 @@ pub fn build_launch_command(
         "sh".to_string(),
         "tools/qemu_gate.sh".to_string(),
         "./run-native-qemu.sh".to_string(),
-        "--full".to_string(),
+        "--arch".into(),
+        cfg.arch.cli().into(),
     ];
 
-    let using_snapshot =
-        !cfg.snapshot_dir.is_empty() && matches!(cfg.snapshot_mode.as_str(), "save" | "load");
+    let native = cfg.arch == EmulationArch::Native;
+    let using_snapshot = native
+        && !cfg.snapshot_dir.is_empty()
+        && matches!(cfg.snapshot_mode.as_str(), "save" | "load");
 
-    if cfg.audio_live {
+    if native {
+        argv.push("--full".into());
+    }
+    if native && cfg.audio_live {
         argv.push("--audio-live".to_string());
     }
-    if cfg.light_mode && !using_snapshot {
+    if native && cfg.light_mode && !using_snapshot {
         argv.push("--light".to_string());
     }
     if cfg.headless {
         argv.push("--headless".to_string());
-    } else if cfg.fit_to_screen {
+    } else if native && cfg.fit_to_screen {
         argv.push("--scale".to_string());
         argv.push("2".to_string());
     }
@@ -373,11 +380,11 @@ pub fn build_launch_command(
         argv.push(cfg.memory.clone());
     }
 
-    if !cfg.usb_mp3_dir.is_empty() {
+    if native && !cfg.usb_mp3_dir.is_empty() {
         argv.push("--usb-mp3".to_string());
         argv.push(expand_config_path(&cfg.usb_mp3_dir));
     }
-    if !cfg.nav_map_img.is_empty() {
+    if native && !cfg.nav_map_img.is_empty() {
         argv.push("--nav-map".to_string());
         argv.push(expand_config_path(&cfg.nav_map_img));
     }
@@ -390,19 +397,20 @@ pub fn build_launch_command(
         argv.push(flag.to_string());
         argv.push(expand_config_path(&cfg.snapshot_dir));
     }
-    if !cfg.guest_hook_dir.is_empty() {
+    if native && !cfg.guest_hook_dir.is_empty() {
         argv.push("--guest-hook".to_string());
         argv.push(expand_config_path(&cfg.guest_hook_dir));
     }
 
     let mut env = base_env.cloned().unwrap_or_else(current_env_map);
+    env.insert("NAC_ARCH".into(), cfg.arch.cli().into());
     if !cfg.firmware_dir.is_empty() {
         env.insert(
             "NAC_ASSETS".to_string(),
             expand_config_path(&cfg.firmware_dir),
         );
     }
-    if !cfg.qemu_bin.is_empty() {
+    if native && !cfg.qemu_bin.is_empty() {
         env.insert("NAC_QEMU".to_string(), expand_config_path(&cfg.qemu_bin));
     }
 
@@ -828,8 +836,29 @@ mod tests {
     }
 
     #[test]
+    fn architecture_overrides_inherited_environment() {
+        for (arch, expected) in [
+            (EmulationArch::Native, "native"),
+            (EmulationArch::FastUsermode, "fast-usermode"),
+        ] {
+            let config = LauncherConfig {
+                arch,
+                ..Default::default()
+            };
+            let base = HashMap::from([("NAC_ARCH".into(), "stale".into())]);
+            let (args, env) = build_launch_command(&config, Some(&base));
+            assert_eq!(&args[3..5], ["--arch", expected]);
+            assert_eq!(env["NAC_ARCH"], expected);
+            if arch == EmulationArch::FastUsermode {
+                assert_eq!(&args[5..], ["--mem", "2G"]);
+            }
+        }
+    }
+
+    #[test]
     fn build_launch_command_flags_and_env() {
         let cfg = LauncherConfig {
+            arch: EmulationArch::Native,
             firmware_dir: "/assets".into(),
             usb_mp3_dir: "/mp3".into(),
             nav_map_img: "/map.img".into(),
@@ -851,6 +880,8 @@ mod tests {
                 "sh",
                 "tools/qemu_gate.sh",
                 "./run-native-qemu.sh",
+                "--arch",
+                "native",
                 "--full",
                 "--audio-live",
                 "--scale",
@@ -892,6 +923,8 @@ mod tests {
                 "sh",
                 "tools/qemu_gate.sh",
                 "./run-native-qemu.sh",
+                "--arch",
+                "native",
                 "--full",
                 "--light",
                 "--headless",
