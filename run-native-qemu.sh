@@ -905,6 +905,8 @@ case $gles_bridge in
             echo "NAC_GLES_BRIDGE=1 requires --stock-ui --net with GAL shim and no snapshot" >&2
             exit 2
         fi
+        # Explicit ipv6=on alone selects IPv6-only slirp. NGLS uses 10.0.2.2.
+        net_nic_spec="$net_nic_spec,ipv4=on"
         net_auto=0 ;;
     *) echo "NAC_GLES_BRIDGE must be 0 or 1" >&2; exit 2 ;;
 esac

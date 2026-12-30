@@ -68,7 +68,7 @@ static int exchange(struct ng_client *c, uint32_t op, const uint32_t *a,
     put(head+12, ++c->serial);
     put(head+16, count*4+n);
     for (unsigned i = 0; i < count; ++i) put(head+20+4*i, a[i]);
-    int64_t deadline = start + 1000;
+    int64_t deadline = start + ((frame_bytes || n >= 65536) ? 15000 : 1000);
     if (!transfer(c->fd, head, NULL, 20+count*4, deadline) ||
         !transfer(c->fd, data, NULL, n, deadline) ||
         !transfer(c->fd, NULL, reply, sizeof reply, deadline) ||

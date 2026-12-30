@@ -37,6 +37,7 @@ TYPES = dict(u='U', i='int', b='unsigned char', f='float', z='intptr_t',
 
 def guest():
     import os
+    print('#define NG_TRACE_CALLS', int(os.getenv('NAC_GLES_TRACE_CALLS') == '1'))
     print('#define NG_SKIP_DEFAULT', int(os.getenv('NAC_GLES_SKIP_SOFTPIPE') == '1'))
     for index, (name, sig) in enumerate(SIGNATURES.items(), 1):
         print(f'#define CMD_{name} {index}')

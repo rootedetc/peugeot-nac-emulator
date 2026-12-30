@@ -43,6 +43,18 @@ def exercise(lib, fixture, case):
     if case.startswith('batch_skip'):
         backend.width, backend.height = 1920, 720
         backend.read_bgra.return_value = bytes.fromhex('113377ff')*(1920*720)
+    if case == 'batch_skip_pixels':
+        backend.read_bgra.return_value = bytes(range(8)) * (1920*720//2)
+    if case == 'batch_skip_bands':
+        backend.read_bgra.return_value = (bytes.fromhex('113377ff')*(1920*240)
+                                          + bytes.fromhex('00ffffff')*(1920*480))
+    if case in ('batch', 'off'):
+        for fn, args in [(gl.eglGetConfigs, [None]), (gl.eglChooseConfig, [None, None])]:
+            count, cfg = c.c_int(), c.c_void_p()
+            assert fn(*args, None, 0, c.byref(count))
+            assert count.value == (2 if case == 'off' else 1)
+            assert fn(*args, c.byref(cfg), 1, c.byref(count))
+            assert cfg.value == (1 if case == 'off' else 2)
     settings = {'stride': {'stride': 4}, 'format': {'format': 2},
                 'xrgb': {'format': 1}, 'offset': {'offset': 4244},
                 'overrun': {'offset': 4220}, 'destroy': {'drop_pool': 1},
@@ -119,7 +131,7 @@ def exercise(lib, fixture, case):
         assert c.c_int.in_dll(real, 'lookups').value == (0 if case in ('unset', 'off') else count - 1)
     else:
         assert c.c_int.in_dll(real, 'tracked').value == (case not in ('short', 'readonly'))
-    shown = case in ('batch', 'on', 'gpu', 'xrgb', 'proxy')
+    shown = case in ('batch', 'on', 'gpu', 'xrgb', 'proxy', 'proxy_pool')
     assert c.c_int.in_dll(real, 'presented').value == shown
     expected = bytearray([0xab]) * 4224
     if shown:
@@ -130,10 +142,10 @@ def exercise(lib, fixture, case):
             expected[start:start+row] = session.last_bgra[y*row:(y+1)*row]
     assert bytes((c.c_ubyte * 4224).in_dll(real, 'target')) == expected
     if case.startswith('batch_skip'):
-        replaced = case == 'batch_skip'
+        replaced = case in ('batch_skip', 'batch_skip_bands')
         assert c.c_uint.in_dll(real, 'draws').value == int(not replaced)
-        assert c.c_uint.in_dll(real, 'clears').value == 1 + replaced
-        assert session.swaps == len(batches) == int(replaced)
+        assert c.c_uint.in_dll(real, 'clears').value == 1 + replaced + (case == "batch_skip_bands")
+        assert session.swaps == len(batches) == int(case != 'batch_skip_gap')
         return
     for name in ('draws', 'swaps', 'clears'):
         assert c.c_uint.in_dll(real, name).value == 1
@@ -212,7 +224,8 @@ class Dispatch(unittest.TestCase):
                             '-Werror', '-I', tmp, guest / 'nac_gles_bridge_client.c',
                             guest / 'nac_gles_bridge_dispatch.c', *link, fixture,
                             '-ldl', '-o', lib], check=True)
-            cases = ['batch', 'batch_fail', 'batch_skip', 'batch_skip_gap', 'proxy', 'proxy_resize', 'proxy_pool', 'proxy_buffer',
+            cases = ['batch', 'batch_fail', 'batch_skip', 'batch_skip_bands',
+                     'batch_skip_pixels', 'batch_skip_gap', 'proxy', 'proxy_resize', 'proxy_pool', 'proxy_buffer',
                      'unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect',
                      'stride', 'dimension', 'failed', 'partial', 'format', 'resize', 'capacity',
                      'xrgb', 'offset', 'overrun', 'destroy', 'released_proxy', 'short', 'readonly']

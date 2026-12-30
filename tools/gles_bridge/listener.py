@@ -5,8 +5,25 @@ import socketserver
 import sys
 import threading
 
-from .host_dispatch import ProtocolError, Session
+from .host_dispatch import OK, Op, ProtocolError, Session
 from .offscreen import Offscreen
+
+
+class LiveSession(Session):
+    def dispatch(self, op, payload):
+        status, value = super().dispatch(op, payload)
+        if status != OK:
+            print(f"NGLS reject op={op} status={status}", flush=True)
+        elif op == Op.HELLO:
+            print(f"NGLS handshake caps={value}", flush=True)
+        elif op == Op.SWAP and len(payload) == 16 and self.last_bgra:
+            pixels = self.last_bgra
+            uniform = pixels == pixels[:4] * (len(pixels) // 4)
+            if self.swaps == 1 or (not uniform and not getattr(self, 'varied', False)):
+                print(f"NGLS swap={self.swaps} nonuniform={int(not uniform)}", flush=True)
+            if not uniform:
+                self.varied = True
+        return status, value
 
 
 class Mirror(socketserver.BaseRequestHandler):
@@ -20,11 +37,11 @@ class Mirror(socketserver.BaseRequestHandler):
 
     def handle(self):
         self.request.settimeout(30)
-        session = Session(offscreen_factory=self.backend)
+        session = LiveSession(offscreen_factory=self.backend)
         try:
             session.serve(self.request)
-        except (OSError, ProtocolError):
-            pass
+        except (OSError, ProtocolError) as exc:
+            print(f"NGLS close peer={self.client_address} error={exc!r}", flush=True)
 
 
 class Listener(socketserver.ThreadingTCPServer):
@@ -34,9 +51,11 @@ class Listener(socketserver.ThreadingTCPServer):
 
     def process_request(self, request, address):
         if not self.slots.acquire(False):
+            print(f"NGLS reject peer={address} reason=capacity", flush=True)
             self.shutdown_request(request)
             return
         try:
+            print(f"NGLS accept peer={address}", flush=True)
             super().process_request(request, address)
         except Exception:
             self.slots.release()

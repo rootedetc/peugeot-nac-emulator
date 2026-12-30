@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <errno.h>
+#include <time.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <unistd.h>
@@ -51,31 +52,72 @@ int ng_attach(int fd)
 static int bridge_enabled(void);
 static void trace(const char *event);
 
+static uint64_t now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static void net_state(void)
+{
+    const char *paths[] = {"/sys/class/net/eth0/operstate", "/proc/net/route", "/proc/net/dev"};
+    for (U i=0; i<3; ++i) {
+        FILE *f = fopen(paths[i], "r");
+        if (!f) { trace(paths[i]); continue; }
+        char line[256], msg[320];
+        while (fgets(line,sizeof line,f)) {
+            if (i==2 && !strstr(line,"eth0")) continue;
+            line[strcspn(line,"\n")] = 0;
+            snprintf(msg,sizeof msg,"%s %s",paths[i],line);
+            trace(msg);
+        }
+        fclose(f);
+    }
+}
+
 static void connect_mirror(void)
 {
     const char *port = getenv("NAC_GLES_PORT");
     if (!bridge_enabled() || !port || strcmp(port, "49562")) return;
     struct sockaddr_in addr = {.sin_family = AF_INET, .sin_port = htons(49562),
                                .sin_addr.s_addr = htonl(0x0a000202)}; /* slirp */
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return;
-    if (fcntl(fd, F_SETFD, FD_CLOEXEC) || fcntl(fd, F_SETFL, O_NONBLOCK)) goto fail;
-    if (connect(fd, (struct sockaddr *)&addr, sizeof addr)) {
+    for (int attempt=1; attempt<=3; ++attempt) {
+        if (attempt>1) usleep(100000 * (attempt-1));
+        uint64_t start = now_ms();
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
         struct pollfd p = {fd, POLLOUT, 0};
-        int error = 0;
-        socklen_t len = sizeof error;
-        if (errno != EINPROGRESS || poll(&p, 1, 2500) != 1 ||
-            getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) || error) goto fail;
+        int rc=-2, so=-1, err=0;
+        socklen_t len = sizeof so;
+        if (fd<0 || fcntl(fd,F_SETFD,FD_CLOEXEC) || fcntl(fd,F_SETFL,O_NONBLOCK))
+            err=errno;
+        else if (connect(fd,(struct sockaddr *)&addr,sizeof addr)) {
+            if (errno != EINPROGRESS) err=errno;
+            else {
+                rc=poll(&p,1,2500);
+                if (rc<0) err=errno;
+                if (getsockopt(fd,SOL_SOCKET,SO_ERROR,&so,&len)) err=errno;
+                else if (!err) err=so ? so : !rc ? ETIMEDOUT :
+                    (p.revents & POLLOUT) ? 0 : ECONNABORTED;
+            }
+        }
+        char reason[180];
+        snprintf(reason,sizeof reason,"%s attempt=%d errno=%d poll=%d revents=%#x SO_ERROR=%d elapsed_ms=%ld",
+                 err ? "connect-failed" : "connected",attempt,err,rc,p.revents,so,(long)(now_ms()-start));
+        trace(reason);
+        if (!err) {
+            if (ng_attach(fd) && key_ready &&
+                !pthread_setspecific(stream_key,(void *)(intptr_t)(fd+1))) {
+                state.batched=1;
+                trace("handshake");
+                return;
+            }
+            trace("attach-failed");
+            retire();
+        }
+        if (fd>=0) close(fd);
+        if (attempt==1) net_state();
     }
-    trace("connected");
-    if (ng_attach(fd) && key_ready &&
-        !pthread_setspecific(stream_key, (void *)(intptr_t)(fd + 1))) { state.batched=1; return; }
-    retire();
-fail: ;
-    char reason[64];
-    snprintf(reason,sizeof reason,"connect-failed errno=%d",errno);
-    trace(reason);
-    close(fd);
 }
 static int active(void) { return state.client.caps && state.current; }
 
@@ -91,20 +133,21 @@ static _Thread_local U unpack=4, vbo, ibo;
 static _Thread_local struct {
     unsigned char *data, *prefetched;
     U size, capacity, calls, gaps, draws, frames, presented;
-    U elements, uploads, uniforms, pointers, clears, skipped;
+    U elements, uploads, uniforms, pointers, clears, skipped, fallbacks;
 } batch;
 
 static void trace(const char *event)
 {
     if (!bridge_enabled()) return;
     int fd = open("/dev/console", O_WRONLY|O_NONBLOCK|O_CLOEXEC);
-    dprintf(fd < 0 ? 2 : fd, "NGLS pid=%d %s frames=%u calls=%u draws=%u unsupported=%u active=%d presented=%u elements=%u uploads=%u uniforms=%u pointers=%u clears=%u skipped=%u\n",
+    dprintf(fd < 0 ? 2 : fd, "NGLS pid=%d %s frames=%u calls=%u draws=%u unsupported=%u active=%d presented=%u elements=%u uploads=%u uniforms=%u pointers=%u clears=%u skipped=%u fallbacks=%u\n",
             getpid(), event, batch.frames, batch.calls, batch.draws, batch.gaps,
             !!active(), batch.presented, batch.elements, batch.uploads,
-            batch.uniforms, batch.pointers, batch.clears, batch.skipped);
+            batch.uniforms, batch.pointers, batch.clears, batch.skipped, batch.fallbacks);
     if (fd >= 0) close(fd);
 }
 
+static int trace_calls(void);
 static void count_call(const char *name)
 {
     ++batch.calls;
@@ -114,12 +157,15 @@ static void count_call(const char *name)
     if (!strncmp(name, "glUniform", 9)) ++batch.uniforms;
     if (!strcmp(name, "glVertexAttribPointer")) ++batch.pointers;
     if (!strcmp(name, "glClear")) ++batch.clears;
-    if (batch.calls == 1 || !(batch.calls & (batch.calls-1))) trace(name);
+    if (trace_calls() || batch.calls == 1 || !(batch.calls & (batch.calls-1))) trace(name);
 }
 
 static void unsupported(const char *name)
 {
-    if (++batch.gaps == 1) trace(name);
+    ++batch.gaps;
+    char event[96];
+    snprintf(event,sizeof event,"unsupported-op=%s",name);
+    trace(event);
     retire();
 }
 
@@ -171,11 +217,12 @@ static void record(U cmd, const U *args, U count, const void *data, uint64_t byt
 
 static void replay_draw(void);
 #include "ng_commands.h"
+static int trace_calls(void) { return NG_TRACE_CALLS; }
 
 /* A Wayland attach may be rejected after Mesa has already swapped. Keep a
  * valid Mesa buffer even then. Defer only the last buffer-backed color draw,
- * replaying it before any state change or read. A uniform host frame can
- * replace that draw with one Mesa clear, without a second shader pass. */
+ * replaying it before any state change or read. Solid bands can replace
+ * that draw with bounded Mesa clears, without a second shader pass. */
 static _Thread_local struct {
     U mode, type;
     int first, count;
@@ -186,6 +233,7 @@ static _Thread_local struct {
 
 static void replay_draw(void)
 {
+    if (pending.elements || pending.arrays) ++batch.fallbacks;
     if (pending.elements)
         pending.elements(pending.mode,pending.count,pending.type,pending.offset);
     if (pending.arrays)
@@ -228,13 +276,42 @@ static int replace_draw(E display, E surface)
         unsupported("prefetch");
         return 0;
     }
-    for (int i=1; ok && i<w*h; ++i) ok = frame[i] == frame[0];
+    /* Validate the entire frame before changing Mesa. Coalesce identical
+     * scanlines into a bounded number of solid horizontal rectangles. */
+    int starts[33]={0}, bands=1;
+    for (int y=0; ok && y<h; ++y) {
+        U *row=frame+y*w;
+        if (y && row[0]!=row[-w]) {
+            if (bands==32) { ok=0; break; }
+            starts[bands++]=y;
+        }
+        for (int x=1; x<w; ++x)
+            if (row[x]!=row[0]) { ok=0; break; }
+    }
+    starts[bands]=h;
+    void (*scissor)(int,int,int,int)=dlsym(RTLD_NEXT,"glScissor");
+    void (*enable)(U)=dlsym(RTLD_NEXT,"glEnable");
+    void (*disable)(U)=dlsym(RTLD_NEXT,"glDisable");
+    void (*query_box)(U,int *)=dlsym(RTLD_NEXT,"glGetIntegerv");
+    if (bands>1 && (!scissor || !enable || !disable || !query_box)) ok=0;
     if (ok) {
         float old[4];
-        unsigned char *p = (unsigned char *)frame;
+        int box[4];
         get(0xc22,old);
-        color(p[2]/255.f,p[1]/255.f,p[0]/255.f,p[3]/255.f);
-        clear(0x4000);
+        if (bands>1) {
+            query_box(0xc10,box);
+            enable(0xc11);
+        }
+        for (int i=0; i<bands; ++i) {
+            unsigned char *p=(unsigned char *)(frame+starts[i]*w);
+            if (bands>1) scissor(0,h-starts[i+1],w,starts[i+1]-starts[i]);
+            color(p[2]/255.f,p[1]/255.f,p[0]/255.f,p[3]/255.f);
+            clear(0x4000);
+        }
+        if (bands>1) {
+            scissor(box[0],box[1],box[2],box[3]);
+            disable(0xc11);
+        }
         color(old[0],old[1],old[2],old[3]);
         pending.elements = NULL;
         pending.arrays = NULL;
@@ -351,7 +428,14 @@ int ng_present_bgra(E surface, void *pixels, U width, U height, U stride,
         for (U y = 0; y < height; ++y)
             memcpy((unsigned char *)pixels + (size_t)y*stride, frame + y*row, row);
     if (!ok) retire();
-    if (ok && ++batch.presented == 1) trace("present");
+    if (ok) {
+        ++batch.presented;
+        if (trace_calls() || !(batch.presented & (batch.presented-1))) {
+            U i=4;
+            while (i<bytes && !memcmp(frame,frame+i,4)) i+=4;
+            trace(i<bytes ? "present nonuniform=1" : "present nonuniform=0");
+        }
+    }
     if (!cached) free(frame);
     return ok;
 }
@@ -510,12 +594,57 @@ void glDrawElements(U mode, int count, U type, const void *offset)
 }
 
 /* Qt resolves GLES functions dynamically as well as through the PLT. */
+/* Filter before truncation, including EGL's count-only enumeration. */
+typedef U (*Choose)(E,const int *,E *,int,int *);
+typedef U (*Configs)(E,E *,int,int *);
+static U configs8(E d, const int *attrs, E *out, int size, int *count,
+                  Choose choose, Configs configs)
+{
+    U (*query)(E,E,int,int *) = dlsym(RTLD_NEXT,"eglGetConfigAttrib");
+    if (!bridge_enabled() || !count || (out && size<0) || !query)
+        return choose ? choose(d,attrs,out,size,count) : configs(d,out,size,count);
+    int n=0;
+    U ok=choose ? choose(d,attrs,NULL,0,&n) : configs(d,NULL,0,&n);
+    if (!ok || n<=0) { *count=0; return ok; }
+    E *all=calloc(n,sizeof *all);
+    if (!all) return 0;
+    ok=choose ? choose(d,attrs,all,n,&n) : configs(d,all,n,&n);
+    int used=0;
+    for (int i=0; ok && i<n && (!out || used<size); ++i) {
+        int attr;
+        for (attr=0x3021; attr<=0x3024; ++attr) {
+            int bits;
+            if (!query(d,all[i],attr,&bits) || bits>8) break;
+        }
+        if (attr<=0x3024) continue;
+        if (out) out[used]=all[i];
+        ++used;
+    }
+    free(all);
+    *count=used;
+    return ok;
+}
+
+U eglGetConfigs(E d,E *out,int size,int *count)
+{
+    Configs next=NEXT(eglGetConfigs);
+    return next && configs8(d,NULL,out,size,count,NULL,next);
+}
+
+U eglChooseConfig(E d,const int *attrs,E *out,int size,int *count)
+{
+    Choose next=NEXT(eglChooseConfig);
+    return next && configs8(d,attrs,out,size,count,next,NULL);
+}
+
 E eglGetProcAddress(const char *name)
 {
     __typeof__(&eglGetProcAddress) next = NEXT(eglGetProcAddress);
     E original = next ? next(name) : NULL;
     if (!original || !name || !bridge_enabled()) return original;
 #define LOOKUP(fn) if (!strcmp(name, #fn)) return (E)&fn;
+    LOOKUP(eglChooseConfig)
+    LOOKUP(eglGetConfigs)
     NG_LOOKUP(LOOKUP)
 #undef LOOKUP
     return original;

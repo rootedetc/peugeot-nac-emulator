@@ -250,6 +250,18 @@ static int backed(int fd, size_t size)
     return !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size >= (long)size;
 }
 
+/* wl_shm_pool.destroy releases the proxy, not the buffers it created.
+ * Keep the duplicated fd and mapping until the last buffer is destroyed. */
+static void release_unused(struct tracked_pool *p)
+{
+    if (!p || p->proxy || !p->map) return;
+    for (struct tracked_buffer *b=buffers; b<buffers+32; ++b)
+        if (b->proxy && b->pool==p) return;
+    munmap(p->map,p->size);
+    close(p->fd);
+    p->map=NULL;
+}
+
 void nac_wlegl_drop_pool(void *proxy)
 {
     if (!proxy) return;
@@ -257,9 +269,8 @@ void nac_wlegl_drop_pool(void *proxy)
         if (p->proxy != proxy) continue;
         for (struct tracked_buffer *b = buffers; b < buffers + 32; ++b)
             if (b->pool == p) b->proxy = NULL;
-        munmap(p->map, p->size);
-        close(p->fd);
         p->proxy = NULL;
+        release_unused(p);
     }
 }
 
@@ -269,7 +280,7 @@ int nac_wlegl_track_pool(void *proxy, int fd, int size)
     if (!tracking() || !proxy || size <= 0 || size > 16777216 || !backed(fd, size))
         return 0;
     for (struct tracked_pool *p = pools; p < pools + 8; ++p) {
-        if (p->proxy) continue;
+        if (p->map) continue;
         int copy = fcntl(fd, F_DUPFD_CLOEXEC, 0);
         if (copy < 0) return 0;
         void *map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, copy, 0);
@@ -286,7 +297,11 @@ int nac_wlegl_track_pool(void *proxy, int fd, int size)
 void nac_wlegl_drop_buffer(void *proxy)
 {
     for (struct tracked_buffer *b = buffers; b < buffers + 32; ++b)
-        if (b->proxy == proxy) b->proxy = NULL;
+        if (proxy && b->proxy == proxy) {
+            b->proxy = NULL;
+            release_unused(b->pool);
+            b->pool = NULL;
+        }
 }
 
 int nac_wlegl_track_buffer(void *pool, void *proxy, int offset, int width,
@@ -339,8 +354,14 @@ void nac_wlegl_request(const char *name, unsigned op, union wl_argument *a,
         else if (!strcmp(name, "wl_shm_pool") && !strcmp(type, "wl_buffer"))
             nac_wlegl_track_buffer(proxy, result, a[1].i, a[2].i,
                                    a[3].i, a[4].i, a[5].u);
-    } else if (!strcmp(name, "wl_shm_pool") && (op == 1 || op == 2)) {
-        nac_wlegl_drop_pool(proxy); /* destroy or resize invalidates mapping */
+    } else if (!strcmp(name, "wl_shm_pool") && op == 1) {
+        for (struct tracked_pool *p=pools; p<pools+8; ++p)
+            if (p->proxy==proxy) {
+                p->proxy=NULL;
+                release_unused(p);
+            }
+    } else if (!strcmp(name, "wl_shm_pool") && op == 2) {
+        nac_wlegl_drop_pool(proxy); /* resizing invalidates mapping */
     } else if (!strcmp(name, "wl_buffer") && op == 0) {
         nac_wlegl_drop_buffer(proxy);
     } else if (!strcmp(name, "wl_surface") && op == 1 && a && window && surface) {

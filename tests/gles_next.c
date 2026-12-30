@@ -139,7 +139,7 @@ void glBindBuffer(U target, U id) { buffer = id; }
 void glGetIntegerv(U key, int *out) {
     if (key == 0x8ca6) *out = 0;
     else {
-        assert(key == 0xc23);
+        assert(key == 0xc23 || key == 0xc10);
         for (int i=0; i<4; ++i) out[i] = 1;
     }
 }
@@ -153,3 +153,25 @@ void glGetFloatv(U key, float *out) {
     memset(out, 0, 4*sizeof(float));
 }
 void glHint(U target, U mode) {}
+
+void glEnable(U key) { assert(key==0xc11); }
+void glDisable(U key) { assert(key==0xc11); }
+void glScissor(int x,int y,int w,int h) {
+    static int step;
+    if (step==0) assert(x==0 && y==480 && w==1920 && h==240);
+    if (step==1) assert(x==0 && y==0 && w==1920 && h==480);
+    if (step==2) assert(x==1 && y==1 && w==1 && h==1);
+    ++step;
+}
+U eglGetConfigs(E d,E *out,int size,int *count) {
+    *count=!out || size>=2 ? 2 : size;
+    for (int i=0; out && i<*count; ++i) out[i]=(E)(uintptr_t)(i+1);
+    return 1;
+}
+U eglChooseConfig(E d,const int *attrs,E *out,int size,int *count) {
+    return eglGetConfigs(d,out,size,count);
+}
+U eglGetConfigAttrib(E d,E cfg,int attr,int *bits) {
+    *bits=cfg==(E)1 && attr==0x3024 ? 10 : 8;
+    return 1;
+}
