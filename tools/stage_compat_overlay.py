@@ -30,6 +30,8 @@ REFRESHED = (
     ("broker.sh", "scripts/broker.sh"),
     ("report.sh", "scripts/report.sh"),
     ("stage.sh", "stage.sh"),
+    ("prepare.sh", "scripts/prepare.sh"),
+    ("net.sh", "scripts/net.sh"),
     ("scripts/compat-stage.sh", "scripts/compat-stage.sh"),
     ("scripts/gyro-fifo.sh", "scripts/gyro-fifo.sh"),
     ("scripts/sensordatatx-ready.sh", "scripts/sensordatatx-ready.sh"),

@@ -24,6 +24,7 @@ What is pinned here:
   rebuild hint instead of QEMU's terse parser error.
 """
 import os
+import stat
 import subprocess
 import tempfile
 import textwrap
@@ -32,6 +33,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 LAUNCHER = REPO / "run-native-qemu.sh"
+PREPARE_SH = REPO / "emulator-rt/guest/stock-overlay/prepare.sh"
+NET_SH = REPO / "emulator-rt/guest/stock-overlay/net.sh"
 
 NIC_NONE = "NAC_NATIVE_ARGV_NIC -nic none"
 NIC_NET = "NAC_NATIVE_ARGV_NIC -nic user,model=imx.enet,ipv6=on"
@@ -316,6 +319,156 @@ class NetLaneStructureTests(unittest.TestCase):
         proc = subprocess.run(["sh", "-n", str(LAUNCHER)],
                               capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
+
+
+class GuestSlirpEgressTests(unittest.TestCase):
+    """Offline checks for SLIRP default route and DNS resolver in guest overlay."""
+
+    def _run_egress_block(self, script_path: Path, *, sbin_ip_rc=0,
+                          busybox_ip_rc=0, sbin_route_rc=0,
+                          busybox_route_rc=0, route_del_rc=0,
+                          dangling_var_run=False):
+        text = script_path.read_text()
+        if script_path == PREPARE_SH:
+            start = text.index("eth_rc=$?")
+            end = text.index("# ---- stock system bus")
+            block = "eth_rc=0\n" + text[start + len("eth_rc=$?"):end]
+        else:
+            start = text.index("route_rc=1")
+            end = text.index("exit 0", start)
+            block = "i=0\n" + text[start:end]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sbin = root / "sbin"
+            bin_ = root / "bin"
+            var = root / "var"
+            var_run = var / "run"
+            log = root / "calls.log"
+            sbin.mkdir()
+            bin_.mkdir()
+            if dangling_var_run:
+                var.mkdir()
+                var_run.symlink_to("volatile/run")
+
+            def write_stub(path: Path, body: str):
+                path.write_text("#!/bin/sh\n" + body)
+                path.chmod(0o755)
+
+            write_stub(sbin / "ip",
+                       f'echo "sbin/ip $*" >> "{log}"\nexit {sbin_ip_rc}\n')
+            write_stub(sbin / "route",
+                       f'echo "sbin/route $*" >> "{log}"\n'
+                       f'if [ "$1" = del ]; then exit {route_del_rc}; fi\n'
+                       f'exit {sbin_route_rc}\n')
+            write_stub(bin_ / "busybox",
+                       f'cmd="$1"; shift\n'
+                       f'echo "busybox/$cmd $*" >> "{log}"\n'
+                       f'case "$cmd" in\n'
+                       f'  ip) exit {busybox_ip_rc} ;;\n'
+                       f'  route) [ "$1" = del ] && exit {route_del_rc}; exit {busybox_route_rc} ;;\n'
+                       f'  *) exit 1 ;;\n'
+                       f'esac\n')
+
+            rewritten = (block
+                         .replace("/sbin/ip", str(sbin / "ip"))
+                         .replace("/sbin/route", str(sbin / "route"))
+                         .replace("/bin/busybox", str(bin_ / "busybox"))
+                         .replace("/var/run", str(var_run))
+                         .replace("/var/$var_run_target", f"{var}/$var_run_target"))
+            # Use restrictive umask to prove explicit chmod 0644.
+            res = subprocess.run(["sh", "-c", f"set -u\numask 077\n{rewritten}"],
+                                 capture_output=True, text=True, timeout=30)
+            calls = log.read_text().splitlines() if log.exists() else []
+            resolv = var_run / "resolv.conf"
+            resolv_text = resolv.read_text() if resolv.exists() else None
+            resolv_mode = stat.S_IMODE(resolv.stat().st_mode) if resolv.exists() else None
+            return res, calls, resolv_text, resolv_mode
+
+    def test_guest_scripts_parse(self):
+        for script in (PREPARE_SH, NET_SH):
+            with self.subTest(script=script.name):
+                proc = subprocess.run(["sh", "-n", str(script)],
+                                      capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def test_stage_compat_overlay_refreshes_prepare_and_net(self):
+        compat = (REPO / "tools/stage_compat_overlay.py").read_text()
+        self.assertIn('("prepare.sh", "scripts/prepare.sh")', compat)
+        self.assertIn('("net.sh", "scripts/net.sh")', compat)
+
+    def test_guest_scripts_preserve_markers_and_configure_route_and_dns(self):
+        prep = PREPARE_SH.read_text()
+        self.assertIn('NAC_FULLOS_PREPARE_NET eth0_rc=$eth_rc host=10.0.2.2', prep)
+        net = NET_SH.read_text()
+        self.assertIn('NAC_FULLOS_NET_READY iface=eth0 addr=10.0.2.15 gateway=10.0.2.2 waited=${i}s', net)
+
+        for script in (PREPARE_SH, NET_SH):
+            text = script.read_text()
+            with self.subTest(script=script.name):
+                self.assertIn("/sbin/ip route replace default via 10.0.2.2 dev eth0", text)
+                self.assertIn("/bin/busybox ip route replace default via 10.0.2.2 dev eth0", text)
+                self.assertIn("/sbin/route del default", text)
+                self.assertIn("/bin/busybox route del default", text)
+                self.assertIn("/sbin/route add default gw 10.0.2.2 dev eth0", text)
+                self.assertIn("/bin/busybox route add default gw 10.0.2.2 dev eth0", text)
+                self.assertIn("mkdir -p /var/run", text)
+                self.assertIn("nameserver 10.0.2.3\\n", text)
+                self.assertIn("chmod 0644 /var/run/resolv.conf", text)
+
+    def test_ip_route_replace_succeeds_and_writes_resolv_conf_0644(self):
+        for script in (PREPARE_SH, NET_SH):
+            with self.subTest(script=script.name):
+                res, calls, resolv_text, resolv_mode = self._run_egress_block(script)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(calls, ["sbin/ip route replace default via 10.0.2.2 dev eth0"])
+                self.assertEqual(resolv_text, "nameserver 10.0.2.3\n")
+                self.assertEqual(resolv_mode, 0o644)
+                self.assertIn("route_rc=0 dns_rc=0", res.stdout)
+
+    def test_busybox_ip_fallback(self):
+        for script in (PREPARE_SH, NET_SH):
+            with self.subTest(script=script.name):
+                res, calls, resolv_text, resolv_mode = self._run_egress_block(
+                    script, sbin_ip_rc=127, busybox_ip_rc=0)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(calls, [
+                    "sbin/ip route replace default via 10.0.2.2 dev eth0",
+                    "busybox/ip route replace default via 10.0.2.2 dev eth0",
+                ])
+                self.assertEqual(resolv_text, "nameserver 10.0.2.3\n")
+                self.assertEqual(resolv_mode, 0o644)
+                self.assertIn("route_rc=0 dns_rc=0", res.stdout)
+
+    def test_route_fallback_is_idempotent_when_del_fails(self):
+        for script in (PREPARE_SH, NET_SH):
+            with self.subTest(script=script.name):
+                res, calls, resolv_text, resolv_mode = self._run_egress_block(
+                    script, sbin_ip_rc=1, busybox_ip_rc=1,
+                    sbin_route_rc=1, busybox_route_rc=0, route_del_rc=1)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(calls, [
+                    "sbin/ip route replace default via 10.0.2.2 dev eth0",
+                    "busybox/ip route replace default via 10.0.2.2 dev eth0",
+                    "sbin/route del default",
+                    "busybox/route del default",
+                    "sbin/route add default gw 10.0.2.2 dev eth0",
+                    "busybox/route add default gw 10.0.2.2 dev eth0",
+                ])
+                self.assertEqual(resolv_text, "nameserver 10.0.2.3\n")
+                self.assertEqual(resolv_mode, 0o644)
+                self.assertIn("route_rc=0 dns_rc=0", res.stdout)
+
+    def test_dangling_var_run_symlink_is_resolved_before_writing_resolv(self):
+        """Stock readwrite-data.tar.gz extracts ./var/run -> volatile/run."""
+        for script in (PREPARE_SH, NET_SH):
+            with self.subTest(script=script.name):
+                res, _, resolv_text, resolv_mode = self._run_egress_block(
+                    script, dangling_var_run=True)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(resolv_text, "nameserver 10.0.2.3\n")
+                self.assertEqual(resolv_mode, 0o644)
+                self.assertIn("route_rc=0 dns_rc=0", res.stdout)
 
 
 if __name__ == "__main__":

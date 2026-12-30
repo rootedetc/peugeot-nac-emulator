@@ -169,15 +169,42 @@ chmod 1777 /tmp /var/tmp /tmp/volatile 2>/dev/null
 /sbin/ifconfig lo 127.0.0.1 up 2>/dev/null || /bin/busybox ifconfig lo 127.0.0.1 up 2>/dev/null
 echo "NAC_FULLOS_PREPARE_LO rc=$?"
 
-# QEMU slirp host alias. The diagnostic lane configures eth0 by hand before it
-# starts the HMI; the stock systemd lane has no connman/network unit in this
-# target, so do the same here. 10.0.2.2 is on-link, so the subnet route added by
-# ifconfig is enough for the stream bridge.
+# QEMU slirp host alias + default route + DNS resolver. The diagnostic lane
+# configures eth0 by hand before it starts the HMI; the stock systemd lane has
+# no connman/network unit in this target, so do the same here. 10.0.2.2 is the
+# slirp gateway and 10.0.2.3 is the slirp DNS forwarder (/etc/resolv.conf is a
+# symlink to /var/run/resolv.conf in the stock rootfs, hidden by tmpfs /var).
 insmod /lib/modules/*/kernel/drivers/net/ethernet/freescale/fec.ko 2>/dev/null
 /sbin/ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null ||
     /bin/busybox ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up 2>/dev/null
 eth_rc=$?
+route_rc=1
+if [ "$eth_rc" = 0 ]; then
+    if /sbin/ip route replace default via 10.0.2.2 dev eth0 2>/dev/null ||
+            /bin/busybox ip route replace default via 10.0.2.2 dev eth0 2>/dev/null ||
+            {
+                /sbin/route del default 2>/dev/null || /bin/busybox route del default 2>/dev/null || :
+                /sbin/route add default gw 10.0.2.2 dev eth0 2>/dev/null ||
+                    /bin/busybox route add default gw 10.0.2.2 dev eth0 2>/dev/null
+            }; then
+        route_rc=0
+    fi
+fi
+dns_rc=1
+if [ -L /var/run ] && [ ! -d /var/run ]; then
+    var_run_target=$(readlink /var/run 2>/dev/null || :)
+    case "$var_run_target" in
+        /*) mkdir -p "$var_run_target" 2>/dev/null || : ;;
+        ?*) mkdir -p "/var/$var_run_target" 2>/dev/null || : ;;
+    esac
+fi
+if mkdir -p /var/run 2>/dev/null &&
+        printf 'nameserver 10.0.2.3\n' >/var/run/resolv.conf 2>/dev/null &&
+        chmod 0644 /var/run/resolv.conf 2>/dev/null; then
+    dns_rc=0
+fi
 echo "NAC_FULLOS_PREPARE_NET eth0_rc=$eth_rc host=10.0.2.2"
+echo "NAC_FULLOS_PREPARE_NET_EGRESS route_rc=$route_rc dns_rc=$dns_rc gw=10.0.2.2 dns=10.0.2.3"
 
 # ---- stock system bus ------------------------------------------------------
 # Same command line the shipped early-init.sh_NAND-eMMC uses. --nofork keeps
