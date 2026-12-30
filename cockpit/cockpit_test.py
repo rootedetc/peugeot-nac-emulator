@@ -13,6 +13,8 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -22,6 +24,7 @@ sys.path.insert(0, str(HERE))
 from PySide6.QtGui import QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
+from local_packets import PacketReader, local_socket, send_packet
 import screens  # noqa: E402
 import nac_music  # noqa: E402
 import signals  # noqa: E402
@@ -103,12 +106,13 @@ class Car(unittest.TestCase):
         self.relay = subprocess.Popen(
             [sys.executable, "-B", HERE / "relay.py", "--socket", self.dir / "nac.sock", "--control", self.dir / "control"],
             env={**os.environ, "COCKPIT_VUC": str(self.bus.socket_path)})
-        self.plugin = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        self.plugin = local_socket()
+        self.reader = PacketReader()
         self.assertTrue(wait_until(lambda: (self.dir / "nac.sock").exists() and (self.dir / "control").exists()))
         self.plugin.connect(str(self.dir / "nac.sock"))
         self.plugin.setblocking(False)
         self.got = {}
-        self.plugin.send(bytes((0x42, 0x00, 0, 0, 0, 1)))
+        send_packet(self.plugin, bytes((0x42, 0x00, 0, 0, 0, 1)))
 
     def tearDown(self):
         self.plugin.close()
@@ -119,7 +123,7 @@ class Car(unittest.TestCase):
 
     def receive(self):
         try:
-            while message := self.plugin.recv(512):
+            while message := self.reader.read(self.plugin):
                 if message[:2] == b"\x42\x01":
                     self.got[int.from_bytes(message[2:4], "big")] = message[5:]
         except BlockingIOError:
@@ -129,7 +133,7 @@ class Car(unittest.TestCase):
     def button(self, byte, bit, down):
         data = bytearray(8)
         data[byte] = bit if down else 0
-        self.plugin.send(bytes((0x42, 0x02, 0x03, 0x64, 8)) + data)
+        send_packet(self.plugin, bytes((0x42, 0x02, 0x03, 0x64, 8)) + data)
 
     def test_frames_reach_the_nac_and_its_buttons_move_the_car(self):
         self.assertTrue(wait_until(lambda: {0x0B6, 0x0F6, 0x128, 0x350, 0x2AD} <= self.receive().keys()))
@@ -175,7 +179,7 @@ os.mkfifo(run + "/ctl")
 units = [bytes(p) for p in av.open(video, format="h264").demux(video=0) if p.size]
 out = open(run + "/live.h264", "wb", buffering=0)
 ctl = os.open(run + "/ctl", os.O_RDONLY | os.O_NONBLOCK)
-link = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+link = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 while True:
     try:
         link.connect(run + "/tmp/nacu06-cluster.sock")
@@ -186,7 +190,7 @@ n = 0
 while b"quit" not in os.read(ctl, 100):
     unit = units[n % len(units)]
     out.write(len(unit).to_bytes(4, "little") + unit)
-    link.send(unit)
+    link.sendall(len(unit).to_bytes(4, "big") + unit)
     n += 1
     time.sleep(0.05)
 '''
@@ -197,9 +201,34 @@ def video(path, size):
                     "-c:v", "libx264", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "-f", "h264", path], check=True)
 
 
+class FakeMapListener(socket.socket):
+    """Test-only stand-in for the optional external cluster_map listener."""
+    def __init__(self, directory):
+        super().__init__(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.bind(str(Path(directory) / "nacu06-cluster.sock"))
+        self.listen()
+
+    def accept(self):
+        conn, address = super().accept()
+        stream = conn.makefile("rb")
+
+        def receive(limit):
+            size = int.from_bytes(stream.read(4), "big")
+            return stream.read(min(size, limit))
+
+        def close():
+            stream.close()
+            conn.close()
+
+        return SimpleNamespace(recv=receive, close=close, settimeout=conn.settimeout), address
+
+
 class Phone(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        modules = patch.dict(sys.modules, {"cluster_map": SimpleNamespace(listen=FakeMapListener)})
+        modules.start()
+        cls.addClassCleanup(modules.stop)
         cls.dir = Path(tempfile.mkdtemp(prefix="cockpit-"))
         video(cls.dir / "v.h264", "800x480")
         (cls.dir / "bench.py.fake").write_text(FAKE_BENCH)

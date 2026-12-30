@@ -19,6 +19,7 @@ from types import SimpleNamespace
 from PySide6.QtCore import QObject, QSocketNotifier, QTimer, Signal, Slot
 
 import signals
+from local_packets import PacketReader, send_packet
 
 sys.dont_write_bytecode = True                  # nothing is written in car/
 sys.path.insert(0, str(Path(__file__).resolve().parent / "car"))
@@ -34,6 +35,7 @@ class _SimCar(bsi.Bsi):
 
     def __init__(self, bus, path):
         self.bus = bus
+        self.readers = {}
         self.peers = {}                          # socket -> [last 0x364 buttons, plugin ready]
         self.built = False                       # the Bus does not know us yet
         super().__init__(SimpleNamespace(socket=str(path), control=None, log=None, delay=120, local_only=True))
@@ -48,11 +50,14 @@ class _SimCar(bsi.Bsi):
 
     def accept(self, _):
         conn = self.listener.accept()[0]
+        conn.setblocking(False)
+        self.readers[conn] = PacketReader()
         self.peers[conn] = [bytes(8), False]
         self.selector.register(conn, selectors.EVENT_READ, self.receive)
 
     def drop(self, conn):
         if peer := self.peers.pop(conn, None):
+            del self.readers[conn]
             self.selector.unregister(conn)
             conn.close()
             if peer[1]:
@@ -60,7 +65,7 @@ class _SimCar(bsi.Bsi):
 
     def _to(self, conn, message):
         try:
-            conn.send(message, bsi.socket.MSG_DONTWAIT | bsi.socket.MSG_NOSIGNAL)
+            send_packet(conn, message, getattr(bsi.socket, "MSG_NOSIGNAL", 0))
         except BlockingIOError:
             pass                                 # NAC late: frame skipped, the next cycle carries it (bsi.Bsi.send)
         except OSError:
@@ -74,7 +79,9 @@ class _SimCar(bsi.Bsi):
 
     def receive(self, conn):
         try:
-            message = conn.recv(4096)
+            message = self.readers[conn].read(conn)
+        except BlockingIOError:
+            return
         except OSError:
             message = b""
         if not message:

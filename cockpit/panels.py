@@ -795,12 +795,15 @@ def air_bits(raw):
 # --------------------------------------------------------------------------- logs
 
 class LogView(QWidget):
-    """A log chosen in a list, followed live (reopened if the file is replaced)."""
+    """Follow a selected file or display all sources with labels."""
 
-    def __init__(self, files):
+    def __init__(self, files, combined=False):
         super().__init__()
+        self.files = list(files)
         self.combo = QComboBox()
-        for label, path in files:
+        if combined:
+            self.combo.addItem("All logs", None)
+        for label, path in self.files:
             self.combo.addItem(label, str(path))
         self.combo.currentIndexChanged.connect(self.choose)
         self.text = QPlainTextEdit(readOnly=True, maximumBlockCount=1500)
@@ -812,28 +815,40 @@ class LogView(QWidget):
         root.addWidget(self.combo)
         root.addWidget(self.text, 1)
         root.addWidget(self.path)
-        self.follower = None
+        self.followers = []
         self.choose()
         self.timer = QTimer(self, interval=500, timeout=self.poll)
         self.timer.start()
 
+    def close_files(self):
+        for _, follower in self.followers:
+            follower.close()
+        self.followers.clear()
+
     def choose(self):
-        if self.follower:
-            self.follower.close()
-        self.follower = screens.Follower(self.combo.currentData(), last=20000)
+        self.close_files()
+        path = self.combo.currentData()
+        files = self.files if path is None else [(self.combo.currentText(), path)]
+        self.followers = [(name, screens.Follower(file, last=20000)) for name, file in files]
         self.text.clear()
         self.poll()
 
     def poll(self):
         if not self.isVisible():
             return
-        data, fresh = self.follower.read()
-        if fresh:
-            self.text.clear()
-        if data:
-            self.text.appendPlainText(data[-60000:].decode(errors="replace").rstrip("\n"))
-        missing = not self.follower.file
-        self.path.setText(f"{self.follower.path}" + (" — not written yet" if missing else ""))
+        combined = len(self.followers) > 1
+        paths = []
+        for label, follower in self.followers:
+            data, fresh = follower.read()
+            if fresh and not combined:
+                self.text.clear()
+            if data:
+                text = data[-60000:].decode(errors="replace").rstrip("\n")
+                if combined:
+                    text = "\n".join(f"[{label}] {line}" for line in text.splitlines())
+                self.text.appendPlainText(text)
+            paths.append(str(follower.path) + ("" if follower.file else " — not written yet"))
+        self.path.setText("\n".join(paths))
 
 
 class AndroidAutoPanel(QWidget):

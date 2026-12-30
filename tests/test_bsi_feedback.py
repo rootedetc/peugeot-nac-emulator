@@ -64,22 +64,22 @@ class FeedbackTest(unittest.TestCase):
             press = bytes([mask]) + bytes(7)
             self.tx(0x364, press)
             self.tx(0x364, press)
-            data = self.tick()[0x350]
+            data = self.tick(.120)[0x350]
             self.assertEqual((data[3] & 31, data[4] & 31), expected)
             self.tx(0x364, ZERO)
         press = bytes.fromhex('0000400000000000')
         self.tx(0x364, press)
-        self.assertEqual(self.tick()[0x350][3:5], b'\x80\x00')
+        self.assertEqual(self.tick(.120)[0x350][3:5], b'\x80\x00')
         self.tx(0x364, press)
         self.assertNotIn(0x350, self.tick())
         self.tx(0x364, ZERO)
         self.tx(0x364, press)
-        self.assertEqual(self.tick()[0x350], self.initial[0x350])
+        self.assertEqual(self.tick(.120)[0x350], self.initial[0x350])
 
     def test_air_distribution_fan_and_centre(self):
         self.bsi.command('centre', 6)
         self.tx(0x364, bytes.fromhex('0978000000000000'))
-        frames = self.tick()
+        frames = self.tick(.120)
         self.assertEqual(frames[0x2AD][0] & 28, 24)
         data = frames[0x350]
         self.assertEqual(data[0] & 12, 8)
@@ -136,7 +136,7 @@ class FeedbackTest(unittest.TestCase):
     def test_reconnect_resets_edges_and_resends_current_state(self):
         press = b'\x80' + bytes(7)
         self.tx(0x364, press)
-        self.assertEqual(self.tick()[0x350][3], 12)
+        self.assertEqual(self.tick(.120)[0x350][3], 12)
         self.bsi.receive(b'\x42\x0d')
         self.assertEqual(self.tick(1), {})
         self.bsi.receive(READY)
@@ -145,7 +145,7 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(dict(map(parse_frame, self.out))[0x350][3], 12)
         self.out.clear()
         self.tx(0x364, press)
-        self.assertEqual(self.tick()[0x350][3], 13)
+        self.assertEqual(self.tick(.120)[0x350][3], 13)
 
     def test_pacing_and_retry(self):
         self.assertEqual(GAP, .02)
@@ -196,7 +196,13 @@ class TransportTest(unittest.TestCase):
                     client.sendall(record(frame_packet(0x364, b'\x80' + bytes(7))))
                     self.assertTrue(select.select([peer], [], [], 2)[0])
                     bsi.poll()
-                    can_id, data = parse_frame(read())
+                    self.assertFalse(select.select([client], [], [], 0)[0])
+                    now += .120
+                    bsi.poll()
+                    for _ in range(len(baseline)):
+                        can_id, data = parse_frame(read())
+                        if can_id == 0x350:
+                            break
                     self.assertEqual((can_id, data[3]), (0x350, 12))
 
     def test_fragmentation_coalescing_and_partial_write(self):

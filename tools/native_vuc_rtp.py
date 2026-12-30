@@ -860,6 +860,129 @@ def decode_records(buffer):
     return packets
 
 
+def key_command(line):
+    """Translate cockpit key lines to a channel-5 injection.
+
+    Both logical devices carry 05-prefixed messages. The native wire has
+    no verified second channel, so keep the payload intact.
+    """
+    fields = line.split()
+    if len(fields) == 3 and fields[0] == "key" and fields[2] in ("down", "up"):
+        name = fields[1].lower()
+        name = {"car": "drive", "apps": "web", "home": "menu", "mute": "wheel_mute"}.get(name, name)
+        data = control_key_payload(name, 0 if fields[2] == "down" else 5)
+    elif len(fields) == 2 and fields[0] in ("vuckey", "vuckey2"):
+        data = bytes.fromhex(fields[1])
+        if len(data) not in (4, 5) or data[:2] not in (b"\x05\x01", b"\x05\x02"):
+            raise ValueError("invalid key payload")
+    else:
+        raise ValueError("invalid key command")
+    return "key " + data.hex()
+
+
+class CanTextServer:
+    """Local newline protocol, driven by poll() on the owner's event loop.
+
+    Clients inject rx and keys. tx is guest output only. Pass captured
+    frames to publish() when another component already owns the TX reader.
+    """
+    def __init__(self, bridge, *, path=None, port=None):
+        if (path is None) == (port is None) or bridge.queue is None:
+            raise ValueError("choose a Unix path or loopback port and supply a queue")
+        self.bridge = bridge
+        self.clients = {}
+        self.path = Path(path) if path is not None else None
+        self.listener = socket.socket(socket.AF_UNIX if self.path else socket.AF_INET,
+                                      socket.SOCK_STREAM)
+        try:
+            self.listener.bind(str(self.path) if self.path else ("127.0.0.1", port))
+            if self.path:
+                self.inode = self.path.stat().st_ino
+                self.path.chmod(0o600)
+            self.listener.listen(8)
+            self.listener.setblocking(False)
+        except Exception:
+            self.close()
+            raise
+
+    def close(self):
+        for client in list(self.clients):
+            self._drop(client)
+        self.listener.close()
+        if self.path and hasattr(self, "inode"):
+            try:
+                if self.path.stat().st_ino == self.inode:
+                    self.path.unlink()
+            except FileNotFoundError:
+                pass
+
+    def _drop(self, client):
+        del self.clients[client]
+        client.close()
+
+    def publish(self, direction, ident, data):
+        line = f"{direction} {ident:03X} {data.hex()}\n".encode()
+        for client, (_, output) in list(self.clients.items()):
+            if len(output) > 65536:
+                self._drop(client)
+            else:
+                output.extend(line)
+
+    def _line(self, line, output):
+        fields = line.split()
+        if fields == ["caps"]:
+            output.extend(b"caps rx key\n")
+        elif len(fields) in (2, 3) and fields[0] == "rx":
+            ident = int(fields[1], 16)
+            data = bytes.fromhex(fields[2]) if len(fields) == 3 else b""
+            self.bridge.send_can(ident, data)
+            self.publish("rx", ident, data)
+        else:
+            self.bridge.queue.send(key_command(line))
+
+    def poll(self):
+        if len(self.clients) < 16:
+            try:
+                client, _ = self.listener.accept()
+            except BlockingIOError:
+                pass
+            else:
+                client.setblocking(False)
+                self.clients[client] = bytearray(), bytearray(b"caps rx key\n")
+        for client, (pending, output) in list(self.clients.items()):
+            if client not in self.clients:
+                continue
+            try:
+                try:
+                    chunk = client.recv(4096)
+                except BlockingIOError:
+                    chunk = None
+                if chunk == b"":
+                    self._drop(client)
+                    continue
+                if chunk:
+                    pending.extend(chunk)
+                    while b"\n" in pending and client in self.clients:
+                        line, _, rest = pending.partition(b"\n")
+                        pending[:] = rest
+                        try:
+                            if len(line) > 256:
+                                raise ValueError("line too long")
+                            self._line(line.decode("ascii"), output)
+                        except ValueError:
+                            output.extend(b"error invalid command\n")
+                if client not in self.clients:
+                    continue
+                if len(pending) > 256 or len(output) > 65536:
+                    self._drop(client)
+                elif output:
+                    del output[:client.send(output)]
+            except BlockingIOError:
+                pass
+            except ConnectionError:
+                self._drop(client)
+
+
 class TcpVucBridge:
     """Bridge a framed TCP VuC peer (e.g. launcher bsi::Server) with VucBridge.
 
@@ -1187,6 +1310,9 @@ def build_parser():
     parser.add_argument("--tx-capture", metavar="PATH",
                         help="NAC_VUC_TX_CAPTURE_PATH file of the running guest "
                              "(for --connect-tcp bidirectional bridging)")
+    listen = parser.add_mutually_exclusive_group()
+    listen.add_argument("--can-listen", metavar="PATH", help="serve local can.sock text protocol")
+    listen.add_argument("--can-listen-tcp", type=int, metavar="PORT", help="serve CAN text on loopback")
     parser.add_argument("--connect-tcp", metavar="HOST:PORT",
                         help="connect to a framed VuC TCP peer and bridge its "
                              "CAN frames to --queue / --tx-capture")
@@ -1255,6 +1381,21 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     resolve_cli_targets(args, parser)
+    if args.can_listen is not None or args.can_listen_tcp is not None:
+        if not args.queue or args.command or args.connect_tcp or args.dry_run:
+            parser.error("CAN listener requires a queue and no command, TCP peer or dry run")
+        bridge = VucBridge(args.queue, args.tx_capture, crc_type=args.crc_type)
+        server = CanTextServer(bridge, path=args.can_listen, port=args.can_listen_tcp)
+        try:
+            while True:
+                for ident, data in bridge.poll_tx():
+                    server.publish("tx", ident, data)
+                server.poll()
+                time.sleep(.01)
+        except KeyboardInterrupt:
+            return 0
+        finally:
+            server.close()
     if args.connect_tcp:
         if args.command:
             parser.error("--connect-tcp bridges a socket; do not pass a command")

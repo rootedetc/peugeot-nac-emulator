@@ -158,7 +158,7 @@ def message(kind, number, value):
 
 def _send(bus, key, data):
     bus.send_key_raw(data, "vuc_key")
-    if key["audio"]:
+    if key["audio"] and not getattr(bus, "shared_key_channel", False):
         bus.send_key_raw(data, "vuc_key2")
 
 

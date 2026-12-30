@@ -7,7 +7,7 @@ import argparse
 import os
 import selectors
 import signal
-import socket
+from local_packets import local_socket, send_packet
 import sys
 
 
@@ -23,13 +23,13 @@ def main():
     sel = selectors.DefaultSelector()
     if os.path.exists(args.socket):
         os.unlink(args.socket)
-    listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    listener = local_socket()
     listener.bind(args.socket)
     listener.listen(1)
     sel.register(listener, selectors.EVENT_READ, None)
 
     def connect():
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        s = local_socket()
         s.connect(car)
         return s
 
@@ -53,7 +53,7 @@ def main():
                 *lines, text = (text + os.read(key.fd, 4096)).split(b"\n")
                 for line in lines:
                     if line.strip():
-                        commands.send(b"cmd " + line.strip())
+                        send_packet(commands, b"cmd " + line.strip())
             elif key.data == "car":              # the car sends nothing to an absent plugin, or it is leaving
                 if not key.fileobj.recv(4096):
                     sys.exit("relay: the cockpit's car is gone")
@@ -62,7 +62,7 @@ def main():
                 other = peer[conn]
                 data = conn.recv(4096)
                 if data:
-                    other.send(data)
+                    other.sendall(data)
                     continue
                 for s in (conn, other):
                     sel.unregister(s)

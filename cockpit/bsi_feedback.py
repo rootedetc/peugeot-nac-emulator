@@ -5,6 +5,7 @@ For a connected TCP or Unix socket, call BsiFeedback(sock=sock).poll() on
 each tick of the host loop (retain the instance). For a packet callback,
 feed receive(packet) and call flush() regularly. READY starts cyclic output.
 """
+from collections import deque
 import time
 from pathlib import Path
 
@@ -30,11 +31,14 @@ class BsiFeedback(CanBridge):
         self.vehicle = Vehicle(load_profile((PROFILE,)), clock=wall)
         self.car = Car()
         self.buttons = bytes(8)
+        self.presses = deque()
         self._update()
 
     def _snapshot(self):
         self.buttons = bytes(8)
+        self.presses.clear()
         self.vehicle.seen.clear()
+        self.vehicle.last_full.clear()
         self.vehicle.resend()
 
     def _update(self):
@@ -51,19 +55,24 @@ class BsiFeedback(CanBridge):
         self._update()
 
     def on_tx(self, can_id, data):
-        if len(data) != 8:
-            return
         self.vehicle.on_tx(can_id, data)
-        if can_id == 0x364:
+        if can_id == 0x364 and len(data) == 8:
             for button, (index, mask) in BUTTONS.items():
                 if data[index] & mask and not self.buttons[index] & mask:
-                    self.car.press(button)
+                    self.presses.append((self.clock() + 0.120, button))
             self.buttons = bytes(data)
-            self._update()
 
     def flush(self):
+        now = self.clock()
+        while self.presses and self.presses[0][0] <= now:
+            self.car.press(self.presses.popleft()[1])
+            self._update()
         if self.ready:
-            for can_id, data in self.vehicle.due(self.clock()):
+            # A frame held by the transport has not reached the wire yet.
+            # Reconsider it against the actual send time if its state changes.
+            for can_id in self.pending:
+                self.vehicle.sent[can_id] = self.last_sent.get(can_id, float("-inf"))
+            for can_id, data in self.vehicle.due(now):
                 # A stalled reader needs the current state, not stale heartbeats.
                 self.pending.pop(can_id, None)
                 self.enqueue(can_id, data)

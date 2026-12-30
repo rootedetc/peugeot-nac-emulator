@@ -261,7 +261,10 @@ class Bsi:
             if key == "replay":
                 self.replay = None
                 if value != "off":
-                    from replay import Replay
+                    if __package__:
+                        from .replay import Replay
+                    else:
+                        from replay import Replay
                     path, start, speed = (value.split(",") + ["", ""])[:3]
                     replay = Replay(path, start or None, float(speed or 1))
                     replay.start(time.monotonic())

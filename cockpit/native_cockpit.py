@@ -11,8 +11,10 @@ from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget, QDockWidget
 from cockpit import Screen, STYLE
 from bus import Bus
+from local_packets import local_socket
 from front_panel import FrontPanel
 import panels
+from carplay_panel import CarPlayPanel, CarPlaySession
 import signals
 from cirocco import Cirocco
 from nac_emu_backend import Backend
@@ -48,7 +50,7 @@ class Source:
 
 
 class Window(QMainWindow):
-    def __init__(self, backend, run):
+    def __init__(self, backend, run, host="127.0.0.1", port=7000):
         super().__init__()
         self.backend = backend
         self.setWindowTitle('NAC cockpit')
@@ -91,6 +93,11 @@ class Window(QMainWindow):
         vehicle_dock.setWidget(panels.VehiclePanel(self.bus))
         self.addDockWidget(Qt.RightDockWidgetArea, vehicle_dock)
         self.tabifyDockWidget(bus_dock, vehicle_dock)
+        self.carplay = CarPlayPanel(CarPlaySession(run, host, port))
+        dock = QDockWidget("CarPlay", self)
+        dock.setWidget(self.carplay)
+        self.addDockWidget(Qt.RightDockWidgetArea, dock)
+        self.tabifyDockWidget(vehicle_dock, dock)
         self.can_timer = QTimer(self, interval=10, timeout=self.poll_can)
         self.can_timer.start()
         self.timer = QTimer(self, interval=1000, timeout=self.refresh)
@@ -123,6 +130,7 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         self.timer.stop()
         self.can_timer.stop()
+        self.carplay.shutdown()
         self.bus_panel.set_recording(False)
         self.bus.close()
         self.backend.close()
@@ -136,15 +144,22 @@ def main():
     parser.add_argument('--queue', help='NAC_VUC_INJECT path printed by the launcher')
     parser.add_argument('--tx-capture',
                         help='NAC_VUC_TX_CAPTURE path printed by the launcher (guest->host CAN)')
+    parser.add_argument('--carplay-host', default='127.0.0.1')
+    parser.add_argument('--carplay-port', type=int, default=7000)
     transport = parser.add_mutually_exclusive_group()
     transport.add_argument('--can-tcp', type=int, metavar='PORT', help='Framed VuC CAN peer on 127.0.0.1')
-    transport.add_argument('--can-socket', help='Unix SOCK_SEQPACKET socket of a VuC CAN peer')
+    transport.add_argument('--can-socket', help='Unix VuC CAN peer (framed stream on Darwin)')
+    transport.add_argument('--can-listen', help='Serve a local text can.sock with --queue')
+    transport.add_argument('--can-listen-tcp', type=int, help='Serve CAN text on loopback with --queue')
     args = parser.parse_args()
+    listen = args.can_listen is not None or args.can_listen_tcp is not None
+    if listen and not args.queue:
+        parser.error('CAN listener requires --queue')
     can_socket = None
     if args.can_tcp is not None:
         can_socket = socket.create_connection(('127.0.0.1', args.can_tcp))
     elif args.can_socket:
-        can_socket = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        can_socket = local_socket()
         try:
             can_socket.connect(args.can_socket)
         except OSError:
@@ -152,8 +167,10 @@ def main():
             raise
     app = QApplication([])
     with tempfile.TemporaryDirectory(prefix='nac-cockpit-run-') as run:
-        win = Window(Backend(args.qmp, args.home, args.queue,
-                             tx_capture=args.tx_capture, can_socket=can_socket), Path(run))
+        backend = Backend(args.qmp, args.home, args.queue, tx_capture=args.tx_capture, can_socket=can_socket)
+        if listen:
+            backend.listen_can(path=args.can_listen, port=args.can_listen_tcp)
+        win = Window(backend, Path(run), args.carplay_host, args.carplay_port)
         win.resize(1400, 1000)
         win.show()
         return app.exec()

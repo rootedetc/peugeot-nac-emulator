@@ -36,23 +36,33 @@ class Backend:
             # the optional capture file.
             can_send = self.vuc_bridge.send_packet
             direct_queue = True
-        self.can = CanBridge(send=can_send)
+        self.can = CanBridge(send=can_send, on_frame=self._from_guest)
         if direct_queue:
             self.can.ready = True
         self.bus = None
+        self.text_server = None
+
+    def listen_can(self, *, path=None, port=None):
+        if not self.queue_path or self.transport or self.text_server:
+            raise ValueError("CAN text listener needs a dedicated injection queue")
+        self.text_server = native_vuc_rtp.CanTextServer(self.vuc_bridge, path=path, port=port)
 
     def attach_bus(self, bus):
         """Connect the simulated bus to a packet transport (or the demo sink)."""
         self.bus = bus
-        self.can.on_frame = self._from_guest
+        bus.shared_key_channel = True  # Both logical devices use native channel 5.
         self.can.on_ready = bus.resend
         bus.frame.connect(self._from_bus)
 
     def _from_bus(self, direction, can_id, data):
+        if self.text_server and direction == 'rx':
+            self.text_server.publish(direction, can_id, data)
         if direction == 'rx':
             self.can.enqueue(can_id, data)
 
     def _from_guest(self, can_id, data):
+        if self.text_server:
+            self.text_server.publish("tx", can_id, data)
         if self.bus is None:
             return
         self.bus.from_nac(can_id, data)
@@ -72,7 +82,13 @@ class Backend:
             for can_id, data in self.vuc_bridge.poll_tx():
                 self.can.receive(frame_packet(can_id, data))
 
+        if self.text_server:
+            self.text_server.poll()
+
     def close(self):
+        if self.text_server:
+            self.text_server.close()
+            self.text_server = None
         if self.can_socket is not None:
             self.can_socket.close()
             self.can_socket = None
@@ -130,9 +146,6 @@ class Backend:
         native_vuc_rtp.increment_home_counter(self.home_path)
 
     def key(self, line):
-        device, payload = line.split(' ', 1)
-        if device != 'vuckey':
-            raise ValueError('Only vuc_key input is supported by this adapter')
         if not self.queue_path:
             raise RuntimeError('No VUC injection queue configured')
-        native_vuc_rtp.queue_command(self.queue_path, 'key ' + payload)
+        self.vuc_bridge.queue.send(native_vuc_rtp.key_command(line))

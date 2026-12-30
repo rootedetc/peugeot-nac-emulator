@@ -43,6 +43,8 @@ sys.path.insert(0, str(BENCH_DIR))
 def processes():
     """[(pid, [arguments])] of every readable process."""
     out = []
+    if not Path("/proc").is_dir():
+        return out
     for p in Path("/proc").iterdir():
         if p.name.isdigit():
             try:
@@ -109,7 +111,8 @@ def inode(path):
 def spawn(args, log, env=None):
     """In its own group, and told (SIGTERM) if the cockpit dies."""
     with open(log, "w") as out:
-        return subprocess.Popen(["setpriv", "--pdeathsig", "TERM", "--", *map(str, args)], stdin=subprocess.DEVNULL,
+        prefix = ["setpriv", "--pdeathsig", "TERM", "--"] if shutil.which("setpriv") else []
+        return subprocess.Popen([*prefix, *map(str, args)], stdin=subprocess.DEVNULL,
                                 stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
                                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
 
