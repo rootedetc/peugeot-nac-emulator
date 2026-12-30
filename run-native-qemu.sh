@@ -2888,7 +2888,13 @@ if [ -z "$snapshot_mode" ]; then
     snapshot_dir=${NAC_SNAPSHOT_DIR:-$assets/emulator-rt/snapshots/nac-ready}
     case "$snapshot_dir" in /*) ;; *) snapshot_dir=$orig_pwd/$snapshot_dir ;; esac
     snapshot_vuc=
-    if [ "$vuc_persist" = 1 ]; then snapshot_vuc=$persist_dir/mnt-wt.img; fi
+    if [ "$vuc_persist" = 1 ]; then
+        if [ -n "${persist_dir:-}" ]; then
+            snapshot_vuc=$persist_dir/mnt-wt.img
+        else
+            snapshot_vuc=$(printf '%s\n' "${vuc_qemu_args:-}" | sed -n 's/.*file=\([^, ]*\).*/\1/p' | head -n 1)
+        fi
+    fi
     if [ -n "$snapshot_skip" ]; then
         echo "NAC_SNAPSHOT_COLD reason=$snapshot_skip" >&2
     elif [ ! -d "$snapshot_dir" ]; then

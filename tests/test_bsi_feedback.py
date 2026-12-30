@@ -172,7 +172,7 @@ class FeedbackTest(unittest.TestCase):
         bsi.receive(READY)
         bsi.flush()
         bsi.command('temp_l', 14)
-        self.assertEqual((bsi.car.temp_l, bsi.car.temp_r), (14, 14))
+        self.assertEqual((bsi.car.state['temp_l'], bsi.car.state['temp_r']), (14, 14))
         with mock.patch.dict(os.environ, {'NAC_CLIMATE_ZONES': '1'}):
             env_bsi = BsiFeedback(out.append, clock=lambda: self.now, wall=lambda: self.wall)
         self.assertEqual(env_bsi.car.zones, 1)
