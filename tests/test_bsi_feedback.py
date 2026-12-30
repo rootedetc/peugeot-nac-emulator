@@ -163,6 +163,24 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(self.tick(.019), {})
         self.assertEqual(self.tick(.002)[0x0F6][0] & 31, 14)
 
+    def test_zones_parameter_and_env(self):
+        import os
+        from unittest import mock
+
+        out = []
+        bsi = BsiFeedback(out.append, clock=lambda: self.now, wall=lambda: self.wall, zones=1)
+        bsi.receive(READY)
+        bsi.flush()
+        bsi.command('temp_l', 14)
+        self.assertEqual((bsi.car.temp_l, bsi.car.temp_r), (14, 14))
+        with mock.patch.dict(os.environ, {'NAC_CLIMATE_ZONES': '1'}):
+            env_bsi = BsiFeedback(out.append, clock=lambda: self.now, wall=lambda: self.wall)
+        self.assertEqual(env_bsi.car.zones, 1)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('NAC_CLIMATE_ZONES', None)
+            default_bsi = BsiFeedback(out.append, clock=lambda: self.now, wall=lambda: self.wall)
+        self.assertEqual(default_bsi.car.zones, 2)
+
 
 class TransportTest(unittest.TestCase):
     def test_queue_adapter(self):

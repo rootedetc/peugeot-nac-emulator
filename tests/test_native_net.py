@@ -82,10 +82,11 @@ class NetLaneConfigTests(unittest.TestCase):
 
     def test_gles_enables_ipv4_host_alias(self):
         args = ("--stock-ui", "--headless", "--net")
-        bridge = print_config(*args, "--gles-bridge")
-        self.assertEqual(bridge.returncode, 0, bridge.stderr)
-        self.assertIn("ipv6=on,ipv4=on", bridge.stdout)
-        self.assertNotIn("ipv4=on", print_config(*args).stdout)
+        for extra in (("--gles-bridge",), ()):
+            res = print_config(*args, *extra)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("ipv4=on,ipv6=on", res.stdout)
+            self.assertEqual(res.stdout.count("ipv4=on"), 1)
 
     def test_minimal_stock_lane_reports_net_0(self):
         res = print_config("--stock-os", "--headless")

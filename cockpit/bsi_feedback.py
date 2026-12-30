@@ -6,6 +6,7 @@ each tick of the host loop (retain the instance). For a packet callback,
 feed receive(packet) and call flush() regularly. READY starts cyclic output.
 """
 from collections import deque
+import os
 import time
 from pathlib import Path
 
@@ -22,14 +23,18 @@ PROFILE = Path(__file__).with_name('car') / 'profile.txt'
 
 
 class BsiFeedback(CanBridge):
-    def __init__(self, send=None, *, sock=None, clock=time.monotonic, wall=time.time):
+    def __init__(self, send=None, *, sock=None, clock=time.monotonic, wall=time.time,
+                 zones=None):
         if sock is not None and send is not None:
             raise ValueError('choose one CAN transport')
+        if zones is None:
+            env_zones = os.environ.get('NAC_CLIMATE_ZONES', '').strip()
+            zones = int(env_zones) if env_zones in ('1', '2') else 2
         self.transport = SocketTransport(sock) if sock is not None else None
         super().__init__(self.transport.send if self.transport else send,
                          self.on_tx, self._snapshot, clock)
         self.vehicle = Vehicle(load_profile((PROFILE,)), clock=wall)
-        self.car = Car()
+        self.car = Car(zones=zones)
         self.buttons = bytes(8)
         self.presses = deque()
         self._update()
