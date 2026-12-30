@@ -19,6 +19,7 @@ layout without altering shipped bytes. The live effect remains unverified.
 """
 from pathlib import Path
 import contextlib
+import gzip
 import io
 import os
 import subprocess
@@ -98,7 +99,7 @@ def run_launcher_block(base, assets):
                       + launcher_block())
     run = subprocess.run(['/bin/sh', str(script)], capture_output=True,
                          text=True, timeout=60)
-    return run, root / 'out/lang.cpio'
+    return run, root / 'out/lang.cpio.gz'
 
 
 def firmware_asset_root():
@@ -267,7 +268,7 @@ class CachedBaseLauncherTest(unittest.TestCase):
             self.assertIn('NAC_STOCK_HMI_LANG source=ui-app-data-resource.tar.gz '
                           'file=en-EN.qm bytes=1036862', run.stdout)
             members = {record['name']: record['body']
-                       for record in sfb.cpio_parse(archive.read_bytes())}
+                       for record in sfb.cpio_parse(gzip.decompress(archive.read_bytes()))}
             self.assertEqual(members[sfb.LANG_MEMBER], asset_member())
 
     def test_launcher_reports_a_missing_archive_without_packing_one(self):

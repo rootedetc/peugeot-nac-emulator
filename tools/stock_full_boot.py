@@ -892,13 +892,17 @@ def build_image(with_display: bool, stream_port: int = 5555) -> Path:
     overlay = builder.finish()
 
     padded = original + b'\0' * ((-len(original)) % 4)
-    packed = gzip.compress(padded + overlay, mtime=0)
-    staged = IMAGE.with_suffix('.building')
-    IMAGE.parent.mkdir(parents=True, exist_ok=True)
-    staged.write_bytes(packed)
-    staged.replace(IMAGE)
+    # The finalized newc bytes include script/helper contents, modes and
+    # generated drop-ins. Hash these instead of guessing which flags matter.
+    if __package__:
+        from . import final_staging
+    else:
+        import final_staging
+    material = [hashlib.sha256(part).hexdigest() for part in (original, overlay)]
+    final_staging.cached('stock-initrd', material, IMAGE,
+                         lambda: gzip.compress(padded + overlay, mtime=0))
     digest = hashlib.sha256(IMAGE.read_bytes()).hexdigest()[:16]
-    print(f'image: {IMAGE} ({len(packed):,} bytes, sha256 {digest}…) '
+    print(f'image: {IMAGE} ({IMAGE.stat().st_size:,} bytes, sha256 {digest}…) '
           f'display={int(with_display)}')
     return IMAGE
 
@@ -1358,6 +1362,8 @@ class FrameListener:
         self.thread: threading.Thread | None = None
         self.stop = threading.Event()
         self.connected = False
+        self.started = time.monotonic()
+        self.first_lit_s = None
         self.frames = 0
         self.bytes = 0
         self.first_seq = None
@@ -1457,6 +1463,11 @@ class FrameListener:
         nonzero = len(payload) - payload.count(0)
         dims = f'{width}x{height}'
         self._log(f'frame seq={seq} dims={dims} bytes={len(payload)} nonzero_bytes={nonzero}')
+        if nonzero and (width, height) == (1920, 720) and self.first_lit_s is None:
+            self.first_lit_s = round(time.monotonic() - self.started, 4)
+            marker = f'NAC_FULLOS_MILESTONE name=FIRST_ILLUMINATED_FRAME host_s={self.first_lit_s}'
+            self._log(marker)
+            print(marker, flush=True)
         if self.frames > self.max_frames:
             return
         if not (width == 1920 and height == 720) and self.sidebar_saves < 16:
@@ -1572,6 +1583,7 @@ class FrameListener:
             'port': self.port,
             'connected': self.connected,
             'frames': self.frames,
+            'first_illuminated_frame_s': self.first_lit_s,
             'bytes': self.bytes,
             'first_seq': self.first_seq,
             'last_seq': self.last_seq,
@@ -1679,7 +1691,17 @@ def parse_markers(text: str) -> dict:
         key, rest = match.group(1), match.group(2) or ''
         markers.setdefault(key, []).append(rest)
         raw_lines.append(line)
-    return {'lines': raw_lines, 'by_key': markers}
+    milestones = {}
+    for row in markers.get('NAC_FULLOS_MILESTONE', []):
+        values = fields(row)
+        name = values.get('name')
+        if name not in ('FIRST_ILLUMINATED_FRAME', 'HOME_READY', 'SERVICES_READY', 'DIAG_COMPLETE'):
+            continue
+        clock = 'host_s' if name == 'FIRST_ILLUMINATED_FRAME' else 'guest_s'
+        value = values.get(clock, '')
+        if re.fullmatch(r'[0-9]{1,12}(?:[.][0-9]+)?', value):
+            milestones.setdefault(name, {clock: float(value)})
+    return {'lines': raw_lines, 'by_key': markers, 'milestones': milestones}
 
 
 def fields(rest: str) -> dict:

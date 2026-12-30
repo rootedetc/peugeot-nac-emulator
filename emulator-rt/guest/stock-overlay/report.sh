@@ -128,6 +128,10 @@ echo "NAC_FULLOS_REPORT_WAIT master_nsm_attempts=${w} waited=$((w * 5))s"
 
 multi=$(systemctl is-active multi-user.target 2>/dev/null | head -n 1)
 echo "NAC_FULLOS_MULTIUSER active=${multi:-unknown}"
+if [ "$w" -lt 60 ] && [ "$multi" = active ]; then
+    read -r stamp _rest < /proc/uptime
+    echo "NAC_FULLOS_MILESTONE name=SERVICES_READY guest_s=$stamp"
+fi
 if [ -e /sys/class/net/eth0 ]; then
     echo "NAC_FULLOS_NET iface=eth0 present=1"
 else
@@ -995,5 +999,7 @@ echo "NAC_FULLOS_REPORT_SPAN begin=${report_begin} end=${report_end}" \
      "mode=${report_mode} journal_budget=$((journal_iters * journal_step))s" \
      "crash_budget=${crash_wait}s"
 
+read -r stamp _rest < /proc/uptime
+echo "NAC_FULLOS_MILESTONE name=DIAG_COMPLETE guest_s=$stamp"
 echo "NAC_FULLOS_REPORT_DONE"
 exit 0

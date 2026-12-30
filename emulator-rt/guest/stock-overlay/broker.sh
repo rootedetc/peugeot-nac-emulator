@@ -141,6 +141,11 @@ stock_hmi_responsive() {
         if owned "$DEST" && owned "$IDEST" &&
                 introspect_has "$IPATH" "$IDEST" "$IDEST" "${NAC_STOCK_HMI_PROBE_MS:-15000}"; then
             clear_bus_names
+            if [ "${home_announced:-0}" = 0 ]; then
+                read -r stamp _rest < /proc/uptime
+                echo "NAC_FULLOS_MILESTONE name=HOME_READY guest_s=$stamp source=hmi_introspection"
+                home_announced=1
+            fi
             return 0
         fi
         clear_bus_names

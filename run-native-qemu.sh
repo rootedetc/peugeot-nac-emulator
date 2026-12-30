@@ -1397,6 +1397,7 @@ for tool in dtc cpio gzip; do
     echo "run-native-qemu.sh: missing host tool '$tool' — $hint" >&2
     exit 1
 done
+staging_start=$(python3 -c 'import time; print(time.monotonic())')
 tmp=$(mktemp -d /tmp/nac-native.XXXXXXXX)
 # The HOME counter uses the dedicated ECSPI1 channel-5 path.
 if [ "$stock_ui" = 1 ] && [ -z "${NAC_VUC_HOME_TRIGGER_PATH:-}" ]; then
@@ -2038,19 +2039,23 @@ nac-full/scripts/nac-mt-touch-bridge
 nac-full/run/systemd/system/nac-mt-touch.service
 nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         fi
-        (cd "$tmp/input" && printf '%s\n' \
-             nac-full \
-             nac-full/scripts \
-             nac-full/scripts/nac-input-seat.sh \
-             nac-full/scripts/nac-input-tablet.rules \
-             nac-full/run \
-             nac-full/run/systemd \
-             nac-full/run/systemd/system \
-             nac-full/run/systemd/system/wayland.service.d \
-             nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf \
-             $mt_members \
-             | cpio -o -H newc > "$tmp/input.cpio")
-        gzip -c "$tmp/input.cpio" > "$tmp/input.cpio.gz"
+        if [ "$prepare_only" = 1 ]; then
+            (cd "$tmp/input" && printf '%s\n' \
+                 nac-full \
+                 nac-full/scripts \
+                 nac-full/scripts/nac-input-seat.sh \
+                 nac-full/scripts/nac-input-tablet.rules \
+                 nac-full/run \
+                 nac-full/run/systemd \
+                 nac-full/run/systemd/system \
+                 nac-full/run/systemd/system/wayland.service.d \
+                 nac-full/run/systemd/system/wayland.service.d/zz-nac-input.conf \
+                 $mt_members \
+                 | cpio -o -H newc > "$tmp/input.cpio")
+            gzip -c "$tmp/input.cpio" > "$tmp/input.cpio.gz"
+        else
+            python3 tools/final_staging.py "$tmp/input" "$tmp/input.cpio.gz"
+        fi
         input_cpio="$tmp/input.cpio.gz"
         if [ "$prepare_only" = 1 ]; then
             # Proves the real archive contents (not just the intent above).
@@ -2093,9 +2098,13 @@ nac-full/run/systemd/system/wayland.service.d/zz-nac-0mt-touch.conf"
         cp "$audio_source/nac-stock-audio-null.sh" "$audio_dir/scripts/"
         cp "$audio_source/pulseaudio.conf" "$audio_units/pulseaudio.service.d/zz-nac-audio-null.conf"
         cp "$audio_source/nac-full-os.conf" "$audio_units/nac-full-os.target.d/zz-nac-audio-null.conf"
-        (cd "$tmp/audio-null" && find nac-full -print | sort | cpio -o -H newc > "$tmp/audio-null.cpio")
         audio_cpio="$tmp/audio-null.cpio.gz"
-        gzip -c "$tmp/audio-null.cpio" > "$audio_cpio"
+        if [ "$prepare_only" = 1 ]; then
+            (cd "$tmp/audio-null" && find nac-full -print | sort | cpio -o -H newc > "$tmp/audio-null.cpio")
+            gzip -c "$tmp/audio-null.cpio" > "$audio_cpio"
+        else
+            python3 tools/final_staging.py "$tmp/audio-null" "$audio_cpio"
+        fi
         if [ "$prepare_only" = 1 ]; then
             cpio -it < "$tmp/audio-null.cpio" | sed 's/^/NAC_STOCK_AUDIO_NULL_MEMBER /'
         fi
@@ -2168,9 +2177,13 @@ EOF
                 --name hmi-lang-qm --archive "$lang_tar" \
                 --member ./media/datastore/ui/HMILanguages/en-EN.qm \
                 --out "$lang_qm" && [ -s "$lang_qm" ]; then
-            (cd "$tmp/lang" && find nac-full -print | sort | cpio -o -H newc > "$tmp/lang.cpio")
             hmi_lang_cpio="$tmp/lang.cpio.gz"
-            gzip -c "$tmp/lang.cpio" > "$hmi_lang_cpio"
+            if [ "$prepare_only" = 1 ]; then
+                (cd "$tmp/lang" && find nac-full -print | sort | cpio -o -H newc > "$tmp/lang.cpio")
+                gzip -c "$tmp/lang.cpio" > "$hmi_lang_cpio"
+            else
+                python3 tools/final_staging.py "$tmp/lang" "$hmi_lang_cpio"
+            fi
             echo "NAC_STOCK_HMI_LANG source=${lang_tar##*/} file=en-EN.qm bytes=$(wc -c < "$lang_qm" | tr -d ' ')"
             if [ "$prepare_only" = 1 ]; then
                 cpio -it < "$tmp/lang.cpio" | sed 's/^/NAC_STOCK_HMI_LANG_MEMBER /'
@@ -2736,8 +2749,8 @@ EOF
         if [ "$light_no_nav" = 1 ]; then
             : > "$tmp/light/nac-full/with-light-no-nav"
         fi
-        (cd "$tmp/light" && find nac-full -print | sort | cpio -o -H newc > "$tmp/light.cpio")
-        gzip -c "$tmp/light.cpio" >> "$tmp/boot.img"
+        python3 tools/final_staging.py "$tmp/light" "$tmp/light.cpio.gz"
+        cat "$tmp/light.cpio.gz" >> "$tmp/boot.img"
         if [ "$light_no_nav" = 1 ]; then
             echo 'NAC_LIGHT_PROFILE units=ovip-sys-swl-app-installer,ovip-sys-mirrorlink,navapp,navkit navigation=disabled dlt=unchanged' >&2
         else
@@ -2746,6 +2759,7 @@ EOF
     fi
     boot_initrd=$tmp/boot.img
 fi
+python3 -c 'import sys,time; print("NAC_STAGING_COMPLETE elapsed_s=%.4f" % (time.monotonic()-float(sys.argv[1])))' "$staging_start" >&2
 if [ "$prepare_only" = 1 ]; then
     file "$tmp/board.dtb"
     ls -lh "$boot_initrd"

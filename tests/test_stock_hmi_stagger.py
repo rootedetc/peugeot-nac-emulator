@@ -164,6 +164,30 @@ class StaggeredHmiQueueTests(unittest.TestCase):
         # Settings stays first: the user needs one real screen immediately.
         self.assertEqual(order[0], "ovip-sys-hmi-settings.service")
 
+    def test_home_ready_requires_responsive_hmi_and_emits_once(self):
+        source = BROKER.read_text()
+        probe = source[source.index('stock_hmi_responsive()'):source.index('maps() {')]
+        script = """
+        HMI_PROBE_TRIES=1
+        refresh_bus_names() { :; }
+        clear_bus_names() { :; }
+        owned() { return 0; }
+        introspect_has() { return "$rc"; }
+        """ + probe + """
+        rc=1
+        stock_hmi_responsive || echo failed
+        rc=0
+        stock_hmi_responsive
+        stock_hmi_responsive
+        """
+        # Use a fixture on hosts without Linux procfs.
+        uptime = self.dir / 'uptime'
+        uptime.write_text('12.34 56.78\n')
+        output = subprocess.check_output(['sh', '-c', script.replace('/proc/uptime', str(uptime))],
+                                         text=True)
+        self.assertEqual(output.splitlines(), ['failed',
+            'NAC_FULLOS_MILESTONE name=HOME_READY guest_s=12.34 source=hmi_introspection'])
+
     def test_compositor_stack_is_awaited_once_before_the_first_app(self):
         out, events = self._run(wayland="activating", surface="activating",
                                 NAC_STOCK_HMI_PRESTART_SECS="5")

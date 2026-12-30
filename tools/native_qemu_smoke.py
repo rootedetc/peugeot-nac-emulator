@@ -44,6 +44,8 @@ STOCK_MARKERS = {
     'prepare': 'NAC_FULLOS_PREPARE_DONE',
     'dbus': 'NAC_FULLOS_BUS_READY',
     'report': 'NAC_FULLOS_REPORT_DONE',
+    **{name: f'NAC_FULLOS_MILESTONE name={name} ' for name in
+       ('HOME_READY', 'SERVICES_READY', 'DIAG_COMPLETE')},
 }
 STOCK_FAILURES = ('NAC_FULLOS_RESCUE_SHELL', 'NAC_FULLOS_STAGE_FAIL',
                   'lcd pixel rate set failed',
@@ -204,18 +206,28 @@ def main():
             if any(f in ''.join(lines[-50:]) for f in failures):
                 break
             if args.stock_os:
-                if 'report' in seen:
-                    if qmp.exists():
-                        try:
-                            qmp_screendump(qmp, shot)
-                            w, h, lit = ppm_stats(shot.read_bytes())
-                            at = round(time.monotonic() - t0, 1)
+                # The final report can trail the first visible frame by minutes.
+                # Still sample at report time for the existing smoke verdict.
+                done = 'report' in seen
+                due = next_shot is None or time.monotonic() >= next_shot
+                if qmp.exists() and (done or (due and 'FIRST_ILLUMINATED_FRAME' not in seen)):
+                    next_shot = time.monotonic() + args.poll
+                    try:
+                        qmp_screendump(qmp, shot)
+                        w, h, lit = ppm_stats(shot.read_bytes())
+                        at = round(time.monotonic() - t0, 1)
+                        if (w, h) == (1920, 720) and lit and 'FIRST_ILLUMINATED_FRAME' not in seen:
+                            seen['FIRST_ILLUMINATED_FRAME'] = at
+                            print(f'NAC_FULLOS_MILESTONE name=FIRST_ILLUMINATED_FRAME host_s={at}',
+                                  flush=True)
+                        if done:
                             print(f'[{at:6.1f}s] screendump {w}x{h} nonblack={lit}', flush=True)
                             result.update(screen_w=w, screen_h=h, nonblack_pixels=lit,
                                           screendump_s=at)
                             result.pop('screendump_error', None)
-                        except Exception as exc:
-                            result['screendump_error'] = repr(exc)
+                    except Exception as exc:
+                        result['screendump_error'] = repr(exc)
+                if done:
                     break
             elif 'fb_frame' in seen and qmp.exists():
                 # The first composed frames are legitimately black (no real

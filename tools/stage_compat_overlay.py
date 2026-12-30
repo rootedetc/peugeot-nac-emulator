@@ -3,7 +3,7 @@
 
 Mirrors the launcher's compat block (refreshed stage scripts + optional ARM
 compatibility shims) and caches the finished compat.cpio.gz under
-tools/overlay_cache.py keyed by the exact script/library/source/tool inputs and
+tools/final_staging.py keyed by the exact script/library/source/tool inputs and
 env flags, so repeated boots skip the per-feature host-cache subprocesses and
 cpio/gzip packing.  NAC_BUILD_CACHE=0 bypasses the cache and builds directly.
 vehicle_tested=false, installable=false.
@@ -21,11 +21,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import final_staging
 import host_build_cache  # noqa: E402
 import overlay_cache  # noqa: E402
 
 OVERLAY = ROOT / "emulator-rt/guest/stock-overlay"
 REFRESHED = (
+    ("broker.sh", "scripts/broker.sh"),
+    ("report.sh", "scripts/report.sh"),
     ("stage.sh", "stage.sh"),
     ("scripts/compat-stage.sh", "scripts/compat-stage.sh"),
     ("scripts/gyro-fifo.sh", "scripts/gyro-fifo.sh"),
@@ -59,16 +62,19 @@ def material_for(assets: Path, zig: str | None, prepare_only: bool,
         f"prepare_only={1 if prepare_only else 0}",
         "codec=cpio-newc+gzip",
     ]
-    for flag, _name, _default, _lib, _alt, _stem in FEATURES:
+    for _name, flag, _default, _lib, _alt, _stem in FEATURES:
         material.append(f"env {flag}={env.get(flag, '<unset>')}")
     material.append("env NAC_LUC_UNIT=" + env.get("NAC_LUC_UNIT", "<unset>"))
     for rel, _dest in REFRESHED:
-        material.append("script " + rel + "=" +
+        material.append(f"script {rel} mode={(OVERLAY / rel).stat().st_mode}=" +
                         overlay_cache.fingerprint_file(OVERLAY / rel))
     for feature, flag, default, lib, alt, stem in FEATURES:
         for base_label, base in (("repo", ROOT / "emulator-rt/guest"),
                                  ("assets", assets / "emulator-rt/guest")):
             for name in ([lib] + ([alt] if alt else [])):
+                path = base / name
+                if path.is_file():
+                    material.append(f"mode {base_label}/{name}={path.stat().st_mode}")
                 material.append(
                     f"lib {feature} {base_label}/{name}=" +
                     overlay_cache.fingerprint_file(
@@ -179,17 +185,13 @@ def main(argv=None) -> int:
     material = material_for(assets, zig, prepare_only, env)
     markers: list[str] = []
 
-    def produce(target: Path) -> None:
+    def produce():
         with tempfile.TemporaryDirectory(prefix="nac-compat-work-") as tmp:
+            target = Path(tmp) / "compat.cpio.gz"
             producer(Path(tmp), target, assets, zig, prepare_only, env, markers)
+            return target.read_bytes()
 
-    result = overlay_cache.cached_files(
-        "compat-overlay", material,
-        {"compat.cpio.gz": {"dest": args.out, "producer": produce,
-                            "mode": 0o644}},
-        extra_fn=lambda: {"markers": list(markers)})
-    if result.get("result") == "hit":
-        markers.extend(result.get("extra", {}).get("markers", []))
+    final_staging.cached("compat-overlay", material, args.out, produce, markers)
     for line in markers:
         print(line, file=sys.stderr)
     with args.boot_initrd.open("ab") as boot:
