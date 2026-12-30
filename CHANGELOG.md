@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.6.0
+
+- **Near-instant ~2-second restarts:** If you already have a compatible saved state, the emulator now resumes straight to the home screen in about 2 seconds instead of waiting minutes to boot from scratch — and safely falls back to a normal boot if anything changes. You can also force a fresh start anytime with `--cold-boot`.
+- **Faster normal cold starts:** Repeat launches prepare files over 70% faster (under 1 second instead of nearly 3 seconds). An optional `--fast-cold` mode also skips non-essential apps so a fresh boot reaches the home screen about 20% faster (around 2 minutes 18 seconds instead of nearly 3 minutes).
+- **Working internet inside the emulator:** Fixed networking so the emulated dashboard can reach the internet through your computer. Name lookups, connections, and web requests now work out of the box when networking is enabled.
+- **First live Mac GPU-accelerated graphics (optional `--gles-bridge`):** The optional graphics bridge now draws real Peugeot menu frames on Apple Silicon's GPU instead of stalling before connecting, with automatic fallback if anything unsupported comes up. The standard software renderer remains the default.
+- **More realistic 1-zone and 2-zone A/C controls:** Updated climate emulation so both single-zone (matching cars with one shared temperature) and dual-zone setups behave properly. Air conditioning now starts on by default, with cleaner sync between the dashboard and control panel.
+- **New Architecture switcher in the desktop launcher:** Added a simple picker so you can choose between **Native (Full Fidelity)** and an upcoming **Fast (Hybrid HVF/KVM)** mode. *Note: Fast mode is a preview that still requires building extra local components before it can boot.*
+- **CarPlay & cockpit control groundwork:** Added cleaner cockpit controls — including a CarPlay panel, volume and mute control forwarding, recorded trip replay, and clearer diagnostic logs — along with new reference tools for future Apple CarPlay and connected-services work.
+- **Clean test results:** All **2,326 automated offline tests** (**2,266 Python + 60 Rust**) pass with zero failures.
+
+**What's still in progress**
+- **Real iPhone CarPlay:** Still needs Apple authentication before an actual phone can connect.
+- **Fast hybrid mode:** Still needs extra local setup before it can boot.
+- **Optional GPU bridge:** Remains opt-in and early while broader visual and speed checks continue.
+- **All-in-one app launch:** Reliably opening all built-in apps in a single boot is still being worked on.
+
+*Important: This is an emulator only — it has **not been tested on a real car** and **cannot be installed on a vehicle**.*
+
 ## v0.5.0
 
 - **Better audio compatibility:** The emulator's virtual audio now uses the exact sound-output name the Peugeot infotainment software expects, helping the built-in Radio and Media apps run without audio errors.
