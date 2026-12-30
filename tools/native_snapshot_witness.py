@@ -962,7 +962,7 @@ def resume_lane(directory, env, out, ready, budget, frames_dir, click, lane,
     result = {'phase': phase, 'lane_args': lane, 'mode': mode}
     console = Path(out) / console_name
     t0 = time.monotonic()
-    extra = lane + (['--loadvm', str(directory)] if flag else [])
+    extra = lane + (['--loadvm', str(directory)] if flag else ['--cold-boot'])
     if qmp_path is None:
         qmp_path = directory / 'qmp'
     if not flag:

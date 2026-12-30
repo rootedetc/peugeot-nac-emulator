@@ -278,6 +278,7 @@ display_flag=
 scale=1
 zoom_to_fit=
 snapshot_mode=
+cold_boot=0
 print_config=0
 usb_mp3=
 nav_map=${NAC_NAV_MAP_IMG:-}
@@ -292,6 +293,7 @@ mem_flag=
 net_flag=
 while [ "$#" -gt 0 ]; do
     case $1 in
+        --cold-boot|--no-snapshot) cold_boot=1; shift ;;
         --savevm|--loadvm)
             if [ "$#" -lt 2 ] || [ -z "$2" ]; then
                 echo "run-native-qemu.sh: $1 needs a snapshot directory" >&2
@@ -405,6 +407,9 @@ car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
   --audio-live            Send guest audio to the host
                           macOS: CoreAudio. Linux: PulseAudio (pa audiodev)
   --audio-serial          Select the serial audio bridge
+  --cold-boot, --no-snapshot
+                          Disable automatic resume from NAC_SNAPSHOT_DIR
+                          (default $NAC_ASSETS/emulator-rt/snapshots/nac-ready)
   --savevm DIR            Boot for snapshot capture and print the save command
   --loadvm DIR            Resume with the same options and media paths
                           Inspect first: python3 tools/native_snapshot.py inspect DIR
@@ -448,6 +453,10 @@ EOF
            echo "run-native-qemu.sh: see $0 --help" >&2; exit 2 ;;
     esac
 done
+if [ "$cold_boot" = 1 ] && [ -n "$snapshot_mode" ]; then
+    echo 'cannot combine --cold-boot/--no-snapshot with --savevm or --loadvm' >&2
+    exit 2
+fi
 if [ "$light" = 1 ] && { [ -n "$snapshot_mode" ] || [ "$stock_ui" != 1 ]; }; then
     echo "run-native-qemu.sh: --light requires a stock UI cold boot (no snapshots)" >&2; exit 2
 fi
@@ -2803,6 +2812,44 @@ print_quick_button_hint() {
     fi
 }
 unset NAC_SNAPSHOT_CAPTURE NAC_SNAPSHOT_WORK NAC_SNAPSHOT_ROOT NAC_SNAPSHOT_VUC
+snapshot_topology_args="--gal2d $gal2d --audio-live $audio_live --audio-device $audio_device --nav-map $nav_map_flag --usb-mp3 $usb_mp3_flag --radio-mock $radio_mock --connectivity-mocks $connectivity_mocks --gal-layer-alpha $gal_layer_alpha --mem $mem --smp $smp"
+snapshot_identity() {
+    # Exclude only the operation (save/load/none) from the resolved lane.
+    python3 tools/native_snapshot_select.py "$1" "$snapshot_dir" "$qemu" \
+        "$img/zImage" "$tmp/board.dtb" "$base" "$boot_initrd" "$img/rootfs-sd.img" \
+        "${lane% snapshot=*}" sabrelite "$accel" "$append" "$net_nic_spec" \
+        "$display_arg" "$stock_ui" "${NAC_NATIVE_VUC_SYNC:-0}" "$gal_layer_alpha"
+}
+# External devices, instrumentation and custom guest code require a fresh boot.
+snapshot_skip=
+case 1 in
+    "$cold_boot") snapshot_skip=--cold-boot ;;
+    "$gles_bridge") snapshot_skip=--gles-bridge ;;
+    "${NAC_CHIPIDEA_OTG:-0}") snapshot_skip=NAC_CHIPIDEA_OTG ;;
+    "$guest_hook_flag") snapshot_skip=--guest-hook ;;
+    "$light"|"$home_trace_plugin"|"$audio_live"|"$nav_map_flag"|"$usb_mp3_flag"|"$bt_hci")
+        snapshot_skip='light mode, tracing or external devices' ;;
+esac
+snapshot_auto=0
+if [ -z "$snapshot_mode" ]; then
+    snapshot_dir=${NAC_SNAPSHOT_DIR:-$assets/emulator-rt/snapshots/nac-ready}
+    case "$snapshot_dir" in /*) ;; *) snapshot_dir=$orig_pwd/$snapshot_dir ;; esac
+    snapshot_vuc=
+    if [ "$vuc_persist" = 1 ]; then snapshot_vuc=$persist_dir/mnt-wt.img; fi
+    if [ -n "$snapshot_skip" ]; then
+        echo "NAC_SNAPSHOT_COLD reason=$snapshot_skip" >&2
+    elif [ ! -d "$snapshot_dir" ]; then
+        echo "NAC_SNAPSHOT_COLD reason=no snapshot at $snapshot_dir" >&2
+    elif snapshot_identity select && python3 tools/native_snapshot.py validate "$snapshot_dir" \
+        --qemu "$qemu" ${snapshot_vuc:+--vuc "$snapshot_vuc"} $snapshot_topology_args; then
+        snapshot_mode=--loadvm
+        snapshot_auto=1
+        NAC_NATIVE_QMP=${NAC_NATIVE_QMP:-$tmp/qmp}
+        echo "NAC_SNAPSHOT_AUTO dir=$snapshot_dir" >&2
+    else
+        echo "NAC_SNAPSHOT_COLD reason=incompatible or incomplete snapshot at $snapshot_dir" >&2
+    fi
+fi
 if [ -n "$snapshot_mode" ]; then
     # Every supported host runs the same QEMU patches; only the window differs
     # (Darwin Cocoa, Linux SDL2 or headless). The snapshot mechanism itself is
@@ -2826,7 +2873,6 @@ if [ -n "$snapshot_mode" ]; then
     if [ "$vuc_persist" = 1 ]; then
         export NAC_SNAPSHOT_VUC="$persist_dir/mnt-wt.img"
     fi
-    snapshot_topology_args="--gal2d $gal2d --audio-live $audio_live --audio-device $audio_device --nav-map $nav_map_flag --usb-mp3 $usb_mp3_flag --radio-mock $radio_mock --connectivity-mocks $connectivity_mocks --gal-layer-alpha $gal_layer_alpha --mem $mem --smp $smp"
     if [ "$snapshot_mode" = --savevm ]; then
         # shellcheck disable=SC2086
         python3 tools/native_snapshot.py prepare "$snapshot_dir" --root "$NAC_SNAPSHOT_ROOT" \
@@ -2835,21 +2881,26 @@ if [ -n "$snapshot_mode" ]; then
             echo "run-native-qemu.sh: --savevm prepare failed for $snapshot_dir" >&2
             exit 2
         }
+        if [ -z "$snapshot_skip" ]; then
+            snapshot_identity record || echo 'Snapshot identity unavailable, explicit load only' >&2
+        fi
         echo "NAC_SNAPSHOT_SAVE dir=$snapshot_dir" >&2
         echo "  once ready: python3 tools/native_snapshot.py save $snapshot_dir/qmp --qemu $qemu $snapshot_topology_args" >&2
         echo "  inspect later: python3 tools/native_snapshot.py inspect $snapshot_dir --qemu $qemu $snapshot_topology_args" >&2
         export NAC_SNAPSHOT_CAPTURE=1
     else
-        echo "NAC_SNAPSHOT_INSPECT dir=$snapshot_dir" >&2
-        # Human topology summary plus fail-closed validate in one invocation.
-        # shellcheck disable=SC2086
-        python3 tools/native_snapshot.py inspect "$snapshot_dir" --validate \
-            --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} \
-            $snapshot_topology_args >&2 || {
-            echo "run-native-qemu.sh: --loadvm refused $snapshot_dir (missing, corrupt, unsaved, or incompatible snapshot)" >&2
-            echo "  re-run: python3 tools/native_snapshot.py inspect $snapshot_dir --qemu $qemu $snapshot_topology_args" >&2
-            exit 2
-        }
+        if [ "$snapshot_auto" = 0 ]; then
+            echo "NAC_SNAPSHOT_INSPECT dir=$snapshot_dir" >&2
+            # Human topology summary plus fail-closed validate in one invocation.
+            # shellcheck disable=SC2086
+            python3 tools/native_snapshot.py inspect "$snapshot_dir" --validate \
+                --qemu "$qemu" ${NAC_SNAPSHOT_VUC:+--vuc "$NAC_SNAPSHOT_VUC"} \
+                $snapshot_topology_args >&2 || {
+                echo "run-native-qemu.sh: --loadvm refused $snapshot_dir (missing, corrupt, unsaved, or incompatible snapshot)" >&2
+                echo "  re-run: python3 tools/native_snapshot.py inspect $snapshot_dir --qemu $qemu $snapshot_topology_args" >&2
+                exit 2
+            }
+        fi
         if [ "$vuc_persist" = 1 ]; then
             cp "$snapshot_dir/mnt-wt.img" "$NAC_SNAPSHOT_VUC"
         fi
