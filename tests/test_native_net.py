@@ -13,8 +13,8 @@ What is pinned here:
 * the default lane still carries exactly ``-nic none`` (byte-identical argv for
   every existing lane, no netdev, no peer),
 * ``--net`` / ``NAC_NATIVE_NET=1`` binds QEMU's only sabrelite NIC model
-  (``imx.enet``) to user-mode networking with IPv6 on, so the guest's eth0 gets
-  10.0.2.15/24 and an uplink,
+  (``imx.enet``) to user-mode networking with both IPv4 and IPv6 explicitly on,
+  so the guest's eth0 gets 10.0.2.15/24 and an uplink,
 * ``NAC_NATIVE_NET_HOSTFWD`` adds host->guest TCP forwards and refuses UDP
   (slirp cannot forward it; mDNS 5353 stays guest-side),
 * the resolved lane reports ``net=0|1`` and the NIC spec, and invalid values
@@ -37,7 +37,7 @@ PREPARE_SH = REPO / "emulator-rt/guest/stock-overlay/prepare.sh"
 NET_SH = REPO / "emulator-rt/guest/stock-overlay/net.sh"
 
 NIC_NONE = "NAC_NATIVE_ARGV_NIC -nic none"
-NIC_NET = "NAC_NATIVE_ARGV_NIC -nic user,model=imx.enet,ipv6=on"
+NIC_NET = "NAC_NATIVE_ARGV_NIC -nic user,model=imx.enet,ipv4=on,ipv6=on"
 
 # A QEMU stub: `-netdev help` answers the back-end list, everything else is
 # accepted silently. `user` present or absent pins the slirp verdict.
@@ -94,7 +94,7 @@ class NetLaneConfigTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertRegex(res.stdout, r"\bnet=1\b")
         self.assertRegex(res.stdout, r"\bnet_auto=1\b")
-        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on", res.stdout)
+        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv4=on,ipv6=on", res.stdout)
         self.assertIn("auto=1", res.stdout)
 
     def test_full_lane_opt_outs_are_explicit(self):
@@ -113,7 +113,7 @@ class NetLaneConfigTests(unittest.TestCase):
         # an explicit --net on a minimal lane is still exactly one NIC
         res = print_config("--stock-os", "--net")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on",
+        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv4=on,ipv6=on",
                       res.stdout)
         self.assertRegex(res.stdout, r"\bnet_auto=0\b")
 
@@ -123,7 +123,14 @@ class NetLaneConfigTests(unittest.TestCase):
             res = print_config("--headless", *args, env_extra=extra)
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertRegex(res.stdout, r"\bnet=1\b")
-            self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on ", res.stdout)
+            self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv4=on,ipv6=on ", res.stdout)
+
+    def test_net_lane_explicitly_enables_ipv4_alongside_ipv6(self):
+        """QEMU 11.1.4 slirp drops all IPv4 traffic when only ipv6=on is set."""
+        res = print_config("--stock-os", "--net")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("nic=user,model=imx.enet,ipv4=on,ipv6=on", res.stdout)
+        self.assertIn("ipv4=on,ipv6=on", res.stdout)
 
     def test_hostfwd_entries_are_appended_in_order(self):
         for spec in ("tcp::5555-:5555 tcp::2222-:22",
@@ -268,7 +275,7 @@ class NetLaneArgvTests(unittest.TestCase):
         res = self._run(["--stock-os", "--headless", "--net"],
                         NAC_NATIVE_NET_HOSTFWD="tcp::5555-:5555")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("NIC -nic user,model=imx.enet,ipv6=on,hostfwd=tcp::5555-:5555",
+        self.assertIn("NIC -nic user,model=imx.enet,ipv4=on,ipv6=on,hostfwd=tcp::5555-:5555",
                       res.stdout)
 
     def test_missing_slirp_fails_closed_with_the_rebuild_hint(self):

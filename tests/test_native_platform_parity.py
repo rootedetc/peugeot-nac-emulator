@@ -48,7 +48,7 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         self.assertEqual(sdl["net_auto"], "1")
         self.assertEqual(sdl["vuc_inject"], "1")
         self.assertIn("NAC_VUC_INJECT path=per-run", sdl_out)
-        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv6=on", sdl_out)
+        self.assertIn("NAC_NATIVE_NET nic=user,model=imx.enet,ipv4=on,ipv6=on", sdl_out)
 
     def test_headless_keeps_witness_safe_defaults(self):
         cfg, out = config("--stock-ui", "--headless")

@@ -59,7 +59,7 @@
 #   ./run-native-qemu.sh --help                      launch options
 #
 # The default lane is interactive, so it also arms the emulated Ethernet NIC
-# (`-nic user,model=imx.enet,ipv6=on`, slirp) whenever the pinned QEMU has the
+# (`-nic user,model=imx.enet,ipv4=on,ipv6=on`, slirp) whenever the pinned QEMU has the
 # user-mode back end; `--no-net` / NAC_NATIVE_NET=0 opt out and a headless lane
 # keeps `-nic none` so the smoke/tests argv stays byte-identical. A QEMU built
 # without libslirp degrades to `-nic none` with one marker line on that default
@@ -805,7 +805,7 @@ esac
 net_nic_spec=none
 net_hostfwd=
 if [ "$net" = 1 ]; then
-    net_nic_spec=user,model=imx.enet,ipv6=on
+    net_nic_spec=user,model=imx.enet,ipv4=on,ipv6=on
     # hostfwd entries, whitespace and/or comma separated. slirp forwards TCP
     # only: QEMU refuses hostfwd=udp outright, so mDNS (UDP 5353) is unreachable
     # from the host and Bonjour evidence has to come from the guest side.
