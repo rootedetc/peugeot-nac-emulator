@@ -32,9 +32,10 @@ class Op(IntEnum):
     LINK_PROGRAM = 13
     USE_PROGRAM = 14
     POSITION2F = 15
+    BATCH = 16
 
 
-WORDS = (0, 1, 2, 3, 1, 1, 0, 3, 3, 3, 3, 4, 1, 2, 1, 0)
+WORDS = (0, 1, 2, 3, 1, 1, 0, 3, 3, 3, 3, 4, 1, 2, 1, 0, 0)
 
 
 class ProtocolError(ValueError):
@@ -144,7 +145,7 @@ class Session:
         if op == Op.SWAP and self.caps & RENDER and len(payload) == 16:
             words = 4
         variable = op in (Op.DRAW_ELEMENTS, Op.TEX_IMAGE, Op.BUFFER_DATA,
-                          Op.COMPILE_SHADER, Op.POSITION2F)
+                          Op.COMPILE_SHADER, Op.POSITION2F, Op.BATCH)
         if len(payload) < words * 4 or (not variable and len(payload) != words * 4):
             return INVALID, 0
         args = struct.unpack_from(f"<{words}I", payload)
@@ -301,6 +302,15 @@ class Session:
             return OK, 0
         if not self.current[0]:
             return BAD_STATE, 0
+        if op == Op.BATCH:
+            from .batch import Replay
+            try:
+                if not hasattr(self, "replay"):
+                    self.replay = Replay(self.backend)
+                self.replay.run(data)
+            except (KeyError, struct.error, OverflowError):
+                return INVALID, 0
+            return OK, 0
         if op in (Op.COMPILE_SHADER, Op.LINK_PROGRAM):
             if len(self.objects) >= MAX_OBJECTS:
                 return LIMIT, 0

@@ -38,6 +38,11 @@ enum ng_op {
     NG_COMPILE_SHADER = 12, /* type + GLSL bytes without NUL -> shader */
     NG_LINK_PROGRAM = 13,   /* vertex shader, fragment shader -> program */
     NG_USE_PROGRAM = 14,    /* linked program */
-    NG_POSITION2F = 15      /* packed float32 xy pairs for attribute position at 0 */
+    NG_POSITION2F = 15,    /* packed float32 xy pairs for attribute position at 0 */
+    /* Optional RENDER extension. One ordinary reply to a nonempty sequence
+     * of [command, inline bytes, schema words, inline data] without padding.
+     * Command numbers are 1-based positions in schema.py. A v1 listener
+     * without this extension returns NG_UNSUPPORTED and the guest retires. */
+    NG_BATCH = 16
 };
 #endif

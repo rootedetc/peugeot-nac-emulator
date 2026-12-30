@@ -119,6 +119,8 @@ int ng_call(struct ng_client *c, uint32_t op, const uint32_t *a,
 {
     static const unsigned char words[] = {0,0,2,3,1,1,0,3,3,3,3,4,1,2,1,0};
     if (!c) return 0;
+    if (op == NG_BATCH && (c->caps & NG_RENDER) && !count && data && n && n <= NG_MAX_PAYLOAD)
+        return exchange(c, op, NULL, 0, data, n, NULL, NULL, 0);
     if (!c->caps || op < NG_CREATE_CONTEXT || op > NG_POSITION2F ||
         (op >= NG_COMPILE_SHADER && !(c->caps & NG_RENDER)) ||
         count != words[op] || (count && !a) || (n && !data) ||

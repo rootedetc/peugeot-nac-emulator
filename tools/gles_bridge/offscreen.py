@@ -35,6 +35,11 @@ class Offscreen:
                 suffix = ".dylib" if sys.platform == "darwin" else ".so"
                 return c.CDLL(str(Path(library_dir).resolve() / ("lib" + name + suffix)))
             return c.CDLL(f"lib{name}.so.{version}")
+        # Firefox-family ANGLE builds use @rpath/libmozglue.dylib.
+        if sys.platform == "darwin" and library_dir:
+            glue = Path(library_dir).resolve() / "libmozglue.dylib"
+            if glue.is_file():
+                self.glue = c.CDLL(str(glue))
         self.gl = load("GLESv2", 2)
         self.egl = load("EGL", 1)
         try:
@@ -72,7 +77,8 @@ class Offscreen:
             raise RuntimeError("cannot initialize EGL display")
         self.display = d
         config, count = P(), I()
-        attrs = _ints(0x3033, 1, 0x3040, 4, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8)
+        attrs = _ints(0x3033, 1, 0x3040, 4, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8,
+                      0x3025, 16, 0x3026, 8)  # depth and stencil
         choose = _bind(egl, "eglChooseConfig", U, P, P, P, I, P)
         if not choose(d, attrs, c.byref(config), 1, c.byref(count)) or count.value != 1:
             raise RuntimeError("no RGBA8 GLES2 pbuffer configuration")
@@ -181,6 +187,15 @@ class Offscreen:
 
     def read_bgra(self):
         """Synchronous top-down BGRA8 for a little-endian ARGB8888 shm buffer."""
+        if getattr(self, 'native', None):
+            _bind(self.gl, "glPixelStorei", None, U, I)(0x0D05, 4)
+            size = self.width*self.height*4
+            if not hasattr(self, '_scratch'):
+                self._scratch = (c.c_ubyte * size)()
+            target = (c.c_ubyte * size)()
+            if not self.native.bgra(self.width, self.height, target, self._scratch):
+                raise RuntimeError("native readback")
+            return bytes(target)
         src = bytearray(self.read_rgba())
         src[0::4], src[2::4] = src[2::4], src[0::4]
         return bytes(src)

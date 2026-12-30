@@ -133,3 +133,23 @@ void glGetVertexAttribiv(U i,U key,int *v) {
 }
 void glGetVertexAttribPointerv(U i,U key,void **p) { *p = triangle; }
 void glDrawArrays(U mode,int first,int count) { ++draws; }
+
+/* State queried by the optional final-draw replacement path. */
+void glBindBuffer(U target, U id) { buffer = id; }
+void glGetIntegerv(U key, int *out) {
+    if (key == 0x8ca6) *out = 0;
+    else {
+        assert(key == 0xc23);
+        for (int i=0; i<4; ++i) out[i] = 1;
+    }
+}
+unsigned char glIsEnabled(U key) { return 0; }
+U eglQuerySurface(E display, E surface, int key, int *out) {
+    *out = key == 0x3057 ? 1920 : 720;
+    return 1;
+}
+void glGetFloatv(U key, float *out) {
+    assert(key == 0xc22);
+    memset(out, 0, 4*sizeof(float));
+}
+void glHint(U target, U mode) {}

@@ -1,10 +1,12 @@
 /* Diagnostic mirror. Mesa owns every guest handle, error and swap.
- * One ES2 context, one surface, one shader pair per attached thread. */
+ * One ES2 context and one surface per attached thread. Legacy streams
+ * retain the original one-program protocol. */
 #define _GNU_SOURCE
 #include "nac_gles_bridge_client.h"
 #include "nac_gles_present.h"
 #include <dlfcn.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <errno.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -18,7 +20,7 @@ typedef void *E;
 static _Thread_local struct {
     struct ng_client client;
     E context, surface, swapping;
-    U host, current, rgba[4];
+    U batched, host, current, rgba[4];
     U shader[2], compiled[2], attached[2], program, linked;
 } state;
 
@@ -41,10 +43,13 @@ int ng_attach(int fd)
 {
     retire();
     memset(&state, 0, sizeof state);
+    const char *mode = getenv("NAC_GLES_BATCH");
+    state.batched = mode && !strcmp(mode, "1");
     return ng_start(&state.client, fd, NG_CORE | NG_RENDER);
 }
 
 static int bridge_enabled(void);
+static void trace(const char *event);
 
 static void connect_mirror(void)
 {
@@ -59,13 +64,17 @@ static void connect_mirror(void)
         struct pollfd p = {fd, POLLOUT, 0};
         int error = 0;
         socklen_t len = sizeof error;
-        if (errno != EINPROGRESS || poll(&p, 1, 300) != 1 ||
+        if (errno != EINPROGRESS || poll(&p, 1, 2500) != 1 ||
             getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len) || error) goto fail;
     }
+    trace("connected");
     if (ng_attach(fd) && key_ready &&
-        !pthread_setspecific(stream_key, (void *)(intptr_t)(fd + 1))) return;
+        !pthread_setspecific(stream_key, (void *)(intptr_t)(fd + 1))) { state.batched=1; return; }
     retire();
-fail:
+fail: ;
+    char reason[64];
+    snprintf(reason,sizeof reason,"connect-failed errno=%d",errno);
+    trace(reason);
     close(fd);
 }
 static int active(void) { return state.client.caps && state.current; }
@@ -74,21 +83,209 @@ static int active(void) { return state.client.caps && state.current; }
 #define FORWARD(fn, ...) do { \
     __typeof__(&fn) next = NEXT(fn); \
     if (!next) { retire(); return; } \
-    next(__VA_ARGS__); \
+    replay_draw(); count_call(__func__); next(__VA_ARGS__); \
     if (!active()) return; \
 } while (0)
+
+static _Thread_local U unpack=4, vbo, ibo;
+static _Thread_local struct {
+    unsigned char *data, *prefetched;
+    U size, capacity, calls, gaps, draws, frames, presented;
+    U elements, uploads, uniforms, pointers, clears, skipped;
+} batch;
+
+static void trace(const char *event)
+{
+    if (!bridge_enabled()) return;
+    int fd = open("/dev/console", O_WRONLY|O_NONBLOCK|O_CLOEXEC);
+    dprintf(fd < 0 ? 2 : fd, "NGLS pid=%d %s frames=%u calls=%u draws=%u unsupported=%u active=%d presented=%u elements=%u uploads=%u uniforms=%u pointers=%u clears=%u skipped=%u\n",
+            getpid(), event, batch.frames, batch.calls, batch.draws, batch.gaps,
+            !!active(), batch.presented, batch.elements, batch.uploads,
+            batch.uniforms, batch.pointers, batch.clears, batch.skipped);
+    if (fd >= 0) close(fd);
+}
+
+static void count_call(const char *name)
+{
+    ++batch.calls;
+    if (!strncmp(name, "glDraw", 6)) ++batch.draws;
+    if (!strcmp(name, "glDrawElements")) ++batch.elements;
+    if (!strncmp(name, "glTex", 5) && strstr(name,"Image")) ++batch.uploads;
+    if (!strncmp(name, "glUniform", 9)) ++batch.uniforms;
+    if (!strcmp(name, "glVertexAttribPointer")) ++batch.pointers;
+    if (!strcmp(name, "glClear")) ++batch.clears;
+    if (batch.calls == 1 || !(batch.calls & (batch.calls-1))) trace(name);
+}
+
+static void unsupported(const char *name)
+{
+    if (++batch.gaps == 1) trace(name);
+    retire();
+}
+
+static U bits(float f) { U v; memcpy(&v,&f,4); return v; }
+
+static uint64_t texture_bytes(int w, int h, U fmt, U type)
+{
+    U n = fmt == 0x1908 || fmt == 0x80e1 ? 4 : fmt == 0x1907 ? 3 :
+          fmt == 0x190a ? 2 : fmt == 0x1906 || fmt == 0x1909 ? 1 : 0;
+    if (type == 0x8363 || type == 0x8033 || type == 0x8034) n = 2;
+    else if (type != 0x1401) n = 0;
+    if (!n || (U)w > NG_MAX_DIM || (U)h > NG_MAX_DIM ||
+        !unpack || unpack > 8 || (unpack & (unpack-1))) return UINT64_MAX;
+    U row = w*n;
+    return h ? ((row+unpack-1)&~(unpack-1))*(h-1)+row : 0;
+}
+
+static void drain(void)
+{
+    if (batch.size && active() &&
+        !ng_call(&state.client, NG_BATCH, NULL, 0, batch.data, batch.size, NULL))
+        unsupported("batch rejected");
+    batch.size = 0;
+}
+
+static void record(U cmd, const U *args, U count, const void *data, uint64_t bytes)
+{
+    U header[] = {cmd, (U)bytes};
+    U prefix = 8+count*4;
+    if (bytes > NG_MAX_PAYLOAD-prefix || (bytes && !data)) {
+        unsupported("payload"); return;
+    }
+    U n = prefix+(U)bytes;
+    if (batch.size > NG_MAX_PAYLOAD-n) drain();
+    if (!active()) return;
+    if (batch.size+n > batch.capacity) {
+        U cap = batch.size+n+4096;
+        void *p = realloc(batch.data, cap);
+        if (!p) { unsupported("allocation"); return; }
+        batch.data=p;
+        batch.capacity=cap;
+    }
+    unsigned char *dst=batch.data+batch.size;
+    memcpy(dst,header,8);
+    memcpy(dst+8,args,count*4);
+    if (bytes) memcpy(dst+prefix,data,bytes);
+    batch.size+=n;
+}
+
+static void replay_draw(void);
+#include "ng_commands.h"
+
+/* A Wayland attach may be rejected after Mesa has already swapped. Keep a
+ * valid Mesa buffer even then. Defer only the last buffer-backed color draw,
+ * replaying it before any state change or read. A uniform host frame can
+ * replace that draw with one Mesa clear, without a second shader pass. */
+static _Thread_local struct {
+    U mode, type;
+    int first, count;
+    const void *offset;
+    void (*arrays)(U,int,int);
+    void (*elements)(U,int,U,const void *);
+} pending;
+
+static void replay_draw(void)
+{
+    if (pending.elements)
+        pending.elements(pending.mode,pending.count,pending.type,pending.offset);
+    if (pending.arrays)
+        pending.arrays(pending.mode,pending.first,pending.count);
+    pending.elements = NULL;
+    pending.arrays = NULL;
+}
+
+static int eligible(void)
+{
+    if (!active() || !state.batched || batch.gaps || !vbo) return 0;
+    const char *opt = getenv("NAC_GLES_SKIP_SOFTPIPE");
+    if (!(opt ? !strcmp(opt,"1") : NG_SKIP_DEFAULT)) return 0;
+    void (*query)(U,int *) = dlsym(RTLD_NEXT,"glGetIntegerv");
+    unsigned char (*enabled)(U) = dlsym(RTLD_NEXT,"glIsEnabled");
+    if (!query || !enabled || enabled(0xb71) || enabled(0xb90) || enabled(0xc11)) return 0;
+    int fbo = -1, mask[4] = {0};
+    query(0x8ca6,&fbo);
+    query(0xc23,mask);
+    return !fbo && mask[0] && mask[1] && mask[2] && mask[3];
+}
+
+static int replace_draw(E display, E surface)
+{
+    if (!pending.arrays && !pending.elements) return 0;
+    if (!active() || surface != state.surface) return 0;
+    U (*query)(E,E,int,int *) = dlsym(RTLD_NEXT,"eglQuerySurface");
+    void (*get)(U,float *) = dlsym(RTLD_NEXT,"glGetFloatv");
+    void (*color)(float,float,float,float) = dlsym(RTLD_NEXT,"glClearColor");
+    void (*clear)(U) = dlsym(RTLD_NEXT,"glClear");
+    int w=0,h=0;
+    if (!query || !get || !color || !clear ||
+        !query(display,surface,0x3057,&w) || !query(display,surface,0x3056,&h) ||
+        w != 1920 || h != 720) return 0;
+    U *frame = malloc(w*h*4);
+    if (!frame) return 0;
+    int ok = ng_swap_bgra(&state.client,1,w,h,w*4,frame,w*h*4);
+    if (!ok) {
+        free(frame);
+        unsupported("prefetch");
+        return 0;
+    }
+    for (int i=1; ok && i<w*h; ++i) ok = frame[i] == frame[0];
+    if (ok) {
+        float old[4];
+        unsigned char *p = (unsigned char *)frame;
+        get(0xc22,old);
+        color(p[2]/255.f,p[1]/255.f,p[0]/255.f,p[3]/255.f);
+        clear(0x4000);
+        color(old[0],old[1],old[2],old[3]);
+        pending.elements = NULL;
+        pending.arrays = NULL;
+        ++batch.skipped;
+    }
+    if (ok) free(frame);
+    else batch.prefetched = (unsigned char *)frame;
+    return ok;
+}
+
+int glGetUniformLocation(U program, const char *name)
+{
+    __typeof__(&glGetUniformLocation) next = NEXT(glGetUniformLocation);
+    int location = next ? next(program,name) : -1;
+    count_call(__func__);
+    if (active() && location >= 0)
+        record(CMD_GetUniformLocation,(U[]){program,(U)location,0},3,name,strlen(name)+1);
+    return location;
+}
+
+int glGetAttribLocation(U program, const char *name)
+{
+    __typeof__(&glGetAttribLocation) next = NEXT(glGetAttribLocation);
+    int location = next ? next(program,name) : -1;
+    count_call(__func__);
+    if (active() && location >= 0)
+        record(CMD_GetAttribLocation,(U[]){program,(U)location,0},3,name,strlen(name)+1);
+    return location;
+}
+
+void glReadPixels(int x,int y,int w,int h,U format,U type,void *pixels)
+{
+    drain();
+    FORWARD(glReadPixels,x,y,w,h,format,type,pixels);
+}
 
 E eglCreateContext(E display, E config, E share, const int *attrs)
 {
     __typeof__(&eglCreateContext) next = NEXT(eglCreateContext);
     E ctx = next ? next(display, config, share, attrs) : NULL;
-    if (ctx && !state.client.caps && !state.context && !share && attrs &&
-        attrs[0] == 0x3098 && attrs[1] == 2 && attrs[2] == 0x3038)
+    if (!ctx) return ctx;
+    int major=1;
+    if (attrs)
+        for (const int *p=attrs; *p!=0x3038; p+=2)
+            if (p[0]==0x3098) major=p[1];
+    if (!batch.calls) trace(share ? "shared" : major == 2 ? "ES2" : "non-ES2");
+    if (!state.client.caps && !state.context && !share && major == 2)
         connect_mirror();
-    if (!ctx || !state.client.caps) return ctx;
-    if (state.context || share || !attrs || attrs[0] != 0x3098 ||
-        attrs[1] != 2 || attrs[2] != 0x3038) {
-        retire();
+    if (!state.client.caps) return ctx;
+    if (state.context || share || major != 2) {
+        unsupported("context");
     } else if (ng_call(&state.client, NG_CREATE_CONTEXT, (U[]){2,0}, 2,
                        NULL, 0, &state.host)) state.context = ctx;
     else retire();
@@ -98,11 +295,15 @@ E eglCreateContext(E display, E config, E share, const int *attrs)
 U eglMakeCurrent(E display, E draw, E read, E ctx)
 {
     __typeof__(&eglMakeCurrent) next = NEXT(eglMakeCurrent);
+    replay_draw();
+    drain();
     U ok = next && next(display, draw, read, ctx);
+    if (ok && ctx && !state.client.caps && !batch.gaps)
+        unsupported("unmirrored-context");
     if (!ok || !state.client.caps) return ok;
     if (ctx && (ctx != state.context || !draw || draw != read ||
                 (state.surface && draw != state.surface))) {
-        retire();
+        unsupported("context-switch");
         return ok;
     }
     if (ctx) state.surface = draw;
@@ -115,8 +316,15 @@ U eglMakeCurrent(E display, E draw, E read, E ctx)
 U eglDestroyContext(E display, E ctx)
 {
     __typeof__(&eglDestroyContext) next = NEXT(eglDestroyContext);
+    replay_draw();
     U ok = next && next(display, ctx);
-    if (ok && ctx == state.context) retire();
+    if (ok && ctx == state.context) {
+        unpack = 4; vbo = ibo = 0;
+        retire();
+        free(batch.data);
+        memset(&batch, 0, sizeof batch);
+        state.context = NULL;
+    }
     return ok;
 }
 
@@ -133,33 +341,45 @@ int ng_present_bgra(E surface, void *pixels, U width, U height, U stride,
 
     /* A short receive can modify its destination before reporting EOF. */
     U row = width*4, bytes = row*height;
-    unsigned char *frame = malloc(bytes);
+    int cached = batch.prefetched != NULL;
+    if (cached && (width != 1920 || height != 720)) return 0;
+    unsigned char *frame = cached ? batch.prefetched : malloc(bytes);
     if (!frame) return 0;
-    int ok = ng_swap_bgra(&state.client, 1, width, height, row, frame, bytes);
-    if (ok)
+    int ok = cached || ng_swap_bgra(&state.client, 1, width, height, row, frame, bytes);
+    if (ok && row == stride) memcpy(pixels, frame, bytes);
+    else if (ok)
         for (U y = 0; y < height; ++y)
             memcpy((unsigned char *)pixels + (size_t)y*stride, frame + y*row, row);
     if (!ok) retire();
-    free(frame);
+    if (ok && ++batch.presented == 1) trace("present");
+    if (!cached) free(frame);
     return ok;
 }
 
 U eglSwapBuffers(E display, E surface)
 {
     __typeof__(&eglSwapBuffers) next = NEXT(eglSwapBuffers);
-    state.swapping = active() && surface == state.surface ? surface : NULL;
+    drain();
+    int replaced = replace_draw(display,surface);
+    replay_draw();
+    ++batch.frames;
+    if (!(batch.frames & (batch.frames-1))) trace("swap");
+    state.swapping = !replaced && active() && surface == state.surface ? surface : NULL;
     U ok = next && next(display, surface);
     E uncaptured = state.swapping;
     state.swapping = NULL;
     const char *enabled = getenv("NAC_GLES_BRIDGE");
-    if (ok && uncaptured && enabled && !strcmp(enabled, "1") &&
+    if (ok && uncaptured && !batch.prefetched && enabled && !strcmp(enabled, "1") &&
         !ng_call(&state.client, NG_SWAP, (U[]){1}, 1, NULL, 0, NULL)) retire();
+    free(batch.prefetched);
+    batch.prefetched = NULL;
     return ok;
 }
 
 void glClearColor(float r, float g, float b, float a)
 {
     FORWARD(glClearColor, r,g,b,a);
+    if (state.batched) { record(CMD_ClearColor,(U[]){bits(r),bits(g),bits(b),bits(a)},4,NULL,0); return; }
     float v[] = {r,g,b,a};
     for (int i = 0; i < 4; ++i)
         state.rgba[i] = !(v[i] > 0) ? 0 : v[i] >= 1 ? 255 : (U)(v[i]*255 + .5f);
@@ -168,6 +388,7 @@ void glClearColor(float r, float g, float b, float a)
 void glClear(U mask)
 {
     FORWARD(glClear, mask);
+    if (state.batched) { record(CMD_Clear,(U[]){mask},1,NULL,0); return; }
     if (mask != 0x4000) { retire(); return; }
     if (!ng_call(&state.client, NG_CLEAR_RGBA8, state.rgba, 4, NULL, 0, NULL)) retire();
 }
@@ -176,7 +397,9 @@ U glCreateShader(U type)
 {
     __typeof__(&glCreateShader) next = NEXT(glCreateShader);
     U id = next ? next(type) : 0;
-    if (active() && id) {
+    count_call(__func__);
+    if (active() && id && state.batched) record(CMD_CreateShader,(U[]){id,type},2,NULL,0);
+    else if (active() && id) {
         int i = type == 0x8b30;
         if ((!i && type != 0x8b31) || state.shader[i]) retire();
         else state.shader[i] = id;
@@ -191,7 +414,7 @@ void glCompileShader(U id)
     int i = id == state.shader[1], n = 0, written = 0;
     void (*query)(U,U,int *) = dlsym(RTLD_NEXT, "glGetShaderiv");
     void (*source)(U,int,int *,char *) = dlsym(RTLD_NEXT, "glGetShaderSource");
-    if (!id || id != state.shader[i] || !query || !source) { retire(); return; }
+    if (!id || (!state.batched && id != state.shader[i]) || !query || !source) { retire(); return; }
     query(id, 0x8b81, &n);
     if (!n) { retire(); return; }
     query(id, 0x8b88, &n);
@@ -199,6 +422,7 @@ void glCompileShader(U id)
     if (!buf) { retire(); return; }
     source(id, n, &written, buf);
     if (written <= 0 || written >= n) retire();
+    else if (state.batched) record(CMD_CompileShader,(U[]){id,0},2,buf,written);
     else if (!ng_compile_shader(&state.client, i ? 0x8b30 : 0x8b31, buf, written,
                            &state.compiled[i])) retire();
     free(buf);
@@ -207,6 +431,7 @@ void glCompileShader(U id)
 void glAttachShader(U program, U shader)
 {
     FORWARD(glAttachShader, program, shader);
+    if (state.batched) { record(CMD_AttachShader,(U[]){program,shader},2,NULL,0); return; }
     int i = shader == state.shader[1];
     if (!shader || shader != state.shader[i] || !program ||
         (state.program && state.program != program)) { retire(); return; }
@@ -217,6 +442,7 @@ void glAttachShader(U program, U shader)
 void glLinkProgram(U program)
 {
     FORWARD(glLinkProgram, program);
+    if (state.batched) { record(CMD_LinkProgram,(U[]){program},1,NULL,0); return; }
     if (program != state.program || !state.attached[0] || !state.attached[1] ||
         !state.compiled[0] || !state.compiled[1]) { retire(); return; }
     if (!ng_link_program(&state.client, state.compiled[0], state.compiled[1], &state.linked)) retire();
@@ -225,6 +451,7 @@ void glLinkProgram(U program)
 void glUseProgram(U program)
 {
     FORWARD(glUseProgram, program);
+    if (state.batched) { record(CMD_UseProgram,(U[]){program},1,NULL,0); return; }
     if (!state.linked || program != state.program) { retire(); return; }
     if (!ng_use_program(&state.client, state.linked)) retire();
 }
@@ -232,7 +459,18 @@ void glUseProgram(U program)
 /* Read live client arrays at draw time. Never dereference a VBO offset. */
 void glDrawArrays(U mode, int first, int count)
 {
+    replay_draw();
+    if (eligible() && first >= 0 && count > 0 && mode <= 6) {
+        pending.arrays = NEXT(glDrawArrays);
+        if (pending.arrays) {
+            count_call(__func__);
+            pending.mode=mode; pending.first=first; pending.count=count;
+            record(CMD_DrawArrays,(U[]){mode,first,count},3,NULL,0);
+            return;
+        }
+    }
     FORWARD(glDrawArrays, mode, first, count);
+    if (state.batched) { record(CMD_DrawArrays,(U[]){mode,first,count},3,NULL,0); return; }
     void (*query)(U,U,int *) = dlsym(RTLD_NEXT, "glGetVertexAttribiv");
     void (*pointer)(U,U,void **) = dlsym(RTLD_NEXT, "glGetVertexAttribPointerv");
     void *xy = NULL;
@@ -249,6 +487,38 @@ void glDrawArrays(U mode, int first, int count)
     if (!xy) { retire(); return; }
     if (!ng_position2f(&state.client, (const float *)xy + 2*first, count) ||
         !ng_draw_triangles(&state.client, 0, count)) retire();
+}
+
+void glDrawElements(U mode, int count, U type, const void *offset)
+{
+    replay_draw();
+    if (ibo && eligible() && mode <= 6 && count > 0 && (type == 0x1401 || type == 0x1403))
+        pending.elements = NEXT(glDrawElements);
+    if (pending.elements) {
+        count_call(__func__);
+        pending.mode=mode; pending.count=count; pending.type=type; pending.offset=offset;
+    } else {
+        FORWARD(glDrawElements,mode,count,type,offset);
+    }
+    if (!ibo) {
+        U size = type == 0x1401 ? 1 : type == 0x1403 ? 2 : 0;
+        if (!size || count < 0) { unsupported(__func__); return; }
+        record(CMD_InlineElements,(U[]){mode,count,type,0},4,offset,(uint64_t)count*size);
+        return;
+    }
+    record(CMD_DrawElements,(U[]){mode,count,type,(U)(uintptr_t)offset},4,NULL,0);
+}
+
+/* Qt resolves GLES functions dynamically as well as through the PLT. */
+E eglGetProcAddress(const char *name)
+{
+    __typeof__(&eglGetProcAddress) next = NEXT(eglGetProcAddress);
+    E original = next ? next(name) : NULL;
+    if (!original || !name || !bridge_enabled()) return original;
+#define LOOKUP(fn) if (!strcmp(name, #fn)) return (E)&fn;
+    NG_LOOKUP(LOOKUP)
+#undef LOOKUP
+    return original;
 }
 
 /* EGLSurface is opaque and distinct from both Wayland handles. */
@@ -276,6 +546,8 @@ U eglDestroySurface(E display, E surface)
     __typeof__(&eglDestroySurface) next = NEXT(eglDestroySurface);
     U ok = next && next(display, surface);
     if (ok && surface == window_surface) native_window = window_surface = NULL;
+    /* Qt probes a 1x1 surface before creating its actual window. */
+    if (ok && surface == state.surface && !batch.calls) state.surface = NULL;
     return ok;
 }
 

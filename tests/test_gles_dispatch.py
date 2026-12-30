@@ -40,6 +40,9 @@ def exercise(lib, fixture, case):
     backend.width = 3 if case == 'dimension' else 2
     backend.height = 2
     backend.read_bgra.return_value = b'short' if case == 'failed' else bytes(range(16))
+    if case.startswith('batch_skip'):
+        backend.width, backend.height = 1920, 720
+        backend.read_bgra.return_value = bytes.fromhex('113377ff')*(1920*720)
     settings = {'stride': {'stride': 4}, 'format': {'format': 2},
                 'xrgb': {'format': 1}, 'offset': {'offset': 4244},
                 'overrun': {'offset': 4220}, 'destroy': {'drop_pool': 1},
@@ -54,6 +57,16 @@ def exercise(lib, fixture, case):
             return Offscreen(32, 32, os.getenv('NAC_GLES_LIBDIR'))
         return backend
     session = Session(offscreen_factory=factory)
+    batches = []
+    if case.startswith('batch'):
+        from tools.gles_bridge.host_dispatch import Op
+        original = session.dispatch
+        def dispatch(op, payload):
+            if op == Op.BATCH:
+                batches.append(payload)
+                return (int(case == 'batch_fail'), 0)
+            return original(op, payload)
+        session.dispatch = dispatch
     sock, peer = socket.socketpair()
     if case == 'partial':
         class Truncated(socket.socket):
@@ -85,9 +98,13 @@ def exercise(lib, fixture, case):
         gl.glLinkProgram(81)
         gl.glUseProgram(81)
         c.c_uint.in_dll(real, 'buffer').value = int(case == 'vbo')
+        if case.startswith('batch_skip'):
+            gl.glBindBuffer(0x8892, 91)
         if case == 'disconnect':
             peer.shutdown(socket.SHUT_RDWR)
         gl.glDrawArrays(1 if case == 'lines' else 4, 0, 3)
+        if case == 'batch_skip_gap':
+            gl.glHint(0x8192, 0x1100)
         assert gl.eglSwapBuffers(None, 9)
         assert gl.eglMakeCurrent(None, None, None, None)
         if proxy:
@@ -102,7 +119,7 @@ def exercise(lib, fixture, case):
         assert c.c_int.in_dll(real, 'lookups').value == (0 if case in ('unset', 'off') else count - 1)
     else:
         assert c.c_int.in_dll(real, 'tracked').value == (case not in ('short', 'readonly'))
-    shown = case in ('on', 'gpu', 'xrgb', 'proxy')
+    shown = case in ('batch', 'on', 'gpu', 'xrgb', 'proxy')
     assert c.c_int.in_dll(real, 'presented').value == shown
     expected = bytearray([0xab]) * 4224
     if shown:
@@ -112,9 +129,30 @@ def exercise(lib, fixture, case):
             start = y * (row + 4)
             expected[start:start+row] = session.last_bgra[y*row:(y+1)*row]
     assert bytes((c.c_ubyte * 4224).in_dll(real, 'target')) == expected
+    if case.startswith('batch_skip'):
+        replaced = case == 'batch_skip'
+        assert c.c_uint.in_dll(real, 'draws').value == int(not replaced)
+        assert c.c_uint.in_dll(real, 'clears').value == 1 + replaced
+        assert session.swaps == len(batches) == int(replaced)
+        return
     for name in ('draws', 'swaps', 'clears'):
         assert c.c_uint.in_dll(real, name).value == 1
-    if case == 'gpu':
+    if case.startswith('batch'):
+        from tools.gles_bridge.schema import SIGNATURES
+        import struct
+        assert len(batches) == 1
+        data = batches[0]
+        names = []
+        while data:
+            index, size = struct.unpack_from('<II', data)
+            name = list(SIGNATURES)[index-1]
+            names.append(name)
+            data = data[8+4*len(SIGNATURES[name])+size:]
+        assert names == ['ClearColor', 'Clear'] + [
+            'CreateShader', 'CompileShader', 'AttachShader']*2 + [
+            'LinkProgram', 'UseProgram', 'DrawArrays']
+        assert session.swaps == int(case == 'batch')
+    elif case == 'gpu':
         assert session.draws == session.swaps == 1
         offset = (11 * 32 + 20) * 4
         assert session.last_bgra[offset:offset+4] == bytes((0, 255, 0, 255))
@@ -166,12 +204,15 @@ class Dispatch(unittest.TestCase):
                             ROOT / 'tests/gles_next.c', BUILD.parent / 'nac_wayland_egl.c',
                             '-ldl', '-o', fixture], check=True)
             guest = BUILD.parent
+            with open(Path(tmp) / 'ng_commands.h', 'w') as header:
+                subprocess.run([sys.executable, ROOT / 'tools/gles_bridge/schema.py'],
+                               stdout=header, check=True)
             link = [] if sys.platform == 'darwin' else ['-Wl,--no-as-needed']
             subprocess.run([env.get('CC', 'cc'), '-shared', '-fPIC', '-Wall', '-Wextra',
-                            '-Werror', guest / 'nac_gles_bridge_client.c',
+                            '-Werror', '-I', tmp, guest / 'nac_gles_bridge_client.c',
                             guest / 'nac_gles_bridge_dispatch.c', *link, fixture,
                             '-ldl', '-o', lib], check=True)
-            cases = ['proxy', 'proxy_resize', 'proxy_pool', 'proxy_buffer',
+            cases = ['batch', 'batch_fail', 'batch_skip', 'batch_skip_gap', 'proxy', 'proxy_resize', 'proxy_pool', 'proxy_buffer',
                      'unset', 'off', 'absent', 'on', 'lines', 'vbo', 'disconnect',
                      'stride', 'dimension', 'failed', 'partial', 'format', 'resize', 'capacity',
                      'xrgb', 'offset', 'overrun', 'destroy', 'released_proxy', 'short', 'readonly']
@@ -179,6 +220,8 @@ class Dispatch(unittest.TestCase):
                 cases.append('gpu')
             for case in cases:
                 with self.subTest(case=case):
+                    env['NAC_GLES_SKIP_SOFTPIPE'] = '1' if case.startswith('batch_skip') else '0'
+                    env['NAC_GLES_BATCH'] = '1' if case.startswith('batch') else '0'
                     env.pop('NAC_GLES_BRIDGE', None)
                     if case != 'unset':
                         env['NAC_GLES_BRIDGE'] = '0' if case == 'off' else '1'
