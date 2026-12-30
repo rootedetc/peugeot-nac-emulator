@@ -435,6 +435,18 @@ static int g_default_signals;
 static int g_climate_enabled = 1;
 static int g_climate_ready;
 static struct nac_climate_state g_climate;
+
+static int climate_zones_from_env(void)
+{
+    const char *z = getenv("NAC_CLIMATE_ZONES");
+    return (z && z[0] == '2' && z[1] == '\0') ? 2 : 1;
+}
+
+static void init_climate_state(void)
+{
+    nac_climate_init_zones(&g_climate, climate_zones_from_env());
+    g_climate_ready = 1;
+}
 static int g_drive_enabled = 1;
 static int g_drive_ready;
 static struct nac_drive_state g_drive;
@@ -590,8 +602,7 @@ static int signal_value_ex(int id, unsigned char *buf, int max)
     if (g_climate_enabled) {
         int cn;
         if (!g_climate_ready) {
-            nac_climate_init(&g_climate);
-            g_climate_ready = 1;
+            init_climate_state();
         }
         cn = nac_climate_encode(&g_climate, id, buf, max);
         if (cn > 0) return cn;
@@ -1161,8 +1172,7 @@ static void climate_apply_order(int id, int had_previous, int previous,
     int n, i;
     if (!g_climate_enabled) return;
     if (!g_climate_ready) {
-        nac_climate_init(&g_climate);
-        g_climate_ready = 1;
+        init_climate_state();
     }
     n = nac_climate_apply_order(&g_climate, id, previous, had_previous,
                                 value, out, 4);
@@ -2272,8 +2282,7 @@ __attribute__((constructor)) static void nac_mock_vehicle_ctor(void)
     nac_drive_init(&g_drive, !powertrain_is_ev());
     g_drive.exterior_temp_raw = ext_temp_raw();
     g_drive_ready = 1;
-    nac_climate_init(&g_climate);
-    g_climate_ready = 1;
+    init_climate_state();
 
     if (extra_env) {
         const char *p = extra_env;

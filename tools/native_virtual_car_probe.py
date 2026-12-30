@@ -161,7 +161,41 @@ DRIVE_FUNCTION_ROWS = {
     "ERG_OVIP_IDVR_LDW_PUSH_LED_PO": 1,
 }
 
-def calibration(name):
+# Climate calibration (ovip-sys-veh-climate). Verified against Wave 4
+# 44.07.33.32 libClimateApplicationGroupPlugin.so ClimateGroup::calculateScreenType():
+#   ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001 = 3 (RFTA: automatic regulated temp)
+#   ERG_OVIP_BTEL_ATT_DG_TYPE_MIX_000      = 0 (1-zone) | 1 (2-zone)
+#   ERG_OVIP_DBH_BTEL_ATT_DG_TYPE_DIST_000 = 0 (monozone distribution)
+#   -> groupType 2 (RFTA_Monozone) for 1-zone, 0 (RFTA_BizoneTemp_MonozoneDist) for 2-zone.
+# Both render numeric temperatures on the WHD left/right sidebars + bottom-right
+# AUTO/fan/airflow/A/C/recirc indicators instead of the manual RF_Monozone slider.
+CLIMATE_COMMON_ROWS = {
+    "ERG_OVIP_DG5_BTEL_CLIM_ACTIVATION_000": 1,
+    "ERG_OVIP_DBD_BTEL_ATT_DG_TYPE_CLIM_001": 3,
+    "ERG_OVIP_DBH_BTEL_ATT_DG_TYPE_DIST_000": 0,
+    "ERG_OVIP_DFV_BTEL_TEMP_ADJUST_000": 1,
+    "ERG_OVIP_D8W_BTEL_ATT_DG_PRES_RECYCL_000": 1,
+    "ERG_OVIP_E85_BTEL_CLIM_STATUSLINE_000": 1,
+    "ERG_OVIP_DFY_BTEL_CLIM_AUTO_000": 1,
+    "ERG_OVIP_DFW_BTEL_AIRFLOW_DIR_ADJUST_000": 1,
+    "ERG_OVIP_DFZ_BTEL_AIRFLOW_BY_INC_000": 1,
+    "ERG_OVIP_DFQ_BTEL_AIRFLOW_BY_LEVEL_000": 1,
+    "ERG_OVIP_E8M_BTEL_CLIM_OFF_BUTTON_000": 1,
+    "ERG_OVIP_D9Y_BTEL_ATT_DG_PRES_TYPAGE_000": 1,
+    "ERG_OVIP_DBI_BTEL_ATT_DG_PRES_AC_MAX_000": 1,
+}
+
+
+def climate_zones(env=None):
+    """Return configured climate zone count (1 = mono-zone default, 2 = bi-zone)."""
+    env = os.environ if env is None else env
+    raw = str(env.get("NAC_CLIMATE_ZONES", "1")).strip() or "1"
+    if raw not in ("1", "2"):
+        raise ValueError(f"NAC_CLIMATE_ZONES must be 1 or 2 (got {raw!r})")
+    return int(raw)
+
+
+def calibration(name, zones=None):
     source = stock.asset_path(f"emulator-rt/guest/assets/pcl-{name}.txt")
     rows = {}
     for line in source.read_text().splitlines():
@@ -175,6 +209,14 @@ def calibration(name):
             if name != "drive" and "BTEL_OBC" in key:
                 continue
             rows[key] = bytes.fromhex(value)
+    if name == "climate":
+        z = climate_zones() if zones is None else int(zones)
+        if z not in (1, 2):
+            raise ValueError(f"climate zones must be 1 or 2 (got {z!r})")
+        for key, value in CLIMATE_COMMON_ROWS.items():
+            rows[key] = bytes([value])
+        rows["ERG_OVIP_BTEL_ATT_DG_TYPE_MIX_000"] = bytes([0 if z == 1 else 1])
+        rows["ERG_OVIP_DBE_BTEL_ATT_DG_PRES_MONO_000"] = bytes([0 if z == 1 else 1])
     if name == "internet":
         # Synthetic minimal capability field, not a dump of vehicle coding.
         rows["ERG_OVIP_LOADING_SETUP_HWCONFIG"] = bytes([0, 0, 1])
@@ -205,6 +247,18 @@ def overlay(statusline=None, mock_vehicle=None):
         b"After=vcar-calibration.service nac-mock-vehicle.service "
         b"wayland.service ovip-sys-hmi-uifwksurfacemanager.service "
         b"ovip-sys-hmi-uifwkmasterprocess.service\n",
+    )
+    builder.add_file(
+        "nac-full/run/systemd/system/ovip-sys-veh-climate.service.d/vcar.conf",
+        b"[Unit]\nWants=vcar-calibration.service\n"
+        b"After=vcar-calibration.service nac-mock-vehicle.service "
+        b"wayland.service ovip-sys-hmi-uifwksurfacemanager.service "
+        b"ovip-sys-hmi-uifwkmasterprocess.service\n",
+    )
+    zones = climate_zones()
+    builder.add_file(
+        "nac-full/run/systemd/system/nac-mock-vehicle.service.d/zz-climate.conf",
+        f"[Service]\nEnvironment=NAC_CLIMATE_ZONES={zones}\n".encode(),
     )
     # The stock initrd is prebuilt, so host observation flags need a RAM drop-in.
     observe = os.environ.get("NAC_MOCK_VEHICLE_OBSERVE")
@@ -278,7 +332,7 @@ def build_overlay_file(out, helper=None, mock_vehicle=None, env=None):
     material.append("pcl_seed=" + overlay_cache.fingerprint_file(
         stock.asset_path("emulator-rt/guest/libNacPclSeed.so"),
         required=False))
-    for key in ("NAC_MOCK_VEHICLE_OBSERVE", "NAC_TCG_WATCHDOG",
+    for key in ("NAC_MOCK_VEHICLE_OBSERVE", "NAC_CLIMATE_ZONES", "NAC_TCG_WATCHDOG",
                 "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE",
                 "NAC_TCG_RADIO_BUDGET", "NAC_NATIVE_VUC_SYNC"):
         material.append(f"env {key}=" + str(env.get(key, "<unset>")))

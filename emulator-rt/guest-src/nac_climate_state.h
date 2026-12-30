@@ -68,6 +68,7 @@
 #define NAC_CLIM_TEMP_MAX  22
 
 struct nac_climate_state {
+    int zones;       /* 1 = mono-zone (default), 2 = bi-zone */
     int ac;          /* maintained A/C compressor request */
     int ac_max;      /* A/C max */
     int auto_mode;   /* AUTO / automatic fan and distribution */
@@ -88,21 +89,27 @@ struct nac_climate_signal {
     int value;
 };
 
-static void nac_climate_init(struct nac_climate_state *state)
+static void nac_climate_init_zones(struct nac_climate_state *state, int zones)
 {
-    state->ac = 0;
+    state->zones = (zones == 2) ? 2 : 1;
+    state->ac = 1;
     state->ac_max = 0;
-    state->auto_mode = 0;
+    state->auto_mode = 1;
     state->mono = 0;
     state->recirc = 0;
     state->climate_on = 1;
-    state->fan = NAC_CLIM_FAN_MIN;
-    state->fan_before_off = NAC_CLIM_FAN_MIN;
-    state->temp_left = 10;
-    state->temp_right = 10;
+    state->fan = NAC_CLIM_FAN_AUTO;
+    state->fan_before_off = NAC_CLIM_FAN_AUTO;
+    state->temp_left = 11;
+    state->temp_right = 11;
     state->head = 0;
     state->body = 1;
     state->feet = 1;
+}
+
+static void nac_climate_init(struct nac_climate_state *state)
+{
+    nac_climate_init_zones(state, 1);
 }
 
 /* Baseline status bytes for getSignals/newSignalNotification before any
@@ -290,6 +297,11 @@ static int nac_climate_apply_order(struct nac_climate_state *state,
                                              NAC_CLIM_TEMP_MAX);
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FL,
                          state->temp_left);
+        if (state->zones == 1 || state->mono) {
+            state->temp_right = state->temp_left;
+            nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FR,
+                             state->temp_right);
+        }
         break;
     case NAC_CLIM_ORD_TEMP_FL_DEC:
         if (!press) break;
@@ -298,6 +310,11 @@ static int nac_climate_apply_order(struct nac_climate_state *state,
                                              NAC_CLIM_TEMP_MAX);
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FL,
                          state->temp_left);
+        if (state->zones == 1 || state->mono) {
+            state->temp_right = state->temp_left;
+            nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FR,
+                             state->temp_right);
+        }
         break;
     case NAC_CLIM_ORD_TEMP_FR_INC:
         if (!press) break;
@@ -306,6 +323,11 @@ static int nac_climate_apply_order(struct nac_climate_state *state,
                                               NAC_CLIM_TEMP_MAX);
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FR,
                          state->temp_right);
+        if (state->zones == 1) {
+            state->temp_left = state->temp_right;
+            nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FL,
+                             state->temp_left);
+        }
         break;
     case NAC_CLIM_ORD_TEMP_FR_DEC:
         if (!press) break;
@@ -314,6 +336,11 @@ static int nac_climate_apply_order(struct nac_climate_state *state,
                                               NAC_CLIM_TEMP_MAX);
         nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FR,
                          state->temp_right);
+        if (state->zones == 1) {
+            state->temp_left = state->temp_right;
+            nac_climate_emit(out, max_out, &n, NAC_CLIM_ST_TEMP_FL,
+                             state->temp_left);
+        }
         break;
     default:
         break;

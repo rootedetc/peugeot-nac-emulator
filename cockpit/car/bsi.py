@@ -62,7 +62,10 @@ IGNITION = {"off": (0, 0, 0), "on": (1, 0, 0), "run": (1, 2, 1)}
 class Car:
     """The climate state, as the car reports it. Rules marked INFERRED were never observed."""
 
-    def __init__(self):
+    def __init__(self, zones=2):
+        if zones not in (1, 2):
+            raise ValueError("zones must be 1 or 2")
+        self.zones = zones
         self.state = {"centre": 3, "temp_l": 11, "temp_r": 11, "ac": AC_ON, "acmax": 0, "fan": FAN_AUTO,
                       "dir_l": DIR_AUTO, "dir_r": DIR_AUTO, "recirc": 0, "aqs": 0, "mono": 0}
         self.auto_level = 3          # raw fan the automatic mode is blowing at (INFERRED)
@@ -135,6 +138,8 @@ class Car:
             key = "temp_l" if button in (253, 254) else "temp_r"
             step = 1 if button in (253, 255) else -1
             s[key] = min(22, max(0, s[key] + step))
+            if self.zones == 1 or (key == "temp_l" and s["mono"]):
+                s["temp_l"] = s["temp_r"] = s[key]
             self.leave_max()         # INFERRED
         elif button in (257, 258):
             step = 1 if button == 257 else -1
@@ -179,6 +184,14 @@ class Car:
                 raise ValueError("out of range")
             self.ext_temp = value
             return
+        if key == "zones":
+            if value not in (1, 2):
+                raise ValueError("zones must be 1 or 2")
+            self.zones = value
+            if value == 1:
+                self.state["temp_r"] = self.state["temp_l"]
+                self.state["mono"] = 0
+            return
         limit = {"centre": 7, "temp_l": 22, "temp_r": 22, "fan": FAN_MAX, "ac": AC_OFF, "dir": DIR_NONE}[key]
         if not 0 <= value <= limit:
             raise ValueError("out of range")
@@ -186,12 +199,18 @@ class Car:
             self.set_dir(value)
         else:
             self.state[key] = value
+            if key in ("temp_l", "temp_r") and (self.zones == 1 or (key == "temp_l" and self.state["mono"])):
+                self.state["temp_l"] = self.state["temp_r"] = value
 
 
 class Bsi:
     def __init__(self, args):
         self.delay = args.delay / 1000
-        self.car = Car()
+        zones = getattr(args, "zones", None)
+        if zones is None:
+            env_zones = os.environ.get("NAC_CLIMATE_ZONES", "2").strip()
+            zones = int(env_zones) if env_zones in ("1", "2") else 2
+        self.car = Car(zones=zones)
         self.vehicle = Vehicle()
         self.muted = False
         self.replay = None
@@ -416,6 +435,8 @@ def main():
     parser.add_argument("--control", help="FIFO for car-side commands (created if missing)")
     parser.add_argument("--log", help="also append every event to this file")
     parser.add_argument("--delay", type=int, default=120, help="reaction time to a button, ms")
+    parser.add_argument("--zones", type=int, choices=(1, 2), default=None,
+                        help="climate zones (1=mono-zone, 2=bi-zone; default NAC_CLIMATE_ZONES or 2)")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
     Bsi(parser.parse_args()).run()

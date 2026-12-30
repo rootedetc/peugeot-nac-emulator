@@ -40,18 +40,20 @@ int main(void)
     int n, value;
 
     nac_climate_init(&s);
-    if (s.fan != 2) return fail("default fan");
+    if (s.zones != 1 || s.ac != 1 || s.auto_mode != 1 || s.fan != NAC_CLIM_FAN_AUTO ||
+        s.temp_left != 11 || s.temp_right != 11)
+        return fail("default 1-zone ac-on auto state");
 
-    /* A/C: first pulse toggles on; release 0 does nothing; next pulse off. */
-    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 0, 1, 1, out, 4);
-    if (n != 1 || !find(out, n, NAC_CLIM_ST_AC, &value) || value != 0)
-        return fail("ac on status");
-    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 1, 1, 0, out, 4);
-    if (n != 0 || !s.ac) return fail("ac release");
+    /* A/C starts ON: first pulse toggles off; release 0 does nothing; next pulse on. */
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 0, 1, 1, out, 4);
     if (n != 1 || !find(out, n, NAC_CLIM_ST_AC, &value) || value != 2)
         return fail("ac off status");
-    if (s.ac) return fail("ac off state");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 1, 1, 0, out, 4);
+    if (n != 0 || s.ac) return fail("ac release");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_AC, &value) || value != 0)
+        return fail("ac on status");
+    if (!s.ac) return fail("ac on state");
 
     /* A/C max and AUTO */
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_AC_MAX, 0, 1, 1, out, 4);
@@ -113,19 +115,32 @@ int main(void)
     if (n != 1 || !find(out, n, NAC_CLIM_ST_RECIRC, &value) || value != 3)
         return fail("recirc off");
 
-    /* Left/right temp levels clamp to 0..22. */
+    /* 1-zone: left temp change keeps right temp synchronized. */
+    nac_climate_init_zones(&s, 1);
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FL_INC, 0, 1, 1, out, 4);
-    if (n != 1 || !find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != 11)
-        return fail("temp left inc");
+    if (n != 2 || !find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != 12 ||
+        !find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 12)
+        return fail("1-zone temp sync inc");
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FL_DEC, 0, 1, 1, out, 4);
+    if (n != 2 || s.temp_left != 11 || s.temp_right != 11)
+        return fail("1-zone temp sync dec");
+
+    /* 2-zone: left/right temp levels are independent and clamp to 0..22. */
+    nac_climate_init_zones(&s, 2);
+    n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FL_INC, 0, 1, 1, out, 4);
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != 12 ||
+        s.temp_right != 11)
+        return fail("2-zone temp left inc");
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FR_DEC, 0, 1, 1, out, 4);
-    if (n != 1 || !find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 9)
-        return fail("temp right dec");
+    if (n != 1 || !find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 10 ||
+        s.temp_left != 12)
+        return fail("2-zone temp right dec");
     n = nac_climate_apply_order(&s, 254, 0, 1, 1, out, 4);
-    if (!find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != 10)
-        return fail("temp left dec");
+    if (!find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != 11)
+        return fail("2-zone temp left dec");
     n = nac_climate_apply_order(&s, 255, 0, 1, 1, out, 4);
-    if (!find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 10)
-        return fail("temp right inc");
+    if (!find(out, n, NAC_CLIM_ST_TEMP_FR, &value) || value != 11)
+        return fail("2-zone temp right inc");
     s.temp_left = NAC_CLIM_TEMP_MAX;
     n = nac_climate_apply_order(&s, NAC_CLIM_ORD_TEMP_FL_INC, 0, 1, 1, out, 4);
     if (!find(out, n, NAC_CLIM_ST_TEMP_FL, &value) || value != NAC_CLIM_TEMP_MAX)
@@ -135,11 +150,11 @@ int main(void)
     nac_climate_init(&s);
     {
         unsigned char b[4];
-        if (nac_climate_encode(&s, NAC_CLIM_ST_AC, b, 4) != 1 || b[0] != 2)
-            return fail("baseline ac off");
-        if (nac_climate_encode(&s, NAC_CLIM_ST_FAN, b, 4) != 1 || b[0] != 2)
-            return fail("baseline fan");
-        if (nac_climate_encode(&s, NAC_CLIM_ST_TEMP_FL, b, 4) != 1 || b[0] != 10)
+        if (nac_climate_encode(&s, NAC_CLIM_ST_AC, b, 4) != 1 || b[0] != 0)
+            return fail("baseline ac on");
+        if (nac_climate_encode(&s, NAC_CLIM_ST_FAN, b, 4) != 1 || b[0] != 0)
+            return fail("baseline fan auto");
+        if (nac_climate_encode(&s, NAC_CLIM_ST_TEMP_FL, b, 4) != 1 || b[0] != 11)
             return fail("baseline temp");
         if (nac_climate_encode(&s, NAC_CLIM_ST_BODY, b, 4) != 1 || b[0] != 1)
             return fail("baseline body");
