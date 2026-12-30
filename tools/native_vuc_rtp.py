@@ -140,6 +140,93 @@ def subchannel_reply(data):
     return None
 
 
+# Wave 2 aud/engsnd/rad subchannel responders (docs/NACTWIN-REFERENCE.md).
+# These are explicit, opt-in helpers: nothing in the default bridge, queue or
+# guest audio-offline shim calls them implicitly.  The numeric ids are the
+# reply subchannel prefixes of each device group, not RTP channel numbers.
+VUC_AUD_ACK_ID = 0x21
+VUC_ENGSND_ACK_ID = 0x0B
+VUC_RAD_ACK_ID = 0x22
+VUC_ACK_GROUPS = {
+    "aud": ("beep", "unmuted"),
+    "engsnd": ("engine_sound",),
+    "rad": ("smps",),
+}
+_VUC_ACK_IDS = {
+    VUC_AUD_ACK_ID: "aud",
+    VUC_ENGSND_ACK_ID: "engsnd",
+    VUC_RAD_ACK_ID: "rad",
+}
+
+
+def vuc_ack_device(device):
+    """Resolve an aud/engsnd/rad device name or 0x21/0x0b/0x22 id."""
+    if isinstance(device, str):
+        key = device.strip().lower()
+        if key in VUC_ACK_GROUPS:
+            return key
+    elif isinstance(device, int) and not isinstance(device, bool):
+        key = _VUC_ACK_IDS.get(device)
+        if key is not None:
+            return key
+    raise ValueError("unknown VUC ack device %r (expected aud, engsnd or rad)"
+                     % (device,))
+
+
+def vuc_ack(device, data):
+    """Return the opt-in acknowledgement for one aud/engsnd/rad write.
+
+    ``data`` is the three-byte subchannel request (zero-padded device writes
+    are accepted, like :func:`decode_subchannel`).  Returns ``None`` when the
+    request has no reply (``61 04 <unmuted>`` mute) or when ``data`` is
+    already an acknowledgement.  Raises ``ValueError`` for a message belonging
+    to another group or for invalid values/padding.  No transport state is
+    touched: callers opt in by forwarding the returned bytes themselves.
+    """
+    key = vuc_ack_device(device)
+    name, value, is_response = decode_subchannel(data)
+    if name not in VUC_ACK_GROUPS[key]:
+        raise ValueError("%s is not a %s subchannel" % (name, key))
+    if is_response or _SUBCHANNELS[name][1] is None:
+        return None
+    return encode_subchannel(name, value, response=True)
+
+
+def aud_ack(data):
+    """Ack for /dev/vuc_aud: beep ``61 01 <lvl>`` -> ``21 02 <lvl>``; mute None."""
+    return vuc_ack("aud", data)
+
+
+def engsnd_ack(data):
+    """Ack for /dev/vuc_engsnd: ``4b 01 <on>`` -> ``0b 02 <on>``."""
+    return vuc_ack("engsnd", data)
+
+
+def rad_ack(data):
+    """Ack for /dev/vuc_rad: SMPS ``62 01 <cfg>`` -> ``22 02 <cfg>``."""
+    return vuc_ack("rad", data)
+
+
+class VucSubchannelResponder:
+    """Explicit opt-in responder for the aud/engsnd/rad ack groups."""
+
+    def __init__(self, devices=("aud", "engsnd", "rad")):
+        enabled = []
+        for device in devices:
+            key = vuc_ack_device(device)
+            if key not in enabled:
+                enabled.append(key)
+        if not enabled:
+            raise ValueError("at least one VUC ack device must be enabled")
+        self.devices = tuple(enabled)
+
+    def respond(self, device, data):
+        key = vuc_ack_device(device)
+        if key not in self.devices:
+            raise ValueError("VUC ack device %s is not enabled" % key)
+        return vuc_ack(key, data)
+
+
 def frame(control, payload=b"", *, crc_type=1):
     """Encode the body at ntw.ko 0x5c98 (admin) or 0x5e30 (data)."""
     if not 0 <= control < 128 or len(payload) > 251:

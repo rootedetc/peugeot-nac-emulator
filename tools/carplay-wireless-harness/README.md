@@ -138,6 +138,20 @@ python3 tools/native_connectivity_witness.py \
     --require-carplay-owner
 ```
 
+## Focus responder hook (offline)
+
+`focus_hook.py` maps `probe_live.py --json` / `probe.txt` evidence onto the
+dependency-free focus state machine in `tools/carplay_focus_responder.py`.
+RTSP 401/403/407 (or `WWW-Authenticate`) freezes the responder at the auth
+boundary and shapes no further `setVideoFocus`/`setAudioFocus`/
+`setNavigationFocus` calls; RTSP 2xx only marks reachability and never implies
+authentication. The hook opens no socket or bus and is opt-in:
+
+```
+python3 tools/carplay-wireless-harness/focus_hook.py \
+    --probe evidence/run-1/probe.json --json
+```
+
 ## Revert
 
 Emulator: `snapshot=on` — reboot discards `/run`, the runtime

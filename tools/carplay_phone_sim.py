@@ -55,17 +55,35 @@ class NetworkStage(Enum):
 
 class Phone:
     """One deterministic offline scenario. Terminal at the first auth boundary."""
-    def __init__(self):
+    def __init__(self, focus_responder=None):
         self.stage = Stage.USB
         self.network = NetworkStage.DOWN
+        self._focus_responder = None
+        if focus_responder is not None:
+            self.attach_responder(focus_responder)
+
+    def attach_responder(self, responder):
+        """Optional observer hook for tools/carplay_focus_responder.py."""
+        self._focus_responder = responder
+        notify = getattr(responder, "sync_from_phone", None)
+        if callable(notify):
+            notify(self)
+        return responder
+
+    def _notify_responder(self):
+        notify = getattr(self._focus_responder, "sync_from_phone", None)
+        if callable(notify):
+            notify(self)
 
     def network_event(self, event):
         """Independent network trace. The RTSP probe is the final outbound bytes."""
         if self.network is NetworkStage.NCM and event == "tcp_connected":
             self.network = NetworkStage.TCP
+            self._notify_responder()
             return b""
         if self.network is NetworkStage.TCP and event == "rtsp_probe":
             self.network = NetworkStage.RTSP_AUTH_REQUIRED
+            self._notify_responder()
             return rtsp_auth_probe()
         raise ValueError("unexpected network milestone")
 
@@ -75,13 +93,16 @@ class Phone:
         if self.stage is Stage.USB and event == "ncm_notifications":
             self.network = NetworkStage.NCM
             self.stage = Stage.NCM_READY
+            self._notify_responder()
             return b""
         if self.stage is Stage.NCM_READY and event == "iap2_syn":
             self.stage = Stage.IAP2_LINK
+            self._notify_responder()
             return iap2_packet(0x80, 0, 0, payload=bytes.fromhex(
                 "01 05 04 00 04 00 00 17 1e 03 0a 00 01"))
         if self.stage is Stage.IAP2_LINK and event == "iap2_syn_ack":
             self.stage = Stage.AUTH_REQUIRED
+            self._notify_responder()
             return iap2_packet(0x40, 0, 0)
         raise ValueError("unexpected milestone")
 
