@@ -60,6 +60,12 @@ else
     crash_wait=${NAC_FULLOS_CRASH_WAIT:-20}
 fi
 
+# The HOME profile takes one journal sample after broker completion.
+if [ -e /run/nac-full/fast-cold ]; then
+    journal_iters=1
+    crash_wait=0
+fi
+
 # Bounded wait for a journal marker. Check first; sleep only when another
 # attempt remains. A miss on the last iteration used to pay one extra
 # journal_step of dead time (2 s shim / 5 s legacy) after the budget was
@@ -176,7 +182,10 @@ oip-pi-telephonyservice.service hfc.service"
 # SHIPPED binary directly instead: this is observation of the real artifact,
 # with the same offscreen QPA substitution the master/app use. No phone is
 # simulated and no UI is drawn.
-if [ -x /run/nac-full/carplay-s3.sh ]; then
+if [ -e /run/nac-full/fast-cold ]; then
+    # The direct diagnostic bypasses systemd masks and waits eight seconds.
+    echo "NAC_FULLOS_CARPLAY_DIRECT state=skipped reason=fast-cold"
+elif [ -x /run/nac-full/carplay-s3.sh ]; then
     sh /run/nac-full/carplay-s3.sh
 elif [ "${NAC_FULLOS_CARPLAY:-1}" = "1" ] && [ -x /usr/share/ovip/CarPlayApplication/CarPlayApplication ]; then
     # T-CARPLAY-7: opt-in display profile. When NAC_CARPLAY_PROFILE (or an
@@ -290,7 +299,7 @@ unit_props=/tmp/nac-fullos-unit-props.txt
 unit_states=/tmp/nac-fullos-unit-states.txt
 : >"$unit_props"
 : >"$unit_states"
-timed_units="sysinit.target pulseaudio.service"
+timed_units="sysinit.target pulseaudio.service ovip-core-audio-system-adapter.service"
 if [ -e /run/nac-full/vcar ]; then
     timed_units="$timed_units vcar-calibration.service"
 fi
@@ -316,7 +325,7 @@ if [ -s "$unit_props" ]; then
             }
             if (id == "") next
             if (!(id in profile)) print id " " act " " substate > states
-            else if (begin + 0 > 0 && end + 0 >= begin + 0)
+            if (begin + 0 > 0 && end + 0 >= begin + 0)
                 print "NAC_FULLOS_UNIT_SPAN unit=" id " begin_us=" begin " end_us=" end
         }
     ' "$unit_props"
@@ -759,12 +768,12 @@ proc_state() {
             *) continue ;;
         esac
         pid=${d#/proc/}
-        state=
+        _ps_state=
         while IFS= read -r _ps_line 2>/dev/null; do
             case "$_ps_line" in
                 State:*)
-                    state=${_ps_line#State:}
-                    state=${state#"${state%%[! 	]*}"}
+                    _ps_state=${_ps_line#State:}
+                    _ps_state=${_ps_state#"${_ps_state%%[! 	]*}"}
                     break ;;
             esac
         done 2>/dev/null <"$d/status"
@@ -778,7 +787,7 @@ proc_state() {
             stack="${stack}${_ps_line};"
             _ps_n=$((_ps_n + 1))
         done 2>/dev/null <"$d/stack"
-        echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=${pid} state=${state:-?} wchan=${wchan:-?} syscall=${syscall:-?} stack=${stack:-?}"
+        echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=${pid} state=${_ps_state:-?} wchan=${wchan:-?} syscall=${syscall:-?} stack=${stack:-?}"
         return 0
     done
     echo "NAC_FULLOS_PROCSTATE pattern=${name} pid=0"

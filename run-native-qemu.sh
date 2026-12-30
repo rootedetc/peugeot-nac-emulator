@@ -271,6 +271,7 @@ prepare_only=0
 # The bare command is the full native NAC: stock_ui=1 unless --stock-os says
 # otherwise (see also the --stock-os/--no-ui handling below).
 stock_ui=1
+fast_cold=${NAC_FAST_COLD_BOOT:-0}
 full_lane=0
 light=0
 light_no_nav=0
@@ -317,6 +318,7 @@ while [ "$#" -gt 0 ]; do
             full_lane=1
             export NAC_STOCK_CONNECTIVITY_MOCKS=1 NAC_STOCK_RADIO_MOCK=1
             shift ;;
+        --fast-cold) fast_cold=1; shift ;;
         --light) light=1; shift ;;
         --light-no-nav) light=1; light_no_nav=1; shift ;;
         --prepare-only) prepare_only=1; shift ;;
@@ -397,6 +399,7 @@ car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
   --light                 Cold boot without SWL installer and MirrorLink
   --light-no-nav          Also disable navapp and navkit for non-navigation tests
   --full                  Stock UI plus Phone/BT, Wi-Fi and radio mocks
+  --fast-cold             HOME and Settings only, quiet cold boot (NAC_FAST_COLD_BOOT=1)
   --stock-ui              Interactive stock UI (bare command default)
   --connectivity-mocks    Enable Phone/BT and Wi-Fi mocks
   --guest-hook DIR        Stage opt-in RAM-only *.sh hooks after REPORT_DONE
@@ -456,6 +459,19 @@ done
 if [ "$cold_boot" = 1 ] && [ -n "$snapshot_mode" ]; then
     echo 'cannot combine --cold-boot/--no-snapshot with --savevm or --loadvm' >&2
     exit 2
+fi
+case "$fast_cold" in 0|1) ;; *) echo "NAC_FAST_COLD_BOOT must be 0 or 1" >&2; exit 2 ;; esac
+if [ "$fast_cold" = 1 ]; then
+    if [ "$stock_ui:$full_lane" != 1:0 ] || [ -n "$snapshot_mode$nav_map" ] ||
+       [ "${NAC_STOCK_NAV_START:-0}:${NAC_STOCK_RADIO_MOCK:-0}:${NAC_STOCK_GAL_SHIM:-1}" != 0:0:1 ]; then
+        echo "--fast-cold requires a stock UI cold boot without --full, radio mock or navigation" >&2
+        exit 2
+    fi
+    light=1
+    light_no_nav=1
+    NAC_BOOT_QUIET=1
+    NAC_STOCK_HMI_APPS=0
+    NAC_STOCK_SETTINGS_START=1
 fi
 if [ "$light" = 1 ] && { [ -n "$snapshot_mode" ] || [ "$stock_ui" != 1 ]; }; then
     echo "run-native-qemu.sh: --light requires a stock UI cold boot (no snapshots)" >&2; exit 2
@@ -1212,6 +1228,7 @@ if [ -n "${NAC_QEMU_SLOT:-}" ]; then
     window_title="$window_title slot $NAC_QEMU_SLOT"
 fi
 lane="light=$light mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start nav_holder_bind=$nav_holder_bind audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer full=$full_lane guest_hook=$guest_hook_flag snapshot=$snapshot_flag window=$window_backend"
+if [ "$fast_cold" = 1 ]; then lane="$lane fast_cold=1 quiet=1 settings_start=1"; fi
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
     if [ "$vuc_inject" = 1 ]; then
@@ -1745,6 +1762,7 @@ if [ "$mode" = stock ]; then
     fi
     echo "NAC_NATIVE_BOOT_CONSOLE quiet=$boot_quiet log_level=$boot_log_level show_status=$boot_show_status" >&2
     append="console=ttymxc0,115200 clk_ignore_unused nowatchdog root=/dev/mmcblk3 rootwait systemd.unit=${NAC_NATIVE_STOCK_UNIT:-nac-full-os.target} systemd.log_level=$boot_log_level systemd.log_target=console systemd.show_status=$boot_show_status"
+    if [ "$fast_cold" = 1 ]; then append="$append quiet loglevel=3"; fi
     if [ "$stock_ui" = 1 ] && [ "$display" != none ]; then
         append="$append nac.interactive=1"
     elif [ "$stock_ui" = 1 ]; then
@@ -2757,6 +2775,15 @@ EOF
         done
         if [ "$light_no_nav" = 1 ]; then
             : > "$tmp/light/nac-full/with-light-no-nav"
+        fi
+        if [ "$fast_cold" = 1 ]; then
+            # Override the old asset script in prebuilt initrds. Reuse /opt
+            # extracted by prepare instead of running a second tar under TCG.
+            mkdir -p "$tmp/light/nac-full/scripts"
+            cp emulator-rt/guest/stock-overlay/hmi-assets.sh \
+                emulator-rt/guest/stock-overlay/scripts/vcar-seed.sh "$tmp/light/nac-full/scripts/"
+            : > "$tmp/light/nac-full/scripts/fast-cold"
+            : > "$tmp/light/nac-full/with-fast-cold"
         fi
         python3 tools/final_staging.py "$tmp/light" "$tmp/light.cpio.gz"
         cat "$tmp/light.cpio.gz" >> "$tmp/boot.img"

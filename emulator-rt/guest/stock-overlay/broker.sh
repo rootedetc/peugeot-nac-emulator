@@ -371,14 +371,18 @@ fi
 # Genuine WHD time/temperature group QML resources from
 # libInternalApplicationGroupPlugin.so. Arm the signal logger before the calls
 # so the master's sgnShowStatusLineGroup emission (or its absence) is visible.
-if [ -r "$SNIFF" ]; then
+if [ -r "$SNIFF" ] && [ ! -e /run/nac-full/fast-cold ]; then
     NAC_SNIFF_SECS=20 NAC_SNIFF_MATCH="path='/Public/Broker'" \
         LD_PRELOAD="$SNIFF" /bin/busybox true &
     sleep 1
 fi
 broker_call sltAddStatusLineGroup "V:s:$APP" "i:0" "s:$QML_TIME"
 broker_call sltAddStatusLineGroup "V:s:$APP" "i:1" "s:$QML_TEMP"
-sleep 1
+if [ -e /run/nac-full/fast-cold ]; then
+    stock_hmi_responsive || echo NAC_FAST_COLD_HMI_PROBE=pending
+else
+    sleep 1
+fi
 echo "NAC_FULLOS_HMIAFKW_AFTER step=groups"
 hmi_afwk_state
 settings_shm

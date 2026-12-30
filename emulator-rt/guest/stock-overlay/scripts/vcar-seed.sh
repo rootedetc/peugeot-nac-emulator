@@ -60,6 +60,12 @@ if [ ! -e "$1" ]; then
 fi
 for file in *.txt; do
     app=${file%.txt}
+    # These three consumers are masked for the entire HOME-only boot.
+    if [ -e /run/nac-full/fast-cold ]; then
+        case "$app" in
+            ovip-sys-conn-internet-app|ovip-sys-veh-drive-app|ovip-sys-veh-climate) continue ;;
+        esac
+    fi
     dir=$MOUNT_POINT/$app
     table=$dir/resource-table-cfg.itz
 

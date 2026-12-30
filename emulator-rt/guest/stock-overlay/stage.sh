@@ -794,6 +794,22 @@ EOF
         done
     fi
 
+    # Suppress D-Bus/NSM auto-activation too. Keep the master, internal
+    # application, Settings fallback, Wayland and status providers intact.
+    if $BB test -e /nac-full/with-fast-cold; then
+        for unit in ovip-sys-media-app ovip-sys-radio-app ovip-sys-veh-drive-app \
+                ovip-sys-conn-phone-app ovip-sys-conn-internet-app \
+                ovip-sys-veh-climate ovip-sys-conn-carplayapplication; do
+            $BB ln -sfn /dev/null "/run/nac-etc-systemd/$unit.service" || exit 1
+        done
+        # Overlap master startup with audio. UIAP still waits for both,
+        # preserving its synchronous AudioConfig dependency.
+        master_conf=/run/nac-etc-systemd/ovip-sys-hmi-uifwkmasterprocess.service.d/zz-nac-stock-wayland.conf
+        $BB grep -vxF 'After=ovip-core-audio-system-adapter.service' "$master_conf" > "$master_conf.tmp" &&
+            $BB mv "$master_conf.tmp" "$master_conf" || exit 1
+        echo NAC_FAST_COLD_MASKS=applied
+    fi
+
     $BB sh /nac-full/scripts/compat-stage.sh || echo "NAC_COMPAT stage=failed"
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
         echo "NAC_FULLOS_STAGE_FAIL reason=bind-/etc/systemd/system"

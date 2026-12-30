@@ -289,7 +289,7 @@ if [ "${NAC_VUC_LATE_HOME:-0}" = 1 ]; then
     exit 0
 fi
 sample_runup before
-if [ -r /tmp/nac/libNacSignalSniff.so ]; then
+if [ -r /tmp/nac/libNacSignalSniff.so ] && [ ! -e /run/nac-full/fast-cold ]; then
     NAC_SNIFF_SECS=12 NAC_SNIFF_MATCH="path='/Public/Broker'" \
         LD_PRELOAD=/tmp/nac/libNacSignalSniff.so /bin/busybox true &
     observer=$!
