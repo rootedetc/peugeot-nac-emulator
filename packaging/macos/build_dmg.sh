@@ -48,6 +48,15 @@ if [ ! -x "$QEMU_DIR/qemu-system-arm" ] && [ "${ALLOW_MISSING_QEMU:-0}" != "1" ]
     exit 1
 fi
 
+# ALLOW_MISSING_QEMU=1 dry runs keep the exact DMG filename CI expects, so
+# stamp the bundle itself and warn loudly: this is not a release artifact.
+NO_QEMU_BUILD=0
+if [ ! -x "$QEMU_DIR/qemu-system-arm" ]; then
+    NO_QEMU_BUILD=1
+    printf 'WARNING: ALLOW_MISSING_QEMU=1: building WITHOUT the patched qemu-system-arm.\n' >&2
+    printf 'WARNING: the resulting %s is a dry-run artifact, NOT a release build; it cannot boot the NAC.\n' "$DMG_NAME" >&2
+fi
+
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/psa-nac-dmg.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
@@ -110,9 +119,30 @@ copy_repo_tree() {
             --exclude='*.so.*' \
             -cf - .) | (cd "$APP_REPO_DIR/emulator-rt" && tar -xf -)
     fi
+
+    # Bundle the local ubi_reader checkout (GPL-3.0; its LICENSE travels with
+    # the tree) when present. CI checkouts without it must not fail.
+    if [ -d "$REPO_ROOT/repos/ubi_reader" ]; then
+        mkdir -p "$APP_REPO_DIR/repos/ubi_reader"
+        (cd "$REPO_ROOT/repos/ubi_reader" && tar \
+            --exclude='__pycache__' \
+            --exclude='*.pyc' \
+            -cf - .) | (cd "$APP_REPO_DIR/repos/ubi_reader" && tar -xf -)
+    fi
 }
 
 copy_repo_tree
+
+# Stamp ALLOW_MISSING_QEMU=1 dry runs inside the bundle: the exact DMG
+# filename stays intact for CI, but the app itself carries the no-QEMU marker.
+if [ "$NO_QEMU_BUILD" = 1 ]; then
+    cat > "$APP_RESOURCES/BUILD-NOTE-NO-QEMU.txt" <<'EOF'
+This build was produced with ALLOW_MISSING_QEMU=1 and does NOT contain the
+patched qemu-system-arm binary. It is a packaging dry run, not a release
+artifact: the emulator cannot boot the NAC without the patched QEMU.
+Build it with: sh tools/build_qemu_native.sh (or set QEMU_DIR), then repackage.
+EOF
+fi
 
 # Build the selected native launcher (GUI binary + psa-nac-prepare-assets
 # helper) unless the caller prebuilt it (NAC_LAUNCHER_BUILD=0) or passed
@@ -442,3 +472,6 @@ else
 fi
 
 printf 'Built %s\n' "$DMG_PATH"
+if [ "$NO_QEMU_BUILD" = 1 ]; then
+    printf 'WARNING: %s was built WITHOUT QEMU (ALLOW_MISSING_QEMU=1), dry-run artifact, not for release. See BUILD-NOTE-NO-QEMU.txt inside the app.\n' "$DMG_PATH" >&2
+fi

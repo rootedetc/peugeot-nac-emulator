@@ -27,8 +27,6 @@
 //!   SF Mono on macOS) instead of the GPUI original's hardcoded "Menlo"
 //!   (spec §10.6 — unified with the app mono font).
 
-use std::path::PathBuf;
-
 use rune::tok::{Family, TextStyle};
 use rune::{col, el, row, text, Color, Cx, El, FileDialogOptions, ScrollSpec, Tx};
 
@@ -429,12 +427,12 @@ pub fn start_online_setup(s: &mut AppState) {
         );
         return;
     };
+    if let Err(error) = setup::python_preflight() {
+        s.error_message = Some(error);
+        return;
+    }
     let output = runner::expand_tilde(s.setup_output.trim());
-    let base = script
-        .parent()
-        .and_then(|p| p.parent())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| s.repo_root.clone());
+    let base = setup::default_pipeline_base();
     let (program, args) = setup::online_pipeline_command(&script, &base, &output, false);
     s.setup_online_log.clear();
     s.setup_report = None;

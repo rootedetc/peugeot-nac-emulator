@@ -1315,7 +1315,30 @@ if [ -z "${NAC_ASSETS:-}" ] && [ ! -d firmware ]; then
 fi
 img=$assets/firmware/w4-44.07.33.32/emulator/images
 base=${NAC_STOCK_INITRD:-$assets/emulator-rt/images/rt-stock-full.cpio.gz}
+# Resolve the Zig toolchain once, in priority order, so a single NAC_ZIG or
+# PATH zig satisfies every boot-time caller (a fresh PC has no
+# $assets/tools/zig/zig): explicit NAC_ZIG, the assets tree, this repo's
+# tools/zig (the script already assumes CWD is the repo root for tools/),
+# then PATH. Fall back to the assets path so the existing missing-file
+# error message still names it when nothing is found.
 zig=$assets/tools/zig/zig
+if [ -n "${NAC_ZIG:-}" ] && [ -x "${NAC_ZIG:-}" ]; then
+    zig=$NAC_ZIG
+elif [ -x "$assets/tools/zig/zig" ]; then
+    zig=$assets/tools/zig/zig
+elif [ -x "$PWD/tools/zig/zig" ]; then
+    zig=$PWD/tools/zig/zig
+elif command -v zig >/dev/null 2>&1; then
+    zig=$(command -v zig)
+fi
+# Guest builders that resolve Zig themselves (build_jukebox_count.sh reads
+# NAC_JUKEBOX_COUNT_ZIG) must see the toolchain resolved here. Export only a
+# resolved executable; when none was found leave the var unset so the
+# builders keep their own fallback paths.
+if [ -x "$zig" ]; then
+    NAC_JUKEBOX_COUNT_ZIG=${NAC_JUKEBOX_COUNT_ZIG:-$zig}
+    export NAC_JUKEBOX_COUNT_ZIG
+fi
 qemu=${NAC_QEMU:-$HOME/nac-qemu-native/qemu-system-arm}
 # Real qemu-system-arm builds are tens of MiB ELF files. --prepare-only tests
 # often point NAC_QEMU at a tiny shell stub that cannot carry the nac-gal2d

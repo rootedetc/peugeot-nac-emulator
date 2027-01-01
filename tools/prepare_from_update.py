@@ -48,9 +48,11 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -98,6 +100,28 @@ SMIME_FILENAME_MARKER = b"smime.p7m"
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+# Zig 0.14.1 toolchain (pinned; see tools/check_assets.py ZIG_VERSION).
+# SHA-256 values verified against https://ziglang.org/download/index.json.
+ZIG_VERSION = "0.14.1"
+ZIG_DOWNLOADS = {
+    ("macos", "arm64"): {
+        "url": f"https://ziglang.org/download/{ZIG_VERSION}/zig-aarch64-macos-{ZIG_VERSION}.tar.xz",
+        "sha256": "39f3dc5e79c22088ce878edc821dedb4ca5a1cd9f5ef915e9b3cc3053e8faefa",
+    },
+    ("macos", "x86_64"): {
+        "url": f"https://ziglang.org/download/{ZIG_VERSION}/zig-x86_64-macos-{ZIG_VERSION}.tar.xz",
+        "sha256": "b0f8bdfb9035783db58dd6c19d7dea89892acc3814421853e5752fe4573e5f43",
+    },
+    ("linux", "x86_64"): {
+        "url": f"https://ziglang.org/download/{ZIG_VERSION}/zig-x86_64-linux-{ZIG_VERSION}.tar.xz",
+        "sha256": "24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c",
+    },
+    ("linux", "aarch64"): {
+        "url": f"https://ziglang.org/download/{ZIG_VERSION}/zig-aarch64-linux-{ZIG_VERSION}.tar.xz",
+        "sha256": "f7a654acc967864f7a050ddacfaa778c7504a0eca8d2b678839c21eea47c992b",
+    },
+}
+
 
 class StepError(RuntimeError):
     """A pipeline step failed with an actionable message."""
@@ -124,6 +148,29 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
 def find_repo_root() -> Path:
     """Locate the repository root from the tool location or cwd."""
     return REPO_ROOT
+
+
+def default_pipeline_base() -> Path:
+    """Return a per-user writable data directory for pipeline state.
+
+    The repo/app-bundle directory is read-only on AppImage and inside .app,
+    so the default --base must be a per-user writable location instead.
+    """
+    system = platform.system()
+    if system == "Darwin":
+        base = Path.home() / "Library/Application Support/psa-nac-emulator/pipeline"
+    else:
+        xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+        data_home = Path(xdg).expanduser() if xdg else Path.home() / ".local/share"
+        base = data_home / "psa-nac-emulator/pipeline"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise StepError(
+            f"cannot create pipeline data directory {base}: {exc}\n"
+            "Pass --base /writable/path to choose a different location."
+        ) from exc
+    return base
 
 
 def firmware_dir(base: Path) -> Path:
@@ -216,6 +263,39 @@ def step_fetch(base: Path, *, force: bool = False, verbose: bool = False) -> Pat
 # Step: extract
 # ---------------------------------------------------------------------------
 
+def _tarfile_supports_filter() -> bool:
+    """Return True when tarfile.TarFile.extractall supports the filter kwarg.
+
+    The filter parameter was added in Python 3.12 (PEP 706); macOS CLT ships
+    Python 3.9.6 which lacks it.
+    """
+    try:
+        params = inspect.signature(tarfile.TarFile.extractall).parameters
+        return "filter" in params
+    except (ValueError, TypeError):
+        return False
+
+
+def _safe_extract_tar(archive: tarfile.TarFile, dest: Path) -> None:
+    """Extract a tar archive, using filter='data' when available.
+
+    On Python < 3.12 (no filter kwarg), validate member paths manually:
+    reject absolute paths and '..' traversal, then extract without filter.
+    """
+    if _tarfile_supports_filter():
+        archive.extractall(dest, filter="data")
+        return
+    dest_resolved = dest.resolve()
+    for member in archive.getmembers():
+        name = member.name
+        if name.startswith("/") or name.startswith("\\"):
+            raise StepError(f"tar member has absolute path: {name!r}")
+        target = (dest_resolved / name).resolve()
+        if not str(target).startswith(str(dest_resolved) + os.sep) and target != dest_resolved:
+            raise StepError(f"tar member escapes destination: {name!r}")
+    archive.extractall(dest)
+
+
 def step_extract(base: Path, *, force: bool = False, verbose: bool = False) -> Path:
     """Extract the update tar into firmware/w4-44.07.33.32/extract/."""
     tar = tar_path(base)
@@ -238,7 +318,7 @@ def step_extract(base: Path, *, force: bool = False, verbose: bool = False) -> P
     log("extract: this reads the 6.3 GB tar; it takes a few minutes")
     try:
         with tarfile.open(tar) as archive:
-            archive.extractall(extract_root, filter="data")
+            _safe_extract_tar(archive, extract_root)
     except tarfile.TarError as exc:
         raise StepError(f"tar extraction failed: {exc}") from exc
     except OSError as exc:
@@ -322,25 +402,60 @@ def fetch_key(destination: Path, *, url: str = KEY_URL) -> Path:
     return destination
 
 
+def _openssl_supports_provider(openssl: str) -> bool:
+    """Return True when the openssl binary supports the -provider flag.
+
+    LibreSSL (macOS default) does not support -provider; OpenSSL 3.x does.
+    """
+    try:
+        result = subprocess.run(
+            [openssl, "version"], capture_output=True, text=True, timeout=10,
+        )
+        version_out = (result.stdout + result.stderr).lower()
+        if "libressl" in version_out:
+            return False
+        # OpenSSL 3.0+ supports -provider; 1.x does not.
+        if "openssl" in version_out:
+            for token in version_out.split():
+                if token.startswith("3.") or token.startswith("4."):
+                    return True
+        return False
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def decrypt_file(openssl: str, source: Path, key: Path, dest: Path) -> None:
     """Decrypt one S/MIME-enveloped file with openssl smime -decrypt."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     temp = dest.with_name(dest.name + ".partial")
+    base_cmd = [
+        openssl, "smime", "-decrypt",
+        "-in", str(source),
+        "-inkey", str(key),
+        "-out", str(temp),
+    ]
     try:
-        result = subprocess.run(
-            [
-                openssl, "smime", "-decrypt",
-                "-in", str(source),
-                "-inkey", str(key),
-                "-out", str(temp),
-            ],
-            capture_output=True,
-            text=True,
-        )
+        result = subprocess.run(base_cmd, capture_output=True, text=True)
+        if result.returncode != 0 and _openssl_supports_provider(openssl):
+            # OpenSSL 3/4 moved RC2 (used by some S/MIME envelopes) into the
+            # legacy provider. Retry once with both legacy and default loaded.
+            retry_cmd = base_cmd + ["-provider", "legacy", "-provider", "default"]
+            result = subprocess.run(retry_cmd, capture_output=True, text=True)
         if result.returncode != 0:
+            stderr = result.stderr.strip()
+            # Distinguish cipher/provider errors from key errors.
+            cipher_hint = ""
+            lower = stderr.lower()
+            if any(t in lower for t in ("cipher", "provider", "rc2", "unsupported", "legacy")):
+                cipher_hint = (
+                    "\nThis looks like a cipher/provider error, not a key problem. "
+                    "On OpenSSL 3.x, try: openssl smime -decrypt -provider legacy "
+                    "-provider default ..."
+                )
             raise StepError(
-                f"openssl failed to decrypt {source.name}:\n{result.stderr.strip()}\n"
-                "The key may be wrong for this firmware version."
+                f"openssl failed to decrypt {source.name}:\n{stderr}{cipher_hint}\n"
+                "If the error mentions 'decrypt error' or 'bad decrypt', the key "
+                "may be wrong for this firmware version."
             )
         temp.replace(dest)
     finally:
@@ -472,6 +587,28 @@ def step_decrypt(
 # Step: unpack (UBIFS -> directory tree, pure Python, no mount required)
 # ---------------------------------------------------------------------------
 
+def _ubi_reader_install_hint() -> str:
+    """Return an actionable installation hint for ubi_reader."""
+    hints = []
+    if sys.version_info >= (3, 11):
+        hints.append(
+            "  python3 -m venv .venv && . .venv/bin/activate && pip install ubi_reader"
+        )
+    else:
+        hints.append(
+            "  pip3 install --user ubi_reader"
+        )
+    hints.append(
+        "  # or clone https://github.com/onekey-sec/ubi_reader into repos/ubi_reader"
+    )
+    if sys.version_info >= (3, 11):
+        hints.append(
+            "Note: macOS/Linux may enforce PEP-668 (externally-managed-environment); "
+            "a venv is the recommended fix."
+        )
+    return "\n".join(hints)
+
+
 def find_ubi_reader() -> tuple[list[str], dict[str, str]] | None:
     """Locate the ubi_reader extraction entry point.
 
@@ -521,11 +658,11 @@ def step_unpack(base: Path, *, force: bool = False, verbose: bool = False) -> Pa
 
     reader_result = find_ubi_reader()
     if reader_result is None:
+        python_tag = f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
         raise StepError(
-            "ubi_reader is required to unpack the UBIFS rootfs on macOS "
-            "(no kernel mount needed). Install it with:\n"
-            "  pip3 install ubi_reader\n"
-            "or clone https://github.com/onekey-sec/ubi_reader into repos/ubi_reader"
+            f"ubi_reader is required to unpack the UBIFS rootfs on macOS "
+            f"(no kernel mount needed), but it is not installed for {python_tag}.\n"
+            f"Install it with:\n{_ubi_reader_install_hint()}"
         )
     reader, reader_env = reader_result
 
@@ -569,6 +706,163 @@ def step_unpack(base: Path, *, force: bool = False, verbose: bool = False) -> Pa
 # Step: prepare (feed into psa-nac-prepare-assets)
 # ---------------------------------------------------------------------------
 
+def _zig_target_key() -> tuple[str, str] | None:
+    """Return (os, arch) key for ZIG_DOWNLOADS, or None if unsupported."""
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    if system == "darwin":
+        os_name = "macos"
+    elif system == "linux":
+        os_name = "linux"
+    else:
+        return None
+    if machine in ("arm64", "aarch64"):
+        arch = "arm64" if os_name == "macos" else "aarch64"
+    elif machine in ("x86_64", "amd64"):
+        arch = "x86_64"
+    else:
+        return None
+    return (os_name, arch)
+
+
+def ensure_zig(base: Path, output: Path, *, verbose: bool = False) -> Path:
+    """Ensure Zig 0.14.1 is available at <output>/tools/zig/zig.
+
+    Resolution order:
+      1. NAC_ZIG environment variable
+      2. <output>/tools/zig/zig (already provisioned)
+      3. <base>/tools/zig/zig (repo toolchain)
+      4. Download from ziglang.org (verified SHA-256)
+    """
+    # 1. NAC_ZIG override
+    env_zig = os.environ.get("NAC_ZIG", "").strip()
+    if env_zig:
+        candidate = Path(env_zig).expanduser()
+        if candidate.is_file():
+            log(f"prepare: using NAC_ZIG={candidate}")
+            return candidate
+
+    target = output / "tools/zig/zig"
+    # 2. Already in output
+    if target.is_file():
+        log(f"prepare: zig already provisioned at {target}")
+        return target
+
+    # 3. Repo toolchain
+    repo_zig = base / "tools/zig/zig"
+    if repo_zig.is_file() and repo_zig.resolve() != target.resolve():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo_zig, target)
+        log(f"prepare: copied zig from {repo_zig} -> {target}")
+        return target
+
+    # 4. Download
+    key = _zig_target_key()
+    if key is None or key not in ZIG_DOWNLOADS:
+        raise StepError(
+            f"no prebuilt Zig {ZIG_VERSION} for {platform.system()}/{platform.machine()}. "
+            f"Install it manually at {target} or set NAC_ZIG."
+        )
+    info = ZIG_DOWNLOADS[key]
+    url = info["url"]
+    expected_sha = info["sha256"]
+
+    log(f"prepare: downloading Zig {ZIG_VERSION} from {url}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tarball = Path(tmpdir) / "zig.tar.xz"
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response:
+                tarball.write_bytes(response.read())
+        except OSError as exc:
+            raise StepError(
+                f"failed to download Zig {ZIG_VERSION} from {url}: {exc}\n"
+                f"Install it manually at {target} or set NAC_ZIG."
+            ) from exc
+        digest = sha256_file(tarball)
+        if digest != expected_sha:
+            raise StepError(
+                f"Zig tarball SHA-256 mismatch: got {digest}, expected {expected_sha}. "
+                "The download may be corrupt; re-run or install manually."
+            )
+        try:
+            with tarfile.open(tarball) as archive:
+                _safe_extract_tar(archive, Path(tmpdir))
+        except (tarfile.TarError, OSError) as exc:
+            raise StepError(f"failed to extract Zig tarball: {exc}") from exc
+        # The tarball extracts to zig-<target>-<version>/zig
+        extracted = None
+        for entry in Path(tmpdir).iterdir():
+            if entry.is_dir() and entry.name.startswith("zig-"):
+                candidate = entry / "zig"
+                if candidate.is_file():
+                    extracted = candidate
+                    break
+        if extracted is None:
+            raise StepError(
+                f"Zig tarball did not contain an expected zig binary; "
+                f"looked in {tmpdir}"
+            )
+        shutil.copy2(extracted, target)
+        os.chmod(target, 0o755)
+    log(f"prepare: zig {ZIG_VERSION} installed at {target}")
+    return target
+
+
+def ensure_rt_stock_full(base: Path, output: Path, *, verbose: bool = False) -> Path:
+    """Ensure <output>/emulator-rt/images/rt-stock-full.cpio.gz exists.
+
+    If missing, try the repo copy, then try building via tools/stock_full_boot.py.
+    """
+    target = output / "emulator-rt/images/rt-stock-full.cpio.gz"
+    if target.is_file():
+        return target
+
+    # Repo already has it built.
+    repo_image = REPO_ROOT / "emulator-rt/images/rt-stock-full.cpio.gz"
+    if repo_image.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo_image, target)
+        log(f"prepare: copied rt-stock-full.cpio.gz from repo -> {target}")
+        return target
+
+    # Try to build it. Inputs: firmware initramfs + stock overlay.
+    fw_initrd = firmware_dir(base) / "emulator/images/earlyaudio-dynamic-emmc.cpio"
+    overlay = REPO_ROOT / "emulator-rt/guest/stock-overlay"
+    missing = []
+    if not fw_initrd.is_file():
+        missing.append(f"  firmware initramfs: {fw_initrd} (run prepare first)")
+    if not overlay.is_dir():
+        missing.append(f"  stock overlay: {overlay}")
+    if missing:
+        raise StepError(
+            f"rt-stock-full.cpio.gz is missing at {target} and cannot be built:\n"
+            + "\n".join(missing)
+        )
+
+    log("prepare: building rt-stock-full.cpio.gz via tools/stock_full_boot.py")
+    builder = REPO_ROOT / "tools/stock_full_boot.py"
+    result = subprocess.run(
+        [sys.executable, str(builder)],
+        capture_output=True,
+        text=True,
+        cwd=str(REPO_ROOT),
+    )
+    if result.returncode != 0:
+        raise StepError(
+            f"stock_full_boot.py failed to build rt-stock-full.cpio.gz "
+            f"(exit {result.returncode}):\n{result.stderr.strip()[:2000]}"
+        )
+    if not repo_image.is_file():
+        raise StepError(
+            f"stock_full_boot.py ran but {repo_image} was not produced"
+        )
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(repo_image, target)
+    log(f"prepare: built rt-stock-full.cpio.gz -> {target}")
+    return target
+
+
 def find_prepare_binary() -> Path | None:
     """Locate the psa-nac-prepare-assets helper binary."""
     override = os.environ.get("NAC_PREPARE_BIN", "").strip()
@@ -576,6 +870,8 @@ def find_prepare_binary() -> Path | None:
     if override:
         candidates.append(Path(override).expanduser())
     candidates.extend([
+        REPO_ROOT / "launcher-rune/target/release/psa-nac-prepare-assets",
+        REPO_ROOT / "launcher-rune/target/debug/psa-nac-prepare-assets",
         REPO_ROOT / "launcher-rs/target/release/psa-nac-prepare-assets",
         REPO_ROOT / "launcher-rs/target/debug/psa-nac-prepare-assets",
     ])
@@ -597,16 +893,21 @@ def step_prepare(
     verbose: bool = False,
 ) -> Path:
     """Run psa-nac-prepare-assets on the decrypted/unpacked tree."""
+    output = Path(output).expanduser()
+    # Provision toolchain and runtime image before invoking the helper.
+    ensure_zig(base, output, verbose=verbose)
+    ensure_rt_stock_full(base, output, verbose=verbose)
+
     binary = find_prepare_binary()
     if binary is None:
         raise StepError(
             "the psa-nac-prepare-assets helper is missing. Build it with:\n"
-            "  cargo build --release --manifest-path launcher-rs/Cargo.toml \\\n"
-            "    --bin psa-nac-prepare-assets"
+            "  cargo build --release --manifest-path launcher-rune/Cargo.toml \\\n"
+            "    --bin psa-nac-prepare-assets\n"
+            "(or set NAC_PREPARE_BIN to an existing binary)"
         )
 
     source = base
-    output = Path(output).expanduser()
     command = [
         str(binary), "prepare",
         "--source", str(source),
@@ -708,8 +1009,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--base",
         type=Path,
-        default=REPO_ROOT,
-        help="repository/asset root containing firmware/ (default: repo root)",
+        default=None,
+        help="repository/asset root containing firmware/ "
+             "(default: per-user data dir, see default_pipeline_base())",
     )
     parser.add_argument(
         "--output",
@@ -757,7 +1059,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    base = Path(args.base).expanduser().resolve()
+    if args.base is not None:
+        base = Path(args.base).expanduser().resolve()
+    else:
+        base = default_pipeline_base()
     verbose = args.verbose
 
     try:

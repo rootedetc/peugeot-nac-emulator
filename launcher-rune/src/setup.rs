@@ -343,7 +343,9 @@ pub fn validate_assets(assets: &Path) -> ValidationReport {
     let zig = assets.join("tools/zig/zig");
     if !nonempty_file(&zig) {
         warnings.push(format!(
-            "Zig 0.14.1 is not staged at {}; runtime rebuilds may require it",
+            "Launching QEMU requires Zig 0.14.1 at {} (unless NAC_ZIG is set to a Zig 0.14.1 \
+             binary), but none was found there. Re-run Prepare with a source that stages \
+             tools/zig, or set NAC_ZIG.",
             zig.display()
         ));
     }
@@ -1433,13 +1435,8 @@ fn cli_run(args: &[String]) -> Result<(String, i32), String> {
             let output = output.ok_or("online requires --output PATH")?;
             let script = find_pipeline_script()
                 .ok_or("tools/prepare_from_update.py not found; run from a source checkout")?;
-            let base = base.unwrap_or_else(|| {
-                script
-                    .parent()
-                    .and_then(|p| p.parent())
-                    .map(Path::to_path_buf)
-                    .unwrap_or_else(|| PathBuf::from("."))
-            });
+            python_preflight()?;
+            let base = base.unwrap_or_else(default_pipeline_base);
             let (program, cmd_args) = online_pipeline_command(&script, &base, &output, force);
             let status = std::process::Command::new(&program)
                 .args(&cmd_args)
@@ -1451,15 +1448,8 @@ fn cli_run(args: &[String]) -> Result<(String, i32), String> {
         "online-status" => {
             let script = find_pipeline_script()
                 .ok_or("tools/prepare_from_update.py not found; run from a source checkout")?;
-            let base = base.unwrap_or_else(|| {
-                script
-                    .parent()
-                    .and_then(|p| p.parent())
-                    .map(Path::to_path_buf)
-                    .unwrap_or_else(|| PathBuf::from("."))
-            });
-            let python =
-                std::env::var_os("NAC_PYTHON").unwrap_or_else(|| OsString::from("python3"));
+            let python = python_preflight()?;
+            let base = base.unwrap_or_else(default_pipeline_base);
             let mut cmd_args: Vec<OsString> = vec![
                 script.as_os_str().to_os_string(),
                 OsString::from("status"),
@@ -1592,6 +1582,63 @@ fn find_pipeline_script_in(
         }
     }
     None
+}
+
+/// Per-user writable default base directory for the online pipeline.
+///
+/// The pipeline script's own directory is read-only inside packaged apps
+/// (AppImage mount, `.app` bundle), so when `--base` is omitted the CLI and
+/// the GUI default here instead of deriving the base from the script
+/// location. macOS: `$HOME/Library/Application Support/psa-nac-emulator/pipeline`;
+/// Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/psa-nac-emulator/pipeline`.
+pub fn default_pipeline_base() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            return home.join("Library/Application Support/psa-nac-emulator/pipeline");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        if let Some(data) = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| !path.as_os_str().is_empty())
+        {
+            return data.join("psa-nac-emulator/pipeline");
+        }
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            return home.join(".local/share/psa-nac-emulator/pipeline");
+        }
+    }
+    PathBuf::from("psa-nac-emulator-pipeline")
+}
+
+/// Preflight check for the online pipeline's Python interpreter.
+///
+/// `tools/prepare_from_update.py` needs Python >= 3.10 (for `ubi_reader`).
+/// Returns the interpreter path when `python3` (or `NAC_PYTHON`) resolves,
+/// or an actionable error when it is missing.
+pub fn python_preflight() -> Result<PathBuf, String> {
+    let python = std::env::var_os("NAC_PYTHON").unwrap_or_else(|| OsString::from("python3"));
+    let program = PathBuf::from(&python);
+    let found = if program.components().count() > 1 {
+        program.is_file()
+    } else {
+        std::env::var_os("PATH").is_some_and(|paths| {
+            std::env::split_paths(&paths).any(|dir| dir.join(&program).is_file())
+        })
+    };
+    if found {
+        Ok(program)
+    } else {
+        Err(format!(
+            "python3 ('{}') was not found; the online pipeline requires Python >= 3.10 \
+             (ubi_reader needs it). Install Python 3 (macOS: 'brew install python3'; \
+             Debian/Ubuntu: 'sudo apt install python3') or set NAC_PYTHON to the interpreter \
+             path, then retry.",
+            program.display()
+        ))
+    }
 }
 
 /// Build the command that runs the online official-update pipeline.

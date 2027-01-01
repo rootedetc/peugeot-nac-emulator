@@ -52,6 +52,15 @@ if [ ! -x "$QEMU_DIR/qemu-system-arm" ] && [ "${ALLOW_MISSING_QEMU:-0}" != "1" ]
     exit 1
 fi
 
+# ALLOW_MISSING_QEMU=1 dry runs keep the exact AppImage filename CI expects,
+# so stamp the AppDir itself and warn loudly: this is not a release artifact.
+NO_QEMU_BUILD=0
+if [ ! -x "$QEMU_DIR/qemu-system-arm" ]; then
+    NO_QEMU_BUILD=1
+    printf 'WARNING: ALLOW_MISSING_QEMU=1: building WITHOUT the patched qemu-system-arm.\n' >&2
+    printf 'WARNING: the resulting %s is a dry-run artifact, NOT a release build; it cannot boot the NAC.\n' "$APPIMAGE_NAME" >&2
+fi
+
 APPIMAGETOOL="${APPIMAGETOOL:-}"
 if [ -z "$APPIMAGETOOL" ]; then
     if command -v appimagetool >/dev/null 2>&1; then
@@ -126,9 +135,31 @@ copy_repo_tree() {
             --exclude='*.so.*' \
             -cf - .) | (cd "$APP_SHARE/emulator-rt" && tar -xf -)
     fi
+
+    # Bundle the local ubi_reader checkout (GPL-3.0; its LICENSE travels with
+    # the tree) when present. CI checkouts without it must not fail.
+    if [ -d "$REPO_ROOT/repos/ubi_reader" ]; then
+        mkdir -p "$APP_SHARE/repos/ubi_reader"
+        (cd "$REPO_ROOT/repos/ubi_reader" && tar \
+            --exclude='__pycache__' \
+            --exclude='*.pyc' \
+            -cf - .) | (cd "$APP_SHARE/repos/ubi_reader" && tar -xf -)
+    fi
 }
 
 copy_repo_tree
+
+# Stamp ALLOW_MISSING_QEMU=1 dry runs inside the AppDir: the exact AppImage
+# filename stays intact for CI, but the bundle itself carries the no-QEMU
+# marker at its root (visible on the mounted AppImage).
+if [ "$NO_QEMU_BUILD" = 1 ]; then
+    cat > "$APPDIR/BUILD-NOTE-NO-QEMU.txt" <<'EOF'
+This build was produced with ALLOW_MISSING_QEMU=1 and does NOT contain the
+patched qemu-system-arm binary. It is a packaging dry run, not a release
+artifact: the emulator cannot boot the NAC without the patched QEMU.
+Build it with: sh tools/build_qemu_native.sh (or set QEMU_DIR), then repackage.
+EOF
+fi
 
 # Build the selected native launcher (GUI binary + psa-nac-prepare-assets
 # helper) unless the caller prebuilt it (NAC_LAUNCHER_BUILD=0) or passed
@@ -446,3 +477,6 @@ ARCH="$ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APPDIR" "$APPIMAGE_PAT
 chmod +x "$APPIMAGE_PATH"
 
 printf 'Built %s\n' "$APPIMAGE_PATH"
+if [ "$NO_QEMU_BUILD" = 1 ]; then
+    printf 'WARNING: %s was built WITHOUT QEMU (ALLOW_MISSING_QEMU=1), dry-run artifact, not for release. See BUILD-NOTE-NO-QEMU.txt at the AppImage root.\n' "$APPIMAGE_PATH" >&2
+fi
