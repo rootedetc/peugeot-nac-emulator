@@ -484,6 +484,32 @@ fn boot_mode(config: &crate::config::LauncherConfig) -> String {
     }
 }
 
+/// One-line session summary (architecture · boot mode · memory · hooks).
+/// Shared by the Main hero and the shell footer so the copy stays identical
+/// and the footer never repeats a problem statement the hero already carries.
+pub(crate) fn session_summary(s: &AppState) -> String {
+    let fast = s.config.arch == EmulationArch::FastUsermode;
+    let mode = boot_mode(&s.config);
+    let hooks = runner::list_guest_hooks(&s.config.guest_hook_dir);
+    let hooks_summary = match hooks.len() {
+        0 => "no guest hooks".to_string(),
+        1 => "1 guest hook".to_string(),
+        n => format!("{n} guest hooks"),
+    };
+    let arch_summary = if fast { "Fast VM" } else { "Native ARM" };
+    format!(
+        "{arch_summary} · {mode} · {} memory · {hooks_summary}",
+        s.config.memory
+    )
+}
+
+/// True when no asset folder is configured or detected. The hero then states
+/// the setup situation and carries its actions once, so the Assets row is
+/// hidden instead of repeating them (see [`view`]).
+fn assets_unconfigured(s: &AppState, status: &SetupStatus) -> bool {
+    s.config.firmware_dir.trim().is_empty() && status.firmware_path.is_none()
+}
+
 fn mode_hint(mode: &str) -> &'static str {
     match mode {
         "Resume" => "Resumes your saved HOME snapshot in about 2 seconds.",
@@ -533,18 +559,7 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
     let fast = s.config.arch == EmulationArch::FastUsermode;
     let emu_snap = s.emu_proc.snapshot();
     let build_snap = s.build_proc.snapshot();
-    let mode = boot_mode(&s.config);
-    let hooks = runner::list_guest_hooks(&s.config.guest_hook_dir);
-    let hooks_summary = match hooks.len() {
-        0 => "no guest hooks".to_string(),
-        1 => "1 guest hook".to_string(),
-        n => format!("{n} guest hooks"),
-    };
-    let arch_summary = if fast { "Fast VM" } else { "Native ARM" };
-    let summary = format!(
-        "{arch_summary} · {mode} · {} memory · {hooks_summary}",
-        s.config.memory
-    );
+    let summary = session_summary(s);
 
     let mut well = col()
         .w_full()
@@ -614,10 +629,10 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
                     .on_press(|s: &mut AppState| s.shutdown()),
             ));
     } else if !status.firmware_ready {
-        if fast
-            || status.action_state == ActionState::MissingFirmware
-            || (status.firmware_path.is_none() && s.config.firmware_dir.is_empty())
-        {
+        if assets_unconfigured(s, status) {
+            // Empty state: the hero states the situation and carries every
+            // action once. The Assets row is hidden (see view()) so nothing
+            // repeats below, and the footer shows the session summary.
             well = well
                 .child(well_title(None, "Set up your Wave 4 assets"))
                 .child(well_sub(
@@ -645,6 +660,9 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
                         .child(dump_guide_link()),
                 ));
         } else {
+            // Warning state: the hero states the problem and the guided action
+            // once. The Assets row below keeps only the direct file actions
+            // (path, Clear, Choose…), without a duplicate Prepare… or picker.
             let issues = status.firmware_issues.first().cloned().unwrap_or_default();
             well = well
                 .child(well_title(Some(theme::warning_ink()), "Assets need setup"))
@@ -653,25 +671,13 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
                 } else {
                     &issues
                 }))
-                .child(action_row(
-                    row()
-                        .center_y()
-                        .gap(10.0)
-                        .child(primary_action(
-                            "primary",
-                            "Set up assets…",
-                            primary_label("Set up assets…"),
-                            armed,
-                            |s: &mut AppState| s.open_setup(),
-                        ))
-                        .child(
-                            button_ghost("well-prepared", "I already have a prepared folder")
-                                .on_press(pick_folder(
-                                    "Select Firmware / Assets Folder",
-                                    apply_firmware,
-                                )),
-                        ),
-                ));
+                .child(action_row(primary_action(
+                    "primary",
+                    "Set up assets…",
+                    primary_label("Set up assets…"),
+                    armed,
+                    |s: &mut AppState| s.open_setup(),
+                )));
         }
     } else if fast && (s.probing || !s.fast_probe.as_ref().is_some_and(|p| p.ready)) {
         let probing = s.probing;
@@ -911,7 +917,7 @@ fn boot_changed(s: &mut AppState, tx: &mut Tx, choice: &'static str) {
 // Option rows (GPUI main.rs:1659-1851)
 // ---------------------------------------------------------------------------
 
-fn assets_row(s: &AppState, status: &SetupStatus, locked: bool, compact: bool) -> El {
+fn assets_row(s: &AppState, status: &SetupStatus, locked: bool, compact: bool, show_prepare: bool) -> El {
     let firmware = status
         .firmware_path
         .as_ref()
@@ -927,12 +933,17 @@ fn assets_row(s: &AppState, status: &SetupStatus, locked: bool, compact: bool) -
             clear.on_press(clear_firmware)
         });
     }
-    let prepare = button_ghost_sm("assets-prepare", "Prepare…").help(FIRMWARE_HINT);
-    row_el = row_el.child(if locked {
-        prepare
-    } else {
-        prepare.on_press(|s: &mut AppState| s.open_setup())
-    });
+    // Prepare… lives in the row only while the hero is not already offering
+    // the guided setup action (ready/running states); in the not-ready states
+    // the hero carries it, so the row must not repeat it.
+    if show_prepare {
+        let prepare = button_ghost_sm("assets-prepare", "Prepare…").help(FIRMWARE_HINT);
+        row_el = row_el.child(if locked {
+            prepare
+        } else {
+            prepare.on_press(|s: &mut AppState| s.open_setup())
+        });
+    }
     let choose = button_sm("assets-choose", "Choose…").min_w(76.0);
     row_el = row_el.child(if locked {
         choose
@@ -943,7 +954,7 @@ fn assets_row(s: &AppState, status: &SetupStatus, locked: bool, compact: bool) -
         ))
     });
     let mut block = col().w_full().child(row_el);
-    if !locked && !compact {
+    if show_prepare && !locked && !compact {
         block = block.child(row_hint(FIRMWARE_HINT).mb(8.0));
     }
     block.child(hairline())
@@ -1298,11 +1309,15 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         content = content.child(hint_text(note).mt(8.));
     }
     let short_files = compact || (brief && height < 710.);
-    let inputs = col()
-        .w_full()
-        .disabled(locked)
-        .child(assets_row(s, status, locked, short_files))
-        .child(hooks_row(s, locked, short_files));
+    // Empty state: the hero carries the setup statement and its actions once,
+    // so the Assets row is hidden rather than repeating them. When a folder is
+    // configured or detected, the row keeps the direct file actions; its
+    // Prepare… is omitted while the hero offers the guided setup action.
+    let mut inputs = col().w_full().disabled(locked);
+    if !assets_unconfigured(s, status) {
+        inputs = inputs.child(assets_row(s, status, locked, short_files, status.firmware_ready));
+    }
+    let inputs = inputs.child(hooks_row(s, locked, short_files));
     content = content
         .child(hairline().mt(if compact { 8. } else { 16. }).mb(6.))
         .child(inputs);

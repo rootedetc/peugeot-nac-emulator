@@ -1282,28 +1282,42 @@ mod workspace_tests {
 
     // No disk discovery, startup tasks or process callbacks in these UI tests.
     fn workspace(size: (f32, f32)) -> Runtime<AppState> {
+        workspace_with(size, |s| {
+            s.setup_status.action_state = ActionState::Ready;
+            s.setup_status.firmware_ready = true;
+            s.setup_status.qemu_ready = true;
+            s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+            s.qemu_health = Some(QemuHealth::Current);
+        })
+    }
+
+    fn workspace_with(size: (f32, f32), configure: impl Fn(&mut AppState)) -> Runtime<AppState> {
         let spec = AppSpec::new(
             "Launcher",
             size,
             || {
-                let mut s = AppState::initial(
+                AppState::initial(
                     LauncherConfig::default(),
                     PathBuf::new(),
                     PathBuf::new(),
                     None,
-                );
-                s.setup_status.action_state = ActionState::Ready;
-                s.setup_status.firmware_ready = true;
-                s.setup_status.qemu_ready = true;
-                s.config.firmware_dir = "~/PSA-NAC-Assets".into();
-                s.qemu_health = Some(QemuHealth::Current);
-                s
+                )
             },
             crate::view,
         );
         let mut rt = App::new(spec).headless_runtime(size, Env::new(false, 2.0));
+        rt.update(|s, _| configure(s));
         rt.frame(0.);
         rt
+    }
+
+    /// The footer status line's text, keyed "footer-message" in the shell.
+    fn footer_text(rt: &Runtime<AppState>) -> String {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("footer-message"))
+            .and_then(|e| e.text)
+            .unwrap_or_default()
     }
 
     fn assert_fits(rt: &Runtime<AppState>) {
@@ -1359,5 +1373,100 @@ mod workspace_tests {
         rt.frame(0.);
         let (_, y) = rt.find("hooks-choose").unwrap();
         assert!(y < 480. - 37. - 13., "Add button center at {y}");
+    }
+
+    /// Empty state (no asset folder configured or detected): the hero states
+    /// the situation and carries every action once; the Assets row is hidden
+    /// and the footer shows the session summary instead of repeating
+    /// "Assets not selected".
+    #[test]
+    fn empty_state_states_assets_once() {
+        let rt = workspace_with((600., 720.), |s| {
+            // AppState::initial defaults: no firmware dir, no detected path,
+            // firmware_ready=false, action_state=SetupRequired.
+            s.setup_status.action_state = ActionState::SetupRequired;
+        });
+        // Hero carries the statement and the actions.
+        assert!(rt.find("primary").is_some(), "hero Set up assets… action");
+        assert!(rt.find("well-prepared").is_some(), "hero prepared-folder action");
+        assert!(rt.find("dump-guide-link").is_some(), "hero dump guide link");
+        // The Assets row is hidden: no repeated Choose…/Prepare…/Clear.
+        assert!(rt.find("assets-choose").is_none(), "assets row hidden");
+        assert!(rt.find("assets-prepare").is_none(), "no row Prepare…");
+        assert!(rt.find("assets-clear").is_none(), "no row Clear");
+        // The independent Hooks row stays.
+        assert!(rt.find("hooks-choose").is_some(), "hooks row kept");
+        // The footer carries the session summary, not a repeated status.
+        let footer = footer_text(&rt);
+        assert!(
+            footer.contains("Native ARM") && footer.contains("Full OS"),
+            "footer shows the session summary, got {footer:?}"
+        );
+        assert!(!footer.contains("Assets not selected"), "got {footer:?}");
+        assert_fits(&rt);
+    }
+
+    /// Empty state at the minimum window size: same single-statement
+    /// hierarchy, hero action and Hooks row still reachable.
+    #[test]
+    fn empty_state_narrow_keeps_single_hierarchy() {
+        let rt = workspace_with((560., 480.), |s| {
+            s.setup_status.action_state = ActionState::SetupRequired;
+        });
+        assert!(rt.find("primary").is_some());
+        assert!(rt.find("assets-choose").is_none(), "assets row hidden");
+        assert!(rt.find("hooks-choose").is_some());
+        assert!(rt.duplicate_keys().is_empty());
+        let footer = footer_text(&rt);
+        assert!(footer.contains("Native ARM"), "got {footer:?}");
+    }
+
+    /// Warning state (a folder is configured but invalid): the hero states
+    /// the problem and the guided action once; the Assets row keeps only the
+    /// direct file actions (path, Clear, Choose…) with no duplicate Prepare…
+    /// or picker, and the footer shows the session summary, not the issue.
+    #[test]
+    fn warning_state_states_assets_once() {
+        let rt = workspace_with((600., 720.), |s| {
+            s.config.firmware_dir = "/nonexistent/assets".into();
+            s.setup_status.action_state = ActionState::MissingFirmware;
+            s.setup_status.firmware_ready = false;
+            s.setup_status.firmware_issues =
+                vec!["missing or empty boot artifact: zImage".to_string()];
+            s.setup_status.qemu_ready = true;
+            s.qemu_health = Some(QemuHealth::Current);
+        });
+        // Hero: problem statement + the one guided action.
+        assert!(rt.find("primary").is_some(), "hero Set up assets… action");
+        assert!(
+            rt.find("well-prepared").is_none(),
+            "no duplicate folder picker in the hero"
+        );
+        let hero_states_problem = rt.elements().iter().any(|e| {
+            e.text.as_deref() == Some("Assets need setup")
+        });
+        assert!(hero_states_problem, "hero states the problem once");
+        // Row: direct file actions only.
+        assert!(rt.find("assets-choose").is_some(), "row Choose… kept");
+        assert!(rt.find("assets-clear").is_some(), "row Clear kept");
+        assert!(
+            rt.find("assets-prepare").is_none(),
+            "no duplicate Prepare… in the row"
+        );
+        // Footer: session summary, not the repeated issue.
+        let footer = footer_text(&rt);
+        assert!(footer.contains("Native ARM"), "got {footer:?}");
+        assert!(!footer.contains("zImage"), "issue not repeated: {footer:?}");
+        assert_fits(&rt);
+    }
+
+    /// Ready state: the hero offers no setup action, so the Assets row keeps
+    /// its Prepare… (the only Setup entry from Main) alongside Choose…/Clear.
+    #[test]
+    fn ready_state_keeps_row_prepare() {
+        let rt = workspace((600., 720.));
+        assert!(rt.find("assets-prepare").is_some(), "row Prepare… in ready state");
+        assert!(rt.find("assets-choose").is_some());
+        assert!(rt.find("primary").is_some(), "hero Launch action");
     }
 }

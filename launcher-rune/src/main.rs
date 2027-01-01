@@ -437,14 +437,14 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
     }
     let status = s.status();
     if !status.firmware_ready {
-        return status
-            .firmware_issues
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "Assets not selected".into());
+        // The hero states the asset problem and its actions once; the footer
+        // carries the session summary instead of repeating either.
+        return views::main::session_summary(s);
     }
     if s.config.arch == EmulationArch::Native && !status.qemu_ready {
-        return "QEMU required".into();
+        // Same rule when only QEMU is missing: the hero carries the build
+        // statement and action, the tools column the QEMU fact.
+        return views::main::session_summary(s);
     }
     if matches!(s.update_state, UpdateState::Checking) {
         return "Checking for updates…".into();
@@ -465,7 +465,9 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
         status.action_state == ActionState::Ready
     };
     if ready && !fast && views::main::needs_rebuild(s) {
-        return "Needs rebuild".into();
+        // The hero title and the warning banner already carry the rebuild
+        // state and its action; the footer shows the session summary.
+        return views::main::session_summary(s);
     }
     if ready {
         let path = status
@@ -505,6 +507,7 @@ fn footer(s: &AppState, snap: &ProcessSnapshot, compact: bool) -> El {
         TextStyle::new(TEXT_FOOTER, 400.0)
     };
     let message_text = text(message.clone())
+        .key("footer-message")
         .help(message)
         .font(style)
         .color(theme::ink3())
@@ -616,6 +619,18 @@ fn main() {
     // process groups. `ManagedProcess::drop` is a further backstop. The
     // signal path arrives via `state::poll` → `Tx::quit` → `on_quit`.
     rune::App::new(spec)
+        // macOS window safe area: use a standard titled window instead of the
+        // framework default (a full-size content view under a transparent,
+        // title-hidden titlebar). The default lets content render underneath
+        // the traffic lights; with a native titlebar the window controls and
+        // the product title stay outside the content view, and the AppSpec
+        // size is the winit inner size, so the 600x720 content area and every
+        // layout measurement are unchanged. Other platforms keep their native
+        // frame either way, so this only affects macOS.
+        .chrome(rune::Chrome {
+            full_size_content: false,
+            ..rune::Chrome::DEFAULT
+        })
         .on_close(|s: &mut AppState, _| s.shutdown())
         .on_quit(|s: &mut AppState, _| s.shutdown())
         .run();
