@@ -140,7 +140,6 @@ Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--na
 | **GPUI launcher** *(fallback)* | `cargo build --release --manifest-path launcher-rs/Cargo.toml` |
 | **Python launcher** *(optional)* | `python3 -m launcher.main` *(requires `PySide6`)* |
 | **Installers** (`.dmg` / `.AppImage`) | [packaging/README.md](packaging/README.md) |
-| **Cockpit UI** (`PySide6`) | [cockpit/PORT.md](cockpit/PORT.md) |
 | **Fast mode notes** | [docs/FAST-USERMODE.md](docs/FAST-USERMODE.md) |
 | **GLES bridge notes** | [docs/GLES-BRIDGE.md](docs/GLES-BRIDGE.md) |
 
@@ -188,7 +187,7 @@ This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emu
 - **[QEMU](https://www.qemu.org/) 11.1.4** (GPL-2.0) — patched i.MX6 system emulator; 10 local patches in `tools/patches/` (LCDIF, `nac-gal2d` 2D offload, GPT 3 MHz, USB audio, VUC sync, etc.).
 - **[Rune](https://github.com/anomalyco/rune)** — GPU-rendered Rust UI framework powering the native `launcher-rune/` desktop app.
 - **[Rust](https://www.rust-lang.org/)** — systems language for `launcher-rune/`, `launcher-rs/` (GPUI fallback), and the `psa-nac-prepare-assets` boot-image tool.
-- **[PySide6](https://www.qt.io/qt-for-python)** (LGPL-3.0) — `cockpit/` desktop UI and the optional Python launcher (`launcher/`).
+- **[PySide6](https://www.qt.io/qt-for-python)** (LGPL-3.0) — optional Python launcher (`launcher/`).
 - **[OpenSSL](https://www.openssl.org/)** (Apache-2.0) — SWL decryption in the asset preparation pipeline (`tools/prepare_from_update.py`).
 
 </details>
