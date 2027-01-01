@@ -126,6 +126,10 @@ def command(report, args):
                            ("runtime", str(Path(paths["qemu_arm"]).parent))):
         escaped = directory.replace(",", ",,")
         cmd += ["-virtfs", f"local,path={escaped},mount_tag={tag},security_model=none,readonly=on"]
+    ui = Path(paths["stock_rootfs"]).parent.parent / "ui/media/datastore/ui"
+    if (ui / "HMIApplications").is_dir():
+        escaped = str(ui).replace(",", ",,")
+        cmd += ["-virtfs", f"local,path={escaped},mount_tag=ui,security_model=none,readonly=on"]
     return cmd
 
 
