@@ -1,44 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Main view — WP1 port of the GPUI Main view (spec §1.1–1.2, §9.4 Main parity).
-//!
-//! **Owner: port agent A (WP1).** This file owns the Main view only. The
-//! shared shell (`main.rs`), `state.rs`, `theme.rs` and `views/mod.rs` are
-//! foundation-owned and were not edited.
-//!
-//! Ported from `launcher-rs/src/main.rs`:
-//! * Main view §1.2 — banner priority (`unified_banner`, `main.rs:1056-1172`),
-//!   readiness rail (`main.rs:1174-1325`), display well variants
-//!   (`main.rs:1327-1657`), the four option rows (`main.rs:1659-1851`), lock
-//!   note, and the shared components (`main.rs:2785-3250`).
-//! * The shared chrome (§1.1 header / logs drawer / footer) is NOT rendered
-//!   here: the integration pass hoisted it into the shell `main.rs` so all
-//!   views share one chrome (this view previously rendered its own header,
-//!   logs drawer and footer, duplicating the shell).
-//!
-//! All user-facing copy is identical to the GPUI original; layout structure,
-//! copy and behavior parity are the goal. STYLING IS FROZEN (lead notice):
-//! plain neutral styling with the existing basic tokens only — no gradients,
-//! no decorative accent. Primary actions are a flat solid INK fill; semantic
-//! status colors (SUCCESS/WARNING/FAULT token families) are kept where the
-//! GPUI original used GO/AMBER/FAULT. A separate design agent will apply the
-//! new design system as a restyle pass over this view.
-//!
-//! Actions wired here (spec §2): #1 launch (well primary + ⌘↩ via the shell's
-//! `act_launch_stop`), #3 stop/cancel, #4 build, #5 open_setup, #6 pick_path
-//! (Rune `Tx::open_folder` native dialogs with the GPUI dialog titles), #7
-//! clear_path, #12/#13 update install/relaunch via WP3's published
-//! `views::setup::start_update_install` / `relaunch_now`, #14 Later, #15
-//! Retry, #16 Dismiss, #17 logs toggle, #18 open log, #19 copy, #21 arch
-//! segments, #22 boot segments, #26 recheck.
-//!
-//! Focus policy (spec §3): the well's primary action is keyed `"primary"`
-//! (matching `AppState::primary_focus_key`) and carries `.default_button()`
-//! only while `focus_should_be_armed()` — i.e. Return activates the primary
-//! only while idle, never Stop/Cancel while running/building. The focus ring
-//! is the light-accent 2pt ring at 2pt offset (`cx.focus_ring`).
-
+//! Launch controls, boot choices, diagnostic tools and file inputs.
 use rune::tok::TextStyle;
-use rune::{Color, Cx, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
+use rune::{col, el, row, text, Color, Cx, El, FileDialogOptions, ScrollSpec, Tx};
 
 use crate::architecture::{EmulationArch, FastProbe};
 use crate::runner::{self, ActionState, QemuHealth, SetupStatus};
@@ -56,19 +19,18 @@ const FIRMWARE_HINT: &str = "Select a validated asset root, or choose Prepare…
 const HOOKS_HINT: &str = "Optional folder of *.sh scripts that run in RAM after boot.";
 
 // ---------------------------------------------------------------------------
-// Metrics not yet in theme.rs (GPUI ui_tokens.rs values; light-theme restyle
-// keeps them). The lead may want to hoist these into theme.rs.
+// Main workspace metrics
 // ---------------------------------------------------------------------------
 
-const KEY_W: f32 = 104.0;
+const KEY_W: f32 = 68.0;
 const KEY_GAP: f32 = 10.0;
-const HINT_INDENT: f32 = 114.0;
-const WELL_PAD: f32 = 18.0;
+const HINT_INDENT: f32 = KEY_W + KEY_GAP;
+
 const BUTTON_H: f32 = 30.0;
-const PRIMARY_H: f32 = 34.0;
+const PRIMARY_H: f32 = 46.0;
 const SMALL_H: f32 = 26.0;
-const R_BANNER: f32 = 9.0;
-const R_THUMB: f32 = 5.0;
+const R_BANNER: f32 = 6.0;
+
 const TEXT_BUTTON: f32 = 12.5;
 const TEXT_MONO: f32 = 11.0;
 
@@ -126,13 +88,18 @@ fn path_value(path: &str, empty_text: &'static str) -> El {
         }
     };
     text(content)
-        .font(TextStyle::new(TEXT_MONO, 400.0).mono())
+        .help(path.to_owned())
+        .font(if empty {
+            TextStyle::new(12.5, 400.)
+        } else {
+            TextStyle::new(12., 400.0).mono()
+        })
         .color(if empty { theme::ink3() } else { theme::ink2() })
         .truncate()
         .grow(1.0)
 }
 
-/// Default button: white surface, strong border, ink label (GPUI `button`).
+/// Secondary action on a tinted surface.
 fn button(key: &str, label: &str) -> El {
     row()
         .key(key)
@@ -146,8 +113,8 @@ fn button(key: &str, label: &str) -> El {
         .px(12.0)
         .radius(theme::R_BTN)
         .fill(theme::surface())
-        .border(1.0, theme::border_strong())
-        .hover(theme::surface_subtle())
+        .hover(theme::selection())
+        .press(theme::border())
         .child(
             text(label)
                 .font(TextStyle::new(TEXT_BUTTON, 500.0))
@@ -167,9 +134,9 @@ fn button_sm(key: &str, label: &str) -> El {
         .h(SMALL_H)
         .px(10.0)
         .radius(theme::R_BTN)
-        .fill(theme::surface())
-        .border(1.0, theme::border_strong())
-        .hover(theme::surface_subtle())
+        .fill(theme::surface_subtle())
+        .hover(theme::selection())
+        .press(theme::border())
         .child(
             text(label)
                 .font(TextStyle::new(theme::TEXT_ROW, 500.0))
@@ -190,7 +157,8 @@ fn button_ghost(key: &str, label: &str) -> El {
         .h(BUTTON_H)
         .px(12.0)
         .radius(theme::R_BTN)
-        .hover(theme::surface_subtle())
+        .hover(theme::selection())
+        .press(theme::border())
         .child(
             text(label)
                 .font(TextStyle::new(TEXT_BUTTON, 500.0))
@@ -210,7 +178,8 @@ fn button_ghost_sm(key: &str, label: &str) -> El {
         .h(SMALL_H)
         .px(10.0)
         .radius(theme::R_BTN)
-        .hover(theme::surface_subtle())
+        .hover(theme::selection())
+        .press(theme::border())
         .child(
             text(label)
                 .font(TextStyle::new(theme::TEXT_ROW, 500.0))
@@ -232,16 +201,16 @@ fn button_stop(key: &str, label: &str) -> El {
         .px(18.0)
         .radius(theme::R_BTN)
         .border(1.0, theme::fault())
-        .hover(theme::surface_subtle())
+        .hover(theme::selection())
+        .press(theme::border())
         .child(
             text(label)
-                .font(TextStyle::new(13.0, 600.0))
+                .font(TextStyle::new(15.0, 600.0))
                 .color(theme::fault()),
         )
 }
 
-/// The screen's one primary action: flat solid INK fill, white label (style
-/// freeze: no gradients; the design agent's restyle pass will re-skin this).
+/// Session action with a shared default-button policy.
 /// Carries default-button status only while the focus policy is armed, so
 /// Return can never trigger Stop/Cancel (spec §3).
 fn primary_action(
@@ -262,75 +231,24 @@ fn primary_action(
         .h(PRIMARY_H)
         .px(18.0)
         .radius(theme::R_BTN)
-        .fill(theme::ink())
+        .fill(theme::accent())
+        .hover(theme::accent_hover())
+        .press(theme::pressed())
         .child(content)
         .on_press(on_press);
-    if armed { b.default_button() } else { b }
+    if armed {
+        b.default_button()
+    } else {
+        b
+    }
 }
 
 fn primary_label(label: &str) -> El {
     text(label)
-        .font(TextStyle::new(13.0, 600.0))
+        .font(TextStyle::new(15.0, 600.0))
         .color(theme::accent_ink())
 }
 
-/// Segmented control (GPUI `segments`, main.rs:2971): subtle track, white
-/// selected segment. Locked segments render without a press handler.
-fn segments(
-    id: &'static str,
-    options: &'static [&'static str],
-    selected: &str,
-    locked: bool,
-    on_change: impl Fn(&mut AppState, &mut Tx, &'static str) + Copy + 'static,
-) -> El {
-    let mut track = row()
-        .gap(2.0)
-        .padding(2.0)
-        .radius(theme::R_BTN)
-        .fill(theme::surface_subtle())
-        .border(1.0, theme::border());
-    for (i, label) in options.iter().enumerate() {
-        let is_selected = *label == selected;
-        let seg = row()
-            .key(format!("{id}-{i}"))
-            .role("button")
-            .label(*label)
-            .focusable(!locked)
-            .justify_center()
-            .center_y()
-            .min_w(62.0)
-            .h(24.0)
-            .px(11.0)
-            .radius(R_THUMB)
-            .fill(if is_selected {
-                theme::surface()
-            } else {
-                theme::surface_subtle()
-            })
-            .shadow(
-                if is_selected { 1.0 } else { 0.0 },
-                if is_selected { 3.0 } else { 0.0 },
-                theme::shadow_color(),
-            )
-            .child(
-                text(*label)
-                    .font(TextStyle::new(
-                        theme::TEXT_ROW,
-                        if is_selected { 500.0 } else { 400.0 },
-                    ))
-                    .color(if is_selected { theme::ink() } else { theme::ink2() }),
-            );
-        let seg = if locked {
-            seg
-        } else {
-            seg.on_press(move |s: &mut AppState, tx: &mut Tx| on_change(s, tx, label))
-        };
-        track = track.child(seg);
-    }
-    track
-}
-
-// ---------------------------------------------------------------------------
 // Banner (GPUI `banner` + `unified_banner`, main.rs:1056-1172, 3020-3072)
 // ---------------------------------------------------------------------------
 
@@ -341,41 +259,19 @@ enum BannerKind {
     Success,
 }
 
-impl BannerKind {
-    fn colors(self) -> (Color, Color, Color) {
-        match self {
-            // No FAULT_BG token exists; keep GPUI's alpha-tint approach.
-            BannerKind::Fault => (
-                theme::fault(),
-                Color::srgba(0xDC353512),
-                Color::srgba(0xDC353547),
-            ),
-            BannerKind::Warning => (
-                theme::warning_ink(),
-                theme::warning_bg(),
-                Color::srgba(0x664D0340),
-            ),
-            BannerKind::Success => (
-                theme::success_ink(),
-                theme::success_bg(),
-                Color::srgba(0x0F513340),
-            ),
-        }
-    }
-}
-
 fn banner(kind: BannerKind, title: String, detail: Option<String>, actions: El) -> El {
-    let (dot, fill, border_color) = kind.colors();
-    let mut middle = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(
-            text(title)
-                .font(TextStyle::new(TEXT_BUTTON, 600.0))
-                .color(theme::ink())
-                .wrap(),
-        );
+    let glyph = if matches!(kind, BannerKind::Success) {
+        theme::CHECK
+    } else {
+        theme::WARNING
+    };
+    let mut middle = col().grow(1.0).min_w(0.0).gap(2.0).child(
+        text(title)
+            .wrap_anywhere()
+            .font(TextStyle::new(TEXT_BUTTON, 600.0))
+            .color(theme::ink())
+            .wrap(),
+    );
     if let Some(detail) = detail {
         middle = middle.child(
             text(detail)
@@ -392,9 +288,9 @@ fn banner(kind: BannerKind, title: String, detail: Option<String>, actions: El) 
         .px(12.0)
         .py(10.0)
         .radius(R_BANNER)
-        .fill(fill)
-        .border(1.0, border_color)
-        .child(el().size(8.0, 8.0).radius(theme::R_PILL).fill(dot))
+        .fill(theme::surface_subtle())
+        .border(1.0, theme::border())
+        .child(theme::symbol(glyph, 20., theme::ink()))
         .child(middle)
         .child(actions)
 }
@@ -439,8 +335,14 @@ fn unified_banner(s: &AppState, status: &SetupStatus, running: bool, building: b
                     BannerKind::Fault,
                     title,
                     detail,
-                    button_sm("banner-rebuild", "Rebuild QEMU")
-                        .on_press(|s: &mut AppState| s.start_qemu_build()),
+                    primary_action(
+                        "banner-rebuild",
+                        "Rebuild QEMU",
+                        primary_label("Rebuild QEMU"),
+                        false,
+                        AppState::start_qemu_build,
+                    )
+                    .h(36.),
                 ));
             }
         }
@@ -453,18 +355,20 @@ fn unified_banner(s: &AppState, status: &SetupStatus, running: bool, building: b
                 BannerKind::Warning,
                 format!("Version {tag} is available."),
                 Some("Downloads and installs in the background.".to_string()),
-                row().center_y().gap(8.0).child(
-                    button_sm("banner-download", "Download & install").on_press(
+                row()
+                    .center_y()
+                    .gap(8.0)
+                    .child(button_sm("banner-download", "Download & install").on_press(
                         move |s: &mut AppState| {
                             // Action #12 — published by WP3 for this banner
                             // (views/setup.rs::start_update_install).
                             crate::views::setup::start_update_install(s, info.clone());
                         },
+                    ))
+                    .child(
+                        button_ghost_sm("banner-later", "Later")
+                            .on_press(|s: &mut AppState| s.update_dismissed = true),
                     ),
-                ).child(
-                    button_ghost_sm("banner-later", "Later")
-                        .on_press(|s: &mut AppState| s.update_dismissed = true),
-                ),
             ))
         }
         UpdateState::Downloading(tag) => Some(banner(
@@ -493,163 +397,6 @@ fn unified_banner(s: &AppState, status: &SetupStatus, running: bool, building: b
 }
 
 // ---------------------------------------------------------------------------
-// Readiness rail (GPUI `readiness_rail`, main.rs:1174-1325)
-// ---------------------------------------------------------------------------
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Step {
-    Done,
-    Now,
-    Warn,
-    Run,
-    Pending,
-    Spin,
-}
-
-fn step_circle(step: Step, number: &str) -> El {
-    let (ring, fill, ink, glyph) = match step {
-        Step::Done => (
-            theme::success_ink(),
-            theme::success_ink(),
-            theme::bg(),
-            "✓".to_string(),
-        ),
-        Step::Now => (theme::ink(), theme::bg(), theme::ink(), number.to_string()),
-        Step::Warn => (
-            theme::warning_ink(),
-            theme::bg(),
-            theme::warning_ink(),
-            "!".to_string(),
-        ),
-        Step::Run => (
-            theme::success_ink(),
-            theme::bg(),
-            theme::success_ink(),
-            "●".to_string(),
-        ),
-        Step::Pending => (
-            theme::border_strong(),
-            theme::bg(),
-            theme::ink3(),
-            number.to_string(),
-        ),
-        Step::Spin => (theme::ink(), theme::bg(), theme::ink(), "↻".to_string()),
-    };
-    row()
-        .size(16.0, 16.0)
-        .justify_center()
-        .center_y()
-        .radius(theme::R_PILL)
-        .border(1.0, ring)
-        .fill(fill)
-        .child(
-            text(glyph)
-                .font(TextStyle::new(9.0, 600.0).mono())
-                .color(ink),
-        )
-}
-
-fn step_label(step: Step, label: &str) -> El {
-    let color = match step {
-        Step::Done | Step::Run => theme::ink2(),
-        Step::Now | Step::Warn | Step::Spin => theme::ink(),
-        Step::Pending => theme::ink3(),
-    };
-    text(label.to_string())
-        .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-        .color(color)
-        .nowrap()
-}
-
-fn rail_connector(done: bool) -> El {
-    el()
-        .grow(1.0)
-        .h(1.0)
-        .ml(10.0)
-        .mr(10.0)
-        .fill(if done { theme::success_ink() } else { theme::border() })
-}
-
-fn rail_step(step: Step, number: &str, label: &str) -> El {
-    row()
-        .center_y()
-        .gap(7.0)
-        .child(step_circle(step, number))
-        .child(step_label(step, label))
-}
-
-fn readiness_rail(s: &AppState, status: &SetupStatus, running: bool, building: bool) -> El {
-    let fast = s.config.arch == EmulationArch::FastUsermode;
-    let assets_done = status.firmware_ready;
-
-    let step1 = if assets_done {
-        Step::Done
-    } else if status.action_state == ActionState::SetupRequired {
-        Step::Warn
-    } else {
-        Step::Now
-    };
-
-    let (step2_label, step2): (String, Step) = if fast {
-        let probe_ready = s.fast_probe.as_ref().is_some_and(|p| p.ready);
-        if !assets_done {
-            ("Fast prerequisites".to_string(), Step::Pending)
-        } else if s.probing {
-            ("Checking Fast prerequisites…".to_string(), Step::Spin)
-        } else if probe_ready {
-            ("Fast prerequisites".to_string(), Step::Done)
-        } else {
-            ("Fast prerequisites".to_string(), Step::Warn)
-        }
-    } else {
-        let health_bad = matches!(
-            s.qemu_health,
-            Some(QemuHealth::Outdated(_)) | Some(QemuHealth::MissingPatches(_))
-        );
-        (
-            "Patched QEMU".to_string(),
-            if !assets_done {
-                Step::Pending
-            } else if building {
-                Step::Now
-            } else if !status.qemu_ready {
-                Step::Now
-            } else if health_bad {
-                Step::Warn
-            } else {
-                Step::Done
-            },
-        )
-    };
-
-    let ready = if fast {
-        assets_done && !s.probing && s.fast_probe.as_ref().is_some_and(|p| p.ready)
-    } else {
-        status.action_state == ActionState::Ready
-    };
-    let step3 = if running {
-        Step::Run
-    } else if ready {
-        Step::Now
-    } else {
-        Step::Pending
-    };
-
-    row()
-        .w_full()
-        .center_y()
-        .mt(12.0)
-        .child(rail_step(step1, "1", "Assets"))
-        .child(rail_connector(step1 == Step::Done))
-        .child(rail_step(step2, "2", &step2_label))
-        .child(rail_connector(step2 == Step::Done))
-        .child(rail_step(step3, "3", "Launch"))
-}
-
-// ---------------------------------------------------------------------------
-// Display well (GPUI `display_well`, main.rs:1327-1657)
-// ---------------------------------------------------------------------------
-
 fn well_title(dot: Option<Color>, title: &str) -> El {
     let mut r = row().w_full().center_y().gap(8.0);
     if let Some(color) = dot {
@@ -665,7 +412,7 @@ fn well_title(dot: Option<Color>, title: &str) -> El {
 
 fn well_sub(content: &str) -> El {
     text(content.to_string())
-        .font(TextStyle::new(theme::TEXT_BODY, 400.0).lh(18.0))
+        .font(TextStyle::new(13., 400.0).lh(18.0))
         .color(theme::ink2())
         .mt(4.0)
         .wrap()
@@ -673,33 +420,6 @@ fn well_sub(content: &str) -> El {
 
 fn action_row(children: El) -> El {
     row().w_full().center_y().gap(10.0).mt(12.0).child(children)
-}
-
-/// Meta strip at the bottom of the display well: label/value pairs
-/// (GPUI `meta_strip`, main.rs:3108).
-fn meta_strip(items: [(&'static str, String); 3]) -> El {
-    let mut strip = row().w_full().gap(18.0).pt(12.0);
-    for (label, value) in items {
-        strip = strip.child(
-            col()
-                .gap(2.0)
-                .child(
-                    text(label)
-                        .font(TextStyle::new(theme::TEXT_HINT, 400.0))
-                        .color(theme::ink3()),
-                )
-                .child(
-                    text(value)
-                        .font(TextStyle::new(theme::TEXT_ROW, 500.0))
-                        .color(theme::ink()),
-                ),
-        );
-    }
-    col()
-        .w_full()
-        .mt(14.0)
-        .child(hairline())
-        .child(strip)
 }
 
 /// 4pt progress bar. `Some(fraction)` renders a determinate fill parsed from
@@ -718,23 +438,19 @@ fn progress_bar(fraction: Option<f32>) -> El {
             let f = f.clamp(0.0, 1.0);
             track
                 .child(
-                    el()
-                        .grow(f)
+                    el().grow(f)
                         .h_full()
                         .radius(theme::R_PILL)
                         .fill(theme::ink()),
                 )
                 .child(el().grow(1.0 - f))
         }
-        None => col()
-            .w_full()
-            .child(track)
-            .child(
-                text("Working…")
-                    .font(TextStyle::new(theme::TEXT_HINT, 400.0).lh(16.0))
-                    .color(theme::ink3())
-                    .mt(4.0),
-            ),
+        None => col().w_full().child(track).child(
+            text("Working…")
+                .font(TextStyle::new(theme::TEXT_HINT, 400.0).lh(16.0))
+                .color(theme::ink3())
+                .mt(4.0),
+        ),
     }
 }
 
@@ -776,7 +492,44 @@ fn mode_hint(mode: &str) -> &'static str {
     }
 }
 
-fn display_well(s: &AppState, status: &SetupStatus, running: bool, building: bool, armed: bool) -> El {
+// Identify the target and its health with the NAC display proportions,
+// two side zones and the physical shortcut strip below the screen.
+fn head_unit(rebuild: bool) -> El {
+    use rune::{canvas, LineCap, Shape};
+    let ink = if rebuild {
+        theme::ink()
+    } else {
+        theme::accent()
+    };
+    let path = if rebuild {
+        "M26 7v5m0 3v.3"
+    } else {
+        "M21 11l3.5 3.5L31 8"
+    };
+    canvas(
+        Shape::new()
+            .view_box(52., 29.)
+            .stroke_svg(
+                "M5 2H47Q50 2 50 5V17Q50 20 47 20H5Q2 20 2 17V5Q2 2 5 2ZM10 3V19M42 3V19",
+                2.,
+                LineCap::Round,
+                ink,
+            )
+            .stroke_svg("M7 25h5m3 0h5m3 0h6m3 0h5m3 0h5", 2., LineCap::Round, ink)
+            .stroke_svg(path, 2.4, LineCap::Round, ink),
+    )
+    .size(52., 29.)
+    .help(crate::APP_TITLE)
+}
+
+pub(crate) fn needs_rebuild(s: &AppState) -> bool {
+    matches!(
+        s.qemu_health,
+        Some(QemuHealth::MissingPatches(_) | QemuHealth::Outdated(_))
+    )
+}
+
+fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, armed: bool) -> El {
     let fast = s.config.arch == EmulationArch::FastUsermode;
     let emu_snap = s.emu_proc.snapshot();
     let build_snap = s.build_proc.snapshot();
@@ -795,13 +548,9 @@ fn display_well(s: &AppState, status: &SetupStatus, running: bool, building: boo
 
     let mut well = col()
         .w_full()
-        .mt(14.0)
-        .padding(WELL_PAD)
-        .radius(theme::R_CARD)
-        .fill(theme::surface())
-        .border(1.0, theme::border())
-        .shadow(2.0, 8.0, theme::shadow_color());
-
+        .px(theme::GUTTER)
+        .py(20.)
+        .fill(theme::surface_subtle());
     if running {
         let elapsed = s
             .launch_instant
@@ -818,10 +567,13 @@ fn display_well(s: &AppState, status: &SetupStatus, running: bool, building: boo
                         button_stop("well-stop", "Stop emulator")
                             .on_press(|s: &mut AppState| s.shutdown()),
                     )
-                    .child(
-                        button("well-open-controls", "Open controls")
-                            .on_press(|s: &mut AppState| s.act_open_controls()),
-                    )
+                    .child(primary_action(
+                        "well-open-controls",
+                        "Open controls",
+                        primary_label("Open controls"),
+                        false,
+                        AppState::act_open_controls,
+                    ))
                     .child(el().grow(1.0))
                     .child(
                         text(elapsed)
@@ -862,7 +614,10 @@ fn display_well(s: &AppState, status: &SetupStatus, running: bool, building: boo
                     .on_press(|s: &mut AppState| s.shutdown()),
             ));
     } else if !status.firmware_ready {
-        if fast || status.action_state == ActionState::MissingFirmware {
+        if fast
+            || status.action_state == ActionState::MissingFirmware
+            || (status.firmware_path.is_none() && s.config.firmware_dir.is_empty())
+        {
             well = well
                 .child(well_title(None, "Set up your Wave 4 assets"))
                 .child(well_sub(
@@ -958,11 +713,11 @@ fn display_well(s: &AppState, status: &SetupStatus, running: bool, building: boo
                 |s: &mut AppState| s.start_emulator(),
             ));
             if let Some(path) = log_path {
-                actions = actions.child(
-                    button_ghost("well-open-log", "Open log").on_press(move |_: &mut AppState, tx: &mut Tx| {
+                actions = actions.child(button_ghost("well-open-log", "Open log").on_press(
+                    move |_: &mut AppState, tx: &mut Tx| {
                         let _ = tx.open_url(&file_url(&path));
-                    }),
-                );
+                    },
+                ));
             }
             well = well
                 .child(well_title(
@@ -974,80 +729,80 @@ fn display_well(s: &AppState, status: &SetupStatus, running: bool, building: boo
                 ))
                 .child(action_row(actions));
         } else {
-            let qemu_meta = if fast {
-                if s.fast_probe.as_ref().is_some_and(|p| p.ready) {
-                    "Fast · ready".to_string()
-                } else {
-                    "Fast · unavailable".to_string()
-                }
+            let rebuild = !fast
+                && needs_rebuild(s)
+                && s.error_message.is_none()
+                && !matches!(s.update_state, UpdateState::Error(_));
+            let ink = if rebuild {
+                theme::ink()
             } else {
-                match &s.qemu_health {
-                    Some(QemuHealth::Current) => "Patched · current".to_string(),
-                    Some(QemuHealth::MissingPatches(_)) | Some(QemuHealth::Outdated(_)) => {
-                        "Needs rebuild".to_string()
-                    }
-                    None => {
-                        if status.qemu_ready {
-                            "Current".to_string()
-                        } else {
-                            "Not installed".to_string()
-                        }
-                    }
-                }
+                theme::accent_ink()
             };
             let launch_content = row()
                 .center_y()
-                .gap(6.0)
-                .child(primary_label("Launch"))
+                .gap(10.)
                 .child(
-                    text("⌘↩")
-                        .font(TextStyle::new(TEXT_MONO, 500.0).mono())
-                        .color(Color::srgba(0xFFFFFF99)),
+                    rune::canvas(
+                        rune::Shape::new()
+                            .view_box(16., 16.)
+                            .fill_svg("M3 1L15 8L3 15Z", ink),
+                    )
+                    .size(15., 15.),
+                )
+                .child(label("Launch", 15., 600., ink))
+                .child(
+                    text(if cfg!(target_os = "macos") {
+                        "⌘↩"
+                    } else {
+                        "Ctrl ↩"
+                    })
+                    .font(TextStyle::new(12., 500.))
+                    .color(ink),
                 );
-            let mut actions = row()
-                .center_y()
-                .gap(10.0)
-                .child(primary_action(
-                    "primary",
-                    "Launch",
-                    launch_content,
-                    armed,
-                    |s: &mut AppState| s.start_emulator(),
-                ))
-                .child(el().grow(1.0));
-            if !fast {
-                actions = actions.child(
-                    button_ghost_sm("well-rebuild", "Rebuild QEMU")
-                        .on_press(|s: &mut AppState| s.start_qemu_build()),
-                );
-            }
-            let assets_meta = if fast {
-                if s.probing {
-                    "Checking…".to_string()
-                } else if s.fast_probe.as_ref().is_some_and(|p| p.ready) {
-                    "Probe ready".to_string()
-                } else if s.fast_probe.is_some() {
-                    "Probe failed".to_string()
-                } else {
-                    "Folder set".to_string()
-                }
-            } else if status.firmware_ready {
-                "Validated".to_string()
+            let title = if rebuild {
+                "Needs rebuild"
             } else {
-                "Needs setup".to_string()
+                "Ready to launch"
             };
-            well = well
-                .child(well_title(Some(theme::ink()), "Ready to launch"))
-                .child(well_sub(&summary))
-                .child(action_row(actions))
-                .child(meta_strip([
-                    ("Assets", assets_meta),
-                    (if fast { "Fast" } else { "QEMU" }, qemu_meta),
-                    (
-                        "Last run",
-                        ui_logic::format_exit_summary(emu_snap.exit_code),
+            let label = col()
+                .grow(1.)
+                .min_w(0.)
+                .gap(3.)
+                .child(
+                    row().center_y().gap(12.).child(head_unit(rebuild)).child(
+                        text(title)
+                            .font(TextStyle::new(27., 650.))
+                            .color(theme::ink()),
                     ),
-                ]));
+                )
+                .child(well_sub(&summary));
+            let launch = primary_action(
+                "primary",
+                "Launch",
+                launch_content,
+                armed,
+                AppState::start_emulator,
+            )
+            .min_w(150.);
+            // Preserve the launch preflight shortcut. Give the repair action
+            // visual priority while the cached health check is failing.
+            let launch = if rebuild {
+                launch
+                    .fill(theme::surface())
+                    .border(1., theme::border_strong())
+                    .hover(theme::selection())
+                    .press(theme::border())
+            } else {
+                launch
+            };
+            well = well.child(
+                row()
+                    .w_full()
+                    .center_y()
+                    .gap(12.)
+                    .child(label)
+                    .child(launch),
+            );
         }
     } else {
         // Native only: assets ready but the patched QEMU is missing
@@ -1156,7 +911,7 @@ fn boot_changed(s: &mut AppState, tx: &mut Tx, choice: &'static str) {
 // Option rows (GPUI main.rs:1659-1851)
 // ---------------------------------------------------------------------------
 
-fn assets_row(s: &AppState, status: &SetupStatus, locked: bool) -> El {
+fn assets_row(s: &AppState, status: &SetupStatus, locked: bool, compact: bool) -> El {
     let firmware = status
         .firmware_path
         .as_ref()
@@ -1172,7 +927,7 @@ fn assets_row(s: &AppState, status: &SetupStatus, locked: bool) -> El {
             clear.on_press(clear_firmware)
         });
     }
-    let prepare = button_ghost_sm("assets-prepare", "Prepare…");
+    let prepare = button_ghost_sm("assets-prepare", "Prepare…").help(FIRMWARE_HINT);
     row_el = row_el.child(if locked {
         prepare
     } else {
@@ -1182,65 +937,19 @@ fn assets_row(s: &AppState, status: &SetupStatus, locked: bool) -> El {
     row_el = row_el.child(if locked {
         choose
     } else {
-        choose.on_press(pick_folder("Select Firmware / Assets Folder", apply_firmware))
+        choose.on_press(pick_folder(
+            "Select Firmware / Assets Folder",
+            apply_firmware,
+        ))
     });
     let mut block = col().w_full().child(row_el);
-    if !locked {
+    if !locked && !compact {
         block = block.child(row_hint(FIRMWARE_HINT).mb(8.0));
     }
     block.child(hairline())
 }
 
-fn architecture_row(s: &AppState, fast: bool, locked: bool) -> El {
-    let segs = segments(
-        "architecture",
-        EmulationArch::LABELS,
-        s.config.arch.label(),
-        locked,
-        arch_changed,
-    );
-    let mut block = col().w_full().child(option_row("Architecture").child(segs));
-    if !locked {
-        block = block
-            .child(row_hint("Native runs stock ARMv7 Linux 3.10 with warm snapshots (~2 s resume)."))
-            .child(row_hint(
-                "Fast uses a hardware-assisted Linux 6.6 VM and static qemu-arm for speed.",
-            ))
-            .child(row_hint("macOS HVF uses software graphics over VNC. No OpenGL/virgl acceleration.").mb(8.0));
-        if fast {
-            let status_text = if s.probing {
-                "Checking Fast prerequisites…".to_string()
-            } else {
-                FastProbe::status(s.fast_probe.as_ref())
-            };
-            block = block.child(
-                text(status_text)
-                    .font(TextStyle::new(theme::TEXT_HINT, 400.0).lh(16.0))
-                    .color(if s.probing {
-                        theme::ink3()
-                    } else {
-                        theme::warning_ink()
-                    })
-                    .ml(HINT_INDENT)
-                    .mb(8.0)
-                    .wrap(),
-            );
-        }
-    }
-    block.child(hairline())
-}
-
-fn boot_row(s: &AppState, locked: bool) -> El {
-    let mode = boot_mode(&s.config);
-    let segs = segments("mode", &["Full OS", "Light", "Resume"], &mode, locked, boot_changed);
-    let mut block = col().w_full().child(option_row("Boot").child(segs));
-    if !locked {
-        block = block.child(row_hint(mode_hint(&mode)).mb(8.0));
-    }
-    block.child(hairline())
-}
-
-fn hooks_row(s: &AppState, locked: bool) -> El {
+fn hooks_row(s: &AppState, locked: bool, compact: bool) -> El {
     let dir = s.config.guest_hook_dir.clone();
     let empty = dir.trim().is_empty();
     let hooks = runner::list_guest_hooks(&dir);
@@ -1281,68 +990,329 @@ fn hooks_row(s: &AppState, locked: bool) -> El {
             clear.on_press(clear_guest_hooks)
         });
     }
-    let choose = button_sm("hooks-choose", if empty { "Add…" } else { "Choose…" }).min_w(76.0);
+    let choose = button_sm("hooks-choose", if empty { "Add…" } else { "Choose…" })
+        .min_w(76.0)
+        .help(HOOKS_HINT);
     row_el = row_el.child(if locked {
         choose
     } else {
         choose.on_press(pick_folder("Select Guest Hooks Folder", apply_guest_hooks))
     });
     let mut block = col().w_full().child(row_el);
-    if !locked {
+    if !locked && !compact {
         block = block.child(row_hint(HOOKS_HINT).mb(8.0));
     }
-    block.child(hairline())
+    block
 }
 
 // ---------------------------------------------------------------------------
-// Main view assembly (GPUI `main_view`, main.rs:997-1054)
-// ---------------------------------------------------------------------------
+fn label(copy: impl Into<String>, size: f32, weight: f32, color: Color) -> El {
+    text(copy.into())
+        .font(TextStyle::new(size, weight))
+        .color(color)
+}
 
-pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
-    // The shared chrome (header / logs drawer / footer) and the focus ring
-    // are rendered by the shell (main.rs) around this view — integration
-    // pass hoist, spec §1.1.
+fn heading(title: &str) -> El {
+    label(title, 16., 600., theme::ink())
+}
+
+fn tool(key: &str, title: &str, shortcut: &'static str, icon: &str, run: fn(&mut AppState)) -> El {
+    row()
+        .key(key)
+        .role("button")
+        .label(title)
+        .focusable(true)
+        .w_full()
+        .h(42.)
+        .center_y()
+        .gap(10.)
+        .px(8.)
+        .radius(theme::R_BTN)
+        .hover(theme::surface_subtle())
+        .press(theme::selection())
+        .child(theme::symbol(icon, 19., theme::ink2()))
+        .child(label(title, 14., 500., theme::ink()))
+        .child(el().grow(1.))
+        .child(crate::kbd(shortcut))
+        .on_press(run)
+}
+
+fn tools(s: &AppState, status: &SetupStatus, fast: bool, locked: bool, compact: bool) -> El {
+    let mac = cfg!(target_os = "macos");
+    let mut side = col()
+        .w(180.)
+        .gap(2.)
+        .child(tool(
+            "header-controls",
+            "Controls",
+            if mac { "⌘K" } else { "Ctrl K" },
+            theme::WHEEL,
+            AppState::act_open_controls,
+        ))
+        .child(tool(
+            "header-settings",
+            "Settings",
+            if mac { "⌘," } else { "Ctrl ," },
+            theme::ADJUST,
+            AppState::act_open_settings,
+        ))
+        .child(tool(
+            "logs-toggle",
+            "Logs",
+            if mac { "⌘L" } else { "Ctrl L" },
+            theme::LOG,
+            AppState::act_toggle_logs,
+        ))
+        .child(hairline().mt(10.).mb(10.));
+    let fact = |name: &str, value: String| {
+        col()
+            .w_full()
+            .px(8.)
+            .py(5.)
+            .gap(3.)
+            .child(label(name, 12.5, 400., theme::ink3()))
+            .child(label(value, 14., 500., theme::ink()).wrap())
+    };
+    let health_bad = needs_rebuild(s);
+    let (name, value) = if fast {
+        (
+            "Fast prerequisites",
+            if s.probing {
+                "Checking…"
+            } else if s.fast_probe.as_ref().is_some_and(|p| p.ready) {
+                "Fast · ready"
+            } else {
+                "Fast · unavailable"
+            },
+        )
+    } else {
+        (
+            if health_bad { "Patched QEMU" } else { "QEMU" },
+            if !status.qemu_ready {
+                "Not installed"
+            } else if health_bad {
+                "Needs rebuild"
+            } else if s.qemu_health.is_some() {
+                "Patched · current"
+            } else {
+                "Current"
+            },
+        )
+    };
+    let assets = if !status.firmware_ready {
+        "Needs setup"
+    } else if !fast {
+        "Validated"
+    } else if s.probing {
+        "Checking…"
+    } else if s.fast_probe.as_ref().is_some_and(|p| p.ready) {
+        "Probe ready"
+    } else if s.fast_probe.is_some() {
+        "Probe failed"
+    } else {
+        "Folder set"
+    };
+    if !compact || health_bad {
+        side = side.child(fact("Assets", assets.into()).key("asset-status"));
+    }
+    side = side.child(fact(name, value.into()).help(if fast {
+        "Fast prerequisites"
+    } else {
+        "Patched QEMU"
+    }));
+    if !fast && status.action_state == ActionState::Ready && !locked && !health_bad {
+        side =
+            side.child(row().key("qemu-action").pl(8.).child(
+                button_sm("well-rebuild", "Rebuild QEMU").on_press(AppState::start_qemu_build),
+            ));
+    }
+    side.child(fact(
+        "Last run",
+        ui_logic::format_exit_summary(s.emu_proc.snapshot().exit_code),
+    ))
+}
+
+fn choice(id: String, title: &str, hint: &str, on: bool, locked: bool, detail: bool) -> El {
+    let mut copy = col().grow(1.).min_w(0.).gap(3.).child(label(
+        title,
+        14.,
+        if on { 600. } else { 500. },
+        if on { theme::accent() } else { theme::ink() },
+    ));
+    if detail {
+        copy = copy.child(hint_text(hint));
+    }
+    let button = row()
+        .key(id)
+        .role("radio")
+        .label(title)
+        .help(hint)
+        .checked(on)
+        .focusable(!locked)
+        .disabled(locked)
+        .center_y()
+        .w_full()
+        .gap(10.)
+        .px(10.)
+        .py(if detail { 8. } else { 7. })
+        .radius(theme::R_BTN)
+        .fill(if on {
+            theme::selection()
+        } else {
+            theme::surface()
+        })
+        .hover(if on {
+            theme::selection()
+        } else {
+            theme::surface_subtle()
+        })
+        .press(theme::border());
+    let mut radio = row()
+        .size(15., 15.)
+        .center_y()
+        .justify_center()
+        .radius(8.)
+        .border(
+            1.5,
+            if on {
+                theme::accent()
+            } else {
+                theme::border_strong()
+            },
+        );
+    if on {
+        radio = radio.child(el().size(7., 7.).radius(4.).fill(theme::accent()));
+    }
+    button.child(radio).child(copy)
+}
+
+fn modes(s: &AppState, fast: bool, locked: bool, compact: bool, brief: bool) -> El {
+    let mut left = col()
+        .grow(1.)
+        .min_w(0.)
+        .gap(3.)
+        .child(heading("Architecture").mb(5.));
+    let hints = [
+        "Native runs stock ARMv7 Linux 3.10 with warm snapshots (~2 s resume).",
+        "Fast uses a hardware-assisted Linux 6.6 VM and static qemu-arm for speed.",
+    ];
+    for (i, &arch) in EmulationArch::LABELS.iter().enumerate() {
+        let c = choice(
+            format!("architecture-{i}"),
+            arch,
+            hints[i],
+            arch == s.config.arch.label(),
+            locked,
+            fast && !compact,
+        );
+        left = left.child(if locked {
+            c
+        } else {
+            c.on_press(move |s: &mut AppState, tx: &mut Tx| arch_changed(s, tx, arch))
+        });
+    }
+    if fast {
+        left = left.child(
+            hint_text("macOS HVF uses software graphics over VNC. No OpenGL/virgl acceleration.")
+                .mt(8.),
+        );
+        if s.fast_probe.as_ref().is_some_and(|p| p.ready) {
+            left = left.child(hint_text(&FastProbe::status(s.fast_probe.as_ref())));
+        }
+    } else {
+        let mode = boot_mode(&s.config);
+        left = left.child(heading("Boot").mt(14.).mb(5.));
+        for (i, item) in ["Full OS", "Light", "Resume"].into_iter().enumerate() {
+            let c = choice(
+                format!("mode-{i}"),
+                item,
+                mode_hint(item),
+                item == mode,
+                locked,
+                !compact && (!brief || item == mode),
+            );
+            left = left.child(if locked {
+                c
+            } else {
+                c.on_press(move |s: &mut AppState, tx: &mut Tx| boot_changed(s, tx, item))
+            });
+        }
+    }
+    left
+}
+
+pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let running = s.emu_proc.snapshot().running;
     let building = s.build_proc.snapshot().running;
     let locked = running || building;
-    let armed = s.focus_should_be_armed();
     let status = s.status();
     let fast = s.config.arch == EmulationArch::FastUsermode;
-
-    let mut body = col()
+    let height = cx.window_size().1;
+    let banner = unified_banner(s, status, running, building);
+    let compact = height < 660.
+        || locked
+        || !status.firmware_ready
+        || (fast && !s.fast_probe.as_ref().is_some_and(|p| p.ready));
+    let brief = banner.is_some()
+        || height < 710.
+        || status.action_state != ActionState::Ready
+        || s.emu_proc.snapshot().exit_code.is_some_and(|n| n != 0);
+    let mut root = col()
+        .key("session")
         .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(ScrollSpec::default())
+        .grow(1.)
+        .min_h(0.)
+        .child(session(
+            s,
+            status,
+            running,
+            building,
+            s.focus_should_be_armed(),
+        ))
+        .child(hairline());
+    if let Some(banner) = banner {
+        root = root.child(col().key("alert").w_full().px(theme::GUTTER).child(banner));
+    }
+    if s.logs_open {
+        return root.child(crate::logs_panel(s));
+    }
+    let mut content = col()
+        .w_full()
         .px(theme::GUTTER)
-        .pb(12.0);
-
-    if let Some(banner) = unified_banner(s, status, running, building) {
-        body = body.child(banner);
-    }
-    body = body.child(readiness_rail(s, status, running, building));
-    body = body.child(display_well(s, status, running, building, armed));
-
-    let mut rows = col().w_full().mt(16.0).child(hairline());
-    rows = rows.child(assets_row(s, status, locked));
-    rows = rows.child(architecture_row(s, fast, locked));
-    if !fast {
-        rows = rows.child(boot_row(s, locked));
-    }
-    rows = rows.child(hooks_row(s, locked));
-    let rows = if locked { rows.opacity(0.5) } else { rows };
-    body = body.child(rows);
-
-    if let Some(note) = ui_logic::options_lock_note(running, building) {
-        body = body.child(
-            text(note)
-                .font(TextStyle::new(theme::TEXT_HINT, 400.0).lh(16.0))
-                .color(theme::ink3())
-                .mt(8.0)
-                .wrap(),
+        .py(if compact {
+            12.
+        } else if brief {
+            14.
+        } else {
+            20.
+        })
+        .child(
+            row()
+                .w_full()
+                .gap(20.)
+                .child(modes(s, fast, locked, compact, brief))
+                .child(el().w(1.).fill(theme::border()))
+                .child(tools(s, status, fast, locked, compact || brief)),
         );
+    if let Some(note) = ui_logic::options_lock_note(running, building) {
+        content = content.child(hint_text(note).mt(8.));
     }
-
-    // Body only: the shell wraps this in the shared chrome (spec §1.1).
-    body
+    let short_files = compact || (brief && height < 710.);
+    let inputs = col()
+        .w_full()
+        .disabled(locked)
+        .child(assets_row(s, status, locked, short_files))
+        .child(hooks_row(s, locked, short_files));
+    content = content
+        .child(hairline().mt(if compact { 8. } else { 16. }).mb(6.))
+        .child(inputs);
+    root.child(
+        col()
+            .w_full()
+            .grow(1.)
+            .min_h(0.)
+            .key("workspace")
+            .scroll(ScrollSpec::default())
+            .child(content.key("main-content")),
+    )
 }

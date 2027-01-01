@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Setup + updater view — WP3 (spec §1.5, §5.4–5.5, actions #8–13).
 //!
-//! Ported from the GPUI `setup_view` (launcher-rs/src/main.rs:2037-2511) with
-//! identical user-facing copy and behavior, restyled onto the light theme
-//! tokens (docs/RUNE-PORT.md "Design reference"): near-white background,
-//! white cards, hairline dividers, flat ACCENT fill for the one primary
-//! action per screen (the guided prepare flow), neutral buttons elsewhere.
-//! Per the lead's style freeze no gradients are used anywhere; a separate
-//! design pass will restyle these views.
+//! The online path shares the output picker and replaces the local checklist.
 //!
 //! Rendering is pure: everything comes from `AppState` (spec §9.2). Actions
 //! are free functions over `&mut AppState` because the shared state contract
@@ -36,7 +30,7 @@
 use std::path::PathBuf;
 
 use rune::tok::{Family, TextStyle};
-use rune::{Color, Cx, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
+use rune::{col, el, row, text, Color, Cx, El, FileDialogOptions, ScrollSpec, Tx};
 
 use crate::runner;
 use crate::state::{
@@ -87,22 +81,18 @@ fn hint_text(content: &str) -> El {
     para_text(content, theme::TEXT_HINT, 400.0, theme::ink3())
 }
 
-/// White card container used for the wells (source check, online, report).
-fn card() -> El {
+fn panel() -> El {
     col()
         .w_full()
-        .padding(theme::CARD_PAD)
-        .gap(8.0)
-        .radius(theme::R_CARD)
-        .fill(theme::surface())
-        .border(1.0, theme::border())
-        .shadow(2.0, 8.0, theme::shadow_color())
+        .padding(12.)
+        .gap(6.)
+        .radius(theme::R_BTN)
+        .fill(theme::surface_subtle())
 }
 
 /// Small neutral button ("Choose…", "Open dump guide ↗").
 fn button_small(key: &'static str, label: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .focusable(true)
@@ -111,28 +101,30 @@ fn button_small(key: &'static str, label: &str) -> El {
         .min_w(76.0)
         .radius(theme::R_BTN)
         .fill(theme::surface())
+        .hover(theme::selection())
+        .press(theme::border())
         .border(1.0, theme::border_strong())
         .child(label_text(label, theme::TEXT_ROW, 600.0, theme::ink()))
 }
 
 /// Ghost button ("Clear", "Dismiss", "Back", "Copy report").
 fn button_ghost(key: &'static str, label: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .focusable(true)
         .px(10.0)
         .py(5.0)
         .radius(theme::R_BTN)
+        .hover(theme::surface_subtle())
+        .press(theme::selection())
         .child(label_text(label, theme::TEXT_ROW, 600.0, theme::ink2()))
 }
 
 /// The one primary action of the screen (guided prepare flow): flat ACCENT
-/// fill — no gradients (lead style freeze; restyle pass pending).
+/// fill and a white label.
 fn button_primary(key: &'static str, label: &str) -> El {
-    el()
-        .key(key)
+    el().key(key)
         .role("button")
         .label(label)
         .focusable(true)
@@ -140,23 +132,14 @@ fn button_primary(key: &'static str, label: &str) -> El {
         .py(9.0)
         .radius(theme::R_BTN)
         .fill(theme::accent())
-        .child(label_text(label, theme::TEXT_ROW, 600.0, theme::accent_ink()))
-}
-
-/// Large neutral button (the online pipeline action) — plain surface fill and
-/// hairline border, no accent (lead style freeze; restyle pass pending).
-fn button_neutral(key: &'static str, label: &str) -> El {
-    el()
-        .key(key)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .px(18.0)
-        .py(9.0)
-        .radius(theme::R_BTN)
-        .fill(theme::surface())
-        .border(1.0, theme::border_strong())
-        .child(label_text(label, theme::TEXT_ROW, 600.0, theme::ink()))
+        .hover(theme::accent_hover())
+        .press(theme::pressed())
+        .child(label_text(
+            label,
+            theme::TEXT_ROW,
+            600.0,
+            theme::accent_ink(),
+        ))
 }
 
 /// Indeterminate progress indication: empty track + "Working…" caption.
@@ -166,34 +149,41 @@ fn progress_bar_indeterminate() -> El {
         .w_full()
         .gap(4.0)
         .child(
-            el()
-                .w_full()
+            el().w_full()
                 .h(4.0)
                 .radius(2.0)
                 .fill(theme::surface_subtle())
                 .border(1.0, theme::border()),
         )
-        .child(label_text("Working…", theme::TEXT_CAPTION, 400.0, theme::ink3()))
+        .child(label_text(
+            "Working…",
+            theme::TEXT_CAPTION,
+            400.0,
+            theme::ink3(),
+        ))
 }
 
 /// Status banner: tinted fill + hairline border + status dot + semibold title
 /// + optional detail line + action area (spec §1.2 `banner`, light tints).
-fn banner(fill: Color, border: Color, ink: Color, title: String, detail: Option<String>, action: El) -> El {
-    let mut body = col()
-        .w_full()
-        .gap(2.0)
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(el().size(8.0, 8.0).radius(4.0).fill(ink))
-                .child(
-                    el()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(para_text(&title, theme::TEXT_ROW, 600.0, ink)),
-                ),
-        );
+fn banner(
+    fill: Color,
+    border: Color,
+    ink: Color,
+    title: String,
+    detail: Option<String>,
+    action: El,
+) -> El {
+    let mut body = col().w_full().gap(2.0).child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .child(el().size(8.0, 8.0).radius(4.0).fill(ink))
+            .child(
+                el().grow(1.0)
+                    .min_w(0.0)
+                    .child(para_text(&title, theme::TEXT_ROW, 600.0, ink)),
+            ),
+    );
     if let Some(detail) = detail {
         body = body.child(para_text(&detail, theme::TEXT_HINT, 400.0, theme::ink2()));
     }
@@ -212,7 +202,7 @@ fn banner(fill: Color, border: Color, ink: Color, title: String, detail: Option<
 fn success_banner(title: String, detail: Option<String>, action: El) -> El {
     banner(
         theme::success_bg(),
-        Color::srgba(0x0F513233),
+        theme::border(),
         theme::success_ink(),
         title,
         detail,
@@ -222,8 +212,8 @@ fn success_banner(title: String, detail: Option<String>, action: El) -> El {
 
 fn fault_banner(title: String, detail: Option<String>, action: El) -> El {
     banner(
-        Color::srgba(0xDC355412),
-        Color::srgba(0xDC355447),
+        theme::surface_subtle(),
+        theme::border_strong(),
         theme::fault(),
         title,
         detail,
@@ -252,16 +242,15 @@ fn check_row(glyph: CheckGlyph, content: String) -> El {
         .w_full()
         .gap(8.0)
         .child(
-            el()
-                .w(14.0)
+            el().w(14.0)
                 .child(label_text(mark, theme::TEXT_ROW, 700.0, color)),
         )
-        .child(
-            el()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(para_text(&content, theme::TEXT_HINT, 400.0, theme::ink())),
-        )
+        .child(el().grow(1.0).min_w(0.0).child(para_text(
+            &content,
+            theme::TEXT_HINT,
+            400.0,
+            theme::ink(),
+        )))
 }
 
 /// Port of the GPUI `source_check_items` (launcher-rs/src/main.rs:1970-2035):
@@ -285,7 +274,10 @@ fn source_check_items(insp: &SourceInspection) -> Vec<(CheckGlyph, String)> {
         .missing
         .iter()
         .any(|m| m.contains("unpacked rootfs") || m.contains("rootfs parts"));
-    let has_ui = insp.missing.iter().any(|m| m.contains("authorized UI input"));
+    let has_ui = insp
+        .missing
+        .iter()
+        .any(|m| m.contains("authorized UI input"));
     let has_boot = insp.missing.iter().any(|m| m.contains("boot input"));
 
     if insp.firmware_root.is_some() {
@@ -333,20 +325,19 @@ fn path_value(path: &str, empty_text: &str) -> El {
         let shortened = ui_logic::shorten_home_path(path, dirs::home_dir().as_deref());
         let count = shortened.chars().count();
         if count > 36 {
-            format!("…{}", shortened.chars().skip(count - 35).collect::<String>())
+            format!(
+                "…{}",
+                shortened.chars().skip(count - 35).collect::<String>()
+            )
         } else {
             shortened
         }
     };
-    el()
-        .grow(1.0)
-        .min_w(0.0)
-        .truncate()
-        .child(
-            text(content)
-                .font(mono(theme::TEXT_HINT, 400.0))
-                .color(if empty { theme::ink3() } else { theme::ink2() }),
-        )
+    el().grow(1.0).min_w(0.0).truncate().child(
+        text(content)
+            .font(mono(theme::TEXT_HINT, 400.0))
+            .color(if empty { theme::ink3() } else { theme::ink2() }),
+    )
 }
 
 /// One guided Source/Output row: key column, mono path value, Clear (when
@@ -359,6 +350,7 @@ fn guided_path_row(
     path: &str,
     hint: &'static str,
     locked: bool,
+    primary: bool,
     on_choose: impl Fn(&mut AppState, &mut Tx) + 'static,
     on_clear: impl Fn(&mut AppState) + 'static,
 ) -> El {
@@ -369,8 +361,7 @@ fn guided_path_row(
         .center_y()
         .min_h(theme::ROW_H)
         .child(
-            el()
-                .w(104.0)
+            el().w(104.0)
                 .child(label_text(label, theme::TEXT_ROW, 500.0, theme::ink2())),
         )
         .child(path_value(path, "None"));
@@ -383,7 +374,11 @@ fn guided_path_row(
             clear.on_press(move |s: &mut AppState| on_clear(s))
         });
     }
-    let choose = button_small(choose_key, "Choose…");
+    let choose = if primary {
+        button_primary(choose_key, "Choose…").px(12.).py(5.)
+    } else {
+        button_small(choose_key, "Choose…")
+    };
     controls = controls.child(if locked {
         choose
     } else {
@@ -393,15 +388,10 @@ fn guided_path_row(
     let row_el = col()
         .w_full()
         .child(controls)
-        .child(el().w_full().h(1.0).fill(theme::border()))
-        .child(
-            el()
-                .pl(114.0)
-                .pb(8.0)
-                .child(hint_text(hint)),
-        );
+        .child(el().pl(114.0).pb(8.0).child(hint_text(hint)))
+        .child(crate::hairline());
     if locked {
-        row_el.opacity(0.5)
+        row_el.disabled(true)
     } else {
         row_el
     }
@@ -573,34 +563,33 @@ fn clear_setup_output(s: &mut AppState) {
 pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     let busy = s.setup_running || s.setup_online_running;
     let inspection = s.setup_inspection.as_ref();
-    let can_prepare = inspection.is_some_and(|i| i.can_prepare());
+    let source_ready = inspection.is_some_and(|i| i.can_prepare());
+    let output_missing = s.setup_output.trim().is_empty();
+    let can_prepare = source_ready && !output_missing;
     let report = s.setup_report.as_ref();
 
     let mut content = col().w_full().gap(0.0);
+    let online = s.online_expanded || s.setup_online_running;
 
     // Heading + intro copy (exact GPUI copy).
     content = content
-        .child(
-            el()
-                .pt(14.0)
-                .pb(4.0)
-                .child(label_text("Guided asset setup", theme::TEXT_TITLE, 700.0, theme::ink())),
-        )
-        .child(
-            el()
-                .pb(10.0)
-                .child(para_text(
-                    "Prepare from an authorized extracted Wave 4 tree or a prepared asset \
+        .child(el().pt(14.0).pb(4.0).child(label_text(
+            "Guided asset setup",
+            theme::TEXT_TITLE,
+            700.0,
+            theme::ink(),
+        )))
+        .child(el().pb(10.0).child(para_text(
+            "Prepare from an authorized extracted Wave 4 tree or a prepared asset \
                      folder below, or download and prepare directly from the official public \
                      update using the online pipeline.",
-                    theme::TEXT_BODY,
-                    400.0,
-                    theme::ink2(),
-                )),
-        );
+            theme::TEXT_BODY,
+            400.0,
+            theme::ink2(),
+        )));
 
     // Source / Output guided rows (dimmed while busy).
-    let mut rows = card().gap(0.0);
+    let mut rows = col().w_full().gap(8.);
     rows = rows
         .child(guided_path_row(
             "setup-source-clear",
@@ -610,6 +599,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             "Authorized source: firmware/w4-44.07.33.32 with extracted AUTO and unpacked \
              rootfs, or a complete prepared asset root.",
             busy,
+            !busy && report.is_none() && !online && !source_ready,
             pick_setup_source,
             clear_setup_source,
         ))
@@ -621,20 +611,21 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             "Choose a separate empty folder. Preparation copies files and creates new \
              emulator boot artifacts; it does not write to the source.",
             busy,
+            !busy && report.is_none() && (online || source_ready) && output_missing,
             pick_setup_output,
             clear_setup_output,
         ));
     content = content.child(rows);
 
     // Source check well (only when no report).
-    if report.is_none() {
-        content = content.child(
-            el()
-                .pt(14.0)
-                .pb(6.0)
-                .child(label_text("Source check", theme::TEXT_ROW, 600.0, theme::ink2())),
-        );
-        let mut well = card();
+    if report.is_none() && !online {
+        content = content.child(el().key("source-title").pt(14.0).pb(6.0).child(label_text(
+            "Source check",
+            theme::TEXT_ROW,
+            600.0,
+            theme::ink2(),
+        )));
+        let mut well = panel();
         match inspection {
             Some(insp) => {
                 let (dot_color, kind_text, status_text) = match insp.kind {
@@ -693,78 +684,101 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 }));
             }
         }
-        content = content.child(well);
+        content = content.child(well.key("local-checks"));
     }
 
     // Online official-update pipeline section (only when no report).
     if report.is_none() {
         content = content.child(
-            el()
-                .pt(14.0)
-                .pb(6.0)
-                .child(label_text(
-                    "Online: download from the official update",
-                    theme::TEXT_ROW,
-                    600.0,
-                    theme::ink2(),
-                )),
+            el().key("online-title").pt(14.0).pb(6.0).child(
+                row()
+                    .key("online-disclosure")
+                    .role("button")
+                    .label("Online: download from the official update")
+                    .focusable(true)
+                    .center_y()
+                    .gap(8.)
+                    .py(6.)
+                    .hover(theme::surface_subtle())
+                    .disabled(busy)
+                    .on_press(|s: &mut AppState| s.online_expanded = !s.online_expanded)
+                    .child(theme::symbol(
+                        if online { theme::UP } else { theme::DOWN },
+                        16.,
+                        theme::ink2(),
+                    ))
+                    .child(label_text(
+                        "Online: download from the official update",
+                        theme::TEXT_ROW,
+                        600.0,
+                        theme::ink2(),
+                    )),
+            ),
         );
-        let mut online_well = card();
-        online_well = online_well.child(para_text(
-            "Downloads the official Wave 4 44.07.33.32 update tar (~6.3 GB) from the public \
+        if online {
+            let mut online_well = panel();
+            online_well = online_well.child(para_text(
+                "Downloads the official Wave 4 44.07.33.32 update tar (~6.3 GB) from the public \
              Stellantis CDN, verifies its SHA-256, extracts it, decrypts the S/MIME SWL files \
              with the public community WAVE4 key, unpacks the UBIFS rootfs, and prepares the \
              assets into the Output folder above. Requires python3, openssl, curl, and \
              ubi_reader (pip3 install ubi_reader). See docs/DUMP.md for the full guide.",
-            theme::TEXT_HINT,
-            400.0,
-            theme::ink3(),
-        ));
-        if s.setup_online_running {
-            online_well = online_well
-                .child(para_text(
-                    "Online pipeline running…",
-                    theme::TEXT_BODY,
-                    400.0,
-                    theme::ink(),
-                ))
-                .child(progress_bar_indeterminate());
+                theme::TEXT_HINT,
+                400.0,
+                theme::ink3(),
+            ));
+            if s.setup_online_running {
+                online_well = online_well
+                    .child(para_text(
+                        "Online pipeline running…",
+                        theme::TEXT_BODY,
+                        400.0,
+                        theme::ink(),
+                    ))
+                    .child(progress_bar_indeterminate());
+            }
+            if !s.setup_online_log.is_empty() {
+                let log_text = s
+                    .setup_online_log
+                    .iter()
+                    .rev()
+                    .take(20)
+                    .rev()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                online_well = online_well.child(
+                    el().w_full()
+                        .max_h(108.)
+                        .scroll(ScrollSpec { stick_bottom: true })
+                        .padding(8.0)
+                        .radius(theme::R_BTN)
+                        .fill(theme::surface_subtle())
+                        .child(
+                            text(log_text)
+                                .w_full()
+                                .wrap()
+                                .wrap_anywhere()
+                                .font(mono(theme::TEXT_HINT, 400.0))
+                                .color(theme::ink2()),
+                        ),
+                );
+            }
+            let online_disabled = busy || output_missing;
+            let online_button = button_primary(
+                "run-online-setup",
+                "Download && prepare from official update",
+            )
+            .fill(if online_disabled {
+                theme::ink3()
+            } else {
+                theme::accent()
+            })
+            .disabled(online_disabled)
+            .on_press(|s: &mut AppState| start_online_setup(s));
+            online_well = online_well.child(el().pt(2.0).child(online_button));
+            content = content.child(online_well.key("online-path"));
         }
-        if !s.setup_online_log.is_empty() {
-            let log_text = s
-                .setup_online_log
-                .iter()
-                .rev()
-                .take(20)
-                .rev()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n");
-            online_well = online_well.child(
-                el()
-                    .w_full()
-                    .padding(8.0)
-                    .radius(theme::R_BTN)
-                    .fill(theme::surface_subtle())
-                    .child(
-                        text(log_text)
-                            .w_full()
-                            .wrap()
-                            .wrap_anywhere()
-                            .font(mono(theme::TEXT_HINT, 400.0))
-                            .color(theme::ink2()),
-                    ),
-            );
-        }
-        let online_disabled = s.setup_online_running || s.setup_output.trim().is_empty();
-        let online_button = button_neutral(
-            "run-online-setup",
-            "Download && prepare from official update",
-        )
-        .opacity(if online_disabled { 0.45 } else { 1.0 })
-        .on_press(|s: &mut AppState| start_online_setup(s));
-        online_well = online_well.child(el().pt(2.0).child(online_button));
-        content = content.child(online_well);
     }
 
     // Busy state (exact GPUI copy).
@@ -782,31 +796,30 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             )
         };
         content = content
-            .child(
-                el()
-                    .pt(14.0)
-                    .child(para_text(busy_title, theme::TEXT_BODY, 400.0, theme::ink())),
-            )
-            .child(
-                el()
-                    .pt(4.0)
-                    .pb(8.0)
-                    .child(para_text(busy_hint, theme::TEXT_HINT, 400.0, theme::ink3())),
-            )
+            .child(el().pt(14.0).child(para_text(
+                busy_title,
+                theme::TEXT_BODY,
+                400.0,
+                theme::ink(),
+            )))
+            .child(el().pt(4.0).pb(8.0).child(para_text(
+                busy_hint,
+                theme::TEXT_HINT,
+                400.0,
+                theme::ink3(),
+            )))
             .child(progress_bar_indeterminate());
     }
 
     // Error banner.
     if let Some(error) = &s.error_message {
         content = content.child(
-            el()
-                .pt(12.0)
-                .child(fault_banner(
-                    error.clone(),
-                    None,
-                    button_ghost("setup-error-dismiss", "Dismiss")
-                        .on_press(|s: &mut AppState| s.error_message = None),
-                )),
+            el().pt(12.0).child(fault_banner(
+                error.clone(),
+                None,
+                button_ghost("setup-error-dismiss", "Dismiss")
+                    .on_press(|s: &mut AppState| s.error_message = None),
+            )),
         );
     }
 
@@ -841,7 +854,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
 
         // Prep report well.
         let rootfs_dir = setup::rootfs_dir(&report.output.join(setup::FW_REL));
-        let mut well = card();
+        let mut well = panel();
         well = well.child(para_text(
             &format!(
                 "Prep report · {}",
@@ -881,30 +894,22 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         content = content.child(el().pt(12.0).child(well));
 
         if !ready {
-            content = content.child(
-                el()
-                    .pt(12.0)
-                    .child(para_text(
-                        "Re-extract the rootfs from your authorized source so these libraries \
+            content = content.child(el().pt(12.0).child(para_text(
+                "Re-extract the rootfs from your authorized source so these libraries \
                          are present, then run Prepare again into the same output.",
-                        theme::TEXT_BODY,
-                        400.0,
-                        theme::ink2(),
-                    )),
-            );
+                theme::TEXT_BODY,
+                400.0,
+                theme::ink2(),
+            )));
         }
-        content = content.child(
-            el()
-                .pt(8.0)
-                .child(para_text(
-                    "Source archives are staged first. A prepared source's emulator-rt is \
+        content = content.child(el().pt(8.0).child(para_text(
+            "Source archives are staged first. A prepared source's emulator-rt is \
                      copied before public app fallback; any missing runtime pieces are reported \
                      before Launch.",
-                    theme::TEXT_HINT,
-                    400.0,
-                    theme::ink3(),
-                )),
-        );
+            theme::TEXT_HINT,
+            400.0,
+            theme::ink3(),
+        )));
 
         // Actions row.
         let mut actions = row()
@@ -914,13 +919,11 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             .gap(8.0)
             .pt(16.0)
             .pb(16.0)
-            .child(
-                button_ghost("setup-copy-report", "Copy report").on_press(
-                    |s: &mut AppState, tx: &mut Tx| {
-                        tx.copy(format_setup_report(s));
-                    },
-                ),
-            )
+            .child(button_ghost("setup-copy-report", "Copy report").on_press(
+                |s: &mut AppState, tx: &mut Tx| {
+                    tx.copy(format_setup_report(s));
+                },
+            ))
             .child(
                 button_small("setup-dump-guide", "Open dump guide ↗").on_press(
                     |_: &mut AppState, tx: &mut Tx| {
@@ -939,8 +942,8 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                     .on_press(|s: &mut AppState| start_setup(s)),
             );
         }
-        content = content.child(actions);
-    } else if !busy {
+        content = content.child(actions.key("setup-actions"));
+    } else if !busy && !online {
         // Pre-report action row: Back + missing hint + Prepare assets.
         let missing_hint = inspection.and_then(|insp| {
             if insp.can_prepare() {
@@ -955,26 +958,27 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             .gap(8.0)
             .pt(16.0)
             .pb(16.0)
-            .child(
-                button_ghost("setup-back", "Back").on_press(|s: &mut AppState| s.act_back()),
-            )
+            .child(button_ghost("setup-back", "Back").on_press(AppState::act_back))
             .child(el().grow(1.0));
         if let Some(hint) = missing_hint {
-            actions = actions.child(
-                el()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .truncate()
-                    .child(label_text(&hint, theme::TEXT_HINT, 400.0, theme::fault())),
-            );
+            actions = actions.child(el().grow(1.0).min_w(0.0).truncate().child(label_text(
+                &hint,
+                theme::TEXT_HINT,
+                400.0,
+                theme::fault(),
+            )));
         }
-        let prepare = button_primary("run-setup", "Prepare assets");
         actions = actions.child(if can_prepare {
-            prepare.on_press(|s: &mut AppState| start_setup(s))
+            button_primary("run-setup", "Prepare assets")
+                .on_press(|s: &mut AppState| start_setup(s))
         } else {
-            prepare.opacity(0.45)
+            button_ghost("run-setup", "Prepare assets")
+                .disabled(true)
+                .px(18.)
+                .py(9.)
+                .fill(theme::surface_subtle())
         });
-        content = content.child(actions);
+        content = content.child(actions.key("setup-actions"));
     }
 
     // Scrollable body (spec §1.5): bounded by the window through grow(1.0).
@@ -982,6 +986,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
+        .key("workspace")
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
@@ -989,7 +994,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             col()
                 .w_full()
                 .px(theme::GUTTER)
-                .pb(theme::GUTTER)
-                .child(content),
+                .pb(0.)
+                .child(content.key("setup-content")),
         )
 }

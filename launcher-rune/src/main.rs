@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! PSA NAC Emulator native launcher — Rune port shell (WP0 + WP4 core).
 //!
-//! One window titled "PSA NAC Emulator", 600x720 pt default, 560x480 pt
-//! minimum, light theme (near-white background, pink accent, gradient primary
-//! action). The shell renders the shared chrome around the active view
-//! (spec §1.1): header with back navigation + view title + Controls/Settings
-//! buttons, the logs drawer (Main and Settings), and the footer with the
-//! per-view message priority. All view switches route through `AppState`
-//! methods; headless snapshots use `--scene main|controls|settings|setup`.
+//! Main owns the session controls. Other workspaces share a return bar.
+//! Logs temporarily take the place of the Main or Settings editor.
 //!
 //! This file owns the shared shell: module wiring, window config, view
 //! switching, keybinding dispatch (spec §3), and the shutdown/signal chain
@@ -17,7 +12,7 @@
 //!
 //! Build:  `cargo build --release` (from `launcher-rune/`)
 //! Run:    `cargo run --release`
-//! Snap:   `cargo run --release -- --snap /tmp/rune-spike/main.png --scene main`
+//! Snap:   `cargo run -- --snap /tmp/rune-spike/main.png --scene main`
 //!         (scenes: `main`, `controls`, `settings`, `setup`)
 
 // `deny` (not `forbid`) so the two scoped, documented unsafe sites can opt
@@ -28,7 +23,8 @@
 #![deny(unsafe_code)]
 
 mod architecture;
-#[allow(unsafe_code)] // bsi.rs clock-sync libc calls (mktime/localtime_r/time) — WP2 integration decision, documented in docs/RUNE-PORT.md
+#[allow(unsafe_code)]
+// bsi.rs clock-sync libc calls (mktime/localtime_r/time) — WP2 integration decision, documented in docs/RUNE-PORT.md
 mod bsi;
 mod config;
 mod runner;
@@ -37,13 +33,13 @@ mod state;
 mod theme;
 mod ui_logic;
 mod updater; // WP3 — release check / verified download+install / relaunch (docs/RUNE-PORT.md Stable API)
-mod vuc;
 mod views;
+mod vuc;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::tok::TextStyle;
-use rune::{AppSpec, Color, Cx, El, Key, KeyEvent, ScrollSpec, Tx, Waker, col, el, row, text};
+use rune::{col, el, row, text, AppSpec, Color, Cx, El, Key, KeyEvent, ScrollSpec, Tx, Waker};
 
 use crate::architecture::EmulationArch;
 use crate::runner::{ActionState, ProcessSnapshot};
@@ -129,19 +125,16 @@ fn on_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Shared chrome (spec §1.1) — hoisted into the shell in the integration pass
-// so every view renders inside one header / logs drawer / footer and no view
-// duplicates them. Metric tokens stay local here pending the restyle pass.
-// ---------------------------------------------------------------------------
+// Shared chrome for the session and tool workspaces.
 
 const APP_TITLE: &str = "PSA NAC Emulator";
 const GITHUB_URL: &str = "https://github.com/rootedetc/psa-nac-emulation";
 const ISSUES_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/issues";
 
-const HEADER_H: f32 = 44.0;
-const FOOTER_H: f32 = 28.0;
+const HEADER_H: f32 = 58.0;
+const FOOTER_H: f32 = 36.0;
 const LOG_BAR_H: f32 = 34.0;
-const LOG_BODY_H: f32 = 112.0;
+
 const TEXT_FOOTER: f32 = 11.5;
 const TEXT_MONO: f32 = 11.0;
 const TEXT_LOG: f32 = 11.0;
@@ -169,7 +162,8 @@ fn chrome_button_sm(key: &'static str, label: &'static str) -> El {
         .h(26.0)
         .px(10.0)
         .radius(theme::R_BTN)
-        .hover(theme::surface_subtle())
+        .hover(theme::selection())
+        .press(theme::border())
         .child(
             text(label)
                 .font(TextStyle::new(theme::TEXT_ROW, 500.0))
@@ -185,102 +179,49 @@ fn file_url(path: &std::path::Path) -> String {
 // Header (GPUI render header, main.rs:3253-3330)
 // ---------------------------------------------------------------------------
 
-fn header_button(id: &'static str, label: &'static str, key_hint: &'static str) -> El {
-    row()
-        .key(id)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .center_y()
-        .gap(6.0)
-        .h(26.0)
-        .px(10.0)
-        .radius(6.0)
-        .hover(theme::surface_subtle())
-        .child(
-            text(label)
-                .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                .color(theme::ink2()),
-        )
-        .child(kbd(key_hint))
-}
-
 fn header(s: &AppState) -> El {
-    let main = s.view == View::Main;
-    let title = match s.view {
-        View::Main => APP_TITLE,
-        View::Controls => "Controls",
-        View::Settings => "Settings",
-        View::Setup => "Asset setup",
+    let (title, icon) = match s.view {
+        View::Main => return el(),
+        View::Controls => ("Controls", theme::WHEEL),
+        View::Settings => ("Settings", theme::ADJUST),
+        View::Setup => ("Asset setup", "M2 6h7l2 2h11v12H2zM12 17v-6m-3 3 3-3 3 3"),
     };
-
     let mut bar = row()
         .w_full()
-        .center_y()
-        .gap(10.0)
         .h(HEADER_H)
-        .px(theme::GUTTER);
-
-    if main {
-        // App icon tile: flat neutral mark (style freeze — the GPUI original
-        // embeds packaging/assets/icon.png; PNG decode needs a codecs
-        // dependency decision, and the design agent's restyle pass will
-        // replace this tile). Tracked as a known gap in docs/RUNE-PORT.md.
-        // The title next to it is the shared title child below (APP_TITLE).
-        bar = bar.child(el().size(20.0, 20.0).radius(5.0).fill(theme::ink()));
-    } else {
-        bar = bar.child(
-            row()
-                .key("header-back")
-                .role("button")
-                .label("← Back")
-                .focusable(true)
-                .center_y()
-                .gap(6.0)
-                .hover(theme::surface_subtle())
-                .child(
-                    text("← Back")
-                        .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                        .color(theme::ink2()),
-                )
-                .child(kbd("esc"))
-                .on_press(|s: &mut AppState| s.act_back()),
-        );
-    }
-
-    bar = bar
+        .center_y()
+        .gap(10.)
+        .px(theme::GUTTER)
+        .child(theme::symbol(icon, 22., theme::accent()))
         .child(
             text(title)
-                .font(TextStyle::new(13.0, 600.0))
+                .font(TextStyle::new(21., 600.))
                 .color(theme::ink()),
         )
-        .child(el().grow(1.0));
-
-    if main {
-        bar = bar
-            .child(
-                header_button("header-controls", "Controls", "⌘K")
-                    .on_press(|s: &mut AppState| s.act_open_controls()),
-            )
-            .child(
-                header_button("header-settings", "Settings", "⌘,")
-                    .on_press(|s: &mut AppState| s.act_open_settings()),
-            );
+        .child(el().grow(1.));
+    if s.view == View::Settings && !s.logs_open {
+        bar = bar.child(
+            chrome_button_sm("settings-logs", "› Logs")
+                .child(kbd(if cfg!(target_os = "macos") {
+                    "⌘L"
+                } else {
+                    "Ctrl L"
+                }))
+                .on_press(AppState::act_toggle_logs),
+        );
     }
-    if s.view == View::Controls {
-        let (status_text, status_color) = views::controls::connection_status(s);
-        bar = bar
-            .child(
-                text(status_text)
-                    .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                    .color(status_color),
-            )
-            .child(el().size(8.0, 8.0).radius(theme::R_PILL).fill(status_color));
-    }
-
-    col().w_full().child(bar).child(hairline())
+    bar = bar.child(
+        chrome_button_sm("header-back", "← Back")
+            .child(kbd("esc"))
+            .on_press(AppState::act_back),
+    );
+    col()
+        .key("tool-header")
+        .w_full()
+        .fill(theme::surface_subtle())
+        .child(bar)
+        .child(hairline())
 }
-
 // ---------------------------------------------------------------------------
 // Logs drawer (GPUI logs_panel, main.rs:1853-1968) — Main and Settings only.
 // stick_bottom keeps the view pinned to the newest output (WP1 note,
@@ -313,13 +254,13 @@ fn logs_panel(s: &AppState) -> El {
     } else {
         "last-run.log"
     };
-    let toggle_label = if s.logs_open {
-        format!("⌄ Logs · {file_name}")
-    } else {
-        "› Logs".to_string()
-    };
-
-    let mut bar = row().w_full().center_y().gap(8.0).h(LOG_BAR_H).px(theme::GUTTER);
+    let toggle_label = format!("⌄ Logs · {file_name}");
+    let mut bar = row()
+        .w_full()
+        .center_y()
+        .gap(8.0)
+        .h(LOG_BAR_H)
+        .px(theme::GUTTER);
     bar = bar.child(
         row()
             .key("logs-toggle")
@@ -337,64 +278,71 @@ fn logs_panel(s: &AppState) -> El {
             .on_press(|s: &mut AppState| s.act_toggle_logs()),
     );
     bar = bar.child(el().grow(1.0));
-    bar = bar.child(kbd("⌘L"));
-    if s.logs_open {
-        if let Some(error) = &snap.log_error {
-            bar = bar.child(
-                text(error.clone())
-                    .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                    .color(theme::ink3())
-                    .truncate(),
-            );
-        } else if let Some(path) = log_path {
-            bar = bar.child(
-                chrome_button_sm("logs-open", "Open log").on_press(move |_: &mut AppState, tx: &mut Tx| {
-                    let _ = tx.open_url(&file_url(&path));
-                }),
-            );
-        }
-        if !snap.logs.is_empty() {
-            bar = bar.child(
-                chrome_button_sm("logs-copy", "Copy").on_press(|s: &mut AppState, tx: &mut Tx| {
-                    let logs = if s.show_build {
-                        s.build_proc.snapshot().logs
-                    } else {
-                        s.emu_proc.snapshot().logs
-                    };
-                    tx.copy(logs.join("\n"));
-                }),
-            );
-        }
+    bar = bar.child(kbd(if cfg!(target_os = "macos") {
+        "⌘L"
+    } else {
+        "Ctrl L"
+    }));
+    if let Some(error) = &snap.log_error {
+        bar = bar.child(
+            text(error.clone())
+                .font(TextStyle::new(theme::TEXT_ROW, 400.0))
+                .color(theme::ink3())
+                .truncate(),
+        );
+    } else if let Some(path) = log_path {
+        bar = bar.child(chrome_button_sm("logs-open", "Open log").on_press(
+            move |_: &mut AppState, tx: &mut Tx| {
+                let _ = tx.open_url(&file_url(&path));
+            },
+        ));
+    }
+    if !snap.logs.is_empty() {
+        bar = bar.child(chrome_button_sm("logs-copy", "Copy").on_press(
+            |s: &mut AppState, tx: &mut Tx| {
+                let logs = if s.show_build {
+                    s.build_proc.snapshot().logs
+                } else {
+                    s.emu_proc.snapshot().logs
+                };
+                tx.copy(logs.join("\n"));
+            },
+        ));
     }
 
-    let mut panel = col().w_full().child(hairline()).child(bar);
-    if s.logs_open {
-        let mut body = col()
-            .w_full()
-            .h(LOG_BODY_H)
-            .scroll(ScrollSpec { stick_bottom: true })
-            .fill(theme::surface_subtle())
-            .px(theme::GUTTER)
-            .py(8.0);
-        if snap.logs.is_empty() {
+    let panel = col()
+        .key("logs-panel")
+        .w_full()
+        .grow(1.)
+        .min_h(0.)
+        .child(bar);
+    let mut body = col()
+        .key("workspace")
+        .w_full()
+        .grow(1.)
+        .min_h(0.)
+        .scroll(ScrollSpec { stick_bottom: true })
+        .fill(theme::surface_subtle())
+        .px(theme::GUTTER)
+        .py(8.0);
+    if snap.logs.is_empty() {
+        body = body.child(
+            text("No output yet")
+                .font(TextStyle::new(TEXT_LOG, 400.0).mono().lh(16.0))
+                .color(theme::ink3()),
+        );
+    } else {
+        for line in &snap.logs {
             body = body.child(
-                text("No output yet")
+                text(line.clone())
                     .font(TextStyle::new(TEXT_LOG, 400.0).mono().lh(16.0))
-                    .color(theme::ink3()),
+                    .color(severity_color(line))
+                    .wrap()
+                    .wrap_anywhere(),
             );
-        } else {
-            for line in &snap.logs {
-                body = body.child(
-                    text(line.clone())
-                        .font(TextStyle::new(TEXT_LOG, 400.0).mono().lh(16.0))
-                        .color(severity_color(line))
-                        .nowrap(),
-                );
-            }
         }
-        panel = panel.child(hairline()).child(body);
     }
-    panel
+    panel.child(hairline()).child(body)
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +428,11 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
     if let Some(code) = snap.exit_code.filter(|code| *code != 0) {
         return format!(
             "{} exited with code {code}",
-            if s.show_build { "QEMU build" } else { "Emulator" }
+            if s.show_build {
+                "QEMU build"
+            } else {
+                "Emulator"
+            }
         );
     }
     let status = s.status();
@@ -512,6 +464,9 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
     } else {
         status.action_state == ActionState::Ready
     };
+    if ready && !fast && views::main::needs_rebuild(s) {
+        return "Needs rebuild".into();
+    }
     if ready {
         let path = status
             .firmware_path
@@ -541,7 +496,7 @@ fn footer_link(id: &'static str, label: &'static str, url: &'static str) -> El {
         })
 }
 
-fn footer(s: &AppState, snap: &ProcessSnapshot) -> El {
+fn footer(s: &AppState, snap: &ProcessSnapshot, compact: bool) -> El {
     let message = footer_message(s, snap);
     // Mono message font on Settings/Controls (GPUI render footer).
     let style = if matches!(s.view, View::Settings | View::Controls) {
@@ -549,29 +504,53 @@ fn footer(s: &AppState, snap: &ProcessSnapshot) -> El {
     } else {
         TextStyle::new(TEXT_FOOTER, 400.0)
     };
-    let message_text = text(message)
+    let message_text = text(message.clone())
+        .help(message)
         .font(style)
         .color(theme::ink3())
         .truncate();
-    col()
-        .w_full()
-        .child(hairline())
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(14.0)
-                .h(FOOTER_H)
-                .px(theme::GUTTER)
-                .child(el().grow(1.0).min_w(0.0).child(message_text))
-                .child(
-                    text(format!("v{}", env!("CARGO_PKG_VERSION")))
-                        .font(TextStyle::new(TEXT_FOOTER, 400.0))
-                        .color(theme::ink3()),
-                )
-                .child(footer_link("footer-github", "GitHub", GITHUB_URL))
-                .child(footer_link("footer-issues", "Issues", ISSUES_URL)),
-        )
+    let mut paging = row().gap(4.).center_y();
+    // Always-visible, operable page controls at small window heights, even
+    // when the OS is configured to hide scrollbars until the first gesture.
+    if compact {
+        for (label, path, delta) in [("Page up", theme::UP, -1), ("Page down", theme::DOWN, 1)] {
+            paging = paging.child(
+                row()
+                    .key(label)
+                    .role("button")
+                    .label(label)
+                    .help(label)
+                    .focusable(true)
+                    .size(26., 26.)
+                    .center_y()
+                    .justify_center()
+                    .radius(4.)
+                    .fill(theme::surface_subtle())
+                    .hover(theme::selection())
+                    .child(theme::symbol(path, 16., theme::ink()))
+                    .on_press(move |_: &mut AppState, tx: &mut Tx| {
+                        tx.scroll_page("workspace", delta)
+                    }),
+            );
+        }
+    }
+    col().w_full().child(hairline()).child(
+        row()
+            .w_full()
+            .center_y()
+            .gap(14.0)
+            .h(FOOTER_H)
+            .px(theme::GUTTER)
+            .child(el().grow(1.0).min_w(0.0).child(message_text))
+            .child(
+                text(format!("v{}", env!("CARGO_PKG_VERSION")))
+                    .font(TextStyle::new(TEXT_FOOTER, 400.0))
+                    .color(theme::ink3()),
+            )
+            .child(footer_link("footer-github", "GitHub", GITHUB_URL))
+            .child(footer_link("footer-issues", "Issues", ISSUES_URL))
+            .child(paging),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -582,38 +561,26 @@ fn footer(s: &AppState, snap: &ProcessSnapshot) -> El {
 // ---------------------------------------------------------------------------
 
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    // Focus ring for keyboard-focused controls: 2pt INK at 2pt offset
-    // (spec §3; neutral under the style freeze). Set once in the shell so
-    // every view shares it.
-    cx.focus_ring(2.0, 2.0, theme::ink());
-
+    cx.focus_ring(2., 2., theme::accent());
+    let compact = cx.window_size().1 < theme::WINDOW_H;
     let body = match s.view {
         View::Main => views::main::view(s, cx),
+        View::Settings if s.logs_open => logs_panel(s),
         View::Controls => views::controls::view(s, cx),
         View::Settings => views::settings::view(s, cx),
         View::Setup => views::setup::view(s, cx),
     };
-
-    let active_snap = if s.show_build {
+    let snap = if s.show_build {
         s.build_proc.snapshot()
     } else {
         s.emu_proc.snapshot()
     };
-    // Logs drawer renders on Main and Settings only (spec §1.1).
-    let logs = if matches!(s.view, View::Main | View::Settings) {
-        logs_panel(s)
-    } else {
-        el()
-    };
-
-    col()
-        .w_full()
-        .h_full()
-        .fill(theme::bg())
-        .child(header(s))
-        .child(el().grow(1.0).min_h(0.0).child(body))
-        .child(logs)
-        .child(footer(s, &active_snap))
+    let mut root = col().w_full().h_full().fill(theme::bg());
+    if s.view != View::Main {
+        root = root.child(header(s));
+    }
+    root.child(body)
+        .child(footer(s, &snap, compact).key("footer"))
 }
 
 fn main() {
@@ -638,7 +605,7 @@ fn main() {
         poll: Some(state::poll),
         on_key: Some(on_key),
         ..AppSpec::new(
-            "PSA NAC Emulator",
+            APP_TITLE,
             (theme::WINDOW_W, theme::WINDOW_H),
             AppState::new,
             view,

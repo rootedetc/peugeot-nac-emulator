@@ -1,30 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Settings view — port of `launcher-rs/src/main.rs::settings_view`
-//! (spec §1.4, actions #23-25 + the Settings half of #3/#4) to the light
-//! Rune theme, following reference #3 (segmented tabs, accent toggles,
-//! section headers, one accent footer action).
-//!
-//! **Owner: port agent B (WP2).** Owned file; do not edit `theme.rs`,
-//! `state.rs`, `main.rs` or any other file.
-//!
-//! Every row, toggle, segment and hint carries the GPUI original's exact
-//! copy (main.rs:2513-2755); all changes persist through
-//! `AppState::persist` to the same config path in the same JSON schema
-//! (spec §4.2), so files round-trip with GPUI-written configs.
-//!
-//! ## Deviation (deliberate, reported to the orchestrating thread)
-//!
-//! **"Choose…" path pickers are inert.** The GPUI original opens rfd
-//! folder/file dialogs from `pick_path` (main.rs:684-732). Rune's native
-//! dialogs (`rune::FileDialogs`) are async and complete on the main thread,
-//! so wiring them needs a background-task + result-delivery slot in
-//! `AppState` — the native-dialog story spec §10.4 assigns to WP1/WP4.
-//! The buttons render with identical copy and labels; "Clear" (pure config
-//! mutation) is fully wired. This view file cannot add the delivery slot
-//! without touching shared files.
-
+//! Settings are persisted immediately. File dialogs complete on the UI thread.
 use rune::tok::TextStyle;
-use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
+use rune::{col, el, row, text, Cx, El, ScrollSpec, Tx};
 
 use crate::architecture::EmulationArch;
 use crate::config::{self, LauncherConfig, VALID_MEMORY_OPTIONS};
@@ -36,9 +13,9 @@ use crate::ui_logic;
 // Metrics (GPUI ui_tokens values the light theme.rs does not carry)
 // ---------------------------------------------------------------------------
 
-const KEY_W: f32 = 104.0;
+const KEY_W: f32 = 112.0;
 const KEY_GAP: f32 = 10.0;
-const HINT_INDENT: f32 = 114.0;
+const HINT_INDENT: f32 = KEY_W + KEY_GAP;
 const SMALL_H: f32 = 26.0;
 const R_SEG: f32 = 5.0;
 
@@ -103,22 +80,10 @@ fn hint_text(copy: &str) -> El {
         .color(theme::ink3())
 }
 
-fn card(content: El) -> El {
-    col()
-        .w_full()
-        .padding(theme::CARD_PAD)
-        .gap(10.0)
-        .radius(theme::R_CARD)
-        .fill(theme::surface())
-        .border(1.0, theme::border())
-        .shadow(2.0, 8.0, theme::shadow_color())
-        .child(content)
-}
-
 /// Section header (GPUI `section_header`, main.rs:2521-2529, restyled).
 fn section_header(label: &'static str) -> El {
     text(label)
-        .font(TextStyle::new(theme::TEXT_ROW, 600.0))
+        .font(TextStyle::new(16., 600.0))
         .color(theme::ink())
 }
 
@@ -130,15 +95,33 @@ fn small_button(
     row()
         .key(id)
         .role("button")
+        .focusable(true)
         .label(label)
         .h(SMALL_H)
         .px(10.0)
         .center_y()
         .justify_center()
         .radius(theme::R_BTN)
-        .fill(theme::surface())
-        .border(1.0, theme::border_strong())
-        .child(text(label).font(label_style()).color(theme::ink()))
+        .fill(if id == "build" {
+            theme::accent()
+        } else {
+            theme::surface_subtle()
+        })
+        .hover(if id == "build" {
+            theme::accent_hover()
+        } else {
+            theme::selection()
+        })
+        .press(if id == "build" {
+            theme::pressed()
+        } else {
+            theme::border()
+        })
+        .child(text(label).font(label_style()).color(if id == "build" {
+            theme::accent_ink()
+        } else {
+            theme::ink()
+        }))
         .on_press(on_press)
 }
 
@@ -150,12 +133,15 @@ fn ghost_small_button(
     row()
         .key(id)
         .role("button")
+        .focusable(true)
         .label(label)
         .h(SMALL_H)
         .px(10.0)
         .center_y()
         .justify_center()
         .radius(theme::R_BTN)
+        .hover(theme::surface_subtle())
+        .press(theme::selection())
         .child(text(label).font(label_style()).color(theme::ink2()))
         .on_press(on_press)
 }
@@ -177,6 +163,7 @@ fn segment_track(
             row()
                 .key(format!("{id}-{i}"))
                 .role("button")
+                .focusable(true)
                 .label(*label)
                 .px(12.0)
                 .py(5.0)
@@ -188,18 +175,20 @@ fn segment_track(
                 } else {
                     theme::surface_subtle()
                 })
-                .shadow(
-                    if is_selected { 1.0 } else { 0.0 },
-                    if is_selected { 4.0 } else { 0.0 },
-                    theme::shadow_color(),
-                )
+                .checked(is_selected)
+                .hover(theme::selection())
+                .press(theme::border())
                 .child(
                     text(*label)
                         .font(TextStyle::new(
                             theme::TEXT_CAPTION,
                             if is_selected { 600.0 } else { 400.0 },
                         ))
-                        .color(if is_selected { theme::ink() } else { theme::ink2() }),
+                        .color(if is_selected {
+                            theme::ink()
+                        } else {
+                            theme::ink2()
+                        }),
                 )
                 .on_press(move |s: &mut AppState, _tx: &mut Tx| on_pick(s, i))
         }))
@@ -212,22 +201,24 @@ fn path_value(path: &str, empty_text: &'static str) -> El {
     let shown = if empty {
         empty_text.to_string()
     } else {
-        let shortened =
-            ui_logic::shorten_home_path(path, dirs::home_dir().as_deref());
+        let shortened = ui_logic::shorten_home_path(path, dirs::home_dir().as_deref());
         let count = shortened.chars().count();
         if count > 36 {
-            format!("…{}", shortened.chars().skip(count - 35).collect::<String>())
+            format!(
+                "…{}",
+                shortened.chars().skip(count - 35).collect::<String>()
+            )
         } else {
             shortened
         }
     };
-    row()
-        .grow(1.0)
-        .child(
-            text(shown)
-                .font(mono_style())
-                .color(if empty { theme::ink3() } else { theme::ink2() }),
-        )
+    row().grow(1.0).min_w(0.).child(
+        text(shown)
+            .truncate()
+            .help(path.to_string())
+            .font(mono_style())
+            .color(if empty { theme::ink3() } else { theme::ink2() }),
+    )
 }
 
 /// One guided row: control row + indented hint + hairline bottom border
@@ -236,19 +227,22 @@ fn guided_row(control: El, help: &'static str) -> El {
     col()
         .w_full()
         .child(control)
-        .child(
-            row()
-                .w_full()
-                .pl(HINT_INDENT)
-                .pb(8.0)
-                .child(hint_text(help)),
-        )
+        .child(row().w_full().pl(HINT_INDENT).pb(5.).child(hint_text(help)))
         .child(el().w_full().h(1.0).fill(theme::border()))
 }
 
 /// One path row (GPUI `path_row`, main.rs:931-972): key column, mono value,
 /// "Clear" when set, "Choose…".
 fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'static str) -> El {
+    let (choose, clear, title) = match field {
+        Field::UsbMp3 => ("usb-choose", "usb-clear", "Select USB MP3 Folder"),
+        Field::NavMap => ("map-choose", "map-clear", "Select Nav Map Image"),
+        Field::Snapshot => (
+            "snapshot-choose",
+            "snapshot-clear",
+            "Select Snapshot Folder",
+        ),
+    };
     let path = field_value(&s.config, field);
     let empty = path.trim().is_empty();
     let mut control = row()
@@ -263,7 +257,7 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
         .child(path_value(path, empty_text));
     if !empty {
         control = control.child(ghost_small_button(
-            "clear",
+            clear,
             "Clear",
             move |s: &mut AppState, _tx: &mut Tx| {
                 clear_field(&mut s.config, field);
@@ -272,12 +266,38 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
         ));
     }
     control.child(small_button(
-        "choose",
+        choose,
         "Choose…",
-        // Inert until the native-dialog story lands (module doc deviation):
-        // no listener is attached, so the button honestly does nothing
-        // rather than faking a picker.
-        |_s: &mut AppState, _tx: &mut Tx| {},
+        move |_: &mut AppState, tx: &mut Tx| {
+            let mut options = rune::FileDialogOptions {
+                title: title.into(),
+                ..Default::default()
+            };
+            let apply =
+                move |s: &mut AppState, result: rune::FileDialogResult, _: &mut Tx| match result {
+                    Ok(Some(path)) => {
+                        let dest = match field {
+                            Field::UsbMp3 => &mut s.config.usb_mp3_dir,
+                            Field::NavMap => &mut s.config.nav_map_img,
+                            Field::Snapshot => &mut s.config.snapshot_dir,
+                        };
+                        *dest = path.to_string_lossy().into_owned();
+                        s.error_message = None;
+                        s.persist();
+                    }
+                    Ok(None) => {}
+                    Err(error) => s.error_message = Some(error.0),
+                };
+            if field == Field::NavMap {
+                options.filters.push((
+                    "Disk image".into(),
+                    vec!["img".into(), "raw".into(), "bin".into()],
+                ));
+                tx.open_file(options, apply);
+            } else {
+                tx.open_folder(options, apply);
+            }
+        },
     ))
 }
 
@@ -312,11 +332,14 @@ fn toggle_row(
     row()
         .key(id)
         .role("switch")
+        .checked(active)
+        .focusable(true)
+        .hover(theme::surface_subtle())
         .label(label)
         .w_full()
         .gap(KEY_GAP)
         .center_y()
-        .min_h(theme::ROW_H)
+        .min_h(32.)
         .child(
             row()
                 .w(KEY_W)
@@ -335,17 +358,13 @@ fn toggle_row(
 }
 
 /// Label column + control + indented hint, for segment rows.
-fn segment_row(
-    label: &'static str,
-    control: El,
-    help: &'static str,
-) -> El {
+fn segment_row(label: &'static str, control: El, help: &'static str) -> El {
     guided_row(
         row()
             .w_full()
             .gap(KEY_GAP)
             .center_y()
-            .min_h(theme::ROW_H)
+            .min_h(32.)
             .child(
                 row()
                     .w(KEY_W)
@@ -367,10 +386,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     let running = s.emu_proc.snapshot().running;
     let building = s.build_proc.snapshot().running;
 
-    let mut content = col()
-        .w_full()
-        .padding(theme::GUTTER)
-        .gap(theme::SECTION_GAP);
+    let mut content = col().w_full().px(theme::GUTTER).py(12.).gap(14.);
 
     // Fast-arch hint (main.rs:2561-2566).
     if fast {
@@ -380,25 +396,30 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     }
 
     // --- Media and maps ---
-    content = content.child(card(
+    content = content.child(
         col()
             .w_full()
-            .gap(10.0)
+            .gap(5.)
             .child(section_header("Media and maps"))
             .child(guided_row(
                 path_row(s, Field::UsbMp3, "USB MP3", "None"),
                 "Folder of MP3 files mounted as a virtual USB stick.",
             ))
             .child(guided_row(
-                path_row(s, Field::NavMap, "Nav map", "None · navigation shows no map data"),
+                path_row(
+                    s,
+                    Field::NavMap,
+                    "Nav map",
+                    "None · navigation shows no map data",
+                ),
                 "Optional read-only TomTom map image (.img, .raw or .bin).",
             )),
-    ));
+    );
 
     // --- Snapshot and memory ---
     let mut snap_rows = col()
         .w_full()
-        .gap(10.0)
+        .gap(5.)
         .child(section_header("Snapshot and memory"))
         .child(guided_row(
             path_row(s, Field::Snapshot, "Snapshot", "None"),
@@ -412,28 +433,38 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         };
         snap_rows = snap_rows.child(segment_row(
             "Snapshot mode",
-            segment_track("snapshot", &["Off", "Save", "Load"], selected, |s: &mut AppState, i| {
-                set_snapshot_mode(&mut s.config, i);
-                s.persist();
-            }),
+            segment_track(
+                "snapshot",
+                &["Off", "Save", "Load"],
+                selected,
+                |s: &mut AppState, i| {
+                    set_snapshot_mode(&mut s.config, i);
+                    s.persist();
+                },
+            ),
             "Off = normal boot · Save = capture snapshot · Load = resume fast.",
         ));
     }
     snap_rows = snap_rows.child(segment_row(
         "Memory",
-        segment_track("memory", VALID_MEMORY_OPTIONS, &cfg.memory, |s: &mut AppState, i| {
-            set_memory(&mut s.config, i);
-            s.persist();
-        }),
+        segment_track(
+            "memory",
+            VALID_MEMORY_OPTIONS,
+            &cfg.memory,
+            |s: &mut AppState, i| {
+                set_memory(&mut s.config, i);
+                s.persist();
+            },
+        ),
         "Guest RAM allocated to the emulated head unit.",
     ));
-    content = content.child(card(snap_rows));
+    content = content.child(snap_rows);
 
     // --- Display and audio ---
-    content = content.child(card(
+    content = content.child(
         col()
             .w_full()
-            .gap(10.0)
+            .gap(5.)
             .child(section_header("Display and audio"))
             .child(toggle_row(
                 "toggle-audio",
@@ -458,7 +489,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 cfg.headless,
                 |c| &mut c.headless,
             )),
-    ));
+    );
 
     // --- Bottom action row (main.rs:2711-2747) ---
     let build_label = if building { "Stop" } else { "Build QEMU" };
@@ -470,7 +501,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         }
     });
     let build_btn = if running {
-        build_btn.disabled(true).opacity(0.5)
+        build_btn.disabled(true).fill(theme::ink3())
     } else {
         build_btn
     };
@@ -480,28 +511,32 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 .w_full()
                 .gap(12.0)
                 .center_y()
-                .child(ghost_small_button("reset", "Reset defaults", |s: &mut AppState, _tx: &mut Tx| {
-                    s.config = config::reset_defaults(Some(&s.config_path));
-                    s.error_message = None;
-                }))
+                .child(ghost_small_button(
+                    "reset",
+                    "Reset defaults",
+                    |s: &mut AppState, _tx: &mut Tx| {
+                        s.config = config::reset_defaults(Some(&s.config_path));
+                        s.error_message = None;
+                        s.refresh_status();
+                        s.refresh_qemu_health();
+                    },
+                ))
                 .child(el().grow(1.0))
                 .child(hint_text("Saved automatically · applies on next launch"))
                 .child(build_btn),
         )
-        .child(
-            row()
-                .w_full()
-                .pt(6.0)
-                .pb(16.0)
-                .child(hint_text("Build QEMU compiles the patched QEMU 11.1.4 binary locally.")),
-        );
+        .child(row().w_full().pb(4.).child(hint_text(
+            "Build QEMU compiles the patched QEMU 11.1.4 binary locally.",
+        )));
 
     col()
         .w_full()
-        .h_full()
+        .grow(1.)
+        .min_h(0.)
+        .key("workspace")
         .fill(theme::bg())
         .scroll(ScrollSpec::default())
-        .child(content)
+        .child(content.key("settings-content"))
 }
 
 // ---------------------------------------------------------------------------

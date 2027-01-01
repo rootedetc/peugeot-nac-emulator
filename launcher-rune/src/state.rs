@@ -388,6 +388,8 @@ pub struct AppState {
     pub setup_report: Option<PrepareReport>,
     /// Cached `setup::inspect_source` result for the current source path.
     pub setup_inspection: Option<SourceInspection>,
+    /// Alternate setup instructions are disclosed on demand.
+    pub online_expanded: bool,
     /// True while the online official-update pipeline subprocess is running.
     pub setup_online_running: bool,
     /// Captured stdout/stderr lines from the online pipeline subprocess.
@@ -436,13 +438,31 @@ impl AppState {
     pub fn new() -> Self {
         let config_path = config::default_config_path();
         let config = config::load_config(Some(&config_path));
-        let repo_root = runner::find_repo_root();
+        let mut this = Self::initial(
+            config,
+            config_path,
+            runner::find_repo_root(),
+            runner::log_directory(),
+        );
+        this.refresh_status();
+        this.refresh_qemu_health();
+        this.refresh_fast();
+        this.start_update_check();
+        this
+    }
+
+    // Construct the view model before scheduling filesystem and process probes.
+    fn initial(
+        config: LauncherConfig,
+        config_path: PathBuf,
+        repo_root: PathBuf,
+        log_dir: Option<PathBuf>,
+    ) -> Self {
         let setup_source = config.firmware_dir.clone();
         let setup_output = dirs::home_dir()
             .map(|home| home.join("PSA-NAC-Assets").to_string_lossy().into_owned())
             .unwrap_or_default();
-        let log_dir = runner::log_directory();
-        let mut this = AppState {
+        AppState {
             status: "stopped".into(),
             qemu_slot: 0,
             assets_root: String::new(),
@@ -472,6 +492,7 @@ impl AppState {
             setup_running: false,
             setup_report: None,
             setup_inspection: None,
+            online_expanded: false,
             setup_online_running: false,
             setup_online_log: Vec::new(),
             controls: ControlsState::default(),
@@ -500,12 +521,7 @@ impl AppState {
             online_rx: None,
             watch_due: None,
             online_due: Instant::now(),
-        };
-        this.refresh_status();
-        this.refresh_qemu_health();
-        this.refresh_fast();
-        this.start_update_check();
-        this
+        }
     }
 
     /// Attach the UI waker (from `AppSpec::setup`) to every one-shot task
@@ -741,6 +757,7 @@ impl AppState {
 
     /// Mirror of `open_setup` (main.rs:477-486).
     pub fn open_setup(&mut self) {
+        self.logs_open = false;
         self.view = View::Setup;
         if self.setup_source.trim().is_empty() {
             self.setup_source = self.config.firmware_dir.clone();
@@ -965,10 +982,12 @@ impl AppState {
     }
 
     pub fn act_open_settings(&mut self) {
+        self.logs_open = false;
         self.view = View::Settings;
     }
 
     pub fn act_open_controls(&mut self) {
+        self.logs_open = false;
         self.view = View::Controls;
     }
 
@@ -982,6 +1001,7 @@ impl AppState {
     }
 
     pub fn act_back(&mut self) {
+        self.logs_open = false;
         if self.view != View::Main {
             self.view = View::Main;
         }
@@ -992,15 +1012,9 @@ impl AppState {
         self.refresh_qemu_health();
     }
 
-    /// True when the Controls CAN input holds keyboard focus. Global
-    /// shortcuts must yield to it: Escape clears the typed frame and Enter
-    /// sends it (spec §3). Rune focus model: any focused element whose key is
-    /// not the primary action yields, mirroring the GPUI focus-handle check.
+    /// Only the CAN editor owns Escape and Enter. Other keys are focusable too.
     pub fn can_input_focused(&self, tx: &Tx) -> bool {
-        self.view == View::Controls
-            && tx
-                .focused()
-                .is_some_and(|key| key != self.primary_focus_key)
+        self.view == View::Controls && tx.focused().is_some_and(|key| key == "can-input")
     }
 
     /// Focus policy (spec §3): the primary action carries default focus only
@@ -1260,4 +1274,90 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
 pub(crate) fn test_io_lock() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+#[cfg(all(test, debug_assertions))]
+mod workspace_tests {
+    use super::*;
+    use rune::{App, AppSpec, Env, Runtime};
+
+    // No disk discovery, startup tasks or process callbacks in these UI tests.
+    fn workspace(size: (f32, f32)) -> Runtime<AppState> {
+        let spec = AppSpec::new(
+            "Launcher",
+            size,
+            || {
+                let mut s = AppState::initial(
+                    LauncherConfig::default(),
+                    PathBuf::new(),
+                    PathBuf::new(),
+                    None,
+                );
+                s.setup_status.action_state = ActionState::Ready;
+                s.setup_status.firmware_ready = true;
+                s.setup_status.qemu_ready = true;
+                s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+                s.qemu_health = Some(QemuHealth::Current);
+                s
+            },
+            crate::view,
+        );
+        let mut rt = App::new(spec).headless_runtime(size, Env::new(false, 2.0));
+        rt.frame(0.);
+        rt
+    }
+
+    fn assert_fits(rt: &Runtime<AppState>) {
+        assert_eq!(rt.scroll_max_f64("workspace"), Some((0., 0.)));
+        assert!(rt.duplicate_keys().is_empty());
+    }
+
+    #[test]
+    fn default_window_fits_warning_and_tools() {
+        let mut rt = workspace((600., 720.));
+        assert_fits(&rt);
+        rt.update(|s, _| {
+            s.qemu_health = Some(QemuHealth::Outdated(
+                "executable or patch set differs from this app".into(),
+            ));
+        });
+        rt.frame(0.);
+        assert!(rt.find("banner-rebuild").is_some());
+        assert!(rt.find("hooks-choose").is_some());
+        assert_fits(&rt);
+        rt.click("logs-toggle");
+        assert!(rt.state.logs_open);
+        rt.click("logs-toggle");
+        rt.click("header-controls");
+        assert_eq!(rt.state.view, View::Controls);
+        assert_fits(&rt);
+        rt.click("header-back");
+        rt.click("header-settings");
+        assert_eq!(rt.state.view, View::Settings);
+        rt.update(|s, _| s.config.snapshot_dir = "~/Snapshots".into());
+        rt.frame(0.);
+        assert_fits(&rt);
+        for key in ["map-choose", "usb-choose", "snapshot-choose"] {
+            rt.click(key);
+            let (_, opts) = rt.file_dialog().expect("native picker request");
+            assert_eq!(!opts.filters.is_empty(), key == "map-choose");
+            rt.resolve_file_dialog(None).unwrap();
+            rt.frame(0.);
+        }
+        rt.update(|s, _| s.view = View::Setup);
+        rt.frame(0.);
+        assert_fits(&rt);
+        rt.click("online-disclosure");
+        assert!(rt.state.online_expanded);
+        assert_fits(&rt);
+    }
+
+    #[test]
+    fn compact_window_pages_to_file_actions() {
+        let mut rt = workspace((560., 480.));
+        assert!(rt.scroll_max_f64("workspace").unwrap().1 > 0.);
+        rt.click("Page down");
+        rt.frame(0.);
+        let (_, y) = rt.find("hooks-choose").unwrap();
+        assert!(y < 480. - 37. - 13., "Add button center at {y}");
+    }
 }

@@ -2,9 +2,6 @@
 //! Controls view — port of `launcher-rs/src/controls.rs` (spec §1.3, actions
 //! #27-30) to the light Rune theme.
 //!
-//! **Owner: port agent B (WP2).** Owned file; do not edit `theme.rs`,
-//! `state.rs`, `main.rs` or any other file.
-//!
 //! Parity notes (spec §9.4):
 //!
 //! * Connection status is the exact three-way of
@@ -46,17 +43,10 @@
 //!    `AppState::poll_bsi_loop`, driven from `state::poll` every 5 ms while
 //!    the loop server exists, so the loop now runs cross-view with identical
 //!    wire behavior. The sentinel and its frame guard are removed.
-//! 2. Key/toggle labels use the 12 pt caption size (GPUI used 12 pt
-//!    `TEXT_ROW` for these strips) so nothing clips at the 560 pt minimum
-//!    width; the light type scale's 14 pt row size clips "Rear defrost" in
-//!    the 4-column climate grid at 560 pt.
-//! 3. Key buttons are pointer-driven, not focusable — same as the GPUI
-//!    original's plain divs (no keyboard activation, no tab stops).
-
 use std::time::Duration;
 
 use rune::tok::TextStyle;
-use rune::{Cx, El, Key, KeyEvent, ScrollSpec, Tx, col, el, row, text};
+use rune::{col, el, row, text, Cx, El, Key, KeyEvent, ScrollSpec, Tx};
 
 use crate::bsi;
 use crate::state::{AppState, ControlsState};
@@ -67,10 +57,10 @@ use crate::vuc::{self, Ac, Bsi, Ignition, Phase, Rotary};
 // Metrics (GPUI ui_tokens values the light theme.rs does not carry)
 // ---------------------------------------------------------------------------
 
-const KEY_W: f32 = 104.0;
+const KEY_W: f32 = 68.0;
 const KEY_GAP: f32 = 10.0;
-const HINT_INDENT: f32 = 114.0;
-const BUTTON_H: f32 = 30.0;
+
+const BUTTON_H: f32 = 28.0;
 const SMALL_H: f32 = 26.0;
 const R_KEY: f32 = 6.0;
 const R_SEG: f32 = 5.0;
@@ -87,7 +77,11 @@ const HOLD_THRESHOLD: Duration = Duration::from_millis(800);
 /// observed VUC paths while it runs, else default. Render-safe (snapshot).
 fn paths_of(s: &AppState) -> vuc::Paths {
     let snap = s.emu_proc.snapshot();
-    if snap.running { snap.vuc } else { vuc::Paths::default() }
+    if snap.running {
+        snap.vuc
+    } else {
+        vuc::Paths::default()
+    }
 }
 
 /// The three-way connection status over synthesized paths (pure; the
@@ -167,7 +161,9 @@ fn change_bsi(c: &mut ControlsState, paths: &vuc::Paths, change: impl FnOnce(&mu
     change(&mut next);
     let packets = next.packets();
     let sent = c.server.is_some()
-        || dispatch(c, paths, |p| p.send(&packets.each_ref().map(|f| f.as_slice())));
+        || dispatch(c, paths, |p| {
+            p.send(&packets.each_ref().map(|f| f.as_slice()))
+        });
     if sent {
         c.engine.set_state(next);
     }
@@ -282,33 +278,18 @@ fn hint_text(copy: &str) -> El {
         .color(theme::ink3())
 }
 
-/// White card container for a control group (light reference language).
-fn card(content: El) -> El {
-    col()
-        .w_full()
-        .padding(theme::CARD_PAD)
-        .gap(10.0)
-        .radius(theme::R_CARD)
-        .fill(theme::surface())
-        .border(1.0, theme::border())
-        .shadow(2.0, 8.0, theme::shadow_color())
-        .child(content)
-}
-
 /// Group header: semibold label + optional INK3 caption (controls.rs:88-110).
 fn group_header(label: &'static str, caption: Option<String>) -> El {
-    let mut header = row()
-        .w_full()
-        .gap(8.0)
-        .center_y()
-        .child(
-            text(label)
-                .font(TextStyle::new(theme::TEXT_ROW, 600.0))
-                .color(theme::ink()),
-        );
+    let mut header = row().w_full().gap(8.0).center_y().child(
+        text(label)
+            .font(TextStyle::new(theme::TEXT_ROW, 600.0))
+            .color(theme::ink()),
+    );
     if let Some(caption) = caption {
-        header = header.child(
-            text(caption)
+        header = header.child(el().grow(1.)).child(
+            text(caption.clone())
+                .truncate()
+                .help(caption)
                 .font(TextStyle::new(theme::TEXT_HINT, 400.0))
                 .color(theme::ink3()),
         );
@@ -326,7 +307,11 @@ fn key_base(id: String, label: &'static str, outlined: bool) -> El {
     row()
         .key(id)
         .role("button")
+        .focusable(true)
         .label(label)
+        .w(0.)
+        .hover(theme::selection())
+        .press(theme::border())
         .grow(1.0)
         .h(BUTTON_H)
         .center_y()
@@ -341,15 +326,31 @@ fn key_base(id: String, label: &'static str, outlined: bool) -> El {
                 theme::border_strong()
             },
         )
-        .child(
-            text(label)
-                .font(label_style())
-                .color(if outlined { theme::accent() } else { theme::ink() }),
-        )
+        .child(text(label).font(label_style()).color(if outlined {
+            theme::accent()
+        } else {
+            theme::ink()
+        }))
 }
 
 fn disabled_key(id: String, label: &'static str, outlined: bool) -> El {
-    key_base(id, label, outlined).disabled(true).opacity(0.45)
+    row()
+        .key(id)
+        .role("button")
+        .label(label)
+        .disabled(true)
+        .w(0.)
+        .grow(1.)
+        .h(BUTTON_H)
+        .center_y()
+        .justify_center()
+        .radius(R_KEY)
+        .fill(theme::surface_subtle())
+        .child(text(label).font(label_style()).color(if outlined {
+            theme::ink2()
+        } else {
+            theme::ink3()
+        }))
 }
 
 /// Press-and-hold key: Down on press begin, Held at 800 ms, Short/Release
@@ -391,7 +392,7 @@ fn click_key(
     })
 }
 
-/// Small bordered button (GPUI `button_sm` restyled light).
+/// Start or send is primary. Stop is deliberately secondary.
 fn small_button(
     id: &'static str,
     label: &'static str,
@@ -400,15 +401,37 @@ fn small_button(
     row()
         .key(id)
         .role("button")
+        .focusable(true)
         .label(label)
         .h(SMALL_H)
         .px(10.0)
         .center_y()
         .justify_center()
         .radius(theme::R_BTN)
-        .fill(theme::surface())
-        .border(1.0, theme::border_strong())
-        .child(text(label).font(label_style()).color(theme::ink()))
+        .fill(if label == "Stop BSI Loop" {
+            theme::surface_subtle()
+        } else {
+            theme::accent()
+        })
+        .hover(if label == "Stop BSI Loop" {
+            theme::selection()
+        } else {
+            theme::accent_hover()
+        })
+        .press(if label == "Stop BSI Loop" {
+            theme::border()
+        } else {
+            theme::pressed()
+        })
+        .child(
+            text(label)
+                .font(label_style())
+                .color(if label == "Stop BSI Loop" {
+                    theme::ink()
+                } else {
+                    theme::accent_ink()
+                }),
+        )
         .on_press(on_press)
 }
 
@@ -431,6 +454,7 @@ fn segment_track(
             let seg = row()
                 .key(format!("{id}-{i}"))
                 .role("button")
+                .focusable(true)
                 .label(*label)
                 .px(12.0)
                 .py(5.0)
@@ -442,23 +466,25 @@ fn segment_track(
                 } else {
                     theme::surface_subtle()
                 })
-                .shadow(
-                    if is_selected { 1.0 } else { 0.0 },
-                    if is_selected { 4.0 } else { 0.0 },
-                    theme::shadow_color(),
-                )
+                .checked(is_selected)
+                .hover(theme::selection())
+                .press(theme::border())
                 .child(
                     text(*label)
                         .font(TextStyle::new(
                             theme::TEXT_CAPTION,
                             if is_selected { 600.0 } else { 400.0 },
                         ))
-                        .color(if is_selected { theme::ink() } else { theme::ink2() }),
+                        .color(if is_selected {
+                            theme::ink()
+                        } else {
+                            theme::ink2()
+                        }),
                 );
             if enabled {
                 seg.on_press(move |s: &mut AppState, _tx: &mut Tx| on_pick(s, i))
             } else {
-                seg.disabled(true).opacity(0.45)
+                seg.disabled(true)
             }
         }))
 }
@@ -472,7 +498,11 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
 
     let snap = s.emu_proc.snapshot();
     let emu_running = snap.running;
-    let paths = if emu_running { snap.vuc.clone() } else { vuc::Paths::default() };
+    let paths = if emu_running {
+        snap.vuc.clone()
+    } else {
+        vuc::Paths::default()
+    };
     let ready = paths.queue.is_some();
     let home_only = !ready && paths.home.is_some();
     let (status_text, _) = connection_status(s);
@@ -498,153 +528,161 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     } else {
         status_text.to_string()
     };
-    let front = card(
-        col()
-            .w_full()
-            .gap(10.0)
-            .child(group_header("Front panel", Some(status_detail)))
-            .child(strip(
+    let front = col()
+        .w_full()
+        .gap(5.)
+        .child(group_header("Front panel", Some(status_detail)))
+        .child(strip(
+            [
+                ("HOME", K::Home),
+                ("Media", K::Media),
+                ("Climate", K::Climate),
+                ("Options", K::Options),
+                ("Nav", K::Nav),
+            ]
+            .into_iter()
+            .map(|(label, key)| {
+                if key == K::Home {
+                    // HOME is click-to-send and works in home-only mode;
+                    // it always carries the outlined style
+                    // (controls.rs:262-268).
+                    click_key(
+                        format!("key-{}", key as u8),
+                        label,
+                        true,
+                        ready || home_only,
+                        |p| p.home(),
+                    )
+                } else {
+                    hold_key(
+                        format!("key-{}", key as u8),
+                        label,
+                        key,
+                        ready,
+                        is_held(key),
+                    )
+                }
+            })
+            .collect(),
+        ))
+        .child(strip(
+            [
+                ("Drive", K::Drive),
+                ("Phone", K::Phone),
+                ("Web", K::Web),
+                ("Config", K::Config),
+                ("Amplify", K::Amplify),
+            ]
+            .into_iter()
+            .map(|(label, key)| {
+                hold_key(
+                    format!("key-{}", key as u8),
+                    label,
+                    key,
+                    ready,
+                    is_held(key),
+                )
+            })
+            .collect(),
+        ))
+        .child(
+            row().w_full().gap(6.0).children(
                 [
-                    ("HOME", K::Home),
-                    ("Media", K::Media),
-                    ("Climate", K::Climate),
-                    ("Options", K::Options),
-                    ("Nav", K::Nav),
+                    ("Vol key −", K::VolDown),
+                    ("Vol key +", K::VolUp),
+                    ("Vol press", K::Volume),
                 ]
                 .into_iter()
                 .map(|(label, key)| {
-                    if key == K::Home {
-                        // HOME is click-to-send and works in home-only mode;
-                        // it always carries the outlined style
-                        // (controls.rs:262-268).
-                        click_key(
-                            format!("key-{}", key as u8),
+                    if key == K::Volume {
+                        hold_key(
+                            format!("volkey-{}", key as u8),
                             label,
-                            true,
-                            ready || home_only,
-                            |p| p.home(),
+                            key,
+                            ready,
+                            is_held(key),
                         )
                     } else {
-                        hold_key(format!("key-{}", key as u8), label, key, ready, is_held(key))
+                        // Vol key −/+ send a single FMUX frame on click.
+                        click_key(
+                            format!("volkey-{}", key as u8),
+                            label,
+                            false,
+                            ready,
+                            move |p| p.send(&[&key.fmux()]),
+                        )
                     }
                 })
-                .collect(),
-            ))
-            .child(strip(
+                .collect::<Vec<_>>(),
+            ),
+        )
+        .child(
+            row().w_full().gap(6.0).children(
                 [
-                    ("Drive", K::Drive),
-                    ("Phone", K::Phone),
-                    ("Web", K::Web),
-                    ("Config", K::Config),
-                    ("Amplify", K::Amplify),
+                    ("Vol −", Rotary::Volume, -1i8),
+                    ("Vol +", Rotary::Volume, 1i8),
+                    ("Knob −", Rotary::Wheel, -1i8),
+                    ("Knob +", Rotary::Wheel, 1i8),
                 ]
                 .into_iter()
-                .map(|(label, key)| {
-                    hold_key(format!("key-{}", key as u8), label, key, ready, is_held(key))
+                .enumerate()
+                .map(|(i, (label, rotary, steps))| {
+                    click_key(format!("rotary-{i}"), label, false, ready, move |p| {
+                        p.send(&[&rotary.turn(steps)])
+                    })
                 })
-                .collect(),
-            ))
-            .child(
-                row()
-                    .w_full()
-                    .gap(6.0)
-                    .mt(6.0)
-                    .children(
-                        [
-                            ("Vol key −", K::VolDown),
-                            ("Vol key +", K::VolUp),
-                            ("Vol press", K::Volume),
-                        ]
-                        .into_iter()
-                        .map(|(label, key)| {
-                            if key == K::Volume {
-                                hold_key(
-                                    format!("volkey-{}", key as u8),
-                                    label,
-                                    key,
-                                    ready,
-                                    is_held(key),
-                                )
-                            } else {
-                                // Vol key −/+ send a single FMUX frame on click.
-                                click_key(
-                                    format!("volkey-{}", key as u8),
-                                    label,
-                                    false,
-                                    ready,
-                                    move |p| p.send(&[&key.fmux()]),
-                                )
-                            }
-                        })
-                        .collect::<Vec<_>>(),
-                    ),
-            )
-            .child(
-                row()
-                    .w_full()
-                    .gap(6.0)
-                    .mt(6.0)
-                    .children(
-                        [
-                            ("Vol −", Rotary::Volume, -1i8),
-                            ("Vol +", Rotary::Volume, 1i8),
-                            ("Knob −", Rotary::Wheel, -1i8),
-                            ("Knob +", Rotary::Wheel, 1i8),
-                        ]
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, (label, rotary, steps))| {
-                            click_key(
-                                format!("rotary-{i}"),
-                                label,
-                                false,
-                                ready,
-                                move |p| p.send(&[&rotary.turn(steps)]),
-                            )
-                        })
-                        .collect::<Vec<_>>(),
-                    ),
+                .collect::<Vec<_>>(),
             ),
-    );
+        );
 
     // --- Steering wheel ---
-    let wheel = card(
-        col()
-            .w_full()
-            .gap(10.0)
-            .child(group_header(
-                "Steering wheel",
-                Some("Hold for 0.8 s for a long press".to_string()),
-            ))
-            .child(strip(
-                [
-                    ("Voice", K::Voice),
-                    ("Source", K::Source),
-                    ("List", K::List),
-                    ("Seek −", K::SeekDown),
-                    ("Seek +", K::SeekUp),
-                ]
-                .into_iter()
-                .map(|(label, key)| {
-                    hold_key(format!("key-{}", key as u8), label, key, ready, is_held(key))
-                })
-                .collect(),
-            ))
-            .child(strip(
-                [
-                    ("Wheel", K::Wheel),
-                    ("Wheel Phone", K::WheelPhone),
-                    ("Mute", K::Mute),
-                    ("Vol −", K::WheelDown),
-                    ("Vol +", K::WheelUp),
-                ]
-                .into_iter()
-                .map(|(label, key)| {
-                    hold_key(format!("key-{}", key as u8), label, key, ready, is_held(key))
-                })
-                .collect(),
-            )),
-    );
+    let wheel = col()
+        .w_full()
+        .gap(5.)
+        .child(group_header(
+            "Steering wheel",
+            Some("Hold for 0.8 s for a long press".to_string()),
+        ))
+        .child(strip(
+            [
+                ("Voice", K::Voice),
+                ("Source", K::Source),
+                ("List", K::List),
+                ("Seek −", K::SeekDown),
+                ("Seek +", K::SeekUp),
+            ]
+            .into_iter()
+            .map(|(label, key)| {
+                hold_key(
+                    format!("key-{}", key as u8),
+                    label,
+                    key,
+                    ready,
+                    is_held(key),
+                )
+            })
+            .collect(),
+        ))
+        .child(strip(
+            [
+                ("Wheel", K::Wheel),
+                ("Wheel Phone", K::WheelPhone),
+                ("Mute", K::Mute),
+                ("Vol −", K::WheelDown),
+                ("Vol +", K::WheelUp),
+            ]
+            .into_iter()
+            .map(|(label, key)| {
+                hold_key(
+                    format!("key-{}", key as u8),
+                    label,
+                    key,
+                    ready,
+                    is_held(key),
+                )
+            })
+            .collect(),
+        ));
 
     // --- BSI / Climate ---
     let bsi_ready = ready || s.controls.server.is_some();
@@ -696,7 +734,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         ("Rear defrost", st.rear, |b| b.rear ^= true),
         ("S&S off", st.stop_start_off, |b| b.stop_start_off ^= true),
     ];
-    let toggle_grid = col().w_full().gap(6.0).children(
+    let toggle_grid = col().w(0.).gap(6.0).children(
         [&toggles[..4], &toggles[4..]]
             .into_iter()
             .enumerate()
@@ -709,30 +747,47 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                             let base = row()
                                 .key(format!("toggle-{}", row_idx * 4 + i))
                                 .role("button")
+                                .focusable(true)
                                 .label(label)
+                                .w(0.)
+                                .checked(on)
                                 .grow(1.0)
                                 .h(BUTTON_H)
                                 .center_y()
                                 .justify_center()
                                 .radius(R_KEY)
-                                .fill(if on { theme::accent() } else { theme::surface() })
+                                .fill(if on {
+                                    theme::selection()
+                                } else if bsi_ready {
+                                    theme::surface()
+                                } else {
+                                    theme::surface_subtle()
+                                })
                                 .border(
                                     1.0,
-                                    if on { theme::accent() } else { theme::border_strong() },
-                                )
-                                .child(
-                                    text(label).font(label_style()).color(if on {
-                                        theme::accent_ink()
+                                    if on {
+                                        theme::accent()
+                                    } else if bsi_ready {
+                                        theme::border_strong()
                                     } else {
-                                        theme::ink()
-                                    }),
-                                );
+                                        theme::surface_subtle()
+                                    },
+                                )
+                                .child(text(label).font(label_style()).color(if on {
+                                    theme::accent()
+                                } else if bsi_ready {
+                                    theme::ink()
+                                } else {
+                                    theme::ink3()
+                                }));
                             if bsi_ready {
-                                base.on_press(move |s: &mut AppState, _tx: &mut Tx| {
-                                    change_bsi_app(s, change);
-                                })
+                                base.hover(theme::selection())
+                                    .press(theme::border())
+                                    .on_press(move |s: &mut AppState, _tx: &mut Tx| {
+                                        change_bsi_app(s, change);
+                                    })
                             } else {
-                                base.disabled(true).opacity(0.45)
+                                base.disabled(true)
                             }
                         })
                         .collect(),
@@ -762,24 +817,40 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             let base = row()
                 .key(format!("step-{label}-{sign}"))
                 .role("button")
-                .label(sign)
+                .focusable(true)
+                .label(format!("{label} {sign}"))
                 .h(BUTTON_H)
-                .px(8.0)
+                .w(24.)
                 .center_y()
                 .justify_center()
                 .radius(R_KEY)
-                .fill(theme::surface())
-                .border(1.0, theme::border_strong())
-                .child(text(sign).font(label_style()).color(theme::ink()));
-            if bsi_ready {
-                base.on_press(move |s: &mut AppState, _tx: &mut Tx| {
-                    change_bsi_app(s, move |b| step(b, d));
+                .fill(if bsi_ready {
+                    theme::surface()
+                } else {
+                    theme::surface_subtle()
                 })
+                .border(
+                    1.,
+                    if bsi_ready {
+                        theme::border_strong()
+                    } else {
+                        theme::surface_subtle()
+                    },
+                )
+                .child(text(sign).font(label_style()).color(theme::ink2()));
+            if bsi_ready {
+                base.hover(theme::selection())
+                    .press(theme::border())
+                    .on_press(move |s: &mut AppState, _tx: &mut Tx| {
+                        change_bsi_app(s, move |b| step(b, d));
+                    })
             } else {
-                base.disabled(true).opacity(0.45)
+                base.disabled(true)
             }
         };
         col()
+            .grow(1.)
+            .center_y()
             .gap(4.0)
             .child(
                 text(label)
@@ -788,56 +859,48 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             )
             .child(
                 row()
-                    .gap(6.0)
                     .center_y()
                     .child(btn("−", -1))
                     .child(
                         row()
-                            .w(44.0)
+                            .w(48.)
                             .justify_center()
                             .child(text(value).font(mono_style()).color(theme::ink())),
                     )
                     .child(btn("+", 1)),
             )
     };
-    let steppers = col()
+    let steppers = row()
         .w_full()
-        .gap(8.0)
-        .pt(8.0)
-        .ml(HINT_INDENT)
-        .child(
-            row()
-                .gap(16.0)
-                .child(stepper("Temp L", degrees(st.temp[0]), |b, d| {
-                    b.adjust_temp(0, d)
-                }))
-                .child(stepper("Temp R", degrees(st.temp[1]), |b, d| {
-                    b.adjust_temp(1, d)
-                }))
-                .child(stepper("Centre", st.centre.to_string(), |b, d| {
-                    b.centre = b.centre.saturating_add_signed(d).min(7);
-                })),
-        )
-        .child(
-            row()
-                .gap(16.0)
-                .child(stepper("Fan", fan, |b, d| {
-                    b.fan = b.fan.saturating_add_signed(d).min(9);
-                }))
-                .child(stepper("Outside", format!("{} °C", st.exterior), |b, d| {
-                    b.exterior = (b.exterior + d).clamp(-40, 85);
-                })),
-        );
+        .pt(6.)
+        .gap(4.)
+        .child(stepper("Temp L", degrees(st.temp[0]), |b, d| {
+            b.adjust_temp(0, d)
+        }))
+        .child(stepper("Temp R", degrees(st.temp[1]), |b, d| {
+            b.adjust_temp(1, d)
+        }))
+        .child(stepper("Centre", st.centre.to_string(), |b, d| {
+            b.centre = b.centre.saturating_add_signed(d).min(7);
+        }))
+        .child(stepper("Fan", fan, |b, d| {
+            b.fan = b.fan.saturating_add_signed(d).min(9);
+        }))
+        .child(stepper(
+            "Outside",
+            format!("{} °C", st.exterior),
+            |b, d| {
+                b.exterior = (b.exterior + d).clamp(-40, 85);
+            },
+        ));
 
-    let bsi_group = card(
-        col()
-            .w_full()
-            .gap(10.0)
-            .child(group_header("BSI / Climate", Some(can_status)))
-            .child(ignition_row)
-            .child(climate_row)
-            .child(steppers),
-    );
+    let bsi_group = col()
+        .w_full()
+        .gap(5.)
+        .child(group_header("BSI / Climate", Some(can_status)))
+        .child(ignition_row)
+        .child(climate_row)
+        .child(steppers);
 
     // --- CAN / BSI Loop panel (controls.rs:666-802) ---
     let loop_running = s.controls.server.is_some();
@@ -848,34 +911,31 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         .map(|srv| format!("127.0.0.1:{} · {}", srv.port, srv.status()))
         .unwrap_or_default();
 
-    let mut can_body = col()
-        .w_full()
-        .gap(6.0)
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .center_y()
-                .child(
-                    text("CAN / BSI Loop")
-                        .font(TextStyle::new(theme::TEXT_ROW, 600.0))
-                        .color(theme::ink()),
-                )
-                .child(
-                    row()
-                        .grow(1.0)
-                        .child(text(loop_status).font(mono_style()).color(theme::ink3())),
-                )
-                .child(small_button(
-                    "bsi-toggle",
-                    if loop_running {
-                        "Stop BSI Loop"
-                    } else {
-                        "Start BSI Loop"
-                    },
-                    |s: &mut AppState, tx: &mut Tx| toggle_loop(s, tx),
-                )),
-        );
+    let mut can_body = col().w_full().gap(6.0).child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(
+                text("CAN / BSI Loop")
+                    .font(TextStyle::new(theme::TEXT_ROW, 600.0))
+                    .color(theme::ink()),
+            )
+            .child(
+                row()
+                    .grow(1.0)
+                    .child(text(loop_status).font(mono_style()).color(theme::ink3())),
+            )
+            .child(small_button(
+                "bsi-toggle",
+                if loop_running {
+                    "Stop BSI Loop"
+                } else {
+                    "Start BSI Loop"
+                },
+                |s: &mut AppState, tx: &mut Tx| toggle_loop(s, tx),
+            )),
+    );
 
     if loop_running {
         let input_el = row()
@@ -890,9 +950,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             .fill(theme::surface())
             .border(1.0, theme::border_strong())
             .focusable(true)
-            .on_key(|s: &mut AppState, ev: &KeyEvent, _tx| {
-                can_input_key(&mut s.controls, ev)
-            })
+            .on_key(|s: &mut AppState, ev: &KeyEvent, _tx| can_input_key(&mut s.controls, ev))
             .on_paste(|s: &mut AppState, pasted: &str, _tx| {
                 can_paste(&mut s.controls, pasted);
             })
@@ -910,9 +968,13 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                     .gap(6.0)
                     .center_y()
                     .child(input_el)
-                    .child(small_button("can-send", "Send", |s: &mut AppState, _tx: &mut Tx| {
-                        send_can(&mut s.controls);
-                    })),
+                    .child(small_button(
+                        "can-send",
+                        "Send",
+                        |s: &mut AppState, _tx: &mut Tx| {
+                            send_can(&mut s.controls);
+                        },
+                    )),
             )
             .child(
                 col()
@@ -944,27 +1006,31 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 .color(theme::warning_ink()),
         );
     }
-    let can_panel = card(can_body);
+    let can_panel = can_body;
 
     // --- Root ---
     // The BSI loop poll is driven from state::poll (module doc, deviation
     // 1) — no view-scoped sentinel here anymore.
     let content = col()
         .w_full()
-        .padding(theme::GUTTER)
-        .gap(theme::SECTION_GAP)
+        .px(theme::GUTTER)
+        .py(if loop_running { 6. } else { 16. })
+        .gap(if loop_running { 6. } else { 16. })
         .child(hint_text(hint))
         .child(front)
         .child(wheel)
         .child(bsi_group)
+        .child(crate::hairline())
         .child(can_panel);
 
     col()
         .w_full()
-        .h_full()
+        .grow(1.)
+        .min_h(0.)
+        .key("workspace")
         .fill(theme::bg())
         .scroll(ScrollSpec::default())
-        .child(content)
+        .child(content.key("controls-content"))
 }
 
 // ---------------------------------------------------------------------------
@@ -1079,7 +1145,11 @@ mod tests {
                 return false;
             }
             if read_queue(&file)
-                != format!("{}{}", expected_event_lines(&[0]), expected_event_lines(&[5]))
+                != format!(
+                    "{}{}",
+                    expected_event_lines(&[0]),
+                    expected_event_lines(&[5])
+                )
             {
                 let _ = std::fs::remove_file(&file);
                 return false;
@@ -1132,7 +1202,10 @@ mod tests {
     #[test]
     fn can_input_validation_matches_gpui() {
         let mut c = ControlsState::default();
-        let key = |k: Key| KeyEvent { key: k, mods: Default::default() };
+        let key = |k: Key| KeyEvent {
+            key: k,
+            mods: Default::default(),
+        };
 
         // Hex, ':' and 'x' accepted; other characters rejected.
         for ch in ["1", "a", "F", ":", "x"] {
@@ -1157,7 +1230,10 @@ mod tests {
 
         // Enter sends (no server → no-op) and is consumed; ⌘-Enter yields.
         assert!(can_input_key(&mut c, &key(Key::Enter)));
-        let mut cmd = KeyEvent { key: Key::Enter, mods: Default::default() };
+        let mut cmd = KeyEvent {
+            key: Key::Enter,
+            mods: Default::default(),
+        };
         cmd.mods.cmd = true;
         assert!(!can_input_key(&mut c, &cmd));
 
@@ -1223,4 +1299,3 @@ mod tests {
         assert_eq!(c.error, None);
     }
 }
-
