@@ -37,11 +37,21 @@
   <sub>Unmodified 1920×720 frames rendered directly by the shipped head-unit software inside the emulator. No firmware, keys, or proprietary assets are included in this repository.</sub>
 </p>
 
+<details>
+<summary><b>Rune launcher</b> — native desktop companion (Main &amp; guided asset setup)</summary>
+
+<p align="center">
+  <img src="docs/img/rune-main.png" alt="Rune launcher main view" width="49%" />
+  <img src="docs/img/rune-setup.png" alt="Rune launcher guided asset setup view" width="49%" />
+</p>
+
+</details>
+
 ---
 
 ## Download
 
-Pick the installer for your machine. Each package bundles the **native GPUI/Rust launcher** (no Python required) and our patched **QEMU 11.1.4** binary.
+Pick the installer for your machine. Each release package bundles the **native Rune/Rust launcher** (no Python required) and our patched **QEMU 11.1.4** binary.
 
 | Platform | Package | Install |
 | --- | --- | --- |
@@ -136,7 +146,8 @@ Each package carries its release’s patches. The launcher checks the selected Q
 Emulator evidence only.
 
 
-- **Native GPUI/Rust launcher:** `cargo build --release --manifest-path launcher-rs/Cargo.toml`
+- **Native Rune/Rust launcher (default):** `cargo build --release --manifest-path launcher-rune/Cargo.toml`
+- **Native GPUI/Rust launcher (fallback):** `cargo build --release --manifest-path launcher-rs/Cargo.toml`
 - **Python/PySide6 launcher:** `python3 -m launcher.main` *(optional; requires `PySide6`)*
 - **Desktop installers:** see [packaging/README.md](packaging/README.md) (`build_dmg.sh`, `build_appimage.sh`)
 - **Cockpit UI (PySide6):** see [cockpit/PORT.md](cockpit/PORT.md)
