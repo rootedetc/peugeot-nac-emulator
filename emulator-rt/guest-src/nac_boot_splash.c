@@ -453,12 +453,18 @@ struct qline {
 static struct qline nac_q[NAC_QUEUE_LEN];
 static int nac_q_head;
 static int nac_q_count;
+static int nac_last_pushed_kind = -1;
+static char nac_last_pushed_text[NAC_MAX_TEXT];
 
 static void queue_push(int kind, const char *text)
 {
     char clean[NAC_MAX_TEXT];
     int slot;
     if (clean_line(clean, text) == 0) return;
+    if (kind == nac_last_pushed_kind && strcmp(clean, nac_last_pushed_text) == 0)
+        return;
+    nac_last_pushed_kind = kind;
+    memcpy(nac_last_pushed_text, clean, strlen(clean) + 1);
     if (nac_q_count >= NAC_QUEUE_LEN) {   /* oldest first: drop the stalest */
         nac_q_head = (nac_q_head + 1) % NAC_QUEUE_LEN;
         --nac_q_count;
@@ -587,6 +593,7 @@ static int kmsg_ignored(const char *msg)
     if (msg[0] == ' ' || msg[0] == '\t') return 1;   /* dict continuation */
     if (contains_ci(msg, "sdma registers dump")) return 1;
     if (contains_ci(msg, "imx-sdma") && contains_ci(msg, "dump")) return 1;
+    if (contains_ci(msg, "rx fifo has overflowed")) return 1;
     return 0;
 }
 

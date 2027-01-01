@@ -98,7 +98,7 @@ const LOG_DRAWER_H: f32 = 130.0;
 /// Newest log lines rendered in the drawer (the rest stays in the log file).
 const LOG_TAIL: usize = 60;
 /// Quick-control key height (pt).
-const KEY_H: f32 = 26.0;
+const KEY_H: f32 = 24.0;
 /// Long-press threshold — matches the cockpit's assumed 800 ms and
 /// `views/controls.rs`.
 const HOLD_THRESHOLD: Duration = Duration::from_millis(800);
@@ -277,8 +277,8 @@ fn card(key: &'static str, children: Vec<El>) -> El {
     col()
         .key(key)
         .w_full()
-        .padding(12.0)
-        .gap(8.0)
+        .padding(10.0)
+        .gap(6.0)
         .radius(theme::R_BTN)
         .fill(theme::surface())
         .border(1.0, theme::border())
@@ -743,7 +743,7 @@ fn bsi_card(s: &AppState) -> El {
                 .font(TextStyle::new(11.0, 400.0).mono())
                 .color(caption_color)
                 .truncate(),
-            col().w_full().gap(3.0).children(
+            col().w_full().gap(2.0).children(
                 rows.into_iter()
                     .map(|(label, value)| tele_row(label, value))
                     .collect::<Vec<_>>(),
@@ -776,7 +776,7 @@ fn quick_card(s: &AppState) -> El {
     let is_held = |key: vuc::Key| held_key == Some(key);
     let key_id = |key: vuc::Key| format!("ws-key-{:02x}", key as u8);
 
-    let grid = col().w_full().gap(6.0).children(vec![
+    let grid = col().w_full().gap(4.0).children(vec![
         strip(vec![
             click_key(key_id(K::Home), "HOME", true, ready || home_only, |p| {
                 p.home()
@@ -862,8 +862,8 @@ fn sidebar(s: &AppState) -> El {
         .child(
             col()
                 .w_full()
-                .padding(14.0)
-                .gap(12.0)
+                .padding(10.0)
+                .gap(8.0)
                 .child(bsi_card(s))
                 .child(quick_card(s)),
         )
@@ -883,6 +883,8 @@ const LOG_SPAM_PATTERNS: &[&str] = &[
     "Time has been changed",
     "NAC_VUC_TX",
     "NAC_VUC_RX",
+    "NAC_VUC_INJECT",
+    "VUC ECSPI1",
     "BSI_TX",
     "NAC_STOCK_FB",
     "NAC_BOOT_SPLASH",
