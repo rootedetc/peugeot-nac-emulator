@@ -68,13 +68,17 @@ CELL_W, CELL_H = 6, 8
 CHAR_W = CELL_W * SCALE
 LINE_H = (CELL_H + 2) * SCALE
 MARGIN_X = max(4, WIDTH // 24)
-TOP = max(2, HEIGHT // 32)
+HEADER_Y = max(2, HEIGHT // 32)
+TUX_W, TUX_H = 20 * SCALE, 24 * SCALE
+TOP = HEADER_Y + TUX_H + 4 * SCALE
 BAR_H = max(3, HEIGHT // 96)
 BAR_Y = HEIGHT - HEIGHT // 24
 BADGE_CHARS = 9
-ROWS = (BAR_Y - TOP) // LINE_H
+ROWS = (BAR_Y - TOP - HEADER_Y) // LINE_H
 
 BLACK = (0, 0, 0)
+TUX_YELLOW = (0xf5, 0xb8, 0x2e)
+TUX_WHITE = (0xf0, 0xf4, 0xf8)
 OK_GREEN = (0x3f, 0xc4, 0x5c)
 FAIL_RED = (0xdf, 0x4a, 0x4a)
 MSG_TEXT = (0xd6, 0xdc, 0xe3)
@@ -323,6 +327,26 @@ class SplashConsole(unittest.TestCase):
             self.assertGreater(count_non_black(buf, MARGIN_X, WIDTH - MARGIN_X,
                                                row_y(row), row_y(row) + LINE_H),
                                40, f'row {row} is empty')
+
+    def test_tux_logo_drawn_in_header_and_never_scrolls(self):
+        fb = self._fb('tux')
+        ms = self._ms('tux-ms', [f'step {i:02d}' for i in range(ROWS + 5)])
+        proc = self._run(fb, '--frames', 2, '--interval-ms', 0,
+                         '--estimate-seconds', 120, '--milestones', ms)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        buf = fb.read_bytes()
+        # Tux yellow beak/feet and white belly/eyes are present in the header.
+        yellow = count_color(buf, TUX_YELLOW, MARGIN_X, MARGIN_X + TUX_W,
+                             HEADER_Y, HEADER_Y + TUX_H)
+        white = count_color(buf, TUX_WHITE, MARGIN_X, MARGIN_X + TUX_W,
+                            HEADER_Y, HEADER_Y + TUX_H)
+        self.assertGreater(yellow, 300, 'Tux yellow beak/feet missing')
+        self.assertGreater(white, 400, 'Tux white belly/eyes missing')
+        # Header title sits to the right of Tux.
+        title_px = count_non_black(buf, MARGIN_X + TUX_W + 5 * SCALE,
+                                   WIDTH - MARGIN_X, HEADER_Y,
+                                   HEADER_Y + TUX_H)
+        self.assertGreater(title_px, 200, 'header title missing')
 
     def test_ok_badge_is_green_and_failed_badge_is_red(self):
         fb = self._fb('badges')

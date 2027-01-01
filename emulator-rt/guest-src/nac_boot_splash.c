@@ -155,7 +155,26 @@ struct nac_fb_var_screeninfo {          /* 160 bytes = 0xa0 */
     uint32_t pixclock, left_margin, right_margin, upper_margin, lower_margin;
     uint32_t hsync_len, vsync_len, sync, vmode, rotate, colorspace, reserved[4];
 };
-struct nac_fb_fix_screeninfo {          /* 68 bytes = 0x44 */
+#if defined(__linux__) && defined(__LP64__)
+struct nac_fb_fix_screeninfo {          /* 80 bytes = 0x50 (64-bit Linux) */
+    char id[16];
+    uint64_t smem_start;
+    uint32_t smem_len;
+    uint32_t type, type_aux, visual;
+    uint16_t xpanstep, ypanstep, ywrapstep;
+    uint16_t _pad0;
+    uint32_t line_length;
+    uint32_t _pad1;
+    uint64_t mmio_start;
+    uint32_t mmio_len, accel;
+    uint16_t capabilities, reserved[2];
+    uint16_t _pad2;
+};
+typedef char nac_fb_fix_size_check[(sizeof(struct nac_fb_fix_screeninfo) == 80) ? 1 : -1];
+typedef char nac_fb_fix_line_length_check[(offsetof(struct nac_fb_fix_screeninfo, line_length) == 48) ? 1 : -1];
+typedef char nac_fb_fix_smem_len_check[(offsetof(struct nac_fb_fix_screeninfo, smem_len) == 24) ? 1 : -1];
+#else
+struct nac_fb_fix_screeninfo {          /* 68 bytes = 0x44 (32-bit ARM) */
     char id[16];
     uint32_t smem_start;                /* physical address (32-bit ARM) */
     uint32_t smem_len;
@@ -165,13 +184,14 @@ struct nac_fb_fix_screeninfo {          /* 68 bytes = 0x44 */
     uint32_t mmio_start, mmio_len, accel;
     uint16_t capabilities, reserved[2];
 };
+typedef char nac_fb_fix_size_check[(sizeof(struct nac_fb_fix_screeninfo) == 68) ? 1 : -1];
+typedef char nac_fb_fix_line_length_check[(offsetof(struct nac_fb_fix_screeninfo, line_length) == 44) ? 1 : -1];
+typedef char nac_fb_fix_smem_len_check[(offsetof(struct nac_fb_fix_screeninfo, smem_len) == 20) ? 1 : -1];
+#endif
 
 /* Compile-time proof the hand-written ABI matches the kernel's; a mismatch is
  * a build error here instead of a userspace exception on the guest. */
 typedef char nac_fb_var_size_check[(sizeof(struct nac_fb_var_screeninfo) == 160) ? 1 : -1];
-typedef char nac_fb_fix_size_check[(sizeof(struct nac_fb_fix_screeninfo) == 68) ? 1 : -1];
-typedef char nac_fb_fix_line_length_check[(offsetof(struct nac_fb_fix_screeninfo, line_length) == 44) ? 1 : -1];
-typedef char nac_fb_fix_smem_len_check[(offsetof(struct nac_fb_fix_screeninfo, smem_len) == 20) ? 1 : -1];
 typedef char nac_fb_var_bpp_check[(offsetof(struct nac_fb_var_screeninfo, bits_per_pixel) == 24) ? 1 : -1];
 
 #define NAC_MAX_SENTINELS 8
@@ -649,13 +669,71 @@ static int winston_running(void)
     return found;
 }
 
+/* Compact 20x24 classic Linux Tux penguin bitmap drawn once in the top-left
+ * header band (like kernel fbcon CONFIG_LOGO). Drawn into the shadow canvas so
+ * HMI handoff cleans it automatically alongside the console text and bar. */
+#define NAC_TUX_W 20
+#define NAC_TUX_H 24
+
+static const char *const nac_tux_art[NAC_TUX_H] = {
+    ".......KKKKKK.......",
+    "......KKGGGGKK......",
+    ".....KKGKKKKGKK.....",
+    ".....KKWWKKWWKK.....",
+    ".....KKWEKKEWKK.....",
+    ".....KKWWYYWWKK.....",
+    ".....KKKYYYYKKK.....",
+    "......KKYYYYKK......",
+    ".....KKKWWWWKKK.....",
+    "....KKKWWWWWWKKK....",
+    "...KKGKWWWWWWKGKK...",
+    "..KKGGKWWWWWWKGGKK..",
+    "..KKGKWWWWWWWWKGKK..",
+    "..KKGKWWWWWWWWKGKK..",
+    "..KKKWWWWWWWWWWKKK..",
+    "...KKWWWWWWWWWWKK...",
+    "...KKKWWWWWWWWKKK...",
+    "....KKKWWWWWWKKK....",
+    "....KKKKWWWWKKKK....",
+    "...YYKKKKKKKKKKYY...",
+    "..YYYYYKKKKKKYYYYY..",
+    ".YYYYYYYKKKKYYYYYYY.",
+    ".YYYYYYY....YYYYYYY.",
+    "..YYYYY......YYYYY.."
+};
+
+static void draw_tux(struct canvas *c, int x, int y, int scale)
+{
+    uint32_t col_k = pack_rgb(c, 0x1e, 0x22, 0x28);
+    uint32_t col_g = pack_rgb(c, 0x4a, 0x52, 0x5e);
+    uint32_t col_w = pack_rgb(c, 0xf0, 0xf4, 0xf8);
+    uint32_t col_e = pack_rgb(c, 0x0c, 0x10, 0x14);
+    uint32_t col_y = pack_rgb(c, 0xf5, 0xb8, 0x2e);
+    int r, col;
+    for (r = 0; r < NAC_TUX_H; ++r) {
+        for (col = 0; col < NAC_TUX_W; ++col) {
+            uint32_t px;
+            switch (nac_tux_art[r][col]) {
+            case 'K': px = col_k; break;
+            case 'G': px = col_g; break;
+            case 'W': px = col_w; break;
+            case 'E': px = col_e; break;
+            case 'Y': px = col_y; break;
+            default: continue;
+            }
+            fill_rect(c, x + col * scale, y + r * scale, scale, scale, px);
+        }
+    }
+}
+
 /* ------------------------------------------------------------- the console */
 
 struct console {
     struct canvas c;
     uint32_t *mirror_px;   /* optional live /dev/fb0 page when c.px is shadow */
     int scale, char_w, line_h;
-    int mx, top, rows, max_chars;
+    int mx, header_y, tux_w, tux_h;
+    int top, rows, max_chars;
     int next_row;          /* rows already printed; == rows means "full" */
     int bar_x, bar_y, bar_w, bar_h;
     int bar_fill;          /* pixels currently filled, never shrinks */
@@ -691,8 +769,11 @@ static void console_layout(struct console *k)
 
     k->mx = c->width / 24;
     if (k->mx < 4) k->mx = 4;
-    k->top = c->height / 32;
-    if (k->top < 2) k->top = 2;
+    k->header_y = c->height / 32;
+    if (k->header_y < 2) k->header_y = 2;
+    k->tux_w = NAC_TUX_W * scale;
+    k->tux_h = NAC_TUX_H * scale;
+    k->top = k->header_y + k->tux_h + 4 * scale;
 
     k->bar_h = c->height / 96;
     if (k->bar_h < 3) k->bar_h = 3;
@@ -701,7 +782,7 @@ static void console_layout(struct console *k)
     k->bar_y = c->height - c->height / 24;
     if (k->bar_y + k->bar_h > c->height) k->bar_y = c->height - k->bar_h;
 
-    text_bottom = k->bar_y - k->top;
+    text_bottom = k->bar_y - k->top - k->header_y;
     if (text_bottom < k->line_h) text_bottom = k->line_h;
     k->rows = text_bottom / k->line_h;
     if (k->rows < 1) k->rows = 1;
@@ -710,14 +791,24 @@ static void console_layout(struct console *k)
     if (k->max_chars < NAC_BADGE_CHARS + 8) k->max_chars = NAC_BADGE_CHARS + 8;
 }
 
-/* The ONE full-screen write of the whole run: black console page, slim
- * progress trough and the opening banner line. Everything after this is
- * append-only. */
+/* The ONE full-screen write of the whole run: black console page, Tux header,
+ * slim progress trough. Everything after this is append-only. */
 static void console_clear(struct console *k)
 {
     struct canvas *c = &k->c;
+    int tx = k->mx + k->tux_w + 5 * k->scale;
+    int title_budget = (c->width - k->mx - tx) / k->char_w;
 
     fill_rect(c, 0, 0, c->width, c->height, pack_rgb(c, 0x00, 0x00, 0x00));
+    draw_tux(c, k->mx, k->header_y, k->scale);
+    if (title_budget > 0) {
+        draw_text(c, tx, k->header_y + 4 * k->scale, k->scale,
+                  "PSA NAC Linux Boot", title_budget,
+                  pack_rgb(c, 0xe6, 0xec, 0xf2));
+        draw_text(c, tx, k->header_y + 14 * k->scale, k->scale,
+                  "Verbose boot console & progress", title_budget,
+                  pack_rgb(c, 0x8c, 0x96, 0xa4));
+    }
     /* Trough + hairline border: drawn once, only the fill is ever updated. */
     fill_rect(c, k->bar_x, k->bar_y, k->bar_w, k->bar_h,
               pack_rgb(c, 0x14, 0x18, 0x1c));
@@ -1338,8 +1429,8 @@ int main(int argc, char **argv)
                 }
                 if (!frame || live.smem_start != fix.smem_start ||
                     live.smem_len != fix.smem_len)
-                    printf("NAC_BOOT_SPLASH SCANOUT base=0x%x bytes=%u yoffset=%u\n",
-                           live.smem_start, live.smem_len, mode.yoffset);
+                    printf("NAC_BOOT_SPLASH SCANOUT base=0x%llx bytes=%u yoffset=%u\n",
+                           (unsigned long long)live.smem_start, live.smem_len, mode.yoffset);
                 if (live.smem_start != fix.smem_start || live.smem_len != fix.smem_len) {
                     void *fresh = mmap(NULL, live.smem_len, PROT_READ | PROT_WRITE,
                                        MAP_SHARED, fd, 0);

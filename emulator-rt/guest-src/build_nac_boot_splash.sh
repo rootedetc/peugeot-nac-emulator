@@ -26,6 +26,7 @@ ZIG="${NAC_ASSETS:-$ROOT}/tools/zig/zig"
 [ -x "$ZIG" ] || ZIG="$HOME/Documents/peugeot/tools/zig/zig"
 SRC="$ROOT/emulator-rt/guest-src/nac_boot_splash.c"
 OUT=${NAC_BOOT_SPLASH_OUT:-$ROOT/emulator-rt/build/nac-boot-splash}
+AARCH64_OUT=${NAC_BOOT_SPLASH_AARCH64_OUT:-}
 HOST_OUT=${NAC_BOOT_SPLASH_HOST_OUT:-}
 export ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache TMPDIR=/tmp
 
@@ -34,12 +35,22 @@ export ZIG_CACHE_DIR=/tmp/zig-cache ZIG_GLOBAL_CACHE_DIR=/tmp/zig-global-cache T
 
 mkdir -p "${OUT%/*}"
 
-# --- ARM guest binary (static musl) ----------------------------------------
+# --- ARM guest binary (static musl, Native mode) ---------------------------
 "$ZIG" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -Os -static \
     -fno-stack-protector -fno-unwind-tables \
     -fno-asynchronous-unwind-tables \
     -o "$OUT" "$SRC"
 echo "nac-boot-splash (arm) built: $OUT ($(wc -c <"$OUT") bytes)"
+
+# --- optional AArch64 guest binary (static musl, Fast mode) ----------------
+if [ -n "$AARCH64_OUT" ]; then
+    mkdir -p "${AARCH64_OUT%/*}"
+    "$ZIG" cc -target aarch64-linux-musl -Os -static \
+        -fno-stack-protector -fno-unwind-tables \
+        -fno-asynchronous-unwind-tables \
+        -o "$AARCH64_OUT" "$SRC"
+    echo "nac-boot-splash (aarch64) built: $AARCH64_OUT ($(wc -c <"$AARCH64_OUT") bytes)"
+fi
 
 # --- optional host binary for the offline framebuffer tests ----------------
 if [ -n "$HOST_OUT" ]; then
