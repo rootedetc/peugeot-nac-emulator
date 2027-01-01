@@ -179,19 +179,43 @@ fn file_url(path: &std::path::Path) -> String {
 // Header (GPUI render header, main.rs:3253-3330)
 // ---------------------------------------------------------------------------
 
-fn header(s: &AppState) -> El {
+fn titlebar_strip(inset: f32) -> El {
+    let left = (inset + 12.0).max(theme::GUTTER);
+    row()
+        .key("titlebar-strip")
+        .w_full()
+        .h(34.0)
+        .window_drag()
+        .center_y()
+        .pl(left)
+        .pr(theme::GUTTER)
+        .child(
+            text(APP_TITLE)
+                .font(TextStyle::new(theme::TEXT_CAPTION, 500.0))
+                .color(theme::ink3()),
+        )
+}
+
+fn header(s: &AppState, inset: f32) -> El {
     let (title, icon) = match s.view {
         View::Main => return el(),
         View::Controls => ("Controls", theme::WHEEL),
         View::Settings => ("Settings", theme::ADJUST),
         View::Setup => ("Asset setup", "M2 6h7l2 2h11v12H2zM12 17v-6m-3 3 3-3 3 3"),
     };
+    let left = if inset > 0.0 {
+        (inset + 12.0).max(theme::GUTTER)
+    } else {
+        theme::GUTTER
+    };
     let mut bar = row()
         .w_full()
         .h(HEADER_H)
+        .window_drag()
         .center_y()
         .gap(10.)
-        .px(theme::GUTTER)
+        .pl(left)
+        .pr(theme::GUTTER)
         .child(theme::symbol(icon, 22., theme::accent()))
         .child(
             text(title)
@@ -568,8 +592,13 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         s.emu_proc.snapshot()
     };
     let mut root = col().w_full().h_full().fill(theme::bg());
-    if s.view != View::Main {
-        root = root.child(header(s));
+    let inset = cx.titlebar_inset();
+    if s.view == View::Main {
+        if inset > 0.0 {
+            root = root.child(titlebar_strip(inset));
+        }
+    } else {
+        root = root.child(header(s, inset));
     }
     root.child(body)
         .child(footer(s, &snap, compact).key("footer"))
@@ -608,18 +637,9 @@ fn main() {
     // process groups. `ManagedProcess::drop` is a further backstop. The
     // signal path arrives via `state::poll` → `Tx::quit` → `on_quit`.
     rune::App::new(spec)
-        // macOS window safe area: use a standard titled window instead of the
-        // framework default (a full-size content view under a transparent,
-        // title-hidden titlebar). The default lets content render underneath
-        // the traffic lights; with a native titlebar the window controls and
-        // the product title stay outside the content view, and the AppSpec
-        // size is the winit inner size, so the 600x720 content area and every
-        // layout measurement are unchanged. Other platforms keep their native
-        // frame either way, so this only affects macOS.
-        .chrome(rune::Chrome {
-            full_size_content: false,
-            ..rune::Chrome::DEFAULT
-        })
+        // Integrated transparent titlebar: window controls sit directly inside
+        // the app header/titlebar strip with safe padding from `cx.titlebar_inset()`.
+        .chrome(rune::Chrome::DEFAULT)
         .on_close(|s: &mut AppState, _| s.shutdown())
         .on_quit(|s: &mut AppState, _| s.shutdown())
         .run();
