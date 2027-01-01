@@ -99,7 +99,9 @@ The default output is `$HOME/PSA-NAC-Assets`. Preparation never modifies the sou
 
 ### 3. Launch
 
-Leave the architecture on **Native (Full Fidelity)**, then click **Launch**. Allow several minutes for the first cold boot to reach the home screen. QEMU snapshot mode preserves the base firmware image.
+Leave the architecture on **Native (Full Fidelity)** (the default, working mode), then click **Launch**. Allow several minutes for the first cold boot to reach the home screen. QEMU snapshot mode preserves the base firmware image.
+
+> **Fast mode** is experimental: the `1920×720` welcome frame is verified, while interactive HOME navigation and touch input are still a work in progress.
 
 ---
 
@@ -114,7 +116,10 @@ Leave the architecture on **Native (Full Fidelity)**, then click **Launch**. All
 | **Connectivity & Nav** | Partial | Bluetooth, Wi-Fi, CarPlay, and Nav D-Bus services start cleanly; Phone UI still shows disconnected; CarPlay stays dim without a device; map tiles need owner `PSA.NKS` |
 | **Controls & Cockpit** | Partial | 18 steering-wheel/front-panel/rotary controls, 6 BSI callbacks, and ported PySide6 `cockpit/` UI with paced CAN bridge; not yet live-boot verified |
 | **Compat Shims** | Added | `vlowstub`, gyro sleep clamp, `luc` compat, ERG default fallback, `SensorDataTx` probe, and opt-in `--light` flag; guest-boot verification pending |
+| **Fast Mode (Usermode)** | Experimental | `1920×720` welcome frame verified; interactive HOME and touch input still WIP |
 | **Platform** | Open | Live Linux SDL2 re-verification pending |
+
+> **Scope:** `vehicle_tested=false`, `installable=false` — desktop emulation and emulator evidence only.
 
 ---
 
@@ -137,9 +142,12 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
 
 Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--nav-map ./owner-map.img`, `--headless`, `--savevm DIR`, `--loadvm DIR`, `--help`.
 
-**Experimental Linux USB passthrough.** Use `lsusb` to identify a single phone or adapter. With libusb support built into QEMU and user access to the device, append `--usb-host VID:PID` to the gated native command above. Replace VID and PID with four hex digits each. Preview the filter offline on any host with `sh run-native-qemu.sh --print-config --usb-host 18d1:2d00`. Only connect one matching device. The guest has direct access to it, outside disk snapshot protection.
+### CarPlay & Android Auto
 
-This forces a cold boot and reserves `usb-bus.0`. Omit USB audio, USB media, navigation images and VM save/load. macOS passthrough is disabled because IOUSBHost or usbmuxd may retain devices. Android Open Accessory mode can change the USB ID on reconnect, so the original filter may lose the phone. A compatible guest receiver and valid CarPlay authentication are still required for their respective sessions. No LIVI software is bundled.
+- **Optional `f-io/LIVI` desktop integration:** the Rune launcher can supervise a local LIVI desktop session when installed. No LIVI software, MFi certificates, or keys are bundled.
+- **User-supplied local MFi identity:** provide your own local `.p7b` certificate and `.pk8` private key paths in the launcher settings or via `NAC_CARPLAY_MFI_CERT` and `NAC_CARPLAY_MFI_KEY`.
+- **macOS:** wireless CarPlay requires **LIVI Link**; USB passthrough is disabled on macOS because `IOUSBHost`/`usbmuxd` may retain devices.
+- **Linux USB passthrough (opt-in):** use `lsusb` to identify a single phone or adapter. With `libusb` support built into QEMU and user access to the device, append `--usb-host VID:PID` (four hex digits each) to the gated native command above. Preview offline with `sh run-native-qemu.sh --print-config --usb-host 18d1:2d00`. Connect only one matching device; the guest has direct access outside disk snapshot protection. This forces a cold boot and reserves `usb-bus.0` (omit USB audio, USB media, navigation images, and VM save/load). Android Open Accessory mode can change the USB ID on reconnect.
 
 
 The desktop uses Cocoa on macOS and SDL2 on Linux. Headless mode is optional on Linux: the desktop defaults to SDL2 when a display is available (`DISPLAY` or `WAYLAND_DISPLAY`), and `--headless` only disables the window. `--savevm` / `--loadvm` work on both macOS and Linux (Linux supports an SDL2 window or `--headless`); snapshots are tied to the host OS, architecture, and QEMU build. Set `NAC_ASSETS` to the directory containing your firmware and staged tools. For optional quick controls, install `python3-tk` on Linux and run `/usr/bin/python3 tools/nac_quick_buttons.py`.
@@ -212,4 +220,4 @@ This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emu
 
 Licensed under **[GPL-3.0-or-later](LICENSE)**.
 
-Not affiliated with, endorsed by, or supported by Stellantis, PSA, Peugeot, Citroën, DS Automobiles, Opel, Vauxhall, Continental, Google, or Apple. No firmware, keys, certificates, or proprietary assets are redistributed.
+Not affiliated with, endorsed by, or supported by Stellantis, PSA, Peugeot, Citroën, DS Automobiles, Opel, Vauxhall, Continental, Google, or Apple. No firmware, keys, certificates, or proprietary assets are redistributed. `vehicle_tested=false`, `installable=false` (emulator-only; not for installation on vehicle hardware).
