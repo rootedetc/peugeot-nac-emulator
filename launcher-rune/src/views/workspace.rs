@@ -874,12 +874,37 @@ fn sidebar(s: &AppState) -> El {
 // Bottom logs drawer
 // ---------------------------------------------------------------------------
 
+/// Repetitive heartbeat/polling log fragments hidden from the Workspace Logs
+/// drawer so real boot milestones, errors, and warnings stay readable.
+/// Full raw output is still preserved in `ManagedProcess` and `last-run.log`.
+const LOG_SPAM_PATTERNS: &[&str] = &[
+    "NAC_MOCK_RADIO_TX",
+    "NAC_MOCK_RADIO_RX",
+    "NAC_MOCK_RADIO_CMD",
+    "Time has been changed",
+    "NAC_VUC_TX",
+    "NAC_VUC_RX",
+    "BSI_TX",
+    "NAC_STOCK_FB",
+];
+
+fn is_workspace_log_spam(line: &str) -> bool {
+    LOG_SPAM_PATTERNS.iter().any(|pat| line.contains(pat))
+}
+
 /// Fixed-height log drawer over the emulator's run log. `stick_bottom` keeps
 /// the view pinned to the newest line, so appending output never jumps.
 fn logs_drawer(s: &AppState) -> El {
     let snap = s.emu_proc.snapshot();
     // `ProcessSnapshot` carries `logs` (there is no `log_lines` field).
-    let tail = &snap.logs[snap.logs.len().saturating_sub(LOG_TAIL)..];
+    // Filter repetitive heartbeat/polling spam from the drawer display while
+    // keeping full raw output intact in `ManagedProcess` and `last-run.log`.
+    let filtered: Vec<&String> = snap
+        .logs
+        .iter()
+        .filter(|line| !is_workspace_log_spam(line))
+        .collect();
+    let tail = &filtered[filtered.len().saturating_sub(LOG_TAIL)..];
 
     let header = row()
         .w_full()
@@ -939,7 +964,7 @@ fn logs_drawer(s: &AppState) -> El {
                 .wrap(),
         );
     } else {
-        for line in tail {
+        for &line in tail {
             body = body.child(
                 text(line.clone())
                     .font(TextStyle::new(11.0, 400.0).mono().lh(15.0))

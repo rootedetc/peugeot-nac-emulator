@@ -1020,6 +1020,9 @@ impl AppState {
                         ));
                     }
                     self.controls.reset_vm();
+                    if self.config.arch == EmulationArch::Native {
+                        self.ensure_bsi_loop_started();
+                    }
                     self.show_build = false;
                     self.workspace_logs_open = true;
                     self.launch_instant = Some(Instant::now());
@@ -1043,6 +1046,9 @@ impl AppState {
             self.error_message = Some(err);
         } else {
             self.controls.reset_vm();
+            if self.config.arch == EmulationArch::Native {
+                self.ensure_bsi_loop_started();
+            }
             self.show_build = false;
             self.launch_instant = Some(Instant::now());
             self.was_running = true;
@@ -1299,6 +1305,24 @@ impl AppState {
     // ------------------------------------------------------------------
     // BSI loop poll (spec §4.4, 5 ms — runs cross-view while the loop runs)
     // ------------------------------------------------------------------
+
+    /// Ensure the BSI/VUC loop server is running (idempotent; ignores bind
+    /// errors so auto-start never blocks or breaks a launch).
+    pub fn ensure_bsi_loop_started(&mut self) {
+        if self.controls.server.is_some() {
+            return;
+        }
+        let snap = self.emu_proc.snapshot();
+        let paths = if snap.running {
+            snap.vuc
+        } else {
+            vuc::Paths::default()
+        };
+        if let Ok(mut server) = bsi::Server::bind(0) {
+            server.configure_vuc(&paths);
+            self.controls.server = Some(server);
+        }
+    }
 
     /// One BSI loop poll tick — the GPUI polling-task body
     /// (controls.rs:624-646), driven from [`poll`] instead of the Controls

@@ -1504,9 +1504,11 @@ if [ "$vuc_inject" = 1 ]; then
     vuc_inject_path=${NAC_VUC_INJECT_PATH:-$tmp/nac-vuc-inject.hex}
     export NAC_VUC_INJECT_PATH="$vuc_inject_path"
     echo "NAC_VUC_INJECT path=$vuc_inject_path" >&2
-fi
-# Optional guest->host ECSPI1 TX capture (opt-in, host-only, never in argv).
-if [ -n "${NAC_VUC_TX_CAPTURE_PATH:-}" ]; then
+    vuc_tx_capture_path=${NAC_VUC_TX_CAPTURE_PATH:-$tmp/nac-vuc-tx.hex}
+    export NAC_VUC_TX_CAPTURE_PATH="$vuc_tx_capture_path"
+    echo "NAC_VUC_TX path=$vuc_tx_capture_path" >&2
+elif [ -n "${NAC_VUC_TX_CAPTURE_PATH:-}" ]; then
+    # Optional guest->host ECSPI1 TX capture (opt-in outside vuc_inject, host-only, never in argv).
     export NAC_VUC_TX_CAPTURE_PATH
     echo "NAC_VUC_TX path=$NAC_VUC_TX_CAPTURE_PATH" >&2
 fi
