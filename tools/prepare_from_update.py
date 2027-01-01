@@ -923,9 +923,6 @@ def step_prepare(
 ) -> Path:
     """Run psa-nac-prepare-assets on the decrypted/unpacked tree."""
     output = Path(output).expanduser()
-    # Provision toolchain and runtime image before invoking the helper.
-    ensure_zig(base, output, verbose=verbose)
-    ensure_rt_stock_full(base, output, verbose=verbose)
 
     binary = find_prepare_binary()
     if binary is None:
@@ -970,6 +967,9 @@ def step_prepare(
         raise StepError(
             f"prepare failed (exit {result.returncode}):\n{result.stderr.strip()}"
         )
+    # Provision toolchain and runtime image after helper populates the empty output folder.
+    ensure_zig(base, output, verbose=verbose)
+    ensure_rt_stock_full(base, output, verbose=verbose)
     mark_done(base, "prepare", str(output))
     return output
 
