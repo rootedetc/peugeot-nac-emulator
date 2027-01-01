@@ -92,6 +92,34 @@ class QuickButtonsTest(unittest.TestCase):
         self.assertIn("05 01 24 05 01", tip_for("HOME"))
         self.assertIn("05 01 22 05 01", tip_for("Climate options"))
         self.assertIn("Shortcut:", tip_for("HOME"))
+        self.assertIn("ERG_OVIP_DTR_BTEL_ENGINEERING_MODE_000", tip_for("Media"))
+        self.assertIn("ERG_OVIP_DTR_BTEL_ENGINEERING_MODE_000", tip_for("Driving functions"))
+
+    def test_very_long_press_schedule_and_release_codes(self):
+        from nac_quick_buttons import (ENGINEERING_MENU_CONFIG,
+                                       LONG_PRESS_MS, VERY_LONG_PRESS_MS,
+                                       VERY_VERY_LONG_PRESS_MS,
+                                       key_hold_schedule, key_release_codes)
+        from native_vuc_rtp import key_event_values
+        self.assertEqual(key_event_values("media", "very_long"), (0, 0x0d, 0x07, 0x09))
+        self.assertEqual(key_event_values("drive", "very_very_long"), (0, 0x0d, 0x07, 0x08, 0x09))
+        with self.assertRaises(ValueError):
+            key_event_values("voice", "very_long")
+        with self.assertRaises(ValueError):
+            key_event_values("seek_next", "very_very_long")
+        self.assertEqual(
+            key_hold_schedule("media"),
+            [(LONG_PRESS_MS, (0x0d,)),
+             (VERY_LONG_PRESS_MS, (0x07,)),
+             (VERY_VERY_LONG_PRESS_MS, (0x08,))],
+        )
+        self.assertEqual(key_release_codes("media", 0), (5,))
+        self.assertEqual(key_release_codes("media", 1), (6,))
+        self.assertEqual(key_release_codes("media", 2), (0x09,))
+        self.assertEqual(key_release_codes("media", 3), (0x09,))
+        self.assertEqual(key_hold_schedule("voice"), [(LONG_PRESS_MS, (0x0f,))])
+        self.assertEqual(key_release_codes("voice", 1), ())
+        self.assertEqual(ENGINEERING_MENU_CONFIG["value"], 1)
 
     def test_missing_run_directory_is_not_recreated(self):
         with tempfile.TemporaryDirectory() as directory:

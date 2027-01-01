@@ -70,8 +70,37 @@ for _label, (_key, _steps) in ROTARY_BUTTONS.items():
     BUTTON_COMMANDS[_label] = "rotary %s %d" % (_key, _steps)
 for _label in BSI_BUTTONS:
     BUTTON_COMMANDS[_label] = None
-# Wave 2 release boundaries. The Tk interface only distinguishes short/long.
+# Wave 2 release boundaries (kept stable for tests/test_nactwin_reference.py).
+# Note: DrumSlayers/psa-nac-emulator v0.2.0 uses 0.8 s / 5 s / 10 s as assumed
+# thresholds when holding keys for engineering menu access.
 LONG_PRESS_MS, VERY_LONG_PRESS_MS, VERY_VERY_LONG_PRESS_MS = 2000, 4000, 8000
+ENGINEERING_MENU_CONFIG = {
+    "pcl_key": "ERG_OVIP_DTR_BTEL_ENGINEERING_MODE_000",
+    "value": 1,
+    "triggers": {"media": "very_long", "drive": "very_very_long"},
+}
+
+
+def key_hold_schedule(key):
+    """Return ``[(delay_ms, (event_bytes...)), ...]`` fired while holding ``key``."""
+    if key == "voice":
+        return [(LONG_PRESS_MS, (0x0f,))]
+    if key.startswith("seek_"):
+        return [(LONG_PRESS_MS, (0x02,))]
+    return [
+        (LONG_PRESS_MS, (0x0d,)),
+        (VERY_LONG_PRESS_MS, (0x07,)),
+        (VERY_VERY_LONG_PRESS_MS, (0x08,)),
+    ]
+
+
+def key_release_codes(key, fired_stages):
+    """Return the release event code(s) after ``fired_stages`` hold timers ran."""
+    if fired_stages <= 0:
+        return key_event_values(key, "short")[1:]
+    if fired_stages == 1:
+        return () if key == "voice" else key_event_values(key, "long")[-1:]
+    return (0x09,)  # RELEASE after VLP (0x07) or VVLP (0x08)
 
 # Keyboard shortcuts for the Tk window. Unverified keys keep a shortcut so the
 # status line can explain why the control is disabled.
@@ -140,8 +169,13 @@ def tip_for(label):
     else:
         name = command.split()[1]
     flux = VUC_FMUX_KEYS[name]
-    return "VUC key frame %s (EHnetFlux 0x%02x). Hold for long press (2 s, Wave 2 reference).%s" % (
-        fmux_key_payload(name).hex(" "), flux, shortcut)
+    tip = "VUC key frame %s (EHnetFlux 0x%02x). Hold for long press (2 s, Wave 2 reference)." % (
+        fmux_key_payload(name).hex(" "), flux)
+    trigger = ENGINEERING_MENU_CONFIG["triggers"].get(name)
+    if trigger is not None:
+        tip += " Hold for %s press to open engineering menu (requires %s=01)." % (
+            trigger.replace("_", " "), ENGINEERING_MENU_CONFIG["pcl_key"])
+    return tip + shortcut
 
 
 def button_enabled(label, *, path=None, home_counter=None, bsi_callback=None):
@@ -345,8 +379,8 @@ def show_window(tk, root, path, home_counter=None, bsi_callback=None):
         else:
             refresh_status("%s queued" % label)
 
-    # Send press immediately, long code while held, and the appropriate
-    # release code on release. Tk owns the timer on the UI thread.
+    # Send press immediately, staged hold codes (LPW / VLP / VVLP) while held,
+    # and the matching release code (SP / LP / RELEASE) on release.
     held = {}
 
     def send_event(label, value):
@@ -355,32 +389,42 @@ def show_window(tk, root, path, home_counter=None, bsi_callback=None):
     def key_down(label, _event):
         if label in held or path is None:
             return "break"
+        key = EXTRA_KEYS[label]
         try:
             send_event(label, 0)
         except (OSError, ValueError) as exc:
             refresh_status("Queue error: %s" % exc)
             return "break"
-        def long_event():
-            held[label] = None
-            try:
-                for value in key_event_values(EXTRA_KEYS[label], "long")[1:-1] if EXTRA_KEYS[label] != "voice" else (0x0f,):
-                    send_event(label, value)
-                refresh_status("%s long press queued" % label)
-            except (OSError, ValueError) as exc:
-                refresh_status("Queue error: %s" % exc)
-        held[label] = root.after(LONG_PRESS_MS, long_event)
+        schedule = key_hold_schedule(key)
+        state = {"fired": 0, "timers": []}
+        held[label] = state
+
+        def make_stage_cb(stage_index, values, stage_name):
+            def _fire():
+                if held.get(label) is not state:
+                    return
+                state["fired"] = stage_index + 1
+                try:
+                    for value in values:
+                        send_event(label, value)
+                    refresh_status("%s %s queued" % (label, stage_name))
+                except (OSError, ValueError) as exc:
+                    refresh_status("Queue error: %s" % exc)
+            return _fire
+
+        stage_names = ("long press", "very long press", "very very long press")
+        for idx, (delay_ms, values) in enumerate(schedule):
+            timer = root.after(delay_ms, make_stage_cb(idx, values, stage_names[idx]))
+            state["timers"].append(timer)
         return "break"
 
     def key_up(label, _event):
         if label not in held:
             return "break"
-        timer = held.pop(label)
-        long = timer is None
-        if timer is not None:
+        state = held.pop(label)
+        for timer in state["timers"]:
             root.after_cancel(timer)
-        values = key_event_values(EXTRA_KEYS[label], "long" if long else "short")
-        tail = (() if long and EXTRA_KEYS[label] == "voice" else
-                values[-1:] if long else values[1:])
+        tail = key_release_codes(EXTRA_KEYS[label], state["fired"])
         try:
             for value in tail:
                 send_event(label, value)

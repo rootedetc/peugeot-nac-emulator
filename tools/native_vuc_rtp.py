@@ -277,6 +277,11 @@ def user_on_request(payload):
 VUC_KEY_CHANNEL = 0x05
 VUC_HOME_KEY_PAYLOAD = bytes.fromhex("05 01 24 05 01")
 VUC_CAN_CHANNEL = 0x01
+# Wire headers verified in shipped libCanPlugIn.so (44.07.33.32, SHA-256
+# e2187e0e2b7939b6d59a13d9e04a5d369140ca7f8117d8cd5cea540fc24aa5e1):
+# NAC->VuC always writes 0x42; real VuC->NAC uses 0x02 (CCanPlugIn ignores byte 0).
+VUC_CAN_TX_HEADER = 0x42
+VUC_CAN_RX_HEADER = 0x02
 VUC_LC_ON_REQUEST_PAYLOAD = bytes.fromhex("01 02 02")
 VUC_ADMIN_SYNC_CONTROL = 0x60
 MAX_SEQ = 32
@@ -360,10 +365,12 @@ def rotary_payload(control, steps, *, acceleration=None):
 
 
 def key_event_values(key, action):
-    """Return assumed VuC event sequence for short or long interaction.
+    """Return assumed VuC event sequence for short, long, or very-long interaction.
 
-    For interactive use, send the first event on press, the middle event
+    For interactive use, send the first event on press, intermediate events
     while held, and the final event on release. No duration is implied here.
+    ``very_long`` (VLP 0x07) and ``very_very_long`` (VVLP 0x08) apply only to
+    standard keys whose long release is LP (0x06), ending with RELEASE (0x09).
     """
     if key not in VUC_CONTROLS:
         raise ValueError("unknown VUC control: %s" % key)
@@ -371,7 +378,11 @@ def key_event_values(key, action):
         return (0, 0x10) if key == "voice" else ((0, 0x10, 5) if key.startswith("seek_") else (0, 5))
     if action == "long":
         return (0, 0x0f) if key == "voice" else ((0, 2, 0x0b) if key.startswith("seek_") else (0, 0x0d, 6))
-    raise ValueError("action must be short or long")
+    if action in ("very_long", "very_very_long"):
+        if key == "voice" or key.startswith("seek_"):
+            raise ValueError("%s has no %s press variant" % (key, action))
+        return (0, 0x0d, 0x07, 0x09) if action == "very_long" else (0, 0x0d, 0x07, 0x08, 0x09)
+    raise ValueError("action must be short, long, very_long, or very_very_long")
 
 
 def control_frames(key, action, *, start=0, crc_type=1):
@@ -451,10 +462,22 @@ def record_frame(seq, channel, body, *, crc_type=1):
     return frame(seq, record_payload(channel, body), crc_type=crc_type)
 
 
-def parse_can_packet(packet):
-    """Validate one VuC ``/dev/vuc_can`` packet and return (id, data)."""
+def parse_can_packet(packet, *, direction="any"):
+    """Validate one VuC ``/dev/vuc_can`` packet and return (id, data).
+
+    ``direction`` selects the allowed header byte: ``"tx"`` for NAC->VuC
+    (``0x42``), ``"rx"`` for real VuC->NAC (``0x02``), or ``"any"`` for both.
+    """
     packet = bytes(packet)
-    if len(packet) < 5 or packet[:2] not in (b"\x42\x01", b"\x42\x02"):
+    if direction == "tx":
+        prefixes = (b"\x42\x01", b"\x42\x02")
+    elif direction == "rx":
+        prefixes = (b"\x02\x01", b"\x02\x02")
+    elif direction == "any":
+        prefixes = (b"\x42\x01", b"\x42\x02", b"\x02\x01", b"\x02\x02")
+    else:
+        raise ValueError("direction must be 'tx', 'rx', or 'any'")
+    if len(packet) < 5 or packet[:2] not in prefixes:
         raise ValueError("not a VuC CAN frame")
     can_id, length = int.from_bytes(packet[2:4], "big"), packet[4]
     if can_id > 0x7ff or length > 8 or len(packet) != 5 + length:
@@ -484,7 +507,7 @@ def decode_guest_tx_packet(packet):
     if control >= MAX_SEQ:
         raise ValueError("guest TX frame is not a data frame")
     can_packet = channel_payload_to_can(payload)
-    can_id, data = parse_can_packet(can_packet)
+    can_id, data = parse_can_packet(can_packet, direction="tx")
     return control, can_id, data
 
 
@@ -823,11 +846,14 @@ class VucBridge:
             raise RuntimeError("No VUC injection queue configured")
         return self.queue.send_can(packet)[0]
 
-    def send_can(self, can_id, data):
+    def send_can(self, can_id, data, *, header=VUC_CAN_RX_HEADER):
+        """Encode a host->guest CAN frame (defaults to real VuC ``0x02`` header)."""
         data = bytes(data)
         if not 0 <= can_id <= 0x7ff or len(data) > 8:
             raise ValueError("CAN frame must have an 11-bit ID and at most 8 bytes")
-        packet = b"\x42\x01" + can_id.to_bytes(2, "big") + bytes((len(data),)) + data
+        if header not in (VUC_CAN_RX_HEADER, VUC_CAN_TX_HEADER):
+            raise ValueError("header must be VUC_CAN_RX_HEADER (0x02) or VUC_CAN_TX_HEADER (0x42)")
+        packet = bytes((header, 0x01)) + can_id.to_bytes(2, "big") + bytes((len(data),)) + data
         return self.send_packet(packet)
 
     def poll_tx(self):
@@ -1026,13 +1052,14 @@ class TcpVucBridge:
                 raise ConnectionError("CAN transport disconnected")
             self.input.extend(chunk)
             for packet in decode_records(self.input):
-                if packet[:2] in (b"\x42\x01", b"\x42\x02"):
+                if packet[:2] in (b"\x42\x01", b"\x42\x02", b"\x02\x01", b"\x02\x02"):
                     self.bridge.send_packet(packet)
-                elif len(packet) == 3 and packet[:2] == b"\x42\x0e":
-                    # Catalogue acknowledged by the peer; send the ack back.
+                elif len(packet) == 3 and packet[:2] in (b"\x42\x0e", b"\x02\x0e"):
+                    # Catalogue announced by the peer; send NAC->VuC ack (0x42 0x0f).
                     self._queue(b"\x42\x0f\x00")
         for can_id, data in self.bridge.poll_tx():
-            packet = b"\x42\x01" + can_id.to_bytes(2, "big") + bytes((len(data),)) + data
+            # Peer BSI expects NAC->VuC frames with the 0x42 header.
+            packet = bytes((VUC_CAN_TX_HEADER, 0x01)) + can_id.to_bytes(2, "big") + bytes((len(data),)) + data
             self._queue(packet)
         self._drain()
         return self

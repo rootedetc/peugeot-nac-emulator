@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.1
+
+- **VuC `/dev/vuc_can` wire header alignment & strict filtering (`tools/native_vuc_rtp.py`, `tools/vuc_can_rules.py`):** Verified against shipped `libCanPlugIn.so` (`44.07.33.32`) that NAC→VuC uses `0x42` while real VuC→NAC uses `0x02` (with `CCanPlugIn` ignoring byte 0 and ignoring `0x81`/`0x83` timeout defaults for `0x0E6`, `0x1D0`, `0x2AD`, `0x350`, and `0x3D0`). Updated `VucBridge.send_can()` to default to `0x02`, added `direction="tx"|"rx"|"any"` validation to `parse_can_packet()`, and added standalone `tools/vuc_can_rules.py` implementing the VuC TX allowlists (28 single-frame IDs, 3 ISO-TP long IDs, `0x0DB` 42.01.72.32 rule, 4 VuC-owned IDs), RX on-change/timed/always rules, and 5.1 s watchdog defaults with `check-tx` / `dump-tables` CLI.
+- **Very long key presses & engineering-menu triggers (`tools/native_vuc_rtp.py`, `tools/nac_quick_buttons.py`):** Extended `key_event_values()` with `very_long` (`VLP 0x07` + `RELEASE 0x09`) and `very_very_long` (`VVLP 0x08` + `RELEASE 0x09`), wired staged hold/release timers into `nac_quick_buttons.py`, and documented `ERG_OVIP_DTR_BTEL_ENGINEERING_MODE_000=01` triggers (`media` / `drive`).
+- **Brand & powertrain PCL presets (`tools/vehicle_presets.py`):** Added pure-stdlib preset resolver covering brands `0..7` (Peugeot, Citroën, DS, Toyota, Opel, Vauxhall, Holden, Fiat) and powertrains (`petrol`, `lpg`, `cng`, `diesel`, `phev`, `phev-4wd`, `flex`, `diesel-hybrid`, `electric`, `hydrogen`) with `--engineering-mode` and `list`/`coding` CLI. All 9 emitted PCL keys verified present (1 byte) in `OIP_PSA_NAC_WAVE2_ERG_EmbRegistryIDs.csv`.
+- **Verification:** `test_vuc_can_rules.py` (10), `test_vehicle_presets.py` (5), `test_nactwin_reference.py` (11), `test_native_vuc_rtp.py` (46), `test_nac_quick_buttons.py` (22) all pass; `tools/` **589/591** (11 skipped) and `tests/` **1,697/1,698** (48 skipped) — the only failures are pre-existing (`test_installed_host_artifacts_match_pins` local dev QEMU pin mismatch and two `README.md` checks from the v0.8.0 rewrite).
+
 ## v0.8.0
 
 - **New Rune desktop launcher (`launcher-rune`) & unified embedded VM workspace:** Replaced the GPUI launcher as the default (`launcher-rs` kept as fallback). Launches Native and Fast sessions into a single `1280×780` workspace with the live `1920×720` RFB/VNC display (with Retina pointer mapping and `DesktopSize` resize), auto-started BSI telemetry, quick controls, and a collapsible, selectable/copyable Logs drawer with spam filtering.
