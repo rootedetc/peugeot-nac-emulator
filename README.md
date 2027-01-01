@@ -87,7 +87,7 @@ The desktop release supports **macOS on Apple Silicon** and **Linux on x86_64 or
   ./PSA-NAC-Emulator-linux-x86_64.AppImage
   ```
 
-### 2. Prepare or choose your Wave 4 assets
+### 2. Prepare or choose your NAC assets
 
 You have two options:
 

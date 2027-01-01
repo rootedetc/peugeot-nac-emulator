@@ -640,9 +640,9 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
             // action once. The Assets row is hidden (see view()) so nothing
             // repeats below, and the footer shows the session summary.
             well = well
-                .child(well_title(None, "Set up your Wave 4 assets"))
+                .child(well_title(None, "Set up your NAC assets"))
                 .child(well_sub(
-                    "Setup copies files from an authorized, already extracted Wave 4 tree into a new folder, then validates boot artifacts, rootfs files and runtime archives. Your source is never modified or decrypted.",
+                    "Download and prepare the tested NAC firmware automatically, or choose an existing extracted NAC tree. Your source is never modified.",
                 ))
                 .child(action_row(
                     row()

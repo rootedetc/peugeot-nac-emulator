@@ -510,7 +510,7 @@ pub fn relaunch_now(s: &mut AppState, tx: &mut Tx) {
 
 fn pick_setup_source(_s: &mut AppState, tx: &mut Tx) {
     let options = FileDialogOptions {
-        title: "Select Authorized Extracted Wave 4 Source".into(),
+        title: "Select Extracted NAC Source".into(),
         ..Default::default()
     };
     tx.open_folder(options, |s: &mut AppState, result, _tx| match result {
@@ -578,9 +578,8 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             theme::ink(),
         )))
         .child(el().pb(10.0).child(para_text(
-            "Prepare from an authorized extracted Wave 4 tree or a prepared asset \
-                     folder below, or download and prepare directly from the official public \
-                     update using the online pipeline.",
+            "Download and prepare the tested NAC firmware automatically, or prepare from \
+                     an existing extracted NAC tree or prepared asset folder below.",
             theme::TEXT_BODY,
             400.0,
             theme::ink2(),
@@ -646,7 +645,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                         } else {
                             theme::fault()
                         },
-                        "Extracted Wave 4 tree",
+                        "Extracted NAC tree",
                         if insp.can_prepare() {
                             "ready to prepare"
                         } else {
@@ -654,7 +653,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                         },
                     ),
                     SourceKind::Unknown => {
-                        (theme::fault(), "Unrecognized source", "not a Wave 4 tree")
+                        (theme::fault(), "Unrecognized source", "not a recognized NAC tree")
                     }
                 };
                 well = well.child(
