@@ -1177,6 +1177,65 @@ impl AppState {
             && !self.setup_online_running
     }
 
+    /// Exact target window size for the current view and state, measured via
+    /// Rune's headless `Runtime` (`scroll_max_f64("workspace") == Some((0, 0))`)
+    /// plus ~12–14px breathing room and macOS integrated-titlebar inset
+    /// (+38px `titlebar_strip` on Main, +26px `header-top` on tool views).
+    pub fn target_window_size(&self) -> (f32, f32) {
+        const MAC_MAIN_INSET: f32 = if cfg!(target_os = "macos") { 38.0 } else { 0.0 };
+        const MAC_TOOL_INSET: f32 = if cfg!(target_os = "macos") { 26.0 } else { 0.0 };
+
+        if self.view == View::Workspace {
+            return (1280.0, 780.0);
+        }
+        if self.logs_open {
+            return (theme::WINDOW_W, 680.0);
+        }
+        let h = match self.view {
+            View::Workspace => 780.0,
+            View::Main => {
+                let base = if !self.setup_status.firmware_ready {
+                    574.0 // measured 562 + 12px breathing room
+                } else if matches!(
+                    self.qemu_health,
+                    Some(QemuHealth::Outdated(_) | QemuHealth::MissingPatches(_))
+                ) {
+                    754.0 // measured 742 (with full files section) + 12px breathing room
+                } else {
+                    576.0 // measured 564 + 12px breathing room
+                };
+                base + MAC_MAIN_INSET
+            }
+            View::Setup => {
+                let base = if self.setup_report.is_some() {
+                    542.0 // measured 527 + 15px breathing room
+                } else if !self.online_expanded {
+                    496.0 // measured 482 + 14px breathing room
+                } else {
+                    382.0 // measured 367 + 15px breathing room
+                };
+                base + MAC_TOOL_INSET
+            }
+            View::Controls => {
+                let base = if self.controls.server.is_some() {
+                    736.0 // measured 722 + 14px breathing room
+                } else {
+                    702.0 // measured 688 + 14px breathing room
+                };
+                base + MAC_TOOL_INSET
+            }
+            View::Settings => {
+                let base = if !self.config.snapshot_dir.trim().is_empty() {
+                    720.0 // measured 705 + 15px breathing room
+                } else {
+                    660.0 // measured 646 + 14px breathing room
+                };
+                base + MAC_TOOL_INSET
+            }
+        };
+        (theme::WINDOW_W, h)
+    }
+
     // ------------------------------------------------------------------
     // BSI loop poll (spec §4.4, 5 ms — runs cross-view while the loop runs)
     // ------------------------------------------------------------------
@@ -1300,12 +1359,6 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
         return true;
     }
 
-    // Task D: apply a pending window resize (Workspace entry/exit sizing).
-    if let Some(size) = s.pending_window_size.take() {
-        tx.resize_window(size);
-        changed = true;
-    }
-
     // One-shot task landings, with stale-result guards.
     if let Some(state) = s.latest_update.take() {
         s.update_state = state;
@@ -1417,27 +1470,17 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
         tx.wake_after(BSI_POLL_INTERVAL);
     }
 
-    // Automatic window sizing: shrink empty/unconfigured views and expand when
-    // assets/banners appear so there's neither a dead white slab nor cutoff.
-    let target = if let Some(explicit) = s.pending_window_size.take() {
-        explicit
-    } else if s.logs_open {
-        (660.0, 680.0)
-    } else {
-        match s.view {
-            View::Workspace => (1280.0, 780.0),
-            View::Main if !s.setup_status.firmware_ready => (660.0, 565.0),
-            View::Main if matches!(s.qemu_health, Some(QemuHealth::Outdated(_))) => {
-                (660.0, 730.0)
-            }
-            View::Main => (660.0, 650.0),
-            View::Setup => (660.0, 620.0),
-            View::Controls | View::Settings => (660.0, 620.0),
-        }
-    };
+    // Automatic window sizing: fit each view/state cleanly with zero page
+    // scrolling and no dead space, firing only when the target size changes
+    // so manual user resizing is never fought.
+    let target = s
+        .pending_window_size
+        .take()
+        .unwrap_or_else(|| s.target_window_size());
     if s.last_auto_size != Some(target) {
         s.last_auto_size = Some(target);
         tx.resize_window(target);
+        changed = true;
     }
 
     changed
@@ -1515,7 +1558,7 @@ mod workspace_tests {
 
     #[test]
     fn default_window_fits_warning_and_tools() {
-        let mut rt = workspace((600., 720.));
+        let mut rt = workspace((theme::WINDOW_W, theme::WINDOW_H));
         assert_fits(&rt);
         rt.update(|s, _| {
             s.qemu_health = Some(QemuHealth::Outdated(
@@ -1554,13 +1597,110 @@ mod workspace_tests {
     }
 
     #[test]
-    fn compact_window_pages_to_file_actions() {
-        let mut rt = workspace((560., 480.));
-        assert!(rt.scroll_max_f64("workspace").unwrap().1 > 0.);
-        rt.click("Page down");
-        rt.frame(0.);
-        let (_, y) = rt.find("hooks-choose").unwrap();
-        assert!(y < 480. - 37. - 13., "Add button center at {y}");
+    fn every_view_fits_its_target_window_size_without_scrolling() {
+        fn verify_state(label: &str, configure: impl Fn(&mut AppState)) {
+            let mut probe = AppState::initial(
+                LauncherConfig::default(),
+                PathBuf::new(),
+                PathBuf::new(),
+                None,
+            );
+            configure(&mut probe);
+            let target = probe.target_window_size();
+            let rt = workspace_with(target, configure);
+            assert_eq!(
+                rt.scroll_max_f64("workspace"),
+                Some((0.0, 0.0)),
+                "{label} overflowed its target size {target:?}"
+            );
+            assert!(
+                rt.duplicate_keys().is_empty(),
+                "{label} had duplicate keys"
+            );
+            assert!(
+                rt.find("Page up").is_none() && rt.find("Page down").is_none(),
+                "{label} must never render Page up / Page down footer buttons"
+            );
+        }
+
+        verify_state("Main unconfigured", |s| {
+            s.setup_status.action_state = ActionState::SetupRequired;
+        });
+        verify_state("Main ready", |s| {
+            s.setup_status.action_state = ActionState::Ready;
+            s.setup_status.firmware_ready = true;
+            s.setup_status.qemu_ready = true;
+            s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+            s.qemu_health = Some(QemuHealth::Current);
+        });
+        verify_state("Main ready + Outdated", |s| {
+            s.setup_status.action_state = ActionState::Ready;
+            s.setup_status.firmware_ready = true;
+            s.setup_status.qemu_ready = true;
+            s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+            s.qemu_health = Some(QemuHealth::Outdated(
+                "executable or patch set differs from this app".into(),
+            ));
+        });
+        verify_state("Setup online expanded", |s| {
+            s.view = View::Setup;
+            s.online_expanded = true;
+        });
+        verify_state("Setup local expanded", |s| {
+            s.view = View::Setup;
+            s.online_expanded = false;
+        });
+        verify_state("Setup with prep report", |s| {
+            s.view = View::Setup;
+            s.online_expanded = false;
+            s.setup_report = Some(PrepareReport {
+                output: PathBuf::from("~/PSA-NAC-Assets"),
+                kind: SourceKind::Prepared,
+                validation: ValidationReport {
+                    assets: PathBuf::from("~/PSA-NAC-Assets"),
+                    ready: true,
+                    issues: Vec::new(),
+                    warnings: Vec::new(),
+                },
+                manufactured_files: vec!["zImage".into(), "rootfs.img".into()],
+            });
+        });
+        verify_state("Controls stopped", |s| {
+            s.view = View::Controls;
+        });
+        verify_state("Controls running BSI", |s| {
+            s.view = View::Controls;
+            if let Ok(srv) = bsi::Server::bind(0) {
+                s.controls.server = Some(srv);
+            }
+        });
+        verify_state("Settings default", |s| {
+            s.view = View::Settings;
+        });
+        verify_state("Settings with snapshot_dir", |s| {
+            s.view = View::Settings;
+            s.config.snapshot_dir = "~/Snapshots".into();
+        });
+
+        // Logs open uses fixed 680px height; Workspace uses 1280x780.
+        let mut s = AppState::initial(
+            LauncherConfig::default(),
+            PathBuf::new(),
+            PathBuf::new(),
+            None,
+        );
+        s.logs_open = true;
+        assert_eq!(s.target_window_size(), (theme::WINDOW_W, 680.0));
+        s.logs_open = false;
+        s.view = View::Workspace;
+        assert_eq!(s.target_window_size(), (1280.0, 780.0));
+    }
+
+    #[test]
+    fn footer_never_shows_page_buttons_even_when_compact() {
+        let rt = workspace((560., 480.));
+        assert!(rt.find("Page up").is_none());
+        assert!(rt.find("Page down").is_none());
     }
 
     /// Empty state (no asset folder configured or detected): the hero states

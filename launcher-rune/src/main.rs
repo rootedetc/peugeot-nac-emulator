@@ -557,7 +557,7 @@ fn footer_link(id: &'static str, label: &'static str, url: &'static str) -> El {
         })
 }
 
-fn footer(s: &AppState, snap: &ProcessSnapshot, compact: bool) -> El {
+fn footer(s: &AppState, snap: &ProcessSnapshot) -> El {
     let message = footer_message(s, snap);
     // Mono message font on Settings/Controls (GPUI render footer).
     let style = if matches!(s.view, View::Settings | View::Controls) {
@@ -571,31 +571,6 @@ fn footer(s: &AppState, snap: &ProcessSnapshot, compact: bool) -> El {
         .font(style)
         .color(theme::ink3())
         .truncate();
-    let mut paging = row().gap(4.).center_y();
-    // Always-visible, operable page controls at small window heights, even
-    // when the OS is configured to hide scrollbars until the first gesture.
-    if compact {
-        for (label, path, delta) in [("Page up", theme::UP, -1), ("Page down", theme::DOWN, 1)] {
-            paging = paging.child(
-                row()
-                    .key(label)
-                    .role("button")
-                    .label(label)
-                    .help(label)
-                    .focusable(true)
-                    .size(26., 26.)
-                    .center_y()
-                    .justify_center()
-                    .radius(4.)
-                    .fill(theme::surface_subtle())
-                    .hover(theme::selection())
-                    .child(theme::symbol(path, 16., theme::ink()))
-                    .on_press(move |_: &mut AppState, tx: &mut Tx| {
-                        tx.scroll_page("workspace", delta)
-                    }),
-            );
-        }
-    }
     col().w_full().child(hairline()).child(
         row()
             .w_full()
@@ -610,8 +585,7 @@ fn footer(s: &AppState, snap: &ProcessSnapshot, compact: bool) -> El {
                     .color(theme::ink3()),
             )
             .child(footer_link("footer-github", "GitHub", GITHUB_URL))
-            .child(footer_link("footer-issues", "Issues", ISSUES_URL))
-            .child(paging),
+            .child(footer_link("footer-issues", "Issues", ISSUES_URL)),
     )
 }
 
@@ -624,7 +598,6 @@ fn footer(s: &AppState, snap: &ProcessSnapshot, compact: bool) -> El {
 
 fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     cx.focus_ring(2., 2., theme::accent());
-    let compact = cx.window_size().1 < theme::WINDOW_H;
     let body = match s.view {
         View::Main => views::main::view(s, cx),
         View::Settings if s.logs_open => logs_panel(s),
@@ -655,7 +628,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         root = root.child(header(s, inset));
     }
     root.child(body)
-        .child(footer(s, &snap, compact).key("footer"))
+        .child(footer(s, &snap).key("footer"))
 }
 
 fn main() {
