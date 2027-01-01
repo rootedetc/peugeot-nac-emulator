@@ -892,6 +892,8 @@ const LOG_SPAM_PATTERNS: &[&str] = &[
     "LC: Error opening RTP",
     "WFAP508",
     "fileCreated/tmp//sem is not present",
+    "RX FIFO has overflowed",
+    "NAC_MOCK_VEHICLE_SET",
 ];
 
 fn is_workspace_log_spam(line: &str) -> bool {
