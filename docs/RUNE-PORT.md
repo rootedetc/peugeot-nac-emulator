@@ -270,6 +270,236 @@ desktop packages:
 8. **`rune-kit` not yet evaluated for production use** — see component kit
    evaluation above.
 
+## Stable API — WP0/WP4 contract (published 2026-01-01, commit TBD)
+
+The exact public signatures WP1/WP2/WP3 code against. Source of truth is the
+code; this section mirrors it. Owned by the WP0/WP4 agent
+(`launcher-rune/src/{main,state,runner,config,architecture,ui_logic}.rs`,
+`launcher-rune/Cargo.toml`, this section).
+
+### `runner` (spec §5.1–5.3)
+
+```rust
+pub const FW_SUBDIR: &str = "firmware/w4-44.07.33.32";
+pub const PATCH_STAMP_FILENAME: &str = ".nac-patches-sha256";
+
+pub enum QemuHealth { Current, MissingPatches(String), Outdated(String) }
+pub enum ActionState { Ready, MissingQemu, MissingFirmware, SetupRequired }
+pub struct SetupStatus {
+    pub qemu_path: Option<PathBuf>, pub qemu_ready: bool,
+    pub firmware_path: Option<PathBuf>, pub firmware_ready: bool,
+    pub firmware_issues: Vec<String>, pub mode_label: String,
+    pub action_state: ActionState, pub action_label: String,
+}
+/// Projection of WP3's `setup::validate_assets` consumed by the state machine.
+pub struct FirmwareValidation { pub ready: bool, pub issues: Vec<String> }
+
+pub fn check_qemu_health(qemu_path: &Path, repo_root: &Path) -> QemuHealth;
+pub fn compute_file_sha256(path: &Path) -> Result<String, String>; // WP3 updater should reuse this
+pub fn validation_pending(assets: &Path) -> FirmwareValidation;    // placeholder until WP3 lands
+pub fn expand_tilde(path: &str) -> PathBuf;
+pub fn find_repo_root() -> PathBuf;
+pub fn current_env_map() -> HashMap<String, String>;
+pub fn detect_qemu_binary(override_: &str, env: &HashMap<String,String>, home: Option<&Path>) -> Option<PathBuf>;
+pub fn detect_firmware_dir(config_dir: &str, env: &HashMap<String,String>, repo_root: &Path) -> Option<PathBuf>;
+pub fn compute_mode_label(config: &LauncherConfig) -> &'static str;
+pub fn detect_setup_status(config: &LauncherConfig, env: &HashMap<String,String>,
+                           home: Option<&Path>, repo_root: &Path,
+                           validate: &dyn Fn(&Path) -> FirmwareValidation) -> SetupStatus;
+pub fn list_guest_hooks(hook_dir: &str) -> Vec<String>;
+pub fn build_launch_command(config: &LauncherConfig, base_env: Option<&HashMap<String,String>>)
+    -> (Vec<String>, HashMap<String, String>);
+pub fn build_qemu_command() -> Vec<String>;
+pub fn log_directory() -> Option<PathBuf>;
+
+pub struct ProcessSnapshot {
+    pub running: bool, pub exit_code: Option<i32>,
+    pub logs: Vec<String>, pub log_error: Option<String>,
+    pub vuc: crate::vuc::Paths,
+}
+pub struct ManagedProcess { /* child, log_path, shared snapshot */ }
+impl ManagedProcess {
+    pub fn new(log_path: Option<PathBuf>) -> Self;
+    pub fn log_path(&self) -> Option<&Path>;
+    pub fn vuc_paths(&self) -> crate::vuc::Paths;
+    pub fn snapshot(&self) -> ProcessSnapshot;
+    pub fn is_running(&mut self) -> bool;
+    pub fn spawn(&mut self, argv: &[String], env: &HashMap<String,String>, cwd: &Path) -> Result<(), String>;
+    pub fn stop(&mut self);           // process-group SIGTERM; Drop calls stop()
+}
+```
+
+Deviation from GPUI: `detect_setup_status` takes the firmware validator as a
+parameter (WP3's `src/setup.rs` had not landed; avoids duplicating validation
+logic). `compute_file_sha256` lives here (ported from `launcher-rs/updater.rs`)
+until WP3 lands — WP3 should call this, not grow a second copy.
+
+### `config` (spec §4.2 — schema-identical, same path)
+
+```rust
+pub const VALID_MEMORY_OPTIONS: &[&str] = &["1G", "2G", "4G"];
+pub const VALID_SNAPSHOT_MODES: &[&str] = &["off", "save", "load"];
+pub fn default_config_path() -> PathBuf;                    // ~/.config/psa-nac-emulator/config.json
+pub struct LauncherConfig { /* 13 fields, serde(default), kebab-case arch */ }
+impl LauncherConfig { pub fn normalized(&self) -> Self; }
+pub fn load_config(path: Option<&Path>) -> LauncherConfig;
+pub fn save_config(config: &LauncherConfig, path: Option<&Path>) -> io::Result<PathBuf>;
+pub fn reset_defaults(path: Option<&Path>) -> LauncherConfig;
+```
+
+### `architecture` (spec §4.3)
+
+```rust
+pub enum EmulationArch { Native, FastUsermode }   // serde kebab-case
+impl EmulationArch {
+    pub const LABELS: &'static [&'static str];
+    pub fn label(self) -> &'static str;
+    pub fn cli(self) -> &'static str;             // "native" | "fast-usermode"
+}
+pub struct FastProbe { pub ready: bool, /* missing: Vec<String> (private) */ }
+impl FastProbe {
+    pub fn run(root: &Path, firmware: &str) -> Option<Self>;
+    pub fn status(result: Option<&Self>) -> String;
+}
+```
+
+### `ui_logic` (spec §6.2 — pure, std-only)
+
+```rust
+pub fn parse_build_progress(line: &str) -> Option<(u32, u32)>;
+pub fn format_elapsed(duration: Duration) -> String;
+pub enum LogSeverity { Error, Warn, Success, Normal }
+pub fn classify_log_line(line: &str) -> LogSeverity;
+pub fn shorten_setup_issue(issue: &str, rootfs_dir: Option<&Path>) -> String;
+pub fn shorten_home_path(path: &str, home: Option<&Path>) -> String;
+pub fn format_exit_summary(exit_code: Option<i32>) -> String;
+pub fn options_lock_note(running: bool, building: bool) -> Option<&'static str>;
+```
+
+### `state::AppState` (spec §4.1, §9.2) — the shared state contract
+
+Fields (all `pub` unless noted): `view: View`, `config: LauncherConfig`,
+`config_path: PathBuf`, `repo_root: PathBuf`, `emu_proc`/`build_proc:
+ManagedProcess`, `logs_open: bool`, `show_build: bool`,
+`error_message: Option<String>`, `update_state: UpdateState`,
+`update_dismissed: bool`, `pending_relaunch: Option<PathBuf>`,
+`fast_probe: Option<FastProbe>`, `probing: bool`,
+`qemu_health: Option<QemuHealth>`, `checking_launch: bool`, `was_running`,
+`was_building: bool`, `launch_instant: Option<Instant>`,
+`primary_focus_key: &'static str` ("primary"), `focus_armed: bool`,
+`setup_source`/`setup_output: String`, `setup_running: bool`,
+`setup_report: Option<PrepareReport>`,
+`setup_inspection: Option<SourceInspection>`, `setup_online_running: bool`,
+`setup_online_log: Vec<String>`, `controls: ControlsState`,
+`validate_assets: fn(&Path) -> ValidationReport` (WP3 repoints this one field).
+Foundation-view compat: `status: String`, `qemu_slot: u8`, `assets_root: String`.
+
+```rust
+pub enum View { Main, Controls, Settings, Setup }  // + ALL, name(), next()
+pub struct ControlsState {           // mirrors launcher-rs controls.rs::Controls
+    pub engine: bsi::BsiEngine, pub server: Option<bsi::Server>,
+    pub input: String, pub feedback: Option<String>,
+    pub held: Option<vuc::Key>, pub long: bool, pub error: Option<String>,
+}
+impl ControlsState { pub fn reset_vm(&mut self); }
+
+// WP3-pending mirror types (do not duplicate — see state.rs module doc):
+pub struct SemVer { pub major: u64, pub minor: u64, pub patch: u64, pub pre_release: Option<String> }
+pub struct ReleaseInfo { pub tag: String, pub version: SemVer, pub html_url: String,
+                         pub asset_name: String, pub asset_url: String, pub checksums_url: Option<String> }
+pub enum UpdateState { Idle, Checking, Available(ReleaseInfo), UpToDate,
+                       Downloading(String), Installing, ReadyToRelaunch, Error(String) }
+pub enum SourceKind { Prepared, Extracted, Unknown }
+pub struct SourceInspection { pub source: PathBuf, pub kind: SourceKind,
+                              pub firmware_root: Option<PathBuf>,
+                              pub missing: Vec<String>, pub notes: Vec<String> }
+impl SourceInspection { pub fn can_prepare(&self) -> bool; }
+pub struct ValidationReport { pub assets: PathBuf, pub ready: bool,
+                              pub issues: Vec<String>, pub warnings: Vec<String> }
+pub struct PrepareReport { pub output: PathBuf, pub kind: SourceKind,
+                           pub validation: ValidationReport, pub manufactured_files: Vec<String> }
+pub enum OnlineSetupEvent { Line(String), Finished(Result<i32, String>) }
+pub fn run_online_pipeline(program: &Path, args: &[OsString],
+                           events: &Sender<OnlineSetupEvent>) -> Result<i32, String>;
+
+impl AppState {
+    pub fn new() -> Self;                       // fires startup one-shots
+    pub fn set_waker(&mut self, waker: Waker); // from AppSpec::setup; spawns signal watcher
+    pub fn wake(&self);
+    pub fn persist(&mut self);
+    pub fn refresh_status(&mut self);          // recompute cached status off render path
+    pub fn status(&self) -> &SetupStatus;      // views read this — no FS in render
+    pub fn any_process_running(&self) -> bool;
+    pub fn refresh_fast(&mut self);
+    pub fn refresh_qemu_health(&mut self);
+    pub fn refresh_setup_inspection(&mut self); // WP3 wires inspect_source here
+    pub fn start_update_check(&mut self);       // WP3 replaces placeholder work fn
+    pub fn open_setup(&mut self);
+    pub fn use_setup_assets(&mut self);
+    pub fn begin_online_stream(&mut self, rx: Receiver<OnlineSetupEvent>);
+    pub fn start_emulator(&mut self);
+    pub fn launch_checked(&mut self, path: Option<PathBuf>);
+    pub fn start_qemu_build(&mut self);
+    pub fn shutdown(&mut self);                 // stops both process groups
+    pub fn act_launch_stop(&mut self);
+    pub fn act_open_settings(&mut self);
+    pub fn act_open_controls(&mut self);
+    pub fn act_toggle_logs(&mut self);
+    pub fn act_back(&mut self);
+    pub fn act_recheck(&mut self);
+    pub fn can_input_focused(&self, tx: &Tx) -> bool;
+    pub fn focus_should_be_armed(&self) -> bool;
+}
+pub fn poll(s: &mut AppState, t: f64, tx: &mut Tx) -> bool;   // AppSpec::poll
+```
+
+Background machinery (all driven from `poll`, spec §4.4): 250 ms process watch
+armed only while running/building; 150 ms online-pipeline drain armed only
+while the pipeline runs; 100 ms shutdown-signal check plus a watcher thread
+that wakes the UI only when SIGHUP/SIGINT/SIGTERM actually arrived (no
+perpetual frame loop when idle — headless snaps stay bounded); one-shot
+update-check / fast-probe / QEMU-health / pre-launch-health / setup-inspection
+tasks via `rune::latest::Latest` slots with stale-result guards (firmware dir,
+QEMU path, source path compared on landing).
+
+### Shell wiring (`main.rs`)
+
+- Modules: `architecture, bsi, config, runner, state, theme, ui_logic, vuc, views`.
+- Crate lint is `#![deny(unsafe_code)]` (downgraded from the foundation's
+  `forbid` — WP2 integration decision). Scoped `#[allow(unsafe_code)]` exists
+  only on: `mod bsi` (clock-sync libc calls), `runner::ManagedProcess::spawn`
+  / `::stop` (process group + PDEATHSIG + killpg), and
+  `install_signal_handlers` (libc::signal). Everything else is unsafe-free.
+- Window 600x720 (min 560x480), title "PSA NAC Emulator"; segmented-control
+  view switcher; scenes `main|controls|settings|setup`.
+- Keybindings via `AppSpec::on_key`: Cmd/Ctrl-Q quit, K controls, `,` settings,
+  L logs, R recheck, Cmd/Ctrl-Return launch/stop, Esc back. Launch/Stop and
+  Back yield to the CAN input when it holds focus (`can_input_focused`).
+- Shutdown chain: `App::on_close` + `App::on_quit` → `AppState::shutdown()`;
+  signals → `SHUTDOWN_REQUESTED` → watcher wakes UI → `poll` → `Tx::quit()` →
+  `on_quit`. `ManagedProcess::drop` is a further backstop.
+- `Cargo.toml` deps: `rune` (pinned rev), `dirs`, `libc` (bsi clock sync +
+  runner process groups + signals), `serde`+`serde_json` (config schema; also
+  serves the vuc fixture tests — placed in `[dependencies]` because
+  `config.rs` non-test code needs it), `tempfile` (atomic log replace).
+
+### Deviations from the GPUI original (deliberate, documented)
+
+1. `detect_setup_status` takes a validator parameter (WP3 pending) — see above.
+2. Readiness status is cached in state (`refresh_status`); views never touch
+   the filesystem in render (spec §9.2) — GPUI recomputed `status()` in render.
+3. Pre-launch QEMU health failure surfaces an actionable `error_message`
+   instead of the rfd "Rebuild QEMU?" modal (no native-dialog story in Rune
+   yet, spec §10.4); an unhealthy QEMU is never launched. WP1 replaces this
+   with the chosen dialog flow.
+4. Focus model: element keys + `Tx::focused()` replace GPUI focus handles;
+   `primary_focus_key`/`focus_armed`/`focus_should_be_armed` carry the policy
+   state; ring rendering is WP1's view work.
+5. The 100 ms signal poll runs as a watcher thread + flag check in `poll`
+   rather than a perpetual timer task, so idle apps schedule no frames.
+6. `start_update_check` and `refresh_setup_inspection` carry honest
+   "module pending (WP3)" placeholders until WP3 lands — no faked results.
+
 ## Honesty invariants
 
 `vehicle_tested=false`, `installable=false`, `installability_verified=false`.

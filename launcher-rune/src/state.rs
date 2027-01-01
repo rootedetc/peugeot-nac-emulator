@@ -1,13 +1,54 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Application state skeleton for the Rune launcher port.
+//! Application state for the Rune launcher port — the shared WP0/WP4 contract.
 //!
-//! Placeholder fields only — the real port (QEMU process management, asset
-//! preparation, snapshot handling, etc.) comes in later waves. Parallel port
-//! agents own the `views/` files; `state.rs`, `theme.rs` and `main.rs` are
-//! shared and foundation-owned.
+//! Carries the equivalent of every `NacLauncher` field (spec §4.1, §9.2) plus
+//! the background machinery (spec §4.4): the 250 ms process-watch loop, the
+//! 150 ms online-pipeline stream drain, the 100 ms shutdown-signal poll, and
+//! the one-shot update-check / fast-probe / QEMU-health / setup-inspection
+//! tasks with stale-result guards. Views render purely from this state — no
+//! filesystem or process calls in render.
+//!
+//! ## WP3 contract (read before porting `setup.rs` / `updater.rs`)
+//!
+//! The GPUI originals of four types live in modules WP3 owns and that have not
+//! landed in this crate yet. They are mirrored here as the shared currency
+//! types, marked below. When WP3 lands `src/setup.rs` / `src/updater.rs`:
+//!
+//! * repoint `AppState::validate_assets` at a projection of
+//!   `crate::setup::validate_assets` (one field, one place);
+//! * replace the placeholder work fn in `start_update_check` with
+//!   `crate::updater::check_for_update`;
+//! * either move the mirrored types into the WP3 modules and re-export them
+//!   here, or keep them here and have the WP3 modules use them — pick one and
+//!   note it in docs/RUNE-PORT.md. Do not grow a second copy.
+//!
+//! See docs/RUNE-PORT.md "Stable API" for the full signature list.
 
-/// Which placeholder view is currently shown. The real port will replace this
-/// with a proper navigation state machine.
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use rune::latest::Latest;
+use rune::{Tx, Waker};
+
+use crate::architecture::{EmulationArch, FastProbe};
+use crate::config::{self, LauncherConfig};
+use crate::runner::{
+    self, ActionState, FirmwareValidation, ManagedProcess, QemuHealth, SetupStatus,
+};
+use crate::{bsi, vuc};
+
+/// Poll intervals (spec §4.4).
+pub const WATCH_INTERVAL: Duration = Duration::from_millis(250);
+pub const ONLINE_DRAIN_INTERVAL: Duration = Duration::from_millis(150);
+pub const SIGNAL_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+// ---------------------------------------------------------------------------
+// View
+// ---------------------------------------------------------------------------
+
+/// Which view is currently shown (spec §1, `ActiveView` in the GPUI original).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum View {
     #[default]
@@ -39,27 +80,946 @@ impl View {
     }
 }
 
-/// Root application state. Placeholder skeleton — real fields land with the
-/// port waves.
+// ---------------------------------------------------------------------------
+// WP3-pending mirror types (see the module doc — do not duplicate these)
+// ---------------------------------------------------------------------------
+
+/// Mirror of `launcher-rs/src/updater.rs::SemVer` (WP3 pending).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemVer {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+    pub pre_release: Option<String>,
+}
+
+/// Mirror of `launcher-rs/src/updater.rs::ReleaseInfo` (WP3 pending).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseInfo {
+    pub tag: String,
+    pub version: SemVer,
+    pub html_url: String,
+    pub asset_name: String,
+    pub asset_url: String,
+    pub checksums_url: Option<String>,
+}
+
+/// Mirror of `launcher-rs/src/updater.rs::UpdateState` (WP3 pending).
+/// The auto-updater state machine (spec §4.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateState {
+    Idle,
+    Checking,
+    Available(ReleaseInfo),
+    UpToDate,
+    Downloading(String),
+    Installing,
+    ReadyToRelaunch,
+    Error(String),
+}
+
+/// Mirror of `launcher-rs/src/setup.rs::SourceKind` (WP3 pending).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind {
+    Prepared,
+    Extracted,
+    Unknown,
+}
+
+/// Mirror of `launcher-rs/src/setup.rs::SourceInspection` (WP3 pending).
+#[derive(Debug, Clone)]
+pub struct SourceInspection {
+    pub source: PathBuf,
+    pub kind: SourceKind,
+    pub firmware_root: Option<PathBuf>,
+    pub missing: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+impl SourceInspection {
+    pub fn can_prepare(&self) -> bool {
+        self.kind != SourceKind::Unknown && self.missing.is_empty()
+    }
+}
+
+/// Mirror of `launcher-rs/src/setup.rs::ValidationReport` (WP3 pending).
+#[derive(Debug, Clone)]
+pub struct ValidationReport {
+    pub assets: PathBuf,
+    pub ready: bool,
+    pub issues: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+/// Mirror of `launcher-rs/src/setup.rs::PrepareReport` (WP3 pending).
+#[derive(Debug, Clone)]
+pub struct PrepareReport {
+    pub output: PathBuf,
+    pub kind: SourceKind,
+    pub validation: ValidationReport,
+    pub manufactured_files: Vec<String>,
+}
+
+/// Placeholder asset validator used until WP3's `setup` module lands: reports
+/// the assets as not ready with an explanatory issue. WP3 repoints
+/// [`AppState::validate_assets`] at `crate::setup::validate_assets`.
+pub fn pending_validation(assets: &Path) -> ValidationReport {
+    let pending = runner::validation_pending(assets);
+    ValidationReport {
+        assets: assets.to_path_buf(),
+        ready: pending.ready,
+        issues: pending.issues,
+        warnings: Vec::new(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Controls sub-state (spec §4.1; the Controls *view* is WP2's)
+// ---------------------------------------------------------------------------
+
+/// Controls sub-state, mirroring `launcher-rs/src/controls.rs::Controls`.
+/// The GPUI `polling` task and focus `sender` handle become Rune-side
+/// machinery: the BSI loop is driven from [`poll`] and focus is tracked via
+/// [`AppState::can_input_focused`].
 #[derive(Default)]
+pub struct ControlsState {
+    pub engine: bsi::BsiEngine,
+    pub server: Option<bsi::Server>,
+    /// CAN frame input line ("id:hexdata").
+    pub input: String,
+    pub feedback: Option<String>,
+    /// Currently held key (press-and-hold), if any.
+    pub held: Option<vuc::Key>,
+    /// Whether the held key passed the 800 ms long-press threshold.
+    pub long: bool,
+    pub error: Option<String>,
+}
+
+impl ControlsState {
+    /// Mirror of `Controls::reset_vm` — called on every successful launch.
+    pub fn reset_vm(&mut self) {
+        self.held = None;
+        self.error = None;
+        if self.server.is_none() {
+            self.engine = bsi::BsiEngine::default();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Online pipeline stream (spec §2 action #9, §4.4)
+// ---------------------------------------------------------------------------
+
+/// One event from the online pipeline subprocess: a merged stdout/stderr line
+/// as it is read, or the final result once the process exits.
+pub enum OnlineSetupEvent {
+    Line(String),
+    Finished(Result<i32, String>),
+}
+
+/// Run the online official-update pipeline subprocess to completion on the
+/// calling thread, streaming merged stdout/stderr lines to `events`.
+///
+/// Ported from `launcher-rs/src/main.rs::run_online_pipeline`. WP3's
+/// `start_online_setup` action spawns this on a background thread and hands
+/// the receiving end to [`AppState::begin_online_stream`].
+pub fn run_online_pipeline(
+    program: &Path,
+    args: &[std::ffi::OsString],
+    events: &std::sync::mpsc::Sender<OnlineSetupEvent>,
+) -> Result<i32, String> {
+    use std::io::BufRead;
+    let (reader, writer) =
+        std::io::pipe().map_err(|e| format!("cannot create output pipe: {e}"))?;
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(
+            writer
+                .try_clone()
+                .map_err(|e| format!("cannot clone output pipe: {e}"))?,
+        )
+        .stderr(writer)
+        .spawn()
+        .map_err(|e| format!("cannot start pipeline: {e}"))?;
+    let mut reader = std::io::BufReader::new(reader);
+    let mut bytes = Vec::new();
+    loop {
+        bytes.clear();
+        match reader.read_until(b'\n', &mut bytes) {
+            Ok(0) => break,
+            Ok(_) => {
+                let line = String::from_utf8_lossy(&bytes)
+                    .trim_end_matches(['\r', '\n'])
+                    .to_owned();
+                // Keep draining even if the UI is gone: a full pipe would
+                // otherwise block the child forever.
+                let _ = events.send(OnlineSetupEvent::Line(line));
+            }
+            Err(_) => break,
+        }
+    }
+    let status = child.wait().map_err(|e| format!("wait failed: {e}"))?;
+    Ok(status.code().unwrap_or(1))
+}
+
+// ---------------------------------------------------------------------------
+// AppState
+// ---------------------------------------------------------------------------
+
+/// Root application state — the shared contract all view porters code against.
+///
+/// Field order mirrors `NacLauncher` (launcher-rs/src/main.rs:122-179). The
+/// trailing block holds the background machinery; views must not read it
+/// directly except through the documented accessors.
 pub struct AppState {
-    /// Which placeholder view is active.
-    pub view: View,
-    /// Placeholder: emulator status line (e.g. "stopped", "booting", "ready").
+    /// Placeholder status line still read by the foundation views
+    /// (`views/**`); updated from real process state in [`poll`]. Porters
+    /// replace these reads with the real fields below.
     pub status: String,
-    /// Placeholder: QEMU slot assignment (1..=10 via `tools/qemu_gate.sh`).
+    /// Placeholder: QEMU slot assignment (foundation views only).
     pub qemu_slot: u8,
-    /// Placeholder: path to the prepared assets root (`NAC_ASSETS`).
+    /// Placeholder: prepared assets root (foundation views only).
     pub assets_root: String,
+
+    pub view: View,
+    pub config: LauncherConfig,
+    pub config_path: PathBuf,
+    pub repo_root: PathBuf,
+
+    /// Emulator process (log `last-run.log`).
+    pub emu_proc: ManagedProcess,
+    /// QEMU build process (log `last-build.log`).
+    pub build_proc: ManagedProcess,
+
+    /// Logs drawer open state.
+    pub logs_open: bool,
+    /// Which process the logs drawer shows: true = build, false = emu.
+    pub show_build: bool,
+
+    pub error_message: Option<String>,
+
+    pub update_state: UpdateState,
+    /// Per-session dismissal of the update-available banner ("Later").
+    pub update_dismissed: bool,
+    /// Installed update binary path, set when the download finishes.
+    pub pending_relaunch: Option<PathBuf>,
+
+    pub fast_probe: Option<FastProbe>,
+    pub probing: bool,
+
+    pub qemu_health: Option<QemuHealth>,
+    pub checking_launch: bool,
+
+    pub was_running: bool,
+    pub was_building: bool,
+    /// Set when the emulator launches; drives the running elapsed timer.
+    pub launch_instant: Option<Instant>,
+
+    /// Key of the well's primary action (Rune focus model: element keys
+    /// replace GPUI focus handles). Default focus target while idle.
+    pub primary_focus_key: &'static str,
+    /// Whether the default focus for the current idle period was already set.
+    pub focus_armed: bool,
+
+    pub setup_source: String,
+    pub setup_output: String,
+    pub setup_running: bool,
+    pub setup_report: Option<PrepareReport>,
+    /// Cached `setup::inspect_source` result for the current source path.
+    pub setup_inspection: Option<SourceInspection>,
+    /// True while the online official-update pipeline subprocess is running.
+    pub setup_online_running: bool,
+    /// Captured stdout/stderr lines from the online pipeline subprocess.
+    pub setup_online_log: Vec<String>,
+
+    /// Controls sub-state (engine, BSI loop server, CAN input, held key).
+    pub controls: ControlsState,
+
+    /// Cached readiness status — recomputed off the render path (see
+    /// [`AppState::refresh_status`]); views read it via [`AppState::status`].
+    setup_status: SetupStatus,
+    /// Firmware-asset validator. WP3 repoints this at
+    /// `crate::setup::validate_assets` when `src/setup.rs` lands.
+    pub validate_assets: fn(&Path) -> ValidationReport,
+
+    // --- background machinery ---
+    waker: Option<Waker>,
+    latest_update: Latest<UpdateState>,
+    latest_fast_probe: Latest<Option<FastProbe>>,
+    /// Firmware dir the in-flight fast probe was started with (stale guard).
+    fast_probe_firmware: String,
+    latest_qemu_health: Latest<QemuHealth>,
+    /// QEMU path the in-flight health check was started with (stale guard).
+    qemu_health_path: Option<PathBuf>,
+    latest_launch_health: Latest<QemuHealth>,
+    /// QEMU path the in-flight pre-launch health check targets.
+    launch_health_path: Option<PathBuf>,
+    latest_setup_inspection: Latest<Option<SourceInspection>>,
+    online_rx: Option<Receiver<OnlineSetupEvent>>,
+    /// Next 250 ms process-watch tick; `Some` only while running/building.
+    watch_due: Option<Instant>,
+    online_due: Instant,
 }
 
 impl AppState {
+    /// Mirror of `NacLauncher::new` (launcher-rs/src/main.rs:222-276): load
+    /// config, resolve the repo root, seed setup paths, create both managed
+    /// processes with their log paths, then fire the one-shot startup tasks
+    /// (QEMU health, fast probe, update check).
     pub fn new() -> Self {
-        AppState {
-            view: View::Main,
+        let config_path = config::default_config_path();
+        let config = config::load_config(Some(&config_path));
+        let repo_root = runner::find_repo_root();
+        let setup_source = config.firmware_dir.clone();
+        let setup_output = dirs::home_dir()
+            .map(|home| home.join("PSA-NAC-Assets").to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let log_dir = runner::log_directory();
+        let mut this = AppState {
             status: "stopped".into(),
             qemu_slot: 0,
             assets_root: String::new(),
+            view: View::Main,
+            config,
+            config_path,
+            repo_root,
+            emu_proc: ManagedProcess::new(log_dir.as_ref().map(|dir| dir.join("last-run.log"))),
+            build_proc: ManagedProcess::new(log_dir.as_ref().map(|dir| dir.join("last-build.log"))),
+            logs_open: false,
+            show_build: false,
+            error_message: None,
+            update_state: UpdateState::Idle,
+            update_dismissed: false,
+            pending_relaunch: None,
+            fast_probe: None,
+            probing: false,
+            qemu_health: None,
+            checking_launch: false,
+            was_running: false,
+            was_building: false,
+            launch_instant: None,
+            primary_focus_key: "primary",
+            focus_armed: false,
+            setup_source,
+            setup_output,
+            setup_running: false,
+            setup_report: None,
+            setup_inspection: None,
+            setup_online_running: false,
+            setup_online_log: Vec::new(),
+            controls: ControlsState::default(),
+            setup_status: SetupStatus {
+                qemu_path: None,
+                qemu_ready: false,
+                firmware_path: None,
+                firmware_ready: false,
+                firmware_issues: Vec::new(),
+                mode_label: String::new(),
+                action_state: ActionState::SetupRequired,
+                action_label: String::new(),
+            },
+            validate_assets: pending_validation,
+            waker: None,
+            latest_update: Latest::default(),
+            latest_fast_probe: Latest::default(),
+            fast_probe_firmware: String::new(),
+            latest_qemu_health: Latest::default(),
+            qemu_health_path: None,
+            latest_launch_health: Latest::default(),
+            launch_health_path: None,
+            latest_setup_inspection: Latest::default(),
+            online_rx: None,
+            watch_due: None,
+            online_due: Instant::now(),
+        };
+        this.refresh_status();
+        this.refresh_qemu_health();
+        this.refresh_fast();
+        this.start_update_check();
+        this
+    }
+
+    /// Attach the UI waker (from `AppSpec::setup`) to every one-shot task
+    /// slot and spawn the 100 ms shutdown-signal watcher thread. The watcher
+    /// only wakes the UI when SIGHUP/SIGINT/SIGTERM actually arrived, so an
+    /// idle app keeps no perpetual frame loop (spec §4.4, §5.3).
+    pub fn set_waker(&mut self, waker: Waker) {
+        self.latest_update.set_waker(waker.clone());
+        self.latest_fast_probe.set_waker(waker.clone());
+        self.latest_qemu_health.set_waker(waker.clone());
+        self.latest_launch_health.set_waker(waker.clone());
+        self.latest_setup_inspection.set_waker(waker.clone());
+        self.waker = Some(waker.clone());
+        std::thread::spawn(move || loop {
+            std::thread::sleep(SIGNAL_POLL_INTERVAL);
+            if crate::SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
+                waker();
+                break;
+            }
+        });
+    }
+
+    /// Wake the UI from a background thread (online pipeline, one-shot tasks
+    /// that do not use a `Latest` slot).
+    pub fn wake(&self) {
+        if let Some(waker) = &self.waker {
+            waker();
         }
     }
+
+    // ------------------------------------------------------------------
+    // Config persistence (spec §2 "persist", §4.2)
+    // ------------------------------------------------------------------
+
+    /// Normalize config + atomic save; failure sets `error_message`.
+    pub fn persist(&mut self) {
+        self.config = self.config.normalized();
+        if let Err(err) = config::save_config(&self.config, Some(&self.config_path)) {
+            self.error_message = Some(format!("Failed to save config: {err}"));
+        }
+        self.refresh_status();
+    }
+
+    // ------------------------------------------------------------------
+    // Readiness status (cached; render never touches the filesystem)
+    // ------------------------------------------------------------------
+
+    /// Recompute the cached readiness status off the render path. Called at
+    /// startup, after `persist`, on process-watch ticks, and when one-shot
+    /// task results land.
+    pub fn refresh_status(&mut self) {
+        let env_map = runner::current_env_map();
+        let home = dirs::home_dir();
+        let validate = self.validate_assets;
+        let project = move |path: &Path| {
+            let report = validate(path);
+            FirmwareValidation {
+                ready: report.ready,
+                issues: report.issues,
+            }
+        };
+        self.setup_status = runner::detect_setup_status(
+            &self.config,
+            &env_map,
+            home.as_deref(),
+            &self.repo_root,
+            &project,
+        );
+        self.assets_root = self
+            .setup_status
+            .firmware_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+    }
+
+    /// The cached readiness status. Views render from this — no filesystem
+    /// or process calls in render (spec §9.2).
+    pub fn status(&self) -> &SetupStatus {
+        &self.setup_status
+    }
+
+    /// True while the emulator or the QEMU build is running (snapshot-based;
+    /// does not reap — safe from render).
+    pub fn any_process_running(&self) -> bool {
+        self.emu_proc.snapshot().running || self.build_proc.snapshot().running
+    }
+
+    // ------------------------------------------------------------------
+    // One-shot background tasks with stale-result guards (spec §9.2)
+    // ------------------------------------------------------------------
+
+    /// Mirror of `refresh_fast` (main.rs:278-304). The result is applied only
+    /// if the firmware dir has not changed mid-flight; otherwise the probe
+    /// re-runs (stale-result guard, main.rs:300-303).
+    pub fn refresh_fast(&mut self) {
+        if self.probing {
+            return;
+        }
+        self.probing = true;
+        let firmware = self.config.firmware_dir.clone();
+        self.fast_probe_firmware = firmware.clone();
+        let root = self.repo_root.clone();
+        self.latest_fast_probe
+            .request((root, firmware), move |(root, firmware)| {
+                FastProbe::run(&root, &firmware)
+            });
+    }
+
+    /// Mirror of `refresh_qemu_health` (main.rs:329-349). When no QEMU binary
+    /// is detected the health clears synchronously; otherwise the check runs
+    /// on a worker and lands through the `Latest` slot.
+    pub fn refresh_qemu_health(&mut self) {
+        let env_map = runner::current_env_map();
+        let home = dirs::home_dir();
+        let qemu_path = runner::detect_qemu_binary(&self.config.qemu_bin, &env_map, home.as_deref());
+        let Some(qemu_path) = qemu_path else {
+            self.qemu_health = None;
+            self.qemu_health_path = None;
+            return;
+        };
+        self.qemu_health_path = Some(qemu_path.clone());
+        let repo_root = self.repo_root.clone();
+        self.latest_qemu_health
+            .request(qemu_path, move |path| runner::check_qemu_health(&path, &repo_root));
+    }
+
+    /// Mirror of `refresh_setup_inspection` (main.rs:306-328): re-inspect the
+    /// setup source on a worker and cache the result so render never touches
+    /// the filesystem. The result is applied only if the source path has not
+    /// changed meanwhile (stale-result guard, main.rs:326-331). The inspection
+    /// itself is WP3's `setup::inspect_source`; until that module lands the
+    /// slot stays empty and the field `None`.
+    pub fn refresh_setup_inspection(&mut self) {
+        let source = runner::expand_tilde(self.setup_source.trim());
+        if source.as_os_str().is_empty() {
+            self.setup_inspection = None;
+            return;
+        }
+        // WP3: replace this placeholder request with
+        // `self.latest_setup_inspection.request_opt(source, |src| {
+        //     Some(crate::setup::inspect_source(&src))
+        // })`.
+        let _ = source;
+    }
+
+    /// Mirror of `start_update_check` (main.rs:351-365). WP3: replace the
+    /// placeholder work fn with `crate::updater::check_for_update(current)`.
+    /// Until then the state honestly reports the updater module as pending
+    /// rather than faking a result.
+    pub fn start_update_check(&mut self) {
+        self.update_state = UpdateState::Checking;
+        self.latest_update.request((), |()| {
+            UpdateState::Error(
+                "Update checks pending — the updater module (WP3) is not yet ported".to_string(),
+            )
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Setup view state (spec §1.5, §1.6)
+    // ------------------------------------------------------------------
+
+    /// Mirror of `open_setup` (main.rs:477-486).
+    pub fn open_setup(&mut self) {
+        self.view = View::Setup;
+        if self.setup_source.trim().is_empty() {
+            self.setup_source = self.config.firmware_dir.clone();
+        }
+        self.setup_report = None;
+        self.error_message = None;
+        self.refresh_setup_inspection();
+    }
+
+    /// Mirror of `use_setup_assets` (main.rs:643-657): adopt the prepared
+    /// output as the firmware dir and return to Main.
+    pub fn use_setup_assets(&mut self) {
+        let Some(report) = &self.setup_report else {
+            return;
+        };
+        if !report.validation.ready {
+            return;
+        }
+        self.config.firmware_dir = report.output.to_string_lossy().into_owned();
+        self.persist();
+        self.view = View::Main;
+        self.setup_report = None;
+        self.refresh_fast();
+    }
+
+    /// Hand the receiving end of an online-pipeline event stream to the
+    /// state; [`poll`] drains it every 150 ms while `setup_online_running`.
+    /// WP3's `start_online_setup` spawns [`run_online_pipeline`] on a worker
+    /// thread and calls this with the channel's receiving end.
+    pub fn begin_online_stream(&mut self, rx: Receiver<OnlineSetupEvent>) {
+        self.online_rx = Some(rx);
+        self.setup_online_running = true;
+        self.online_due = Instant::now();
+    }
+
+    /// Drain pending online-pipeline events (called from [`poll`] on the
+    /// 150 ms tick). Mirror of the GPUI `start_online_setup` stream loop.
+    fn drain_online_events(&mut self) {
+        let Some(rx) = self.online_rx.take() else {
+            self.setup_online_running = false;
+            return;
+        };
+        loop {
+            match rx.try_recv() {
+                Ok(OnlineSetupEvent::Line(line)) => self.setup_online_log.push(line),
+                Ok(OnlineSetupEvent::Finished(result)) => {
+                    self.setup_online_running = false;
+                    match result {
+                        Ok(0) => {
+                            self.setup_online_log
+                                .push("Pipeline complete. Validating output...".into());
+                            let output = runner::expand_tilde(self.setup_output.trim());
+                            let report = (self.validate_assets)(&output);
+                            self.setup_report = Some(PrepareReport {
+                                output,
+                                kind: SourceKind::Prepared,
+                                validation: report,
+                                manufactured_files: Vec::new(),
+                            });
+                        }
+                        Ok(code) => {
+                            self.error_message = Some(format!(
+                                "Online pipeline exited with code {code}. See the log above."
+                            ));
+                        }
+                        Err(error) => self.error_message = Some(error),
+                    }
+                    self.refresh_status();
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.online_rx = Some(rx);
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.setup_online_running = false;
+                    return;
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Launch / build / shutdown (spec §2 actions #1-4, §5.1-5.3)
+    // ------------------------------------------------------------------
+
+    /// Mirror of `start_emulator` (main.rs:755-800). Fast path is complete.
+    /// Native path runs the pre-launch health check on a worker; on `Current`
+    /// it launches. On `Outdated`/`MissingPatches` the GPUI original shows an
+    /// rfd modal offering "Rebuild QEMU" — Rune has no native-dialog story yet
+    /// (spec §10.4), so the state instead surfaces an actionable error and
+    /// never launches an unhealthy QEMU. WP1 replaces this with the chosen
+    /// dialog flow.
+    pub fn start_emulator(&mut self) {
+        self.error_message = None;
+        if self.checking_launch {
+            return;
+        }
+        if self.config.arch == EmulationArch::FastUsermode {
+            if !self.probing && self.fast_probe.as_ref().is_some_and(|p| p.ready) {
+                self.launch_checked(None);
+            } else {
+                self.refresh_fast();
+            }
+            return;
+        }
+        let Some(path) = self.status().qemu_path.clone() else {
+            return;
+        };
+        self.checking_launch = true;
+        self.launch_health_path = Some(path.clone());
+        let root = self.repo_root.clone();
+        self.latest_launch_health.request(path, move |path| {
+            runner::check_qemu_health(&path, &root)
+        });
+    }
+
+    /// Apply a landed pre-launch health check (called from [`poll`]).
+    fn apply_launch_health(&mut self, health: QemuHealth) {
+        self.checking_launch = false;
+        let Some(path) = self.launch_health_path.take() else {
+            return;
+        };
+        if self.config.arch != EmulationArch::Native
+            || self.emu_proc.snapshot().running
+            || self.build_proc.snapshot().running
+        {
+            return;
+        }
+        self.qemu_health = Some(health.clone());
+        match health {
+            QemuHealth::Current => self.launch_checked(Some(path)),
+            QemuHealth::Outdated(reason) | QemuHealth::MissingPatches(reason) => {
+                self.error_message = Some(format!(
+                    "Check QEMU before launch ({reason}). Rebuild the patched QEMU \
+                     (tools/build_qemu_native.sh) and launch again."
+                ));
+            }
+        }
+    }
+
+    /// Mirror of `launch_checked` (main.rs:802-820).
+    pub fn launch_checked(&mut self, path: Option<PathBuf>) {
+        let (argv, mut env) = runner::build_launch_command(&self.config, None);
+        if let Some(path) = path {
+            for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
+                env.insert(key.into(), path.to_string_lossy().into_owned());
+            }
+        }
+        if let Err(err) = self.emu_proc.spawn(&argv, &env, &self.repo_root) {
+            self.error_message = Some(err);
+        } else {
+            self.controls.reset_vm();
+            self.show_build = false;
+            self.launch_instant = Some(Instant::now());
+            self.was_running = true;
+            self.watch_due = Some(Instant::now());
+        }
+        self.refresh_status();
+    }
+
+    /// Mirror of `start_qemu_build` (main.rs:822-844).
+    pub fn start_qemu_build(&mut self) {
+        self.error_message = None;
+        if self.emu_proc.snapshot().running || self.build_proc.snapshot().running {
+            return;
+        }
+        let argv = runner::build_qemu_command();
+        let mut env = runner::current_env_map();
+        if let Some(home) = dirs::home_dir() {
+            env.insert(
+                "QEMU_DEST".into(),
+                home.join("nac-qemu-native").to_string_lossy().into_owned(),
+            );
+        }
+        if let Err(err) = self.build_proc.spawn(&argv, &env, &self.repo_root) {
+            self.error_message = Some(err);
+        } else {
+            self.show_build = true;
+            self.was_building = true;
+            self.watch_due = Some(Instant::now());
+        }
+        self.refresh_status();
+    }
+
+    /// Mirror of `shutdown` (main.rs:846-851): stop both process groups.
+    /// Wired to window close, app quit, and the signal chain in `main.rs` —
+    /// safety-critical: an orphaned QEMU would hold the gate slot lock.
+    pub fn shutdown(&mut self) {
+        self.watch_due = None;
+        self.launch_instant = None;
+        self.emu_proc.stop();
+        self.build_proc.stop();
+    }
+
+    // ------------------------------------------------------------------
+    // Keyboard action handlers (spec §3)
+    // ------------------------------------------------------------------
+
+    /// ⌘↩: stop only while the emulator is running; launch only when ready.
+    /// Never cancels a build and never triggers setup from the keyboard.
+    pub fn act_launch_stop(&mut self) {
+        if self.emu_proc.snapshot().running {
+            self.shutdown();
+            return;
+        }
+        if self.build_proc.snapshot().running || self.view != View::Main {
+            return;
+        }
+        let status = self.status().clone();
+        let fast = self.config.arch == EmulationArch::FastUsermode;
+        let ready = if fast {
+            status.firmware_ready
+                && !self.probing
+                && self.fast_probe.as_ref().is_some_and(|p| p.ready)
+        } else {
+            status.action_state == ActionState::Ready
+        };
+        if ready {
+            self.start_emulator();
+        }
+    }
+
+    pub fn act_open_settings(&mut self) {
+        self.view = View::Settings;
+    }
+
+    pub fn act_open_controls(&mut self) {
+        self.view = View::Controls;
+    }
+
+    /// ⌘L toggles the logs drawer only where it renders (Main and Settings),
+    /// so the shortcut is never an invisible state change (spec §2 #17).
+    pub fn act_toggle_logs(&mut self) {
+        if !matches!(self.view, View::Main | View::Settings) {
+            return;
+        }
+        self.logs_open = !self.logs_open;
+    }
+
+    pub fn act_back(&mut self) {
+        if self.view != View::Main {
+            self.view = View::Main;
+        }
+    }
+
+    pub fn act_recheck(&mut self) {
+        self.refresh_fast();
+        self.refresh_qemu_health();
+    }
+
+    /// True when the Controls CAN input holds keyboard focus. Global
+    /// shortcuts must yield to it: Escape clears the typed frame and Enter
+    /// sends it (spec §3). Rune focus model: any focused element whose key is
+    /// not the primary action yields, mirroring the GPUI focus-handle check.
+    pub fn can_input_focused(&self, tx: &Tx) -> bool {
+        self.view == View::Controls
+            && tx
+                .focused()
+                .is_some_and(|key| key != self.primary_focus_key)
+    }
+
+    /// Focus policy (spec §3): the primary action carries default focus only
+    /// while idle — never while running/building/preparing, so Enter can
+    /// never trigger Stop or Cancel.
+    pub fn focus_should_be_armed(&self) -> bool {
+        matches!(self.view, View::Main | View::Setup)
+            && !self.any_process_running()
+            && !self.setup_running
+            && !self.setup_online_running
+    }
+
+    // ------------------------------------------------------------------
+    // Process watch (spec §4.4, 250 ms — only while running/building)
+    // ------------------------------------------------------------------
+
+    /// One 250 ms process-watch tick. Mirror of the GPUI `ensure_polling`
+    /// loop body (main.rs:425-475): detect emu/build exits, auto-open the logs
+    /// drawer on a failed run, point `config.qemu_bin` at a fresh build and
+    /// re-check QEMU health after a successful build.
+    fn watch_processes(&mut self) {
+        let emu_running = self.emu_proc.is_running();
+        let build_running = self.build_proc.is_running();
+        if self.was_running && !emu_running {
+            self.launch_instant = None;
+            let exit_code = self.emu_proc.snapshot().exit_code;
+            if exit_code.is_some_and(|code| code != 0) {
+                // Failure: surface the run log automatically.
+                self.logs_open = true;
+                self.show_build = false;
+            }
+        }
+        self.was_running = emu_running;
+        if self.was_building && !build_running {
+            if self.build_proc.snapshot().exit_code == Some(0) {
+                if let Some(home) = dirs::home_dir() {
+                    self.config.qemu_bin = home
+                        .join("nac-qemu-native/qemu-system-arm")
+                        .to_string_lossy()
+                        .into_owned();
+                    self.persist();
+                }
+            }
+            self.refresh_qemu_health();
+        }
+        self.was_building = build_running;
+        // Keep the foundation placeholder views showing real state.
+        self.status = if emu_running {
+            "running".into()
+        } else if build_running {
+            "building qemu…".into()
+        } else {
+            "stopped".into()
+        };
+        self.refresh_status();
+    }
+}
+
+/// Per-frame poll (AppSpec::poll). Drives all background machinery off the
+/// render path (spec §4.4, §9.2):
+///
+/// * 100 ms shutdown-signal check (SIGHUP/SIGINT/SIGTERM → quit; the
+///   `on_quit` hook in `main.rs` then stops both process groups);
+/// * landing of the one-shot tasks (update check, fast probe, QEMU health,
+///   pre-launch health, setup inspection) with stale-result guards;
+/// * the 250 ms process watch, armed only while running/building;
+/// * the 150 ms online-pipeline stream drain, armed only while the pipeline
+///   runs.
+///
+/// Returns true when state changed. Frames are kept coming only while there
+/// is live work (`Tx::wake_after`), so an idle app — and a headless snapshot
+/// run — schedules no perpetual frame loop.
+pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    let now = Instant::now();
+
+    // 100 ms shutdown-signal poll. The watcher thread (set_waker) wakes the
+    // UI when the flag is set; the flag check here is cheap on every frame.
+    if crate::SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
+        tx.quit();
+        return true;
+    }
+
+    // One-shot task landings, with stale-result guards.
+    if let Some(state) = s.latest_update.take() {
+        s.update_state = state;
+        changed = true;
+    }
+    if let Some(probe) = s.latest_fast_probe.take() {
+        s.probing = false;
+        if s.fast_probe_firmware == s.config.firmware_dir {
+            s.fast_probe = probe;
+        } else {
+            // Firmware changed mid-flight: re-run rather than apply stale.
+            s.refresh_fast();
+        }
+        s.refresh_status();
+        changed = true;
+    }
+    if let Some(health) = s.latest_qemu_health.take() {
+        // Stale guard: apply only if the detected QEMU path is unchanged
+        // since the check started; otherwise re-run against the new path.
+        let env_map = runner::current_env_map();
+        let home = dirs::home_dir();
+        let now_path =
+            runner::detect_qemu_binary(&s.config.qemu_bin, &env_map, home.as_deref());
+        if now_path.is_some() && now_path == s.qemu_health_path {
+            s.qemu_health = Some(health);
+        } else {
+            s.refresh_qemu_health();
+        }
+        changed = true;
+    }
+    if let Some(health) = s.latest_launch_health.take() {
+        s.apply_launch_health(health);
+        changed = true;
+    }
+    if let Some(inspection) = s.latest_setup_inspection.take() {
+        // Stale guard: apply only if the source path has not changed.
+        if let Some(inspection) = inspection {
+            let current = runner::expand_tilde(s.setup_source.trim());
+            if current == inspection.source {
+                s.setup_inspection = Some(inspection);
+            }
+        }
+        changed = true;
+    }
+
+    // 250 ms process watch — only while running/building.
+    let emu_running = s.emu_proc.snapshot().running;
+    let build_running = s.build_proc.snapshot().running;
+    if emu_running || build_running {
+        if s.watch_due.is_none_or(|due| now >= due) {
+            s.watch_due = Some(now + WATCH_INTERVAL);
+            s.watch_processes();
+            changed = true;
+        }
+        tx.wake_after(WATCH_INTERVAL);
+    } else if s.watch_due.is_some() {
+        // Processes just exited between ticks: run one final watch step so
+        // exit codes and post-build health are always collected.
+        s.watch_due = None;
+        s.watch_processes();
+        changed = true;
+    }
+
+    // 150 ms online-pipeline stream drain — only while the pipeline runs.
+    if s.setup_online_running {
+        if now >= s.online_due {
+            s.online_due = now + ONLINE_DRAIN_INTERVAL;
+            s.drain_online_events();
+            changed = true;
+        }
+        if s.setup_online_running {
+            tx.wake_after(ONLINE_DRAIN_INTERVAL);
+        }
+    }
+
+    changed
 }

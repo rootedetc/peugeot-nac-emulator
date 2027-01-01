@@ -7,6 +7,11 @@ description = "PSA NAC Emulator native launcher — Rune (GPU-rendered Rust UI) 
 
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f" }
+dirs = "6"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
 
 [profile.release]
 opt-level = 2
