@@ -363,6 +363,7 @@ fn logs_panel(s: &AppState) -> El {
         .grow(1.)
         .min_h(0.)
         .scroll(ScrollSpec { stick_bottom: true })
+        .selection_group(true)
         .px(12.0)
         .py(12.0);
     if snap.logs.is_empty() {
@@ -378,6 +379,7 @@ fn logs_panel(s: &AppState) -> El {
                 text(line.clone())
                     .font(TextStyle::new(TEXT_LOG, 400.0).mono().lh(16.0))
                     .color(severity_color(line))
+                    .selectable(true)
                     .wrap()
                     .wrap_anywhere(),
             );

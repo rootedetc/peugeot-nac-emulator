@@ -904,6 +904,11 @@ fn logs_drawer(s: &AppState) -> El {
         .filter(|line| !is_workspace_log_spam(line))
         .collect();
     let tail = &filtered[filtered.len().saturating_sub(LOG_TAIL)..];
+    let copy_text: String = tail
+        .iter()
+        .map(|line| line.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
 
     let header = row()
         .w_full()
@@ -923,6 +928,30 @@ fn logs_drawer(s: &AppState) -> El {
                 .color(theme::ink3()),
         )
         .child(el().grow(1.0))
+        .child(
+            row()
+                .key("ws-logs-copy")
+                .role("button")
+                .focusable(true)
+                .label("Copy")
+                .h(24.0)
+                .px(10.0)
+                .center_y()
+                .justify_center()
+                .radius(theme::R_BTN)
+                .fill(theme::surface())
+                .border(1.0, theme::border())
+                .hover(theme::selection())
+                .press(theme::border())
+                .child(
+                    text("Copy")
+                        .font(TextStyle::new(12.0, 500.0))
+                        .color(theme::ink2()),
+                )
+                .on_press(move |_: &mut AppState, tx: &mut Tx| {
+                    tx.copy(copy_text.clone());
+                }),
+        )
         .child(
             row()
                 .key("ws-logs-close")
@@ -952,6 +981,7 @@ fn logs_drawer(s: &AppState) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: true })
+        .selection_group(true)
         .px(12.0)
         .py(6.0)
         .gap(1.0);
@@ -968,6 +998,7 @@ fn logs_drawer(s: &AppState) -> El {
                 text(line.clone())
                     .font(TextStyle::new(11.0, 400.0).mono().lh(15.0))
                     .color(severity_color(line))
+                    .selectable(true)
                     .wrap()
                     .wrap_anywhere(),
             );
