@@ -523,6 +523,18 @@ pub fn build_launch_command(
     if native && !cfg.qemu_bin.is_empty() {
         env.insert("NAC_QEMU".to_string(), expand_config_path(&cfg.qemu_bin));
     }
+    if !cfg.mfi_cert_path.is_empty() {
+        env.insert(
+            "NAC_CARPLAY_MFI_CERT".to_string(),
+            expand_config_path(&cfg.mfi_cert_path),
+        );
+    }
+    if !cfg.mfi_key_path.is_empty() {
+        env.insert(
+            "NAC_CARPLAY_MFI_KEY".to_string(),
+            expand_config_path(&cfg.mfi_key_path),
+        );
+    }
 
     (argv, env)
 }
@@ -1166,6 +1178,8 @@ mod tests {
             fit_to_screen: true,
             headless: false,
             memory: "4G".into(),
+            mfi_cert_path: String::new(),
+            mfi_key_path: String::new(),
         };
         let base_env = HashMap::new();
         let (argv, env) = build_launch_command(&cfg, Some(&base_env));
@@ -1471,5 +1485,28 @@ mod tests {
             assert!(path.starts_with(home_str.as_ref()));
         }
         assert!(argv.iter().all(|arg| !arg.starts_with("~/")));
+    }
+
+    #[test]
+    fn build_launch_command_mfi_env_set_when_configured_and_omitted_when_empty() {
+        let empty = LauncherConfig::default();
+        let (_, env_empty) = build_launch_command(&empty, Some(&HashMap::new()));
+        assert!(!env_empty.contains_key("NAC_CARPLAY_MFI_CERT"));
+        assert!(!env_empty.contains_key("NAC_CARPLAY_MFI_KEY"));
+
+        let configured = LauncherConfig {
+            mfi_cert_path: "  /opt/mfi/certificate.p7b  ".into(),
+            mfi_key_path: "  /opt/mfi/identity.pk8  ".into(),
+            ..Default::default()
+        };
+        let (_, env_set) = build_launch_command(&configured, Some(&HashMap::new()));
+        assert_eq!(
+            env_set.get("NAC_CARPLAY_MFI_CERT").map(String::as_str),
+            Some("/opt/mfi/certificate.p7b")
+        );
+        assert_eq!(
+            env_set.get("NAC_CARPLAY_MFI_KEY").map(String::as_str),
+            Some("/opt/mfi/identity.pk8")
+        );
     }
 }

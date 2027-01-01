@@ -27,6 +27,7 @@ mod architecture;
 // bsi.rs clock-sync libc calls (mktime/localtime_r/time) — WP2 integration decision, documented in docs/RUNE-PORT.md
 mod bsi;
 mod config;
+mod mfi;
 mod runner;
 mod setup; // WP3 — asset inspection/validation/preparation + prepare-assets CLI (docs/RUNE-PORT.md Stable API)
 mod state;

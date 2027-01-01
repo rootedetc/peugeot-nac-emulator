@@ -429,6 +429,8 @@ pub struct AppState {
     /// Cached readiness status — recomputed off the render path (see
     /// [`AppState::refresh_status`]); views read it via [`AppState::status`].
     setup_status: SetupStatus,
+    /// Cached validation status for user-supplied CarPlay MFi files.
+    pub mfi_status: crate::mfi::MfiStatus,
     /// Firmware-asset validator. WP3 wired this to
     /// [`setup_validation_projection`] (a projection of
     /// `crate::setup::validate_assets`) — see docs/RUNE-PORT.md "Stable API".
@@ -539,6 +541,7 @@ impl AppState {
                 action_state: ActionState::SetupRequired,
                 action_label: String::new(),
             },
+            mfi_status: crate::mfi::MfiStatus::NotConfigured,
             validate_assets: setup_validation_projection,
             waker: None,
             latest_update: Latest::default(),
@@ -631,6 +634,10 @@ impl AppState {
             .as_ref()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
+        self.mfi_status = crate::mfi::validate_mfi_paths(
+            &self.config.mfi_cert_path,
+            &self.config.mfi_key_path,
+        );
     }
 
     /// The cached readiness status. Views render from this — no filesystem
@@ -1292,9 +1299,9 @@ impl AppState {
             }
             View::Settings => {
                 let base = if !self.config.snapshot_dir.trim().is_empty() {
-                    848.0 // measured 833 + 15px breathing room
+                    936.0 // measured 920 + 16px breathing room
                 } else {
-                    788.0 // measured 774 + 14px breathing room
+                    876.0 // measured 861 + 15px breathing room
                 };
                 base + MAC_TOOL_INSET
             }

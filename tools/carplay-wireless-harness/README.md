@@ -152,6 +152,21 @@ python3 tools/carplay-wireless-harness/focus_hook.py \
     --probe evidence/run-1/probe.json --json
 ```
 
+## User-supplied MFi credentials (optional)
+
+No Apple MFi certificate or private key is ever bundled in this repository.
+When using a local CarPlay backend that implements the `MfiDeviceLocal`
+contract, supply your own files via Settings → CarPlay & Android Auto in the
+Rune launcher or via environment variables:
+
+- `NAC_CARPLAY_MFI_CERT` — path to a DER-encoded PKCS#7 MFi certificate
+  (`certificate.p7b`)
+- `NAC_CARPLAY_MFI_KEY` — path to a DER-encoded PKCS#8 P-256 identity key
+  (`identity.pk8`)
+
+The launcher stores only local file paths and passes them through these
+environment variables without logging or serializing key contents.
+
 ## Revert
 
 Emulator: `snapshot=on` — reboot discards `/run`, the runtime

@@ -43,6 +43,10 @@ pub struct LauncherConfig {
     pub fit_to_screen: bool,
     pub headless: bool,
     pub memory: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mfi_cert_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mfi_key_path: String,
 }
 
 impl Default for LauncherConfig {
@@ -61,6 +65,8 @@ impl Default for LauncherConfig {
             fit_to_screen: true,
             headless: false,
             memory: "2G".to_string(),
+            mfi_cert_path: String::new(),
+            mfi_key_path: String::new(),
         }
     }
 }
@@ -92,6 +98,8 @@ impl LauncherConfig {
             fit_to_screen: self.fit_to_screen,
             headless: self.headless,
             memory,
+            mfi_cert_path: self.mfi_cert_path.trim().to_string(),
+            mfi_key_path: self.mfi_key_path.trim().to_string(),
         }
     }
 }
@@ -202,6 +210,8 @@ mod tests {
             fit_to_screen: false,
             headless: true,
             memory: "4G".into(),
+            mfi_cert_path: String::new(),
+            mfi_key_path: String::new(),
         };
         save_config(&cfg, Some(&path)).expect("save_config failed");
         let loaded = load_config(Some(&path));
@@ -279,5 +289,26 @@ mod tests {
     fn default_path_ends_with_expected_suffix() {
         let p = default_config_path();
         assert!(p.ends_with(".config/psa-nac-emulator/config.json"));
+    }
+
+    #[test]
+    fn mfi_paths_omitted_when_empty_and_round_trip_when_set() {
+        let path = temp_config_path("mfi");
+        let empty = LauncherConfig::default();
+        save_config(&empty, Some(&path)).unwrap();
+        let raw_empty = fs::read_to_string(&path).unwrap();
+        assert!(!raw_empty.contains("mfi_cert_path"));
+        assert!(!raw_empty.contains("mfi_key_path"));
+
+        let with_mfi = LauncherConfig {
+            mfi_cert_path: "  /Users/test/certificate.p7b  ".into(),
+            mfi_key_path: "  /Users/test/identity.pk8  ".into(),
+            ..Default::default()
+        };
+        save_config(&with_mfi, Some(&path)).unwrap();
+        let loaded = load_config(Some(&path));
+        assert_eq!(loaded.mfi_cert_path, "/Users/test/certificate.p7b");
+        assert_eq!(loaded.mfi_key_path, "/Users/test/identity.pk8");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 }

@@ -5,6 +5,7 @@ use rune::{col, el, row, text, Cx, El, ScrollSpec, Tx};
 
 use crate::architecture::EmulationArch;
 use crate::config::{self, LauncherConfig, VALID_MEMORY_OPTIONS};
+use crate::mfi::MfiStatus;
 use crate::state::AppState;
 use crate::theme;
 use crate::ui_logic;
@@ -25,6 +26,8 @@ enum Field {
     UsbMp3,
     NavMap,
     Snapshot,
+    MfiCert,
+    MfiKey,
 }
 
 // ---------------------------------------------------------------------------
@@ -51,6 +54,8 @@ fn clear_field(cfg: &mut LauncherConfig, field: Field) {
         Field::UsbMp3 => cfg.usb_mp3_dir.clear(),
         Field::NavMap => cfg.nav_map_img.clear(),
         Field::Snapshot => cfg.snapshot_dir.clear(),
+        Field::MfiCert => cfg.mfi_cert_path.clear(),
+        Field::MfiKey => cfg.mfi_key_path.clear(),
     }
 }
 
@@ -59,6 +64,8 @@ fn field_value<'a>(cfg: &'a LauncherConfig, field: Field) -> &'a str {
         Field::UsbMp3 => &cfg.usb_mp3_dir,
         Field::NavMap => &cfg.nav_map_img,
         Field::Snapshot => &cfg.snapshot_dir,
+        Field::MfiCert => &cfg.mfi_cert_path,
+        Field::MfiKey => &cfg.mfi_key_path,
     }
 }
 
@@ -242,6 +249,16 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
             "snapshot-clear",
             "Select Snapshot Folder",
         ),
+        Field::MfiCert => (
+            "mfi-cert-choose",
+            "mfi-cert-clear",
+            "Select CarPlay MFi Certificate (.p7b)",
+        ),
+        Field::MfiKey => (
+            "mfi-key-choose",
+            "mfi-key-clear",
+            "Select CarPlay MFi Identity Key (.pk8)",
+        ),
     };
     let path = field_value(&s.config, field);
     let empty = path.trim().is_empty();
@@ -280,6 +297,8 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
                             Field::UsbMp3 => &mut s.config.usb_mp3_dir,
                             Field::NavMap => &mut s.config.nav_map_img,
                             Field::Snapshot => &mut s.config.snapshot_dir,
+                            Field::MfiCert => &mut s.config.mfi_cert_path,
+                            Field::MfiKey => &mut s.config.mfi_key_path,
                         };
                         *dest = path.to_string_lossy().into_owned();
                         s.error_message = None;
@@ -288,14 +307,31 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
                     Ok(None) => {}
                     Err(error) => s.error_message = Some(error.0),
                 };
-            if field == Field::NavMap {
-                options.filters.push((
-                    "Disk image".into(),
-                    vec!["img".into(), "raw".into(), "bin".into()],
-                ));
-                tx.open_file(options, apply);
-            } else {
-                tx.open_folder(options, apply);
+            match field {
+                Field::NavMap => {
+                    options.filters.push((
+                        "Disk image".into(),
+                        vec!["img".into(), "raw".into(), "bin".into()],
+                    ));
+                    tx.open_file(options, apply);
+                }
+                Field::MfiCert => {
+                    options.filters.push((
+                        "MFi certificate".into(),
+                        vec!["p7b".into(), "der".into(), "cer".into()],
+                    ));
+                    tx.open_file(options, apply);
+                }
+                Field::MfiKey => {
+                    options.filters.push((
+                        "MFi identity key".into(),
+                        vec!["pk8".into(), "der".into(), "key".into()],
+                    ));
+                    tx.open_file(options, apply);
+                }
+                Field::UsbMp3 | Field::Snapshot => {
+                    tx.open_folder(options, apply);
+                }
             }
         },
     ))
@@ -510,6 +546,11 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     );
 
     // --- CarPlay & Android Auto ---
+    let mfi_status_color = match &s.mfi_status {
+        MfiStatus::Ready { .. } => theme::success_ink(),
+        MfiStatus::NotConfigured => theme::ink3(),
+        MfiStatus::Incomplete(_) | MfiStatus::Invalid(_) => theme::warning_ink(),
+    };
     content = content.child(
         col()
             .w_full()
@@ -521,6 +562,25 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 )
                 .wrap(),
             )
+            .child(path_row(s, Field::MfiCert, "Certificate (.p7b)", "Not set"))
+            .child(path_row(s, Field::MfiKey, "Identity key (.pk8)", "Not set"))
+            .child(
+                row().w_full().pl(HINT_INDENT).child(
+                    text(s.mfi_status.summary())
+                        .font(TextStyle::new(theme::TEXT_HINT, 500.0))
+                        .color(mfi_status_color)
+                        .wrap(),
+                ),
+            )
+            .child(
+                row().w_full().pl(HINT_INDENT).pb(5.).child(
+                    hint_text(
+                        "Stored locally as file paths only. Passed to CarPlay backends via NAC_CARPLAY_MFI_CERT and NAC_CARPLAY_MFI_KEY.",
+                    )
+                    .wrap(),
+                ),
+            )
+            .child(el().w_full().h(1.0).fill(theme::border()))
             .child(guided_row(
                 command_row(
                     "copy-carplay-cmd",
@@ -709,10 +769,15 @@ mod tests {
             usb_mp3_dir: "/a".into(),
             nav_map_img: "/b".into(),
             snapshot_dir: "/c".into(),
+            mfi_cert_path: "/d/cert.p7b".into(),
+            mfi_key_path: "/d/id.pk8".into(),
             ..LauncherConfig::default()
         };
         clear_field(&mut cfg, Field::NavMap);
+        clear_field(&mut cfg, Field::MfiCert);
         assert_eq!(cfg.nav_map_img, "");
+        assert_eq!(cfg.mfi_cert_path, "");
+        assert_eq!(cfg.mfi_key_path, "/d/id.pk8");
         assert_eq!(cfg.usb_mp3_dir, "/a");
         assert_eq!(cfg.snapshot_dir, "/c");
     }
