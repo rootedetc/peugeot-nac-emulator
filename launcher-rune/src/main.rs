@@ -186,10 +186,11 @@ fn titlebar_strip(inset: f32) -> El {
     row()
         .key("titlebar-strip")
         .w_full()
-        .h(38.0)
+        .h(44.0)
         .fill(theme::surface_subtle())
         .window_drag()
         .center_y()
+        .pt(4.0)
         .pl(left)
         .pr(theme::GUTTER)
         .child(
@@ -231,7 +232,7 @@ fn header(s: &AppState, inset: f32) -> El {
     let top = row()
         .key("header-top")
         .w_full()
-        .h(if inset > 0.0 { 36.0 } else { 10.0 })
+        .h(if inset > 0.0 { 42.0 } else { 10.0 })
         .window_drag();
     let mut title_row = row()
         .w_full()
@@ -667,7 +668,7 @@ fn main() {
     rune::App::new(spec)
         // Integrated transparent titlebar with modern macOS traffic-light margin.
         .chrome(rune::Chrome {
-            traffic_lights: Some((14.0, 12.0)),
+            traffic_lights: Some((19.0, 17.0)),
             ..rune::Chrome::DEFAULT
         })
         .on_close(|s: &mut AppState, _| s.shutdown())
