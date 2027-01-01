@@ -6,13 +6,9 @@ No firmware, keys, or proprietary assets are bundled. The guided **Prepare…** 
 
 ## Runtime Prerequisites
 
-The app wrapper resolves a launcher in the following priority order:
+The app wrapper launches the bundled native Rust launcher (`psa-nac-launcher`) immediately with zero Python dependency (`Contents/MacOS/psa-nac-launcher` on macOS, `usr/bin/psa-nac-launcher` on Linux).
 
-1. **Bundled native Rust launcher (`psa-nac-launcher`)** — launched immediately with zero Python dependency if bundled in `Contents/MacOS/psa-nac-launcher` (macOS) or `usr/bin/psa-nac-launcher` (Linux).
-2. **Python 3 with `PySide6`** — checks system Python candidates and a dedicated venv (`$HOME/Library/Application Support/psa-nac-emulator/venv` on macOS, `$HOME/.local/share/psa-nac-emulator/venv` on Linux).
-3. **Auto-install prompt (non-TTY)** — if `PySide6` is missing when double-clicked, offers to create the dedicated venv, install `PySide6` via `pip`, and launch automatically. On a TTY, prints install instructions and falls back to `run-native-qemu.sh --help`.
-
-Both packages also ship `psa-nac-prepare-assets` beside the native launcher. The app wrappers export its path as `NAC_PREPARE_BIN` for the Python fallback and guided setup.
+Both packages also ship `psa-nac-prepare-assets` beside the native launcher. The app wrappers export its path as `NAC_PREPARE_BIN` for guided setup.
 
 Startup diagnostics and stderr are logged to:
 - macOS: `~/Library/Logs/PSA-NAC-Emulator.log`
@@ -24,28 +20,16 @@ Startup diagnostics and stderr are logged to:
 
 ## Building Locally
 
-The packagers build the selected native launcher themselves (GUI binary +
-`psa-nac-prepare-assets` helper) with `cargo build --release`, then bundle
-those binaries. Choose the launcher with `NAC_LAUNCHER`:
-
-- `NAC_LAUNCHER=rune` (default) — builds `launcher-rune/` (the Rune rewrite)
-  and installs its `launcher-rune` binary inside the package as
-  `psa-nac-launcher`.
-- `NAC_LAUNCHER=gpui` — builds `launcher-rs/` (the original GPUI launcher),
-  kept as a fallback while the Rune port reaches parity.
-
-Either way the artifact contract is identical: the package contains
-`psa-nac-launcher` + `psa-nac-prepare-assets`, and the wrappers export
-`NAC_REPO_ROOT` / `NAC_PREPARE_BIN` / `NAC_QEMU_BIN` exactly as before.
+The packagers build the native Rune launcher (`launcher-rune/`) themselves
+(GUI binary + `psa-nac-prepare-assets` helper) with `cargo build --release`,
+then install `launcher-rune` inside the package as `psa-nac-launcher` alongside
+`psa-nac-prepare-assets`. The wrappers export `NAC_REPO_ROOT`,
+`NAC_PREPARE_BIN`, and `NAC_QEMU_BIN`.
 To package a prebuilt QEMU instead, point `QEMU_DIR` at an extracted release
 tarball (or set `ALLOW_MISSING_QEMU=1` for a dry run without QEMU):
 
 ```sh
-# Rune launcher (default):
 QEMU_DIR="$PWD/nac-qemu-native" sh packaging/macos/build_dmg.sh
-
-# GPUI launcher (fallback):
-NAC_LAUNCHER=gpui QEMU_DIR="$PWD/nac-qemu-native" sh packaging/macos/build_dmg.sh
 ```
 
 If you prefer to build the binaries yourself, pass `LAUNCHER_BIN` and
@@ -77,8 +61,6 @@ Output: `dist/PSA-NAC-Emulator-linux-<arch>.AppImage` (`x86_64` or `aarch64`).
 
 ### Environment Variables
 
-- `NAC_LAUNCHER`: `rune` (default) or `gpui` — which launcher crate the
-  packagers build and bundle (see above)
 - `NAC_LAUNCHER_BUILD`: `0` skips the packagers' cargo build step (default
   `1`; also skipped automatically when `LAUNCHER_BIN` and `PREPARE_BIN`
   are both set)
@@ -87,9 +69,9 @@ Output: `dist/PSA-NAC-Emulator-linux-<arch>.AppImage` (`x86_64` or `aarch64`).
 - `QEMU_DIR`: directory containing patched `qemu-system-arm` (default: `<repo>/nac-qemu-native`)
 - `LAUNCHER_BIN`: optional path to a prebuilt native launcher binary
   (auto-detected from `$QEMU_DIR/psa-nac-launcher` or
-  `<crate>/target/release/<gui-bin>` for the selected `NAC_LAUNCHER`)
+  `launcher-rune/target/release/launcher-rune`)
 - `PREPARE_BIN`: path to `psa-nac-prepare-assets` (auto-detected from
-  `$QEMU_DIR` or `<crate>/target/release`; packaging fails if neither is
+  `$QEMU_DIR` or `launcher-rune/target/release`; packaging fails if neither is
   available)
 - `OUT_DIR`: output directory (default: `<repo>/dist`)
 - `APPIMAGETOOL`: path to `appimagetool` binary (Linux only)
@@ -97,10 +79,8 @@ Output: `dist/PSA-NAC-Emulator-linux-<arch>.AppImage` (`x86_64` or `aarch64`).
 
 ## CI Requirements (`.github/workflows/release.yml`)
 
-- The workflow sets `NAC_LAUNCHER` (default `rune`) at the top; flip it to
-  `gpui` to ship the GPUI launcher instead. The build step runs
-  `cargo fetch --locked` + `cargo build --release --locked` for the selected
-  crate, and the packagers run with `NAC_LAUNCHER_BUILD=0`.
+- The build step runs `cargo fetch --locked` + `cargo build --release --locked`
+  for `launcher-rune/`, and the packagers run with `NAC_LAUNCHER_BUILD=0`.
 - **Network:** the Rune crate pins its UI framework to a git rev
   (`launcher-rune/Cargo.toml`). Ephemeral CI runners have an empty cargo
   cache, so the `cargo fetch` step needs network on every run; the build

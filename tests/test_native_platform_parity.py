@@ -3,9 +3,8 @@
 No QEMU boot: `--print-config` resolves defaults, and the launcher source is
 checked for the headed VUC-sync auto-arm and Homebrew e2fsprogs PATH search.
 
-Also pins the packaging scripts' launcher selection (NAC_LAUNCHER=rune|gpui)
-and verifies the Rune `psa-nac-prepare-assets` CLI stays byte-identical to
-the GPUI helper on the shared probes (spec §7, §8.2).
+Also pins the packaging scripts' launcher-rune selection and verifies the
+Rune `psa-nac-prepare-assets` CLI probes.
 """
 import os
 import subprocess
@@ -17,7 +16,6 @@ REPO = Path(__file__).resolve().parents[1]
 LAUNCHER = REPO / "run-native-qemu.sh"
 BUILD = REPO / "tools/build_qemu_native.sh"
 RUNE_PREPARE = REPO / "launcher-rune/target/release/psa-nac-prepare-assets"
-GPUI_PREPARE = REPO / "launcher-rs/target/release/psa-nac-prepare-assets"
 
 
 def clean_env(**extra):
@@ -227,13 +225,10 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         for relative, launcher_dest, prepare_dest, wrapper_export in cases:
             with self.subTest(package=relative):
                 text = (REPO / relative).read_text()
-                # NAC_LAUNCHER switch: rune (default) or gpui; both crates
-                # resolve GUI + helper binaries from their target/release.
-                self.assertIn('NAC_LAUNCHER="${NAC_LAUNCHER:-rune}"', text)
+                # Packaging builds launcher-rune and resolves GUI + helper
+                # binaries from its target/release.
                 self.assertIn(
                     'LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rune"', text)
-                self.assertIn(
-                    'LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rs"', text)
                 self.assertIn(
                     'NATIVE_LAUNCHER_SRC="$LAUNCHER_CRATE_DIR/target/release/'
                     '$LAUNCHER_GUI_BIN"', text)
@@ -273,32 +268,23 @@ def prepare_built(path):
     return path.is_file() and os.access(path, os.X_OK)
 
 
-@unittest.skipUnless(prepare_built(RUNE_PREPARE) and prepare_built(GPUI_PREPARE),
-                     "launcher release binaries not built "
-                     "(cargo build --release in launcher-rune/ and launcher-rs/)")
-class RunePrepareAssetsCliParityTests(unittest.TestCase):
-    """The Rune psa-nac-prepare-assets must stay byte-identical to the GPUI
-    helper on the shared CLI probes (spec §8.2; WP3 verified 7 invocations,
-    exit codes 0/1/2 included). Skipped when the release binaries are absent."""
+@unittest.skipUnless(prepare_built(RUNE_PREPARE),
+                     "launcher-rune release binary not built "
+                     "(cargo build --release --manifest-path launcher-rune/Cargo.toml)")
+class RunePrepareAssetsCliTests(unittest.TestCase):
+    """Verify the Rune psa-nac-prepare-assets CLI probes (exit codes 0/1/2).
+    Skipped when the release binary is absent."""
 
-    def assert_same(self, *args):
-        rune = run_prepare(RUNE_PREPARE, *args)
-        gpui = run_prepare(GPUI_PREPARE, *args)
-        self.assertEqual(rune.returncode, gpui.returncode, args)
-        self.assertEqual(rune.stdout, gpui.stdout, args)
-        self.assertEqual(rune.stderr, gpui.stderr, args)
-        return rune
-
-    def test_help_byte_identical(self):
-        res = self.assert_same("--help")
+    def test_help(self):
+        res = run_prepare(RUNE_PREPARE, "--help")
         self.assertEqual(res.returncode, 0)
         self.assertIn("psa-nac-prepare-assets probe", res.stdout)
 
-    def test_bogus_command_rejected_identically(self):
-        res = self.assert_same("bogus-command")
+    def test_bogus_command_rejected(self):
+        res = run_prepare(RUNE_PREPARE, "bogus-command")
         self.assertEqual(res.returncode, 2)
 
-    def test_probe_and_validate_byte_identical(self):
+    def test_probe_and_validate_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             empty = Path(tmp) / "empty-assets"
             empty.mkdir()
@@ -307,12 +293,12 @@ class RunePrepareAssetsCliParityTests(unittest.TestCase):
                          ("validate", "--assets", str(empty), "--json"),
                          ("validate", "--assets", str(empty))):
                 with self.subTest(args=args):
-                    res = self.assert_same(*args)
+                    res = run_prepare(RUNE_PREPARE, *args)
                     self.assertEqual(res.returncode, 1)
 
-    def test_online_status_byte_identical(self):
+    def test_online_status(self):
         with tempfile.TemporaryDirectory() as tmp:
-            res = self.assert_same("online-status", "--base", tmp, "--json")
+            res = run_prepare(RUNE_PREPARE, "online-status", "--base", tmp, "--json")
             self.assertEqual(res.returncode, 0)
             self.assertIn('"firmware_dir"', res.stdout)
 

@@ -410,7 +410,7 @@ class TestDecryptFileProviderRetry(unittest.TestCase):
 
 
 class TestFindPrepareBinary(unittest.TestCase):
-    """F5: find_prepare_binary searches launcher-rune before launcher-rs."""
+    """F5: find_prepare_binary searches launcher-rune release before debug."""
 
     def _make_binary(self, root: Path, rel: str) -> Path:
         path = root / rel
@@ -426,7 +426,7 @@ class TestFindPrepareBinary(unittest.TestCase):
                 fake_root, "launcher-rune/target/release/psa-nac-prepare-assets"
             )
             self._make_binary(
-                fake_root, "launcher-rs/target/release/psa-nac-prepare-assets"
+                fake_root, "launcher-rune/target/debug/psa-nac-prepare-assets"
             )
             env = {k: v for k, v in os.environ.items() if k != "NAC_PREPARE_BIN"}
             with mock.patch.object(pfu, "REPO_ROOT", fake_root):
@@ -434,32 +434,17 @@ class TestFindPrepareBinary(unittest.TestCase):
                     result = pfu.find_prepare_binary()
                     self.assertEqual(result, rune_rel)
 
-    def test_launcher_rune_debug_before_launcher_rs_release(self):
+    def test_launcher_rune_debug_fallback(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             fake_root = Path(tmpdir)
             rune_debug = self._make_binary(
                 fake_root, "launcher-rune/target/debug/psa-nac-prepare-assets"
-            )
-            self._make_binary(
-                fake_root, "launcher-rs/target/release/psa-nac-prepare-assets"
             )
             env = {k: v for k, v in os.environ.items() if k != "NAC_PREPARE_BIN"}
             with mock.patch.object(pfu, "REPO_ROOT", fake_root):
                 with mock.patch.dict(os.environ, env, clear=True):
                     result = pfu.find_prepare_binary()
                     self.assertEqual(result, rune_debug)
-
-    def test_falls_back_to_launcher_rs(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            fake_root = Path(tmpdir)
-            rs_release = self._make_binary(
-                fake_root, "launcher-rs/target/release/psa-nac-prepare-assets"
-            )
-            env = {k: v for k, v in os.environ.items() if k != "NAC_PREPARE_BIN"}
-            with mock.patch.object(pfu, "REPO_ROOT", fake_root):
-                with mock.patch.dict(os.environ, env, clear=True):
-                    result = pfu.find_prepare_binary()
-                    self.assertEqual(result, rs_release)
 
     def test_nac_prepare_bin_override(self):
         with tempfile.TemporaryDirectory() as tmpdir:

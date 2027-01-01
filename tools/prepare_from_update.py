@@ -923,8 +923,6 @@ def find_prepare_binary() -> Path | None:
     candidates.extend([
         REPO_ROOT / "launcher-rune/target/release/psa-nac-prepare-assets",
         REPO_ROOT / "launcher-rune/target/debug/psa-nac-prepare-assets",
-        REPO_ROOT / "launcher-rs/target/release/psa-nac-prepare-assets",
-        REPO_ROOT / "launcher-rs/target/debug/psa-nac-prepare-assets",
     ])
     which = shutil.which("psa-nac-prepare-assets")
     if which:

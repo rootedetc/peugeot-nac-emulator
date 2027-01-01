@@ -24,26 +24,10 @@ esac
 
 APPIMAGE_NAME="${APPIMAGE_NAME:-PSA-NAC-Emulator-linux-${ARCH}.AppImage}"
 
-# Native launcher selection. NAC_LAUNCHER=rune (default) packages the Rune
-# launcher built from launcher-rune/; NAC_LAUNCHER=gpui keeps the GPUI
-# launcher from launcher-rs/. Either way the bundled GUI binary is installed
-# as psa-nac-launcher and the helper as psa-nac-prepare-assets, so the
-# artifact contract is identical.
-NAC_LAUNCHER="${NAC_LAUNCHER:-rune}"
-case "$NAC_LAUNCHER" in
-    rune)
-        LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rune"
-        LAUNCHER_GUI_BIN="launcher-rune"
-        ;;
-    gpui)
-        LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rs"
-        LAUNCHER_GUI_BIN="psa-nac-launcher"
-        ;;
-    *)
-        printf 'Error: NAC_LAUNCHER must be "rune" or "gpui" (got "%s").\n' "$NAC_LAUNCHER" >&2
-        exit 1
-        ;;
-esac
+# Native Rune launcher (launcher-rune/). Installed inside the package as
+# psa-nac-launcher alongside the psa-nac-prepare-assets helper.
+LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rune"
+LAUNCHER_GUI_BIN="launcher-rune"
 
 if [ ! -x "$QEMU_DIR/qemu-system-arm" ] && [ "${ALLOW_MISSING_QEMU:-0}" != "1" ]; then
     printf 'Error: patched qemu-system-arm not found at %s/qemu-system-arm\n' "$QEMU_DIR" >&2
@@ -94,12 +78,6 @@ copy_repo_tree() {
         fi
     done
     chmod +x "$APP_SHARE/run-native-qemu.sh" 2>/dev/null || true
-
-    if [ -d "$REPO_ROOT/launcher" ]; then
-        mkdir -p "$APP_SHARE/launcher"
-        (cd "$REPO_ROOT/launcher" && tar --exclude='__pycache__' --exclude='*.pyc' -cf - .) | \
-            (cd "$APP_SHARE/launcher" && tar -xf -)
-    fi
 
     if [ -d "$REPO_ROOT/tools" ]; then
         mkdir -p "$APP_SHARE/tools"
@@ -311,146 +289,21 @@ if [ -x "$HERE/usr/bin/qemu-system-arm" ]; then
 fi
 export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
 
-# Priority 1: Bundled native Rust launcher (zero Python dependency).
+# Bundled native Rust launcher (zero Python dependency).
 if [ -x "$NATIVE_LAUNCHER" ]; then
     log "Launching native binary: $NATIVE_LAUNCHER"
     exec "$NATIVE_LAUNCHER" "$@"
 fi
 
-# Helper: find a Python interpreter that can import PySide6.
-find_pyside6_python() {
-    for candidate in python3 /usr/bin/python3 "$VENV_PY"; do
-        PY_PATH=""
-        case "$candidate" in
-            /*)
-                if [ -x "$candidate" ]; then
-                    PY_PATH="$candidate"
-                fi
-                ;;
-            *)
-                if command -v "$candidate" >/dev/null 2>&1; then
-                    PY_PATH="$(command -v "$candidate")"
-                fi
-                ;;
-        esac
-        if [ -n "$PY_PATH" ] && "$PY_PATH" -c "import PySide6" >/dev/null 2>&1; then
-            printf '%s\n' "$PY_PATH"
-            return 0
-        fi
-    done
-    return 1
-}
-
-# Helper: find any usable Python 3 interpreter (for creating the venv).
-find_base_python() {
-    for candidate in python3 /usr/bin/python3; do
-        case "$candidate" in
-            /*)
-                if [ -x "$candidate" ]; then
-                    printf '%s\n' "$candidate"
-                    return 0
-                fi
-                ;;
-            *)
-                if command -v "$candidate" >/dev/null 2>&1; then
-                    command -v "$candidate"
-                    return 0
-                fi
-                ;;
-        esac
-    done
-    return 1
-}
-
-show_error_dialog() {
-    if command -v zenity >/dev/null 2>&1; then
-        zenity --error --title="PSA NAC Emulator" --text="$1" >/dev/null 2>&1 || true
-    elif command -v kdialog >/dev/null 2>&1; then
-        kdialog --title "PSA NAC Emulator" --error "$1" >/dev/null 2>&1 || true
-    fi
-}
-
-# Priority 2: System Python or dedicated venv with PySide6.
-if [ -f "$APP_DIR/launcher/main.py" ]; then
-    PYTHON_BIN="$(find_pyside6_python || true)"
-    if [ -n "$PYTHON_BIN" ]; then
-        log "Launching Python GUI with: $PYTHON_BIN"
-        cd "$APP_DIR"
-        exec "$PYTHON_BIN" -m launcher.main "$@"
-    fi
-fi
-
-# Priority 3: Auto-install prompt when PySide6 is missing and no TTY.
-if [ ! -t 1 ] && [ -f "$APP_DIR/launcher/main.py" ] && (command -v zenity >/dev/null 2>&1 || command -v kdialog >/dev/null 2>&1); then
-    BASE_PYTHON="$(find_base_python || true)"
-    if [ -z "$BASE_PYTHON" ]; then
-        ERR_MSG="PSA NAC Emulator requires Python 3 with PySide6 to open the graphical launcher, but python3 was not found.
-
-Install Python 3 and try again.
-
-Log: $LOG_FILE"
-        log "ERROR: python3 not found"
-        show_error_dialog "$ERR_MSG"
-        exit 1
-    fi
-
-    PROMPT_MSG="PSA NAC Emulator requires PySide6 to open the graphical launcher.
-
-Install PySide6 into a dedicated virtual environment and launch now?
-
-Location:
-  $VENV_DIR
-
-Log:
-  $LOG_FILE"
-
-    CONFIRMED=0
-    if command -v zenity >/dev/null 2>&1; then
-        if zenity --question --title="PSA NAC Emulator" --ok-label="Install PySide6 & Launch" --cancel-label="Cancel" --text="$PROMPT_MSG" >/dev/null 2>&1; then
-            CONFIRMED=1
-        fi
-    elif command -v kdialog >/dev/null 2>&1; then
-        if kdialog --title "PSA NAC Emulator" --yesno "$PROMPT_MSG" --yes-label "Install PySide6 & Launch" --no-label "Cancel" >/dev/null 2>&1; then
-            CONFIRMED=1
-        fi
-    fi
-
-    if [ "$CONFIRMED" -eq 1 ]; then
-        log "User confirmed PySide6 venv install using $BASE_PYTHON -> $VENV_DIR"
-        mkdir -p "$(dirname -- "$VENV_DIR")" >>"$LOG_FILE" 2>&1
-        if "$BASE_PYTHON" -m venv "$VENV_DIR" >>"$LOG_FILE" 2>&1 && \
-           "$VENV_PY" -m pip install PySide6 >>"$LOG_FILE" 2>&1 && \
-           "$VENV_PY" -c "import PySide6" >/dev/null 2>&1; then
-            log "PySide6 installed successfully; launching GUI"
-            cd "$APP_DIR"
-            exec "$VENV_PY" -m launcher.main "$@"
-        else
-            log "ERROR: Failed to install PySide6 into $VENV_DIR"
-            FAIL_MSG="Failed to install PySide6 into:
-  $VENV_DIR
-
-See the log for details:
-  $LOG_FILE"
-            show_error_dialog "$FAIL_MSG"
-            exit 1
-        fi
-    else
-        log "User cancelled PySide6 installation"
-        exit 1
-    fi
-fi
-
-MSG="PSA NAC Emulator requires Python 3 with PySide6 to open the graphical launcher.
-
-Install PySide6 with:
-  pip3 install PySide6
+MSG="Bundled native launcher not found at:
+  $NATIVE_LAUNCHER
 
 You can also run the CLI script directly:
   \"$APP_DIR/run-native-qemu.sh\" --help
 
 Log: $LOG_FILE"
 
-log "PySide6 not found; falling back to CLI instructions"
+log "Native launcher missing; falling back to CLI instructions"
 printf '%s\n\n' "$MSG" >&2
 if [ -x "$APP_DIR/run-native-qemu.sh" ]; then
     exec "$APP_DIR/run-native-qemu.sh" --help
