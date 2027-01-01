@@ -2841,6 +2841,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzokay-native"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c83fc518c5874790cff277720d646a859d5c88fb2a58c7d7c45782384658ddd"
+dependencies = [
+ "byteorder",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "mac-notification-sys"
 version = "0.6.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3860,12 +3870,14 @@ dependencies = [
 
 [[package]]
 name = "psa-nac-launcher"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
+ "crc32fast",
  "dirs",
  "gpui",
  "gpui_platform",
  "libc",
+ "lzokay-native",
  "rfd",
  "serde",
  "serde_json",

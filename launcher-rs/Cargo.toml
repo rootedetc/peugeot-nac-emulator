@@ -1,6 +1,6 @@
 [package]
 name = "psa-nac-launcher"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Native GPUI desktop launcher for the PSA NAC Wave 4 Emulator"
@@ -8,6 +8,8 @@ description = "Native GPUI desktop launcher for the PSA NAC Wave 4 Emulator"
 [dependencies]
 dirs = "6"
 libc = "0.2"
+crc32fast = "1.5"
+lzokay-native = "0.2.1"
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit"] }
 rfd = "0.15"

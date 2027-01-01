@@ -107,6 +107,24 @@ if [ -n "$NATIVE_LAUNCHER_SRC" ]; then
     chmod +x "$APP_MACOS/psa-nac-launcher"
 fi
 
+# Bundle the asset preparation helper for the native and Python launchers.
+NATIVE_PREPARE_SRC=""
+if [ -n "${PREPARE_BIN:-}" ] && [ -x "$PREPARE_BIN" ]; then
+    NATIVE_PREPARE_SRC="$PREPARE_BIN"
+elif [ -x "$QEMU_DIR/psa-nac-prepare-assets" ]; then
+    NATIVE_PREPARE_SRC="$QEMU_DIR/psa-nac-prepare-assets"
+elif [ -x "$REPO_ROOT/launcher-rs/target/release/psa-nac-prepare-assets" ]; then
+    NATIVE_PREPARE_SRC="$REPO_ROOT/launcher-rs/target/release/psa-nac-prepare-assets"
+fi
+if [ -z "$NATIVE_PREPARE_SRC" ]; then
+    echo "error: psa-nac-prepare-assets not found; build it with:" >&2
+    echo "  cargo build --manifest-path launcher-rs/Cargo.toml --release --bin psa-nac-prepare-assets" >&2
+    echo "or set PREPARE_BIN to its path." >&2
+    exit 1
+fi
+cp "$NATIVE_PREPARE_SRC" "$APP_MACOS/psa-nac-prepare-assets"
+chmod +x "$APP_MACOS/psa-nac-prepare-assets"
+
 # Fail packaging if the runtime lacks any patch used by the build.
 source_id="$(python3 "$REPO_ROOT/tools/qemu_manifest.py")"
 bundle_id="$(python3 "$APP_REPO_DIR/tools/qemu_manifest.py")"
@@ -194,6 +212,7 @@ log "Starting PSA NAC Emulator wrapper"
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$QEMU_DIR:$PATH"
 export NAC_REPO_ROOT="$APP_DIR"
+export NAC_PREPARE_BIN="$MACOS_DIR/psa-nac-prepare-assets"
 if [ -x "$QEMU_DIR/qemu-system-arm" ]; then
     export NAC_QEMU_BIN="$QEMU_DIR/qemu-system-arm"
 fi

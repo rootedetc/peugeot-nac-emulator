@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Mapping
 
 from launcher.config import LauncherConfig, VALID_MEMORY_OPTIONS
+from launcher.setup import validate_assets
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FW_SUBDIR = Path("firmware") / "w4-44.07.33.32"
@@ -25,6 +26,7 @@ class SetupStatus:
     mode_label: str
     action_state: str  # "ready" | "missing_qemu" | "missing_firmware" | "setup_required"
     action_label: str
+    firmware_issues: tuple[str, ...] = ()
 
 
 def detect_qemu_binary(
@@ -97,8 +99,10 @@ def detect_setup_status(
     """Inspect QEMU binary and firmware directory to compute launcher state."""
     qemu_path = detect_qemu_binary(config.qemu_bin, env=env, home=home)
     fw_path = detect_firmware_dir(config.firmware_dir, env=env, repo_root=repo_root)
+    validation = validate_assets(fw_path) if fw_path is not None else None
     qemu_ready = qemu_path is not None
-    fw_ready = fw_path is not None
+    fw_ready = validation.ready if validation is not None else False
+    firmware_issues = validation.issues if validation is not None else ()
     mode_label = compute_mode_label(config)
 
     if qemu_ready and fw_ready:
@@ -106,13 +110,13 @@ def detect_setup_status(
         action_label = "▶  Launch"
     elif not qemu_ready and not fw_ready:
         action_state = "setup_required"
-        action_label = "Setup Required"
+        action_label = "Set up assets"
     elif not qemu_ready:
         action_state = "missing_qemu"
         action_label = "Build QEMU"
     else:
         action_state = "missing_firmware"
-        action_label = "Select Firmware"
+        action_label = "Set up assets"
 
     return SetupStatus(
         qemu_path=qemu_path,
@@ -122,6 +126,7 @@ def detect_setup_status(
         mode_label=mode_label,
         action_state=action_state,
         action_label=action_label,
+        firmware_issues=firmware_issues,
     )
 
 

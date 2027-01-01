@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.7.0
+
+- **Redesigned native launcher UI ("Bezel"):** The Rust/GPUI desktop launcher has a new dashboard layout — a readiness rail that tracks Assets → Patched QEMU → Launch, a single prioritized banner for errors and update prompts, a display well, redesigned Logs, a guided setup flow, and refreshed Settings and Controls screens.
+- **Built-in guided asset preparation:** The launcher can now prepare a launch-ready asset root from your own authorized Wave 4 files. Choose an already-extracted tree or an already-prepared folder, pick a separate output folder, and the new `psa-nac-prepare-assets` helper builds the boot images (zImage, board DTBs, early-audio initramfs, rootfs-sd.img) and stages runtime/UI assets, validating the layout before Launch is offered. Preparation never modifies your source files, and missing proprietary payloads are reported rather than fabricated. The same helper is available as a CLI.
+- **New online firmware pipeline (GUI and CLI):** `tools/prepare_from_update.py` can download the official public Wave 4 `44.07.33.32` update tar (~6.3 GB) from the Stellantis CDN, verify its SHA-256, extract it, decrypt the SWL files with the public community WAVE4 key (fetched at runtime, never bundled), unpack the UBIFS rootfs on macOS using pure-Python `ubi_reader`, and prepare everything automatically. Requires `python3`, `openssl`, `curl`, and `ubi_reader` (`pip3 install ubi_reader`); allow 30–60 minutes and ~8 GB of free disk.
+- **Complete setup guide & quick start:** `docs/DUMP.md` is now a start-to-finish setup guide (online pipeline, preparing from an existing tree, CLI usage, prerequisites, troubleshooting), and the README has a new Quick start section.
+- **Packaging bundles the asset-preparation helper:** macOS `.dmg` and Linux `.AppImage` packages now include `psa-nac-prepare-assets`, so guided setup works from an installed app.
+
+**What's still in progress**
+- **Online pipeline prerequisites:** The guided download/decrypt path needs `python3`, `openssl`, `curl`, and `ubi_reader` installed, plus a large download; the offline "prepare from an existing tree" path remains available.
+- **Proprietary runtime payloads:** Preparation reports missing proprietary files instead of fabricating them — some payloads may still need to be supplied from your own authorized dump.
+- **Real iPhone CarPlay & all-in-one app launch:** Still works in progress, as in previous releases.
+
+*Important: This is an emulator only — it has **not been tested on a real car** and **cannot be installed on a vehicle**. No firmware, keys, or proprietary assets are bundled with this release.*
+
 ## v0.6.0
 
 - **Near-instant ~2-second restarts:** If you already have a compatible saved state, the emulator now resumes straight to the home screen in about 2 seconds instead of waiting minutes to boot from scratch — and safely falls back to a normal boot if anything changes. You can also force a fresh start anytime with `--cold-boot`.

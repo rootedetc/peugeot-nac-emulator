@@ -32,6 +32,35 @@ def _make_executable(path: Path) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
+def _make_valid_assets(root: Path) -> None:
+    firmware = root / "firmware/w4-44.07.33.32"
+    for name in (
+        "rootfs-sd.img",
+        "zImage",
+        "board-rt.dtb",
+        "board-headless.dtb",
+        "earlyaudio-dynamic-emmc.cpio",
+    ):
+        path = firmware / "emulator/images" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
+    for relative in (
+        "unpacked/rootfs-nand/ubifs-root/bin/busybox",
+        "unpacked/rootfs-nand/ubifs-root/lib/libc.so.6",
+        "unpacked/rootfs-nand/ubifs-root/lib/libdl.so.2",
+        "unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3",
+        "extract/SWL/001315031692686757/Firmware/AUTO/1010110/NAC_B2/OVIP/readwrite-data.tar.gz",
+        "extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-app-data-resource.tar.gz",
+        "extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-pixel-hd.tar.gz",
+    ):
+        path = firmware / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"fixture")
+    initrd = root / "emulator-rt/images/rt-stock-full.cpio.gz"
+    initrd.parent.mkdir(parents=True, exist_ok=True)
+    initrd.write_bytes(b"fixture")
+
+
 class PatchManifestTests(unittest.TestCase):
     def test_patch_and_binary_must_both_match(self):
         from tools.qemu_manifest import manifest, warning, STAMP
@@ -194,13 +223,13 @@ class StatusDetectionTests(unittest.TestCase):
             self.assertFalse(status.qemu_ready)
             self.assertFalse(status.firmware_ready)
             self.assertEqual(status.action_state, "setup_required")
-            self.assertEqual(status.action_label, "Setup Required")
+            self.assertEqual(status.action_label, "Set up assets")
             self.assertEqual(status.mode_label, "Full OS")
 
     def test_missing_qemu_only_prompts_build_qemu(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fw = Path(tmp) / "assets"
-            fw.mkdir()
+            _make_valid_assets(fw)
             status = detect_setup_status(
                 LauncherConfig(firmware_dir=str(fw)),
                 env={},
@@ -225,7 +254,7 @@ class StatusDetectionTests(unittest.TestCase):
             self.assertTrue(status.qemu_ready)
             self.assertFalse(status.firmware_ready)
             self.assertEqual(status.action_state, "missing_firmware")
-            self.assertEqual(status.action_label, "Select Firmware")
+            self.assertEqual(status.action_label, "Set up assets")
 
     def test_ready_when_both_present(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -233,7 +262,7 @@ class StatusDetectionTests(unittest.TestCase):
             qemu = home / "nac-qemu-native" / "qemu-system-arm"
             _make_executable(qemu)
             fw = Path(tmp) / "assets"
-            fw.mkdir()
+            _make_valid_assets(fw)
             status = detect_setup_status(
                 LauncherConfig(firmware_dir=str(fw), light_mode=True),
                 env={},
@@ -282,6 +311,99 @@ class StatusDetectionTests(unittest.TestCase):
             )
             self.assertEqual(list_guest_hooks(""), [])
             self.assertEqual(list_guest_hooks(os.path.join(tmp, "nope")), [])
+
+
+class AssetSetupTests(unittest.TestCase):
+    def test_validation_rejects_empty_directory(self) -> None:
+        from launcher.setup import validate_assets
+
+        with tempfile.TemporaryDirectory() as tmp:
+            report = validate_assets(Path(tmp))
+            self.assertFalse(report.ready)
+            self.assertTrue(any("rootfs-sd.img" in issue for issue in report.issues))
+
+    def test_validation_accepts_complete_fixture(self) -> None:
+        from launcher.setup import validate_assets
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _make_valid_assets(root)
+            report = validate_assets(root)
+            self.assertTrue(report.ready, report.issues)
+            self.assertEqual(report.issues, ())
+
+    def test_helper_report_parser_requires_validation(self) -> None:
+        from launcher.setup import parse_report
+
+        report = parse_report('{"output":"/tmp/assets","validation":{"ready":true,"issues":[],"warnings":[]}}')
+        self.assertTrue(report["validation"]["ready"])
+        with self.assertRaises(ValueError):
+            parse_report('{"output":"/tmp/assets"}')
+
+    def test_prepare_command_uses_separate_paths_and_json(self) -> None:
+        from launcher.setup import prepare_command
+
+        command = prepare_command(
+            Path("/bin/psa-nac-prepare-assets"),
+            Path("/source"),
+            Path("/output"),
+            Path("/runtime"),
+        )
+        self.assertEqual(command[1], "prepare")
+        self.assertIn("--runtime-source", command)
+        self.assertEqual(command[-1], "--json")
+        self.assertNotEqual(command[command.index("--source") + 1], command[command.index("--output") + 1])
+
+    def test_helper_discovery_honors_packaged_override(self) -> None:
+        from unittest import mock
+
+        from launcher.setup import find_prepare_binary
+
+        with tempfile.TemporaryDirectory() as tmp:
+            helper = Path(tmp) / "psa-nac-prepare-assets"
+            _make_executable(helper)
+            with mock.patch.dict(os.environ, {"NAC_PREPARE_BIN": str(helper)}):
+                self.assertEqual(find_prepare_binary(Path(tmp) / "missing-repo"), helper)
+
+    def test_online_pipeline_command_builds_expected_invocation(self) -> None:
+        from launcher.setup import online_pipeline_command
+
+        command = online_pipeline_command(
+            Path("/repo/tools/prepare_from_update.py"),
+            Path("/repo"),
+            Path("/tmp/assets"),
+        )
+        assert command[1].endswith("prepare_from_update.py")
+        assert command[2] == "all"
+        assert "--base" in command
+        assert "--output" in command
+        assert "/tmp/assets" in command
+
+    def test_online_pipeline_command_appends_force(self) -> None:
+        from launcher.setup import online_pipeline_command
+
+        command = online_pipeline_command(
+            Path("/s"), Path("/b"), Path("/o"), force=True
+        )
+        assert "--force" in command
+
+    def test_online_status_command(self) -> None:
+        from launcher.setup import online_status_command
+
+        command = online_status_command(Path("/repo/tools/prepare_from_update.py"), Path("/repo"))
+        assert command[2] == "status"
+        assert "--json" in command
+
+    def test_find_pipeline_script(self) -> None:
+        from launcher.setup import find_pipeline_script
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "tools/prepare_from_update.py"
+            script.parent.mkdir(parents=True)
+            script.write_text("# test")
+            assert find_pipeline_script(root) == script
+            assert find_pipeline_script(root / "nonexistent") is None
 
 
 if __name__ == "__main__":

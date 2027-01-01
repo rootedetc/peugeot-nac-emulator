@@ -14,6 +14,7 @@ use std::thread;
 
 use crate::architecture::EmulationArch;
 use crate::config::{LauncherConfig, VALID_MEMORY_OPTIONS};
+use crate::setup;
 
 pub const FW_SUBDIR: &str = "firmware/w4-44.07.33.32";
 pub const PATCH_STAMP_FILENAME: &str = ".nac-patches-sha256";
@@ -133,6 +134,7 @@ pub struct SetupStatus {
     pub qemu_ready: bool,
     pub firmware_path: Option<PathBuf>,
     pub firmware_ready: bool,
+    pub firmware_issues: Vec<String>,
     pub mode_label: String,
     pub action_state: ActionState,
     pub action_label: String,
@@ -293,15 +295,29 @@ pub fn detect_setup_status(
 ) -> SetupStatus {
     let qemu_path = detect_qemu_binary(&config.qemu_bin, env_map, home);
     let firmware_path = detect_firmware_dir(&config.firmware_dir, env_map, repo_root);
+    let fast_usermode = config.arch == EmulationArch::FastUsermode;
+    let validation = if fast_usermode {
+        None
+    } else {
+        firmware_path
+            .as_ref()
+            .map(|path| setup::validate_assets(path))
+    };
     let qemu_ready = qemu_path.is_some();
-    let firmware_ready = firmware_path.is_some();
+    let firmware_ready = if fast_usermode {
+        // Fast Usermode has a separate rootfs/HMI probe in architecture.rs.
+        firmware_path.is_some()
+    } else {
+        validation.as_ref().is_some_and(|report| report.ready)
+    };
+    let firmware_issues = validation.map(|report| report.issues).unwrap_or_default();
     let mode_label = compute_mode_label(config).to_string();
 
     let (action_state, action_label) = match (qemu_ready, firmware_ready) {
         (true, true) => (ActionState::Ready, "Launch"),
-        (false, false) => (ActionState::SetupRequired, "Setup Required"),
+        (false, false) => (ActionState::SetupRequired, "Set up assets"),
         (false, true) => (ActionState::MissingQemu, "Build QEMU"),
-        (true, false) => (ActionState::MissingFirmware, "Select Firmware"),
+        (true, false) => (ActionState::MissingFirmware, "Set up assets"),
     };
 
     SetupStatus {
@@ -309,6 +325,7 @@ pub fn detect_setup_status(
         qemu_ready,
         firmware_path,
         firmware_ready,
+        firmware_issues,
         mode_label,
         action_state,
         action_label: action_label.to_string(),
@@ -707,6 +724,37 @@ mod tests {
         }
     }
 
+    fn make_valid_assets(root: &Path) {
+        let firmware = root.join(FW_SUBDIR);
+        for name in [
+            "rootfs-sd.img",
+            "zImage",
+            "board-rt.dtb",
+            "board-headless.dtb",
+            "earlyaudio-dynamic-emmc.cpio",
+        ] {
+            let path = firmware.join("emulator/images").join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"fixture").unwrap();
+        }
+        for relative in [
+            "unpacked/rootfs-nand/ubifs-root/bin/busybox",
+            "unpacked/rootfs-nand/ubifs-root/lib/libc.so.6",
+            "unpacked/rootfs-nand/ubifs-root/lib/libdl.so.2",
+            "unpacked/rootfs-nand/ubifs-root/usr/lib/libdbus-1.so.3",
+            "extract/SWL/001315031692686757/Firmware/AUTO/1010110/NAC_B2/OVIP/readwrite-data.tar.gz",
+            "extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-app-data-resource.tar.gz",
+            "extract/SWL/001315031692686757/Firmware/AUTO/Universes/ui-pixel-hd.tar.gz",
+        ] {
+            let path = firmware.join(relative);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"fixture").unwrap();
+        }
+        let initrd = root.join("emulator-rt/images/rt-stock-full.cpio.gz");
+        fs::create_dir_all(initrd.parent().unwrap()).unwrap();
+        fs::write(initrd, b"fixture").unwrap();
+    }
+
     #[test]
     fn detect_qemu_priority_and_exec_check() {
         let home = make_temp_dir("qemu");
@@ -741,15 +789,21 @@ mod tests {
 
         let st = detect_setup_status(&cfg, &empty_env, Some(&tmp), &tmp);
         assert_eq!(st.action_state, ActionState::SetupRequired);
-        assert_eq!(st.action_label, "Setup Required");
+        assert_eq!(st.action_label, "Set up assets");
 
         let qemu = tmp.join("nac-qemu-native").join("qemu-system-arm");
         make_executable(&qemu);
         let st = detect_setup_status(&cfg, &empty_env, Some(&tmp), &tmp);
         assert_eq!(st.action_state, ActionState::MissingFirmware);
-        assert_eq!(st.action_label, "Select Firmware");
+        assert_eq!(st.action_label, "Set up assets");
 
         fs::create_dir_all(tmp.join(FW_SUBDIR)).unwrap();
+        let st = detect_setup_status(&cfg, &empty_env, Some(&tmp), &tmp);
+        assert_eq!(st.action_state, ActionState::MissingFirmware);
+        assert!(!st.firmware_ready);
+        assert!(!st.firmware_issues.is_empty());
+
+        make_valid_assets(&tmp);
         let st = detect_setup_status(&cfg, &empty_env, Some(&tmp), &tmp);
         assert_eq!(st.action_state, ActionState::Ready);
         assert_eq!(st.action_label, "Launch");
@@ -770,6 +824,25 @@ mod tests {
 
         let _ = fs::remove_dir_all(&tmp);
         let _ = fs::remove_dir_all(&empty_home);
+    }
+
+    #[test]
+    fn fast_usermode_keeps_its_separate_rootfs_probe_contract() {
+        let tmp = make_temp_dir("fast-status");
+        let env = HashMap::new();
+        make_executable(&tmp.join("nac-qemu-native").join("qemu-system-arm"));
+        fs::create_dir_all(tmp.join(FW_SUBDIR)).unwrap();
+        let cfg = LauncherConfig {
+            arch: EmulationArch::FastUsermode,
+            ..Default::default()
+        };
+
+        let status = detect_setup_status(&cfg, &env, Some(&tmp), &tmp);
+
+        assert!(status.firmware_ready);
+        assert!(status.firmware_issues.is_empty());
+        assert_eq!(status.action_state, ActionState::Ready);
+        let _ = fs::remove_dir_all(&tmp);
     }
 
     #[test]

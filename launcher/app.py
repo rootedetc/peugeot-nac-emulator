@@ -64,6 +64,14 @@ from launcher.runner import (
     detect_setup_status,
     list_guest_hooks,
 )
+from launcher.setup import (
+    find_pipeline_script,
+    find_prepare_binary,
+    online_pipeline_command,
+    parse_report,
+    prepare_command,
+    validate_assets,
+)
 
 DARK_STYLESHEET = """
 QMainWindow, QDialog {
@@ -487,6 +495,324 @@ class QemuBuildDialog(QDialog):
             self._thread.cancel()
             self._thread.wait(2000)
         self.accept()
+
+
+class AssetSetupThread(QThread):
+    """Run the native authorized-input preparer without blocking the GUI."""
+
+    finished_setup = Signal(int, str, str)
+
+    def __init__(
+        self,
+        repo_root: Path,
+        source: Path,
+        output: Path,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._repo_root = repo_root
+        self._source = source
+        self._output = output
+        self._proc: subprocess.Popen[str] | None = None
+
+    def run(self) -> None:
+        binary = find_prepare_binary(self._repo_root)
+        if binary is None:
+            self.finished_setup.emit(
+                2,
+                "",
+                "The native setup helper is missing. Rebuild the launcher with "
+                "cargo build --release --manifest-path launcher-rs/Cargo.toml.",
+            )
+            return
+        command = prepare_command(binary, self._source, self._output, self._repo_root)
+        try:
+            self._proc = subprocess.Popen(
+                command,
+                cwd=str(self._repo_root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            stdout, stderr = self._proc.communicate()
+            rc = self._proc.returncode
+        except OSError as exc:
+            stdout, stderr, rc = "", str(exc), 2
+        self.finished_setup.emit(rc, stdout, stderr)
+
+    def cancel(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
+            self._proc.terminate()
+
+
+class OnlineSetupThread(QThread):
+    """Run the online official-update pipeline without blocking the GUI."""
+
+    finished_online = Signal(int, str, str)
+    log_line = Signal(str)
+
+    def __init__(
+        self,
+        repo_root: Path,
+        output: Path,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._repo_root = repo_root
+        self._output = output
+        self._proc: subprocess.Popen[str] | None = None
+
+    def run(self) -> None:
+        script = find_pipeline_script(self._repo_root)
+        if script is None:
+            self.finished_online.emit(
+                2,
+                "",
+                "tools/prepare_from_update.py was not found. Run the launcher from "
+                "a source checkout, or use the CLI directly:\n"
+                "  python3 tools/prepare_from_update.py all --output ~/PSA-NAC-Assets",
+            )
+            return
+        base = script.parent.parent
+        command = online_pipeline_command(script, base, self._output)
+        try:
+            self._proc = subprocess.Popen(
+                command,
+                cwd=str(self._repo_root),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            assert self._proc.stdout is not None
+            lines: list[str] = []
+            for line in self._proc.stdout:
+                line = line.rstrip("\n")
+                lines.append(line)
+                self.log_line.emit(line)
+            self._proc.wait()
+            rc = self._proc.returncode
+            stdout = "\n".join(lines)
+            stderr = ""
+        except OSError as exc:
+            stdout, stderr, rc = "", str(exc), 2
+        self.finished_online.emit(rc, stdout, stderr)
+
+    def cancel(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
+            self._proc.terminate()
+
+
+class AssetSetupDialog(QDialog):
+    """Guided source/output picker for the shared native asset preparer."""
+
+    setup_succeeded = Signal(str)
+
+    def __init__(
+        self,
+        repo_root: Path,
+        source: str = "",
+        output: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Guided Asset Setup")
+        self.setMinimumSize(620, 560)
+        self._repo_root = repo_root
+        self._thread: AssetSetupThread | None = None
+        self._online_thread: OnlineSetupThread | None = None
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 16)
+        layout.setSpacing(10)
+        explanation = QLabel(
+            "Prepare from an authorized extracted Wave 4 tree or a prepared asset "
+            "folder below, or download and prepare directly from the official "
+            "public update using the online pipeline."
+        )
+        explanation.setWordWrap(True)
+        layout.addWidget(explanation)
+
+        self._source_edit = QLineEdit(source)
+        self._output_edit = QLineEdit(
+            output or str(Path.home() / "PSA-NAC-Assets")
+        )
+        for label, edit, title in (
+            ("Authorized source", self._source_edit, "Select Authorized Source"),
+            ("New output folder", self._output_edit, "Select New Output Folder"),
+        ):
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label), 1)
+            row.addWidget(edit, 3)
+            browse = QPushButton("Choose…")
+            browse.clicked.connect(
+                lambda _checked=False, e=edit, t=title: self._browse(e, t)
+            )
+            row.addWidget(browse)
+            layout.addLayout(row)
+
+        note = QLabel(
+            "The output must be separate and empty. Source archives are staged "
+            "first; a prepared source's emulator-rt is copied before app "
+            "fallback. Missing runtime pieces are reported before Launch."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("MutedLabel")
+        layout.addWidget(note)
+
+        # --- Online official-update pipeline section ---
+        online_label = QLabel("Online: download from the official update")
+        online_label.setStyleSheet("font-weight: 600;")
+        layout.addWidget(online_label)
+        online_note = QLabel(
+            "Downloads the official Wave 4 44.07.33.32 update tar (~6.3 GB) from "
+            "the public Stellantis CDN, verifies its SHA-256, extracts it, "
+            "decrypts the S/MIME SWL files with the public community WAVE4 key, "
+            "unpacks the UBIFS rootfs, and prepares assets into the output "
+            "folder above. Requires python3, openssl, curl, and ubi_reader "
+            "(pip3 install ubi_reader). See docs/DUMP.md for the full guide."
+        )
+        online_note.setWordWrap(True)
+        online_note.setObjectName("MutedLabel")
+        layout.addWidget(online_note)
+        self._online_btn = QPushButton("Download && prepare from official update")
+        self._online_btn.clicked.connect(self._start_online)
+        layout.addWidget(self._online_btn)
+
+        self._status = QLabel("Choose the source and output folders.")
+        self._status.setWordWrap(True)
+        layout.addWidget(self._status)
+        self._report = QPlainTextEdit()
+        self._report.setReadOnly(True)
+        self._report.setMinimumHeight(180)
+        layout.addWidget(self._report, 1)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        self._prepare_btn = QPushButton("Prepare assets")
+        self._prepare_btn.clicked.connect(self._start)
+        buttons.addWidget(self._prepare_btn)
+        self._close_btn = QPushButton("Cancel")
+        self._close_btn.clicked.connect(self._close)
+        buttons.addWidget(self._close_btn)
+        layout.addLayout(buttons)
+
+    def _browse(self, edit: QLineEdit, title: str) -> None:
+        chosen = QFileDialog.getExistingDirectory(
+            self, title, edit.text() or str(Path.home())
+        )
+        if chosen:
+            edit.setText(chosen)
+
+    def _start(self) -> None:
+        source = self._source_edit.text().strip()
+        output = self._output_edit.text().strip()
+        if not source or not output:
+            self._status.setText("Choose both source and output folders.")
+            return
+        self._prepare_btn.setEnabled(False)
+        self._close_btn.setText("Cancel")
+        self._status.setText(
+            "Preparing assets… Large rootfs and UI copies can take several minutes."
+        )
+        self._report.clear()
+        self._thread = AssetSetupThread(
+            self._repo_root, Path(source).expanduser(), Path(output).expanduser(), self
+        )
+        self._thread.finished_setup.connect(self._finished)
+        self._thread.start()
+
+    def _finished(self, rc: int, stdout: str, stderr: str) -> None:
+        self._prepare_btn.setEnabled(True)
+        if stderr:
+            self._report.setPlainText(stderr)
+        try:
+            report = parse_report(stdout) if stdout.strip() else None
+        except (ValueError, TypeError) as exc:
+            report = None
+            self._report.setPlainText(f"{stderr}\n{stdout}\n{exc}".strip())
+        if report is None:
+            self._status.setText(f"Preparation failed (exit code {rc}).")
+            if not stderr and not stdout:
+                self._report.setPlainText("The setup helper returned no report.")
+            self._close_btn.setText("Close")
+            return
+
+        validation = report["validation"]
+        issues = validation.get("issues", [])
+        warnings = validation.get("warnings", [])
+        lines = [f"Output: {report.get('output', self._output_edit.text())}"]
+        lines.extend(f"Missing: {issue}" for issue in issues)
+        lines.extend(f"Note: {warning}" for warning in warnings)
+        self._report.setPlainText("\n".join(lines))
+        if rc == 0 and validation.get("ready") is True:
+            output = str(report.get("output") or self._output_edit.text())
+            self._status.setText("Assets validated and ready to launch.")
+            self.setup_succeeded.emit(output)
+            self.accept()
+            return
+        self._status.setText(
+            "Preparation finished, but the asset set is not ready. "
+            "Review the missing items above."
+        )
+        self._close_btn.setText("Close")
+
+    def _close(self) -> None:
+        if self._thread is not None and self._thread.isRunning():
+            self._thread.cancel()
+            self._thread.wait(2000)
+        if self._online_thread is not None and self._online_thread.isRunning():
+            self._online_thread.cancel()
+            self._online_thread.wait(2000)
+        self.accept()
+
+    def _start_online(self) -> None:
+        output = self._output_edit.text().strip()
+        if not output:
+            self._status.setText("Choose an output folder for the online pipeline.")
+            return
+        self._online_btn.setEnabled(False)
+        self._prepare_btn.setEnabled(False)
+        self._close_btn.setText("Cancel")
+        self._status.setText(
+            "Online pipeline running… The 6.3 GB download, decryption, and "
+            "UBIFS unpack can take 30-60 minutes."
+        )
+        self._report.clear()
+        self._online_thread = OnlineSetupThread(
+            self._repo_root, Path(output).expanduser(), self
+        )
+        self._online_thread.log_line.connect(self._append_online_log)
+        self._online_thread.finished_online.connect(self._finished_online)
+        self._online_thread.start()
+
+    def _append_online_log(self, line: str) -> None:
+        self._report.appendPlainText(line)
+
+    def _finished_online(self, rc: int, stdout: str, stderr: str) -> None:
+        self._online_btn.setEnabled(True)
+        self._prepare_btn.setEnabled(True)
+        if rc == 0:
+            output = self._output_edit.text().strip()
+            report = validate_assets(Path(output).expanduser())
+            lines = [f"Output: {output}"]
+            lines.extend(f"Missing: {issue}" for issue in report.issues)
+            lines.extend(f"Note: {warning}" for warning in report.warnings)
+            self._report.setPlainText("\n".join(lines))
+            if report.ready:
+                self._status.setText("Assets validated and ready to launch.")
+                self.setup_succeeded.emit(output)
+                self.accept()
+                return
+            self._status.setText(
+                "Pipeline finished, but the asset set is not ready. "
+                "Review the missing items above."
+            )
+        else:
+            detail = stderr or stdout or f"exit code {rc}"
+            self._status.setText(f"Online pipeline failed (exit code {rc}).")
+            self._report.setPlainText(detail[-4000:])
+        self._close_btn.setText("Close")
 
 
 class SettingsDialog(QDialog):
@@ -953,6 +1279,9 @@ class MainWindow(QMainWindow):
         fw_btn = QPushButton("+ Select firmware")
         fw_btn.clicked.connect(self._select_firmware)
         fw_layout.addWidget(fw_btn)
+        prepare_btn = QPushButton("Prepare assets")
+        prepare_btn.clicked.connect(self._open_asset_setup)
+        fw_layout.addWidget(prepare_btn)
 
         col_layout.addWidget(fw_card)
 
@@ -1047,6 +1376,12 @@ class MainWindow(QMainWindow):
             self._fw_path_lbl.setText(str(self._status.firmware_path))
         else:
             self._fw_path_lbl.setText("No firmware folder selected")
+        if not self._status.firmware_ready and self._status.firmware_issues:
+            self._status_lbl.setText(
+                f"Setup needed: {self._status.firmware_issues[0]}"
+            )
+        elif self._status_lbl.text().startswith("Setup needed:"):
+            self._status_lbl.clear()
 
         hook_dir = self._config.guest_hook_dir
         if hook_dir:
@@ -1079,8 +1414,8 @@ class MainWindow(QMainWindow):
             dlg = QemuBuildDialog(self._repo_root, self)
             dlg.build_succeeded.connect(self._refresh_ui)
             dlg.exec()
-        elif self._status.action_state == "missing_firmware":
-            self._select_firmware()
+        elif self._status.action_state in ("missing_firmware", "setup_required"):
+            self._open_asset_setup()
         else:
             self._open_settings()
 
@@ -1142,6 +1477,21 @@ class MainWindow(QMainWindow):
             "Launch Error",
             f"Could not start the emulator process ({error}).",
         )
+        self._refresh_ui()
+
+    def _open_asset_setup(self) -> None:
+        dialog = AssetSetupDialog(
+            self._repo_root,
+            source=self._config.firmware_dir,
+            parent=self,
+        )
+        dialog.setup_succeeded.connect(self._on_assets_ready)
+        dialog.exec()
+        self._refresh_ui()
+
+    def _on_assets_ready(self, output: str) -> None:
+        self._config.firmware_dir = output
+        save_config(self._config)
         self._refresh_ui()
 
     def _select_firmware(self) -> None:

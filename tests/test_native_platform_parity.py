@@ -204,6 +204,29 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         self.assertIn("libsdl2-dev", help_text.stdout)
         self.assertIn("libpulse-dev", help_text.stdout)
 
+    def test_packages_ship_asset_preparation_helper(self):
+        cases = (
+            (
+                "packaging/macos/build_dmg.sh",
+                "$APP_MACOS/psa-nac-prepare-assets",
+                'export NAC_PREPARE_BIN="$MACOS_DIR/psa-nac-prepare-assets"',
+            ),
+            (
+                "packaging/linux/build_appimage.sh",
+                "$APP_BIN/psa-nac-prepare-assets",
+                'export NAC_PREPARE_BIN="$HERE/usr/bin/psa-nac-prepare-assets"',
+            ),
+        )
+        for relative, destination, wrapper_export in cases:
+            with self.subTest(package=relative):
+                text = (REPO / relative).read_text()
+                self.assertIn(
+                    'NATIVE_PREPARE_SRC="$REPO_ROOT/launcher-rs/target/release/'
+                    'psa-nac-prepare-assets"', text)
+                self.assertIn(
+                    f'cp "$NATIVE_PREPARE_SRC" "{destination}"', text)
+                self.assertIn(wrapper_export, text)
+
     def test_linux_appimage_desktop_exec_targets_a_real_executable(self):
         text = (REPO / "packaging/linux/build_appimage.sh").read_text()
         self.assertIn("Exec=psa-nac-emulator", text)

@@ -63,11 +63,33 @@ Extract into `$HOME` (`tar -xzf nac-qemu-<platform>.tar.gz -C "$HOME"`) to insta
 
 ---
 
-## Getting Started
+## Quick start
 
-1. **Install the app** from [Download](#download). On macOS, first launch of an ad-hoc build may require **right-click → Open** (or **System Settings → Privacy & Security → Open Anyway**).
-2. **Select your firmware dump** — this repo includes no proprietary files. Follow the [firmware dump and asset setup guide](docs/DUMP.md), then point the launcher at your prepared asset root. Your firmware image stays read-only (`snapshot=on`).
-3. **Click Launch** — open **Settings** inside the launcher to toggle live audio, `--light` mode, fit-to-screen scaling, USB MP3 folder, navigation map image, memory (`1G / 2G / 4G`), or snapshots.
+The desktop release supports **macOS on Apple Silicon** and **Linux on x86_64 or aarch64**. Windows and Intel Macs are outside the current support matrix.
+
+### 1. Open the launcher
+
+- **macOS:** Open the DMG from [Download](#download), drag **PSA NAC Emulator.app** into **Applications**, and open it. On first launch, macOS may require **System Settings → Privacy & Security → Open Anyway**.
+- **Linux:** Run `uname -m` if you’re unsure which AppImage to download. In the directory containing the download, make the matching file executable and run it. For x86_64, use the commands below. For ARM64, use the filename ending in `linux-aarch64.AppImage`. [Download](#download)
+
+  ```sh
+  chmod +x PSA-NAC-Emulator-linux-x86_64.AppImage
+  ./PSA-NAC-Emulator-linux-x86_64.AppImage
+  ```
+
+### 2. Prepare or choose your Wave 4 assets
+
+You have two options:
+
+- **Online pipeline (recommended):** click **Set up assets** → set an **Output** folder → click **Download && prepare from official update**. This downloads the official public Wave 4 update tar (~6.3 GB), verifies it, decrypts the SWL files with the public community key, unpacks the UBIFS rootfs, and prepares everything automatically. Requires `python3`, `openssl`, `curl`, and `ubi_reader` (`pip3 install ubi_reader`). Takes 30–60 minutes.
+- **Existing extracted tree:** click **Prepare…** (or **Set up assets**), choose the source folder containing `firmware/w4-44.07.33.32/` with its `extract/` and `unpacked/` trees, choose a separate empty output folder, then click **Prepare assets**.
+- **Already prepared:** click **Choose…** and select the folder containing `firmware/`, `emulator-rt/`, and `tools/` together.
+
+The default output is `$HOME/PSA-NAC-Assets`. Preparation never modifies the source. Missing proprietary runtime payloads are reported rather than fabricated. See the [complete setup guide](docs/DUMP.md) for step-by-step instructions, CLI usage, prerequisites, and troubleshooting.
+
+### 3. Launch
+
+Leave the architecture on **Native (Full Fidelity)**, then click **Launch**. Allow several minutes for the first cold boot to reach the home screen. QEMU snapshot mode preserves the base firmware image.
 
 ---
 
@@ -123,7 +145,7 @@ Emulator evidence only. `vehicle_tested=false`, `installable=false`, `installabi
 
 - **macOS:** `brew install e2fsprogs` (plus `glib pixman meson ninja pkg-config create-dmg` to build QEMU & `.dmg`).
 - **Linux:** `e2fsprogs`, `libsdl2-dev`, `libpulse-dev` (with PulseAudio/PipeWire-pulse for `--audio-live`).
-- **Firmware & tools:** your own `firmware/w4-44.07.33.32`, staged assets under `emulator-rt/guest`, pinned Zig under `tools/zig`, `dtc`, and `cpio`.
+- **Firmware & tools:** use the **online pipeline** (`python3 tools/prepare_from_update.py all --output ~/PSA-NAC-Assets`) or **Prepare…** in the launcher to assemble a separate asset root from the official public update. Requires `python3`, `openssl`, `curl`, `ubi_reader` (`pip3 install ubi_reader`), `dtc`, and `cpio`. See [docs/DUMP.md](docs/DUMP.md) for the full guide.
 
 ---
 
