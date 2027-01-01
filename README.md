@@ -38,55 +38,24 @@
 
 ## Screenshots
 
-### Emulator running (`1920×720`)
-
 <p align="center">
-  <img src="docs/img/home-carousel.png" alt="PSA NAC Wave 4 six-tile HOME carousel running in the emulator" width="100%" />
+  <img src="docs/img/home-carousel.png" alt="PSA NAC Wave 4 running in the emulator" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/img/climate.png" alt="NAC Wave 4 Climate control screen running in the emulator" width="49%" />
-  <img src="docs/img/settings.png" alt="NAC Wave 4 Settings and user profiles screen running in the emulator" width="49%" />
+  <sub>Genuine 1920×720 frame rendered directly by the shipped head-unit software. No firmware, keys, or proprietary assets are bundled.</sub>
 </p>
-
-<p align="center">
-  <sub>Genuine 1920×720 frames rendered directly by the shipped head-unit software. No firmware, keys, or proprietary assets are bundled.</sub>
-</p>
-
-### Desktop launcher (`v0.8.0`)
 
 <table align="center">
   <tr>
-    <th width="33%">Home</th>
-    <th width="33%">Controls</th>
-    <th width="33%">Settings</th>
+    <th width="50%">Home</th>
+    <th width="50%">Guided setup</th>
   </tr>
   <tr>
     <td valign="top"><img src="docs/img/rune-main.png" alt="Rune launcher Home screen" width="100%" /></td>
-    <td valign="top"><img src="docs/img/rune-controls.png" alt="Rune launcher Controls screen with front panel, steering wheel, and BSI climate controls" width="100%" /></td>
-    <td valign="top"><img src="docs/img/rune-settings.png" alt="Rune launcher Settings screen with CarPlay, Android Auto, and MFi certificate and key pickers" width="100%" /></td>
+    <td valign="top"><img src="docs/img/rune-setup.png" alt="Rune launcher Guided asset setup with automatic firmware download" width="100%" /></td>
   </tr>
 </table>
-
-<details>
-<summary><b>More views</b> — Unified workspace, asset setup, and Fast mode welcome frame</summary>
-
-<br />
-
-<p align="center">
-  <img src="docs/img/rune-workspace.png" alt="Rune launcher unified 1280×780 workspace with display bezel, BSI telemetry, quick controls, and selectable Logs drawer" width="100%" />
-  <br />
-  <sub>Unified <code>1280×780</code> workspace (display bezel, BSI telemetry, quick controls, selectable/copyable Logs drawer)</sub>
-</p>
-
-<p align="center">
-  <img src="docs/img/rune-setup.png" alt="Rune launcher Asset setup view" width="49%" />
-  <img src="docs/img/fast-welcome.png" alt="Experimental Fast mode 1920×720 Peugeot welcome frame" width="49%" />
-  <br />
-  <sub>Left: guided Asset setup · Right: experimental Fast mode <code>1920×720</code> welcome frame (interactive HOME still WIP)</sub>
-</p>
-
-</details>
 
 ---
 
