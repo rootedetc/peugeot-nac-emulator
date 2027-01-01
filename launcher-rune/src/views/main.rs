@@ -487,19 +487,25 @@ fn boot_mode(config: &crate::config::LauncherConfig) -> String {
 /// One-line session summary (architecture · boot mode · memory · hooks).
 /// Shared by the Main hero and the shell footer so the copy stays identical
 /// and the footer never repeats a problem statement the hero already carries.
-pub(crate) fn session_summary(s: &AppState) -> String {
-    let fast = s.config.arch == EmulationArch::FastUsermode;
-    let mode = boot_mode(&s.config);
-    let hooks = runner::list_guest_hooks(&s.config.guest_hook_dir);
-    let hooks_summary = match hooks.len() {
+/// Guest-hook count phrasing shared by the hero session summary and the shell
+/// footer, so both always say the same thing ("no guest hooks", never
+/// "0 hooks" in one place and "no guest hooks" in the other).
+pub(crate) fn hooks_phrase(s: &AppState) -> String {
+    match runner::list_guest_hooks(&s.config.guest_hook_dir).len() {
         0 => "no guest hooks".to_string(),
         1 => "1 guest hook".to_string(),
         n => format!("{n} guest hooks"),
-    };
+    }
+}
+
+pub(crate) fn session_summary(s: &AppState) -> String {
+    let fast = s.config.arch == EmulationArch::FastUsermode;
+    let mode = boot_mode(&s.config);
     let arch_summary = if fast { "Fast VM" } else { "Native ARM" };
     format!(
-        "{arch_summary} · {mode} · {} memory · {hooks_summary}",
-        s.config.memory
+        "{arch_summary} · {mode} · {} memory · {}",
+        s.config.memory,
+        hooks_phrase(s)
     )
 }
 

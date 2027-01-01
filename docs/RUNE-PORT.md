@@ -158,6 +158,22 @@ cargo run -- --snap /tmp/rune-spike/setup.png    --scene setup    --size 600x720
 cargo run -- --tree /tmp/rune-spike/tree.json --scene main
 ```
 
+**Headless-only flags (2027-01-01 note for reviewers):** `--snap`, `--scene`,
+`--size`, `--tree` and the other tooling flags are consumed by the headless
+runner only — passing them to a windowed run is a `StartError::Headless`, and
+a debug build is required (release builds need the `tooling` feature). They
+render the content view only: the native titlebar, traffic lights and window
+frame are outside the headless frame. Windowed verification (titlebar safe
+area, real traffic lights, resize behavior) therefore needs a real window:
+launch the binary, enumerate windows with a PID-filtered CoreGraphics window
+list (e.g. a small `swift` script over `CGWindowListCopyWindowInfo`, matching
+`kCGWindowOwnerPID` — never grab the frontmost window, concurrent instances
+overlap), and capture with `screencapture -l <windowid>`. Use unique
+per-agent scratch dirs (isolated `HOME` + `NAC_REPO_ROOT`) so concurrent
+sessions never mix configs. Also note that a long release build can link a
+binary from sources read before a final edit lands — rebuild before
+capturing, and check the binary mtime against the source mtimes.
+
 Headless rendering uses the real renderer and layout engine on a deterministic
 virtual clock — no display server needed. Debug builds always include the
 headless CLI flags; release builds need `features = ["tooling"]`.

@@ -452,12 +452,7 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
     if matches!(s.update_state, UpdateState::UpToDate) {
         return "Up to date".into();
     }
-    let count = runner::list_guest_hooks(&s.config.guest_hook_dir).len();
-    let hooks = if count == 1 {
-        "1 hook".to_string()
-    } else {
-        format!("{count} hooks")
-    };
+    let hooks = views::main::hooks_phrase(s);
     let fast = s.config.arch == EmulationArch::FastUsermode;
     let ready = if fast {
         status.firmware_ready && !s.probing && s.fast_probe.as_ref().is_some_and(|p| p.ready)
