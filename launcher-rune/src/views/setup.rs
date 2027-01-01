@@ -578,40 +578,38 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             theme::ink(),
         )))
         .child(el().pb(10.0).child(para_text(
-            "Download and prepare the tested NAC firmware automatically, or prepare from \
-                     an existing extracted NAC tree or prepared asset folder below.",
+            "Download and set up the tested NAC firmware automatically, or use an existing folder.",
             theme::TEXT_BODY,
             400.0,
             theme::ink2(),
         )));
 
-    // Source / Output guided rows (dimmed while busy).
+    // Output row always visible; Source row only shown when using an existing folder.
     let mut rows = col().w_full().gap(8.);
-    rows = rows
-        .child(guided_path_row(
+    if !online {
+        rows = rows.child(guided_path_row(
             "setup-source-clear",
             "setup-source-choose",
             "Source",
             &s.setup_source,
-            "Authorized source: firmware/w4-44.07.33.32 with extracted AUTO and unpacked \
-             rootfs, or a complete prepared asset root.",
+            "Choose an extracted NAC tree or prepared asset folder.",
             busy,
-            !busy && report.is_none() && !online && !source_ready,
+            !busy && report.is_none() && !source_ready,
             pick_setup_source,
             clear_setup_source,
-        ))
-        .child(guided_path_row(
-            "setup-output-clear",
-            "setup-output-choose",
-            "Output",
-            &s.setup_output,
-            "Choose a separate empty folder. Preparation copies files and creates new \
-             emulator boot artifacts; it does not write to the source.",
-            busy,
-            !busy && report.is_none() && (online || source_ready) && output_missing,
-            pick_setup_output,
-            clear_setup_output,
         ));
+    }
+    rows = rows.child(guided_path_row(
+        "setup-output-clear",
+        "setup-output-choose",
+        "Output",
+        &s.setup_output,
+        "Folder where your ready-to-boot assets will be saved.",
+        busy,
+        !busy && report.is_none() && (online || source_ready) && output_missing,
+        pick_setup_output,
+        clear_setup_output,
+    ));
     content = content.child(rows);
 
     // Source check well (only when no report).
@@ -691,7 +689,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 row()
                     .key("online-disclosure")
                     .role("button")
-                    .label("Online: download from the official update")
+                    .label("Download automatically")
                     .focusable(true)
                     .center_y()
                     .gap(8.)
@@ -705,7 +703,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                         theme::ink2(),
                     ))
                     .child(label_text(
-                        "Online: download from the official update",
+                        "Download automatically",
                         theme::TEXT_ROW,
                         600.0,
                         theme::ink2(),
@@ -715,11 +713,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         if online {
             let mut online_well = panel();
             online_well = online_well.child(para_text(
-                "Downloads the official Wave 4 44.07.33.32 update tar (~6.3 GB) from the public \
-             Stellantis CDN, verifies its SHA-256, extracts it, decrypts the S/MIME SWL files \
-             with the public community WAVE4 key, unpacks the UBIFS rootfs, and prepares the \
-             assets into the Output folder above. Requires python3, openssl, curl, and \
-             ubi_reader (pip3 install ubi_reader). See docs/DUMP.md for the full guide.",
+                "Downloads the official update (~6.3 GB), decrypts it, and sets up the emulator in the Output folder above.",
                 theme::TEXT_HINT,
                 400.0,
                 theme::ink3(),
@@ -764,7 +758,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             let online_disabled = busy || output_missing;
             let online_button = button_primary(
                 "run-online-setup",
-                "Download && prepare from official update",
+                "Download & set up",
             )
             .fill(if online_disabled {
                 theme::ink3()
@@ -782,9 +776,8 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     if busy {
         let (busy_title, busy_hint) = if s.setup_online_running {
             (
-                "Downloading && preparing from official update…",
-                "The 6.3 GB download, decryption, and UBIFS unpack can take 30-60 minutes. \
-                 Progress appears in the online log above.",
+                "Setting up NAC assets…",
+                "Downloading, decrypting, and preparing the emulator. Progress appears above.",
             )
         } else {
             (

@@ -437,14 +437,10 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
     }
     let status = s.status();
     if !status.firmware_ready {
-        // The hero states the asset problem and its actions once; the footer
-        // carries the session summary instead of repeating either.
-        return views::main::session_summary(s);
+        return String::new();
     }
     if s.config.arch == EmulationArch::Native && !status.qemu_ready {
-        // Same rule when only QEMU is missing: the hero carries the build
-        // statement and action, the tools column the QEMU fact.
-        return views::main::session_summary(s);
+        return String::new();
     }
     if matches!(s.update_state, UpdateState::Checking) {
         return "Checking for updates…".into();
@@ -460,9 +456,7 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
         status.action_state == ActionState::Ready
     };
     if ready && !fast && views::main::needs_rebuild(s) {
-        // The hero title and the warning banner already carry the rebuild
-        // state and its action; the footer shows the session summary.
-        return views::main::session_summary(s);
+        return String::new();
     }
     if ready {
         let path = status

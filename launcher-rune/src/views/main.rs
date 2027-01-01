@@ -642,7 +642,7 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
             well = well
                 .child(well_title(None, "Set up your NAC assets"))
                 .child(well_sub(
-                    "Download and prepare the tested NAC firmware automatically, or choose an existing extracted NAC tree. Your source is never modified.",
+                    "Downloads the tested firmware and sets everything up automatically.",
                 ))
                 .child(action_row(
                     row()
@@ -650,20 +650,36 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
                         .gap(10.0)
                         .child(primary_action(
                             "primary",
-                            "Set up assets…",
-                            primary_label("Set up assets…"),
+                            "Set up automatically",
+                            primary_label("Set up automatically"),
                             armed,
                             |s: &mut AppState| s.open_setup(),
                         ))
                         .child(
-                            button_ghost("well-prepared", "I already have a prepared folder")
+                            row()
+                                .key("well-prepared")
+                                .role("button")
+                                .label("Choose folder…")
+                                .focusable(true)
+                                .justify_center()
+                                .center_y()
+                                .h(PRIMARY_H)
+                                .px(14.0)
+                                .radius(theme::R_BTN)
+                                .fill(theme::surface())
+                                .border(1.0, theme::border())
+                                .hover(theme::surface_subtle())
+                                .press(theme::selection())
                                 .on_press(pick_folder(
                                     "Select Firmware / Assets Folder",
                                     apply_firmware,
-                                )),
-                        )
-                        .child(el().grow(1.0))
-                        .child(dump_guide_link()),
+                                ))
+                                .child(
+                                    text("Choose folder…")
+                                        .font(TextStyle::new(theme::TEXT_BODY, 500.0))
+                                        .color(theme::ink()),
+                                ),
+                        ),
                 ));
         } else {
             // Warning state: the hero states the problem and the guided action

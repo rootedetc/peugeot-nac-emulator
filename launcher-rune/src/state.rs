@@ -759,6 +759,7 @@ impl AppState {
     pub fn open_setup(&mut self) {
         self.logs_open = false;
         self.view = View::Setup;
+        self.online_expanded = true;
         if self.setup_source.trim().is_empty() {
             self.setup_source = self.config.firmware_dir.clone();
         }
@@ -1386,22 +1387,19 @@ mod workspace_tests {
             // firmware_ready=false, action_state=SetupRequired.
             s.setup_status.action_state = ActionState::SetupRequired;
         });
-        // Hero carries the statement and the actions.
-        assert!(rt.find("primary").is_some(), "hero Set up assets… action");
-        assert!(rt.find("well-prepared").is_some(), "hero prepared-folder action");
-        assert!(rt.find("dump-guide-link").is_some(), "hero dump guide link");
+        // Hero carries the statement and both matching buttons.
+        assert!(rt.find("primary").is_some(), "hero Set up automatically action");
+        assert!(rt.find("well-prepared").is_some(), "hero Choose folder action");
+        assert!(rt.find("dump-guide-link").is_none(), "hero dump guide link removed");
         // The Assets row is hidden: no repeated Choose…/Prepare…/Clear.
         assert!(rt.find("assets-choose").is_none(), "assets row hidden");
         assert!(rt.find("assets-prepare").is_none(), "no row Prepare…");
         assert!(rt.find("assets-clear").is_none(), "no row Clear");
         // The independent Hooks row stays.
         assert!(rt.find("hooks-choose").is_some(), "hooks row kept");
-        // The footer carries the session summary, not a repeated status.
+        // Footer no longer shows the redundant session summary.
         let footer = footer_text(&rt);
-        assert!(
-            footer.contains("Native ARM") && footer.contains("Full OS"),
-            "footer shows the session summary, got {footer:?}"
-        );
+        assert!(!footer.contains("Native ARM"), "got {footer:?}");
         assert!(!footer.contains("Assets not selected"), "got {footer:?}");
         assert_fits(&rt);
     }
@@ -1418,7 +1416,7 @@ mod workspace_tests {
         assert!(rt.find("hooks-choose").is_some());
         assert!(rt.duplicate_keys().is_empty());
         let footer = footer_text(&rt);
-        assert!(footer.contains("Native ARM"), "got {footer:?}");
+        assert!(!footer.contains("Native ARM"), "got {footer:?}");
     }
 
     /// Warning state (a folder is configured but invalid): the hero states
@@ -1453,10 +1451,10 @@ mod workspace_tests {
             rt.find("assets-prepare").is_none(),
             "no duplicate Prepare… in the row"
         );
-        // Footer: session summary, not the repeated issue.
+        // Footer no longer repeats the redundant session summary.
         let footer = footer_text(&rt);
-        assert!(footer.contains("Native ARM"), "got {footer:?}");
         assert!(!footer.contains("zImage"), "issue not repeated: {footer:?}");
+        assert!(!footer.contains("Native ARM"), "redundant summary removed: {footer:?}");
         assert_fits(&rt);
     }
 
