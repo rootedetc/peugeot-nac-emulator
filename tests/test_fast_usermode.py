@@ -24,7 +24,7 @@ class FastTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name) / "VM files"
-        self.stock = Path(tmp.name) / "stock"
+        self.stock = Path(tmp.name) / "unpacked/rootfs-nand/stock"
         self.env = dict(NAC_FAST_USERMODE_DIR=str(self.base),
                         NAC_FAST_ROOTFS=str(self.stock), NAC_ARCH="native")
 
@@ -64,11 +64,39 @@ class FastTests(unittest.TestCase):
         for check in report["checks"]:
             self.assertEqual(set(check), {"name", "ok", "detail", "path"})
 
+    def test_missing_ui_override_blocks_launch(self):
+        missing = self.base / "missing-ui"
+        result = self.call(sys.executable, "tools/fast_usermode.py", "--probe", "--json",
+                           NAC_FAST_UI=str(missing))
+        report = json.loads(result.stdout)
+        self.assertIn("stock_ui", report["missing"])
+        check = next(c for c in report["checks"] if c["name"] == "stock_ui")
+        self.assertEqual(check["path"], str(missing.resolve()))
+
+    def test_ui_fallback_requires_matching_hmi(self):
+        home = self.base.parent
+        extracted = home / "Documents/peugeot" / fast.UNPACKED
+        reference = extracted / "rootfs-nand/ubifs-root" / fast.HMI
+        local = self.stock.parent.parent / fast.UI_TREE
+        with patch.object(Path, "home", return_value=home), patch.dict(os.environ, NAC_FAST_UI=""):
+            for path in (self.stock / fast.HMI, reference):
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"same")
+            self.assertEqual(fast.resolve_ui(self.stock), extracted / fast.UI_TREE)
+            reference.write_bytes(b"different")
+            self.assertEqual(fast.resolve_ui(self.stock), local)
+            reference.write_bytes(b"same")
+            local.mkdir(parents=True)
+            self.assertEqual(fast.resolve_ui(self.stock), local)
+
     def dry_command(self, system, arch):
         for path in (self.base / "kernel", self.base / "initrd",
                      self.base / "runtime/qemu-arm", self.stock / fast.HMI):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"fixture")
+        ui = self.stock.parent.parent / fast.UI_TREE
+        (ui / fast.WELCOME).mkdir(parents=True, exist_ok=True)
+        (ui / "HMIResources").mkdir(exist_ok=True)
         output = io.StringIO()
         with patch.dict(os.environ, self.env), patch.object(fast.platform, "system", return_value=system), \
                 patch.object(fast.platform, "machine", return_value=arch), \
@@ -83,7 +111,9 @@ class FastTests(unittest.TestCase):
             self.assertEqual(fast.main(), 0)
         cmd = shlex.split(output.getvalue())
         self.assertIn("/runtime/qemu-arm", cmd[cmd.index("-append") + 1])
-        self.assertEqual(output.getvalue().count("readonly=on"), 2)
+        self.assertEqual(output.getvalue().count("readonly=on"), 3)
+        self.assertIn("-snapshot", cmd)
+        self.assertIn(f"path={ui.resolve()},mount_tag=ui,", output.getvalue())
         self.assertIn("127.0.0.1:0", cmd)
         return cmd
 
@@ -128,6 +158,9 @@ class FastTests(unittest.TestCase):
                      self.base / "runtime/qemu-arm", self.stock / fast.HMI):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"fixture")
+        ui = self.stock.parent.parent / fast.UI_TREE
+        (ui / fast.WELCOME).mkdir(parents=True, exist_ok=True)
+        (ui / "HMIResources").mkdir(exist_ok=True)
         output = io.StringIO()
         env = {**self.env, "NAC_FAST_VNC": "127.0.0.1:5907"}
         with patch.dict(os.environ, env), patch.object(fast.platform, "system", return_value="Darwin"), \

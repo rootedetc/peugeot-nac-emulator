@@ -1,5 +1,6 @@
 """Offline preflight and host VM launcher for the experimental Wave 4 lane."""
 import argparse
+import filecmp
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,28 @@ def acceleration(system, arch):
     return "none", False
 
 
+UNPACKED = Path("firmware/w4-44.07.33.32/unpacked")
+UI_TREE = Path("ui/media/datastore/ui")
+WELCOME = Path("HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/WelcomeScreen")
+
+
+def resolve_ui(stock):
+    if os.getenv("NAC_FAST_UI"):
+        return Path(os.environ["NAC_FAST_UI"]).expanduser().resolve()
+    ui = stock.parent.parent / UI_TREE
+    # Prepared launcher assets can omit the separate UI extraction.
+    # Never substitute a different build or hide a partial local tree.
+    if not ui.exists():
+        fallback = Path.home() / "Documents/peugeot" / UNPACKED
+        try:
+            if filecmp.cmp(stock / HMI, fallback / "rootfs-nand/ubifs-root" / HMI,
+                           shallow=False):
+                return fallback / UI_TREE
+        except OSError:
+            pass
+    return ui
+
+
 def probe():
     system = platform.system()
     machine = platform.machine().lower()
@@ -35,7 +58,7 @@ def probe():
     accel, available = acceleration(system, arch)
     base = Path(os.getenv("NAC_FAST_USERMODE_DIR", ROOT / "work/fast-usermode")).resolve()
     assets = ROOT if (ROOT / "firmware").is_dir() else Path.home() / "Documents/peugeot"
-    stock = Path(os.getenv("NAC_ASSETS", assets)) / "firmware/w4-44.07.33.32/unpacked/rootfs-nand/ubifs-root"
+    stock = Path(os.getenv("NAC_ASSETS", assets)) / UNPACKED / "rootfs-nand/ubifs-root"
     stock = Path(os.getenv("NAC_FAST_ROOTFS", stock)).resolve()
     binary = os.getenv("NAC_FAST_QEMU", "qemu-system-" + arch)
     qemu = shutil.which(binary)
@@ -59,6 +82,9 @@ def probe():
             ok = False
         check(name, ok, detail, path)
     check("stock_rootfs", stock.is_dir(), "Read-only Wave 4 root", stock)
+    ui = resolve_ui(stock)
+    check("stock_ui", (ui / WELCOME).is_dir() and (ui / "HMIResources").is_dir(),
+          "Set NAC_FAST_UI to the extracted Wave 4 media/datastore/ui directory", ui)
     missing = [c["name"] for c in checks if not c["ok"]]
     return dict(arch="fast-usermode", ready=not missing, host_os=system,
                 host_arch=arch, accel=accel, accel_available=available,
@@ -106,10 +132,10 @@ def command(report, args):
     paths = {c["name"]: c["path"] for c in report["checks"]}
     arm = report["host_arch"] == "aarch64"
     console = "ttyAMA0" if arm else "ttyS0"
-    cmd = [paths["host_qemu"], "-machine", "virt" if arm else "q35",
+    cmd = [paths["host_qemu"], "-snapshot", "-machine", "virt" if arm else "q35",
            "-accel", report["accel"], "-cpu", "host", "-m", args.mem,
            "-nic", "none", "-kernel", paths["kernel"], "-initrd", paths["initrd"],
-           "-append", f"console={console} rdinit=/init -- /runtime/qemu-arm -L /stock /stock/{HMI}",
+           "-append", f"vt.global_cursor_default=0 console={console} rdinit=/init -- /runtime/qemu-arm -L /stock /stock/{HMI}",
            "-serial", "stdio", "-monitor", "none", "-vga", "none",
            "-device", "virtio-gpu-pci,xres=1920,yres=720", "-display", "none"]
     vnc_port = _parse_vnc_port(args)
@@ -123,13 +149,10 @@ def command(report, args):
     if report["accel"] == "hvf":
         cmd += ["-audiodev", "coreaudio,id=sound", "-device", "virtio-sound-pci,audiodev=sound"]
     for tag, directory in (("stock", paths["stock_rootfs"]),
-                           ("runtime", str(Path(paths["qemu_arm"]).parent))):
+                           ("runtime", str(Path(paths["qemu_arm"]).parent)),
+                           ("ui", paths["stock_ui"])):
         escaped = directory.replace(",", ",,")
         cmd += ["-virtfs", f"local,path={escaped},mount_tag={tag},security_model=none,readonly=on"]
-    ui = Path(paths["stock_rootfs"]).parent.parent / "ui/media/datastore/ui"
-    if (ui / "HMIApplications").is_dir():
-        escaped = str(ui).replace(",", ",,")
-        cmd += ["-virtfs", f"local,path={escaped},mount_tag=ui,security_model=none,readonly=on"]
     return cmd
 
 
