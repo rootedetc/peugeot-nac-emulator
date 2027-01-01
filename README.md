@@ -71,27 +71,15 @@ Each release bundles the **native Rune/Rust launcher** (no Python required) and 
 
 > Windows and Intel Macs are outside the current support matrix. On macOS, first launch may require **System Settings → Privacy & Security → Open Anyway**.
 
-<details>
-<summary>Raw patched QEMU 11.1.4 archives &amp; checksums</summary>
-
-- [nac-qemu-macos-arm64.tar.gz](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/nac-qemu-macos-arm64.tar.gz)
-- [nac-qemu-linux-x86_64.tar.gz](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/nac-qemu-linux-x86_64.tar.gz)
-- [nac-qemu-linux-aarch64.tar.gz](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/nac-qemu-linux-aarch64.tar.gz)
-- [SHA256SUMS.txt](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/SHA256SUMS.txt)
-
-Extract into `$HOME` (`tar -xzf nac-qemu-<platform>.tar.gz -C "$HOME"`) to install into `~/nac-qemu-native`. Runtime libraries: `brew install glib pixman` on macOS, or `sudo apt install libglib2.0-0t64 libpixman-1-0 libsdl2-2.0-0 libpulse0` on Ubuntu 24.04+.
-
-</details>
-
 ---
 
 ## Quick Start
 
-1. **Open the launcher** from [Download](#download). On Linux, run `chmod +x PSA-NAC-Emulator-linux-*.AppImage && ./PSA-NAC-Emulator-linux-*.AppImage`.
-2. **Set up your NAC assets** — choose **Set up automatically** and point **Output** to a folder (default `~/PSA-NAC-Assets`). The guided pipeline downloads the official public Wave 4 update (~6.3 GB), verifies SHA-256, decrypts with the public community key (fetched at runtime, never bundled), unpacks the UBIFS rootfs, and shows live progress (`% | GB | MB/s | ETA`). Alternatively, select an already-extracted Wave 4 tree or an already-prepared folder. See [docs/DUMP.md](docs/DUMP.md) for the full guide and CLI usage.
-3. **Launch in Native mode** (the recommended default). Allow ~5 minutes for the first cold boot; subsequent snapshot resumes take ~4 seconds. QEMU runs in snapshot mode so base firmware images stay untouched.
+1. **Download and open** the app for your platform above.
+2. **Click _Set up automatically_.** The app downloads the firmware (~6.3 GB), unpacks it, and gets everything ready inside `~/PSA-NAC-Assets` (or pick your own folder). See [docs/DUMP.md](docs/DUMP.md) if you already have files or prefer the CLI.
+3. **Click _Launch_.** First boot takes about 5 minutes; later snapshot resumes take ~4 seconds.
 
-> **Fast mode** is experimental: the `1920×720` welcome frame is verified, while interactive HOME navigation, touch input, and packaged startup are still a work in progress.
+> **Fast mode** is experimental — it reaches the welcome screen, while full navigation and touch are still being worked on.
 
 ---
 
@@ -108,25 +96,22 @@ Extract into `$HOME` (`tar -xzf nac-qemu-<platform>.tar.gz -C "$HOME"`) to insta
 
 ## Features
 
-- **Unified `1280×780` workspace** — embedded `1920×720` RFB/VNC display with Retina pointer mapping and `DesktopSize` resize, auto-started BSI telemetry, quick controls, and a collapsible, selectable/copyable Logs drawer with spam filtering.
-- **Hardware-offloaded 2D graphics** — 100% `nac-gal2d` offload (`sw=0`) on macOS Cocoa and Linux SDL2 *(live Linux SDL2 re-verify pending)*.
-- **Full head-unit app stack** — all 7 shipped apps have rendered real pixels (FM Radio, Climate, Drive, Phone, Apps, Settings, Navigation). *Intermittent black-centre surface race and single-boot 6/6 remain open.*
-- **Radio, media & audio** — live FM UI with presets/list/tuning, USB MP3 stick mounting (`--usb-mp3`), and live audio support (`--audio-live`). *Interactive sink routing still in progress.*
-- **Controls & BSI/CAN simulation** — 18 front-panel and steering-wheel keys, rotary knobs, climate toggles, and live CAN/BSI frame loop (plus optional PySide6 `cockpit/` UI).
-- **Merged Tux boot splash** — classic Linux Tux logo paired with a scrolling `[  OK  ]` / `[FAILED]` console and progress bar on `1920×720` `/dev/fb0`, handing off cleanly on the first non-black HMI frame.
-- **Snapshots & user hooks** — fast `savevm`/`loadvm` state resume and opt-in RAM-only `--guest-hook` scripts run after boot without modifying firmware bytes.
-- **Patch verification** — launcher validates QEMU binary and `tools/patches/*.patch` hashes before launch and offers one-click **Rebuild QEMU** when out of date.
+- **All-in-one window** — live `1920×720` touchscreen display, car controls, BSI readout, and copyable logs in one place.
+- **Built-in apps** — FM Radio, Climate, Drive, Phone, Apps, Settings, and Navigation.
+- **Car controls & climate** — front-panel buttons, steering-wheel keys, rotary knobs, and live BSI/CAN simulation.
+- **Audio & USB media** — live audio output and USB MP3 folder mounting.
+- **Fast restarts** — save and resume snapshots in ~4 seconds, plus optional guest scripts that don't touch your firmware files.
+- **Boot progress** — Tux boot splash with live startup progress before the main screen appears.
 
 ---
 
 ## CarPlay & Android Auto
 
-- **Optional `f-io/LIVI` desktop backend** — launch and supervise a local LIVI session from **Settings → CarPlay & Android Auto** (runs in a separate host window; user-installed). No LIVI binaries, certificates, or keys are bundled.
-- **User-supplied MFi identity** — choose your own local `.p7b` certificate and `.pk8` private key in Settings (or via `NAC_CARPLAY_MFI_CERT` and `NAC_CARPLAY_MFI_KEY`). Paths are DER-header validated locally and never logged or committed.
-- **Wireless & USB notes**
-  - **macOS:** wireless CarPlay requires **LIVI Link**; direct USB passthrough is disabled because `IOUSBHost`/`usbmuxd` can retain devices.
-  - **Linux (opt-in):** pass `--usb-host VID:PID` (four hex digits each) on a native cold boot with `libusb` support and exclusive device access. Reserves `usb-bus.0` (omit USB audio, USB media, nav images, and VM save/load). Preview offline with `sh run-native-qemu.sh --print-config --usb-host 18d1:2d00`.
-- **Protocol harnesses** — `tools/carplay_phone_sim.py` (see [tools/carplay-wireless-harness/README.md](tools/carplay-wireless-harness/README.md)) and `tools/aa_harness.py`.
+CarPlay and Android Auto are optional and not bundled with any Apple/Google files or keys.
+
+- **LIVI support:** Start and stop a local [f-io/LIVI](https://github.com/f-io/LIVI) desktop session from **Settings → CarPlay & Android Auto** (you install LIVI yourself).
+- **Your own MFi files:** Select local `.p7b` certificate and `.pk8` key files in Settings (or pass `NAC_CARPLAY_MFI_CERT` and `NAC_CARPLAY_MFI_KEY`). Files stay on your machine.
+- **USB & wireless:** On **macOS**, wireless CarPlay requires a **LIVI Link** dongle. On **Linux**, you can pass a USB device through with `--usb-host VID:PID`.
 
 ---
 
@@ -210,9 +195,8 @@ This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emu
 
 ---
 
-## Status & Disclaimer
+## Disclaimer
 
-- **`vehicle_tested=false`**, **`installable=false`** — desktop emulation and emulator evidence only; not for installation on vehicle hardware.
 - No firmware, keys, certificates, or proprietary assets are redistributed in this repository.
 - Not affiliated with, endorsed by, or supported by Stellantis, PSA, Peugeot, Citroën, DS Automobiles, Opel, Vauxhall, Continental, Google, or Apple.
 - Licensed under **[GPL-3.0-or-later](LICENSE)**.
