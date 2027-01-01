@@ -885,6 +885,8 @@ const LOG_SPAM_PATTERNS: &[&str] = &[
     "NAC_VUC_RX",
     "BSI_TX",
     "NAC_STOCK_FB",
+    "NAC_BOOT_SPLASH",
+    "nac-boot-splash",
 ];
 
 fn is_workspace_log_spam(line: &str) -> bool {
