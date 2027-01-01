@@ -501,14 +501,6 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             ))
             .child(el().w_full().h(1.0).fill(theme::border()))
             .child(toggle_row(
-                "toggle-fit",
-                "Fit window",
-                "Scale the head-unit display to the screen",
-                cfg.fit_to_screen,
-                |c| &mut c.fit_to_screen,
-            ))
-            .child(el().w_full().h(1.0).fill(theme::border()))
-            .child(toggle_row(
                 "toggle-headless",
                 "Headless",
                 "No display window; drive via controls and logs",
@@ -523,9 +515,12 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             .w_full()
             .gap(5.)
             .child(section_header("CarPlay & Android Auto"))
-            .child(hint_text(
-                "Guest Bluetooth, Wi-Fi, and CarPlay D-Bus services start automatically on boot. Real-phone USB/AirPlay streaming isn't one-click yet.",
-            ))
+            .child(
+                hint_text(
+                    "Guest Bluetooth, Wi-Fi, and CarPlay D-Bus services start automatically on boot. Real-phone USB/AirPlay streaming isn't one-click yet.",
+                )
+                .wrap(),
+            )
             .child(guided_row(
                 command_row(
                     "copy-carplay-cmd",
