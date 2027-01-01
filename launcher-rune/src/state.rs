@@ -964,73 +964,72 @@ impl AppState {
         }
     }
 
-    /// Mirror of `launch_checked` (main.rs:802-820). Task D: for the Native
-    /// arch, try the embedded VNC workspace path first — pick a free loopback
-    /// port, build the headless + `NAC_NATIVE_VNC` launch command, spawn it,
-    /// connect the VNC client, and switch to the Workspace view at 1280×780.
-    /// Falls back to the normal (windowed) launch when no port is free or the
-    /// embedded command cannot be built.
+    /// Mirror of `launch_checked` (main.rs:802-820). Task D: for both Native
+    /// and FastUsermode arches, try the embedded VNC workspace path first —
+    /// pick a free loopback port, build the headless + VNC launch command,
+    /// spawn it, connect the VNC client, and switch to the Workspace view at
+    /// 1280×780. Falls back to the normal (windowed) launch when no port is
+    /// free or the embedded command cannot be built.
     pub fn launch_checked(&mut self, path: Option<PathBuf>) {
-        if self.config.arch == EmulationArch::Native {
-            if let Some(port) = runner::pick_vnc_port() {
-                let env_map = runner::current_env_map();
-                let env_pairs: Vec<(&str, &str)> = env_map
-                    .iter()
-                    .map(|(k, v)| (k.as_str(), v.as_str()))
-                    .collect();
-                if let Ok(cmd) =
-                    runner::build_embedded_launch_command(&self.config, port, &env_pairs)
-                {
-                    // Extract argv/env/cwd from the built Command so it can
-                    // go through ManagedProcess::spawn (which owns the
-                    // process-group + log-drain machinery).
-                    let mut argv: Vec<String> = Vec::new();
-                    argv.push(cmd.get_program().to_string_lossy().into_owned());
-                    argv.extend(
-                        cmd.get_args()
-                            .map(|a| a.to_string_lossy().into_owned()),
-                    );
-                    let mut env: HashMap<String, String> = cmd
-                        .get_envs()
-                        .filter_map(|(k, v)| {
-                            v.map(|v| {
-                                (
-                                    k.to_string_lossy().into_owned(),
-                                    v.to_string_lossy().into_owned(),
-                                )
-                            })
+        if let Some(port) = runner::pick_vnc_port() {
+            let env_map = runner::current_env_map();
+            let env_pairs: Vec<(&str, &str)> = env_map
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect();
+            if let Ok(cmd) =
+                runner::build_embedded_launch_command(&self.config, port, &env_pairs)
+            {
+                // Extract argv/env/cwd from the built Command so it can
+                // go through ManagedProcess::spawn (which owns the
+                // process-group + log-drain machinery).
+                let mut argv: Vec<String> = Vec::new();
+                argv.push(cmd.get_program().to_string_lossy().into_owned());
+                argv.extend(
+                    cmd.get_args()
+                        .map(|a| a.to_string_lossy().into_owned()),
+                );
+                let mut env: HashMap<String, String> = cmd
+                    .get_envs()
+                    .filter_map(|(k, v)| {
+                        v.map(|v| {
+                            (
+                                k.to_string_lossy().into_owned(),
+                                v.to_string_lossy().into_owned(),
+                            )
                         })
-                        .collect();
-                    let cwd = cmd
-                        .get_current_dir()
-                        .map(|p| p.to_path_buf())
-                        .unwrap_or_else(|| self.repo_root.clone());
-                    if let Some(path) = &path {
-                        for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
-                            env.insert(key.into(), path.to_string_lossy().into_owned());
-                        }
+                    })
+                    .collect();
+                let cwd = cmd
+                    .get_current_dir()
+                    .map(|p| p.to_path_buf())
+                    .unwrap_or_else(|| self.repo_root.clone());
+                if let Some(path) = &path {
+                    for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
+                        env.insert(key.into(), path.to_string_lossy().into_owned());
                     }
-                    if let Err(err) = self.emu_proc.spawn(&argv, &env, &cwd) {
-                        self.error_message = Some(err);
-                    } else {
-                        if let Some(waker) = self.waker.clone() {
-                            self.vnc = Some(crate::vnc::VncClient::connect(
-                                SocketAddr::from(([127, 0, 0, 1], port)),
-                                self.vm_screen.clone(),
-                                waker,
-                            ));
-                        }
-                        self.controls.reset_vm();
-                        self.show_build = false;
-                        self.launch_instant = Some(Instant::now());
-                        self.was_running = true;
-                        self.watch_due = Some(Instant::now());
-                        self.view = View::Workspace;
-                        self.pending_window_size = Some((1280.0, 780.0));
-                    }
-                    self.refresh_status();
-                    return;
                 }
+                if let Err(err) = self.emu_proc.spawn(&argv, &env, &cwd) {
+                    self.error_message = Some(err);
+                } else {
+                    if let Some(waker) = self.waker.clone() {
+                        self.vnc = Some(crate::vnc::VncClient::connect(
+                            SocketAddr::from(([127, 0, 0, 1], port)),
+                            self.vm_screen.clone(),
+                            waker,
+                        ));
+                    }
+                    self.controls.reset_vm();
+                    self.show_build = false;
+                    self.workspace_logs_open = true;
+                    self.launch_instant = Some(Instant::now());
+                    self.was_running = true;
+                    self.watch_due = Some(Instant::now());
+                    self.view = View::Workspace;
+                    self.pending_window_size = Some((1280.0, 780.0));
+                }
+                self.refresh_status();
+                return;
             }
         }
 

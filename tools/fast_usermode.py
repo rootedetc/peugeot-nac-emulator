@@ -66,6 +66,42 @@ def probe():
                 checks=checks, missing=missing, build_hint=HINT)
 
 
+def _parse_vnc_port(args):
+    if getattr(args, "vnc_port", None) is not None:
+        port = args.vnc_port
+        if not (5900 <= port <= 65535):
+            raise ValueError(f"--vnc-port must be 5900-65535 (got {port})")
+        return port
+    raw = os.getenv("NAC_FAST_VNC") or os.getenv("NAC_NATIVE_VNC") or ""
+    raw = raw.strip()
+    if not raw:
+        return None
+    if not raw.startswith("127.0.0.1:"):
+        raise ValueError(f"VNC override must be loopback 127.0.0.1:<port> (got {raw})")
+    port_str = raw.split(":", 1)[1]
+    if not port_str.isdigit() or (len(port_str) > 1 and port_str.startswith("0")):
+        raise ValueError(f"VNC port is malformed: {raw}")
+    port = int(port_str)
+    if not (5900 <= port <= 65535):
+        raise ValueError(f"VNC port must be 5900-65535 (got {port})")
+    return port
+
+
+def _find_keymap_dir(qemu_path):
+    qemu_dir = Path(qemu_path).resolve().parent
+    candidates = [
+        qemu_dir / "share/qemu",
+        qemu_dir.parent / "share/qemu",
+        Path("/opt/homebrew/share/qemu"),
+        Path("/usr/local/share/qemu"),
+        Path("/usr/share/qemu"),
+    ]
+    for cand in candidates:
+        if (cand / "keymaps/en-us").is_file():
+            return str(cand)
+    return None
+
+
 def command(report, args):
     paths = {c["name"]: c["path"] for c in report["checks"]}
     arm = report["host_arch"] == "aarch64"
@@ -76,7 +112,13 @@ def command(report, args):
            "-append", f"console={console} rdinit=/init -- /runtime/qemu-arm -L /stock /stock/{HMI}",
            "-serial", "stdio", "-monitor", "none", "-vga", "none",
            "-device", "virtio-gpu-pci,xres=1920,yres=720", "-display", "none"]
-    if not args.headless:
+    vnc_port = _parse_vnc_port(args)
+    if vnc_port is not None:
+        cmd += ["-vnc", f"127.0.0.1:{vnc_port - 5900}"]
+        km_dir = _find_keymap_dir(paths["host_qemu"])
+        if km_dir:
+            cmd += ["-L", km_dir]
+    elif not args.headless:
         cmd += ["-vnc", "127.0.0.1:0"]
     if report["accel"] == "hvf":
         cmd += ["-audiodev", "coreaudio,id=sound", "-device", "virtio-sound-pci,audiodev=sound"]
@@ -94,6 +136,7 @@ def main():
     run = parser.add_subparsers(dest="action").add_parser("run", allow_abbrev=False)
     run.add_argument("--dry-run", action="store_true")
     run.add_argument("--headless", action="store_true")
+    run.add_argument("--vnc-port", type=int, default=None)
     run.add_argument("--mem", default="2G")
     args = parser.parse_args()
     if args.probe == bool(args.action) or (args.json and not args.probe):
@@ -110,7 +153,11 @@ def main():
                 print("OK" if c["ok"] else "MISSING", c["name"], c["detail"], c["path"], file=stream)
         print(report["display_note"], "\nBuild:", HINT, file=stream)
         return 0 if args.probe else 1
-    cmd = command(report, args)
+    try:
+        cmd = command(report, args)
+    except ValueError as exc:
+        print(f"fast-usermode: {exc}", file=sys.stderr)
+        return 2
     if args.dry_run:
         print(shlex.join(cmd))
         return 0

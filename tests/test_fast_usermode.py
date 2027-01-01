@@ -123,6 +123,28 @@ class FastTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.base / "runtime/qemu-arm").read_bytes(), b"fixture")
 
+    def test_vnc_override_with_headless(self):
+        for path in (self.base / "kernel", self.base / "initrd",
+                     self.base / "runtime/qemu-arm", self.stock / fast.HMI):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
+        output = io.StringIO()
+        env = {**self.env, "NAC_FAST_VNC": "127.0.0.1:5907"}
+        with patch.dict(os.environ, env), patch.object(fast.platform, "system", return_value="Darwin"), \
+                patch.object(fast.platform, "machine", return_value="arm64"), \
+                patch.object(fast.shutil, "which", side_effect=lambda name: "/bin/" + name), \
+                patch.object(fast.subprocess, "check_output", return_value="1"), \
+                patch.object(os, "access", return_value=True), \
+                patch.object(sys, "argv", ["fast", "run", "--dry-run", "--headless"]), \
+                contextlib.redirect_stdout(output):
+            os.environ.pop("NAC_FAST_QEMU", None)
+            self.assertEqual(fast.main(), 0)
+        cmd = shlex.split(output.getvalue())
+        self.assertIn("-display", cmd)
+        self.assertEqual(cmd[cmd.index("-display") + 1], "none")
+        self.assertIn("-vnc", cmd)
+        self.assertEqual(cmd[cmd.index("-vnc") + 1], "127.0.0.1:7")
+
 
 if __name__ == "__main__":
     unittest.main()

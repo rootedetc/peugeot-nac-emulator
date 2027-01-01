@@ -573,10 +573,12 @@ pub fn build_embedded_launch_command(
         .map(|(key, value)| (key.to_string(), value.to_string()))
         .collect();
     let (argv, mut env) = build_launch_command(&embedded, Some(&base));
-    env.insert(
-        "NAC_NATIVE_VNC".to_string(),
-        format!("127.0.0.1:{vnc_port}"),
-    );
+    let vnc_addr = format!("127.0.0.1:{vnc_port}");
+    if embedded.arch == EmulationArch::FastUsermode {
+        env.insert("NAC_FAST_VNC".to_string(), vnc_addr);
+    } else {
+        env.insert("NAC_NATIVE_VNC".to_string(), vnc_addr);
+    }
     let Some((program, args)) = argv.split_first() else {
         return Err("empty launch argv".to_string());
     };
@@ -1271,6 +1273,41 @@ mod tests {
         );
         // build_launch_command's own overrides still win over the base env.
         assert_eq!(env.get("NAC_ARCH").map(String::as_str), Some("native"));
+    }
+
+    #[test]
+    fn build_embedded_launch_command_fast_usermode_sets_fast_vnc_env() {
+        let cfg = LauncherConfig {
+            arch: EmulationArch::FastUsermode,
+            headless: false,
+            ..Default::default()
+        };
+        let command = build_embedded_launch_command(&cfg, 5903, &[]).unwrap();
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.iter().any(|a| a == "--headless"));
+        assert!(args.windows(2).any(|w| w == ["--arch", "fast-usermode"]));
+        let env: HashMap<String, String> = command
+            .get_envs()
+            .map(|(key, value)| {
+                (
+                    key.to_string_lossy().into_owned(),
+                    value
+                        .map(|v| v.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            env.get("NAC_FAST_VNC").map(String::as_str),
+            Some("127.0.0.1:5903")
+        );
+        assert_eq!(
+            env.get("NAC_ARCH").map(String::as_str),
+            Some("fast-usermode")
+        );
     }
 
     #[test]
