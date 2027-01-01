@@ -306,6 +306,7 @@ snapshot_mode=
 cold_boot=0
 print_config=0
 usb_mp3=
+usb_host=
 nav_map=${NAC_NAV_MAP_IMG:-}
 nav_map_dir=${NAC_NAV_MAP_DIR:-}
 nav_map_label=${NAC_NAV_MAP_LABEL:-NAC_OWNER_NAV}
@@ -357,6 +358,19 @@ while [ "$#" -gt 0 ]; do
         --scale=*) scale=${1#--scale=}; shift ;;
         --zoom-to-fit) zoom_to_fit=on; shift ;;
         --no-zoom-to-fit) zoom_to_fit=off; shift ;;
+        --usb-host|--usb-host=*)
+            [ -z "$usb_host" ] || { echo "--usb-host accepts one device" >&2; exit 2; }
+            case "$1" in
+                --usb-host) shift; usb_host=${1:-} ;;
+                *) usb_host=${1#*=} ;;
+            esac
+            # Zero fields act as wildcards in QEMU's USB auto-attach filter.
+            case "$usb_host" in
+                0000:*|*:0000|*:*:*|*[!0123456789abcdefABCDEF:]*) ;;
+                ????:????) shift; continue ;;
+            esac
+            echo "--usb-host requires nonzero four-digit hex VID:PID" >&2
+            exit 2 ;;
         --usb-mp3)
             [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "run-native-qemu.sh: --usb-mp3 needs a file or directory" >&2; exit 2; }
             case "$2" in -*) echo "run-native-qemu.sh: --usb-mp3 needs a file or directory (got '$2')" >&2; exit 2 ;; esac
@@ -430,6 +444,10 @@ car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
   --connectivity-mocks    Enable Phone/BT and Wi-Fi mocks
   --guest-hook DIR        Stage opt-in RAM-only *.sh hooks after REPORT_DONE
   --radio-mock            Enable the radio mock
+  --usb-host VID:PID      Linux only, one physical device on usb-bus.0 (cold boot)
+                          Requires libusb and exclusive access. No USB media,
+                          USB audio or VM snapshots. macOS IOUSBHost/usbmuxd
+                          can retain the phone. Disk snapshots do not protect USB.
   --usb-mp3 FILE_OR_DIR   Attach local MP3s as a USB stick
   --nav-map IMG           Attach an owner-supplied read-only Navigation map
                           TomTom owner maps need PSA.NKS to decrypt map tiles
@@ -484,6 +502,10 @@ EOF
            echo "run-native-qemu.sh: see $0 --help" >&2; exit 2 ;;
     esac
 done
+if [ -n "$usb_host" ]; then
+    [ -z "$snapshot_mode" ] || { echo "--usb-host cannot save or load VM state" >&2; exit 2; }
+    cold_boot=1
+fi
 if [ "$cold_boot" = 1 ] && [ -n "$snapshot_mode" ]; then
     echo 'cannot combine --cold-boot/--no-snapshot with --savevm or --loadvm' >&2
     exit 2
@@ -1265,6 +1287,18 @@ esac
 # NAC_NATIVE_WINDOW witness lines below, never in the -name value itself.
 window_title="PSA NAC Emulator"
 lane="light=$light mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start nav_holder_bind=$nav_holder_bind audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer full=$full_lane guest_hook=$guest_hook_flag snapshot=$snapshot_flag window=$window_backend slot=${NAC_QEMU_SLOT:-none}"
+if [ -n "$usb_host" ]; then
+    if [ -n "$usb_mp3$nav_map" ] || [ "$audio_device" = usb ]; then
+        echo "--usb-host conflicts with USB media, navigation or USB audio" >&2
+        exit 2
+    fi
+    if [ "$print_config" = 0 ] && [ "$(uname -s)" != Linux ]; then
+        echo "--usb-host requires Linux (macOS IOUSBHost/usbmuxd may claim phones)" >&2
+        exit 2
+    fi
+    usb_host_device="usb-host,bus=usb-bus.0,vendorid=0x${usb_host%:*},productid=0x${usb_host#*:}"
+    lane="$lane usb_host=$usb_host_device"
+fi
 if [ "$fast_cold" = 1 ]; then lane="$lane fast_cold=1 quiet=1 settings_start=1"; fi
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
@@ -3090,6 +3124,9 @@ if [ -n "${NAC_NATIVE_VNC:-}" ]; then
             echo '  expected 127.0.0.1:<port> with port 5900-65535, e.g. 127.0.0.1:5901' >&2
             exit 2 ;;
     esac
+fi
+if [ -n "$usb_host" ]; then
+    set -- -device "$usb_host_device" "$@"
 fi
 if [ "$nav_map_flag" = 0 ] && [ -n "${usb_mp3_img:-}" ] && [ -z "${vuc_qemu_args:-}" ]; then
     set -- "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on,cache=unsafe" \
