@@ -497,8 +497,46 @@ QEMU path, source path compared on landing).
    state; ring rendering is WP1's view work.
 5. The 100 ms signal poll runs as a watcher thread + flag check in `poll`
    rather than a perpetual timer task, so idle apps schedule no frames.
-6. `start_update_check` and `refresh_setup_inspection` carry honest
-   "module pending (WP3)" placeholders until WP3 lands — no faked results.
+6. `start_update_check` and `refresh_setup_inspection` carried honest
+   "module pending (WP3)" placeholders until WP3 landed — no faked results.
+
+### WP3 wiring (landed — Setup + Updater port)
+
+WP3 (`src/setup.rs`, `src/updater.rs`, `src/bin/psa-nac-prepare-assets.rs`,
+`src/views/setup.rs`) is in. Shared-file edits made, per the lead's approval:
+
+- `state.rs` — only the three marked integration points: `validate_assets`
+  repointed at `setup_validation_projection` (new private fn next to the
+  kept `pending_validation` placeholder); `start_update_check` work fn is now
+  `crate::updater::check_for_update(env!("CARGO_PKG_VERSION"))`;
+  `refresh_setup_inspection` runs `crate::setup::inspect_source` on the
+  `Latest` slot with an inline projection onto the currency `SourceInspection`.
+- `main.rs` — only `mod setup; mod updater;`.
+- `Cargo.toml` — only `crc32fast = "1.5"` + `lzokay-native = "0.2.1"`
+  (same versions as launcher-rs; needed by setup.rs boot-image manufacturing).
+
+Type-location decision (state.rs module doc): the currency types stay in
+`state.rs`. `updater.rs` uses them directly (its `SemVer` parse/Ord/Display
+impls live in updater.rs). `setup.rs` keeps its own launcher-rs report types
+because the standalone helper binary compiles it via `#[path]`; `state.rs`
+and `views/setup.rs` project its reports onto the currency types at the
+boundary.
+
+For WP1: the update-banner actions live at
+`views::setup::start_update_install(s, info)` and
+`views::setup::relaunch_now(s, tx)` — wire the Main-view banner buttons to
+them. Until then the updater install path shows dead-code warnings
+(expected). Known follow-ups (non-blocking, documented in
+`views/setup.rs`'s module doc): local prepare (#8) and update install (#12)
+run synchronously in the press handler — async landing needs a `Latest` slot
++ `poll` landing in state.rs; folder pickers use `Tx::open_folder` and need
+the rune `native-file-dialog` feature enabled in Cargo.toml to actually
+show; the segmented view switcher sets `view` directly, so entering Setup
+that way never kicks `refresh_setup_inspection` (a non-empty source shows
+"Inspecting source…" until `open_setup()` runs) — consider routing the
+Setup segment through `AppState::open_setup()`; crate version is still 0.1.0
+while releases are v0.7.0+ (spec §10.2), so the update check currently
+compares against 0.1.0.
 
 ## Honesty invariants
 

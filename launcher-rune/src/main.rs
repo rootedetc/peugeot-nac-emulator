@@ -29,9 +29,11 @@ mod architecture;
 mod bsi;
 mod config;
 mod runner;
+mod setup; // WP3 — asset inspection/validation/preparation + prepare-assets CLI (docs/RUNE-PORT.md Stable API)
 mod state;
 mod theme;
 mod ui_logic;
+mod updater; // WP3 — release check / verified download+install / relaunch (docs/RUNE-PORT.md Stable API)
 mod vuc;
 mod views;
 

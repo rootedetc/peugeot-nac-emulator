@@ -161,8 +161,10 @@ pub struct PrepareReport {
 }
 
 /// Placeholder asset validator used until WP3's `setup` module lands: reports
-/// the assets as not ready with an explanatory issue. WP3 repoints
-/// [`AppState::validate_assets`] at `crate::setup::validate_assets`.
+/// the assets as not ready with an explanatory issue. Superseded by
+/// [`setup_validation_projection`] once WP3 landed (kept for reference; see
+/// docs/RUNE-PORT.md "Stable API" WP3 wiring note).
+#[allow(dead_code)]
 pub fn pending_validation(assets: &Path) -> ValidationReport {
     let pending = runner::validation_pending(assets);
     ValidationReport {
@@ -170,6 +172,21 @@ pub fn pending_validation(assets: &Path) -> ValidationReport {
         ready: pending.ready,
         issues: pending.issues,
         warnings: Vec::new(),
+    }
+}
+
+/// WP3 wiring (marked integration point, see the module doc): projection of
+/// `crate::setup::validate_assets` onto the shared currency type, repointed
+/// into [`AppState::validate_assets`]. `setup.rs` keeps its own report types
+/// (it also compiles standalone into the `psa-nac-prepare-assets` helper
+/// binary via `#[path]`), so the projection copies the fields across.
+fn setup_validation_projection(assets: &Path) -> ValidationReport {
+    let report = crate::setup::validate_assets(assets);
+    ValidationReport {
+        assets: report.assets,
+        ready: report.ready,
+        issues: report.issues,
+        warnings: report.warnings,
     }
 }
 
@@ -339,8 +356,9 @@ pub struct AppState {
     /// Cached readiness status — recomputed off the render path (see
     /// [`AppState::refresh_status`]); views read it via [`AppState::status`].
     setup_status: SetupStatus,
-    /// Firmware-asset validator. WP3 repoints this at
-    /// `crate::setup::validate_assets` when `src/setup.rs` lands.
+    /// Firmware-asset validator. WP3 wired this to
+    /// [`setup_validation_projection`] (a projection of
+    /// `crate::setup::validate_assets`) — see docs/RUNE-PORT.md "Stable API".
     pub validate_assets: fn(&Path) -> ValidationReport,
 
     // --- background machinery ---
@@ -419,7 +437,7 @@ impl AppState {
                 action_state: ActionState::SetupRequired,
                 action_label: String::new(),
             },
-            validate_assets: pending_validation,
+            validate_assets: setup_validation_projection,
             waker: None,
             latest_update: Latest::default(),
             latest_fast_probe: Latest::default(),
@@ -568,33 +586,44 @@ impl AppState {
     /// Mirror of `refresh_setup_inspection` (main.rs:306-328): re-inspect the
     /// setup source on a worker and cache the result so render never touches
     /// the filesystem. The result is applied only if the source path has not
-    /// changed meanwhile (stale-result guard, main.rs:326-331). The inspection
-    /// itself is WP3's `setup::inspect_source`; until that module lands the
-    /// slot stays empty and the field `None`.
+    /// changed meanwhile (stale-result guard, main.rs:326-331).
+    ///
+    /// WP3 wiring (marked integration point): the work fn runs
+    /// `crate::setup::inspect_source` and projects its report onto the shared
+    /// `SourceInspection` currency type (`setup.rs` keeps its own types so the
+    /// helper binary compiles it standalone).
     pub fn refresh_setup_inspection(&mut self) {
         let source = runner::expand_tilde(self.setup_source.trim());
         if source.as_os_str().is_empty() {
             self.setup_inspection = None;
             return;
         }
-        // WP3: replace this placeholder request with
-        // `self.latest_setup_inspection.request_opt(source, |src| {
-        //     Some(crate::setup::inspect_source(&src))
-        // })`.
-        let _ = source;
+        self.latest_setup_inspection.request(source, |source| {
+            let inspection = crate::setup::inspect_source(&source);
+            Some(SourceInspection {
+                source: inspection.source,
+                kind: match inspection.kind {
+                    crate::setup::SourceKind::Prepared => SourceKind::Prepared,
+                    crate::setup::SourceKind::Extracted => SourceKind::Extracted,
+                    crate::setup::SourceKind::Unknown => SourceKind::Unknown,
+                },
+                firmware_root: inspection.firmware_root,
+                missing: inspection.missing,
+                notes: inspection.notes,
+            })
+        });
     }
 
-    /// Mirror of `start_update_check` (main.rs:351-365). WP3: replace the
-    /// placeholder work fn with `crate::updater::check_for_update(current)`.
-    /// Until then the state honestly reports the updater module as pending
-    /// rather than faking a result.
+    /// Mirror of `start_update_check` (main.rs:351-365).
+    ///
+    /// WP3 wiring (marked integration point): the work fn is
+    /// `crate::updater::check_for_update` against this crate's
+    /// `CARGO_PKG_VERSION` (which runs the curl check on a worker thread).
     pub fn start_update_check(&mut self) {
         self.update_state = UpdateState::Checking;
-        self.latest_update.request((), |()| {
-            UpdateState::Error(
-                "Update checks pending — the updater module (WP3) is not yet ported".to_string(),
-            )
-        });
+        let current = env!("CARGO_PKG_VERSION").to_string();
+        self.latest_update
+            .request(current, |current| crate::updater::check_for_update(&current));
     }
 
     // ------------------------------------------------------------------
