@@ -1,0 +1,13 @@
+# Test isolation for launcher-rune (integration fix, documented in
+# docs/RUNE-PORT.md deviations): the suite contains tests that mutate
+# process-global state — queue-file `flock`s held open across tiny windows
+# (vuc.rs / views/controls.rs) while other tests spawn child processes
+# (runner.rs / updater.rs / setup.rs), and the NAC_PYTHON env var
+# (setup.rs online_pipeline_command tests). Under parallel test threads
+# these flake intermittently. RUST_TEST_THREADS=1 makes plain
+# `cargo test` run the suite single-threaded; an explicit
+# `cargo test -- --test-threads=N` still overrides it. The flock-taking
+# tests additionally hold the crate-wide mutex in state::test_io_lock so
+# direct test-binary invocations stay serialized too.
+[env]
+RUST_TEST_THREADS = "1"

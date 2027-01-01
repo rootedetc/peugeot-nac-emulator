@@ -162,7 +162,11 @@ Headless rendering uses the real renderer and layout engine on a deterministic
 virtual clock — no display server needed. Debug builds always include the
 headless CLI flags; release builds need `features = ["tooling"]`.
 
-### Verified render output (2026-01-01)
+### Verified render output (2026-01-01, pre-integration)
+
+All four PNGs read and confirmed (NOTE: these pre-date the integration pass
+— they show the since-removed segmented switcher; see the integration pass
+section for the current chrome):
 
 All four PNGs read and confirmed:
 
@@ -187,7 +191,8 @@ launcher-rune/
 ├── .gitignore          # /target
 └── src/
     ├── main.rs         # SHARED — foundation-owned. AppSpec, window config,
-    │                   #   segmented-control view switcher, scenes.
+    │                   #   shared chrome (header/logs/footer, spec §1.1),
+    │                   #   keybinding dispatch, scenes.
     ├── theme.rs        # SHARED — foundation-owned. Light design tokens +
     │                   #   optional dark Bezel variant (theme::bezel).
     ├── state.rs        # SHARED — foundation-owned. AppState skeleton,
@@ -433,7 +438,9 @@ impl AppState {
     pub fn refresh_fast(&mut self);
     pub fn refresh_qemu_health(&mut self);
     pub fn refresh_setup_inspection(&mut self); // WP3 wires inspect_source here
-    pub fn start_update_check(&mut self);       // WP3 replaces placeholder work fn
+    pub fn start_update_check(&mut self);       // WP3 work fn; GATED by SELF_UPDATE_ENABLED
+    pub fn begin_setup_prepare(&mut self);      // #8 async via Latest slot, lands in poll
+    pub fn begin_update_install(&mut self, info: ReleaseInfo); // #12 async; gated
     pub fn open_setup(&mut self);
     pub fn use_setup_assets(&mut self);
     pub fn begin_online_stream(&mut self, rx: Receiver<OnlineSetupEvent>);
@@ -455,12 +462,15 @@ pub fn poll(s: &mut AppState, t: f64, tx: &mut Tx) -> bool;   // AppSpec::poll
 
 Background machinery (all driven from `poll`, spec §4.4): 250 ms process watch
 armed only while running/building; 150 ms online-pipeline drain armed only
-while the pipeline runs; 100 ms shutdown-signal check plus a watcher thread
-that wakes the UI only when SIGHUP/SIGINT/SIGTERM actually arrived (no
-perpetual frame loop when idle — headless snaps stay bounded); one-shot
-update-check / fast-probe / QEMU-health / pre-launch-health / setup-inspection
-tasks via `rune::latest::Latest` slots with stale-result guards (firmware dir,
-QEMU path, source path compared on landing).
+while the pipeline runs; 5 ms BSI loop poll armed only while the loop server
+exists (cross-view since the integration pass); 100 ms shutdown-signal check
+plus a watcher thread that wakes the UI only when SIGHUP/SIGINT/SIGTERM
+actually arrived (no perpetual frame loop when idle — headless snaps stay
+bounded); one-shot update-check / fast-probe / QEMU-health / pre-launch-health
+/ setup-inspection / local-prepare / update-install tasks via
+`rune::latest::Latest` slots with stale-result guards (firmware dir, QEMU
+path, source path compared on landing). `SELF_UPDATE_ENABLED` (state.rs)
+gates the update check + install path (see integration pass item 7).
 
 ### Shell wiring (`main.rs`)
 
@@ -470,18 +480,30 @@ QEMU path, source path compared on landing).
   only on: `mod bsi` (clock-sync libc calls), `runner::ManagedProcess::spawn`
   / `::stop` (process group + PDEATHSIG + killpg), and
   `install_signal_handlers` (libc::signal). Everything else is unsafe-free.
-- Window 600x720 (min 560x480), title "PSA NAC Emulator"; segmented-control
-  view switcher; scenes `main|controls|settings|setup`.
+- Window 600x720 (min 560x480), title "PSA NAC Emulator". The shell renders
+  the shared chrome around the active view (spec §1.1): header (Main: icon
+  tile + title + Controls/Settings buttons; other views: "← Back" + esc hint
+  + view title; Controls also gets the connection status dot + text), logs
+  drawer (Main and Settings only, `ScrollSpec { stick_bottom: true }`), and
+  the footer with the full per-view message priority (spec §1.1 items 1-14).
+  The foundation's segmented-control view switcher was REMOVED in the
+  integration pass (it duplicated the header buttons and bypassed
+  `open_setup`); all view switches route through `AppState` methods, and the
+  headless scenes (`main|controls|settings|setup`) use the same methods
+  (`act_back` / `act_open_controls` / `act_open_settings` / `open_setup`).
 - Keybindings via `AppSpec::on_key`: Cmd/Ctrl-Q quit, K controls, `,` settings,
   L logs, R recheck, Cmd/Ctrl-Return launch/stop, Esc back. Launch/Stop and
   Back yield to the CAN input when it holds focus (`can_input_focused`).
 - Shutdown chain: `App::on_close` + `App::on_quit` → `AppState::shutdown()`;
   signals → `SHUTDOWN_REQUESTED` → watcher wakes UI → `poll` → `Tx::quit()` →
   `on_quit`. `ManagedProcess::drop` is a further backstop.
-- `Cargo.toml` deps: `rune` (pinned rev), `dirs`, `libc` (bsi clock sync +
-  runner process groups + signals), `serde`+`serde_json` (config schema; also
-  serves the vuc fixture tests — placed in `[dependencies]` because
-  `config.rs` non-test code needs it), `tempfile` (atomic log replace).
+- `Cargo.toml` deps: `rune` (pinned rev, `native-file-dialog` feature enabled
+  since the integration pass — activates `Tx::open_folder`/`open_file`),
+  `dirs`, `libc` (bsi clock sync + runner process groups + signals), `serde`+
+  `serde_json` (config schema; also serves the vuc fixture tests — placed in
+  `[dependencies]` because `config.rs` non-test code needs it), `tempfile`
+  (atomic log replace). Crate version 0.8.0 (integration pass item 7).
+  `.cargo/config.toml` sets `RUST_TEST_THREADS=1` (test isolation, item 8).
 
 ### Deviations from the GPUI original (deliberate, documented)
 
@@ -525,18 +547,96 @@ boundary.
 For WP1: the update-banner actions live at
 `views::setup::start_update_install(s, info)` and
 `views::setup::relaunch_now(s, tx)` — wire the Main-view banner buttons to
-them. Until then the updater install path shows dead-code warnings
-(expected). Known follow-ups (non-blocking, documented in
-`views/setup.rs`'s module doc): local prepare (#8) and update install (#12)
-run synchronously in the press handler — async landing needs a `Latest` slot
-+ `poll` landing in state.rs; folder pickers use `Tx::open_folder` and need
-the rune `native-file-dialog` feature enabled in Cargo.toml to actually
-show; the segmented view switcher sets `view` directly, so entering Setup
-that way never kicks `refresh_setup_inspection` (a non-empty source shows
-"Inspecting source…" until `open_setup()` runs) — consider routing the
-Setup segment through `AppState::open_setup()`; crate version is still 0.1.0
-while releases are v0.7.0+ (spec §10.2), so the update check currently
-compares against 0.1.0.
+them. **Integration pass update:** both now delegate to
+`AppState::begin_update_install` / `begin_setup_prepare` (async via `Latest`
+slots, landing in `state::poll`), and the install path is gated off while
+`SELF_UPDATE_ENABLED` is false — see the integration pass section below.
+
+## Integration pass (shared-file fixes, 2026-01-01)
+
+Consolidated from the WP1/WP2/WP3 porter reports; owned files were
+`src/main.rs`, `src/state.rs`, `Cargo.toml`, this doc. Fixes that strictly
+required touching porter-owned files made the minimal edit and are called
+out per item.
+
+1. **Shell chrome hoist + switcher removal.** The shell `main.rs` now renders
+   the spec §1.1 shared chrome around every view (header with back
+   navigation + view title + Controls/Settings buttons on Main + Controls
+   status dot; logs drawer on Main/Settings; footer with the full per-view
+   message priority incl. items 6-8). The segmented switcher is removed;
+   all view switches route through `AppState` methods. *Required view edit:*
+   `views/main.rs` lost its duplicated header/logs/footer (now dead code);
+   its `view()` returns the body only. Verified by headless renders: one
+   header, one footer, no switcher (baseline render showed both).
+2. **Setup inspection kick.** Scenes and all UI entries route through
+   `AppState::open_setup()`, which kicks `refresh_setup_inspection`. Verified
+   by headless render with the real (non-empty) source config: the Source
+   check well shows the landed inspection ("Prepared asset folder · ready to
+   prepare" + check rows) and the footer shows "Source inspected · prepared"
+   — previously stuck on "Inspecting source…".
+3. **Native pickers.** `Cargo.toml` enables the rune `native-file-dialog`
+   feature (verified present at the pinned rev; without it `Tx::open_folder`
+   answers with an honest Err). No code change needed. Interactive picker
+   clicks remain a manual verification (headless snaps cannot open dialogs).
+   *Remaining gap:* the Settings view's "Choose…" buttons are still inert
+   (WP2 deviation — wiring them needs the same picker plumbing WP1/WP3 use).
+4. **BSI loop poll placement.** The poll body moved from the Controls view's
+   frame sentinel into `AppState::poll_bsi_loop`, driven from `state::poll`
+   every 5 ms while the loop server exists — cross-view, wire behavior
+   identical. *Required view edits:* `views/controls.rs` lost the sentinel,
+   `poll_bsi_loop`, and its frame-guard statics; `connection_status` and a
+   new `bsi_endpoint` are now pub for the shell chrome.
+5. **Async landing for blocking actions.** New `Latest` slots
+   (`latest_setup_prepare`, `latest_update_install`) + `AppState::
+   begin_setup_prepare` / `begin_update_install`; results land in
+   `state::poll` (prepare report projected onto the currency types at the
+   boundary, same pattern as the inspection projection). *Required view
+   edit:* `views/setup.rs` `start_setup` / `start_update_install` now
+   delegate to the state methods; their synchronous bodies and local
+   report projections were removed. Online pipeline (#9) untouched.
+6. **Logs drawer stick-to-bottom.** The shell logs drawer scrolls with
+   `ScrollSpec { stick_bottom: true }` (WP1 note).
+7. **Version/update honesty (decision).** Crate version bumped to **0.8.0**;
+   `state::SELF_UPDATE_ENABLED = false` gates BOTH the update check
+   (`start_update_check` stays `Idle`) and the install path
+   (`begin_update_install` surfaces an honest error) until a Rune release
+   artifact exists — the feed is the repo's GitHub releases (v0.7.0 GPUI
+   artifacts), so comparing against it or installing from it would be
+   dishonest/risky for the Rune build. Check + install code kept intact
+   behind the gate. Footer pill now reads v0.8.0 (verified in renders).
+8. **Test isolation.** Two layers: (a) `.cargo/config.toml` sets
+   `RUST_TEST_THREADS=1` so plain `cargo test` runs single-threaded;
+   (b) `state::test_io_lock()` — a poison-tolerant global mutex held by the
+   flock-taking tests (vuc.rs inject-queue/HOME tests, views/controls.rs
+   send tests) for direct test-binary invocations. Findings from
+   investigation: the flock flake persisted even with flock tests
+   serialized, because child-spawning tests (runner/updater/setup) fork
+   while a queue-file lock is briefly held open (std fds are CLOEXEC so
+   children do not inherit them across exec — verified empirically — but
+   the fork window remains); and a second, distinct pre-existing flake
+   exists: `setup.rs`'s `online_pipeline_command_honors_nac_python_override`
+   sets the process-global `NAC_PYTHON` env var while
+   `..._builds_expected_invocation` reads it. Single-threaded execution
+   fixes both. Verified: 6 consecutive full `cargo test` runs green
+   (previously ~2 failures in 11 runs).
+9. **This deviations log.**
+
+### Remaining known gaps (post-integration)
+
+- Metric tokens still local in `views/main.rs` (and now the shell chrome in
+  `main.rs`) pending the restyle pass; header icon is a flat neutral tile —
+  PNG decode (codecs dependency) undecided.
+- Running/building/exit-fault wells are code-parity-only (no live QEMU boot
+  performed; `vehicle_tested=false`).
+- Main view Architecture segmented row runs tight against the right gutter
+  at the 560pt minimum width (pre-existing WP1 layout, confirmed identical
+  on the pre-integration baseline render; restyle pass should make the
+  segments shrinkable).
+- Settings "Choose…" pickers inert (see item 3).
+- Native picker clicks and the async prepare/install press flows are
+  code-verified only; interactive verification is manual.
+- Pre-existing dead-code warnings remain (theme bezel variant, foundation
+  placeholder fields, `View::ALL/name/next` kept for contract stability).
 
 ## Honesty invariants
 

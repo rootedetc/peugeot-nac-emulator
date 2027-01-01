@@ -15,21 +15,20 @@
 //!
 //! ## Known deviations (documented for the lead, docs/RUNE-PORT.md note)
 //!
-//! * **Local prepare and update install run synchronously** in the press
-//!   handler. The GPUI original runs them on a background executor and lands
-//!   the result via `cx.spawn`; the Rune port's only async landing path is
-//!   `state::poll` + `Latest` slots, which live in the foundation-owned
-//!   state.rs (out of WP3's approved edit scope). The online pipeline (#9)
-//!   IS fully async via `AppState::begin_online_stream`. A small state.rs
-//!   addition (a `Latest` slot for prepare/install results + landing in
-//!   `poll`) would make #8/#12 async too — see the WP3 note in
-//!   docs/RUNE-PORT.md.
+//! * **Local prepare and update install are async** (integration pass,
+//!   resolves the original deviation): both delegate to
+//!   `AppState::begin_setup_prepare` / `AppState::begin_update_install`,
+//!   which run the work on a worker through `rune::latest::Latest` slots and
+//!   land the results in `state::poll` — the press handlers no longer block
+//!   the UI. The online pipeline (#9) was already fully async via
+//!   `AppState::begin_online_stream`. The update install path is additionally
+//!   gated off while `state::SELF_UPDATE_ENABLED` is false (no Rune release
+//!   artifact exists yet; see docs/RUNE-PORT.md deviations).
 //! * **Folder pickers** use `Tx::open_folder` (Rune's native dialog bridge).
-//!   They need the `native-file-dialog` rune feature, which is not enabled in
-//!   this crate's Cargo.toml (out of WP3's approved edit scope); without it
-//!   the answer callback receives an error, surfaced honestly in
-//!   `error_message`. Enabling the feature activates the pickers with no
-//!   code change.
+//!   The integration pass enabled the rune `native-file-dialog` feature in
+//!   Cargo.toml, which activates the pickers with no code change (without
+//!   it the answer callback received an honest Err, surfaced in
+//!   `error_message`).
 //! * The online log box uses the theme's mono slot (`Family::SystemMono`,
 //!   SF Mono on macOS) instead of the GPUI original's hardcoded "Menlo"
 //!   (spec §10.6 — unified with the app mono font).
@@ -41,8 +40,7 @@ use rune::{Color, Cx, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text}
 
 use crate::runner;
 use crate::state::{
-    AppState, OnlineSetupEvent, PrepareReport, ReleaseInfo, SourceInspection, SourceKind,
-    UpdateState, ValidationReport,
+    AppState, OnlineSetupEvent, ReleaseInfo, SourceInspection, SourceKind, UpdateState,
 };
 use crate::{setup, theme, ui_logic};
 
@@ -410,66 +408,15 @@ fn guided_path_row(
 }
 
 // ---------------------------------------------------------------------------
-// Projections: setup.rs report types -> state.rs currency types
-// ---------------------------------------------------------------------------
-
-fn project_kind(kind: setup::SourceKind) -> SourceKind {
-    match kind {
-        setup::SourceKind::Prepared => SourceKind::Prepared,
-        setup::SourceKind::Extracted => SourceKind::Extracted,
-        setup::SourceKind::Unknown => SourceKind::Unknown,
-    }
-}
-
-fn project_validation(report: setup::ValidationReport) -> ValidationReport {
-    ValidationReport {
-        assets: report.assets,
-        ready: report.ready,
-        issues: report.issues,
-        warnings: report.warnings,
-    }
-}
-
-fn project_report(report: setup::PrepareReport) -> PrepareReport {
-    PrepareReport {
-        output: report.output,
-        kind: project_kind(report.kind),
-        validation: project_validation(report.validation),
-        manufactured_files: report.manufactured_files,
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Actions (spec §2 #8-13)
 // ---------------------------------------------------------------------------
 
 /// #8 "Prepare assets" / "Prepare again" — mirror of GPUI `start_setup`
-/// (main.rs:488-530). Runs synchronously (see the module doc deviation note).
+/// (main.rs:488-530). Delegates to `AppState::begin_setup_prepare`: the
+/// prepare runs on a worker and lands in `state::poll` (integration pass;
+/// was synchronous here). Guards and copy live in state.rs.
 pub fn start_setup(s: &mut AppState) {
-    if s.setup_running || s.any_process_running() {
-        return;
-    }
-    if s.setup_source.trim().is_empty() || s.setup_output.trim().is_empty() {
-        s.error_message =
-            Some("Choose both an authorized source folder and a new output folder.".into());
-        return;
-    }
-    let source = runner::expand_tilde(s.setup_source.trim());
-    let output = runner::expand_tilde(s.setup_output.trim());
-    let runtime = s.repo_root.clone();
-    s.setup_running = true;
-    s.setup_report = None;
-    s.error_message = None;
-    let result = setup::prepare_assets(&source, &output, Some(&runtime), false);
-    s.setup_running = false;
-    match result {
-        Ok(report) => {
-            s.setup_output = report.output.to_string_lossy().into_owned();
-            s.setup_report = Some(project_report(report));
-        }
-        Err(error) => s.error_message = Some(error),
-    }
-    s.refresh_status();
+    s.begin_setup_prepare();
 }
 
 /// #9 "Download && prepare from official update" — mirror of GPUI
@@ -546,23 +493,12 @@ pub fn format_setup_report(s: &AppState) -> String {
 }
 
 /// #12 update banner "Download & install" — mirror of GPUI
-/// `start_update_install` (main.rs:367-396). Runs synchronously (see the
-/// module doc deviation note). Called from the Main view's update banner
-/// (WP1) once that view lands.
+/// `start_update_install` (main.rs:367-396). Delegates to
+/// `AppState::begin_update_install`: the download+install runs on a worker
+/// and lands in `state::poll` (integration pass; was synchronous here), and
+/// is gated off while `state::SELF_UPDATE_ENABLED` is false.
 pub fn start_update_install(s: &mut AppState, info: ReleaseInfo) {
-    s.update_state = UpdateState::Downloading(info.tag.clone());
-    s.pending_relaunch = None;
-    s.error_message = None;
-    match crate::updater::download_and_install_update(&info) {
-        Ok(new_path) => {
-            s.pending_relaunch = Some(new_path);
-            s.update_state = UpdateState::ReadyToRelaunch;
-        }
-        Err(err) => {
-            s.error_message = Some(err.clone());
-            s.update_state = UpdateState::Error(err);
-        }
-    }
+    s.begin_update_install(info);
 }
 
 /// #13 update banner "Relaunch" — mirror of GPUI `relaunch_now`

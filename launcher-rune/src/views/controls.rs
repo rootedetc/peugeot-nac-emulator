@@ -38,17 +38,14 @@
 //!
 //! ## Deviations (deliberate, reported to the orchestrating thread)
 //!
-//! 1. **BSI loop polling is view-scoped.** The GPUI original polls the
-//!    server from a 5 ms background task that runs regardless of the active
-//!    view. Rune has no per-frame mutable hook available to a view file, so
-//!    the poll is driven by a zero-size sentinel element whose `on_mount`
-//!    fires once per frame (its key varies per view run; a `Tx::frame_id`
-//!    guard bounds work to one poll per frame) and re-arms
-//!    `Tx::wake_after(5 ms)`. Consequence: the loop is polled only while
-//!    the Controls view is visible. The idiomatic home for this poll is
-//!    `state::poll` (the `ControlsState` doc in `state.rs` already describes
-//!    it that way) — moving it there is a shared-state change for the
-//!    foundation owner.
+//! 1. **BSI loop polling moved to `state::poll`** (integration pass,
+//!    resolves the original deviation): the GPUI original polls the server
+//!    from a 5 ms background task that runs regardless of the active view.
+//!    This view originally drove the poll from a zero-size sentinel element
+//!    (view-scoped); the integration pass moved the poll body into
+//!    `AppState::poll_bsi_loop`, driven from `state::poll` every 5 ms while
+//!    the loop server exists, so the loop now runs cross-view with identical
+//!    wire behavior. The sentinel and its frame guard are removed.
 //! 2. Key/toggle labels use the 12 pt caption size (GPUI used 12 pt
 //!    `TEXT_ROW` for these strips) so nothing clips at the 560 pt minimum
 //!    width; the light type scale's 14 pt row size clips "Rear defrost" in
@@ -56,7 +53,6 @@
 //! 3. Key buttons are pointer-driven, not focusable — same as the GPUI
 //!    original's plain divs (no keyboard activation, no tab stops).
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use rune::tok::TextStyle;
@@ -82,14 +78,6 @@ const R_SEG: f32 = 5.0;
 /// Long-press threshold — matches the cockpit's assumed 800 ms
 /// (controls.rs:180-186).
 const HOLD_THRESHOLD: Duration = Duration::from_millis(800);
-/// BSI loop poll interval (spec §4.4: 5 ms poll).
-const BSI_POLL_INTERVAL: Duration = Duration::from_millis(5);
-
-/// Frame guard for the poll sentinel: one server poll per frame.
-static LAST_POLL_FRAME: AtomicU64 = AtomicU64::new(0);
-/// Varies the sentinel's element key per view run so `on_mount` re-fires
-/// every frame while the loop runs.
-static POLL_SENTINEL_SEQ: AtomicU64 = AtomicU64::new(0);
 
 // ---------------------------------------------------------------------------
 // State access helpers
@@ -114,9 +102,20 @@ fn status_of(paths: &vuc::Paths) -> (&'static str, rune::Color) {
     }
 }
 
-/// Mirror of `controls_connection_status` (controls.rs:144-155).
-fn connection_status(s: &AppState) -> (&'static str, rune::Color) {
+/// Mirror of `controls_connection_status` (controls.rs:144-155). Pub so the
+/// shell chrome (header status dot, footer message branch) reads the same
+/// single source of truth.
+pub fn connection_status(s: &AppState) -> (&'static str, rune::Color) {
     status_of(&paths_of(s))
+}
+
+/// Mirror of `bsi_server_endpoint` (controls.rs:157-162): the loop endpoint
+/// string when the BSI loop server runs. Pub for the shell footer.
+pub fn bsi_endpoint(s: &AppState) -> Option<String> {
+    s.controls
+        .server
+        .as_ref()
+        .map(|srv| format!("127.0.0.1:{} · {}", srv.port, srv.status()))
 }
 
 // ---------------------------------------------------------------------------
@@ -232,11 +231,12 @@ fn can_paste(c: &mut ControlsState, text: &str) {
 }
 
 /// Mirror of `toggle_loop` (controls.rs:602-653). The GPUI 5 ms polling
-/// task becomes the view-scoped sentinel (see the module doc, deviation 1).
-fn toggle_loop(s: &mut AppState, tx: &mut Tx) {
+/// task is driven from `state::poll` (see the module doc, deviation 1), so
+/// starting the loop only binds + configures the server here.
+fn toggle_loop(s: &mut AppState, _tx: &mut Tx) {
     s.controls.feedback = None;
     if s.controls.server.take().is_some() {
-        // Stopped: the poll sentinel unmounts and the wake chain ends.
+        // Stopped: state::poll stops polling once the server is gone.
     } else {
         let paths = paths_of(s);
         match bsi::Server::bind(0) {
@@ -244,38 +244,7 @@ fn toggle_loop(s: &mut AppState, tx: &mut Tx) {
             Ok(mut server) => {
                 server.configure_vuc(&paths);
                 s.controls.server = Some(server);
-                tx.wake_after(BSI_POLL_INTERVAL);
             }
-        }
-    }
-}
-
-/// One BSI loop poll tick (the GPUI polling-task body, controls.rs:624-646):
-/// re-configure VUC paths, poll the server into the engine, surface
-/// CAN/VUC feedback. Bounded to one poll per frame; re-arms the frame wake
-/// while the loop runs.
-fn poll_bsi_loop(s: &mut AppState, tx: &mut Tx) {
-    tx.wake_after(BSI_POLL_INTERVAL);
-    let frame = tx.frame_id();
-    if frame != 0 && LAST_POLL_FRAME.swap(frame, Ordering::Relaxed) == frame {
-        return;
-    }
-    let paths = paths_of(s);
-    let c = &mut s.controls;
-    let Some(server) = &mut c.server else {
-        return;
-    };
-    server.configure_vuc(&paths);
-    if let Err(e) = server.poll(&mut c.engine) {
-        let msg = format!("CAN · {e}");
-        if c.feedback.as_deref() != Some(msg.as_str()) {
-            c.feedback = Some(msg);
-        }
-    }
-    if let Some(err) = server.vuc_error() {
-        let msg = format!("VUC · {err}");
-        if c.feedback.as_deref() != Some(msg.as_str()) {
-            c.feedback = Some(msg);
         }
     }
 }
@@ -978,7 +947,9 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     let can_panel = card(can_body);
 
     // --- Root ---
-    let mut content = col()
+    // The BSI loop poll is driven from state::poll (module doc, deviation
+    // 1) — no view-scoped sentinel here anymore.
+    let content = col()
         .w_full()
         .padding(theme::GUTTER)
         .gap(theme::SECTION_GAP)
@@ -987,19 +958,6 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         .child(wheel)
         .child(bsi_group)
         .child(can_panel);
-
-    if loop_running {
-        // Poll sentinel: a zero-size element whose key varies per view run so
-        // `on_mount` re-fires every frame and drives one server poll per
-        // frame (see the module doc, deviation 1).
-        let seq = POLL_SENTINEL_SEQ.fetch_add(1, Ordering::Relaxed);
-        content = content.child(
-            el()
-                .key(format!("bsi-poll-{seq}"))
-                .size(0.0, 0.0)
-                .on_mount(poll_bsi_loop),
-        );
-    }
 
     col()
         .w_full()
@@ -1086,12 +1044,14 @@ mod tests {
         assert_eq!(status_of(&full).0, "Connected");
     }
 
-    /// Send-dependent scenarios retry on a fresh queue file: a concurrently
-    /// running test that spawns a child process inherits this process's open
-    /// fds (`std::process::Command` does not close them), so a foreign child
-    /// can hold this test's queue-file flock for a few ms and make one send
-    /// return WouldBlock. A persistent failure still fails after the retries.
+    /// Send-dependent scenarios retry on a fresh queue file. They also hold
+    /// the crate-wide test I/O mutex (state::test_io_lock) for the whole
+    /// scenario: queue-file `flock` tests must never run concurrently with
+    /// each other under parallel test threads (integration fix, documented
+    /// in docs/RUNE-PORT.md). A persistent failure still fails after the
+    /// retries.
     fn with_send_retry(body: impl Fn() -> bool) {
+        let _io_guard = crate::state::test_io_lock();
         for _ in 0..8 {
             if body() {
                 return;

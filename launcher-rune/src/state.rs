@@ -43,6 +43,20 @@ use crate::{bsi, vuc};
 pub const WATCH_INTERVAL: Duration = Duration::from_millis(250);
 pub const ONLINE_DRAIN_INTERVAL: Duration = Duration::from_millis(150);
 pub const SIGNAL_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// BSI loop poll interval (spec §4.4: 5 ms poll). Driven from [`poll`] so
+/// the loop runs cross-view — moved out of the Controls view's poll
+/// sentinel (WP2 deviation 1, resolved in the integration pass).
+pub const BSI_POLL_INTERVAL: Duration = Duration::from_millis(5);
+
+/// Self-update gate (integration decision, documented in docs/RUNE-PORT.md
+/// deviations): the update feed is the repo's GitHub releases (v0.7.0 GPUI
+/// artifacts) and no Rune release artifact exists yet. Until one does, both
+/// the update CHECK and the install path stay disabled, so the UI never
+/// claims an update state this build cannot honor and never risks
+/// installing a GPUI DMG over the Rune app. The check/install code is kept
+/// intact behind this gate; flip it to true once a Rune release artifact
+/// exists (and bump the crate version past the feed's latest tag).
+pub const SELF_UPDATE_ENABLED: bool = false;
 
 // ---------------------------------------------------------------------------
 // View
@@ -59,8 +73,14 @@ pub enum View {
 }
 
 impl View {
+    // `ALL` / `name` / `next` remain part of the published state contract
+    // (docs/RUNE-PORT.md Stable API) for future chrome (e.g. the restyle
+    // pass); the integration pass removed the segmented switcher that used
+    // them, so they are currently allow(dead_code).
+    #[allow(dead_code)]
     pub const ALL: [View; 4] = [View::Main, View::Controls, View::Settings, View::Setup];
 
+    #[allow(dead_code)]
     pub fn name(self) -> &'static str {
         match self {
             View::Main => "Main",
@@ -70,6 +90,7 @@ impl View {
         }
     }
 
+    #[allow(dead_code)]
     pub fn next(self) -> View {
         match self {
             View::Main => View::Controls,
@@ -187,6 +208,28 @@ fn setup_validation_projection(assets: &Path) -> ValidationReport {
         ready: report.ready,
         issues: report.issues,
         warnings: report.warnings,
+    }
+}
+
+/// Projection of `crate::setup::PrepareReport` onto the shared currency
+/// type — same boundary pattern as [`setup_validation_projection`]
+/// (`setup.rs` keeps its own types so the helper binary compiles it
+/// standalone). Used where a prepare result lands in [`poll`].
+fn project_prepare_report(report: crate::setup::PrepareReport) -> PrepareReport {
+    PrepareReport {
+        output: report.output,
+        kind: match report.kind {
+            crate::setup::SourceKind::Prepared => SourceKind::Prepared,
+            crate::setup::SourceKind::Extracted => SourceKind::Extracted,
+            crate::setup::SourceKind::Unknown => SourceKind::Unknown,
+        },
+        validation: ValidationReport {
+            assets: report.validation.assets,
+            ready: report.validation.ready,
+            issues: report.validation.issues,
+            warnings: report.validation.warnings,
+        },
+        manufactured_files: report.manufactured_files,
     }
 }
 
@@ -374,6 +417,11 @@ pub struct AppState {
     /// QEMU path the in-flight pre-launch health check targets.
     launch_health_path: Option<PathBuf>,
     latest_setup_inspection: Latest<Option<SourceInspection>>,
+    /// Action #8 local prepare, run on a worker; lands in [`poll`].
+    latest_setup_prepare: Latest<Result<crate::setup::PrepareReport, String>>,
+    /// Action #12 update install, run on a worker; lands in [`poll`].
+    /// Gated by [`SELF_UPDATE_ENABLED`].
+    latest_update_install: Latest<Result<PathBuf, String>>,
     online_rx: Option<Receiver<OnlineSetupEvent>>,
     /// Next 250 ms process-watch tick; `Some` only while running/building.
     watch_due: Option<Instant>,
@@ -447,6 +495,8 @@ impl AppState {
             latest_launch_health: Latest::default(),
             launch_health_path: None,
             latest_setup_inspection: Latest::default(),
+            latest_setup_prepare: Latest::default(),
+            latest_update_install: Latest::default(),
             online_rx: None,
             watch_due: None,
             online_due: Instant::now(),
@@ -468,6 +518,8 @@ impl AppState {
         self.latest_qemu_health.set_waker(waker.clone());
         self.latest_launch_health.set_waker(waker.clone());
         self.latest_setup_inspection.set_waker(waker.clone());
+        self.latest_setup_prepare.set_waker(waker.clone());
+        self.latest_update_install.set_waker(waker.clone());
         self.waker = Some(waker.clone());
         std::thread::spawn(move || loop {
             std::thread::sleep(SIGNAL_POLL_INTERVAL);
@@ -619,11 +671,68 @@ impl AppState {
     /// WP3 wiring (marked integration point): the work fn is
     /// `crate::updater::check_for_update` against this crate's
     /// `CARGO_PKG_VERSION` (which runs the curl check on a worker thread).
+    ///
+    /// Integration gate: disabled while [`SELF_UPDATE_ENABLED`] is false —
+    /// the state stays `Idle` rather than claiming "Up to date" against a
+    /// release feed this build is not distributed through.
     pub fn start_update_check(&mut self) {
+        if !SELF_UPDATE_ENABLED {
+            self.update_state = UpdateState::Idle;
+            return;
+        }
         self.update_state = UpdateState::Checking;
         let current = env!("CARGO_PKG_VERSION").to_string();
         self.latest_update
             .request(current, |current| crate::updater::check_for_update(&current));
+    }
+
+    /// Action #8 "Prepare assets" / "Prepare again" — async mirror of GPUI
+    /// `start_setup` (main.rs:488-530). The minutes-long prepare runs on a
+    /// worker through the `Latest` slot and lands in [`poll`], so press
+    /// handlers never block the UI (integration fix; was synchronous in
+    /// views/setup.rs). Guards and copy are identical to the GPUI original.
+    pub fn begin_setup_prepare(&mut self) {
+        if self.setup_running || self.any_process_running() {
+            return;
+        }
+        if self.setup_source.trim().is_empty() || self.setup_output.trim().is_empty() {
+            self.error_message =
+                Some("Choose both an authorized source folder and a new output folder.".into());
+            return;
+        }
+        let source = runner::expand_tilde(self.setup_source.trim());
+        let output = runner::expand_tilde(self.setup_output.trim());
+        let runtime = self.repo_root.clone();
+        self.setup_running = true;
+        self.setup_report = None;
+        self.error_message = None;
+        self.latest_setup_prepare
+            .request((source, output, runtime), move |(source, output, runtime)| {
+                crate::setup::prepare_assets(&source, &output, Some(&runtime), false)
+            });
+    }
+
+    /// Action #12 update banner "Download & install" — async mirror of GPUI
+    /// `start_update_install` (main.rs:367-396): the download+install runs on
+    /// a worker and lands in [`poll`] (integration fix; was synchronous).
+    ///
+    /// Integration gate: while [`SELF_UPDATE_ENABLED`] is false the press
+    /// surfaces an honest error instead of installing a GPUI release
+    /// artifact over this Rune build.
+    pub fn begin_update_install(&mut self, info: ReleaseInfo) {
+        if !SELF_UPDATE_ENABLED {
+            self.error_message = Some(
+                "Self-update is disabled in this build (no Rune release artifact exists \
+                 yet). Releases are linked from the footer."
+                    .into(),
+            );
+            return;
+        }
+        self.update_state = UpdateState::Downloading(info.tag.clone());
+        self.pending_relaunch = None;
+        self.error_message = None;
+        self.latest_update_install
+            .request(info, move |info| crate::updater::download_and_install_update(&info));
     }
 
     // ------------------------------------------------------------------
@@ -905,6 +1014,46 @@ impl AppState {
     }
 
     // ------------------------------------------------------------------
+    // BSI loop poll (spec §4.4, 5 ms — runs cross-view while the loop runs)
+    // ------------------------------------------------------------------
+
+    /// One BSI loop poll tick — the GPUI polling-task body
+    /// (controls.rs:624-646), driven from [`poll`] instead of the Controls
+    /// view's frame sentinel (WP2 deviation 1, resolved in the integration
+    /// pass) so the loop keeps running when another view is active. Wire
+    /// behavior is identical: re-configure VUC paths from the emulator's
+    /// observed paths, poll the server into the engine, surface
+    /// `CAN · {e}` / `VUC · {err}` feedback.
+    fn poll_bsi_loop(&mut self) -> bool {
+        let snap = self.emu_proc.snapshot();
+        let paths = if snap.running {
+            snap.vuc
+        } else {
+            vuc::Paths::default()
+        };
+        let c = &mut self.controls;
+        let Some(server) = &mut c.server else {
+            return false;
+        };
+        server.configure_vuc(&paths);
+        if let Err(e) = server.poll(&mut c.engine) {
+            let msg = format!("CAN · {e}");
+            if c.feedback.as_deref() != Some(msg.as_str()) {
+                c.feedback = Some(msg);
+            }
+        }
+        if let Some(err) = server.vuc_error() {
+            let msg = format!("VUC · {err}");
+            if c.feedback.as_deref() != Some(msg.as_str()) {
+                c.feedback = Some(msg);
+            }
+        }
+        // A running loop always counts as live state: engine.recent may have
+        // grown (CAN history renders in the Controls view).
+        true
+    }
+
+    // ------------------------------------------------------------------
     // Process watch (spec §4.4, 250 ms — only while running/building)
     // ------------------------------------------------------------------
 
@@ -956,10 +1105,13 @@ impl AppState {
 /// * 100 ms shutdown-signal check (SIGHUP/SIGINT/SIGTERM → quit; the
 ///   `on_quit` hook in `main.rs` then stops both process groups);
 /// * landing of the one-shot tasks (update check, fast probe, QEMU health,
-///   pre-launch health, setup inspection) with stale-result guards;
+///   pre-launch health, setup inspection, local prepare, update install)
+///   with stale-result guards;
 /// * the 250 ms process watch, armed only while running/building;
 /// * the 150 ms online-pipeline stream drain, armed only while the pipeline
-///   runs.
+///   runs;
+/// * the 5 ms BSI loop poll, armed only while the loop server exists
+///   (cross-view since the integration pass).
 ///
 /// Returns true when state changed. Frames are kept coming only while there
 /// is live work (`Tx::wake_after`), so an idle app — and a headless snapshot
@@ -1019,6 +1171,33 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
         }
         changed = true;
     }
+    // Action #8 local prepare landing (async since the integration pass).
+    if let Some(result) = s.latest_setup_prepare.take() {
+        s.setup_running = false;
+        match result {
+            Ok(report) => {
+                s.setup_output = report.output.to_string_lossy().into_owned();
+                s.setup_report = Some(project_prepare_report(report));
+            }
+            Err(error) => s.error_message = Some(error),
+        }
+        s.refresh_status();
+        changed = true;
+    }
+    // Action #12 update install landing (async; gated by SELF_UPDATE_ENABLED).
+    if let Some(result) = s.latest_update_install.take() {
+        match result {
+            Ok(path) => {
+                s.pending_relaunch = Some(path);
+                s.update_state = UpdateState::ReadyToRelaunch;
+            }
+            Err(error) => {
+                s.error_message = Some(error.clone());
+                s.update_state = UpdateState::Error(error);
+            }
+        }
+        changed = true;
+    }
 
     // 250 ms process watch — only while running/building.
     let emu_running = s.emu_proc.snapshot().running;
@@ -1050,5 +1229,35 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
         }
     }
 
+    // BSI loop poll — cross-view while the loop server exists (spec §4.4
+    // 5 ms; moved out of the Controls view sentinel in the integration pass).
+    if s.controls.server.is_some() {
+        if s.poll_bsi_loop() {
+            changed = true;
+        }
+        tx.wake_after(BSI_POLL_INTERVAL);
+    }
+
     changed
+}
+
+// ---------------------------------------------------------------------------
+// Test isolation (integration fix, documented in docs/RUNE-PORT.md)
+// ---------------------------------------------------------------------------
+
+/// Global mutex serializing every test that takes a queue-file `flock`
+/// (vuc.rs inject-queue/HOME-counter tests, views/controls.rs send tests).
+///
+/// Two layers of test isolation (integration fix, docs/RUNE-PORT.md):
+/// `.cargo/config.toml` sets RUST_TEST_THREADS=1 so plain `cargo test` runs
+/// single-threaded — this covers the flock fork-window hazard (child-
+/// spawning tests in runner.rs/updater.rs/setup.rs) AND the NAC_PYTHON
+/// env-var race between setup.rs tests, neither of which a flock-only mutex
+/// can fix. This mutex additionally serializes the lock-taking tests when
+/// the test binary is invoked directly (bypassing cargo). Poison-tolerant:
+/// one panicking test must not cascade into the others.
+#[cfg(test)]
+pub(crate) fn test_io_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }

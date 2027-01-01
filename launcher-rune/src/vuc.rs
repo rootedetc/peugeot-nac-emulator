@@ -580,6 +580,10 @@ mod tests {
 
     #[test]
     fn home_and_locked_rtp_appends() {
+        // Queue-file flock test: hold the crate-wide test I/O mutex so no
+        // other lock-taking test runs concurrently (integration fix, see
+        // state::test_io_lock / docs/RUNE-PORT.md).
+        let _io_guard = crate::state::test_io_lock();
         let root = std::env::temp_dir().join(format!(
             "vuc-{}-{}",
             std::process::id(),
@@ -692,6 +696,7 @@ mod tests {
 
     #[test]
     fn inject_queue_matches_python_framing_and_persists_sequence() {
+        let _io_guard = crate::state::test_io_lock(); // flock test isolation
         let root = std::env::temp_dir().join(format!(
             "vuc-queue-{}-{}",
             std::process::id(),
@@ -735,6 +740,7 @@ mod tests {
         use std::sync::mpsc;
         use std::time::Duration;
 
+        let _io_guard = crate::state::test_io_lock(); // flock test isolation
         let root = std::env::temp_dir().join(format!(
             "vuc-lock-{}-{}",
             std::process::id(),

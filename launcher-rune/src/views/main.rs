@@ -6,15 +6,14 @@
 //! foundation-owned and were not edited.
 //!
 //! Ported from `launcher-rs/src/main.rs`:
-//! * shared chrome §1.1 — header (`main.rs:3253-3330`), logs drawer
-//!   (`logs_panel`, `main.rs:1853-1968`), footer + message priority
-//!   (`main.rs:3380-3556`). The foundation shell does not render this chrome
-//!   yet, so the Main view renders its own header / logs drawer / footer;
-//!   hoisting them into the shell is a lead decision (see report).
 //! * Main view §1.2 — banner priority (`unified_banner`, `main.rs:1056-1172`),
 //!   readiness rail (`main.rs:1174-1325`), display well variants
 //!   (`main.rs:1327-1657`), the four option rows (`main.rs:1659-1851`), lock
 //!   note, and the shared components (`main.rs:2785-3250`).
+//! * The shared chrome (§1.1 header / logs drawer / footer) is NOT rendered
+//!   here: the integration pass hoisted it into the shell `main.rs` so all
+//!   views share one chrome (this view previously rendered its own header,
+//!   logs drawer and footer, duplicating the shell).
 //!
 //! All user-facing copy is identical to the GPUI original; layout structure,
 //! copy and behavior parity are the goal. STYLING IS FROZEN (lead notice):
@@ -42,18 +41,15 @@ use rune::tok::TextStyle;
 use rune::{Color, Cx, El, FileDialogOptions, ScrollSpec, Tx, col, el, row, text};
 
 use crate::architecture::{EmulationArch, FastProbe};
-use crate::runner::{self, ActionState, ProcessSnapshot, QemuHealth, SetupStatus};
+use crate::runner::{self, ActionState, QemuHealth, SetupStatus};
 use crate::state::{AppState, UpdateState};
 use crate::theme;
-use crate::ui_logic::{self, LogSeverity};
+use crate::ui_logic;
 
 // ---------------------------------------------------------------------------
 // Copy constants (identical to launcher-rs/src/main.rs)
 // ---------------------------------------------------------------------------
 
-const APP_TITLE: &str = "PSA NAC Emulator";
-const GITHUB_URL: &str = "https://github.com/rootedetc/psa-nac-emulation";
-const ISSUES_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/issues";
 const DUMP_GUIDE_URL: &str =
     "https://github.com/rootedetc/psa-nac-emulation/blob/main/docs/DUMP.md";
 const FIRMWARE_HINT: &str = "Select a validated asset root, or choose Prepare… to import authorized extracted files into a new folder.";
@@ -67,10 +63,6 @@ const HOOKS_HINT: &str = "Optional folder of *.sh scripts that run in RAM after 
 const KEY_W: f32 = 104.0;
 const KEY_GAP: f32 = 10.0;
 const HINT_INDENT: f32 = 114.0;
-const HEADER_H: f32 = 44.0;
-const FOOTER_H: f32 = 28.0;
-const LOG_BAR_H: f32 = 34.0;
-const LOG_BODY_H: f32 = 112.0;
 const WELL_PAD: f32 = 18.0;
 const BUTTON_H: f32 = 30.0;
 const PRIMARY_H: f32 = 34.0;
@@ -78,9 +70,7 @@ const SMALL_H: f32 = 26.0;
 const R_BANNER: f32 = 9.0;
 const R_THUMB: f32 = 5.0;
 const TEXT_BUTTON: f32 = 12.5;
-const TEXT_FOOTER: f32 = 11.5;
 const TEXT_MONO: f32 = 11.0;
-const TEXT_LOG: f32 = 11.0;
 
 // ---------------------------------------------------------------------------
 // Small shared components (light-theme ports of main.rs:2785-3250)
@@ -88,12 +78,6 @@ const TEXT_LOG: f32 = 11.0;
 
 fn hairline() -> El {
     el().w_full().h(1.0).fill(theme::border())
-}
-
-fn kbd(hint: &'static str) -> El {
-    text(hint)
-        .font(TextStyle::new(TEXT_MONO, 400.0).mono())
-        .color(theme::ink3())
 }
 
 fn hint_text(content: &str) -> El {
@@ -1311,319 +1295,13 @@ fn hooks_row(s: &AppState, locked: bool) -> El {
 }
 
 // ---------------------------------------------------------------------------
-// Logs drawer (GPUI `logs_panel`, main.rs:1853-1968)
-// ---------------------------------------------------------------------------
-
-fn severity_color(line: &str) -> Color {
-    match ui_logic::classify_log_line(line) {
-        LogSeverity::Error => theme::fault(),
-        LogSeverity::Warn => theme::warning_ink(),
-        LogSeverity::Success => theme::success_ink(),
-        LogSeverity::Normal => theme::ink2(),
-    }
-}
-
-fn logs_panel(s: &AppState) -> El {
-    let snap = if s.show_build {
-        s.build_proc.snapshot()
-    } else {
-        s.emu_proc.snapshot()
-    };
-    let log_path = if s.show_build {
-        s.build_proc.log_path()
-    } else {
-        s.emu_proc.log_path()
-    }
-    .map(|p| p.to_owned());
-    let file_name = if s.show_build {
-        "last-build.log"
-    } else {
-        "last-run.log"
-    };
-    let toggle_label = if s.logs_open {
-        format!("⌄ Logs · {file_name}")
-    } else {
-        "› Logs".to_string()
-    };
-
-    let mut bar = row().w_full().center_y().gap(8.0).h(LOG_BAR_H).px(theme::GUTTER);
-    bar = bar.child(
-        row()
-            .key("logs-toggle")
-            .role("button")
-            .label("Toggle logs")
-            .focusable(true)
-            .center_y()
-            .gap(6.0)
-            .hover(theme::surface_subtle())
-            .child(
-                text(toggle_label)
-                    .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                    .color(theme::ink2()),
-            )
-            .on_press(|s: &mut AppState| s.act_toggle_logs()),
-    );
-    bar = bar.child(el().grow(1.0));
-    bar = bar.child(kbd("⌘L"));
-    if s.logs_open {
-        if let Some(error) = &snap.log_error {
-            bar = bar.child(
-                text(error.clone())
-                    .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                    .color(theme::ink3())
-                    .truncate(),
-            );
-        } else if let Some(path) = log_path {
-            bar = bar.child(
-                button_ghost_sm("logs-open", "Open log").on_press(move |_: &mut AppState, tx: &mut Tx| {
-                    let _ = tx.open_url(&file_url(&path));
-                }),
-            );
-        }
-        if !snap.logs.is_empty() {
-            bar = bar.child(
-                button_ghost_sm("logs-copy", "Copy").on_press(|s: &mut AppState, tx: &mut Tx| {
-                    let logs = if s.show_build {
-                        s.build_proc.snapshot().logs
-                    } else {
-                        s.emu_proc.snapshot().logs
-                    };
-                    tx.copy(logs.join("\n"));
-                }),
-            );
-        }
-    }
-
-    let mut panel = col().w_full().child(hairline()).child(bar);
-    if s.logs_open {
-        let mut body = col()
-            .w_full()
-            .h(LOG_BODY_H)
-            .scroll(ScrollSpec::default())
-            .fill(theme::surface_subtle())
-            .px(theme::GUTTER)
-            .py(8.0);
-        if snap.logs.is_empty() {
-            body = body.child(
-                text("No output yet")
-                    .font(TextStyle::new(TEXT_LOG, 400.0).mono().lh(16.0))
-                    .color(theme::ink3()),
-            );
-        } else {
-            for line in &snap.logs {
-                body = body.child(
-                    text(line.clone())
-                        .font(TextStyle::new(TEXT_LOG, 400.0).mono().lh(16.0))
-                        .color(severity_color(line))
-                        .nowrap(),
-                );
-            }
-        }
-        panel = panel.child(hairline()).child(body);
-    }
-    panel
-}
-
-// ---------------------------------------------------------------------------
-// Footer (GPUI render footer + message priority, main.rs:3380-3556)
-// ---------------------------------------------------------------------------
-
-fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
-    if let Some(error) = &s.error_message {
-        return error.clone();
-    }
-    let running = s.emu_proc.snapshot().running;
-    let building = s.build_proc.snapshot().running;
-    if running {
-        let arch = if s.config.arch == EmulationArch::FastUsermode {
-            "Fast VM"
-        } else {
-            "Native ARM"
-        };
-        return match s.launch_instant {
-            Some(instant) => format!(
-                "Running · {arch} · {}",
-                ui_logic::format_elapsed(instant.elapsed())
-            ),
-            None => format!("Running · {arch}"),
-        };
-    }
-    if building {
-        return "Building QEMU…".into();
-    }
-    if s.setup_running {
-        return "Preparing assets…".into();
-    }
-    if s.setup_online_running {
-        return "Downloading && preparing from official update…".into();
-    }
-    // The Settings/Controls/Setup footer branches (spec §1.1 items 6-8) are
-    // unreachable here: this footer renders on the Main view only. Their copy
-    // lives with those views until the lead hoists the chrome into the shell.
-    if let Some(code) = snap.exit_code.filter(|code| *code != 0) {
-        return format!(
-            "{} exited with code {code}",
-            if s.show_build { "QEMU build" } else { "Emulator" }
-        );
-    }
-    let status = s.status();
-    if !status.firmware_ready {
-        return status
-            .firmware_issues
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "Assets not selected".into());
-    }
-    if s.config.arch == EmulationArch::Native && !status.qemu_ready {
-        return "QEMU required".into();
-    }
-    if matches!(s.update_state, UpdateState::Checking) {
-        return "Checking for updates…".into();
-    }
-    if matches!(s.update_state, UpdateState::UpToDate) {
-        return "Up to date".into();
-    }
-    let count = runner::list_guest_hooks(&s.config.guest_hook_dir).len();
-    let hooks = if count == 1 {
-        "1 hook".to_string()
-    } else {
-        format!("{count} hooks")
-    };
-    let fast = s.config.arch == EmulationArch::FastUsermode;
-    let ready = if fast {
-        status.firmware_ready && !s.probing && s.fast_probe.as_ref().is_some_and(|p| p.ready)
-    } else {
-        status.action_state == ActionState::Ready
-    };
-    if ready {
-        let path = status
-            .firmware_path
-            .as_ref()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| s.config.firmware_dir.clone());
-        let short = ui_logic::shorten_home_path(&path, dirs::home_dir().as_deref());
-        return format!("Ready · {short} · {} memory · {hooks}", s.config.memory);
-    }
-    format!("{} memory · {hooks}", s.config.memory)
-}
-
-fn footer_link(id: &'static str, label: &'static str, url: &'static str) -> El {
-    row()
-        .key(id)
-        .role("link")
-        .label(label)
-        .focusable(true)
-        .center_y()
-        .child(
-            text(label)
-                .font(TextStyle::new(TEXT_FOOTER, 400.0))
-                .color(theme::ink3()),
-        )
-        .on_press(move |_: &mut AppState, tx: &mut Tx| {
-            let _ = tx.open_url(url);
-        })
-}
-
-fn footer(s: &AppState, snap: &ProcessSnapshot) -> El {
-    let message = footer_message(s, snap);
-    col()
-        .w_full()
-        .child(hairline())
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(14.0)
-                .h(FOOTER_H)
-                .px(theme::GUTTER)
-                .child(
-                    el()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(
-                            text(message)
-                                .font(TextStyle::new(TEXT_FOOTER, 400.0))
-                                .color(theme::ink3())
-                                .truncate(),
-                        ),
-                )
-                .child(
-                    text(format!("v{}", env!("CARGO_PKG_VERSION")))
-                        .font(TextStyle::new(TEXT_FOOTER, 400.0))
-                        .color(theme::ink3()),
-                )
-                .child(footer_link("footer-github", "GitHub", GITHUB_URL))
-                .child(footer_link("footer-issues", "Issues", ISSUES_URL)),
-        )
-}
-
-// ---------------------------------------------------------------------------
-// Header (GPUI render header on Main, main.rs:3253-3330)
-// ---------------------------------------------------------------------------
-
-fn header_button(id: &'static str, label: &'static str, key_hint: &'static str) -> El {
-    row()
-        .key(id)
-        .role("button")
-        .label(label)
-        .focusable(true)
-        .center_y()
-        .gap(6.0)
-        .h(26.0)
-        .px(10.0)
-        .radius(6.0)
-        .hover(theme::surface_subtle())
-        .child(
-            text(label)
-                .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                .color(theme::ink2()),
-        )
-        .child(kbd(key_hint))
-}
-
-fn header() -> El {
-    // App icon tile: flat neutral mark (style freeze — the GPUI original
-    // embeds packaging/assets/icon.png; decoding a PNG needs a codecs
-    // dependency decision owned by the foundation, and the design agent's
-    // restyle pass will replace this tile). Noted in the WP1 report.
-    let icon = el().size(20.0, 20.0).radius(5.0).fill(theme::ink());
-    col()
-        .w_full()
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(10.0)
-                .h(HEADER_H)
-                .px(theme::GUTTER)
-                .child(icon)
-                .child(
-                    text(APP_TITLE)
-                        .font(TextStyle::new(13.0, 600.0))
-                        .color(theme::ink()),
-                )
-                .child(el().grow(1.0))
-                .child(
-                    header_button("header-controls", "Controls", "⌘K")
-                        .on_press(|s: &mut AppState| s.act_open_controls()),
-                )
-                .child(
-                    header_button("header-settings", "Settings", "⌘,")
-                        .on_press(|s: &mut AppState| s.act_open_settings()),
-                ),
-        )
-        .child(hairline())
-}
-
-// ---------------------------------------------------------------------------
 // Main view assembly (GPUI `main_view`, main.rs:997-1054)
 // ---------------------------------------------------------------------------
 
-pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
-    // Focus ring for keyboard-focused controls: 2pt INK at 2pt offset
-    // (spec §3; neutral under the style freeze).
-    cx.focus_ring(2.0, 2.0, theme::ink());
-
+pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
+    // The shared chrome (header / logs drawer / footer) and the focus ring
+    // are rendered by the shell (main.rs) around this view — integration
+    // pass hoist, spec §1.1.
     let running = s.emu_proc.snapshot().running;
     let building = s.build_proc.snapshot().running;
     let locked = running || building;
@@ -1665,19 +1343,6 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         );
     }
 
-    let active_snap = if s.show_build {
-        s.build_proc.snapshot()
-    } else {
-        s.emu_proc.snapshot()
-    };
-
-    col()
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .fill(theme::bg())
-        .child(header())
-        .child(body)
-        .child(logs_panel(s))
-        .child(footer(s, &active_snap))
+    // Body only: the shell wraps this in the shared chrome (spec §1.1).
+    body
 }

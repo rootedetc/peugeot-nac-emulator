@@ -1,12 +1,20 @@
 [package]
 name = "launcher-rune"
-version = "0.1.0"
+# 0.8.0: the update feed is the repo's GitHub releases (v0.7.0 GPUI
+# artifacts). The Rune build is not distributed through that feed yet, so
+# the self-update check AND install path are gated off in state.rs
+# (SELF_UPDATE_ENABLED) until a Rune release artifact exists — see
+# docs/RUNE-PORT.md deviations. The version still feeds the footer pill.
+version = "0.8.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "PSA NAC Emulator native launcher — Rune (GPU-rendered Rust UI) rewrite foundation"
 
 [dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f" }
+# `native-file-dialog` activates Tx::open_folder / open_file (WP1/WP3 pickers);
+# without it the answer callback receives an honest Err. Verified against the
+# pinned rev: crates/rune/Cargo.toml feature `native-file-dialog`.
+rune = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f", features = ["native-file-dialog"] }
 dirs = "6"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
