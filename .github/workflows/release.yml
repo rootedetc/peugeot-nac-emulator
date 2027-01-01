@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+env:
+  # Native launcher to package: rune (default, launcher-rune/) or gpui
+  # (launcher-rs/). Both packagers install the GUI binary as
+  # psa-nac-launcher, so the artifact contract is identical either way.
+  NAC_LAUNCHER: rune
+
 jobs:
   build:
     strategy:
@@ -36,8 +42,26 @@ jobs:
             libwayland-dev libvulkan-dev libfontconfig1-dev libgtk-3-dev libssl-dev
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Build native GPUI launcher
-        run: cargo build --release --manifest-path launcher-rs/Cargo.toml
+      - name: Build native launcher (NAC_LAUNCHER=${{ env.NAC_LAUNCHER }})
+        run: |
+          set -eu
+          case "$NAC_LAUNCHER" in
+            rune)
+              # The Rune crate pins its UI framework to a git rev
+              # (launcher-rune/Cargo.toml). Fetch into the cargo cache
+              # first so the build runs offline-from-cache; ephemeral CI
+              # runners need network for this fetch on every run.
+              cargo fetch --locked --manifest-path launcher-rune/Cargo.toml
+              cargo build --release --locked --manifest-path launcher-rune/Cargo.toml
+              ;;
+            gpui)
+              cargo build --release --locked --manifest-path launcher-rs/Cargo.toml
+              ;;
+            *)
+              echo "unknown NAC_LAUNCHER=$NAC_LAUNCHER" >&2
+              exit 1
+              ;;
+          esac
       - name: Build patched QEMU
         env:
           QEMU_SRC: ${{ runner.temp }}/qemu-source
@@ -63,15 +87,15 @@ jobs:
         if: runner.os == 'macOS'
         env:
           QEMU_DIR: ${{ runner.temp }}/nac-qemu-native
-          LAUNCHER_BIN: ${{ github.workspace }}/launcher-rs/target/release/psa-nac-launcher
           OUT_DIR: ${{ github.workspace }}
+          NAC_LAUNCHER_BUILD: '0'
         run: sh packaging/macos/build_dmg.sh
       - name: Build Linux AppImage
         if: runner.os == 'Linux'
         env:
           QEMU_DIR: ${{ runner.temp }}/nac-qemu-native
-          LAUNCHER_BIN: ${{ github.workspace }}/launcher-rs/target/release/psa-nac-launcher
           OUT_DIR: ${{ github.workspace }}
+          NAC_LAUNCHER_BUILD: '0'
         run: |
           set -eu
           ARCH="$(uname -m)"

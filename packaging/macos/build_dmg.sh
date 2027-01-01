@@ -12,6 +12,27 @@ DMG_NAME="${DMG_NAME:-PSA-NAC-Emulator-macos-arm64.dmg}"
 APP_NAME="PSA NAC Emulator"
 BUNDLE_ID="com.rootedetc.psa-nac-emulator"
 
+# Native launcher selection. NAC_LAUNCHER=rune (default) packages the Rune
+# launcher built from launcher-rune/; NAC_LAUNCHER=gpui keeps the GPUI
+# launcher from launcher-rs/. Either way the bundled GUI binary is installed
+# as psa-nac-launcher and the helper as psa-nac-prepare-assets, so the
+# artifact contract is identical.
+NAC_LAUNCHER="${NAC_LAUNCHER:-rune}"
+case "$NAC_LAUNCHER" in
+    rune)
+        LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rune"
+        LAUNCHER_GUI_BIN="launcher-rune"
+        ;;
+    gpui)
+        LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rs"
+        LAUNCHER_GUI_BIN="psa-nac-launcher"
+        ;;
+    *)
+        printf 'Error: NAC_LAUNCHER must be "rune" or "gpui" (got "%s").\n' "$NAC_LAUNCHER" >&2
+        exit 1
+        ;;
+esac
+
 if [ -z "${APP_VERSION:-}" ]; then
     if command -v git >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         APP_VERSION="$(git -C "$REPO_ROOT" describe --tags --always 2>/dev/null | sed 's/^v//')"
@@ -93,14 +114,30 @@ copy_repo_tree() {
 
 copy_repo_tree
 
-# Bundle native Rust launcher binary if present.
+# Build the selected native launcher (GUI binary + psa-nac-prepare-assets
+# helper) unless the caller prebuilt it (NAC_LAUNCHER_BUILD=0) or passed
+# explicit LAUNCHER_BIN/PREPARE_BIN paths. The Rune crate pins its UI
+# framework to a git rev; `cargo fetch --locked` populates the cargo cache
+# up front so the build itself runs offline-from-cache (set
+# NAC_LAUNCHER_OFFLINE=1 to force --offline; first fetch needs network).
+if [ "${NAC_LAUNCHER_BUILD:-1}" = "1" ] && [ -z "${LAUNCHER_BIN:-}" ] && [ -z "${PREPARE_BIN:-}" ]; then
+    if [ "${NAC_LAUNCHER_OFFLINE:-0}" = "1" ]; then
+        cargo build --release --locked --offline --manifest-path "$LAUNCHER_CRATE_DIR/Cargo.toml"
+    else
+        cargo fetch --locked --manifest-path "$LAUNCHER_CRATE_DIR/Cargo.toml"
+        cargo build --release --locked --manifest-path "$LAUNCHER_CRATE_DIR/Cargo.toml"
+    fi
+fi
+
+# Bundle the selected native launcher binary if present (installed inside
+# the package as psa-nac-launcher regardless of its crate binary name).
 NATIVE_LAUNCHER_SRC=""
 if [ -n "${LAUNCHER_BIN:-}" ] && [ -x "$LAUNCHER_BIN" ]; then
     NATIVE_LAUNCHER_SRC="$LAUNCHER_BIN"
 elif [ -x "$QEMU_DIR/psa-nac-launcher" ]; then
     NATIVE_LAUNCHER_SRC="$QEMU_DIR/psa-nac-launcher"
-elif [ -x "$REPO_ROOT/launcher-rs/target/release/psa-nac-launcher" ]; then
-    NATIVE_LAUNCHER_SRC="$REPO_ROOT/launcher-rs/target/release/psa-nac-launcher"
+elif [ -x "$LAUNCHER_CRATE_DIR/target/release/$LAUNCHER_GUI_BIN" ]; then
+    NATIVE_LAUNCHER_SRC="$LAUNCHER_CRATE_DIR/target/release/$LAUNCHER_GUI_BIN"
 fi
 if [ -n "$NATIVE_LAUNCHER_SRC" ]; then
     cp "$NATIVE_LAUNCHER_SRC" "$APP_MACOS/psa-nac-launcher"
@@ -113,12 +150,12 @@ if [ -n "${PREPARE_BIN:-}" ] && [ -x "$PREPARE_BIN" ]; then
     NATIVE_PREPARE_SRC="$PREPARE_BIN"
 elif [ -x "$QEMU_DIR/psa-nac-prepare-assets" ]; then
     NATIVE_PREPARE_SRC="$QEMU_DIR/psa-nac-prepare-assets"
-elif [ -x "$REPO_ROOT/launcher-rs/target/release/psa-nac-prepare-assets" ]; then
-    NATIVE_PREPARE_SRC="$REPO_ROOT/launcher-rs/target/release/psa-nac-prepare-assets"
+elif [ -x "$LAUNCHER_CRATE_DIR/target/release/psa-nac-prepare-assets" ]; then
+    NATIVE_PREPARE_SRC="$LAUNCHER_CRATE_DIR/target/release/psa-nac-prepare-assets"
 fi
 if [ -z "$NATIVE_PREPARE_SRC" ]; then
     echo "error: psa-nac-prepare-assets not found; build it with:" >&2
-    echo "  cargo build --manifest-path launcher-rs/Cargo.toml --release --bin psa-nac-prepare-assets" >&2
+    echo "  cargo build --release --manifest-path $LAUNCHER_CRATE_DIR/Cargo.toml --bin psa-nac-prepare-assets" >&2
     echo "or set PREPARE_BIN to its path." >&2
     exit 1
 fi

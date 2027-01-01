@@ -2,15 +2,22 @@
 
 No QEMU boot: `--print-config` resolves defaults, and the launcher source is
 checked for the headed VUC-sync auto-arm and Homebrew e2fsprogs PATH search.
+
+Also pins the packaging scripts' launcher selection (NAC_LAUNCHER=rune|gpui)
+and verifies the Rune `psa-nac-prepare-assets` CLI stays byte-identical to
+the GPUI helper on the shared probes (spec §7, §8.2).
 """
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 LAUNCHER = REPO / "run-native-qemu.sh"
 BUILD = REPO / "tools/build_qemu_native.sh"
+RUNE_PREPARE = REPO / "launcher-rune/target/release/psa-nac-prepare-assets"
+GPUI_PREPARE = REPO / "launcher-rs/target/release/psa-nac-prepare-assets"
 
 
 def clean_env(**extra):
@@ -206,23 +213,39 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         cases = (
             (
                 "packaging/macos/build_dmg.sh",
+                "$APP_MACOS/psa-nac-launcher",
                 "$APP_MACOS/psa-nac-prepare-assets",
                 'export NAC_PREPARE_BIN="$MACOS_DIR/psa-nac-prepare-assets"',
             ),
             (
                 "packaging/linux/build_appimage.sh",
+                "$APP_BIN/psa-nac-launcher",
                 "$APP_BIN/psa-nac-prepare-assets",
                 'export NAC_PREPARE_BIN="$HERE/usr/bin/psa-nac-prepare-assets"',
             ),
         )
-        for relative, destination, wrapper_export in cases:
+        for relative, launcher_dest, prepare_dest, wrapper_export in cases:
             with self.subTest(package=relative):
                 text = (REPO / relative).read_text()
+                # NAC_LAUNCHER switch: rune (default) or gpui; both crates
+                # resolve GUI + helper binaries from their target/release.
+                self.assertIn('NAC_LAUNCHER="${NAC_LAUNCHER:-rune}"', text)
                 self.assertIn(
-                    'NATIVE_PREPARE_SRC="$REPO_ROOT/launcher-rs/target/release/'
+                    'LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rune"', text)
+                self.assertIn(
+                    'LAUNCHER_CRATE_DIR="$REPO_ROOT/launcher-rs"', text)
+                self.assertIn(
+                    'NATIVE_LAUNCHER_SRC="$LAUNCHER_CRATE_DIR/target/release/'
+                    '$LAUNCHER_GUI_BIN"', text)
+                self.assertIn(
+                    'NATIVE_PREPARE_SRC="$LAUNCHER_CRATE_DIR/target/release/'
                     'psa-nac-prepare-assets"', text)
+                # Artifact contract: the GUI binary is always installed as
+                # psa-nac-launcher regardless of its crate binary name.
                 self.assertIn(
-                    f'cp "$NATIVE_PREPARE_SRC" "{destination}"', text)
+                    f'cp "$NATIVE_LAUNCHER_SRC" "{launcher_dest}"', text)
+                self.assertIn(
+                    f'cp "$NATIVE_PREPARE_SRC" "{prepare_dest}"', text)
                 self.assertIn(wrapper_export, text)
 
     def test_linux_appimage_desktop_exec_targets_a_real_executable(self):
@@ -239,6 +262,59 @@ class HeadedInteractiveParityTests(unittest.TestCase):
         self.assertIn('/usr/bin/python3 tools/nac_quick_buttons.py', text)
         self.assertIn('python3 tools/nac_quick_buttons.py', text)
         self.assertIn('Linux Tk: install python3-tk', text)
+
+
+def run_prepare(binary, *args):
+    return subprocess.run([str(binary), *args], cwd=str(REPO),
+                          capture_output=True, text=True, timeout=120)
+
+
+def prepare_built(path):
+    return path.is_file() and os.access(path, os.X_OK)
+
+
+@unittest.skipUnless(prepare_built(RUNE_PREPARE) and prepare_built(GPUI_PREPARE),
+                     "launcher release binaries not built "
+                     "(cargo build --release in launcher-rune/ and launcher-rs/)")
+class RunePrepareAssetsCliParityTests(unittest.TestCase):
+    """The Rune psa-nac-prepare-assets must stay byte-identical to the GPUI
+    helper on the shared CLI probes (spec §8.2; WP3 verified 7 invocations,
+    exit codes 0/1/2 included). Skipped when the release binaries are absent."""
+
+    def assert_same(self, *args):
+        rune = run_prepare(RUNE_PREPARE, *args)
+        gpui = run_prepare(GPUI_PREPARE, *args)
+        self.assertEqual(rune.returncode, gpui.returncode, args)
+        self.assertEqual(rune.stdout, gpui.stdout, args)
+        self.assertEqual(rune.stderr, gpui.stderr, args)
+        return rune
+
+    def test_help_byte_identical(self):
+        res = self.assert_same("--help")
+        self.assertEqual(res.returncode, 0)
+        self.assertIn("psa-nac-prepare-assets probe", res.stdout)
+
+    def test_bogus_command_rejected_identically(self):
+        res = self.assert_same("bogus-command")
+        self.assertEqual(res.returncode, 2)
+
+    def test_probe_and_validate_byte_identical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty = Path(tmp) / "empty-assets"
+            empty.mkdir()
+            for args in (("probe", "--source", str(empty), "--json"),
+                         ("probe", "--source", str(empty)),
+                         ("validate", "--assets", str(empty), "--json"),
+                         ("validate", "--assets", str(empty))):
+                with self.subTest(args=args):
+                    res = self.assert_same(*args)
+                    self.assertEqual(res.returncode, 1)
+
+    def test_online_status_byte_identical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            res = self.assert_same("online-status", "--base", tmp, "--json")
+            self.assertEqual(res.returncode, 0)
+            self.assertIn('"firmware_dir"', res.stdout)
 
 
 if __name__ == "__main__":
