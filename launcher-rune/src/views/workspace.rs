@@ -599,11 +599,11 @@ fn action_strip(s: &AppState) -> El {
     };
     let pill = row()
         .key("ws-status")
-        .h(24.0)
+        .h(30.0)
         .px(10.0)
         .center_y()
         .gap(6.0)
-        .radius(theme::R_PILL)
+        .radius(theme::R_BTN)
         .fill(theme::surface_subtle())
         .border(1.0, theme::border())
         .child(el().size(7.0, 7.0).radius(theme::R_PILL).fill(dot))
@@ -710,10 +710,10 @@ fn bsi_card(s: &AppState) -> El {
 
     let (caption, caption_color) = if let Some(error) = &s.controls.feedback {
         (error.clone(), theme::warning_ink())
-    } else if let Some(endpoint) = controls::bsi_endpoint(s) {
-        (endpoint, theme::ink3())
+    } else if let Some(srv) = &s.controls.server {
+        (format!("Loop active · 127.0.0.1:{}", srv.port), theme::ink3())
     } else {
-        ("BSI loop stopped · local state".to_string(), theme::ink3())
+        ("Local vehicle state".to_string(), theme::ink3())
     };
 
     let rows = [
@@ -846,9 +846,10 @@ fn quick_card(s: &AppState) -> El {
     ];
     if ready {
         children.push(
-            text("Press and hold a button just as you would in the car.")
+            text("Hold a button just like in the car.")
                 .font(TextStyle::new(theme::TEXT_HINT, 400.0))
-                .color(theme::ink3()),
+                .color(theme::ink3())
+                .wrap(),
         );
     }
     card("ws-quick-card", children)

@@ -122,6 +122,9 @@ fn button(key: &str, label: &str) -> El {
         )
 }
 
+/// Small bordered secondary button — the same clean style as the shell's
+/// `chrome_button_sm` (white surface, 1pt border), so every secondary action
+/// row reads as one cohesive set of buttons.
 fn button_sm(key: &str, label: &str) -> El {
     row()
         .key(key)
@@ -134,7 +137,8 @@ fn button_sm(key: &str, label: &str) -> El {
         .h(SMALL_H)
         .px(10.0)
         .radius(theme::R_BTN)
-        .fill(theme::surface_subtle())
+        .fill(theme::surface())
+        .border(1.0, theme::border())
         .hover(theme::selection())
         .press(theme::border())
         .child(
@@ -511,8 +515,9 @@ pub(crate) fn session_summary(s: &AppState) -> String {
 
 /// True when no asset folder is configured or detected. The hero then states
 /// the setup situation and carries its actions once, so the Assets row is
-/// hidden instead of repeating them (see [`view`]).
-fn assets_unconfigured(s: &AppState, status: &SetupStatus) -> bool {
+/// hidden instead of repeating them (see [`view`]). Also read by
+/// `state.rs::target_window_size` to size the empty vs warning hero states.
+pub(crate) fn assets_unconfigured(s: &AppState, status: &SetupStatus) -> bool {
     s.config.firmware_dir.trim().is_empty() && status.firmware_path.is_none()
 }
 
@@ -948,7 +953,7 @@ fn assets_row(s: &AppState, status: &SetupStatus, locked: bool, compact: bool, s
         .to_string();
     let mut row_el = option_row("Assets").child(path_value(&firmware, "Not selected"));
     if !firmware.trim().is_empty() {
-        let clear = button_ghost_sm("assets-clear", "Clear");
+        let clear = button_sm("assets-clear", "Clear");
         row_el = row_el.child(if locked {
             clear
         } else {
@@ -959,7 +964,7 @@ fn assets_row(s: &AppState, status: &SetupStatus, locked: bool, compact: bool, s
     // the guided setup action (ready/running states); in the not-ready states
     // the hero carries it, so the row must not repeat it.
     if show_prepare {
-        let prepare = button_ghost_sm("assets-prepare", "Prepare…").help(FIRMWARE_HINT);
+        let prepare = button_sm("assets-prepare", "Prepare…").help(FIRMWARE_HINT);
         row_el = row_el.child(if locked {
             prepare
         } else {

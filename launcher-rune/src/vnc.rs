@@ -44,6 +44,11 @@ const MSG_SERVER_CUT_TEXT: u8 = 3;
 const ENCODING_RAW: i32 = 0;
 /// RFB encoding: CopyRect.
 const ENCODING_COPY_RECT: i32 = 1;
+/// RFB pseudo-encoding: DesktopSize (-223 / 0xFFFFFF21).
+const ENCODING_DESKTOP_SIZE: i32 = -223;
+
+/// Maximum accepted framebuffer dimension from a `DesktopSize` pseudo-encoding.
+const MAX_DESKTOP_DIM: u16 = 8192;
 
 /// Retry interval while waiting for QEMU to open the VNC port.
 const CONNECT_RETRY_INTERVAL: Duration = Duration::from_millis(250);
@@ -215,7 +220,7 @@ fn run_client(
     }
 
     // Phase 2: RFB 3.8 handshake.
-    let (width, height) = match handshake(&mut stream) {
+    let (mut width, mut height) = match handshake(&mut stream) {
         Ok(wh) => wh,
         Err(_) => return,
     };
@@ -236,17 +241,10 @@ fn run_client(
     waker();
 
     // Phase 3: framebuffer update loop.
-    let fb_width = width as u32;
-    let fb_height = height as u32;
-    let fb_bytes = (fb_width as usize) * (fb_height as usize) * 4;
-    let mut rgba: Vec<u8> = vec![0; fb_bytes];
-    // Alpha channel is constant 255 — fill it once; Raw rect copies only
-    // touch the RGB bytes.
-    for px in rgba.chunks_exact_mut(4) {
-        px[3] = 255;
-    }
+    let mut rgba: Vec<u8> = alloc_rgba_buffer(width, height);
 
     let mut first_frame = true;
+    let mut non_incremental = false;
     let mut dirty_rects: Vec<[u32; 4]> = Vec::new();
 
     loop {
@@ -254,8 +252,14 @@ fn run_client(
             break;
         }
 
-        // Ask for the next incremental update.
-        if send_framebuffer_update_request(&mut stream, 0, 0, width, height, 1).is_err() {
+        // Ask for the next update (non-incremental after a DesktopSize resize).
+        let incremental = if non_incremental {
+            non_incremental = false;
+            0
+        } else {
+            1
+        };
+        if send_framebuffer_update_request(&mut stream, 0, 0, width, height, incremental).is_err() {
             break;
         }
 
@@ -271,18 +275,27 @@ fn run_client(
             match msg_type[0] {
                 MSG_FRAMEBUFFER_UPDATE => {
                     dirty_rects.clear();
-                    if read_framebuffer_update(
+                    let resized = match read_framebuffer_update(
                         &mut stream,
-                        fb_width,
+                        &mut width,
+                        &mut height,
                         &mut rgba,
                         &mut dirty_rects,
-                    )
-                    .is_err()
-                    {
-                        return;
-                    }
-                    // Publish to Rune.
-                    if first_frame {
+                        &mut non_incremental,
+                    ) {
+                        Ok(r) => r,
+                        Err(_) => return,
+                    };
+                    let fb_width = width as u32;
+                    let fb_height = height as u32;
+                    if resized {
+                        {
+                            let mut fs = frame_size.lock().unwrap_or_else(|e| e.into_inner());
+                            *fs = (width, height);
+                        }
+                        pixels.set(fb_width, fb_height, rgba.clone());
+                        first_frame = false;
+                    } else if first_frame {
                         pixels.set(fb_width, fb_height, rgba.clone());
                         first_frame = false;
                     } else if !dirty_rects.is_empty() {
@@ -421,14 +434,15 @@ fn handshake(stream: &mut TcpStream) -> std::io::Result<(u16, u16)> {
     // bytes 17-19: padding
     stream.write_all(&pf_msg)?;
 
-    // 9. Send SetEncodings: Raw (0) and CopyRect (1).
-    let mut enc_msg = [0u8; 8];
+    // 9. Send SetEncodings: CopyRect (1), Raw (0), and DesktopSize (-223).
+    let mut enc_msg = [0u8; 16];
     enc_msg[0] = MSG_SET_ENCODINGS;
     // byte 1: padding
-    enc_msg[2..4].copy_from_slice(&2u16.to_be_bytes()); // number of encodings
-    enc_msg[4..8].copy_from_slice(&ENCODING_RAW.to_be_bytes());
+    enc_msg[2..4].copy_from_slice(&3u16.to_be_bytes()); // number of encodings
+    enc_msg[4..8].copy_from_slice(&ENCODING_COPY_RECT.to_be_bytes());
+    enc_msg[8..12].copy_from_slice(&ENCODING_RAW.to_be_bytes());
+    enc_msg[12..16].copy_from_slice(&ENCODING_DESKTOP_SIZE.to_be_bytes());
     stream.write_all(&enc_msg)?;
-    stream.write_all(&ENCODING_COPY_RECT.to_be_bytes())?;
 
     Ok((width, height))
 }
@@ -452,20 +466,38 @@ fn send_framebuffer_update_request(
     stream.write_all(&msg)
 }
 
-/// Reads a `FramebufferUpdate` message, decoding Raw and CopyRect rectangles
-/// into `rgba` (a full-frame RGBA buffer of `fb_width * fb_height * 4` bytes).
+/// Allocates a fresh opaque-black (`[0, 0, 0, 255]`) RGBA framebuffer.
+fn alloc_rgba_buffer(width: u16, height: u16) -> Vec<u8> {
+    let fb_bytes = (width as usize) * (height as usize) * 4;
+    let mut rgba = vec![0u8; fb_bytes];
+    // Alpha channel is constant 255 — fill it once; Raw rect copies only
+    // touch the RGB bytes.
+    for px in rgba.chunks_exact_mut(4) {
+        px[3] = 255;
+    }
+    rgba
+}
+
+/// Reads a `FramebufferUpdate` message, decoding Raw, CopyRect, and
+/// DesktopSize rectangles into `rgba` (a full-frame RGBA buffer of
+/// `(*width) * (*height) * 4` bytes).
 ///
 /// Appends each updated rectangle as `[x, y, w, h]` to `dirty_rects`.
-fn read_framebuffer_update(
-    stream: &mut TcpStream,
-    fb_width: u32,
-    rgba: &mut [u8],
+/// Returns `Ok(true)` if a `DesktopSize` pseudo-encoding resized the
+/// framebuffer (in which case `*non_incremental` is set to `true`).
+fn read_framebuffer_update<R: Read>(
+    stream: &mut R,
+    width: &mut u16,
+    height: &mut u16,
+    rgba: &mut Vec<u8>,
     dirty_rects: &mut Vec<[u32; 4]>,
-) -> std::io::Result<()> {
+    non_incremental: &mut bool,
+) -> std::io::Result<bool> {
     // 1 byte padding + 2 bytes number-of-rectangles.
     let mut header = [0u8; 3];
     stream.read_exact(&mut header)?;
     let n_rects = u16::from_be_bytes([header[1], header[2]]);
+    let mut resized = false;
 
     for _ in 0..n_rects {
         // Rectangle header: x, y, width, height (2 bytes each), then 4-byte
@@ -475,8 +507,10 @@ fn read_framebuffer_update(
 
         let x = u16::from_be_bytes([rect_header[0], rect_header[1]]) as u32;
         let y = u16::from_be_bytes([rect_header[2], rect_header[3]]) as u32;
-        let w = u16::from_be_bytes([rect_header[4], rect_header[5]]) as u32;
-        let h = u16::from_be_bytes([rect_header[6], rect_header[7]]) as u32;
+        let rect_w = u16::from_be_bytes([rect_header[4], rect_header[5]]);
+        let rect_h = u16::from_be_bytes([rect_header[6], rect_header[7]]);
+        let w = rect_w as u32;
+        let h = rect_h as u32;
         let encoding = i32::from_be_bytes([
             rect_header[8],
             rect_header[9],
@@ -486,10 +520,12 @@ fn read_framebuffer_update(
 
         match encoding {
             ENCODING_RAW => {
+                let fb_width = *width as u32;
                 read_raw_rect(stream, fb_width, rgba, x, y, w, h)?;
                 dirty_rects.push([x, y, w, h]);
             }
             ENCODING_COPY_RECT => {
+                let fb_width = *width as u32;
                 // 4 bytes: source x, source y.
                 let mut src_buf = [0u8; 4];
                 stream.read_exact(&mut src_buf)?;
@@ -498,9 +534,20 @@ fn read_framebuffer_update(
                 copy_rect_rect(rgba, fb_width, src_x, src_y, x, y, w, h);
                 dirty_rects.push([x, y, w, h]);
             }
+            ENCODING_DESKTOP_SIZE => {
+                if rect_w > 0 && rect_h > 0 && rect_w <= MAX_DESKTOP_DIM && rect_h <= MAX_DESKTOP_DIM
+                {
+                    *width = rect_w;
+                    *height = rect_h;
+                    *rgba = alloc_rgba_buffer(rect_w, rect_h);
+                    dirty_rects.clear();
+                    *non_incremental = true;
+                    resized = true;
+                }
+            }
             _ => {
-                // Unsupported encoding — we only negotiated Raw and CopyRect,
-                // so this should not happen. Bail out.
+                // Unsupported encoding — we only negotiated CopyRect, Raw,
+                // and DesktopSize, so this should not happen. Bail out.
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
                     format!("unsupported VNC encoding: {}", encoding),
@@ -508,7 +555,7 @@ fn read_framebuffer_update(
             }
         }
     }
-    Ok(())
+    Ok(resized)
 }
 
 /// Reads a Raw-encoding rectangle from the wire into the RGBA framebuffer.
@@ -516,8 +563,8 @@ fn read_framebuffer_update(
 /// The server sends pixels as `[R, G, B, pad]` bytes (little-endian 32-bpp
 /// with shifts R=0, G=8, B=16). We copy R, G, B and leave the alpha byte
 /// (already 255) untouched.
-fn read_raw_rect(
-    stream: &mut TcpStream,
+fn read_raw_rect<R: Read>(
+    stream: &mut R,
     fb_width: u32,
     rgba: &mut [u8],
     x: u32,
@@ -693,5 +740,45 @@ mod tests {
         let p32 = &rgba[((2 * fb_width + 3) * 4) as usize..][..4];
         assert_eq!(p32[0], 20);
         assert_eq!(p32[3], 255);
+    }
+
+    #[test]
+    fn desktop_size_resizes_framebuffer_and_requests_non_incremental() {
+        let mut width: u16 = 640;
+        let mut height: u16 = 480;
+        let mut rgba = alloc_rgba_buffer(width, height);
+        let mut dirty_rects: Vec<[u32; 4]> = Vec::new();
+        let mut non_incremental = false;
+
+        // Build a FramebufferUpdate payload (after the 1-byte message type):
+        //   1 byte padding, 2 bytes n_rects = 1,
+        //   rect: x=0, y=0, w=1920, h=720, encoding = ENCODING_DESKTOP_SIZE (-223).
+        let mut wire = Vec::with_capacity(15);
+        wire.push(0); // padding
+        wire.extend_from_slice(&1u16.to_be_bytes()); // n_rects = 1
+        wire.extend_from_slice(&0u16.to_be_bytes()); // x
+        wire.extend_from_slice(&0u16.to_be_bytes()); // y
+        wire.extend_from_slice(&1920u16.to_be_bytes()); // width
+        wire.extend_from_slice(&720u16.to_be_bytes()); // height
+        wire.extend_from_slice(&ENCODING_DESKTOP_SIZE.to_be_bytes()); // -223
+
+        let mut cursor = wire.as_slice();
+        let resized = read_framebuffer_update(
+            &mut cursor,
+            &mut width,
+            &mut height,
+            &mut rgba,
+            &mut dirty_rects,
+            &mut non_incremental,
+        )
+        .expect("DesktopSize update should parse cleanly");
+
+        assert!(resized);
+        assert_eq!((width, height), (1920, 720));
+        assert_eq!(rgba.len(), 1920 * 720 * 4);
+        assert_eq!(&rgba[0..4], &[0, 0, 0, 255]);
+        assert_eq!(&rgba[rgba.len() - 4..], &[0, 0, 0, 255]);
+        assert!(non_incremental);
+        assert!(dirty_rects.is_empty());
     }
 }

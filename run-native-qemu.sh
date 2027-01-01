@@ -780,11 +780,19 @@ case ${NAC_BOOT_SPLASH:-} in
 esac
 boot_splash=0
 boot_splash_source=default
-if [ "$display" = none ]; then
-    # Never, under any flag: headless framebuffer measurements stay untouched.
+if [ "$display" = none ] && [ -z "${NAC_NATIVE_VNC:-}" ]; then
+    # Never on pure headless lanes: headless framebuffer measurements stay untouched.
     boot_splash_source=headless
     if [ "${NAC_BOOT_SPLASH:-}" = 1 ]; then
         echo 'run-native-qemu.sh: NAC_BOOT_SPLASH=1 ignored on a headless lane (boot_splash=0)' >&2
+    fi
+elif [ "$display" = none ] && [ -n "${NAC_NATIVE_VNC:-}" ]; then
+    # Embedded workspace lane (launcher-rune): VNC IS the user's headed display.
+    boot_splash=1
+    boot_splash_source=vnc-embedded
+    if [ "${NAC_BOOT_SPLASH:-}" = 0 ]; then
+        boot_splash=0
+        boot_splash_source=env
     fi
 else
     boot_splash=1

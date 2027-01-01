@@ -186,11 +186,10 @@ fn titlebar_strip(inset: f32) -> El {
     row()
         .key("titlebar-strip")
         .w_full()
-        .h(44.0)
+        .h(48.0)
         .fill(theme::surface_subtle())
         .window_drag()
         .center_y()
-        .pt(4.0)
         .pl(left)
         .pr(theme::GUTTER)
         .child(
@@ -200,15 +199,16 @@ fn titlebar_strip(inset: f32) -> El {
         )
 }
 
-/// 30px draggable traffic-light strip for the embedded Workspace view
-/// (Task D) — same pattern as `titlebar_strip` but shorter, so the VM
-/// display gets maximum vertical room in the 1280×780 window.
+/// 48px draggable traffic-light strip for the embedded Workspace view
+/// (Task D) — matches `titlebar_strip` so the title center (24pt) aligns
+/// pixel-perfectly with the traffic lights' vertical center (17 + 7 = 24pt).
 fn workspace_strip(inset: f32) -> El {
     let left = (inset + 14.0).max(theme::GUTTER);
     row()
         .key("workspace-strip")
         .w_full()
-        .h(30.0)
+        .h(48.0)
+        .fill(theme::surface_subtle())
         .window_drag()
         .center_y()
         .pl(left)

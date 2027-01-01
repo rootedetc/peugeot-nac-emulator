@@ -416,7 +416,8 @@ pub struct AppState {
     pub vm_screen: rune::Pixels,
     /// VNC client connected to the embedded QEMU display (Task D).
     pub vnc: Option<crate::vnc::VncClient>,
-    /// Workspace logs drawer open state (Task D).
+    /// Workspace logs drawer open state (Task D). Defaults to open so the
+    /// live emulator log is visible the moment the workspace appears.
     pub workspace_logs_open: bool,
     /// Pending window resize, applied in [`poll`] via `Tx::resize_window`
     /// (Task D: 1280×780 on workspace entry, theme size on exit).
@@ -525,7 +526,7 @@ impl AppState {
             controls: ControlsState::default(),
             vm_screen: rune::Pixels::new(),
             vnc: None,
-            workspace_logs_open: false,
+            workspace_logs_open: true,
             pending_window_size: None,
             last_auto_size: None,
             setup_status: SetupStatus {
@@ -1179,10 +1180,16 @@ impl AppState {
 
     /// Exact target window size for the current view and state, measured via
     /// Rune's headless `Runtime` (`scroll_max_f64("workspace") == Some((0, 0))`)
-    /// plus ~12–14px breathing room and macOS integrated-titlebar inset
-    /// (+38px `titlebar_strip` on Main, +26px `header-top` on tool views).
+    /// plus ~12pt breathing room. Main-view heights are measured with the
+    /// 48pt `titlebar_strip` rendered — the same strip the macOS host renders
+    /// (host `titlebar_inset` > 0 in windowed mode, full-size content view) —
+    /// so the measured minimum fitting height is the window height itself and
+    /// no separate titlebar inset is added. Each Main target also sits inside
+    /// the layout regime it was measured in: the view renders compact below
+    /// 660pt and reveals the file-row hints from 710pt, which changes the
+    /// content height at both boundaries. Tool views keep the macOS
+    /// `header-top` inset (+26pt).
     pub fn target_window_size(&self) -> (f32, f32) {
-        const MAC_MAIN_INSET: f32 = if cfg!(target_os = "macos") { 38.0 } else { 0.0 };
         const MAC_TOOL_INSET: f32 = if cfg!(target_os = "macos") { 26.0 } else { 0.0 };
 
         if self.view == View::Workspace {
@@ -1194,17 +1201,67 @@ impl AppState {
         let h = match self.view {
             View::Workspace => 780.0,
             View::Main => {
-                let base = if !self.setup_status.firmware_ready {
-                    574.0 // measured 562 + 12px breathing room
-                } else if matches!(
-                    self.qemu_health,
-                    Some(QemuHealth::Outdated(_) | QemuHealth::MissingPatches(_))
-                ) {
-                    754.0 // measured 742 (with full files section) + 12px breathing room
+                let fast = self.config.arch == EmulationArch::FastUsermode;
+                let running = self.emu_proc.snapshot().running;
+                let building = self.build_proc.snapshot().running;
+                let emu_failed = self
+                    .emu_proc
+                    .snapshot()
+                    .exit_code
+                    .is_some_and(|code| code != 0);
+                let health_bad = !fast
+                    && matches!(
+                        self.qemu_health,
+                        Some(QemuHealth::Outdated(_) | QemuHealth::MissingPatches(_))
+                    );
+                // views::main::unified_banner renders a banner for
+                // error_message, or for bad QEMU health while idle on a ready
+                // native setup. Banner space is sized at the measured 81.25pt
+                // QEMU-health banner, which also covers the 63.25pt
+                // error-message banner; banner states use the roomy regime
+                // (file-row hints visible), matching the full-files-section
+                // design. Longer free-form error text can still scroll.
+                let banner = self.error_message.is_some()
+                    || (health_bad && !running && !building && self.setup_status.firmware_ready);
+                // Branch order mirrors views::main::session's hero priority.
+                // Every value = exact measured minimum fitting height + 12pt.
+                if running {
+                    if banner { 766.75 } else { 685.5 } // measured 754.75 / 673.5
+                } else if building {
+                    if banner { 822.5 } else { 741.25 } // measured 810.5 / 729.25
+                } else if !self.setup_status.firmware_ready {
+                    // Compact is forced (!firmware_ready), so content height is
+                    // regime-independent. Empty hides the Assets row; the
+                    // warning state (folder configured but invalid) shows it.
+                    let empty =
+                        crate::views::main::assets_unconfigured(self, &self.setup_status);
+                    match (empty, banner) {
+                        (true, false) => 624.5,   // measured 612.5
+                        (true, true) => 705.75,   // measured 693.75
+                        (false, false) => 661.5,  // measured 649.5
+                        (false, true) => 742.75,  // measured 730.75
+                    }
+                } else if fast
+                    && (self.probing || !self.fast_probe.as_ref().is_some_and(|p| p.ready))
+                {
+                    // Fast prerequisite hero; compact is forced (fast without
+                    // a ready probe), so content height is regime-independent.
+                    if banner { 686.5 } else { 605.25 } // measured 674.5 / 593.25
+                } else if fast || self.setup_status.action_state == ActionState::Ready {
+                    if emu_failed {
+                        // "Emulator exited with code N" hero. Without a banner
+                        // the compact regime cannot hold 12pt of slack without
+                        // crossing 660pt, so this uses the 660–710pt regime.
+                        if banner { 818.75 } else { 673.5 } // measured 806.75 / 661.5
+                    } else if banner {
+                        771.5 // measured 759.5 (roomy regime, hints visible)
+                    } else {
+                        614.25 // measured 602.25 (compact regime)
+                    }
                 } else {
-                    576.0 // measured 564 + 12px breathing room
-                };
-                base + MAC_MAIN_INSET
+                    // Native MissingQemu: "Build patched QEMU" hero.
+                    if banner { 836.75 } else { 691.5 } // measured 824.75 / 679.5
+                }
             }
             View::Setup => {
                 let base = if self.setup_report.is_some() {
@@ -1484,6 +1541,7 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
     if s.last_auto_size != Some(target) {
         s.last_auto_size = Some(target);
         tx.resize_window(target);
+        tx.center_window();
         changed = true;
     }
 
@@ -1546,6 +1604,62 @@ mod workspace_tests {
         rt
     }
 
+    /// Ready native state shared by the Main-view sizing tests.
+    fn ready_state(s: &mut AppState) {
+        s.setup_status.action_state = ActionState::Ready;
+        s.setup_status.firmware_ready = true;
+        s.setup_status.qemu_ready = true;
+        s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+        s.qemu_health = Some(QemuHealth::Current);
+    }
+
+    /// Simulate a finished emulator run that exited with code 1: spawns a real
+    /// short-lived child so `ManagedProcess` reaps a genuine exit code.
+    fn failed_run(s: &mut AppState) {
+        let argv = vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            "exit 1".to_string(),
+        ];
+        s.emu_proc
+            .spawn(&argv, &HashMap::new(), std::env::temp_dir().as_path())
+            .expect("spawn failing run");
+        for _ in 0..400 {
+            if !s.emu_proc.is_running() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(s.emu_proc.snapshot().exit_code, Some(1));
+    }
+
+    /// Simulate a running emulator (real child, SIGTERM'd on drop).
+    fn running_run(s: &mut AppState) {
+        let argv = vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            "sleep 30".to_string(),
+        ];
+        s.emu_proc
+            .spawn(&argv, &HashMap::new(), std::env::temp_dir().as_path())
+            .expect("spawn running emu");
+        assert!(s.emu_proc.snapshot().running);
+    }
+
+    /// Simulate a running QEMU build (real child, SIGTERM'd on drop).
+    fn running_build(s: &mut AppState) {
+        let argv = vec![
+            "/bin/sh".to_string(),
+            "-c".to_string(),
+            "sleep 30".to_string(),
+        ];
+        s.build_proc
+            .spawn(&argv, &HashMap::new(), std::env::temp_dir().as_path())
+            .expect("spawn running build");
+        s.show_build = true;
+        assert!(s.build_proc.snapshot().running);
+    }
+
     /// The footer status line's text, keyed "footer-message" in the shell.
     fn footer_text(rt: &Runtime<AppState>) -> String {
         rt.elements()
@@ -1572,7 +1686,18 @@ mod workspace_tests {
         rt.frame(0.);
         assert!(rt.find("banner-rebuild").is_some());
         assert!(rt.find("hooks-choose").is_some());
-        assert_fits(&rt);
+        // The banner state's measured minimum (759.5pt) sits above the default
+        // 756pt window; the app auto-sizes to the state target on the next
+        // poll, so verify the target size fits rather than holding the fixed
+        // default height for a state the app immediately resizes away from.
+        let target = rt.state.target_window_size();
+        let sized = workspace_with(target, |s| {
+            ready_state(s);
+            s.qemu_health = Some(QemuHealth::Outdated(
+                "executable or patch set differs from this app".into(),
+            ));
+        });
+        assert_fits(&sized);
         rt.click("logs-toggle");
         assert!(rt.state.logs_open);
         rt.click("logs-toggle");
@@ -1631,20 +1756,49 @@ mod workspace_tests {
             s.setup_status.action_state = ActionState::SetupRequired;
         });
         verify_state("Main ready", |s| {
-            s.setup_status.action_state = ActionState::Ready;
-            s.setup_status.firmware_ready = true;
-            s.setup_status.qemu_ready = true;
-            s.config.firmware_dir = "~/PSA-NAC-Assets".into();
-            s.qemu_health = Some(QemuHealth::Current);
+            ready_state(s);
         });
         verify_state("Main ready + Outdated", |s| {
-            s.setup_status.action_state = ActionState::Ready;
-            s.setup_status.firmware_ready = true;
-            s.setup_status.qemu_ready = true;
-            s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+            ready_state(s);
             s.qemu_health = Some(QemuHealth::Outdated(
                 "executable or patch set differs from this app".into(),
             ));
+        });
+        verify_state("Main warning (folder invalid)", |s| {
+            s.config.firmware_dir = "/nonexistent/assets".into();
+            s.setup_status.action_state = ActionState::MissingFirmware;
+            s.setup_status.firmware_issues =
+                vec!["missing or empty boot artifact: zImage".to_string()];
+            s.setup_status.qemu_ready = true;
+            s.qemu_health = Some(QemuHealth::Current);
+        });
+        verify_state("Main ready + error exit", |s| {
+            ready_state(s);
+            failed_run(s);
+        });
+        verify_state("Main ready + Outdated + error exit", |s| {
+            ready_state(s);
+            s.qemu_health = Some(QemuHealth::Outdated(
+                "executable or patch set differs from this app".into(),
+            ));
+            failed_run(s);
+        });
+        verify_state("Main ready + error message banner", |s| {
+            ready_state(s);
+            s.error_message = Some("Folder picker failed: denied".into());
+        });
+        verify_state("Main missing QEMU", |s| {
+            s.setup_status.action_state = ActionState::MissingQemu;
+            s.setup_status.firmware_ready = true;
+            s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+        });
+        verify_state("Main running", |s| {
+            ready_state(s);
+            running_run(s);
+        });
+        verify_state("Main building", |s| {
+            ready_state(s);
+            running_build(s);
         });
         verify_state("Setup online expanded", |s| {
             s.view = View::Setup;
@@ -1698,6 +1852,90 @@ mod workspace_tests {
         s.logs_open = false;
         s.view = View::Workspace;
         assert_eq!(s.target_window_size(), (1280.0, 780.0));
+    }
+
+    /// Locks the exact headless-measured Main-view minima behind
+    /// `target_window_size`: every target is the measured minimum fitting
+    /// window height (660pt wide, 48pt titlebar strip rendered — the same
+    /// strip the macOS host renders) plus 12pt of breathing room. Measured
+    /// with `Runtime::elements` rects: content height vs the "workspace"
+    /// scroll viewport at each layout regime (compact <660pt, hints ≥710pt).
+    #[test]
+    fn main_view_targets_are_measured_minima_plus_twelve() {
+        fn target(configure: impl Fn(&mut AppState)) -> f32 {
+            let mut probe = AppState::initial(
+                LauncherConfig::default(),
+                PathBuf::new(),
+                PathBuf::new(),
+                None,
+            );
+            configure(&mut probe);
+            probe.target_window_size().1
+        }
+        // (label, measured minimum, expected target = minimum + 12)
+        let cases: Vec<(&str, f32, f32, Box<dyn Fn(&mut AppState)>)> = vec![
+            ("empty setup", 612.5, 624.5, Box::new(|s| {
+                s.setup_status.action_state = ActionState::SetupRequired;
+            })),
+            ("warning (folder invalid)", 649.5, 661.5, Box::new(|s| {
+                s.config.firmware_dir = "/nonexistent/assets".into();
+                s.setup_status.action_state = ActionState::MissingFirmware;
+                s.setup_status.firmware_issues =
+                    vec!["missing or empty boot artifact: zImage".to_string()];
+                s.setup_status.qemu_ready = true;
+                s.qemu_health = Some(QemuHealth::Current);
+            })),
+            ("ready + Current", 602.25, 614.25, Box::new(ready_state)),
+            ("ready + Outdated banner", 759.5, 771.5, Box::new(|s| {
+                ready_state(s);
+                s.qemu_health = Some(QemuHealth::Outdated(
+                    "executable or patch set differs from this app".into(),
+                ));
+            })),
+            ("ready + MissingPatches banner", 759.5, 771.5, Box::new(|s| {
+                ready_state(s);
+                s.qemu_health = Some(QemuHealth::MissingPatches(
+                    "executable or patch set differs from this app".into(),
+                ));
+            })),
+            ("error exit + Current", 661.5, 673.5, Box::new(|s| {
+                ready_state(s);
+                failed_run(s);
+            })),
+            ("error exit + Outdated banner", 806.75, 818.75, Box::new(|s| {
+                ready_state(s);
+                s.qemu_health = Some(QemuHealth::Outdated(
+                    "executable or patch set differs from this app".into(),
+                ));
+                failed_run(s);
+            })),
+            ("missing QEMU", 679.5, 691.5, Box::new(|s| {
+                s.setup_status.action_state = ActionState::MissingQemu;
+                s.setup_status.firmware_ready = true;
+                s.config.firmware_dir = "~/PSA-NAC-Assets".into();
+            })),
+            ("running", 673.5, 685.5, Box::new(|s| {
+                ready_state(s);
+                running_run(s);
+            })),
+            ("building", 729.25, 741.25, Box::new(|s| {
+                ready_state(s);
+                running_build(s);
+            })),
+            ("fast probing", 593.25, 605.25, Box::new(|s| {
+                ready_state(s);
+                s.config.arch = EmulationArch::FastUsermode;
+                s.probing = true;
+            })),
+        ];
+        for (label, measured, expected, configure) in cases {
+            assert_eq!(
+                expected,
+                measured + 12.0,
+                "{label}: target must be measured minimum + 12pt"
+            );
+            assert_eq!(target(configure), expected, "{label}");
+        }
     }
 
     #[test]
