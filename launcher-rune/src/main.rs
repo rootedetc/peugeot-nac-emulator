@@ -223,12 +223,6 @@ fn header(s: &AppState, inset: f32) -> El {
                 .color(theme::ink()),
         )
         .child(el().grow(1.));
-    if s.view == View::Settings && !s.logs_open {
-        title_row = title_row.child(
-            chrome_button_sm("settings-logs", "Logs")
-                .on_press(AppState::act_toggle_logs),
-        );
-    }
     title_row = title_row.child(
         chrome_button_sm("header-back", "Back")
             .on_press(AppState::act_back),
