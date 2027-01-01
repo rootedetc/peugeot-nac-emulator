@@ -1,48 +1,89 @@
 <div align="center">
 
-<img src="packaging/assets/icon.png" alt="PSA NAC Emulator icon" width="88" />
+<img src="packaging/assets/icon.png" alt="PSA NAC Emulator icon" width="84" />
 
 <h1>PSA NAC Emulator</h1>
 
 <p>
   <b>Run a real Peugeot / PSA NAC Wave 4 infotainment unit on your Mac or Linux PC.</b>
-  <br>
-  Boots the unmodified ARM Linux kernel, <code>systemd</code>, Wayland compositor, and Qt5 apps on a patched QEMU 11.1.4 i.MX6 model.
+  <br />
+  Unmodified ARM Linux kernel, <code>systemd</code>, Wayland, and Qt5 apps on patched QEMU 11.1.4.
+</p>
+
+<p>
+  <a href="https://github.com/rootedetc/psa-nac-emulation/releases/tag/v0.8.0"><img src="https://img.shields.io/badge/release-v0.8.0-1d4ed8?style=flat-square" alt="Release v0.8.0" /></a>
+  <img src="https://img.shields.io/badge/platform-macOS%20ARM64%20%7C%20Linux%20x86__64%20%2F%20aarch64-334155?style=flat-square" alt="Supported platforms" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-16a34a?style=flat-square" alt="License GPL-3.0-or-later" /></a>
 </p>
 
 <p>
   <a href="#download">Download</a>
-  <span> · </span>
-  <a href="#getting-started">Getting Started</a>
-  <span> · </span>
-  <a href="#status">Status</a>
-  <span> · </span>
-  <a href="#developers">Developers</a>
-  <span> · </span>
+  &nbsp;·&nbsp;
+  <a href="#quick-start">Quick Start</a>
+  &nbsp;·&nbsp;
+  <a href="#modes">Modes</a>
+  &nbsp;·&nbsp;
+  <a href="#features">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#carplay--android-auto">CarPlay &amp; AA</a>
+  &nbsp;·&nbsp;
+  <a href="#build-from-source">Build</a>
+  &nbsp;·&nbsp;
   <a href="#credits">Credits</a>
 </p>
 
 </div>
 
+---
+
+## Screenshots
+
+### Emulator running (`1920×720`)
+
 <p align="center">
-  <img src="docs/img/home-carousel.png" alt="NAC Wave 4 six-tile HOME carousel" width="100%" />
+  <img src="docs/img/home-carousel.png" alt="PSA NAC Wave 4 six-tile HOME carousel running in the emulator" width="100%" />
 </p>
 
 <p align="center">
-  <img src="docs/img/climate.png" alt="Climate control UI" width="49%" />
-  <img src="docs/img/settings.png" alt="Settings and user profiles UI" width="49%" />
+  <img src="docs/img/climate.png" alt="NAC Wave 4 Climate control screen running in the emulator" width="49%" />
+  <img src="docs/img/settings.png" alt="NAC Wave 4 Settings and user profiles screen running in the emulator" width="49%" />
 </p>
 
 <p align="center">
-  <sub>Unmodified 1920×720 frames rendered directly by the shipped head-unit software inside the emulator. No firmware, keys, or proprietary assets are included in this repository.</sub>
+  <sub>Genuine 1920×720 frames rendered directly by the shipped head-unit software. No firmware, keys, or proprietary assets are bundled.</sub>
 </p>
+
+### Desktop launcher (`v0.8.0`)
+
+<table align="center">
+  <tr>
+    <th width="33%">Home</th>
+    <th width="33%">Controls</th>
+    <th width="33%">Settings</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/img/rune-main.png" alt="Rune launcher Home screen" width="100%" /></td>
+    <td valign="top"><img src="docs/img/rune-controls.png" alt="Rune launcher Controls screen with front panel, steering wheel, and BSI climate controls" width="100%" /></td>
+    <td valign="top"><img src="docs/img/rune-settings.png" alt="Rune launcher Settings screen with CarPlay, Android Auto, and MFi certificate and key pickers" width="100%" /></td>
+  </tr>
+</table>
 
 <details>
-<summary><b>Rune launcher</b> — native desktop companion (Main &amp; guided asset setup)</summary>
+<summary><b>More views</b> — Unified workspace, asset setup, and Fast mode welcome frame</summary>
+
+<br />
 
 <p align="center">
-  <img src="docs/img/rune-main.png" alt="Rune launcher main view" width="49%" />
-  <img src="docs/img/rune-setup.png" alt="Rune launcher guided asset setup view" width="49%" />
+  <img src="docs/img/rune-workspace.png" alt="Rune launcher unified 1280×780 workspace with display bezel, BSI telemetry, quick controls, and selectable Logs drawer" width="100%" />
+  <br />
+  <sub>Unified <code>1280×780</code> workspace (display bezel, BSI telemetry, quick controls, selectable/copyable Logs drawer)</sub>
+</p>
+
+<p align="center">
+  <img src="docs/img/rune-setup.png" alt="Rune launcher Asset setup view" width="49%" />
+  <img src="docs/img/fast-welcome.png" alt="Experimental Fast mode 1920×720 Peugeot welcome frame" width="49%" />
+  <br />
+  <sub>Left: guided Asset setup · Right: experimental Fast mode <code>1920×720</code> welcome frame (interactive HOME still WIP)</sub>
 </p>
 
 </details>
@@ -51,16 +92,18 @@
 
 ## Download
 
-Pick the installer for your machine. Each release package bundles the **native Rune/Rust launcher** (no Python required) and our patched **QEMU 11.1.4** binary.
+Each release bundles the **native Rune/Rust launcher** (no Python required) and patched **QEMU 11.1.4**.
 
 | Platform | Package | Install |
 | --- | --- | --- |
 | **macOS** (Apple Silicon) | [PSA-NAC-Emulator-macos-arm64.dmg](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-macos-arm64.dmg) | Drag **PSA NAC Emulator.app** into **Applications** |
-| **Linux** (x86_64) | [PSA-NAC-Emulator-linux-x86_64.AppImage](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-linux-x86_64.AppImage) | `chmod +x` and run |
-| **Linux** (aarch64) | [PSA-NAC-Emulator-linux-aarch64.AppImage](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-linux-aarch64.AppImage) | `chmod +x` and run |
+| **Linux** (`x86_64`) | [PSA-NAC-Emulator-linux-x86_64.AppImage](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-linux-x86_64.AppImage) | `chmod +x` and run |
+| **Linux** (`aarch64`) | [PSA-NAC-Emulator-linux-aarch64.AppImage](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/PSA-NAC-Emulator-linux-aarch64.AppImage) | `chmod +x` and run |
+
+> Windows and Intel Macs are outside the current support matrix. On macOS, first launch may require **System Settings → Privacy & Security → Open Anyway**.
 
 <details>
-<summary>Raw patched QEMU 11.1.4 archives & checksums</summary>
+<summary>Raw patched QEMU 11.1.4 archives &amp; checksums</summary>
 
 - [nac-qemu-macos-arm64.tar.gz](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/nac-qemu-macos-arm64.tar.gz)
 - [nac-qemu-linux-x86_64.tar.gz](https://github.com/rootedetc/psa-nac-emulation/releases/latest/download/nac-qemu-linux-x86_64.tar.gz)
@@ -73,65 +116,58 @@ Extract into `$HOME` (`tar -xzf nac-qemu-<platform>.tar.gz -C "$HOME"`) to insta
 
 ---
 
-## Quick start
+## Quick Start
 
-The desktop release supports **macOS on Apple Silicon** and **Linux on x86_64 or aarch64**. Windows and Intel Macs are outside the current support matrix.
+1. **Open the launcher** from [Download](#download). On Linux, run `chmod +x PSA-NAC-Emulator-linux-*.AppImage && ./PSA-NAC-Emulator-linux-*.AppImage`.
+2. **Set up your NAC assets** — choose **Set up automatically** and point **Output** to a folder (default `~/PSA-NAC-Assets`). The guided pipeline downloads the official public Wave 4 update (~6.3 GB), verifies SHA-256, decrypts with the public community key (fetched at runtime, never bundled), unpacks the UBIFS rootfs, and shows live progress (`% | GB | MB/s | ETA`). Alternatively, select an already-extracted Wave 4 tree or an already-prepared folder. See [docs/DUMP.md](docs/DUMP.md) for the full guide and CLI usage.
+3. **Launch in Native mode** (the recommended default). Allow ~5 minutes for the first cold boot; subsequent snapshot resumes take ~4 seconds. QEMU runs in snapshot mode so base firmware images stay untouched.
 
-### 1. Open the launcher
-
-- **macOS:** Open the DMG from [Download](#download), drag **PSA NAC Emulator.app** into **Applications**, and open it. On first launch, macOS may require **System Settings → Privacy & Security → Open Anyway**.
-- **Linux:** Run `uname -m` if you’re unsure which AppImage to download. In the directory containing the download, make the matching file executable and run it. For x86_64, use the commands below. For ARM64, use the filename ending in `linux-aarch64.AppImage`. [Download](#download)
-
-  ```sh
-  chmod +x PSA-NAC-Emulator-linux-x86_64.AppImage
-  ./PSA-NAC-Emulator-linux-x86_64.AppImage
-  ```
-
-### 2. Prepare or choose your NAC assets
-
-You have two options:
-
-- **Online pipeline (recommended):** click **Set up assets** → set an **Output** folder → click **Download && prepare from official update**. This downloads the official public Wave 4 update tar (~6.3 GB), verifies it, decrypts the SWL files with the public community key, unpacks the UBIFS rootfs, and prepares everything automatically. Requires `python3`, `openssl`, `curl`, and `ubi_reader` (`pip3 install ubi_reader`). Takes 30–60 minutes.
-- **Existing extracted tree:** click **Prepare…** (or **Set up assets**), choose the source folder containing `firmware/w4-44.07.33.32/` with its `extract/` and `unpacked/` trees, choose a separate empty output folder, then click **Prepare assets**.
-- **Already prepared:** click **Choose…** and select the folder containing `firmware/`, `emulator-rt/`, and `tools/` together.
-
-The default output is `$HOME/PSA-NAC-Assets`. Preparation never modifies the source. Missing proprietary runtime payloads are reported rather than fabricated. See the [complete setup guide](docs/DUMP.md) for step-by-step instructions, CLI usage, prerequisites, and troubleshooting.
-
-### 3. Launch
-
-Leave the architecture on **Native (Full Fidelity)** (the default, working mode), then click **Launch**. Allow several minutes for the first cold boot to reach the home screen. QEMU snapshot mode preserves the base firmware image.
-
-> **Fast mode** is experimental: the `1920×720` welcome frame is verified, while interactive HOME navigation and touch input are still a work in progress.
+> **Fast mode** is experimental: the `1920×720` welcome frame is verified, while interactive HOME navigation, touch input, and packaged startup are still a work in progress.
 
 ---
 
-## Status
+## Modes
 
-| Area | Status | Notes |
-| --- | :---: | --- |
-| **Graphics & Display** | Working | 100% hardware-offloaded 2D (`nac-gal2d`) on macOS Cocoa and Linux SDL2 |
-| **Cold Boot & Snapshots** | Working | ~5 min cold boot on Apple Silicon TCG, ~4 s resume via `savevm` / `loadvm` |
-| **Shipped HMI Apps** | Partial | All 7 apps have rendered real pixels (Radio, Climate, Drive, Phone, Apps, Settings, Nav); intermittent black-centre surface race and single-boot 6/6 still open |
-| **Radio & USB Media** | Working | Live FM UI, presets/list/tuning, and USB MP3 indexing via `--usb-mp3`; live audio sink routing still in progress |
-| **Connectivity & Nav** | Partial | Bluetooth, Wi-Fi, CarPlay, and Nav D-Bus services start cleanly; Phone UI still shows disconnected; CarPlay stays dim without a device; map tiles need owner `PSA.NKS` |
-| **Controls & Cockpit** | Partial | 18 steering-wheel/front-panel/rotary controls, 6 BSI callbacks, and ported PySide6 `cockpit/` UI with paced CAN bridge; not yet live-boot verified |
-| **Compat Shims** | Added | `vlowstub`, gyro sleep clamp, `luc` compat, ERG default fallback, `SensorDataTx` probe, and opt-in `--light` flag; guest-boot verification pending |
-| **Fast Mode (Usermode)** | Experimental | `1920×720` welcome frame verified; interactive HOME and touch input still WIP |
-| **Platform** | Open | Live Linux SDL2 re-verification pending |
-
-> **Scope:** `vehicle_tested=false`, `installable=false` — desktop emulation and emulator evidence only.
+| Mode | Fidelity | Measured boot | Best for | Status |
+| --- | --- | --- | --- | --- |
+| **Native · Full OS** *(default)* | Full ARMv7 kernel, `systemd`, Wayland, Qt5 apps | **~5 min** (`297–380 s`) | Complete head-unit emulation & testing | Working |
+| **Native · Light** (`--light`) | Full stack minus SWL installer & MirrorLink | Faster cold boot | Lighter day-to-day testing | Available *(opt-in)* |
+| **Native · Resume** (`--loadvm`) | Restores saved full-stack VM state | **~4 s** (`3.7–4.3 s`) | Instant restarts to HOME | Working |
+| **Fast · Hybrid** (`fast-usermode`) | Usermode hybrid (`HVF`/`KVM` + Wayland) | **~38 s** to welcome | Experimental fast-boot R&D | Experimental *(welcome frame only)* |
 
 ---
 
-## Developers
+## Features
 
-### Build from source
+- **Unified `1280×780` workspace** — embedded `1920×720` RFB/VNC display with Retina pointer mapping and `DesktopSize` resize, auto-started BSI telemetry, quick controls, and a collapsible, selectable/copyable Logs drawer with spam filtering.
+- **Hardware-offloaded 2D graphics** — 100% `nac-gal2d` offload (`sw=0`) on macOS Cocoa and Linux SDL2 *(live Linux SDL2 re-verify pending)*.
+- **Full head-unit app stack** — all 7 shipped apps have rendered real pixels (FM Radio, Climate, Drive, Phone, Apps, Settings, Navigation). *Intermittent black-centre surface race and single-boot 6/6 remain open.*
+- **Radio, media & audio** — live FM UI with presets/list/tuning, USB MP3 stick mounting (`--usb-mp3`), and live audio support (`--audio-live`). *Interactive sink routing still in progress.*
+- **Controls & BSI/CAN simulation** — 18 front-panel and steering-wheel keys, rotary knobs, climate toggles, and live CAN/BSI frame loop (plus optional PySide6 `cockpit/` UI).
+- **Merged Tux boot splash** — classic Linux Tux logo paired with a scrolling `[  OK  ]` / `[FAILED]` console and progress bar on `1920×720` `/dev/fb0`, handing off cleanly on the first non-black HMI frame.
+- **Snapshots & user hooks** — fast `savevm`/`loadvm` state resume and opt-in RAM-only `--guest-hook` scripts run after boot without modifying firmware bytes.
+- **Patch verification** — launcher validates QEMU binary and `tools/patches/*.patch` hashes before launch and offers one-click **Rebuild QEMU** when out of date.
+
+---
+
+## CarPlay & Android Auto
+
+- **Optional `f-io/LIVI` desktop backend** — launch and supervise a local LIVI session from **Settings → CarPlay & Android Auto** (runs in a separate host window; user-installed). No LIVI binaries, certificates, or keys are bundled.
+- **User-supplied MFi identity** — choose your own local `.p7b` certificate and `.pk8` private key in Settings (or via `NAC_CARPLAY_MFI_CERT` and `NAC_CARPLAY_MFI_KEY`). Paths are DER-header validated locally and never logged or committed.
+- **Wireless & USB notes**
+  - **macOS:** wireless CarPlay requires **LIVI Link**; direct USB passthrough is disabled because `IOUSBHost`/`usbmuxd` can retain devices.
+  - **Linux (opt-in):** pass `--usb-host VID:PID` (four hex digits each) on a native cold boot with `libusb` support and exclusive device access. Reserves `usb-bus.0` (omit USB audio, USB media, nav images, and VM save/load). Preview offline with `sh run-native-qemu.sh --print-config --usb-host 18d1:2d00`.
+- **Protocol harnesses** — `tools/carplay_phone_sim.py` (see [tools/carplay-wireless-harness/README.md](tools/carplay-wireless-harness/README.md)) and `tools/aa_harness.py`.
+
+---
+
+## Build from Source
 
 ```sh
 # 1. Build patched QEMU 11.1.4 into ~/nac-qemu-native
 sh tools/build_qemu_native.sh
 
-# 2. Check prerequisites and run offline tests (no QEMU booted)
+# 2. Verify prerequisites and run offline checks (no QEMU booted)
 python3 tools/check_assets.py --doctor
 sh tools/check_host.sh
 
@@ -140,45 +176,34 @@ NAC_QEMU_SLOTS=10 NAC_QEMU_SLOT_PREF=2 sh tools/qemu_gate.sh \
   ./run-native-qemu.sh --full
 ```
 
-Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--nav-map ./owner-map.img`, `--headless`, `--savevm DIR`, `--loadvm DIR`, `--help`.
+Common flags: `--light`, `--scale 2`, `--audio-live`, `--usb-mp3 ./music`, `--nav-map ./owner-map.img`, `--headless`, `--savevm DIR`, `--loadvm DIR`, `--guest-hook DIR`, `--help`.
 
-### CarPlay & Android Auto
+### Launchers & packaging
 
-- **Optional `f-io/LIVI` desktop integration:** the Rune launcher can supervise a local LIVI desktop session when installed. No LIVI software, MFi certificates, or keys are bundled.
-- **User-supplied local MFi identity:** provide your own local `.p7b` certificate and `.pk8` private key paths in the launcher settings or via `NAC_CARPLAY_MFI_CERT` and `NAC_CARPLAY_MFI_KEY`.
-- **macOS:** wireless CarPlay requires **LIVI Link**; USB passthrough is disabled on macOS because `IOUSBHost`/`usbmuxd` may retain devices.
-- **Linux USB passthrough (opt-in):** use `lsusb` to identify a single phone or adapter. With `libusb` support built into QEMU and user access to the device, append `--usb-host VID:PID` (four hex digits each) to the gated native command above. Preview offline with `sh run-native-qemu.sh --print-config --usb-host 18d1:2d00`. Connect only one matching device; the guest has direct access outside disk snapshot protection. This forces a cold boot and reserves `usb-bus.0` (omit USB audio, USB media, navigation images, and VM save/load). Android Open Accessory mode can change the USB ID on reconnect.
+| Component | Command / doc |
+| --- | --- |
+| **Rune launcher** *(default)* | `cargo build --release --manifest-path launcher-rune/Cargo.toml` |
+| **GPUI launcher** *(fallback)* | `cargo build --release --manifest-path launcher-rs/Cargo.toml` |
+| **Python launcher** *(optional)* | `python3 -m launcher.main` *(requires `PySide6`)* |
+| **Installers** (`.dmg` / `.AppImage`) | [packaging/README.md](packaging/README.md) |
+| **Cockpit UI** (`PySide6`) | [cockpit/PORT.md](cockpit/PORT.md) |
+| **Fast mode notes** | [docs/FAST-USERMODE.md](docs/FAST-USERMODE.md) |
+| **GLES bridge notes** | [docs/GLES-BRIDGE.md](docs/GLES-BRIDGE.md) |
 
+### Host prerequisites
 
-The desktop uses Cocoa on macOS and SDL2 on Linux. Headless mode is optional on Linux: the desktop defaults to SDL2 when a display is available (`DISPLAY` or `WAYLAND_DISPLAY`), and `--headless` only disables the window. `--savevm` / `--loadvm` work on both macOS and Linux (Linux supports an SDL2 window or `--headless`); snapshots are tied to the host OS, architecture, and QEMU build. Set `NAC_ASSETS` to the directory containing your firmware and staged tools. For optional quick controls, install `python3-tk` on Linux and run `/usr/bin/python3 tools/nac_quick_buttons.py`.
-
-### Launchers & Packaging
-
-Each package carries its release’s patches. The launcher checks the selected QEMU executable and the patch hashes before launch. If the build record is missing or differs, **Rebuild QEMU** installs a matching local build in `~/nac-qemu-native`. The build uses a separate source cache for each patch set. Install an updated app to receive newer patches.
-
-Emulator evidence only.
-
-
-- **Native Rune/Rust launcher (default):** `cargo build --release --manifest-path launcher-rune/Cargo.toml`
-- **Native GPUI/Rust launcher (fallback):** `cargo build --release --manifest-path launcher-rs/Cargo.toml`
-- **Python/PySide6 launcher:** `python3 -m launcher.main` *(optional; requires `PySide6`)*
-- **Desktop installers:** see [packaging/README.md](packaging/README.md) (`build_dmg.sh`, `build_appimage.sh`)
-- **Cockpit UI (PySide6):** see [cockpit/PORT.md](cockpit/PORT.md)
-
-### Host requirements
-
-- **macOS:** `brew install e2fsprogs` (plus `glib pixman meson ninja pkg-config create-dmg` to build QEMU & `.dmg`).
-- **Linux:** `e2fsprogs`, `libsdl2-dev`, `libpulse-dev` (with PulseAudio/PipeWire-pulse for `--audio-live`).
-- **Firmware & tools:** use the **online pipeline** (`python3 tools/prepare_from_update.py all --output ~/PSA-NAC-Assets`) or **Prepare…** in the launcher to assemble a separate asset root from the official public update. Requires `python3`, `openssl`, `curl`, `ubi_reader` (`pip3 install ubi_reader`), `dtc`, and `cpio`. See [docs/DUMP.md](docs/DUMP.md) for the full guide.
+- **macOS:** `brew install e2fsprogs` *(plus `glib pixman meson ninja pkg-config create-dmg` to build QEMU & `.dmg`)*.
+- **Linux:** `e2fsprogs`, `libsdl2-dev`, `libpulse-dev` *(plus PulseAudio/PipeWire-pulse for `--audio-live`)*.
+- **Asset pipeline:** `python3`, `openssl`, `curl`, `ubi_reader` (`pip3 install ubi_reader`), `dtc`, `cpio`, and Rust (`cargo`).
 
 ---
 
 ## Credits
 
-This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emulation community. Below is an accurate accounting of what this repo borrows, references, or vendors.
+This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emulation community.
 
 <details>
-<summary><b>Full credits</b> — click to expand</summary>
+<summary><b>Full credits &amp; attributions</b> — click to expand</summary>
 
 ### Ported or directly used code/data
 
@@ -206,7 +231,7 @@ This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emu
 
 ### Runtime and desktop libraries
 
-- **[QEMU](https://www.qemu.org/) 11.1.4** (GPL-2.0) — patched i.MX6 system emulator; 10 local patches in `tools/patches/` (LCDIF, nac-gal2d 2D offload, GPT 3 MHz, USB audio, VUC sync, etc.).
+- **[QEMU](https://www.qemu.org/) 11.1.4** (GPL-2.0) — patched i.MX6 system emulator; 10 local patches in `tools/patches/` (LCDIF, `nac-gal2d` 2D offload, GPT 3 MHz, USB audio, VUC sync, etc.).
 - **[Rune](https://github.com/anomalyco/rune)** — GPU-rendered Rust UI framework powering the native `launcher-rune/` desktop app.
 - **[Rust](https://www.rust-lang.org/)** — systems language for `launcher-rune/`, `launcher-rs/` (GPUI fallback), and the `psa-nac-prepare-assets` boot-image tool.
 - **[PySide6](https://www.qt.io/qt-for-python)** (LGPL-3.0) — `cockpit/` desktop UI and the optional Python launcher (`launcher/`).
@@ -216,8 +241,9 @@ This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emu
 
 ---
 
-## License & Disclaimer
+## Status & Disclaimer
 
-Licensed under **[GPL-3.0-or-later](LICENSE)**.
-
-Not affiliated with, endorsed by, or supported by Stellantis, PSA, Peugeot, Citroën, DS Automobiles, Opel, Vauxhall, Continental, Google, or Apple. No firmware, keys, certificates, or proprietary assets are redistributed. `vehicle_tested=false`, `installable=false` (emulator-only; not for installation on vehicle hardware).
+- **`vehicle_tested=false`**, **`installable=false`** — desktop emulation and emulator evidence only; not for installation on vehicle hardware.
+- No firmware, keys, certificates, or proprietary assets are redistributed in this repository.
+- Not affiliated with, endorsed by, or supported by Stellantis, PSA, Peugeot, Citroën, DS Automobiles, Opel, Vauxhall, Continental, Google, or Apple.
+- Licensed under **[GPL-3.0-or-later](LICENSE)**.
