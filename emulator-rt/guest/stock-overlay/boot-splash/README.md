@@ -18,6 +18,11 @@ frames never see this splash.
   bar. It clears the page exactly once; after that a new record costs exactly
   one row (`memmove` scroll when the page is full) and the bar only grows when
   the percentage changes, so an idle tick performs no framebuffer writes.
+* In HMI-wait mode the helper rechecks the framebuffer base and length on
+  each poll. A mode set can replace the allocation without changing the pan
+  offset. The helper logs `SCANOUT`, discards the retired mapping without
+  cleaning it, and publishes the current console only on a blank replacement.
+  Incompatible geometry or a failed remap stops the helper.
 * Handoff: when `wayland.service` (`winston`) starts and flips `/dev/fb0` to an
   empty black page, the helper logs the Wayland milestone, cleans its old
   console pixels off the off-screen backbuffer, and follows the blank scanout

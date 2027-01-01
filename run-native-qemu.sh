@@ -456,7 +456,10 @@ car (--stock-ui). --full adds Phone/BT, Wi-Fi and radio mocks.
   --prepare-only          Assemble boot artifacts and exit before guest boot
 
 The window uses mouse-as-touch. The carousel opens on HOME, not at boot.
-The Cocoa/SDL2 title names the lane, backend and gate slot.
+The Cocoa/SDL2 window title is the clean product name (QEMU adds its own
+"QEMU " prefix); lane, backend and gate slot are in the NAC_NATIVE_CONFIG
+and NAC_NATIVE_WINDOW witness lines. For a headed test, open the launcher
+(PSA NAC Emulator.app / AppImage) rather than running QEMU directly.
 After the launcher prints NAC_VUC_HOME and NAC_VUC_INJECT, from another
 terminal:
   python3 tools/native_vuc_rtp.py --home-counter PATH home
@@ -1246,13 +1249,14 @@ case $display in
     cocoa|cocoa,*) window_backend=Cocoa ;;
     sdl|sdl,*) window_backend=SDL2 ;;
 esac
-window_title="Peugeot NAC"
-if [ "$full_lane" = 1 ]; then window_title="$window_title --full"; fi
-window_title="$window_title $window_backend"
-if [ -n "${NAC_QEMU_SLOT:-}" ]; then
-    window_title="$window_title slot $NAC_QEMU_SLOT"
-fi
-lane="light=$light mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start nav_holder_bind=$nav_holder_bind audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer full=$full_lane guest_hook=$guest_hook_flag snapshot=$snapshot_flag window=$window_backend"
+# Clean user-facing window title. QEMU hardcodes its own prefix on both
+# backends, so we only control the part after it:
+#   Cocoa (ui/cocoa.m):  "QEMU %s"           -> "QEMU PSA NAC Emulator"
+#   SDL2  (ui/sdl2.c):   "QEMU (%s-%d)%s"     -> "QEMU (PSA NAC Emulator-0)"
+# Lane, backend and gate-slot detail stays in NAC_NATIVE_CONFIG and the
+# NAC_NATIVE_WINDOW witness lines below, never in the -name value itself.
+window_title="PSA NAC Emulator"
+lane="light=$light mode=$mode gal_shim=$gal_shim galcore_stub=$gal_stub gal2d=$gal2d lvds=$lvds input=$input_fix mt_touch=$mt_touch display=$display scale=$scale fullscreen=$qemu_full_screen smp=$smp mem=$mem tb_size=${tb_size:-default} vuc_persist=$vuc_persist vuc_inject=$vuc_inject aec_watch=$aec_watch audio_null=$audio_null vuc_audio_offline=$vuc_audio_offline vcar=$vcar hmi_apps=$hmi_apps connectivity_mocks=$connectivity_mocks tcg_watchdog=$tcg_watchdog radio_budget=$radio_budget radio_mock=$radio_mock sdl_video_driver=${SDL_VIDEODRIVER:-} audio_live=$audio_live audio_device=$audio_device usb_mp3=$usb_mp3_flag nav_map=$nav_map_flag nav_start=$nav_start nav_holder_bind=$nav_holder_bind audio_streamer=${audio_streamer:-none} bt_hci=$bt_hci bt_hci_host=${bt_hci_host:-0} net=$net net_auto=$net_auto boot_splash=$boot_splash boot_splash_source=$boot_splash_source sdl_pointer=$sdl_pointer full=$full_lane guest_hook=$guest_hook_flag snapshot=$snapshot_flag window=$window_backend slot=${NAC_QEMU_SLOT:-none}"
 if [ "$fast_cold" = 1 ]; then lane="$lane fast_cold=1 quiet=1 settings_start=1"; fi
 if [ "$print_config" = 1 ]; then
     if [ -n "$snapshot_mode" ]; then echo "$snapshot_mode $snapshot_dir"; fi
@@ -1265,7 +1269,7 @@ if [ "$print_config" = 1 ]; then
     if [ "$net" = 1 ]; then
         echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend auto=$net_auto source=$net_source"
     fi
-    echo "NAC_NATIVE_WINDOW title=$window_title backend=$window_backend"
+    echo "NAC_NATIVE_WINDOW title=$window_title backend=$window_backend slot=${NAC_QEMU_SLOT:-none}"
     echo "NAC_NATIVE_CONFIG $lane"
     exit 0
 fi
@@ -3281,7 +3285,7 @@ if [ "$qemu_full_screen" = 1 ]; then
     full_screen_arg=-full-screen
 fi
 if [ "$headed_interactive" = 1 ]; then
-    echo "NAC_NATIVE_WINDOW title=$window_title backend=$window_backend" >&2
+    echo "NAC_NATIVE_WINDOW title=$window_title backend=$window_backend slot=${NAC_QEMU_SLOT:-none}" >&2
 fi
 if [ "$stock_ui" = 1 ] && [ "$headed_interactive" = 1 ] && [ "$snapshot_mode" != --loadvm ]; then
     printf 'Open the app carousel after boot: python3 tools/native_vuc_rtp.py --home-counter "%s" home\n' \

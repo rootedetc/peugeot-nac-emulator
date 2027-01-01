@@ -867,6 +867,54 @@ class SplashConsole(unittest.TestCase):
         self.assertEqual(bars, [50, 60, 70, 75, 85, 90, 95], out)
         self.assertIn('EXIT reason=sigterm', out)
 
+    def test_backing_replacement_without_pan(self):
+        """A mode set swaps the allocation while yoffset and size stay fixed."""
+        source = self.tmp / 'mode-set.c'
+        binary = self.tmp / 'mode-set'
+        source.write_text(r'''
+#include <sys/ioctl.h>
+static int fake_ioctl(int, unsigned long, void *);
+#define ioctl fake_ioctl
+#include "nac_boot_splash.c"
+static int fake_ioctl(int fd, unsigned long op, void *arg) {
+    static int queries;
+    if (op == NAC_FBIOGET_VSCREENINFO) {
+        struct nac_fb_var_screeninfo *v = arg;
+        v->xres = 1920; v->yres = 720; v->bits_per_pixel = 32;
+        v->red.offset = 16; v->green.offset = 8;
+    } else {
+        struct nac_fb_fix_screeninfo *f = arg;
+        if (++queries == 3) {
+            int fresh = open("replacement", O_RDWR);
+            if (fresh < 0 || dup2(fresh, fd) < 0) return -1;
+            close(fresh);
+        }
+        f->line_length = 7680; f->smem_len = 7680 * 720;
+        f->smem_start = queries < 3 ? 0x72100000 : 0x73700000;
+    }
+    return 0;
+}
+''')
+        subprocess.run([self.cc, '-O1', '-I', str(SRC.parent), str(source),
+                        '-o', str(binary)], check=True)
+        for lit in (False, True):
+            fb = self._fb('early')
+            replacement = self.tmp / 'replacement'
+            original = (b'\x11\x22\x33\xff' if lit else b'\0\0\0\xff') * (WIDTH * HEIGHT)
+            replacement.write_bytes(original)
+            cmd = self._hmi_cmd(fb, '--frames', 8, '--interval-ms', 0)
+            cmd[0] = str(binary)
+            run = subprocess.run(cmd, cwd=self.tmp, capture_output=True,
+                                 text=True, timeout=15, check=True)
+            self.assertIn('SCANOUT base=0x73700000', run.stdout)
+            self.assertNotEqual(fb.read_bytes(), bytes(FB_BYTES))
+            if lit:
+                self.assertIn('EXIT reason=hmi-frame', run.stdout)
+                self.assertEqual(replacement.read_bytes(), original)
+            else:
+                self.assertGreater(count_non_black(replacement.read_bytes(),
+                                                   0, WIDTH, TOP, BAR_Y), 200)
+
     def test_wait_hmi_frame_follows_black_double_buffer_pan_and_cleans_old_page(self):
         """Winston's startup flip to an opaque-black (0xFF000000) page must be followed."""
         fb = self._fb_double('hmi-pan-black')

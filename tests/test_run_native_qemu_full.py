@@ -59,14 +59,14 @@ class FullLauncherComposeTests(unittest.TestCase):
                     self.assertEqual(cfg["full"], "1")
                     self.assertEqual(cfg["snapshot"], "savevm")
                     self.assertEqual(cfg["scale"], "2")
-                    self.assertIn("NAC_NATIVE_WINDOW title=", out)
-                    self.assertIn("--full", out)
+                    self.assertIn("NAC_NATIVE_WINDOW title=PSA NAC Emulator ", out)
                     if backend == "cocoa":
                         self.assertEqual(cfg["window"], "Cocoa")
-                        self.assertIn("Cocoa", out)
+                        self.assertIn("backend=Cocoa", out)
                     else:
                         self.assertEqual(cfg["window"], "SDL2")
                         self.assertEqual(cfg["fullscreen"], "1")
+                        self.assertIn("backend=SDL2", out)
 
     def test_headless_full_keeps_witness_safe_defaults(self):
         cfg, out = config("--full", "--headless", "--scale", "2")
@@ -75,6 +75,33 @@ class FullLauncherComposeTests(unittest.TestCase):
         self.assertEqual(cfg["window"], "headless")
         self.assertEqual(cfg["full"], "1")
         self.assertIn("backend=headless", out)
+
+    def test_window_title_is_clean_product_name(self):
+        """The -name value must be the clean product title only.
+
+        QEMU hardcodes its own prefix on both backends:
+          Cocoa (ui/cocoa.m):  "QEMU %s"        -> "QEMU PSA NAC Emulator"
+          SDL2  (ui/sdl2.c):   "QEMU (%s-%d)%s"  -> "QEMU (PSA NAC Emulator-0)"
+        Lane, backend and slot must stay in witness fields, never in -name.
+        """
+        for backend, expected_backend in (("cocoa", "Cocoa"), ("sdl", "SDL2")):
+            with self.subTest(backend=backend):
+                _, out = config("--full", "--display", backend,
+                                NAC_QEMU_SLOT="3")
+                win_line = [ln for ln in out.splitlines()
+                            if ln.startswith("NAC_NATIVE_WINDOW ")]
+                self.assertEqual(len(win_line), 1, out)
+                line = win_line[0]
+                # Clean product title as the -name value.
+                self.assertIn("title=PSA NAC Emulator ", line)
+                # No internal flags/lane info leaked into the title.
+                title_part = line.split("title=", 1)[1].split(" backend=", 1)[0]
+                for ugly in ("--full", "Cocoa", "SDL2", "slot", "Peugeot"):
+                    self.assertNotIn(ugly, title_part,
+                                     "title contains %r: %s" % (ugly, line))
+                # Backend and slot remain as separate witness fields.
+                self.assertIn("backend=%s" % expected_backend, line)
+                self.assertIn("slot=3", line)
 
     def test_print_config_does_not_require_media_paths(self):
         cfg, _ = config("--full", "--headless", "--usb-mp3", "/no/such/mp3",

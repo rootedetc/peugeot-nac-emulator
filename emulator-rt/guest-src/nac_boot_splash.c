@@ -1319,7 +1319,46 @@ int main(int argc, char **argv)
         }
 
         if (o.wait_hmi_frame) {
-            int cur_yoff = read_yoffset(fd, &o, have_var, height, map_rows,
+            /* A mode set can replace the backing allocation even at yoffset
+             * zero. The early mmap then names retired memory. Never clean it
+             * or transfer splash ownership to the replacement implicitly. */
+            if (have_var) {
+                struct nac_fb_fix_screeninfo live = {0};
+                struct nac_fb_var_screeninfo mode = {0};
+                if (ioctl(fd, NAC_FBIOGET_VSCREENINFO, &mode) ||
+                    ioctl(fd, NAC_FBIOGET_FSCREENINFO, &live) ||
+                    mode.xres != var.xres || mode.yres != var.yres ||
+                    mode.bits_per_pixel != 32 || mode.xoffset ||
+                    live.line_length != fix.line_length ||
+                    live.smem_len < page_bytes ||
+                    mode.yoffset > (live.smem_len - page_bytes) / stride) {
+                    printf("NAC_BOOT_SPLASH state=invalid-scanout\n");
+                    reason = "fb-error";
+                    break;
+                }
+                if (!frame || live.smem_start != fix.smem_start ||
+                    live.smem_len != fix.smem_len)
+                    printf("NAC_BOOT_SPLASH SCANOUT base=0x%x bytes=%u yoffset=%u\n",
+                           live.smem_start, live.smem_len, mode.yoffset);
+                if (live.smem_start != fix.smem_start || live.smem_len != fix.smem_len) {
+                    void *fresh = mmap(NULL, live.smem_len, PROT_READ | PROT_WRITE,
+                                       MAP_SHARED, fd, 0);
+                    if (fresh == MAP_FAILED) {
+                        printf("NAC_BOOT_SPLASH state=remap-failed err=%d\n", errno);
+                        reason = "fb-error";
+                        break;
+                    }
+                    munmap(map, map_bytes);
+                    map = fresh;
+                    fix = live;
+                    map_bytes = live.smem_len;
+                    map_rows = (int)(map_bytes / stride);
+                    con.mirror_px = NULL;
+                    published = hmi_confirm_streak = 0;
+                }
+                var = mode;
+            }
+            int cur_yoff = have_var ? (int)var.yoffset : read_yoffset(fd, &o, have_var, height, map_rows,
                                         active_yoff);
             uint32_t *page = (uint32_t *)map + (size_t)cur_yoff * canvas.stride;
             int panned = cur_yoff != active_yoff;
@@ -1353,13 +1392,12 @@ int main(int argc, char **argv)
             } else {
                 hmi_confirm_streak = 0;
             }
-            /* A newly panned page is owned by the compositor until it
-             * clears completely. On our own page, tolerate minor damage. */
-            int next_hold = published ? foreign >= o.hmi_min_pixels : foreign > 0;
+            /* Even one foreign pixel can be the start of a partial repaint. */
+            int next_hold = foreign > 0;
             if (hold != next_hold)
                 printf("NAC_BOOT_SPLASH hold=%d foreign=%d\n", next_hold, foreign);
             hold = next_hold;
-            if (!hold && (!published || damaged || wayland_logged)) {
+            if (!hold && (!published || damaged)) {
                 con.mirror_px = page;
                 console_mirror_rows(&con, 0, height);
                 published = 1;
