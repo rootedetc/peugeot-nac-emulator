@@ -762,32 +762,25 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 );
             }
             if !s.setup_online_log.is_empty() {
-                let log_text = s
-                    .setup_online_log
-                    .iter()
-                    .rev()
-                    .take(5)
-                    .rev()
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                let mut log_col = col().w_full().gap(3.0);
+                for line in s.setup_online_log.iter().rev().take(5).rev() {
+                    log_col = log_col.child(
+                        text(line.clone())
+                            .w_full()
+                            .truncate()
+                            .font(mono(theme::TEXT_HINT, 400.0))
+                            .color(theme::ink2()),
+                    );
+                }
                 online_well = online_well.child(
                     el().key("online-log-box")
                         .w_full()
-                        .h(98.0)
-                        .scroll(ScrollSpec { stick_bottom: true })
+                        .h(112.0)
                         .px(10.0)
-                        .py(8.0)
+                        .py(10.0)
                         .radius(theme::R_BTN)
                         .fill(theme::surface_subtle())
-                        .child(
-                            text(log_text)
-                                .w_full()
-                                .wrap()
-                                .wrap_anywhere()
-                                .font(mono(theme::TEXT_HINT, 400.0))
-                                .color(theme::ink2()),
-                        ),
+                        .child(log_col),
                 );
             }
             if !s.setup_online_running {
