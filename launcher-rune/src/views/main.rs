@@ -518,9 +518,9 @@ fn assets_unconfigured(s: &AppState, status: &SetupStatus) -> bool {
 
 fn mode_hint(mode: &str) -> &'static str {
     match mode {
-        "Resume" => "Resumes your saved HOME snapshot in about 2 seconds.",
-        "Light" => "Boots faster by skipping the SWL installer and MirrorLink.",
-        _ => "Boots the unmodified system with all 7 apps in about 5 minutes.",
+        "Resume" => "Instantly resumes a saved snapshot (~4 s).",
+        "Light" => "Skips extra background services for faster boots.",
+        _ => "Complete head-unit stack (~5 min first boot).",
     }
 }
 
@@ -1219,7 +1219,7 @@ fn choice(id: String, title: &str, hint: &str, on: bool, locked: bool, detail: b
     button.child(radio).child(copy)
 }
 
-fn modes(s: &AppState, fast: bool, locked: bool, compact: bool, brief: bool) -> El {
+fn modes(s: &AppState, fast: bool, locked: bool, compact: bool) -> El {
     let mut left = col()
         .grow(1.)
         .min_w(0.)
@@ -1262,7 +1262,7 @@ fn modes(s: &AppState, fast: bool, locked: bool, compact: bool, brief: bool) -> 
                 mode_hint(item),
                 item == mode,
                 locked,
-                !compact && (!brief || item == mode),
+                false,
             );
             left = left.child(if locked {
                 c
@@ -1270,6 +1270,10 @@ fn modes(s: &AppState, fast: bool, locked: bool, compact: bool, brief: bool) -> 
                 c.on_press(move |s: &mut AppState, tx: &mut Tx| boot_changed(s, tx, item))
             });
         }
+        // One muted line under the group explains the selected mode, so the
+        // radio rows stay clean and the explanation shows at any window
+        // height (per-row hints previously only rendered in roomy windows).
+        left = left.child(hint_text(mode_hint(&mode)).mt(6.));
     }
     left
 }
@@ -1323,7 +1327,7 @@ pub fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
             row()
                 .w_full()
                 .gap(20.)
-                .child(modes(s, fast, locked, compact, brief))
+                .child(modes(s, fast, locked, compact))
                 .child(el().w(1.).fill(theme::border()))
                 .child(tools(s, status, fast, locked, compact || brief)),
         );

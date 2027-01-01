@@ -133,7 +133,6 @@ const ISSUES_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/issues"
 
 const HEADER_H: f32 = 48.0;
 const FOOTER_H: f32 = 36.0;
-const LOG_BAR_H: f32 = 34.0;
 
 const TEXT_FOOTER: f32 = 11.5;
 const TEXT_MONO: f32 = 11.0;
@@ -267,13 +266,15 @@ fn logs_panel(s: &AppState) -> El {
     } else {
         "last-run.log"
     };
-    let toggle_label = format!("⌄ Logs · {file_name}");
+
+    // Card header: drawer toggle, shortcut hint, then the same bordered
+    // secondary buttons the rest of the app uses.
     let mut bar = row()
         .w_full()
         .center_y()
         .gap(8.0)
-        .h(LOG_BAR_H)
-        .px(theme::GUTTER);
+        .px(12.0)
+        .py(10.0);
     bar = bar.child(
         row()
             .key("logs-toggle")
@@ -282,11 +283,15 @@ fn logs_panel(s: &AppState) -> El {
             .focusable(true)
             .center_y()
             .gap(6.0)
+            .px(5.0)
+            .py(2.0)
+            .radius(4.0)
             .hover(theme::surface_subtle())
+            .child(theme::symbol(theme::LOG, 16., theme::ink2()))
             .child(
-                text(toggle_label)
-                    .font(TextStyle::new(theme::TEXT_ROW, 400.0))
-                    .color(theme::ink2()),
+                text(format!("Logs · {file_name}"))
+                    .font(TextStyle::new(theme::TEXT_ROW, 500.0))
+                    .color(theme::ink()),
             )
             .on_press(|s: &mut AppState| s.act_toggle_logs()),
     );
@@ -322,27 +327,25 @@ fn logs_panel(s: &AppState) -> El {
             },
         ));
     }
+    bar = bar.child(
+        chrome_button_sm("logs-close", "Close")
+            .on_press(|s: &mut AppState| s.act_toggle_logs()),
+    );
 
-    let panel = col()
-        .key("logs-panel")
-        .w_full()
-        .grow(1.)
-        .min_h(0.)
-        .child(bar);
     let mut body = col()
         .key("workspace")
         .w_full()
         .grow(1.)
         .min_h(0.)
         .scroll(ScrollSpec { stick_bottom: true })
-        .fill(theme::surface_subtle())
-        .px(theme::GUTTER)
-        .py(8.0);
+        .px(12.0)
+        .py(12.0);
     if snap.logs.is_empty() {
         body = body.child(
-            text("No output yet")
-                .font(TextStyle::new(TEXT_LOG, 400.0).mono().lh(16.0))
-                .color(theme::ink3()),
+            text("No log output yet — launch the emulator to see live logs here.")
+                .font(TextStyle::new(theme::TEXT_HINT, 400.0))
+                .color(theme::ink3())
+                .wrap(),
         );
     } else {
         for line in &snap.logs {
@@ -355,7 +358,28 @@ fn logs_panel(s: &AppState) -> El {
             );
         }
     }
-    panel.child(hairline()).child(body)
+
+    // White surface card with a subtle border, inset by the standard gutter
+    // like the Asset setup / Settings content.
+    col()
+        .key("logs-panel")
+        .w_full()
+        .grow(1.)
+        .min_h(0.)
+        .px(theme::GUTTER)
+        .py(12.0)
+        .child(
+            col()
+                .w_full()
+                .grow(1.)
+                .min_h(0.)
+                .fill(theme::surface())
+                .border(1.0, theme::border())
+                .radius(theme::R_BTN)
+                .child(bar)
+                .child(hairline())
+                .child(body),
+        )
 }
 
 // ---------------------------------------------------------------------------
@@ -484,17 +508,25 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
 }
 
 fn footer_link(id: &'static str, label: &'static str, url: &'static str) -> El {
-    row()
+    // Rune's TextStyle has no underline and `hover` paints fill only (never
+    // text color), so the link affordance is a 1px underline bar under the
+    // label plus a subtle hover background.
+    col()
         .key(id)
         .role("link")
         .label(label)
         .focusable(true)
         .center_y()
+        .px(5.0)
+        .py(2.0)
+        .radius(4.0)
+        .hover(theme::surface_subtle())
         .child(
             text(label)
                 .font(TextStyle::new(TEXT_FOOTER, 400.0))
-                .color(theme::ink3()),
+                .color(theme::ink2()),
         )
+        .child(el().w_full().h(1.0).fill(theme::ink2()))
         .on_press(move |_: &mut AppState, tx: &mut Tx| {
             let _ = tx.open_url(url);
         })
