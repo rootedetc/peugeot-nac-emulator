@@ -111,8 +111,6 @@ class CarPlayRtspClientTests(unittest.TestCase):
 
         self.assertEqual(res["rtsp_handshake"], "pass")
         self.assertEqual(res["milestones"]["rtsp_handshake"], "pass")
-        self.assertFalse(res["vehicle_tested"])
-        self.assertFalse(res["installable"])
         self.assertFalse(res["real_iphone_verified"])
         self.assertEqual(res["steps"][1]["body_kind"], "bplist")
 
@@ -126,8 +124,6 @@ class CarPlayRtspClientTests(unittest.TestCase):
                     res = rtsp.probe_rtsp(srv.host, srv.port, timeout=2.0)
 
                 self.assertEqual(res["rtsp_handshake"], "inconclusive")
-                self.assertFalse(res["vehicle_tested"])
-                self.assertFalse(res["installable"])
                 self.assertFalse(res["real_iphone_verified"])
 
     def test_probe_malformed_response(self):
@@ -145,8 +141,6 @@ class CarPlayRtspClientTests(unittest.TestCase):
         res = rtsp.probe_rtsp("127.0.0.1", port, timeout=1.0)
         self.assertEqual(res["rtsp_handshake"], "absent")
         self.assertEqual(res["milestones"]["rtsp_handshake"], "absent")
-        self.assertFalse(res["vehicle_tested"])
-        self.assertFalse(res["installable"])
         self.assertFalse(res["real_iphone_verified"])
 
     def test_cli_json_output(self):
@@ -175,8 +169,6 @@ class CarPlayRtspClientTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
         payload = json.loads(proc.stdout)
         self.assertEqual(payload["rtsp_handshake"], "pass")
-        self.assertFalse(payload["vehicle_tested"])
-        self.assertFalse(payload["installable"])
         self.assertFalse(payload["real_iphone_verified"])
 
 

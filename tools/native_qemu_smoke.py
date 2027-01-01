@@ -198,7 +198,7 @@ def main():
     thread.start()
     result = {'mode': 'stock-os' if args.stock_os else 'diag',
               'deadline_s': args.deadline, 'snapshot_on': True, 'display': 'none',
-              'vehicle_tested': False, 'installable': False}
+              }
     try:
         next_shot = None
         shot = out / 'screendump.ppm'

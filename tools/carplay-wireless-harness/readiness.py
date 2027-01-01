@@ -12,8 +12,7 @@ and RTSP probe/connection evidence into a strict verdict:
   - "inconclusive": evidence is missing, incomplete, failed, or the host probe
     path was unreachable (e.g. slirp udp-deaf).
 
-Never fabricates discovery. Honest scope: vehicle_tested=False,
-installable=False, real_iphone=False.
+Never fabricates discovery; real_iphone=False.
 """
 from __future__ import annotations
 
@@ -201,8 +200,6 @@ def summarize_readiness(markers: list[str], probe_text: str = "") -> dict:
         "listeners": listeners,
         "rtsp": rtsp,
         "guest_done": guest_done,
-        "vehicle_tested": False,
-        "installable": False,
         "real_iphone": False,
     }
 
@@ -253,9 +250,7 @@ def main(argv=None) -> int:
         print(f"verdict: {summary['verdict']}")
         for reason in summary["reasons"]:
             print(f"  - {reason}")
-        print(
-            "scope: vehicle_tested=false installable=false real_iphone=false"
-        )
+        print("scope: real_iphone=false")
     if args.strict and summary["verdict"] != "pass":
         return 1
     return 0

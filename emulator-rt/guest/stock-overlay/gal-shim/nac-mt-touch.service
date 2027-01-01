@@ -30,7 +30,7 @@
 #
 # Fail-open by construction: nac-mt-touch.sh exits 0 without a node when
 # anything is unavailable, and the seat script then binds the W63 tablet.
-# QEMU-lane-only; RAM-only (vehicle_tested=false, installable=false).
+# QEMU-lane-only; RAM-only.
 [Unit]
 Description=NAC MT Touch uinput bridge (QEMU stock lane only)
 DefaultDependencies=no

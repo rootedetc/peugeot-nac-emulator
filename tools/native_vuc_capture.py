@@ -28,8 +28,7 @@ def capture(out, tap):
     root = Path(os.environ['NAC_ASSETS']) / 'firmware/w4-44.07.33.32/emulator/images/rootfs-sd.img'
     out.mkdir(parents=True, exist_ok=False)
     trace = out / 'home-trace.local'
-    result = dict(before=digest(root), frames=[], vehicle_tested=False,
-                  installable=False, installability_verified=False)
+    result = dict(before=digest(root), frames=[], )
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp, (out/'console.log').open('wb') as log:
         sock = Path(tmp)/'monitor'
         env = build_spawn_env(os.environ, sock)

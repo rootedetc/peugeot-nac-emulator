@@ -27,8 +27,7 @@ returns one of
 Exit codes: 0 PASS, 1 NO_CLAIM, 2 no usable console.
 
 Honesty: a PASS says only "the shipped binary declared these numbers in this
-emulator". It says nothing about a phone or a vehicle
-(vehicle_tested=false, installable=false).
+emulator". It says nothing about a phone or a vehicle.
 """
 from __future__ import annotations
 
@@ -115,7 +114,6 @@ def verdict(parsed: dict) -> dict:
         'counts': counts,
         'raw_counts': parsed['raw_counts'],
         'geometry': {k: int(v) for k, v in geom.items() if v.isdigit()},
-        'honesty': {'vehicle_tested': False, 'installable': False},
     }
 
 

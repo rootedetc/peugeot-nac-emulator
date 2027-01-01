@@ -22,7 +22,7 @@ A field that is not set by either the profile or an explicit var is passed
 through unchanged (stock value). An invalid profile name or out-of-range
 explicit value is logged and ignored (fail-safe to stock).
 
-Honesty: vehicle_tested=false, installable=false. Nothing here edits shipped
+Nothing here edits shipped
 firmware/QML/binary bytes; the shim is an opt-in LD_PRELOAD at runtime.
 """
 from __future__ import annotations
@@ -234,7 +234,7 @@ def main(argv=None) -> int:
             return 2
         # real-unit-command
         print("# real/bench unit (rooted; shim staged at /tmp/libNacCarPlayProfile.so).")
-        print("# Try THIS first for fullscreen; vehicle_tested=false, installable=false.")
+        print("# Try THIS first for fullscreen.")
         print("systemctl stop ovip-sys-conn-carplayapplication.service")
         if resolved['active']:
             print(f"LD_PRELOAD=/tmp/libNacCarPlayProfile.so {env_words} \\")

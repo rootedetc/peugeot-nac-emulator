@@ -26,8 +26,7 @@ probe ran, the availability-gate line was captured, AND the bus name has an
 owner pid or libCarPlayQtService.so is mapped in a live process. Everything
 else is a named no-claim, never a bare False.
 
-Honesty flags are constants: vehicle_tested=false, installable=false,
-installability_verified=false. snapshot=on only; QEMU only through
+snapshot=on only; QEMU only through
 tools/qemu_gate.sh (this tool refuses to boot on its own).
 
 Usage:
@@ -271,14 +270,6 @@ def verdict(view: dict) -> tuple:
     return False, 'service_unowned'
 
 
-# Honesty flags are constants; no code path may rewrite them.
-HONESTY_FLAGS = {
-    'vehicle_tested': False,
-    'installable': False,
-    'installability_verified': False,
-}
-
-
 def build_summary(view: dict, out_dir, meta: dict = None) -> dict:
     """The summary.json. Honesty flags are constants, never run-derived."""
     ok, reason = verdict(view)
@@ -311,7 +302,6 @@ def build_summary(view: dict, out_dir, meta: dict = None) -> dict:
         },
         'coprocessor_present': view['coprocessor']['present'],
     }
-    summary.update(HONESTY_FLAGS)
     for key, value in (meta or {}).items():
         summary[key] = value
     summary['finished'] = time.strftime('%Y-%m-%dT%H:%M:%S')
@@ -527,10 +517,6 @@ def run_self_test(verbose: bool = True) -> int:
     for owned_flag in (True, False):
         view = merge_view(synth_console(owned=owned_flag, mapped=owned_flag))
         summary = build_summary(view, tempfile.mkdtemp(prefix='cps1-selftest-'))
-        check(summary['vehicle_tested'] is False
-              and summary['installable'] is False
-              and summary['installability_verified'] is False,
-              'honesty flags stay false')
         check(summary['carplay_app_running'] is True
               and summary['carplay_qt_service_owned'] is owned_flag,
               'task-named markers track the parsed view')

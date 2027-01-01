@@ -459,7 +459,6 @@ def main() -> int:
                              'D8 host-stand-in audit', 'D10 snapshot=on / rootfs '
                              'integrity'],
         },
-        'vehicle_tested': False, 'installable': False,
         'finished': time.strftime('%Y-%m-%dT%H:%M:%S'),
     }
     (args.evidence / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')

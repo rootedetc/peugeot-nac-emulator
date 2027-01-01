@@ -22,7 +22,6 @@ show_call, six-tile heuristic). Exit 0 requires every requested tile to pass
 open + counted HOME, an unchanged rootfs SHA-256, and verified descendant
 cleanup.
 
-Honesty: vehicle_tested=false, installable=false, installability_verified=false.
 No host-drawn UI, no fake renders, no firmware/QML/binary edits.
 """
 from __future__ import annotations
@@ -192,12 +191,6 @@ _EXCEPTION_WD = re.compile(
     r"^(?:\[[^\]]*\]\s*)?Exception: Starting "
     r"wd_trigger@(?P<service_pid>\d+)\.service for PID: (?P<pid>\d+)\s*$")
 GATE_SLOT_RE = re.compile(r"^[0-9]+$")
-
-HONESTY = {
-    "vehicle_tested": False,
-    "installable": False,
-    "installability_verified": False,
-}
 
 
 def gate_slot(env=None) -> str:
@@ -914,7 +907,6 @@ def dry_run_plan(*, tiles, nav_map=None, usb_mp3=None, root=None,
             "early NAC_DISPMGR_BUS owner sequence",
         ],
         "layer_trace": bool(layer_trace),
-        **HONESTY,
     }
     if nav_map is not None:
         plan["nav_map"] = str(Path(nav_map).absolute())
@@ -983,7 +975,6 @@ def run_live(args, env=None) -> dict:
         "usb_mp3": plan.get("usb_mp3"),
         "steps": [],
         "tiles": [],
-        **HONESTY,
         "pass": False,
         "finalized": False,
     }
@@ -1365,7 +1356,6 @@ def run_live(args, env=None) -> dict:
         result["verdict"] = verdict
         result["pass"] = bool(verdict["pass"] and not result.get("error"))
         result["finalized"] = True
-        result.update(HONESTY)
         atomic_write_json(out / "summary.json", result)
     return result
 
@@ -1403,7 +1393,6 @@ def main(argv=None) -> int:
             "tiles": tile_catalog(),
             "carousel_tiles": list(CAROUSEL_TILES),
             "default_selection": list(CAROUSEL_TILES),
-            **HONESTY,
         }, indent=2))
         return 0
     try:

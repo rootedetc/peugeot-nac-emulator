@@ -228,7 +228,7 @@ class TestDoctor(unittest.TestCase):
         self.assertEqual(result['player'], 'CoreAudio')
         self.assertIn('AudioToolbox', result['detail'])
 
-    def test_doctor_cli_prints_honesty_invariants(self):
+    def test_doctor_cli_prints_summary(self):
         fake = {
             'ok': True, 'path': '/tmp/qemu', 'detail': 'nac-gal2d present',
             'hint': None, 'gal2d': True,
@@ -254,9 +254,6 @@ class TestDoctor(unittest.TestCase):
         self.assertIn('qemu-9patch-gal2d', text)
         self.assertIn('owner-map-ext4', text)
         self.assertIn('SKIP', text)
-        self.assertIn('vehicle_tested=false', text)
-        self.assertIn('installable=false', text)
-        self.assertIn('installability_verified=false', text)
 
     def test_doctor_rootfs_hint_names_the_boot_image_path(self):
         with tempfile.TemporaryDirectory() as tmp:

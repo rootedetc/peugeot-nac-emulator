@@ -181,7 +181,6 @@ class SlotStatusTests(unittest.TestCase):
             self.assertEqual(report['slots'][2]['lock']['state'], 'stale')
             self.assertEqual(report['live_slots'], 1)
             self.assertGreaterEqual(report['stale_locks'], 1)
-            self.assertFalse(report['vehicle_tested'])
             self.assertTrue(live.is_dir())
             self.assertTrue(stale.is_dir())
             self.assertEqual((stale / 'pid').read_text(), '999999\n')
@@ -214,7 +213,6 @@ class SlotStatusTests(unittest.TestCase):
             self.assertEqual(payload['slots'][0]['ports'], '5555-5561')
             self.assertTrue(held.is_dir())
             self.assertEqual((held / 'pid').read_text(), '%d\n' % os.getpid())
-            self.assertFalse(payload['installability_verified'])
 
     def test_status_default_slot_count_matches_owner_host(self):
         self.assertEqual(10, slots.slot_count({}))

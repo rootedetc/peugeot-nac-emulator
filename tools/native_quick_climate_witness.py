@@ -22,7 +22,7 @@ ECSPI1 VUC peer, the generalized inject queue and the HOME counter armed, then:
    the Climate frame pixel diffs.
 
 Only observed facts are written; frames are raw QMP screendumps. No vehicle
-or installability claim is made: vehicle_tested=false, installable=false.
+or installability claim is made.
 """
 from __future__ import annotations
 
@@ -533,9 +533,6 @@ def main(argv=None):
         'initrd': str(initrd),
         'initrd_sha256': sha256(initrd),
         'whd_source': plan.get('whd_source'),
-        'vehicle_tested': False,
-        'installable': False,
-        'installability_verified': False,
         'steps': [],
     }
 

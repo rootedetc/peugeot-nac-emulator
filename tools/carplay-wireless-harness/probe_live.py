@@ -15,7 +15,7 @@ Dependency-free Python stdlib probe that:
      `carplay_milestone_check.py`.
 
 Never fabricates discovery. Honest scope:
-  vehicle_tested=False, installable=False, real_iphone=False.
+  real_iphone=False.
 """
 from __future__ import annotations
 
@@ -482,8 +482,6 @@ def run_probe(
         },
         "probe_text": "\n".join(probe_lines),
         "evidence": probe_lines,
-        "vehicle_tested": False,
-        "installable": False,
         "real_iphone": False,
     }
 

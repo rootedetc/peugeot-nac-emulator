@@ -65,7 +65,7 @@ Usage:
       --libgal LIBGAL.so --out OUT.cpio.gz [--print-listing]
 
 Offline only: reads the base image, writes one cpio.gz. No QEMU, no firmware
-bytes touched. vehicle_tested=false, installable=false.
+bytes touched.
 """
 from __future__ import annotations
 

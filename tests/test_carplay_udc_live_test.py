@@ -59,8 +59,6 @@ class TestCarplayUdcLiveTest(unittest.TestCase):
             self.assertEqual(plan["env"]["NAC_CHIPIDEA_OTG"], "1")
             self.assertEqual(plan["env"]["NAC_CHIPIDEA_SOCK"], str(sock))
             self.assertIn("--guest-hook", plan["cmd"])
-            self.assertFalse(plan["vehicle_tested"])
-            self.assertFalse(plan["installable"])
             self.assertFalse(plan["real_iphone_verified"])
             self.assertTrue((out / "hooks" / "udc-hook.sh").is_file())
             self.assertTrue((out / "summary.json").is_file())
@@ -139,8 +137,6 @@ class TestCarplayUdcLiveTest(unittest.TestCase):
         self.assertEqual(summary["udc_witness"]["verdict"], "pass")
         self.assertEqual(summary["milestones"]["milestones"]["ncm_gadget"], "pass")
         self.assertEqual(summary["otg_lines"], ["NAC_OTG mode=device rs=1"])
-        self.assertFalse(summary["vehicle_tested"])
-        self.assertFalse(summary["installable"])
         self.assertFalse(summary["real_iphone_verified"])
 
 

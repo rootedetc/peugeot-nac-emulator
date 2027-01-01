@@ -19,7 +19,7 @@
 # introspection XML, the D-Bus name list, the file dumps and the DLT tails; read keys manually
 # from the diag menu or from persistency files under /Data/mnt-wt (see README.md).
 #
-# Constraints: read-only, no firmware/QML edits, vehicle_tested stays false until an owner run.
+# Constraints: read-only, no firmware/QML edits.
 set -u
 TS=$(date +%Y%m%d-%H%M%S 2>/dev/null || echo 00000000-000000)
 OUT=/tmp/carplay-wireless-readout-$TS.json

@@ -27,7 +27,6 @@ Run only through the gate:
 The run uses snapshot=on, stops QEMU with QMP quit after the report, verifies
 the rootfs SHA-256 before/after and leaves no QEMU process behind. It never
 writes firmware or NAND and never claims a vehicle result.
-vehicle_tested=false, installable=false, installability_verified=false.
 """
 from __future__ import annotations
 
@@ -306,9 +305,6 @@ def analyse(text: str, *, drive_required: bool = False,
         "lines": lines[-200:],
         "problems": problems,
         "pass": not problems,
-        "vehicle_tested": False,
-        "installable": False,
-        "installability_verified": False,
     }
 
 
@@ -478,9 +474,6 @@ def run_live(out: Path, assets: Path, timeout: int, skip_build: bool,
         "elapsed_s": round(time.monotonic() - t0, 2),
         "gate_slot": os.environ.get("NAC_QEMU_SLOT"),
         "hmi_apps": hmi_apps,
-        "vehicle_tested": False,
-        "installable": False,
-        "installability_verified": False,
     })
     result["pass"] = bool(
         result["pass"] and report_done and result["rootfs_sha_match"]

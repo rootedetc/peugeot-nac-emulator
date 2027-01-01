@@ -16,8 +16,6 @@ class CarPlayWirelessReadinessTests(unittest.TestCase):
     def test_inconclusive_when_empty(self):
         summary = readiness.summarize_readiness([])
         self.assertEqual(summary["verdict"], "inconclusive")
-        self.assertFalse(summary["vehicle_tested"])
-        self.assertFalse(summary["installable"])
         self.assertFalse(summary["real_iphone"])
 
     def test_inconclusive_when_capture_failed(self):
@@ -155,7 +153,6 @@ class CarPlayWirelessReadinessTests(unittest.TestCase):
         self.assertEqual(rc, 1)
         payload = json.loads(buf.getvalue())
         self.assertEqual(payload["verdict"], "absent")
-        self.assertFalse(payload["vehicle_tested"])
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ No QEMU, no guest, no phone: pure host-side checks of
     must stay interposable (no DT_SYMBOLIC / DT_BIND_NOW / DT_FLAGS NOW)
   * tools/carplay_profile.sh CLI smoke (validate / list / commands)
 
-Honesty invariants: vehicle_tested=false, installable=false; the shim is an
+The shim is an
 opt-in LD_PRELOAD, no shipped firmware/QML/binary byte is edited.
 """
 import os

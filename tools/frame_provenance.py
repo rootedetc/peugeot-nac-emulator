@@ -94,7 +94,6 @@ self-contained.  Capture-side integration is intentionally not wired into a
 witness in this lane (no QEMU/runtime validation was permitted); the contract is
 tested offline and existing unsealed evidence fails closed.
 
-vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
 

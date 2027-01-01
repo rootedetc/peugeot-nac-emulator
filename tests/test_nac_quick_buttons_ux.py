@@ -28,15 +28,12 @@ class QuickButtonUxTests(unittest.TestCase):
         else:
             self.assertTrue(command.startswith("python3 "))
 
-    def test_cli_help_documents_slot_and_honesty_invariants(self):
+    def test_cli_help_documents_slot(self):
         run = subprocess.run(
             [sys.executable, str(REPO / "tools/nac_quick_buttons.py"), "--help"],
             capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertIn("--slot", run.stdout)
-        self.assertIn("vehicle_tested=false", run.stdout)
-        self.assertIn("installable=false", run.stdout)
-        self.assertIn("installability_verified=false", run.stdout)
 
     def test_cli_requires_slot_or_paths(self):
         env = {k: v for k, v in os.environ.items()

@@ -20,7 +20,6 @@ archive.  ``NAC_BUILD_CACHE=0`` (also ``off``/``false``/``no``/``disabled``)
 bypasses the cache entirely and writes straight to the requested path.
 
 Offline only: no network, no guest/QEMU code.
-vehicle_tested=false, installable=false.
 """
 
 from __future__ import annotations

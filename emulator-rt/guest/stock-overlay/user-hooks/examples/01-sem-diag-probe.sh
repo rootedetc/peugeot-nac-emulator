@@ -6,7 +6,6 @@
 # starts/restarts a unit, never writes /etc/sem.conf, and never prints
 # cheat-code values -- only [cc:*] section headers.
 #
-# vehicle_tested=false, installable=false.
 set -u
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export LANG=C LC_ALL=C

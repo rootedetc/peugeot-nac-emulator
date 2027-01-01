@@ -253,8 +253,6 @@ class ValidDatasetTests(FixtureCase):
         self.assertTrue(report["dataset"]["current_dir"])
         self.assertFalse(report["map_matched_position_owner_proven"])
         self.assertTrue(report["runtime_proof_required"])
-        self.assertFalse(report["limits"]["vehicle_tested"])
-        self.assertFalse(report["limits"]["installable"])
         self.assertFalse(report["limits"]["wrote_to_map_path"])
         self.assertIsNotNone(map_dir)
 
@@ -465,7 +463,6 @@ class CliTests(FixtureCase):
         lines = out.strip().splitlines()
         self.assertTrue(lines[0].startswith(pfp.TOOL.upper() + " verdict=PASS"),
                         lines[0])
-        self.assertIn("vehicle_tested=false installable=false", out)
 
     def test_cli_drive_args_only(self):
         make_dataset(self.path("owner"))

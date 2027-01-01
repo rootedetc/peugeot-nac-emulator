@@ -166,5 +166,3 @@ pixels from the host's 32×32 BGRA capture.
    rendering. Batch commands after measuring synchronous round trips.
 3. Correlate NAC_WLEGL and NAC_EGL_SWAP with compositor submissions and visible
    frames. Preserve application EGL errors and test disconnect recovery.
-
-vehicle_tested=false, installable=false, installability_verified=false

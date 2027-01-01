@@ -64,7 +64,7 @@
  *   nac_gal2d_mapped_window()  the mapped address (0 when unmapped).
  *
  * No firmware byte is read or written; the window is device registers only.
- * Offline-only build. vehicle_tested=false, installable=false.
+ * Offline-only build.
  */
 #ifdef NAC_GAL2D_HOST_TEST
 #include <fcntl.h>

@@ -13,7 +13,7 @@ commit cca5b766 (GPT patch only; their IPU1/LCDIF patch is deliberately
 NOT adopted - our display path is host-composited by design).
 
 Single line in hw/timer/imx_gpt.c -- no firmware, QML or binary bytes
-touched; vehicle_tested=false, installable=false.
+touched.
 --- a/hw/timer/imx_gpt.c
 +++ b/hw/timer/imx_gpt.c
 @@ -97,7 +97,7 @@

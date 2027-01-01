@@ -5,8 +5,7 @@ Runs the three content-addressed guest library builds through
 tools/host_build_cache.py in-process, then invokes
 tools/build_gal_shim_overlay.py in the same interpreter so warm boots pay one
 Python startup instead of four. Emits the same markers/logs as the shell
-block, and preserves every env knob/build input. vehicle_tested=false,
-installable=false.
+block, and preserves every env knob/build input.
 """
 from __future__ import annotations
 

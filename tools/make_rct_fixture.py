@@ -22,8 +22,7 @@ Background (recovered 2026-11-26, see notes/RE-LUC-CHAIN-2026-11-26.md):
     emulator artifacts, so this script synthesises the *data* a real car has:
     none of the shipped binaries or bytes are modified.
 
-This is a data fixture for emulator use only (vehicle_tested=false,
-installable=false).
+This is a data fixture for emulator use only.
 """
 import argparse
 import json

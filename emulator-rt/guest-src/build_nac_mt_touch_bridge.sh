@@ -18,7 +18,7 @@
 # the ARM artefact is now static musl instead of a guest-libc-linked binary.
 #
 # The bridge is RAM-only guest tooling for the QEMU lane; nothing here touches
-# firmware, NAND, eMMC or SWL bytes (vehicle_tested=false, installable=false).
+# firmware, NAND, eMMC or SWL bytes.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 ZIG="${NAC_ASSETS:-$ROOT}/tools/zig/zig"

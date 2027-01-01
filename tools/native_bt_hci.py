@@ -31,7 +31,7 @@ What is implemented (verified by tests/test_native_bt_hci.py):
 
 What is deliberately NOT claimed: pairing, ACL/SCO data paths, NVM/EFS
 persistence, .hcf firmware patch download, chip-version-based patch selection.
-`vehicle_tested=false`, `installable=false`; nothing here writes firmware.
+Nothing here writes firmware.
 
 Host-adapter proxy (opt-in, `--host-hci DEV_ID` / `NAC_BT_HCI_HOST`):
 standard HCI on the guest's BCSP HCI/ACL/SCO channels is forwarded

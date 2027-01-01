@@ -72,7 +72,6 @@
  * linked against the guest libdbus-1.so.3 + libc.so.6, preloaded into a
  * sacrificial busybox sleep). Offline unit test: tests/test_wifi_mock.c.
  *
- * vehicle_tested=false, installable=false, installability_verified=false.
  */
 
 #ifndef NAC_WIFI_MOCK_HOST_TEST

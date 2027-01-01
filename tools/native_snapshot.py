@@ -211,9 +211,6 @@ def write_manifest(directory, **fields):
     directory = Path(directory)
     payload = {
         'schema': MANIFEST_SCHEMA,
-        'vehicle_tested': False,
-        'installable': False,
-        'installability_verified': False,
     }
     existing = {}
     path = manifest_path(directory)
@@ -504,7 +501,7 @@ def inspect(directory, qemu=None, topology=None):
 
     Unlike validate(), inspect does not require qemu-img or a complete
     qcow2 pair: it is a metadata check an operator can run before --loadvm.
-    Disk presence is recorded, never repaired. vehicle_tested=false.
+    Disk presence is recorded, never repaired.
     """
     directory = Path(directory)
     qemu = Path(qemu) if qemu else default_qemu()
@@ -518,9 +515,6 @@ def inspect(directory, qemu=None, topology=None):
         'directory': str(directory),
         'schema': None,
         'state': None,
-        'vehicle_tested': False,
-        'installable': False,
-        'installability_verified': False,
         'saved': {},
         'current': {
             'host_os': current_os,
@@ -687,7 +681,6 @@ def format_inspect_report(report):
         'snapshot inspect: %s' % report.get('directory'),
         '  schema: %s' % (report.get('schema') or 'missing'),
         '  state: %s' % (report.get('state') or 'missing'),
-        '  vehicle_tested=false installable=false installability_verified=false',
     ]
     disks = report.get('disks') or {}
     lines.append(

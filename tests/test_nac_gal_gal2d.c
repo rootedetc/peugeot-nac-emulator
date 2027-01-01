@@ -34,7 +34,6 @@
  *      nearest-neighbour scaling byte-identically to the software path.
  *
  * Compiled and run natively by tests/test_nac_gal_gal2d.py.
- * vehicle_tested=false · installable=false · installability_verified=false
  */
 /* Feature macros must precede the first system header.  On Darwin the
  * deprecated ucontext routines need _XOPEN_SOURCE and the BSD extensions

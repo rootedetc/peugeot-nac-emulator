@@ -13,7 +13,7 @@
  * Wayland/EGL clients render via Mesa softpipe (swrast) over wl_shm into
  * unmodified Winston (wayland-viv-compositor) -> /dev/fb0.
  *
- * No firmware bytes touched. vehicle_tested=false, installable=false.
+ * No firmware bytes touched.
  */
 #include <stddef.h>
 extern void *calloc(size_t nmemb, size_t size);

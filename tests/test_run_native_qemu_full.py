@@ -1,7 +1,7 @@
 """Offline --full flag composability for the native Cocoa/SDL2 launcher.
 
 No QEMU boot: --print-config resolves flags, and fail-closed checks run
-before overlay packing. vehicle_tested=false.
+before overlay packing.
 """
 import os
 import subprocess
@@ -115,8 +115,7 @@ class FullLauncherComposeTests(unittest.TestCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         for token in ("--full", "--guest-hook", "--savevm", "--loadvm",
                       "inspect", "Cocoa", "SDL2", "--slot N",
-                      "nac_quick_buttons.py", "vehicle_tested=false",
-                      "installable=false", "installability_verified=false"):
+                      "nac_quick_buttons.py", ):
             self.assertIn(token, res.stdout)
 
     def test_launcher_source_sets_qemu_name_and_loadvm_inspect(self):

@@ -1406,9 +1406,6 @@ def main():
     result = {
         'mode': 'stock-os-p0',
         'display': 'none',
-        'vehicle_tested': False,
-        'installable': False,
-        'installability_verified': False,
         'phase': 'starting',
         'finalized': False,
         'interrupted': None,

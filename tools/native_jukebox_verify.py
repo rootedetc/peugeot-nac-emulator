@@ -94,7 +94,7 @@ source=db`) is only compared when the guest actually printed a number.
   the DB has no track rows yet / quiescence was never observed. The run simply
   did not reach the marker; no property of the stock system is claimed.
 
-`vehicle_tested=false`, `installable=false`: this tool produces evidence from a
+This tool produces evidence from a
 log it is given, it never drives a vehicle or installs anything.
 
 Usage::
@@ -540,8 +540,6 @@ def verify(text: str | None = None, data: bytes | None = None,
         "checks": {},
         "reasons": [],
         "next_marker": None,
-        "vehicle_tested": False,
-        "installable": False,
     }
     if text is not None:
         report["guest_row_claims"] = guest_row_claims(text)

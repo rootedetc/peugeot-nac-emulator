@@ -9,7 +9,6 @@
 #   NAC_USER_HOOK_BEGIN name=... timeout=...
 #   NAC_USER_HOOK_END name=... rc=...
 #
-# vehicle_tested=false, installable=false.
 set -u
 if [ "${NAC_USER_HOOKS_KEEP_PATH:-0}" != 1 ]; then
     export PATH=/bin:/sbin:/usr/bin:/usr/sbin

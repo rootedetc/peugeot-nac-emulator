@@ -3,7 +3,7 @@
 # Packed only when tools/native_guest_hooks.py is invoked with an explicit
 # hook directory. ConditionPathExists keeps a stale cached overlay inert.
 # After=nac-report.service so hooks run only after NAC_FULLOS_REPORT_DONE.
-# The stock rootfs stays read-only; snapshot=on. vehicle_tested=false.
+# The stock rootfs stays read-only; snapshot=on.
 [Unit]
 Description=NAC opt-in RAM-only user guest hooks
 ConditionPathExists=/run/nac-full/with-user-hooks

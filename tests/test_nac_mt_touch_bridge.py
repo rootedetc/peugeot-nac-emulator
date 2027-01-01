@@ -49,8 +49,7 @@ Type=simple with the mt-touch-active marker created by ExecStartPre
 (the shipped systemd v204 readiness path cannot find the sender unit).
 
 Offline only: no QEMU run, no firmware byte read or written beyond the
-read-only shipped tree, no host-side input injection. `vehicle_tested=false`,
-`installable=false`, `installability_verified=false`.
+read-only shipped tree, no host-side input injection.
 """
 import os
 import re

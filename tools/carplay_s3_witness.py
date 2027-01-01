@@ -180,9 +180,7 @@ def main():
         else dipo_service_view('')
     passed = verified and before == after and boot.returncode == 0
     summary = {'pass': passed, 'owned_interface': verified, 'boot_rc': boot.returncode,
-               'rootfs_sha_match': before == after, 'vehicle_tested': False,
-               'installable': False, 'installability_verified': False,
-               'dipo_seed': dict(dipo, armed=dipo_armed(),
+               'rootfs_sha_match': before == after, 'dipo_seed': dict(dipo, armed=dipo_armed(),
                                  key=dipo['key'] or DIPO_KEY),
                'dipo_service': dipo_service}
     report = json.dumps(summary, indent=2)

@@ -19,8 +19,7 @@ subprocesses, no hardcoded binary offsets, and no MFi/FairPlay authentication.
 At an authentication boundary (iAP2 AUTH_REQUIRED, RTSP_AUTH_REQUIRED, or an
 RTSP 401/403/407 response from harness probe evidence) the responder stops
 cleanly: it freezes its state and refuses further focus changes instead of
-fabricating a successful authentication.  Honest scope: vehicle_tested=false,
-installable=false, installability_verified=false.
+fabricating a successful authentication.
 """
 from __future__ import annotations
 

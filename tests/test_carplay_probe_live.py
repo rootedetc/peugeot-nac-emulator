@@ -145,8 +145,6 @@ class TestProbeLiveLoopback(unittest.TestCase):
         self.assertTrue(res["rtsp"]["responded"])
         self.assertEqual(res["rtsp"]["info_status"], "RTSP/1.0 200 OK")
         self.assertEqual(res["milestones"]["rtsp_handshake"], "pass")
-        self.assertFalse(res["vehicle_tested"])
-        self.assertFalse(res["installable"])
         self.assertFalse(res["real_iphone"])
 
         # Verify readiness.py can parse probe_text
@@ -158,8 +156,6 @@ class TestProbeLiveLoopback(unittest.TestCase):
         # Verify carplay_milestone_check.py can consume the JSON bundle
         verified = milestone_check.verify_session(bundle=res)
         self.assertEqual(verified["milestones"]["rtsp_handshake"], "pass")
-        self.assertFalse(verified["vehicle_tested"])
-        self.assertFalse(verified["installable"])
         self.assertFalse(verified["real_iphone_verified"])
 
 
@@ -176,8 +172,6 @@ class TestProbeLiveErrors(unittest.TestCase):
         self.assertFalse(res["mdns"]["ipv6_multicast"])
         self.assertEqual(res["milestones"]["mdns_discovery"], "inconclusive")
         self.assertTrue(res["mdns"]["errors"])
-        self.assertFalse(res["vehicle_tested"])
-        self.assertFalse(res["installable"])
         self.assertFalse(res["real_iphone"])
 
 

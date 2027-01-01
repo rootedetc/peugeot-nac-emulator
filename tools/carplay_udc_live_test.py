@@ -11,8 +11,7 @@ Live execution requires ``tools/qemu_gate.sh`` (``NAC_QEMU_SLOT`` or
 inspect the exact launcher command and environment without booting QEMU.
 
 All runs are RAM-only (``snapshot=on``), never modify firmware or NAND, and
-always emit ``vehicle_tested=False``, ``installable=False``, and
-``real_iphone_verified=False``.
+always emit ``real_iphone_verified=False``.
 """
 from __future__ import annotations
 
@@ -247,9 +246,6 @@ def summarize_results(
         "rootfs_sha_match": sha_match,
         "elapsed_s": elapsed_s,
         "real_iphone_verified": False,
-        "vehicle_tested": False,
-        "installable": False,
-        "installability_verified": False,
     }
 
 
@@ -427,8 +423,6 @@ def main(argv: list[str] | None = None) -> int:
             "timeout": args.timeout,
             "wait_ready": args.wait_ready,
             "real_iphone_verified": False,
-            "vehicle_tested": False,
-            "installable": False,
         }
         (out / "summary.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(plan, indent=2))

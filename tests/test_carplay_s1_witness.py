@@ -213,15 +213,12 @@ class TestVerdicts(unittest.TestCase):
 
 
 class TestSummary(unittest.TestCase):
-    def test_honesty_flags_never_flip(self):
+    def test_summary_snapshot_and_gate(self):
         for text in (GOOD_CONSOLE,
                      GOOD_CONSOLE.replace('CPS1_OWNER 316', 'CPS1_OWNER none'),
                      ''):
             with tempfile.TemporaryDirectory() as td:
                 summary = W.build_summary(W.merge_view(text), td)
-                self.assertFalse(summary['vehicle_tested'])
-                self.assertFalse(summary['installable'])
-                self.assertFalse(summary['installability_verified'])
                 self.assertEqual(summary['snapshot'], 'on')
                 self.assertEqual(summary['gate'], 'tools/qemu_gate.sh')
                 self.assertEqual(summary['lane'], 'W-CARPLAY-S1')
@@ -527,9 +524,6 @@ class TestCli(unittest.TestCase):
             data = json.loads((out / 'summary.json').read_text())
             self.assertFalse(data['pass'])
             self.assertEqual(data['reason'], 'no_evidence')
-            self.assertFalse(data['vehicle_tested'])
-            self.assertFalse(data['installable'])
-            self.assertFalse(data['installability_verified'])
 
     def test_from_console_requires_out(self):
         proc = subprocess.run(

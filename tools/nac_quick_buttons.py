@@ -439,9 +439,7 @@ def main(argv=None):
                 "Linux: python3 tools/nac_quick_buttons.py --slot N "
                 "(install python3-tk). Same labels and status line on both. "
                 "--slot N discovers the live guest paths on both platforms. "
-                "HOME opens the carousel; grey buttons have no verified VUC frame. "
-                "vehicle_tested=false installable=false "
-                "installability_verified=false"))
+                "HOME opens the carousel; grey buttons have no verified VUC frame."))
     parser.add_argument("queue", nargs="?", type=Path,
                         help="file from the launcher's NAC_VUC_INJECT path= line")
     parser.add_argument("--queue", dest="queue_opt", type=Path,

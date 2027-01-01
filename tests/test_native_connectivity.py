@@ -850,8 +850,6 @@ class WitnessParser(unittest.TestCase):
         self.assertTrue(owner["match"])
         self.assertTrue(owner["mapped"])
         self.assertEqual(owner["iface"], "1")
-        self.assertFalse(res["vehicle_tested"])
-        self.assertFalse(res["installable"])
 
 
 class LauncherKnob(unittest.TestCase):

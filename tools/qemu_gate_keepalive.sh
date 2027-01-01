@@ -47,7 +47,7 @@ SELFDIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 write_verdict() {
     reason=$1
     ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    printf '{"schema":1,"reason":"%s","at":"%s","gate_pid":%s,"child_pid":%s,"grace_s":%s,"vehicle_tested":false,"installable":false}\n' \
+    printf '{"schema":1,"reason":"%s","at":"%s","gate_pid":%s,"child_pid":%s,"grace_s":%s}\n' \
         "$reason" "$ts" "$GATE_PID" "$CHILD" "$GRACE" >"$OUT" 2>/dev/null || true
     echo "qemu-gate keeper: $reason (gate $GATE_PID, child $CHILD)" >&2
 }

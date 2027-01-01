@@ -6,7 +6,6 @@ compatibility shims) and caches the finished compat.cpio.gz under
 tools/final_staging.py keyed by the exact script/library/source/tool inputs and
 env flags, so repeated boots skip the per-feature host-cache subprocesses and
 cpio/gzip packing.  NAC_BUILD_CACHE=0 bypasses the cache and builds directly.
-vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
 

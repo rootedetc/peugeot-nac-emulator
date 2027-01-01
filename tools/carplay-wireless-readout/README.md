@@ -1,6 +1,6 @@
 # carplay-wireless-readout — owner-executable read-only readout + gated enable script
 
-**Status: scripts prepared, NOT executed anywhere** (unit: `vehicle_tested=false`; emulator:
+**Status: scripts prepared, NOT executed anywhere** (emulator:
 QEMU gate still held by the data lane, `/tmp/nac-qemu-gate.lock`). Read-only Part A writes
 nothing but its own `/tmp` readout. Part B is owner-gated and was not run.
 

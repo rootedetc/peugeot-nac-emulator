@@ -34,7 +34,7 @@
  * 50-wayland, 70-hmi-master, 75-broker, 85-hmi-internal, 90-status-line,
  * 95-hmi-apps) keeps it honest, and 100% is only ever reported on the handoff
  * exit. It is a readout of progress the boot reported, never a claim about a
- * phase that has not run (vehicle_tested=false).
+ * phase that has not run.
  *
  * HARD BOUNDARIES (see AGENTS.md, GOALS.md G8)
  * -------------------------------------------
@@ -72,7 +72,6 @@
  *     progress.
  *   * RAM-only guest tooling for the QEMU lane: no shipped/firmware byte is
  *     read-modify-written, no flash device is touched, nothing is installed.
- *     vehicle_tested=false, installable=false.
  *   * It starts as early as systemd allows (wanted by sysinit.target and
  *     nac-full-os.target, no ordering after nac-prepare.service), so it polls
  *     briefly (--fb-wait, default 15 s) for /dev/fb0 while devtmpfs and the
@@ -389,7 +388,7 @@ static int contains_ci(const char *s, const char *needle)
 
 /* Classify a console record into the systemd-style prefix the operator knows.
  * Only the record's own words are used, so the badge never claims more than
- * the boot actually reported (vehicle_tested=false: this is a readout). */
+ * the boot actually reported; this is a readout. */
 static int classify(const char *text)
 {
     static const char *const failures[] = {

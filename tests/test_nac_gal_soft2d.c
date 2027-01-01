@@ -12,7 +12,6 @@
  * decomp/viv-shim/gco_callsites_full.txt (create_buffer @0xff20, blit
  * @0x58fc, scaled blit @0x6a60, version query @0x3ed0).
  *
- * vehicle_tested=false · installable=false · installability_verified=false
  */
 #include <stdio.h>
 #include <stdlib.h>

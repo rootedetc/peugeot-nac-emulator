@@ -927,9 +927,6 @@ def main():
     result = {
         "before": sha256(root),
         "gate_slot": slot,
-        "vehicle_tested": False,
-        "installable": False,
-        "installability_verified": False,
         "steps": [],
     }
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="w91-slot1-") as tmp:

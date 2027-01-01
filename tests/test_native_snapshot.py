@@ -639,7 +639,6 @@ class NativeSnapshotTest(unittest.TestCase):
             self.assertEqual(manifest['gal_layer_alpha'], '0')
             self.assertEqual(manifest['gal2d'], '1')
             self.assertEqual(manifest['host_os'], snapshot.host_os())
-            self.assertFalse(manifest['installability_verified'])
 
     def test_gal2d_patch_migrates_register_state(self):
         text = (ROOT / 'tools/patches/qemu-11.1.4-nac-gal2d.patch').read_text()
@@ -667,9 +666,6 @@ class NativeSnapshotTest(unittest.TestCase):
             self.assertEqual(manifest['state'], 'saved')
             self.assertEqual(manifest['qemu_sha256'],
                              snapshot.qemu_sha256(qemu))
-            self.assertFalse(manifest['vehicle_tested'])
-            self.assertFalse(manifest['installable'])
-            self.assertFalse(manifest['installability_verified'])
             self.assertEqual(manifest['host_os'], snapshot.host_os())
 
     def _inspect_fixture(self, tmp, **manifest):
@@ -698,16 +694,12 @@ class NativeSnapshotTest(unittest.TestCase):
             directory, qemu, saved = self._inspect_fixture(tmp)
             report = snapshot.inspect(directory, qemu=qemu, topology=saved)
             self.assertTrue(report['compatible'])
-            self.assertFalse(report['vehicle_tested'])
-            self.assertFalse(report['installable'])
-            self.assertFalse(report['installability_verified'])
             names = {check['name'] for check in report['checks']}
             for key in ('usb_mp3', 'nav_map', 'audio_live', 'radio_mock',
                         'connectivity_mocks'):
                 self.assertIn('topology.%s' % key, names)
             text = snapshot.format_inspect_report(report)
             self.assertIn('compatible: true', text)
-            self.assertIn('vehicle_tested=false', text)
             self.assertIn('topology saved:', text)
             self.assertIn('usb_mp3=1', text)
             self.assertIn('nav_map=1', text)
@@ -784,7 +776,6 @@ class NativeSnapshotTest(unittest.TestCase):
             self.assertFalse(payload['compatible'])
             self.assertTrue(any(item.startswith('host_os ')
                                 for item in payload['mismatches']))
-            self.assertFalse(payload['installability_verified'])
 
     def test_witness_refuses_to_run_outside_the_gate(self):
         env = {k: v for k, v in os.environ.items() if k != 'NAC_QEMU_GATE_HELD'}

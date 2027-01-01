@@ -37,7 +37,6 @@ These tests pin, offline and without QEMU:
   * the guest milestone writers only fire on interactive lanes (each one is
     guarded by `/run/nac-boot/milestones` existing).
 
-vehicle_tested=false, installable=false.
 """
 
 from __future__ import annotations

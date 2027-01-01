@@ -17,5 +17,5 @@
 # and feeds it from the emulated pointer. See
 # notes/re/w64-winston-input-caps-2026-12-13.md.
 #
-# QEMU-lane-only; never on a real unit (vehicle_tested=false, installable=false).
+# QEMU-lane-only; never on a real unit.
 ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="NAC MT Touch", ENV{ID_INPUT}="1", ENV{ID_INPUT_TOUCHSCREEN}="1", ENV{ID_INPUT_ABS}="1", SYMLINK+="input/nac-touch0"

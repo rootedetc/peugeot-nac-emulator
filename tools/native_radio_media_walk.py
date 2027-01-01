@@ -22,7 +22,6 @@ This walk is diagnostic only. Focus candidates guide later taps, but delayed
 DLT snapshots cannot establish tap causality. Presets and USB selection lack
 verified signals. The walk cannot pass until those limitations are resolved.
 
-Honesty: vehicle_tested=false, installable=false, installability_verified=false.
 No host-drawn UI, no fake renders, no firmware/QML/binary edits.
 """
 from __future__ import annotations
@@ -40,7 +39,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from native_all_apps_witness import (  # noqa: E402
-    HONESTY,
     MIN_CENTER_BRIGHT,
     _console_text,
     _ready,
@@ -320,7 +318,6 @@ def walk_verdict(*, radio_open: dict, chrome: list[dict], home: dict,
         "reasons": reasons,
         "home_ok": home_ok,
         "usb_opened": False,
-        **HONESTY,
     }
 
 
@@ -423,7 +420,6 @@ def dry_run_plan(*, usb_mp3=None, require_usb=False, audio_live=False,
             "w91_carousel_probe.tap_point/capture_png",
             "native_vuc_rtp.trigger_vuc_home",
         ],
-        **HONESTY,
     }
 
 
@@ -554,7 +550,6 @@ def run_live(args, env=None) -> dict:
             wlegl_trace=wlegl_flag, env=env)["taps"],
         "steps": [],
         "chrome": [],
-        **HONESTY,
         "pass": False,
         "finalized": False,
     }
@@ -819,7 +814,6 @@ def run_live(args, env=None) -> dict:
         result["verdict"] = verdict
         result["pass"] = bool(verdict["pass"] and not result.get("error"))
         result["finalized"] = True
-        result.update(HONESTY)
         atomic_write_json(out / "summary.json", result)
     return result
 

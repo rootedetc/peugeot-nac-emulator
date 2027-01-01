@@ -14,5 +14,5 @@
 # never opened and no wl_pointer/wl_touch is ever delivered. The config the
 # guest generates (see nac-input-seat.sh) names this role node instead.
 #
-# QEMU-lane-only; never on a real unit (vehicle_tested=false, installable=false).
+# QEMU-lane-only; never on a real unit.
 ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="QEMU USB Tablet", ENV{ID_INPUT}="1", ENV{ID_INPUT_MOUSE}="1", SYMLINK+="input/nac-tablet0"

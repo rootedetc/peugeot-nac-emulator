@@ -27,8 +27,7 @@ This patch:
 No DTB change is needed: `tools/native-lcdif.dtsi` already declares
 `interrupts = <0 6 4>` (SPI 6, level high), which matches the patch that
 connects LCDIF IRQ 0 to `FSL_IMX6_IPU1_SYNC_IRQ`. Emulator lane only; no shipped
-kernel, DTB or binary byte changes, `vehicle_tested=false`,
-`installable=false`. Rebuild: `QEMU_SRC=/tmp/nac-native-11.1.4 sh
+kernel, DTB or binary byte changes. Rebuild: `QEMU_SRC=/tmp/nac-native-11.1.4 sh
 tools/build_qemu_native.sh`.
 
 --- a/hw/display/imx6ul_lcdif.c

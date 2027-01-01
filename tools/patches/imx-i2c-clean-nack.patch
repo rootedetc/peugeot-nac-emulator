@@ -17,7 +17,6 @@ RXAK and completes the transfer with an error immediately. Polling
 drivers also see IIF set. No register semantics change otherwise; no
 firmware, QML or binary bytes touched.
 
-vehicle_tested=false, installable=false.
 diff --git a/hw/i2c/imx_i2c.c b/hw/i2c/imx_i2c.c
 index 9b2d100..4d745a2 100644
 --- a/hw/i2c/imx_i2c.c

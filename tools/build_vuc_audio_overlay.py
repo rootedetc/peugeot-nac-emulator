@@ -6,7 +6,6 @@ exact source/asset/tool inputs and env knobs that affect it, so repeated boots
 hardlink/copy the finished archive instead of recompiling the ARM shim and
 repacking with cpio+gzip on every launch.  NAC_BUILD_CACHE=0 bypasses the
 cache and rebuilds directly.  Offline only (host Python + zig + cpio/gzip).
-vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
 

@@ -22,8 +22,7 @@ SAMPLE = re.compile(
 
 
 def verify(log):
-    result = dict(verdict="inconclusive", vehicle_tested=False,
-                  installable=False, installability_verified=False)
+    result = dict(verdict="inconclusive", )
     samples = [SAMPLE.fullmatch(line) for line in log.splitlines()]
     if len(samples) != 2 or not all(samples):
         return result

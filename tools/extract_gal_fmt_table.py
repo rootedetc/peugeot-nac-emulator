@@ -24,8 +24,6 @@ tool is the offline bridge to the read-only firmware tree:
 Both modes need the firmware tree (firmware/w4-44.07.33.32/...); nothing here
 writes to any firmware/NAND/eMMC/SWL path.
 
-Honesty: vehicle_tested=false · installable=false ·
-installability_verified=false.
 """
 
 import argparse

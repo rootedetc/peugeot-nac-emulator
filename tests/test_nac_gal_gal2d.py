@@ -29,8 +29,7 @@ through its LOGICAL address, translated page by page against the vCPU page
 tables.  The library fault-touches one byte per source page first.  FLAGS == 0
 is the VERSION 1 ABI unchanged.
 
-Honesty: vehicle_tested=false · installable=false ·
-installability_verified=false.  Runtime (QEMU) verification of the device is
+Runtime (QEMU) verification of the device is
 the lane lead's step; this file only pins the offline contracts.
 """
 

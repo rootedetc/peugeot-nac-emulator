@@ -25,7 +25,6 @@
  * Pinned image: usr/lib/navkit/libNavKit.NDS.so
  *   SHA-256 ff996fbea0c7b42dcdf6fb3384eef885b2b69f5c130c6e42969ff762fad3950e
  *
- * vehicle_tested=false, installable=false, installability_verified=false.
  */
 
 typedef unsigned char u8;

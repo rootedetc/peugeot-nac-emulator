@@ -7,8 +7,7 @@ SETUP, RECORD, TEARDOWN), parses RTSP/1.0 responses (including plaintext and
 binary plist bodies), and emits structured milestone evidence.
 
 Honesty guarantees:
-- Always emits ``vehicle_tested=False``, ``installable=False``, and
-  ``real_iphone_verified=False``.
+- Always emits ``real_iphone_verified=False``.
 - Contains zero fake MFi/AirPlay cryptography and zero fake video frames.
 """
 
@@ -301,8 +300,6 @@ def probe_rtsp(
         "milestones": {"rtsp_handshake": rtsp_status},
         "rtsp_handshake": rtsp_status,
         "steps": steps,
-        "vehicle_tested": False,
-        "installable": False,
         "real_iphone_verified": False,
         "warnings": warnings,
     }
@@ -325,8 +322,6 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"rtsp_handshake={result['rtsp_handshake']} "
             f"host={result['host']}:{result['port']} "
-            f"vehicle_tested={result['vehicle_tested']} "
-            f"installable={result['installable']} "
             f"real_iphone_verified={result['real_iphone_verified']}"
         )
         for step in result["steps"]:

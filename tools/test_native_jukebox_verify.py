@@ -136,8 +136,6 @@ class PassPath(unittest.TestCase):
         self.assertIn("3 track row(s)", report["claim"])
         self.assertIn(hashlib.sha256(data).hexdigest(), report["claim"])
         self.assertEqual([t["table"] for t in report["db"]["tables"]], ["tracks"])
-        self.assertFalse(report["vehicle_tested"])
-        self.assertFalse(report["installable"])
 
     def test_alternate_track_table_names_and_min_rows(self):
         for name in ("Track", "songs", "nmh_tracks", "items"):

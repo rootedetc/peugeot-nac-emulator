@@ -562,8 +562,7 @@ class StockUiErgonomics(unittest.TestCase):
                       'e2fsprogs', 'libsdl2-dev', 'libpulse-dev',
                       'nac_quick_buttons.py', '/usr/bin/python3',
                       'python3-tk', 'NAC_STOCK_VUC_PERSIST',
-                      'vehicle_tested=false', 'installable=false',
-                      'installability_verified=false'):
+                      ):
             self.assertIn(token, res.stdout)
 
     def test_readme_documents_full_on_cocoa_and_sdl(self):
@@ -576,8 +575,7 @@ class StockUiErgonomics(unittest.TestCase):
                       'libsdl2-dev', 'libpulse-dev',
                       '/usr/bin/python3 tools/nac_quick_buttons.py',
                       'python3-tk',
-                      'vehicle_tested=false', 'installable=false',
-                      'installability_verified=false'):
+                      ):
             self.assertIn(token, readme)
 
     def test_missing_assets_and_qemu_name_the_fix(self):

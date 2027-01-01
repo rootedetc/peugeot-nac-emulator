@@ -8,8 +8,7 @@ configuration/interface/endpoint descriptors, SET_CONFIGURATION, best-effort
 string descriptors), and optionally probes a discovered vendor-specific /
 FunctionFS iAP2 bulk endpoint pair with an iAP2 SYN frame.
 
-Outputs milestone-compatible JSON with vehicle_tested=False,
-installable=False, and real_iphone_verified=False.
+Outputs milestone-compatible JSON with real_iphone_verified=False.
 """
 
 from __future__ import annotations
@@ -462,8 +461,6 @@ def _base_report(sock_path: str) -> dict[str, Any]:
         "mock_detected": False,
         "real_iphone_evidence_flag": False,
         "real_iphone_verified": False,
-        "vehicle_tested": False,
-        "installable": False,
         "warnings": [],
         "state": None,
         "device": None,

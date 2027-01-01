@@ -30,7 +30,6 @@ initramfs member carrying:
 Nothing here edits shipped firmware/QML/binary bytes and no pixel is drawn.
 The overlay is opt-in: without NAC_STOCK_CONNECTIVITY_MOCKS=1 run-native-qemu
 does not invoke this module, so the default image/argv stay unchanged.
-vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
 

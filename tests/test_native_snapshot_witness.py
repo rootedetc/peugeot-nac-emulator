@@ -10,7 +10,7 @@ HMP quirk that the address token carries no 0x prefix while the data words do,
 and the LCDIF register window that decodes (offset & ~0xf) >> 4 (so a linear
 xp sweep returns each register four times).
 
-Offline only: vehicle_tested=false, installable=false.
+Offline only.
 """
 import sys
 import tempfile

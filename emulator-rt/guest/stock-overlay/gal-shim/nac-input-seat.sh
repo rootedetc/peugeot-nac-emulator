@@ -41,7 +41,6 @@
 # shipped byte is replaced. Fail-open: if anything here cannot be done, a
 # verbatim copy of the shipped config is left in place so the lane behaves
 # exactly as before this feature. QEMU-lane-only
-# (vehicle_tested=false, installable=false).
 set -u
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 exec >"${NAC_INPUT_LOG:-/dev/console}" 2>&1

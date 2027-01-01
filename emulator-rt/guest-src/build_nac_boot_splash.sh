@@ -18,7 +18,7 @@
 # lit-vs-black framebuffer witnesses never see the splash.
 #
 # RAM-only guest tooling; nothing here touches firmware, NAND, eMMC or SWL
-# bytes (vehicle_tested=false, installable=false).
+# bytes.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 ZIG="${NAC_ASSETS:-$ROOT}/tools/zig/zig"

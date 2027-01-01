@@ -4,7 +4,6 @@
 # NameHasOwner only. Never claims or drops a bus name, never starts a unit,
 # never writes a stock file.
 #
-# vehicle_tested=false, installable=false.
 set -u
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export LANG=C LC_ALL=C

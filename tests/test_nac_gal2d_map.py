@@ -53,7 +53,7 @@ bytes read or written):
 5. Launcher wiring: run-native-qemu.sh builds the helper through
    tools/host_build_cache.py and passes --gal2d-map.
 
-Honesty: vehicle_tested=false, installable=false. Runtime (QEMU) evidence is
+Runtime (QEMU) evidence is
 the lane lead's step, not this test.
 """
 import gzip

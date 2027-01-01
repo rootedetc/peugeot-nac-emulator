@@ -133,7 +133,7 @@ The desktop uses Cocoa on macOS and SDL2 on Linux. Headless mode is optional on 
 
 Each package carries its release’s patches. The launcher checks the selected QEMU executable and the patch hashes before launch. If the build record is missing or differs, **Rebuild QEMU** installs a matching local build in `~/nac-qemu-native`. The build uses a separate source cache for each patch set. Install an updated app to receive newer patches.
 
-Emulator evidence only. `vehicle_tested=false`, `installable=false`, `installability_verified=false`.
+Emulator evidence only.
 
 
 - **Native GPUI/Rust launcher:** `cargo build --release --manifest-path launcher-rs/Cargo.toml`

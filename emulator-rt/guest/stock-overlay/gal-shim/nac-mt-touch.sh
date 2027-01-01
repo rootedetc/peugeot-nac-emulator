@@ -83,7 +83,7 @@
 # Everything is RAM-only (/run, /dev); fail-open: on any failure the script
 # removes its active marker and exits 0 without creating a node, and
 # nac-input-seat.sh then falls back to the W63 tablet role node exactly as
-# before. QEMU-lane-only (vehicle_tested=false, installable=false).
+# before. QEMU-lane-only.
 set -u
 # NAC_MT_PATH overridable only so the offline tests can stub loaders (e.g. a
 # fake `insmod`) ahead of the guest dirs; the guest lane runs the default.

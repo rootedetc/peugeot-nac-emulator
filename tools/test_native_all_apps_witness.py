@@ -130,7 +130,6 @@ class GateAndCli(unittest.TestCase):
             listed = json.loads(stdout.getvalue())
             names = [row["name"] for row in listed["tiles"]]
             self.assertEqual(names, list(witness.ALL_TILE_NAMES))
-            self.assertFalse(listed["vehicle_tested"])
             live.assert_not_called()
 
         with mock.patch.dict(os.environ, env, clear=True), \
@@ -142,7 +141,6 @@ class GateAndCli(unittest.TestCase):
                              ["media", "settings"])
             self.assertEqual(plan["tiles"][0]["xy"], [565, 120])
             self.assertEqual(plan["tiles"][1]["xy"], [1810, 142])
-            self.assertFalse(plan["installable"])
             self.assertFalse(plan["layer_trace"])
             live.assert_not_called()
 
@@ -809,13 +807,6 @@ class ConsoleAccounting(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             qmp.cmd({"execute": "query-status"})
         self.assertIn("QMP connection closed", str(raised.exception))
-
-    def test_honesty_flags_are_always_false(self):
-        self.assertEqual(witness.HONESTY, {
-            "vehicle_tested": False,
-            "installable": False,
-            "installability_verified": False,
-        })
 
     def test_continue_on_fail_defaults_off_and_fail_closed_exit(self):
         parser = witness.build_parser()

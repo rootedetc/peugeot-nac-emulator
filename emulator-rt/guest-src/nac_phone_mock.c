@@ -118,7 +118,6 @@
  *   NAC_PHONE_MOCK_SWEEP_DONE value=<i>
  *   NAC_PHONE_MOCK_DEVICE_LEAVE value=<i>   (ungraceful disconnect)
  *
- * vehicle_tested=false, installable=false.
  */
 #ifndef NAC_PHONE_MOCK_HOST_TEST
 extern int fprintf(void *, const char *, ...);

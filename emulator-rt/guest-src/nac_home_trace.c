@@ -96,7 +96,7 @@
  *    never supply or change a value)
  *
  * Diagnostic only; never draws, never changes behaviour unless the env opt-in
- * is set. vehicle_tested=false, installable=false.
+ * is set.
  */
 extern void *dlsym(void *, const char *);
 extern char *getenv(const char *);

@@ -6,7 +6,6 @@ reports separate, strict enum statuses (`pass` / `absent` / `inconclusive`) for
 each real CarPlay bring-up milestone.
 
 This tool is strictly offline and conservative:
-- It always emits ``vehicle_tested=False`` and ``installable=False``.
 - It emits ``real_iphone_verified=False`` unless an explicit real-iPhone
   evidence flag is present and no mock/simulated indicators contradict it.
 - It never conflates mocked services with a real phone session.
@@ -267,8 +266,6 @@ def verify_session(
         "mock_detected": mock_detected,
         "real_iphone_evidence_flag": explicit_real_flag,
         "real_iphone_verified": real_iphone_verified,
-        "vehicle_tested": False,
-        "installable": False,
         "warnings": warnings,
     }
 
@@ -302,8 +299,6 @@ def main(argv: list[str] | None = None) -> int:
             "mock_detected": False,
             "real_iphone_evidence_flag": bool(args.real_iphone_evidence),
             "real_iphone_verified": False,
-            "vehicle_tested": False,
-            "installable": False,
             "warnings": ["missing input file"],
         }
         print(json.dumps(result, indent=2 if args.pretty else None))
@@ -319,8 +314,6 @@ def main(argv: list[str] | None = None) -> int:
             "mock_detected": False,
             "real_iphone_evidence_flag": bool(args.real_iphone_evidence),
             "real_iphone_verified": False,
-            "vehicle_tested": False,
-            "installable": False,
             "warnings": ["malformed input"],
         }
         print(json.dumps(result, indent=2 if args.pretty else None))

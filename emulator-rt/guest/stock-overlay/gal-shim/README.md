@@ -86,7 +86,6 @@
 # RAM-only: `umount /usr/lib/libGAL.so`, `rm /dev/galcore`, and the snapshot
 # discards the rest at power-off. No firmware/NAND/eMMC/SWL byte is ever
 # written; QEMU-lane-only, never on real hardware
-# (`vehicle_tested=false`, `installable=false`).
 #
 # Known integration boundaries (lead's call, documented honestly):
 # - The HMI app units still run the packed offscreen variant; putting

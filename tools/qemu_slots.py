@@ -293,9 +293,6 @@ def slot_status_report(env=None):
         'live_slots': live,
         'stale_locks': stale + (1 if legacy['state'] in ('stale', 'incomplete') else 0),
         'read_only': True,
-        'vehicle_tested': False,
-        'installable': False,
-        'installability_verified': False,
     }
 
 
@@ -324,7 +321,6 @@ def format_slot_status(report):
                row.get('ports'), row.get('probe_port'), lock['path'], extra))
     lines.append('  never deletes locks')
     lines.append('  live quick buttons: python3 tools/nac_quick_buttons.py --slot N')
-    lines.append('  vehicle_tested=false installable=false installability_verified=false')
     return '\n'.join(lines) + '\n'
 
 

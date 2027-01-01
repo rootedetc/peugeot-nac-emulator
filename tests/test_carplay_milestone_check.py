@@ -18,8 +18,6 @@ import carplay_milestone_check as cmc  # noqa: E402
 
 class TestCarPlayMilestoneCheck(unittest.TestCase):
     def _assert_safety_flags(self, result: dict) -> None:
-        self.assertIs(result["vehicle_tested"], False)
-        self.assertIs(result["installable"], False)
         self.assertEqual(set(result["milestones"].keys()), set(cmc.MILESTONES))
         for name, status in result["milestones"].items():
             self.assertIn(status, cmc.VALID_STATUSES, f"bad status for {name}: {status}")

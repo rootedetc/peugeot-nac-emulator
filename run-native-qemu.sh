@@ -3,7 +3,7 @@
 #
 # --stock-os (shipped rootfs, shipped HMI, optional RAM-only overlays). Every
 # lane is RAM/disposable: QEMU snapshot=on, nothing written to NAND/eMMC/SWL,
-# no firmware, QML or binary edits. vehicle_tested=false, installable=false.
+# no firmware, QML or binary edits.
 #
 # One clean command for the interactive Stock UI (Cocoa window on macOS, SDL
 # window on Linux when a display server is reachable), zero env vars needed:
@@ -475,7 +475,6 @@ Host prerequisites:
 
 See README.md for asset requirements and snapshot examples.
 Disks use snapshots. NAC_STOCK_VUC_PERSIST=0 disables the disposable medium.
-vehicle_tested=false installable=false installability_verified=false
 EOF
             exit 0 ;;
         *) echo "run-native-qemu.sh: unknown argument: $1" >&2

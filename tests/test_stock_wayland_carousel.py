@@ -4,7 +4,6 @@
 Verifies the virtualization-boundary drop-ins and PCL DateTimeDisp marker
 staged by `emulator-rt/guest/stock-overlay/stage.sh` when `NAC_STOCK_GAL_SHIM=1`
 (`with-gal-shim` present). Offline only — no QEMU, no firmware bytes touched.
-vehicle_tested=false, installable=false, installability_verified=false.
 """
 from __future__ import annotations
 

@@ -40,9 +40,6 @@ class NativeRadioMediaWalkTests(unittest.TestCase):
         self.assertIn("native_all_apps_witness.counted_home_ok", plan["reused_helpers"])
         self.assertIn("w91_carousel_probe.poll_for_carousel", plan["reused_helpers"])
         self.assertIn("native_vuc_rtp.trigger_vuc_home", plan["reused_helpers"])
-        self.assertFalse(plan["vehicle_tested"])
-        self.assertFalse(plan["installable"])
-        self.assertFalse(plan["installability_verified"])
 
     def test_live_run_refuses_outside_the_qemu_gate(self) -> None:
         env = {k: v for k, v in os.environ.items()

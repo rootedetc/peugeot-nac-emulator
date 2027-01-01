@@ -19,7 +19,7 @@ and it refuses to start if any qemu-system-arm is already running.
 
 Honest scope (written into every summary): proves the shipped *code path* over
 emulated ethernet; no radio (no SDIO model), no MFi/iAP2, no H.264, no real
-iPhone, vehicle_tested=false, installable=false.
+iPhone.
 """
 import argparse
 import json
@@ -309,8 +309,6 @@ def main() -> int:
             "mfi_iap2": "untested",
             "h264_audio": "untested",
             "real_iphone": "none",
-            "vehicle_tested": False,
-            "installable": False,
         },
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }

@@ -34,4 +34,4 @@ frames never see this splash.
 Offline proof: `tests/test_nac_boot_splash.py` runs the same source built for
 the host against a throwaway raw 1920×720 framebuffer file.
 
-RAM-only guest tooling; `vehicle_tested=false`, `installable=false`.
+RAM-only guest tooling.

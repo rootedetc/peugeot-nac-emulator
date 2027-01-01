@@ -17,7 +17,6 @@ The guest runner then stages validated scripts into RAM-only
 ``/run/nac-user-hooks/`` and executes them only after
 ``NAC_FULLOS_REPORT_DONE``.
 
-vehicle_tested=false, installable=false, installability_verified=false.
 """
 from __future__ import annotations
 

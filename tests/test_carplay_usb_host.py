@@ -250,16 +250,12 @@ class TestCarplayUsbHost(unittest.TestCase):
         self.assertTrue(report["iap2_probe"]["reply_received"])
         self.assertEqual(report["milestones"]["ncm_gadget"], "pass")
         self.assertEqual(report["milestones"]["iap2_transport"], "pass")
-        self.assertFalse(report["vehicle_tested"])
-        self.assertFalse(report["installable"])
         self.assertFalse(report["real_iphone_verified"])
 
         # Confirm compatibility with carplay_milestone_check.verify_session
         verified = milestone_check.verify_session(bundle=report)
         self.assertEqual(verified["milestones"]["ncm_gadget"], "pass")
         self.assertEqual(verified["milestones"]["iap2_transport"], "pass")
-        self.assertFalse(verified["vehicle_tested"])
-        self.assertFalse(verified["installable"])
 
     def test_strings_stall_does_not_fail_enumeration(self) -> None:
         srv = FakeNudcServer(self.sock_path, stall_strings=True, ready_after_pings=1)
@@ -283,8 +279,6 @@ class TestCarplayUsbHost(unittest.TestCase):
 
         self.assertFalse(report["ok"])
         self.assertIn("detached", report["error"])
-        self.assertFalse(report["vehicle_tested"])
-        self.assertFalse(report["installable"])
 
     def test_cli_json_output(self) -> None:
         srv = FakeNudcServer(self.sock_path, ready_after_pings=1)
@@ -315,8 +309,6 @@ class TestCarplayUsbHost(unittest.TestCase):
         self.assertTrue(data["ok"])
         self.assertTrue(out_path.exists())
         self.assertEqual(json.loads(out_path.read_text(encoding="utf-8")), data)
-        self.assertFalse(data["vehicle_tested"])
-        self.assertFalse(data["installable"])
 
 
 if __name__ == "__main__":

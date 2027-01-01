@@ -72,8 +72,6 @@ class UdcWitness(unittest.TestCase):
                     self.assertEqual(report["current_speed"], "high-speed")
                     expected = "pass" if status == "Live" else "inconclusive"
                     self.assertEqual(report["verdict"], expected, after)
-                    for key in ("vehicle_tested", "installable", "installability_verified"):
-                        self.assertFalse(report[key])
 
 
 if __name__ == "__main__":

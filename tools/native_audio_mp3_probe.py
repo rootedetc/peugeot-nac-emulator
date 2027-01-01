@@ -675,9 +675,6 @@ def main() -> int:
         pipeline = host_audio_pipeline()
         alsa = check_alsa_usb_card(pipeline["alsa_card"], pipeline["alsa_pcm"])
         report = {
-            "vehicle_tested": False,
-            "installable": False,
-            "installability_verified": False,
             "qemu_started": False,
             "pipeline": pipeline,
             "alsa": {key: alsa[key] for key in
@@ -715,9 +712,6 @@ def main() -> int:
     alsa = check_alsa_usb_card(pipeline["alsa_card"], pipeline["alsa_pcm"])
     summary = {
         "out": str(out),
-        "vehicle_tested": False,
-        "installable": False,
-        "installability_verified": False,
         "rootfs_sha_before": ROOTFS_SHA256 if sha_before else "mismatch",
         "rootfs_sha_match": sha_before,
         "audio_backend": args.audio,

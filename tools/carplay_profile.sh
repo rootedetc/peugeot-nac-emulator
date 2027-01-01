@@ -6,8 +6,8 @@
 # phone in setClientProperties(w,h,physW,physH) -> CE_CONF_DisplayProps ->
 # /info displays[0] (widthPixels/heightPixels/widthPhysical/heightPhysical),
 # via an LD_PRELOAD shim (emulator-rt/guest/libNacCarPlayProfile.so). No
-# firmware/QML/binary byte is modified; vehicle_tested=false,
-# installable=false. Invalid input fails safe to stock.
+# firmware/QML/binary byte is modified.
+# Invalid input fails safe to stock.
 #
 # Usage:
 #   tools/carplay_profile.sh list

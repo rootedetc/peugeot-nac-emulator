@@ -52,7 +52,6 @@ own reaction to the click.
 The rootfs SHA-256 is recorded before and after both lanes (the SD image is
 never written), QEMU is always killed on exit, and the run verifies that no
 QEMU process is left behind. Nothing here claims a vehicle or install test:
-vehicle_tested=false, installable=false.
 """
 from __future__ import annotations
 
@@ -574,9 +573,6 @@ def snapshot_topology_record(directory):
         'smp': recorded.get('smp', manifest.get('smp')),
         'host_os': manifest.get('host_os'),
         'host_arch': manifest.get('host_arch'),
-        'vehicle_tested': manifest.get('vehicle_tested'),
-        'installable': manifest.get('installable'),
-        'installability_verified': manifest.get('installability_verified'),
     }
 
 
@@ -1226,8 +1222,7 @@ def main():
               'ready_marker': args.ready_marker, 'click': [x, y],
               'click_explicit': click_explicit,
               'launcher_args': lane, 'settle_s': args.settle,
-              'rootfs': str(rootfs), 'vehicle_tested': False,
-              'installable': False, 'installability_verified': False}
+              'rootfs': str(rootfs), }
     before = record_hash(rootfs, 'before', errors)
     result['rootfs_sha256_before'] = before
     assets = resolve_assets(env)

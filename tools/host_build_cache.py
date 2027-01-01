@@ -31,7 +31,6 @@ builder runs against the real --out path, exactly like before this helper
 existed.
 
 Offline only: nothing here reaches the network and no guest/QEMU code runs.
-vehicle_tested=false, installable=false.
 """
 
 from __future__ import annotations

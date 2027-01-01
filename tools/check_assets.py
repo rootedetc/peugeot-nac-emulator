@@ -463,7 +463,6 @@ def run_doctor(environ=None) -> int:
         elif result.get("skipped") and result.get("hint"):
             print("       hint: %s" % result["hint"])
     print("\n" + ("DOCTOR OK" if not failed else "DOCTOR FAIL %d check(s)" % failed))
-    print("vehicle_tested=false installable=false installability_verified=false")
     return 0 if not failed else 1
 
 

@@ -111,7 +111,7 @@ python3 tools/carplay-wireless-harness/probe_live.py \
 Permission or network errors are reported as `inconclusive` (never fabricated).
 Output JSON is directly compatible with `readiness.py` and
 `tools/carplay_milestone_check.py` and always sets
-`vehicle_tested=false`, `installable=false`, `real_iphone=false`.
+`real_iphone=false`.
 
 ## Offline readiness & witness CLI
 

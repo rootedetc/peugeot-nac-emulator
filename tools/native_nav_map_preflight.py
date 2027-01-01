@@ -74,7 +74,7 @@ Verdicts / exit codes::
     2  BLOCKED  valid dataset but transport/inspection could not be proven
     3          the input could not be read, or the arguments are unusable
 
-`vehicle_tested=false`, `installable=false`: this is an offline host check.
+This is an offline host check.
 
 Usage::
 
@@ -973,8 +973,6 @@ def preflight(map_path: str | None, *, drive_image: str | None = None,
             "MapMatchedPosition ownership by the shipped nav core",
         ],
         "limits": {
-            "vehicle_tested": False,
-            "installable": False,
             "host_only": True,
             "wrote_to_map_path": False,
         },
@@ -1162,7 +1160,6 @@ def summary_lines(report: dict) -> list:
         lines.append("  - BLOCKED %s" % reason)
     for warning in report["warnings"]:
         lines.append("  - warning %s" % warning)
-    lines.append("  limits: vehicle_tested=false installable=false")
     return lines
 
 

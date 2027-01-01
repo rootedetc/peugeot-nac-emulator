@@ -13,8 +13,6 @@
 - **Proprietary runtime payloads:** Preparation reports missing proprietary files instead of fabricating them — some payloads may still need to be supplied from your own authorized dump.
 - **Real iPhone CarPlay & all-in-one app launch:** Still works in progress, as in previous releases.
 
-*Important: This is an emulator only — it has **not been tested on a real car** and **cannot be installed on a vehicle**. No firmware, keys, or proprietary assets are bundled with this release.*
-
 ## v0.6.0
 
 - **Near-instant ~2-second restarts:** If you already have a compatible saved state, the emulator now resumes straight to the home screen in about 2 seconds instead of waiting minutes to boot from scratch — and safely falls back to a normal boot if anything changes. You can also force a fresh start anytime with `--cold-boot`.
@@ -32,8 +30,6 @@
 - **Optional GPU bridge:** Remains opt-in and early while broader visual and speed checks continue.
 - **All-in-one app launch:** Reliably opening all built-in apps in a single boot is still being worked on.
 
-*Important: This is an emulator only — it has **not been tested on a real car** and **cannot be installed on a vehicle**.*
-
 ## v0.5.0
 
 - **Better audio compatibility:** The emulator's virtual audio now uses the exact sound-output name the Peugeot infotainment software expects, helping the built-in Radio and Media apps run without audio errors.
@@ -47,8 +43,6 @@
 - **Real iPhone CarPlay:** Still needs the full USB handshake and Apple authentication before an actual phone can connect.
 - **Optional GPU bridge:** Live speed and visual checks inside running apps are still pending.
 - **All-in-one app launch:** Reliably opening all 6 built-in apps in a single boot is still being worked on.
-
-*Important: This is an emulator only — it has **not been tested on a real car** and **cannot be installed on a vehicle**.*
 
 ## v0.4.1
 

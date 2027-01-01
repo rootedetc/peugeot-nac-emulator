@@ -74,8 +74,7 @@
  *          the plugin's ExecStartPre poll-for-path and its own access() —
  *          this library never opens or ioctls it.
  *
- * Honesty: vehicle_tested=false · installable=false ·
- *          installability_verified=false.  Host-offline ABI/behaviour tests:
+ * Host-offline ABI/behaviour tests:
  *          tests/test_nac_gal_soft2d.{c,py}.  No firmware bytes are touched.
  */
 

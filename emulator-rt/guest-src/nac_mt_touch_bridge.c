@@ -36,7 +36,6 @@
  * This is a device-model bridge, not a host-side input bypass and not a
  * shipped-byte edit: nothing is injected from the host, Winston still reads a
  * normal /dev/input/eventN and still builds its own wl_touch. QEMU lane only;
- * vehicle_tested=false, installable=false.
  *
  * Modes
  * -----

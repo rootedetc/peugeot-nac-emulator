@@ -23,7 +23,7 @@ The apply-check clones the source read-only (``file://`` clone carries only
 committed content, so a working tree that already has patches applied still
 yields a pristine v11.1.4); it never mutates the source tree, which sibling
 waves may be building from concurrently.  Offline only: no network, no QEMU
-executable is ever run.  vehicle_tested=false, installable=false.
+executable is ever run.
 """
 import json
 import os

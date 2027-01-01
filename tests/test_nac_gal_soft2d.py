@@ -47,8 +47,7 @@ Three layers, all offline (no QEMU, no firmware writes, no device access):
      different file (761 exports), proving no firmware bytes were shipped as
      this artifact.
 
-Honesty: vehicle_tested=false · installable=false ·
-installability_verified=false.  Runtime (QEMU) verification is the lane
+Runtime (QEMU) verification is the lane
 lead's step, not this test.
 """
 

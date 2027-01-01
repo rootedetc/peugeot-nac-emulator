@@ -196,8 +196,6 @@ class HeadedInteractiveParityTests(unittest.TestCase):
             self.assertIn("Cocoa", blob)
             self.assertIn("SDL2", blob)
             self.assertIn("PSA.NKS", blob)
-            self.assertIn("vehicle_tested=false", blob)
-            self.assertIn("installable=false", blob)
         self.assertIn("--savevm", help_text.stdout)
         self.assertIn("--loadvm", help_text.stdout)
         self.assertIn("--scale", help_text.stdout)

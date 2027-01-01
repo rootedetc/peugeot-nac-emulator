@@ -20,8 +20,7 @@ delivered. The build-pipeline test uses a clearly labeled FIXTURE C file
 (one symbol) purely to exercise zig/cc/cpio plumbing — it is NOT the
 delivered shim and asserts an ABI-check FAIL, never a pass.
 
-Offline: no QEMU, no firmware bytes touched. vehicle_tested=false,
-installable=false, installability_verified=false.
+Offline: no QEMU, no firmware bytes touched.
 """
 import os
 import re
