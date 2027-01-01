@@ -189,7 +189,7 @@ class TestZigProvisioning(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             output = Path(tmpdir) / "out"
             existing = output / "tools/zig/zig"
-            existing.parent.mkdir(parents=True)
+            (output / "tools/zig/lib").mkdir(parents=True)
             existing.write_bytes(b"fake")
             env = {k: v for k, v in os.environ.items() if k != "NAC_ZIG"}
             with mock.patch.dict(os.environ, env, clear=True):
@@ -200,14 +200,45 @@ class TestZigProvisioning(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             base = Path(tmpdir) / "base"
             output = Path(tmpdir) / "out"
-            repo_zig = base / "tools/zig/zig"
-            repo_zig.parent.mkdir(parents=True)
-            repo_zig.write_bytes(b"fake-zig")
+            repo_zig_dir = base / "tools/zig"
+            (repo_zig_dir / "lib/std").mkdir(parents=True)
+            (repo_zig_dir / "zig").write_bytes(b"fake-zig")
+            (repo_zig_dir / "lib/std/std.zig").write_bytes(b"pub const x = 1;")
+            (repo_zig_dir / "LICENSE").write_bytes(b"MIT")
             env = {k: v for k, v in os.environ.items() if k != "NAC_ZIG"}
             with mock.patch.dict(os.environ, env, clear=True):
                 result = pfu.ensure_zig(base, output)
                 self.assertEqual(result, output / "tools/zig/zig")
                 self.assertEqual(result.read_bytes(), b"fake-zig")
+                self.assertTrue(os.access(result, os.X_OK))
+                self.assertEqual(
+                    (output / "tools/zig/lib/std/std.zig").read_bytes(),
+                    b"pub const x = 1;",
+                )
+                self.assertEqual(
+                    (output / "tools/zig/LICENSE").read_bytes(),
+                    b"MIT",
+                )
+
+    def test_ensure_zig_repairs_missing_lib(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir) / "base"
+            output = Path(tmpdir) / "out"
+            # Broken partial install in output: zig binary exists, but lib/ is missing.
+            broken_zig = output / "tools/zig/zig"
+            broken_zig.parent.mkdir(parents=True)
+            broken_zig.write_bytes(b"broken-zig")
+            # Complete install in base.
+            repo_zig_dir = base / "tools/zig"
+            (repo_zig_dir / "lib/std").mkdir(parents=True)
+            (repo_zig_dir / "zig").write_bytes(b"complete-zig")
+            (repo_zig_dir / "lib/std/std.zig").write_bytes(b"pub const ok = true;")
+            env = {k: v for k, v in os.environ.items() if k != "NAC_ZIG"}
+            with mock.patch.dict(os.environ, env, clear=True):
+                result = pfu.ensure_zig(base, output)
+                self.assertEqual(result, output / "tools/zig/zig")
+                self.assertEqual(result.read_bytes(), b"complete-zig")
+                self.assertTrue((output / "tools/zig/lib/std/std.zig").is_file())
 
 
 class TestRtStockFull(unittest.TestCase):

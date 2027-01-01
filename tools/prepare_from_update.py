@@ -754,14 +754,33 @@ def _zig_target_key() -> tuple[str, str] | None:
     return (os_name, arch)
 
 
+def _install_zig_tree(src_dir: Path, dst_dir: Path) -> Path:
+    """Copy a complete Zig installation directory (zig + lib/ + metadata) into dst_dir."""
+    dst_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging = dst_dir.parent / f".{dst_dir.name}.tmp-{os.getpid()}"
+    if staging.exists():
+        shutil.rmtree(staging)
+    try:
+        shutil.copytree(src_dir, staging, symlinks=True)
+        os.chmod(staging / "zig", 0o755)
+        if dst_dir.exists():
+            shutil.rmtree(dst_dir)
+        staging.rename(dst_dir)
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return dst_dir / "zig"
+
+
 def ensure_zig(base: Path, output: Path, *, verbose: bool = False) -> Path:
-    """Ensure Zig 0.14.1 is available at <output>/tools/zig/zig.
+    """Ensure Zig 0.14.1 is available at <output>/tools/zig/zig (with sibling lib/).
 
     Resolution order:
       1. NAC_ZIG environment variable
-      2. <output>/tools/zig/zig (already provisioned)
-      3. <base>/tools/zig/zig (repo toolchain)
-      4. Download from ziglang.org (verified SHA-256)
+      2. <output>/tools/zig/zig + <output>/tools/zig/lib (already provisioned)
+      3. <base>/tools/zig/ (repo toolchain, full tree)
+      4. Download from ziglang.org (verified SHA-256, full tree)
     """
     # 1. NAC_ZIG override
     env_zig = os.environ.get("NAC_ZIG", "").strip()
@@ -771,18 +790,23 @@ def ensure_zig(base: Path, output: Path, *, verbose: bool = False) -> Path:
             log(f"prepare: using NAC_ZIG={candidate}")
             return candidate
 
-    target = output / "tools/zig/zig"
-    # 2. Already in output
-    if target.is_file():
+    target_dir = output / "tools/zig"
+    target = target_dir / "zig"
+    # 2. Already in output (must include sibling lib/ directory)
+    if target.is_file() and (target_dir / "lib").is_dir():
         log(f"prepare: zig already provisioned at {target}")
         return target
 
-    # 3. Repo toolchain
-    repo_zig = base / "tools/zig/zig"
-    if repo_zig.is_file() and repo_zig.resolve() != target.resolve():
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(repo_zig, target)
-        log(f"prepare: copied zig from {repo_zig} -> {target}")
+    # 3. Repo toolchain (must include sibling lib/ directory)
+    repo_zig_dir = base / "tools/zig"
+    repo_zig = repo_zig_dir / "zig"
+    if (
+        repo_zig.is_file()
+        and (repo_zig_dir / "lib").is_dir()
+        and repo_zig_dir.resolve() != target_dir.resolve()
+    ):
+        _install_zig_tree(repo_zig_dir, target_dir)
+        log(f"prepare: copied zig tree from {repo_zig_dir} -> {target_dir}")
         return target
 
     # 4. Download
@@ -797,7 +821,7 @@ def ensure_zig(base: Path, output: Path, *, verbose: bool = False) -> Path:
     expected_sha = info["sha256"]
 
     log(f"prepare: downloading Zig {ZIG_VERSION} from {url}")
-    target.parent.mkdir(parents=True, exist_ok=True)
+    target_dir.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmpdir:
         tarball = Path(tmpdir) / "zig.tar.xz"
         try:
@@ -819,21 +843,19 @@ def ensure_zig(base: Path, output: Path, *, verbose: bool = False) -> Path:
                 _safe_extract_tar(archive, Path(tmpdir))
         except (tarfile.TarError, OSError) as exc:
             raise StepError(f"failed to extract Zig tarball: {exc}") from exc
-        # The tarball extracts to zig-<target>-<version>/zig
-        extracted = None
+        # The tarball extracts to zig-<target>-<version>/ containing zig and lib/
+        extracted_dir = None
         for entry in Path(tmpdir).iterdir():
             if entry.is_dir() and entry.name.startswith("zig-"):
-                candidate = entry / "zig"
-                if candidate.is_file():
-                    extracted = candidate
+                if (entry / "zig").is_file() and (entry / "lib").is_dir():
+                    extracted_dir = entry
                     break
-        if extracted is None:
+        if extracted_dir is None:
             raise StepError(
-                f"Zig tarball did not contain an expected zig binary; "
+                f"Zig tarball did not contain an expected zig installation (zig + lib/); "
                 f"looked in {tmpdir}"
             )
-        shutil.copy2(extracted, target)
-        os.chmod(target, 0o755)
+        _install_zig_tree(extracted_dir, target_dir)
     log(f"prepare: zig {ZIG_VERSION} installed at {target}")
     return target
 

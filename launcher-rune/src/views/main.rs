@@ -1244,11 +1244,15 @@ fn modes(s: &AppState, fast: bool, locked: bool, compact: bool) -> El {
             c.on_press(move |s: &mut AppState, tx: &mut Tx| arch_changed(s, tx, arch))
         });
     }
+    left = left.child(
+        hint_text(if fast {
+            "Experimental · Faster CPU via HVF/KVM, but software graphics only and requires a separate build (./tools/build_fast_usermode.sh)."
+        } else {
+            "Recommended · Best compatibility & 2D graphics. Slower first boot (~5 min, ~4 s resume)."
+        })
+        .mt(6.),
+    );
     if fast {
-        left = left.child(
-            hint_text("macOS HVF uses software graphics over VNC. No OpenGL/virgl acceleration.")
-                .mt(8.),
-        );
         if s.fast_probe.as_ref().is_some_and(|p| p.ready) {
             left = left.child(hint_text(&FastProbe::status(s.fast_probe.as_ref())));
         }
