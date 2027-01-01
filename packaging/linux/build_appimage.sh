@@ -92,12 +92,6 @@ copy_repo_tree() {
             -cf - .) | (cd "$APP_SHARE/tools" && tar -xf -)
     fi
 
-    if [ -d "$REPO_ROOT/cockpit" ]; then
-        mkdir -p "$APP_SHARE/cockpit"
-        (cd "$REPO_ROOT/cockpit" && tar --exclude='__pycache__' --exclude='*.pyc' -cf - .) | \
-            (cd "$APP_SHARE/cockpit" && tar -xf -)
-    fi
-
     if [ -d "$REPO_ROOT/emulator-rt" ]; then
         mkdir -p "$APP_SHARE/emulator-rt"
         (cd "$REPO_ROOT/emulator-rt" && tar \

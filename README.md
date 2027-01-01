@@ -160,8 +160,8 @@ This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emu
 
 ### Ported or directly used code/data
 
-- **[DrumSlayers/psa-nac-emulator](https://github.com/DrumSlayers/psa-nac-emulator)** (GPL-3.0-or-later) — the `cockpit/` UI was ported from this project, along with button/rotary `EHnetFlux` mappings, climate signal fixes, ERG registry default fallback, `vlowstub` / gyro sleep / `luc` compat shims, the `--light` cold-boot profile concept, and AA/cluster/sensors protocol references. See `cockpit/PORT.md` and `cockpit/NOTICE.md`.
-- **[prototux/PSA-RE](https://github.com/prototux/PSA-RE)** (Apache-2.0) — CAN signal names, scales, and enumerations used in `cockpit/can-table.txt`, `cockpit/usdt-table.txt`, `cockpit/signals.py`, and `cockpit/cirocco.py`, reformatted from its frame database. Dual-licensed in `cockpit/LICENSES/Apache-2.0.txt`.
+- **[DrumSlayers/psa-nac-emulator](https://github.com/DrumSlayers/psa-nac-emulator)** (GPL-3.0-or-later) — BSI vehicle profile (`tools/data/bsi_profile.txt`), BSI/CAN bridge design, button/rotary `EHnetFlux` mappings, climate signal fixes, ERG registry default fallback, `vlowstub` / gyro sleep / `luc` compat shims, the `--light` cold-boot profile concept, and AA/cluster/sensors protocol references.
+- **[prototux/PSA-RE](https://github.com/prototux/PSA-RE)** (Apache-2.0) — CAN signal names, scales, and enumerations used in `tools/data/can-table.txt`, reformatted from its frame database. Dual-licensed in `tools/data/Apache-2.0.txt`.
 - **[lloesche/nactwin](https://github.com/lloesche/nactwin)** (MIT, protocol reference only) — Wave 2 offline CAN/protocol reference fixtures in `tools/protocols/nactwin_can_ref.py`. No nactwin code, QEMU patches, or kernel patches are bundled. See `docs/NACTWIN-REFERENCE.md`.
 
 ### Vendored in `repos/` (see `repos/VENDORED.md` for commits and licenses)
@@ -177,7 +177,7 @@ This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emu
 ### Referenced / background only (not copied)
 
 - **[ludwig-v/open-my-nac](https://github.com/ludwig-v/open-my-nac)** — ESP32-S3-based NAC rooting method; background for hardware entry-point research.
-- **[Omelnyk55/nac_unchained](https://github.com/Omelnyk55/nac_unchained)** — NAC add-on features ecosystem; referenced in `cockpit/` docs for on-car behavior context (e.g., cluster CAN codes).
+- **[Omelnyk55/nac_unchained](https://github.com/Omelnyk55/nac_unchained)** — NAC add-on features ecosystem; background reference for on-car behavior context (e.g., cluster CAN codes).
 - **[smeukinou/AugmentedNacWave4](https://github.com/smeukinou/AugmentedNacWave4)** — NAC Wave4 enhancements collection; background reference.
 - **[morcibacsi/psa-nac-toolbox](https://github.com/morcibacsi/psa-nac-toolbox)** — NAC tools and apps; background reference.
 - **[bogdancraciun67/nac-garage](https://github.com/bogdancraciun67/nac-garage)** — NAC Wave4 dashboard app (built on nac_unchained); background reference.

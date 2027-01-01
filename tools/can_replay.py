@@ -15,7 +15,7 @@ try:
 except ImportError:
     from can_signal_recorder import parse_line
 
-TABLE = Path(__file__).resolve().parent.parent / 'cockpit/can-table.txt'
+TABLE = Path(__file__).resolve().parent.parent / 'tools/data/can-table.txt'
 GAP = 0.020
 
 

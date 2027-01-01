@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Native 508 II feedback and VuC stream transport. See cockpit/car/{bsi,vehicle}.py.
+//! Native 508 II feedback and VuC stream transport (BSI profile in `tools/data/bsi_profile.txt`).
 //!
 //! Ported near-verbatim from launcher-rs/src/bsi.rs (GPUI reference, spec
 //! §9.1 WP2 / §9.4); requires the `libc` dependency (clock sync) and, for
@@ -14,7 +14,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-const PROFILE: &str = include_str!("../../cockpit/car/profile.txt");
+const PROFILE: &str = include_str!("../../tools/data/bsi_profile.txt");
 const GAP: Duration = Duration::from_millis(20);
 const READY: &[u8] = &[0x42, 0, 0, 0, 0, 1];
 const CATALOGUE: &[u8] = &[0x42, 14, 0];
