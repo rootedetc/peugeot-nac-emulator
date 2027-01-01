@@ -3055,7 +3055,26 @@ if [ -n "${NAC_NATIVE_VNC:-}" ]; then
                 exit 2
             fi
             vnc_display_num=$((vnc_port - 5900))
-            set -- -vnc "127.0.0.1:$vnc_display_num" "$@" ;;
+            set -- -vnc "127.0.0.1:$vnc_display_num" "$@"
+            # QEMU -vnc requires keymaps/en-us in its datadir; pass -L automatically
+            # when the installed qemu-system-arm lacks a compiled-in datadir.
+            vnc_qemu_dir=$(dirname "$qemu")
+            vnc_km_dir=""
+            for cand in \
+                "$vnc_qemu_dir/share/qemu" \
+                "$vnc_qemu_dir/../share/qemu" \
+                /opt/homebrew/share/qemu \
+                /usr/local/share/qemu \
+                /usr/share/qemu \
+                "$HOME"/.cache/nac-emulator/qemu-*/pc-bios; do
+                if [ -f "$cand/keymaps/en-us" ]; then
+                    vnc_km_dir=$cand
+                    break
+                fi
+            done
+            if [ -n "$vnc_km_dir" ]; then
+                set -- -L "$vnc_km_dir" "$@"
+            fi ;;
         *)
             echo "run-native-qemu.sh: NAC_NATIVE_VNC must be loopback 127.0.0.1:<port> (got $NAC_NATIVE_VNC)" >&2
             echo '  expected 127.0.0.1:<port> with port 5900-65535, e.g. 127.0.0.1:5901' >&2
