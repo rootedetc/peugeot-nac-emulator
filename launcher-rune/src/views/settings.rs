@@ -376,6 +376,32 @@ fn segment_row(label: &'static str, control: El, help: &'static str) -> El {
     )
 }
 
+/// Label column + monospace CLI command + Copy button.
+fn command_row(id: &'static str, label: &'static str, command: &'static str) -> El {
+    row()
+        .w_full()
+        .gap(KEY_GAP)
+        .center_y()
+        .min_h(28.)
+        .child(
+            row()
+                .w(KEY_W)
+                .child(text(label).font(label_style()).color(theme::ink2())),
+        )
+        .child(
+            row().grow(1.0).min_w(0.).child(
+                text(command)
+                    .truncate()
+                    .help(command)
+                    .font(mono_style())
+                    .color(theme::ink2()),
+            ),
+        )
+        .child(small_button(id, "Copy", move |_: &mut AppState, tx: &mut Tx| {
+            tx.copy(command);
+        }))
+}
+
 // ---------------------------------------------------------------------------
 // View
 // ---------------------------------------------------------------------------
@@ -489,6 +515,31 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 cfg.headless,
                 |c| &mut c.headless,
             )),
+    );
+
+    // --- CarPlay & Android Auto ---
+    content = content.child(
+        col()
+            .w_full()
+            .gap(5.)
+            .child(section_header("CarPlay & Android Auto"))
+            .child(hint_text(
+                "Guest Bluetooth, Wi-Fi, and CarPlay D-Bus services start automatically on boot. Real-phone USB/AirPlay streaming isn't one-click yet.",
+            ))
+            .child(guided_row(
+                command_row(
+                    "copy-carplay-cmd",
+                    "CarPlay sim",
+                    "python3 tools/carplay_phone_sim.py",
+                ),
+                "Wireless harness guide: tools/carplay-wireless-harness/README.md",
+            ))
+            .child(command_row(
+                "copy-aa-cmd",
+                "Android Auto",
+                "python3 tools/aa_harness.py",
+            ))
+            .child(el().w_full().h(1.0).fill(theme::border())),
     );
 
     // --- Bottom action row (main.rs:2711-2747) ---

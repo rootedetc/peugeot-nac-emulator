@@ -1292,9 +1292,9 @@ impl AppState {
             }
             View::Settings => {
                 let base = if !self.config.snapshot_dir.trim().is_empty() {
-                    720.0 // measured 705 + 15px breathing room
+                    848.0 // measured 833 + 15px breathing room
                 } else {
-                    660.0 // measured 646 + 14px breathing room
+                    788.0 // measured 774 + 14px breathing room
                 };
                 base + MAC_TOOL_INSET
             }
@@ -1732,7 +1732,12 @@ mod workspace_tests {
         assert_eq!(rt.state.view, View::Settings);
         rt.update(|s, _| s.config.snapshot_dir = "~/Snapshots".into());
         rt.frame(0.);
-        assert_fits(&rt);
+        let settings_sized = workspace_with(rt.state.target_window_size(), |s| {
+            ready_state(s);
+            s.view = View::Settings;
+            s.config.snapshot_dir = "~/Snapshots".into();
+        });
+        assert_fits(&settings_sized);
         for key in ["map-choose", "usb-choose", "snapshot-choose"] {
             rt.click(key);
             let (_, opts) = rt.file_dialog().expect("native picker request");
