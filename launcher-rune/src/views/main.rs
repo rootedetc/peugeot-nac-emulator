@@ -570,7 +570,7 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
     let fast = s.config.arch == EmulationArch::FastUsermode;
     let emu_snap = s.emu_proc.snapshot();
     let build_snap = s.build_proc.snapshot();
-    let summary = session_summary(s);
+    let _summary = session_summary(s);
 
     let mut well = col()
         .w_full()
@@ -584,7 +584,6 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
             .unwrap_or_else(|| "00:00".to_string());
         well = well
             .child(well_title(Some(theme::success_ink()), "Running"))
-            .child(well_sub(&summary))
             .child(action_row(
                 row()
                     .center_y()
@@ -807,8 +806,7 @@ fn session(s: &AppState, status: &SetupStatus, running: bool, building: bool, ar
                             .font(TextStyle::new(27., 650.))
                             .color(theme::ink()),
                     ),
-                )
-                .child(well_sub(&summary));
+                );
             let launch = primary_action(
                 "primary",
                 "Launch",

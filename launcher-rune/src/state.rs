@@ -2063,10 +2063,9 @@ mod workspace_tests {
         assert!(rt.find("assets-prepare").is_some(), "row Prepare… in ready state");
         assert!(rt.find("assets-choose").is_some());
         assert!(rt.find("primary").is_some(), "hero Launch action");
-        // Footer hooks phrasing matches the hero summary ("no guest hooks",
-        // never "0 hooks" in one place and "no guest hooks" in the other).
+        // Footer stays clean (no redundant memory/hooks summary).
         let footer = footer_text(&rt);
-        assert!(footer.contains("no guest hooks"), "got {footer:?}");
+        assert!(!footer.contains("no guest hooks"), "got {footer:?}");
         assert!(!footer.contains("0 hooks"), "got {footer:?}");
     }
 }

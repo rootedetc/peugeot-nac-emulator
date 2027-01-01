@@ -524,15 +524,9 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
         return String::new();
     }
     if ready {
-        let path = status
-            .firmware_path
-            .as_ref()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| s.config.firmware_dir.clone());
-        let short = ui_logic::shorten_home_path(&path, dirs::home_dir().as_deref());
-        return format!("Ready · {short} · {} memory · {hooks}", s.config.memory);
+        return String::new();
     }
-    format!("{} memory · {hooks}", s.config.memory)
+    String::new()
 }
 
 fn footer_link(id: &'static str, label: &'static str, url: &'static str) -> El {
