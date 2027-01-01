@@ -1014,37 +1014,48 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         )
 }
 
-/// Derive a crisp human stage name, rough ETA, and progress fraction (0..=1)
-/// from the streamed online-pipeline log lines.
-fn online_progress(lines: &[String], running: bool) -> (&'static str, &'static str, f32) {
-    let mut stage = ("Starting setup…", "~5–10 min left", 0.06f32);
+/// Derive a crisp human stage name, real live speed/ETA (when available), and
+/// progress fraction (0..=1) from the streamed online-pipeline log lines.
+fn online_progress(lines: &[String], running: bool) -> (String, String, f32) {
+    let mut stage = ("Starting setup…".to_string(), "Starting…".to_string(), 0.04f32);
     for line in lines {
         let l = line.trim();
         if l.starts_with("fetch:") {
-            let mut pct = 0.20f32;
+            let mut pct = 0.06f32;
+            let mut detail = "Downloading…".to_string();
             if let Some(pos) = l.find("progress ") {
                 let rest = &l[pos + 9..];
                 if let Some(num) = rest.split('%').next() {
                     if let Ok(p) = num.trim().parse::<f32>() {
-                        pct = 0.08 + (p.clamp(0.0, 100.0) / 100.0) * 0.27;
+                        let clamped = p.clamp(0.0, 100.0);
+                        pct = 0.04 + (clamped / 100.0) * 0.46;
+                        // Extract real MB/s and ETA fields emitted by prepare_from_update.py.
+                        let parts: Vec<&str> = l.split('|').map(str::trim).collect();
+                        if parts.len() >= 4 {
+                            detail = format!("{clamped:.1}% · {} · {}", parts[2], parts[3]);
+                        } else if parts.len() >= 2 {
+                            detail = format!("{clamped:.1}% · {}", parts[1]);
+                        } else {
+                            detail = format!("{clamped:.1}%");
+                        }
                     }
                 }
             }
-            stage = ("Step 1 of 5 · Downloading firmware", "~2–10 min left", pct);
+            stage = ("Step 1 of 5 · Downloading firmware".to_string(), detail, pct);
         } else if l.starts_with("extract:") {
-            stage = ("Step 2 of 5 · Unpacking update", "~1–2 min left", 0.45);
+            stage = ("Step 2 of 5 · Unpacking update".to_string(), "Unpacking…".to_string(), 0.58);
         } else if l.starts_with("decrypt:") {
-            stage = ("Step 3 of 5 · Decrypting files", "~1 min left", 0.65);
+            stage = ("Step 3 of 5 · Decrypting files".to_string(), "Decrypting…".to_string(), 0.74);
         } else if l.starts_with("unpack:") {
-            stage = ("Step 4 of 5 · Extracting rootfs", "~45 s left", 0.82);
+            stage = ("Step 4 of 5 · Extracting rootfs".to_string(), "Extracting…".to_string(), 0.86);
         } else if l.starts_with("prepare:") {
-            stage = ("Step 5 of 5 · Building emulator files", "<30 s left", 0.94);
+            stage = ("Step 5 of 5 · Building emulator files".to_string(), "Finishing…".to_string(), 0.94);
         } else if l.contains("pipeline complete") {
-            stage = ("Done · Assets ready", "100%", 1.0);
+            stage = ("Done · Assets ready".to_string(), "100%".to_string(), 1.0);
         }
     }
     if !running && stage.2 < 1.0 && !lines.is_empty() {
-        return (stage.0, "Stopped", stage.2);
+        return (stage.0, "Stopped".to_string(), stage.2);
     }
     stage
 }

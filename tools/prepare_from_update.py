@@ -227,20 +227,49 @@ def step_fetch(base: Path, *, force: bool = False, verbose: bool = False) -> Pat
     if curl is None:
         raise StepError("curl is required to download the update tar")
 
+    import time
+
     log(f"fetch: downloading {UPDATE_URL}")
     log(f"fetch:   -> {dest} ({UPDATE_SIZE:,} bytes, resumable)")
-    result = subprocess.run(
+    start_bytes = dest.stat().st_size if dest.is_file() else 0
+    start_time = time.monotonic()
+    last_log = 0.0
+    proc = subprocess.Popen(
         [
-            curl, "-L", "-C", "-", "--retry", "3", "--retry-delay", "5",
+            curl, "-sS", "-L", "-C", "-", "--retry", "3", "--retry-delay", "5",
             "--fail", UPDATE_URL, "-o", str(dest),
         ],
-        capture_output=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
         text=True,
     )
-    if result.returncode != 0:
+    while proc.poll() is None:
+        now = time.monotonic()
+        if now - last_log >= 1.0:
+            last_log = now
+            cur = dest.stat().st_size if dest.is_file() else 0
+            pct = min(100.0, (cur / UPDATE_SIZE) * 100.0) if UPDATE_SIZE else 0.0
+            elapsed = max(0.001, now - start_time)
+            rate_bps = max(0.0, (cur - start_bytes) / elapsed)
+            rate_mb = rate_bps / (1024 * 1024)
+            rem = max(0, UPDATE_SIZE - cur)
+            if rate_bps > 1024:
+                eta_s = int(rem / rate_bps)
+                eta_str = f"{eta_s // 60}m {eta_s % 60:02d}s" if eta_s >= 60 else f"{eta_s}s"
+            else:
+                eta_str = "calculating…"
+            log(
+                f"fetch: progress {pct:.1f}% | "
+                f"{cur / 1e9:.2f} / {UPDATE_SIZE / 1e9:.2f} GB | "
+                f"{rate_mb:.1f} MB/s | ETA {eta_str}"
+            )
+        time.sleep(0.25)
+    stderr = proc.stderr.read() if proc.stderr else ""
+    if proc.returncode != 0:
         raise StepError(
-            f"download failed (curl exit {result.returncode}):\n{result.stderr.strip()}"
+            f"download failed (curl exit {proc.returncode}):\n{stderr.strip()}"
         )
+    log(f"fetch: progress 100.0% | {UPDATE_SIZE / 1e9:.2f} / {UPDATE_SIZE / 1e9:.2f} GB")
 
     size = dest.stat().st_size
     if size != UPDATE_SIZE:

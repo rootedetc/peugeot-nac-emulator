@@ -421,6 +421,9 @@ pub struct AppState {
     /// Pending window resize, applied in [`poll`] via `Tx::resize_window`
     /// (Task D: 1280×780 on workspace entry, theme size on exit).
     pub pending_window_size: Option<(f32, f32)>,
+    /// Last automatically applied window size, so auto-sizing only fires
+    /// when the view/state target actually changes (never fights user drag).
+    last_auto_size: Option<(f32, f32)>,
 
     /// Cached readiness status — recomputed off the render path (see
     /// [`AppState::refresh_status`]); views read it via [`AppState::status`].
@@ -524,6 +527,7 @@ impl AppState {
             vnc: None,
             workspace_logs_open: false,
             pending_window_size: None,
+            last_auto_size: None,
             setup_status: SetupStatus {
                 qemu_path: None,
                 qemu_ready: false,
@@ -1411,6 +1415,29 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
             changed = true;
         }
         tx.wake_after(BSI_POLL_INTERVAL);
+    }
+
+    // Automatic window sizing: shrink empty/unconfigured views and expand when
+    // assets/banners appear so there's neither a dead white slab nor cutoff.
+    let target = if let Some(explicit) = s.pending_window_size.take() {
+        explicit
+    } else if s.logs_open {
+        (660.0, 680.0)
+    } else {
+        match s.view {
+            View::Workspace => (1280.0, 780.0),
+            View::Main if !s.setup_status.firmware_ready => (660.0, 565.0),
+            View::Main if matches!(s.qemu_health, Some(QemuHealth::Outdated(_))) => {
+                (660.0, 730.0)
+            }
+            View::Main => (660.0, 650.0),
+            View::Setup => (660.0, 620.0),
+            View::Controls | View::Settings => (660.0, 620.0),
+        }
+    };
+    if s.last_auto_size != Some(target) {
+        s.last_auto_size = Some(target);
+        tx.resize_window(target);
     }
 
     changed
