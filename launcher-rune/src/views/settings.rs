@@ -4,7 +4,9 @@ use rune::tok::TextStyle;
 use rune::{col, el, row, text, Cx, El, ScrollSpec, Tx};
 
 use crate::architecture::EmulationArch;
-use crate::config::{self, LauncherConfig, VALID_MEMORY_OPTIONS};
+use crate::config::{
+    self, LauncherConfig, VALID_CAR_BRANDS, VALID_CAR_POWERTRAINS, VALID_MEMORY_OPTIONS,
+};
 use crate::mfi::MfiStatus;
 use crate::state::AppState;
 use crate::theme;
@@ -47,6 +49,79 @@ fn set_snapshot_mode(cfg: &mut LauncherConfig, index: usize) {
 
 fn set_memory(cfg: &mut LauncherConfig, index: usize) {
     cfg.memory = VALID_MEMORY_OPTIONS[index].to_string();
+}
+
+fn cycle_option(options: &[&str], current: &str, step: isize) -> String {
+    let idx = options
+        .iter()
+        .position(|&v| v == current)
+        .unwrap_or(0) as isize;
+    let next = (idx + step).rem_euclid(options.len() as isize) as usize;
+    options[next].to_string()
+}
+
+fn brand_label(code: &str) -> &'static str {
+    match code {
+        "peugeot" => "Peugeot (Pixel)",
+        "citroen" => "Citroën (Essentiel)",
+        "ds" => "DS (Hypnose)",
+        "toyota" => "Toyota",
+        "opel" => "Opel (GM)",
+        "vauxhall" => "Vauxhall (GM)",
+        "holden" => "Holden",
+        "fiat" => "Fiat",
+        _ => "Dump default",
+    }
+}
+
+fn powertrain_label(code: &str) -> &'static str {
+    match code {
+        "petrol" => "Petrol",
+        "lpg" => "LPG",
+        "cng" => "CNG",
+        "diesel" => "Diesel",
+        "phev" => "PHEV (FWD)",
+        "phev-4wd" => "PHEV (4WD)",
+        "flex" => "Flex fuel",
+        "diesel-hybrid" => "Diesel hybrid",
+        "electric" => "Electric (BEV)",
+        "hydrogen" => "Hydrogen",
+        _ => "Dump default",
+    }
+}
+
+fn cycle_row(
+    id_prev: &'static str,
+    id_next: &'static str,
+    label: &'static str,
+    value: &'static str,
+    help: &'static str,
+    on_prev: impl Fn(&mut AppState, &mut Tx) + Copy + 'static,
+    on_next: impl Fn(&mut AppState, &mut Tx) + Copy + 'static,
+) -> El {
+    guided_row(
+        row()
+            .w_full()
+            .gap(KEY_GAP)
+            .center_y()
+            .min_h(32.)
+            .child(
+                row()
+                    .w(KEY_W)
+                    .child(text(label).font(label_style()).color(theme::ink2())),
+            )
+            .child(small_button(id_prev, "‹", on_prev))
+            .child(
+                row().w(168.0).center_y().justify_center().child(
+                    text(value)
+                        .font(TextStyle::new(theme::TEXT_CAPTION, 600.0))
+                        .color(theme::ink()),
+                ),
+            )
+            .child(small_button(id_next, "›", on_next))
+            .child(el().grow(1.0)),
+        help,
+    )
 }
 
 fn clear_field(cfg: &mut LauncherConfig, field: Field) {
@@ -549,6 +624,106 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             )),
     );
 
+    // --- Vehicle preset & VuC ---
+    content = content.child(
+        col()
+            .w_full()
+            .gap(5.)
+            .child(section_header("Vehicle preset & VuC"))
+            .child(cycle_row(
+                "brand-prev",
+                "brand-next",
+                "Brand",
+                brand_label(&cfg.car_brand),
+                "Overrides ERG_OVIP_DME_BTEL_DAT_DG_BRAND_CFG_000 (artwork requires matching universe assets).",
+                |s: &mut AppState, _tx: &mut Tx| {
+                    s.config.car_brand = cycle_option(VALID_CAR_BRANDS, &s.config.car_brand, -1);
+                    s.persist();
+                },
+                |s: &mut AppState, _tx: &mut Tx| {
+                    s.config.car_brand = cycle_option(VALID_CAR_BRANDS, &s.config.car_brand, 1);
+                    s.persist();
+                },
+            ))
+            .child(cycle_row(
+                "pt-prev",
+                "pt-next",
+                "Powertrain",
+                powertrain_label(&cfg.car_powertrain),
+                "Seeds energy/hybrid/BEV PCL keys (e.g. PHEV, Electric) into vcar overlay.",
+                |s: &mut AppState, _tx: &mut Tx| {
+                    s.config.car_powertrain =
+                        cycle_option(VALID_CAR_POWERTRAINS, &s.config.car_powertrain, -1);
+                    s.persist();
+                },
+                |s: &mut AppState, _tx: &mut Tx| {
+                    s.config.car_powertrain =
+                        cycle_option(VALID_CAR_POWERTRAINS, &s.config.car_powertrain, 1);
+                    s.persist();
+                },
+            ))
+            .child(toggle_row(
+                "toggle-eng-menu",
+                "Engineering menu",
+                "Set engineering mode key and skip unfocussed.target wait",
+                cfg.engineering_mode,
+                |c| &mut c.engineering_mode,
+            ))
+            .child(el().w_full().h(1.0).fill(theme::border()))
+            .child(
+                row()
+                    .key("toggle-vuc-strict")
+                    .role("switch")
+                    .checked(cfg.vuc_strict)
+                    .focusable(true)
+                    .hover(theme::surface_subtle())
+                    .label("Strict VuC filter")
+                    .w_full()
+                    .gap(KEY_GAP)
+                    .center_y()
+                    .min_h(32.)
+                    .child(
+                        row()
+                            .w(KEY_W)
+                            .child(text("Strict VuC filter").font(label_style()).color(theme::ink2())),
+                    )
+                    .child(
+                        row().grow(1.0).child(
+                            text("Drop disallowed guest CAN TX IDs as on a real car")
+                                .font(label_style())
+                                .color(theme::ink3()),
+                        ),
+                    )
+                    .child({
+                        let knob = el()
+                            .size(14.0, 14.0)
+                            .radius(theme::R_PILL)
+                            .fill(theme::surface());
+                        let track = row()
+                            .w(30.0)
+                            .h(18.0)
+                            .padding(2.0)
+                            .radius(theme::R_PILL)
+                            .fill(if cfg.vuc_strict {
+                                theme::accent()
+                            } else {
+                                theme::border_strong()
+                            });
+                        if cfg.vuc_strict {
+                            track.justify_end().child(knob)
+                        } else {
+                            track.justify_start().child(knob)
+                        }
+                    })
+                    .on_press(|s: &mut AppState, _tx: &mut Tx| {
+                        s.config.vuc_strict = !s.config.vuc_strict;
+                        s.controls.engine.vuc_strict = s.config.vuc_strict;
+                        s.persist();
+                    }),
+            )
+            .child(el().w_full().h(1.0).fill(theme::border())),
+    );
+
     // --- CarPlay & Android Auto ---
     let mfi_status_color = match &s.mfi_status {
         MfiStatus::Ready { .. } => theme::success_ink(),
@@ -638,6 +813,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                     "Reset defaults",
                     |s: &mut AppState, _tx: &mut Tx| {
                         s.config = config::reset_defaults(Some(&s.config_path));
+                        s.controls.engine.vuc_strict = s.config.vuc_strict;
                         s.error_message = None;
                         s.refresh_status();
                         s.refresh_qemu_health();

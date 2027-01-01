@@ -685,6 +685,9 @@ fn main_area(s: &AppState) -> El {
 fn bsi_card(s: &AppState) -> El {
     let st = s.controls.engine.state;
     let loop_running = s.controls.server.is_some();
+    let vuc_strict = s.controls.engine.vuc_strict;
+    let refused = s.controls.engine.vuc_refused_count;
+    let preset_spec = s.config.car_preset_spec();
 
     let fan = match st.fan {
         0 => "AUTO".to_string(),
@@ -733,16 +736,66 @@ fn bsi_card(s: &AppState) -> El {
             }
             .to_string(),
         ),
+        (
+            "Preset",
+            preset_spec.unwrap_or_else(|| "dump".to_string()),
+        ),
     ];
+
+    let vuc_label = if refused > 0 {
+        format!(
+            "VuC: {} ({} {})",
+            if vuc_strict { "Strict" } else { "Open" },
+            refused,
+            if vuc_strict { "blocked" } else { "flagged" }
+        )
+    } else {
+        format!("VuC: {}", if vuc_strict { "Strict" } else { "Open" })
+    };
+    let vuc_toggle = row()
+        .key("ws-vuc-filter")
+        .role("button")
+        .focusable(true)
+        .label("Toggle VuC CAN filter")
+        .h(22.0)
+        .px(8.0)
+        .center_y()
+        .justify_center()
+        .radius(theme::R_PILL)
+        .fill(if vuc_strict {
+            theme::surface_subtle()
+        } else {
+            theme::selection()
+        })
+        .hover(theme::selection())
+        .press(theme::border())
+        .child(
+            text(vuc_label)
+                .font(TextStyle::new(10.5, 600.0).mono())
+                .color(if vuc_strict {
+                    theme::ink2()
+                } else {
+                    theme::warning_ink()
+                }),
+        )
+        .on_press(|s: &mut AppState, _tx: &mut Tx| {
+            let next = !s.controls.engine.vuc_strict;
+            s.controls.engine.vuc_strict = next;
+            s.config.vuc_strict = next;
+            s.persist();
+        });
 
     card(
         "ws-bsi-card",
         vec![
             card_title("BSI Telemetry", loop_button(loop_running)),
-            text(caption)
-                .font(TextStyle::new(11.0, 400.0).mono())
-                .color(caption_color)
-                .truncate(),
+            row().w_full().center_y().gap(6.0).child(
+                text(caption)
+                    .font(TextStyle::new(11.0, 400.0).mono())
+                    .color(caption_color)
+                    .truncate(),
+            ),
+            row().w_full().center_y().child(vuc_toggle),
             col().w_full().gap(2.0).children(
                 rows.into_iter()
                     .map(|(label, value)| tele_row(label, value))

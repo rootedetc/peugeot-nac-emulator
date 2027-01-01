@@ -490,6 +490,7 @@ impl AppState {
         log_dir: Option<PathBuf>,
     ) -> Self {
         let setup_source = config.firmware_dir.clone();
+        let vuc_strict = config.vuc_strict;
         let setup_output = dirs::home_dir()
             .map(|home| home.join("PSA-NAC-Assets").to_string_lossy().into_owned())
             .unwrap_or_default();
@@ -526,7 +527,11 @@ impl AppState {
             online_expanded: false,
             setup_online_running: false,
             setup_online_log: Vec::new(),
-            controls: ControlsState::default(),
+            controls: {
+                let mut c = ControlsState::default();
+                c.engine.vuc_strict = vuc_strict;
+                c
+            },
             vm_screen: rune::Pixels::new(),
             vnc: None,
             workspace_logs_open: true,
@@ -1029,6 +1034,7 @@ impl AppState {
                         ));
                     }
                     self.controls.reset_vm();
+                    self.controls.engine.vuc_strict = self.config.vuc_strict;
                     if self.config.arch == EmulationArch::Native {
                         self.ensure_bsi_loop_started();
                     }
@@ -1055,6 +1061,7 @@ impl AppState {
             self.error_message = Some(err);
         } else {
             self.controls.reset_vm();
+            self.controls.engine.vuc_strict = self.config.vuc_strict;
             if self.config.arch == EmulationArch::Native {
                 self.ensure_bsi_loop_started();
             }
@@ -1301,9 +1308,9 @@ impl AppState {
             }
             View::Settings => {
                 let base = if !self.config.snapshot_dir.trim().is_empty() {
-                    936.0 // measured 920 + 16px breathing room
+                    1142.0 // measured 1126 + 16px breathing room
                 } else {
-                    876.0 // measured 861 + 15px breathing room
+                    1082.0 // measured 1067 + 15px breathing room
                 };
                 base + MAC_TOOL_INSET
             }

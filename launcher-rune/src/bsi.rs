@@ -20,6 +20,18 @@ const READY: &[u8] = &[0x42, 0, 0, 0, 0, 1];
 const CATALOGUE: &[u8] = &[0x42, 14, 0];
 type Data = [u8; 8];
 
+/// Single-frame CAN IDs the real VuC (44.07.33.32) allows from NAC -> bus.
+pub const TX_FRAME_IDS: &[u16] = &[
+    0x01C, 0x069, 0x0DB, 0x129, 0x131, 0x15B, 0x165, 0x169, 0x19B, 0x1A5, 0x1A9, 0x1DB, 0x1E5,
+    0x1E9, 0x21B, 0x224, 0x25B, 0x264, 0x29B, 0x2DB, 0x2E9, 0x329, 0x35A, 0x364, 0x385, 0x39B,
+    0x3A1, 0x3A4,
+];
+
+/// Returns `true` if the real VuC firmware allows the NAC to transmit `id` onto CAN.
+pub fn is_tx_allowed(id: u16) -> bool {
+    TX_FRAME_IDS.contains(&id)
+}
+
 pub fn frame_packet(id: u16, data: &[u8]) -> Option<Vec<u8>> {
     if id > 0x7ff || data.len() > 8 {
         return None;
@@ -138,6 +150,12 @@ pub struct BsiEngine {
     clock_offset: libc::time_t,
     last_second: Option<libc::time_t>,
     pub recent: VecDeque<String>,
+    /// Strict VuC TX filtering (default `true`): drops disallowed guest TX IDs.
+    pub vuc_strict: bool,
+    /// Number of guest TX frames that the real VuC would refuse.
+    pub vuc_refused_count: u64,
+    /// Last refused (or permissive-flagged) CAN ID string, if any.
+    pub vuc_last_refused: Option<String>,
 }
 
 impl Default for BsiEngine {
@@ -150,6 +168,9 @@ impl Default for BsiEngine {
             clock_offset: 0,
             last_second: None,
             recent: VecDeque::new(),
+            vuc_strict: true,
+            vuc_refused_count: 0,
+            vuc_last_refused: None,
         };
         engine.set_state(engine.state);
         engine.tick();
@@ -366,6 +387,26 @@ impl BsiEngine {
                 out[i] = out[i] & !mask | values[i] as u8 & mask;
             }
         });
+    }
+
+    /// Handle one guest TX frame subject to `self.vuc_strict`.
+    /// Returns `true` if the frame was accepted into the simulated car state.
+    pub fn handle_guest_tx(&mut self, id: u16, data: &[u8]) -> bool {
+        if !is_tx_allowed(id) {
+            self.vuc_refused_count = self.vuc_refused_count.saturating_add(1);
+            self.vuc_last_refused = Some(format!("0x{id:03X}"));
+            if self.vuc_strict {
+                self.log("REF", id, data);
+                return false;
+            }
+            self.log("OPN", id, data);
+        } else {
+            self.log("NAC", id, data);
+        }
+        if let Ok(bytes) = data.try_into() {
+            self.receive(id, bytes);
+        }
+        true
     }
 
     fn log(&mut self, direction: &str, id: u16, bytes: &[u8]) {
@@ -600,11 +641,9 @@ impl VucBridge {
         let frames = tx.poll();
         let mut count = 0;
         for (id, data) in frames {
-            engine.log("NAC", id, &data);
-            if let Ok(bytes) = data.as_slice().try_into() {
-                engine.receive(id, bytes);
+            if engine.handle_guest_tx(id, &data) {
+                count += 1;
             }
-            count += 1;
         }
         count
     }
@@ -653,10 +692,7 @@ impl Session {
                 [0x42, 15, _] => (),
                 _ => {
                     let (id, data) = parse_frame(packet).ok_or(ErrorKind::InvalidData)?;
-                    engine.log("NAC", id, data);
-                    if let Ok(d) = data.try_into() {
-                        engine.receive(id, d);
-                    }
+                    engine.handle_guest_tx(id, data);
                 }
             }
             start += size + 2;
@@ -1349,5 +1385,26 @@ mod tests {
         }
         assert!(response.starts_with(&record(&frame_packet(0x701, &[222, 173]).unwrap())));
         assert!(e.recent.iter().any(|line| line.starts_with("NAC  364:")));
+    }
+
+    #[test]
+    fn vuc_strict_mode_drops_disallowed_tx_and_permissive_passes() {
+        let mut e = BsiEngine::default();
+        assert!(e.vuc_strict);
+        assert!(e.handle_guest_tx(0x364, &[0; 8]));
+        assert_eq!(e.vuc_refused_count, 0);
+
+        // 0x268 and VuC-owned 0x3F1 are refused in strict mode.
+        assert!(!e.handle_guest_tx(0x268, &[1; 8]));
+        assert_eq!(e.vuc_refused_count, 1);
+        assert_eq!(e.vuc_last_refused.as_deref(), Some("0x268"));
+        assert!(e.recent.iter().any(|l| l.starts_with("REF  268:")));
+
+        // Permissive mode lets it through while still counting/flagging it.
+        e.vuc_strict = false;
+        assert!(e.handle_guest_tx(0x3F1, &[2; 8]));
+        assert_eq!(e.vuc_refused_count, 2);
+        assert_eq!(e.vuc_last_refused.as_deref(), Some("0x3F1"));
+        assert!(e.recent.iter().any(|l| l.starts_with("OPN  3F1:")));
     }
 }

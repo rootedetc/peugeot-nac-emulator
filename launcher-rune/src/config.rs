@@ -15,6 +15,34 @@ use std::path::{Path, PathBuf};
 
 pub const VALID_MEMORY_OPTIONS: &[&str] = &["1G", "2G", "4G"];
 pub const VALID_SNAPSHOT_MODES: &[&str] = &["off", "save", "load"];
+pub const VALID_CAR_BRANDS: &[&str] = &[
+    "", "peugeot", "citroen", "ds", "toyota", "opel", "vauxhall", "holden", "fiat",
+];
+pub const VALID_CAR_POWERTRAINS: &[&str] = &[
+    "",
+    "petrol",
+    "lpg",
+    "cng",
+    "diesel",
+    "phev",
+    "phev-4wd",
+    "flex",
+    "diesel-hybrid",
+    "electric",
+    "hydrogen",
+];
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+fn default_true() -> bool {
+    true
+}
 
 /// Return the default user config file path (`~/.config/psa-nac-emulator/config.json`).
 pub fn default_config_path() -> PathBuf {
@@ -47,6 +75,14 @@ pub struct LauncherConfig {
     pub mfi_cert_path: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mfi_key_path: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub car_brand: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub car_powertrain: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub engineering_mode: bool,
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub vuc_strict: bool,
 }
 
 impl Default for LauncherConfig {
@@ -67,11 +103,27 @@ impl Default for LauncherConfig {
             memory: "2G".to_string(),
             mfi_cert_path: String::new(),
             mfi_key_path: String::new(),
+            car_brand: String::new(),
+            car_powertrain: String::new(),
+            engineering_mode: false,
+            vuc_strict: true,
         }
     }
 }
 
 impl LauncherConfig {
+    /// Return a `brand[/powertrain]` spec for `NAC_CAR_PRESET`, or `None` for dump default.
+    pub fn car_preset_spec(&self) -> Option<String> {
+        let b = self.car_brand.trim();
+        let p = self.car_powertrain.trim();
+        match (b.is_empty(), p.is_empty()) {
+            (true, true) => None,
+            (false, true) => Some(b.to_string()),
+            (true, false) => Some(p.to_string()),
+            (false, false) => Some(format!("{b}/{p}")),
+        }
+    }
+
     /// Return a copy with validated/normalized values.
     pub fn normalized(&self) -> Self {
         let memory = if VALID_MEMORY_OPTIONS.contains(&self.memory.as_str()) {
@@ -83,6 +135,18 @@ impl LauncherConfig {
             self.snapshot_mode.clone()
         } else {
             "off".to_string()
+        };
+        let brand = self.car_brand.trim().to_ascii_lowercase();
+        let car_brand = if VALID_CAR_BRANDS.contains(&brand.as_str()) {
+            brand
+        } else {
+            String::new()
+        };
+        let powertrain = self.car_powertrain.trim().to_ascii_lowercase();
+        let car_powertrain = if VALID_CAR_POWERTRAINS.contains(&powertrain.as_str()) {
+            powertrain
+        } else {
+            String::new()
         };
         Self {
             arch: self.arch,
@@ -100,6 +164,10 @@ impl LauncherConfig {
             memory,
             mfi_cert_path: self.mfi_cert_path.trim().to_string(),
             mfi_key_path: self.mfi_key_path.trim().to_string(),
+            car_brand,
+            car_powertrain,
+            engineering_mode: self.engineering_mode,
+            vuc_strict: self.vuc_strict,
         }
     }
 }
@@ -212,6 +280,10 @@ mod tests {
             memory: "4G".into(),
             mfi_cert_path: String::new(),
             mfi_key_path: String::new(),
+            car_brand: String::new(),
+            car_powertrain: String::new(),
+            engineering_mode: false,
+            vuc_strict: true,
         };
         save_config(&cfg, Some(&path)).expect("save_config failed");
         let loaded = load_config(Some(&path));
@@ -309,6 +381,49 @@ mod tests {
         let loaded = load_config(Some(&path));
         assert_eq!(loaded.mfi_cert_path, "/Users/test/certificate.p7b");
         assert_eq!(loaded.mfi_key_path, "/Users/test/identity.pk8");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn vehicle_preset_and_vuc_strict_round_trip_and_normalize() {
+        let path = temp_config_path("preset");
+        let defaults = LauncherConfig::default();
+        assert_eq!(defaults.car_preset_spec(), None);
+        assert!(defaults.vuc_strict);
+        assert!(!defaults.engineering_mode);
+        save_config(&defaults, Some(&path)).unwrap();
+        let raw_default = fs::read_to_string(&path).unwrap();
+        assert!(!raw_default.contains("car_brand"));
+        assert!(!raw_default.contains("vuc_strict"));
+        assert!(!raw_default.contains("engineering_mode"));
+
+        let cfg = LauncherConfig {
+            car_brand: " DS ".into(),
+            car_powertrain: "PHEV-4WD".into(),
+            engineering_mode: true,
+            vuc_strict: false,
+            ..Default::default()
+        }
+        .normalized();
+        assert_eq!(cfg.car_brand, "ds");
+        assert_eq!(cfg.car_powertrain, "phev-4wd");
+        assert_eq!(cfg.car_preset_spec().as_deref(), Some("ds/phev-4wd"));
+        save_config(&cfg, Some(&path)).unwrap();
+        let loaded = load_config(Some(&path));
+        assert_eq!(loaded.car_brand, "ds");
+        assert_eq!(loaded.car_powertrain, "phev-4wd");
+        assert!(loaded.engineering_mode);
+        assert!(!loaded.vuc_strict);
+
+        let clamped = LauncherConfig {
+            car_brand: "bogus".into(),
+            car_powertrain: "nuclear".into(),
+            ..Default::default()
+        }
+        .normalized();
+        assert_eq!(clamped.car_brand, "");
+        assert_eq!(clamped.car_powertrain, "");
+        assert_eq!(clamped.car_preset_spec(), None);
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 }

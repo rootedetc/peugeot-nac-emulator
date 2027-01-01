@@ -810,6 +810,17 @@ EOF
         echo NAC_FAST_COLD_MASKS=applied
     fi
 
+    # Opt-in engineering menu: avoid waiting on ~50 slow/missing units in
+    # unfocussed.target when launching SEMApplication.
+    if $BB test -e /nac-full/with-eng-menu; then
+        sem_unit=/run/nac-etc-systemd/ovip-sys-spy-semapplication.service
+        if $BB test -f "$sem_unit"; then
+            $BB grep -vxF 'After=unfocussed.target' "$sem_unit" > "$sem_unit.tmp" &&
+                $BB mv "$sem_unit.tmp" "$sem_unit" || exit 1
+            echo "NAC_ENG_MENU_STAGE semapplication=unfocussed_stripped"
+        fi
+    fi
+
     $BB sh /nac-full/scripts/compat-stage.sh || echo "NAC_COMPAT stage=failed"
     if ! $BB mount --bind /run/nac-etc-systemd /mnt/root/etc/systemd/system; then
         echo "NAC_FULLOS_STAGE_FAIL reason=bind-/etc/systemd/system"

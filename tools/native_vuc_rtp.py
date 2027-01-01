@@ -835,10 +835,17 @@ class TxCaptureReader:
 class VucBridge:
     """Bidirectional bridge between a host CAN source and VUC inject/TX files."""
 
-    def __init__(self, queue=None, tx_capture=None, *, crc_type=1):
+    def __init__(self, queue=None, tx_capture=None, *, crc_type=1, strict=None):
         self.queue = InjectQueue(queue, crc_type=crc_type) if queue is not None else None
         self.tx = TxCaptureReader(tx_capture) if tx_capture is not None else None
         self.crc_type = crc_type
+        if strict is None:
+            raw = os.environ.get("NAC_VUC_STRICT")
+            self.strict = None if raw is None else (raw.strip() != "0")
+        else:
+            self.strict = bool(strict)
+        self.refused_count = 0
+        self.flagged_count = 0
 
     def send_packet(self, packet):
         """Queue one VuC CAN packet as a channel-1 RTP frame."""
@@ -861,7 +868,16 @@ class VucBridge:
         if self.tx is None:
             return []
         out = []
+        tx_allowed = None
+        if self.strict is not None:
+            import vuc_can_rules
+            tx_allowed = vuc_can_rules.TX_FRAME_IDS
         for _control, can_id, data in self.tx.poll():
+            if tx_allowed is not None and can_id not in tx_allowed:
+                if self.strict:
+                    self.refused_count += 1
+                    continue
+                self.flagged_count += 1
             out.append((can_id, data))
         return out
 

@@ -535,6 +535,18 @@ pub fn build_launch_command(
             expand_config_path(&cfg.mfi_key_path),
         );
     }
+    if native {
+        if let Some(preset) = cfg.car_preset_spec() {
+            env.insert("NAC_CAR_PRESET".to_string(), preset);
+        }
+        if cfg.engineering_mode {
+            env.insert("NAC_ENGINEERING_MODE".to_string(), "1".to_string());
+        }
+    }
+    env.insert(
+        "NAC_VUC_STRICT".to_string(),
+        if cfg.vuc_strict { "1" } else { "0" }.to_string(),
+    );
 
     (argv, env)
 }
@@ -1180,6 +1192,7 @@ mod tests {
             memory: "4G".into(),
             mfi_cert_path: String::new(),
             mfi_key_path: String::new(),
+            ..Default::default()
         };
         let base_env = HashMap::new();
         let (argv, env) = build_launch_command(&cfg, Some(&base_env));
@@ -1507,6 +1520,57 @@ mod tests {
         assert_eq!(
             env_set.get("NAC_CARPLAY_MFI_KEY").map(String::as_str),
             Some("/opt/mfi/identity.pk8")
+        );
+    }
+
+    #[test]
+    fn build_launch_command_passes_preset_engineering_and_vuc_strict_env() {
+        let defaults = LauncherConfig::default();
+        let (_, env_default) = build_launch_command(&defaults, Some(&HashMap::new()));
+        assert!(!env_default.contains_key("NAC_CAR_PRESET"));
+        assert!(!env_default.contains_key("NAC_ENGINEERING_MODE"));
+        assert_eq!(
+            env_default.get("NAC_VUC_STRICT").map(String::as_str),
+            Some("1")
+        );
+
+        let native_cfg = LauncherConfig {
+            arch: EmulationArch::Native,
+            car_brand: "ds".into(),
+            car_powertrain: "phev-4wd".into(),
+            engineering_mode: true,
+            vuc_strict: false,
+            ..Default::default()
+        };
+        let (_, env_native) = build_launch_command(&native_cfg, Some(&HashMap::new()));
+        assert_eq!(
+            env_native.get("NAC_CAR_PRESET").map(String::as_str),
+            Some("ds/phev-4wd")
+        );
+        assert_eq!(
+            env_native.get("NAC_ENGINEERING_MODE").map(String::as_str),
+            Some("1")
+        );
+        assert_eq!(
+            env_native.get("NAC_VUC_STRICT").map(String::as_str),
+            Some("0")
+        );
+
+        // Non-native arch omits NAC_CAR_PRESET and NAC_ENGINEERING_MODE, still sets NAC_VUC_STRICT.
+        let fast_cfg = LauncherConfig {
+            arch: EmulationArch::FastUsermode,
+            car_brand: "peugeot".into(),
+            car_powertrain: "electric".into(),
+            engineering_mode: true,
+            vuc_strict: true,
+            ..Default::default()
+        };
+        let (_, env_fast) = build_launch_command(&fast_cfg, Some(&HashMap::new()));
+        assert!(!env_fast.contains_key("NAC_CAR_PRESET"));
+        assert!(!env_fast.contains_key("NAC_ENGINEERING_MODE"));
+        assert_eq!(
+            env_fast.get("NAC_VUC_STRICT").map(String::as_str),
+            Some("1")
         );
     }
 }

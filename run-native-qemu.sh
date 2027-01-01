@@ -1308,6 +1308,15 @@ if [ "$print_config" = 1 ]; then
     if [ -n "${NAC_VUC_TX_CAPTURE_PATH:-}" ]; then
         echo "NAC_VUC_TX path=$NAC_VUC_TX_CAPTURE_PATH"
     fi
+    if [ -n "${NAC_CAR_PRESET:-}" ]; then
+        echo "NAC_CAR_PRESET spec=$NAC_CAR_PRESET"
+    fi
+    if [ "${NAC_ENGINEERING_MODE:-0}" = 1 ]; then
+        echo "NAC_ENGINEERING_MODE enabled=1"
+    fi
+    if [ -n "${NAC_VUC_STRICT:-}" ]; then
+        echo "NAC_VUC_STRICT value=$NAC_VUC_STRICT"
+    fi
     if [ "$net" = 1 ]; then
         echo "NAC_NATIVE_NET nic=$net_nic_spec backend=$net_backend auto=$net_auto source=$net_source"
     fi

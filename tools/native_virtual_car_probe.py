@@ -7,6 +7,7 @@ import tempfile
 
 import make_rct_fixture
 import stock_full_boot as stock
+import vehicle_presets
 
 OVERLAY = stock.OVERLAY
 APPS = {
@@ -18,6 +19,7 @@ APPS = {
     "climate": "ovip-sys-veh-climate",
     "drive": "ovip-sys-veh-drive-app",
 }
+DIAG_TELECODING_APP = "ovip-core-ssw-diag-telecoding"
 
 
 # Applications -> Connectivity (INTERNET_0006SkinLogic.qml) gates the Connected
@@ -195,7 +197,25 @@ def climate_zones(env=None):
     return int(raw)
 
 
-def calibration(name, zones=None):
+def engineering_mode(env=None):
+    """Return whether engineering mode (PCL key + fast semapplication boot) is enabled."""
+    env = os.environ if env is None else env
+    raw = str(env.get("NAC_ENGINEERING_MODE", "0")).strip() or "0"
+    if raw not in ("0", "1"):
+        raise ValueError(f"NAC_ENGINEERING_MODE must be 0 or 1 (got {raw!r})")
+    return raw == "1"
+
+
+def car_preset_rows(env=None):
+    """Resolve ``NAC_CAR_PRESET`` + ``NAC_ENGINEERING_MODE`` into ``{pcl_key: bytes}``."""
+    env = os.environ if env is None else env
+    spec = str(env.get("NAC_CAR_PRESET", "")).strip()
+    eng = engineering_mode(env)
+    return vehicle_presets.resolve_coding(spec or "dump", engineering_mode=eng)
+
+
+def calibration(name, zones=None, env=None):
+    env = os.environ if env is None else env
     source = stock.asset_path(f"emulator-rt/guest/assets/pcl-{name}.txt")
     rows = {}
     for line in source.read_text().splitlines():
@@ -210,7 +230,7 @@ def calibration(name, zones=None):
                 continue
             rows[key] = bytes.fromhex(value)
     if name == "climate":
-        z = climate_zones() if zones is None else int(zones)
+        z = climate_zones(env) if zones is None else int(zones)
         if z not in (1, 2):
             raise ValueError(f"climate zones must be 1 or 2 (got {z!r})")
         for key, value in CLIMATE_COMMON_ROWS.items():
@@ -231,12 +251,18 @@ def calibration(name, zones=None):
             rows[key] = bytes([value])
         for key, value in DRIVE_FUNCTION_ROWS.items():
             rows[key] = bytes([value])
+        # Apply brand/powertrain overrides when NAC_CAR_PRESET is configured.
+        preset = car_preset_rows(env)
+        for key, value in preset.items():
+            if key != vehicle_presets.KEY_ENGINEERING_MODE:
+                rows[key] = value
     return rows
 
 
-def overlay(statusline=None, mock_vehicle=None):
+def overlay(statusline=None, mock_vehicle=None, env=None):
+    env = os.environ if env is None else env
     builder = stock.Builder()
-    native_hmi_apps_probe.pack(builder, os.environ)
+    native_hmi_apps_probe.pack(builder, env)
     for unit, name in (("nac-full-os.target", "target"),
                        ("nac-mock-vehicle.service", "sensor")):
         builder.add_file(f"nac-full/run/systemd/system/{unit}.d/vcar.conf",
@@ -255,13 +281,13 @@ def overlay(statusline=None, mock_vehicle=None):
         b"wayland.service ovip-sys-hmi-uifwksurfacemanager.service "
         b"ovip-sys-hmi-uifwkmasterprocess.service\n",
     )
-    zones = climate_zones()
+    zones = climate_zones(env)
     builder.add_file(
         "nac-full/run/systemd/system/nac-mock-vehicle.service.d/zz-climate.conf",
         f"[Service]\nEnvironment=NAC_CLIMATE_ZONES={zones}\n".encode(),
     )
     # The stock initrd is prebuilt, so host observation flags need a RAM drop-in.
-    observe = os.environ.get("NAC_MOCK_VEHICLE_OBSERVE")
+    observe = env.get("NAC_MOCK_VEHICLE_OBSERVE")
     if observe is not None:
         if observe not in ("0", "1"):
             raise ValueError("NAC_MOCK_VEHICLE_OBSERVE must be 0 or 1")
@@ -295,15 +321,40 @@ def overlay(statusline=None, mock_vehicle=None):
         # (the 2 s -> 45 s DateTime pacing lives in this binary).
         builder.add_file("nac-full/helpers/libNacMockVehicle.so",
                          mock_vehicle.read_bytes(), 0o755)
+    eng = engineering_mode(env)
+    if eng:
+        builder.add_file("nac-full/with-eng-menu", b"1\n")
+        builder.add_file(
+            "nac-full/run/systemd/system/ovip-core-ssw-semdaemon.service.d/90-nac-engmenu.conf",
+            b"[Unit]\nWants=ovip-sys-spy-semapplication.path\n"
+            b"After=ovip-sys-spy-semapplication.path\n",
+        )
+        builder.add_file(
+            "nac-full/run/systemd/system/ovip-sys-spy-semapplication.service.d/90-nac-engmenu.conf",
+            b"[Unit]\nAfter=wayland.service ovip-sys-hmi-uifwkmasterprocess.service\n",
+        )
+    preset_rows = car_preset_rows(env)
+    if preset_rows:
+        builder.add_file(
+            "nac-full/run/systemd/system/vcar-calibration.service.d/zz-diag-telecoding.conf",
+            f"[Unit]\nBefore={DIAG_TELECODING_APP}.service\n".encode(),
+        )
     with tempfile.TemporaryDirectory() as tmp:
         for name, app in APPS.items():
-            rows = calibration(name)
+            rows = calibration(name, env=env)
             table = Path(tmp) / f"{app}.itz"
             make_rct_fixture.build(table, app, resource_data=rows)
             base = f"nac-full/scripts/vcar/{app}"
             builder.add_file(base + ".itz", table.read_bytes())
             builder.add_file(base + ".txt", "".join(
                 f"{key}\t{value.hex()}\n" for key, value in rows.items()).encode())
+        if preset_rows:
+            table = Path(tmp) / f"{DIAG_TELECODING_APP}.itz"
+            make_rct_fixture.build(table, DIAG_TELECODING_APP, resource_data=preset_rows)
+            base = f"nac-full/scripts/vcar/{DIAG_TELECODING_APP}"
+            builder.add_file(base + ".itz", table.read_bytes())
+            builder.add_file(base + ".txt", "".join(
+                f"{key}\t{value.hex()}\n" for key, value in preset_rows.items()).encode())
     return builder.finish()
 
 
@@ -320,6 +371,8 @@ def build_overlay_file(out, helper=None, mock_vehicle=None, env=None):
             Path(native_hmi_apps_probe.__file__)),
         "make_rct_fixture=" + overlay_cache.fingerprint_file(
             Path(make_rct_fixture.__file__)),
+        "vehicle_presets=" + overlay_cache.fingerprint_file(
+            Path(vehicle_presets.__file__)),
         "stock_full_boot=" + overlay_cache.fingerprint_file(
             Path(stock.__file__)),
         "overlay_tree=" + overlay_cache.tree_fingerprint(OVERLAY),
@@ -334,7 +387,8 @@ def build_overlay_file(out, helper=None, mock_vehicle=None, env=None):
         required=False))
     for key in ("NAC_MOCK_VEHICLE_OBSERVE", "NAC_CLIMATE_ZONES", "NAC_TCG_WATCHDOG",
                 "NAC_HMI_DIAG", "NAC_TCG_WAYLAND_GRACE",
-                "NAC_TCG_RADIO_BUDGET", "NAC_NATIVE_VUC_SYNC"):
+                "NAC_TCG_RADIO_BUDGET", "NAC_NATIVE_VUC_SYNC",
+                "NAC_CAR_PRESET", "NAC_ENGINEERING_MODE"):
         material.append(f"env {key}=" + str(env.get(key, "<unset>")))
     for label, path in (("statusline", helper),
                         ("mock_vehicle", mock_vehicle)):
@@ -345,7 +399,7 @@ def build_overlay_file(out, helper=None, mock_vehicle=None, env=None):
     material.append("codec=gzip-mtime0-default")
     overlay_cache.cached_bytes(
         "vcar-overlay", material, out,
-        lambda: gzip.compress(overlay(helper, mock_vehicle), mtime=0),
+        lambda: gzip.compress(overlay(helper, mock_vehicle, env=env), mtime=0),
         mode=0o644)
 
 
