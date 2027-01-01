@@ -162,9 +162,44 @@ Emulator evidence only.
 
 ## Credits
 
-- **[DrumSlayers/psa-nac-emulator](https://github.com/DrumSlayers/psa-nac-emulator)** (`GPL-3.0-or-later`) — ported `cockpit/` UI, button/rotary `EHnetFlux` mappings, climate signal fixes, ERG registry default fallback, `vlowstub` / gyro sleep / `luc` compat shims, `--light` profile, and AA/cluster/sensors protocol references.
-- **[prototux/PSA-RE](https://github.com/prototux/PSA-RE)** — CAN signal names, scales, and tables (dual-licensed in `cockpit/`).
-- **[mxtpasontop/psa_NAC-emulator](https://github.com/mxtpasontop/psa_NAC-emulator)** — early QEMU/offscreen reference.
+This emulator stands on the shoulders of the PSA/NAC reverse-engineering and emulation community. Below is an accurate accounting of what this repo borrows, references, or vendors.
+
+<details>
+<summary><b>Full credits</b> — click to expand</summary>
+
+### Ported or directly used code/data
+
+- **[DrumSlayers/psa-nac-emulator](https://github.com/DrumSlayers/psa-nac-emulator)** (GPL-3.0-or-later) — the `cockpit/` UI was ported from this project, along with button/rotary `EHnetFlux` mappings, climate signal fixes, ERG registry default fallback, `vlowstub` / gyro sleep / `luc` compat shims, the `--light` cold-boot profile concept, and AA/cluster/sensors protocol references. See `cockpit/PORT.md` and `cockpit/NOTICE.md`.
+- **[prototux/PSA-RE](https://github.com/prototux/PSA-RE)** (Apache-2.0) — CAN signal names, scales, and enumerations used in `cockpit/can-table.txt`, `cockpit/usdt-table.txt`, `cockpit/signals.py`, and `cockpit/cirocco.py`, reformatted from its frame database. Dual-licensed in `cockpit/LICENSES/Apache-2.0.txt`.
+- **[lloesche/nactwin](https://github.com/lloesche/nactwin)** (MIT, protocol reference only) — Wave 2 offline CAN/protocol reference fixtures in `tools/protocols/nactwin_can_ref.py`. No nactwin code, QEMU patches, or kernel patches are bundled. See `docs/NACTWIN-REFERENCE.md`.
+
+### Vendored in `repos/` (see `repos/VENDORED.md` for commits and licenses)
+
+- **[mxtpasontop/psa_NAC-emulator](https://github.com/mxtpasontop/psa_NAC-emulator)** (MIT) — early QEMU/offscreen reference; `tools/dtb.py` and `render-packages.json` (deb list also in `emulator-rt/debs`).
+- **[ludwig-v/psa-nac-firmware-reverse-engineering](https://github.com/ludwig-v/psa-nac-firmware-reverse-engineering)** — firmware/SWL reverse-engineering notes and tools. The WAVE4 decryption key is fetched at runtime from this repo's `Firmware_Keys/WAVE4/` directory; the SWL decrypt workflow mirrors its `Scripts/decrypt_SWL.sh`.
+- **[onekey-sec/ubi_reader](https://github.com/onekey-sec/ubi_reader)** (GPL-3.0) — pure-Python UBIFS extraction used by the firmware unpacking pipeline (`tools/prepare_from_update.py`).
+- **[jcmfernandes/psa-nac-usbserial-overflow](https://github.com/jcmfernandes/psa-nac-usbserial-overflow)** — USB serial overflow hardware entry-point research. Previously vendored; moved to the private `nac-exploit-lab` repo on 2026-11-28.
+- **[zeld/psa-update](https://github.com/zeld/psa-update)** — PSA/NAC update tooling reference.
+- **[Steprant/peugeot-nac-android-auto-fullscreen](https://github.com/Steprant/peugeot-nac-android-auto-fullscreen)** — Android Auto fullscreen candidate; staged r3 bytes in `emulator-rt/build/aa-candidate/r3`.
+- Additional vendored reference repos: `ludwig-v/psa-seedkey-algorithm`, `ludwig-v/arduino-psa-diag`, `ludwig-v/arduino-psa-nac_rcc_cirocco`, `HugoOliveira2/PSA-RCC-AIO`, `morcibacsi/psa-nac-browser-experiment`, `hjertmann/nac-infotainment-updater`, `plagu-fin/stellantis-config-messer`.
+
+### Referenced / background only (not copied)
+
+- **[ludwig-v/open-my-nac](https://github.com/ludwig-v/open-my-nac)** — ESP32-S3-based NAC rooting method; background for hardware entry-point research.
+- **[Omelnyk55/nac_unchained](https://github.com/Omelnyk55/nac_unchained)** — NAC add-on features ecosystem; referenced in `cockpit/` docs for on-car behavior context (e.g., cluster CAN codes).
+- **[smeukinou/AugmentedNacWave4](https://github.com/smeukinou/AugmentedNacWave4)** — NAC Wave4 enhancements collection; background reference.
+- **[morcibacsi/psa-nac-toolbox](https://github.com/morcibacsi/psa-nac-toolbox)** — NAC tools and apps; background reference.
+- **[bogdancraciun67/nac-garage](https://github.com/bogdancraciun67/nac-garage)** — NAC Wave4 dashboard app (built on nac_unchained); background reference.
+
+### Runtime and desktop libraries
+
+- **[QEMU](https://www.qemu.org/) 11.1.4** (GPL-2.0) — patched i.MX6 system emulator; 10 local patches in `tools/patches/` (LCDIF, nac-gal2d 2D offload, GPT 3 MHz, USB audio, VUC sync, etc.).
+- **[Rune](https://github.com/anomalyco/rune)** — GPU-rendered Rust UI framework powering the native `launcher-rune/` desktop app.
+- **[Rust](https://www.rust-lang.org/)** — systems language for `launcher-rune/`, `launcher-rs/` (GPUI fallback), and the `psa-nac-prepare-assets` boot-image tool.
+- **[PySide6](https://www.qt.io/qt-for-python)** (LGPL-3.0) — `cockpit/` desktop UI and the optional Python launcher (`launcher/`).
+- **[OpenSSL](https://www.openssl.org/)** (Apache-2.0) — SWL decryption in the asset preparation pipeline (`tools/prepare_from_update.py`).
+
+</details>
 
 ---
 
