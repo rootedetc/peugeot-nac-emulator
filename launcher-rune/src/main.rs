@@ -205,29 +205,14 @@ fn header(s: &AppState, inset: f32) -> El {
         View::Settings => ("Settings", theme::ADJUST),
         View::Setup => ("Asset setup", "M2 6h7l2 2h11v12H2zM12 17v-6m-3 3 3-3 3 3"),
     };
-    let mut top = row()
+    let top = row()
         .key("header-top")
         .w_full()
-        .h(if inset > 0.0 { 38.0 } else { 14.0 })
-        .window_drag()
-        .center_y()
-        .gap(8.)
-        .pl((inset + 14.0).max(theme::GUTTER))
-        .pr(theme::GUTTER)
-        .child(el().grow(1.));
-    if s.view == View::Settings && !s.logs_open {
-        top = top.child(
-            chrome_button_sm("settings-logs", "Logs")
-                .on_press(AppState::act_toggle_logs),
-        );
-    }
-    top = top.child(
-        chrome_button_sm("header-back", "Back")
-            .on_press(AppState::act_back),
-    );
-    let title_row = row()
+        .h(if inset > 0.0 { 30.0 } else { 8.0 })
+        .window_drag();
+    let mut title_row = row()
         .w_full()
-        .h(42.0)
+        .h(46.0)
         .center_y()
         .gap(10.)
         .px(theme::GUTTER)
@@ -236,7 +221,18 @@ fn header(s: &AppState, inset: f32) -> El {
             text(title)
                 .font(TextStyle::new(22., 600.))
                 .color(theme::ink()),
+        )
+        .child(el().grow(1.));
+    if s.view == View::Settings && !s.logs_open {
+        title_row = title_row.child(
+            chrome_button_sm("settings-logs", "Logs")
+                .on_press(AppState::act_toggle_logs),
         );
+    }
+    title_row = title_row.child(
+        chrome_button_sm("header-back", "Back")
+            .on_press(AppState::act_back),
+    );
     col()
         .key("tool-header")
         .w_full()
@@ -401,7 +397,7 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
         return "Preparing assets…".into();
     }
     if s.setup_online_running {
-        return "Downloading && preparing from official update…".into();
+        return "Setting up NAC assets…".into();
     }
     match s.view {
         View::Settings => {

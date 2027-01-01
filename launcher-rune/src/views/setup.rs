@@ -722,22 +722,51 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 400.0,
                 theme::ink3(),
             ));
-            if s.setup_online_running {
-                online_well = online_well
-                    .child(para_text(
-                        "Online pipeline running…",
-                        theme::TEXT_BODY,
-                        400.0,
-                        theme::ink(),
-                    ))
-                    .child(progress_bar_indeterminate());
+            let (stage_label, stage_eta, stage_pct) = online_progress(&s.setup_online_log, s.setup_online_running);
+            if s.setup_online_running || !s.setup_online_log.is_empty() {
+                online_well = online_well.child(
+                    col()
+                        .w_full()
+                        .gap(6.0)
+                        .child(
+                            row()
+                                .w_full()
+                                .center_y()
+                                .child(
+                                    text(stage_label)
+                                        .font(TextStyle::new(theme::TEXT_ROW, 600.0))
+                                        .color(theme::ink()),
+                                )
+                                .child(el().grow(1.0))
+                                .child(
+                                    text(stage_eta)
+                                        .font(TextStyle::new(theme::TEXT_HINT, 400.0))
+                                        .color(theme::ink3()),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .key("online-progress-track")
+                                .w_full()
+                                .h(6.0)
+                                .radius(3.0)
+                                .fill(theme::border())
+                                .child(
+                                    el().grow(stage_pct.max(0.03))
+                                        .h(6.0)
+                                        .radius(3.0)
+                                        .fill(theme::accent()),
+                                )
+                                .child(el().grow((1.0 - stage_pct).max(0.001)).h(6.0)),
+                        ),
+                );
             }
             if !s.setup_online_log.is_empty() {
                 let log_text = s
                     .setup_online_log
                     .iter()
                     .rev()
-                    .take(10)
+                    .take(5)
                     .rev()
                     .cloned()
                     .collect::<Vec<_>>()
@@ -745,11 +774,10 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 online_well = online_well.child(
                     el().key("online-log-box")
                         .w_full()
-                        .max_h(210.)
+                        .h(98.0)
                         .scroll(ScrollSpec { stick_bottom: true })
                         .px(10.0)
-                        .pt(8.0)
-                        .pb(12.0)
+                        .py(8.0)
                         .radius(theme::R_BTN)
                         .fill(theme::surface_subtle())
                         .child(
@@ -762,45 +790,36 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                         ),
                 );
             }
-            let online_disabled = busy || output_missing;
-            let online_button = button_primary(
-                "run-online-setup",
-                "Download & set up",
-            )
-            .fill(if online_disabled {
-                theme::ink3()
-            } else {
-                theme::accent()
-            })
-            .disabled(online_disabled)
-            .on_press(|s: &mut AppState| start_online_setup(s));
-            online_well = online_well.child(el().pt(2.0).child(online_button));
+            if !s.setup_online_running {
+                let online_disabled = busy || output_missing;
+                let online_button = button_primary(
+                    "run-online-setup",
+                    "Download & set up",
+                )
+                .fill(if online_disabled {
+                    theme::ink3()
+                } else {
+                    theme::accent()
+                })
+                .disabled(online_disabled)
+                .on_press(|s: &mut AppState| start_online_setup(s));
+                online_well = online_well.child(el().pt(2.0).child(online_button));
+            }
             content = content.child(online_well.key("online-path"));
         }
     }
 
-    // Busy state (exact GPUI copy).
-    if busy {
-        let (busy_title, busy_hint) = if s.setup_online_running {
-            (
-                "Setting up NAC assets…",
-                "Downloading, decrypting, and preparing the emulator. Progress appears above.",
-            )
-        } else {
-            (
-                "Preparing assets…",
-                "Large rootfs and UI copies can take several minutes.",
-            )
-        };
+    // Busy state (local prepare only — online setup renders its own progress card above).
+    if s.setup_running && !s.setup_online_running {
         content = content
             .child(el().pt(14.0).child(para_text(
-                busy_title,
+                "Preparing assets…",
                 theme::TEXT_BODY,
                 400.0,
                 theme::ink(),
             )))
             .child(el().pt(4.0).pb(8.0).child(para_text(
-                busy_hint,
+                "Large rootfs and UI copies can take several minutes.",
                 theme::TEXT_HINT,
                 400.0,
                 theme::ink3(),
@@ -1000,4 +1019,39 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                 .pb(0.)
                 .child(content.key("setup-content")),
         )
+}
+
+/// Derive a crisp human stage name, rough ETA, and progress fraction (0..=1)
+/// from the streamed online-pipeline log lines.
+fn online_progress(lines: &[String], running: bool) -> (&'static str, &'static str, f32) {
+    let mut stage = ("Starting setup…", "~5–10 min left", 0.06f32);
+    for line in lines {
+        let l = line.trim();
+        if l.starts_with("fetch:") {
+            let mut pct = 0.20f32;
+            if let Some(pos) = l.find("progress ") {
+                let rest = &l[pos + 9..];
+                if let Some(num) = rest.split('%').next() {
+                    if let Ok(p) = num.trim().parse::<f32>() {
+                        pct = 0.08 + (p.clamp(0.0, 100.0) / 100.0) * 0.27;
+                    }
+                }
+            }
+            stage = ("Step 1 of 5 · Downloading firmware", "~2–10 min left", pct);
+        } else if l.starts_with("extract:") {
+            stage = ("Step 2 of 5 · Unpacking update", "~1–2 min left", 0.45);
+        } else if l.starts_with("decrypt:") {
+            stage = ("Step 3 of 5 · Decrypting files", "~1 min left", 0.65);
+        } else if l.starts_with("unpack:") {
+            stage = ("Step 4 of 5 · Extracting rootfs", "~45 s left", 0.82);
+        } else if l.starts_with("prepare:") {
+            stage = ("Step 5 of 5 · Building emulator files", "<30 s left", 0.94);
+        } else if l.contains("pipeline complete") {
+            stage = ("Done · Assets ready", "100%", 1.0);
+        }
+    }
+    if !running && stage.2 < 1.0 && !lines.is_empty() {
+        return (stage.0, "Stopped", stage.2);
+    }
+    stage
 }
