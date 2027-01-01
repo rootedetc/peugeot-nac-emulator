@@ -737,16 +737,19 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                     .setup_online_log
                     .iter()
                     .rev()
-                    .take(20)
+                    .take(10)
                     .rev()
                     .cloned()
                     .collect::<Vec<_>>()
                     .join("\n");
                 online_well = online_well.child(
-                    el().w_full()
-                        .max_h(108.)
+                    el().key("online-log-box")
+                        .w_full()
+                        .max_h(210.)
                         .scroll(ScrollSpec { stick_bottom: true })
-                        .padding(8.0)
+                        .px(10.0)
+                        .pt(8.0)
+                        .pb(12.0)
                         .radius(theme::R_BTN)
                         .fill(theme::surface_subtle())
                         .child(

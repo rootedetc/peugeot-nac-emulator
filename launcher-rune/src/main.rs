@@ -205,41 +205,44 @@ fn header(s: &AppState, inset: f32) -> El {
         View::Settings => ("Settings", theme::ADJUST),
         View::Setup => ("Asset setup", "M2 6h7l2 2h11v12H2zM12 17v-6m-3 3 3-3 3 3"),
     };
-    let left = if inset > 0.0 {
-        (inset + 14.0).max(theme::GUTTER)
-    } else {
-        theme::GUTTER
-    };
-    let mut bar = row()
+    let mut top = row()
+        .key("header-top")
         .w_full()
-        .h(HEADER_H)
+        .h(if inset > 0.0 { 38.0 } else { 14.0 })
         .window_drag()
         .center_y()
-        .gap(10.)
-        .pl(left)
+        .gap(8.)
+        .pl((inset + 14.0).max(theme::GUTTER))
         .pr(theme::GUTTER)
-        .child(theme::symbol(icon, 22., theme::accent()))
-        .child(
-            text(title)
-                .font(TextStyle::new(21., 600.))
-                .color(theme::ink()),
-        )
         .child(el().grow(1.));
     if s.view == View::Settings && !s.logs_open {
-        bar = bar.child(
+        top = top.child(
             chrome_button_sm("settings-logs", "Logs")
                 .on_press(AppState::act_toggle_logs),
         );
     }
-    bar = bar.child(
+    top = top.child(
         chrome_button_sm("header-back", "Back")
             .on_press(AppState::act_back),
     );
+    let title_row = row()
+        .w_full()
+        .h(42.0)
+        .center_y()
+        .gap(10.)
+        .px(theme::GUTTER)
+        .child(theme::symbol(icon, 22., theme::accent()))
+        .child(
+            text(title)
+                .font(TextStyle::new(22., 600.))
+                .color(theme::ink()),
+        );
     col()
         .key("tool-header")
         .w_full()
         .fill(theme::surface_subtle())
-        .child(bar)
+        .child(top)
+        .child(title_row)
         .child(hairline())
 }
 // ---------------------------------------------------------------------------
