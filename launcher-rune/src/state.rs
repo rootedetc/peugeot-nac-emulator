@@ -431,6 +431,7 @@ pub struct AppState {
     setup_status: SetupStatus,
     /// Cached validation status for user-supplied CarPlay MFi files.
     pub mfi_status: crate::mfi::MfiStatus,
+    pub receiver: crate::receiver::Receiver,
     /// Firmware-asset validator. WP3 wired this to
     /// [`setup_validation_projection`] (a projection of
     /// `crate::setup::validate_assets`) — see docs/RUNE-PORT.md "Stable API".
@@ -542,6 +543,7 @@ impl AppState {
                 action_label: String::new(),
             },
             mfi_status: crate::mfi::MfiStatus::NotConfigured,
+            receiver: Default::default(),
             validate_assets: setup_validation_projection,
             waker: None,
             latest_update: Latest::default(),
@@ -1440,7 +1442,10 @@ impl AppState {
 /// is live work (`Tx::wake_after`), so an idle app — and a headless snapshot
 /// run — schedules no perpetual frame loop.
 pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
-    let mut changed = false;
+    let mut changed = s.receiver.poll();
+    if s.receiver.running() {
+        tx.wake_after(Duration::from_millis(500));
+    }
     let now = Instant::now();
 
     // 100 ms shutdown-signal poll. The watcher thread (set_waker) wakes the

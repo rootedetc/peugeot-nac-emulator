@@ -36,7 +36,7 @@ impl MfiStatus {
                 cert_bytes,
                 key_bytes,
             } => format!(
-                "Ready · cert {} · key {}",
+                "Files selected · cert {} · key {}",
                 format_size(*cert_bytes),
                 format_size(*key_bytes)
             ),
@@ -206,7 +206,7 @@ mod tests {
                 key_bytes: 121,
             }
         );
-        assert_eq!(status.summary(), "Ready · cert 1.2 KB · key 121 B");
+        assert_eq!(status.summary(), "Files selected · cert 1.2 KB · key 121 B");
         let _ = fs::remove_dir_all(dir);
     }
 }

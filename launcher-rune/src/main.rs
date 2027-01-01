@@ -28,6 +28,7 @@ mod architecture;
 mod bsi;
 mod config;
 mod mfi;
+mod receiver;
 mod runner;
 mod setup; // WP3 — asset inspection/validation/preparation + prepare-assets CLI (docs/RUNE-PORT.md Stable API)
 mod state;

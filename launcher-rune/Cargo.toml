@@ -20,6 +20,9 @@ libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
+p256 = { version = "0.13", features = ["pkcs8"] }
+cms = "0.2"
+nix = { version = "0.30", features = ["signal"] }
 # WP3 (setup.rs port): boot-image manufacturing needs CRC-32 (LZOP framing)
 # and LZO decompression — same versions as launcher-rs/Cargo.toml.
 crc32fast = "1.5"
@@ -27,3 +30,6 @@ lzokay-native = "0.2.1"
 
 [profile.release]
 opt-level = 2
+
+[dev-dependencies]
+sha2 = "0.10"

@@ -433,9 +433,13 @@ fn command_row(id: &'static str, label: &'static str, command: &'static str) -> 
                     .color(theme::ink2()),
             ),
         )
-        .child(small_button(id, "Copy", move |_: &mut AppState, tx: &mut Tx| {
-            tx.copy(command);
-        }))
+        .child(small_button(
+            id,
+            "Copy",
+            move |_: &mut AppState, tx: &mut Tx| {
+                tx.copy(command);
+            },
+        ))
 }
 
 // ---------------------------------------------------------------------------
@@ -557,10 +561,30 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             .gap(5.)
             .child(section_header("CarPlay & Android Auto"))
             .child(
-                hint_text(
-                    "Guest Bluetooth, Wi-Fi, and CarPlay D-Bus services start automatically on boot. Real-phone USB/AirPlay streaming isn't one-click yet.",
-                )
-                .wrap(),
+                row()
+                    .w_full()
+                    .gap(10.)
+                    .child(small_button(
+                        "livi-toggle",
+                        if s.receiver.running() {
+                            "Stop LIVI"
+                        } else {
+                            "Start LIVI"
+                        },
+                        |s: &mut AppState, tx: &mut Tx| {
+                            s.receiver
+                                .toggle(&s.config.mfi_cert_path, &s.config.mfi_key_path);
+                            tx.wake_after(std::time::Duration::from_millis(100));
+                        },
+                    ))
+                    .child(
+                        hint_text(if s.receiver.status.is_empty() {
+                            "Separate host window. Use USB or LIVI Link for Mac wireless."
+                        } else {
+                            &s.receiver.status
+                        })
+                        .wrap(),
+                    ),
             )
             .child(path_row(s, Field::MfiCert, "Certificate (.p7b)", "Not set"))
             .child(path_row(s, Field::MfiKey, "Identity key (.pk8)", "Not set"))
@@ -570,14 +594,6 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                         .font(TextStyle::new(theme::TEXT_HINT, 500.0))
                         .color(mfi_status_color)
                         .wrap(),
-                ),
-            )
-            .child(
-                row().w_full().pl(HINT_INDENT).pb(5.).child(
-                    hint_text(
-                        "Stored locally as file paths only. Passed to CarPlay backends via NAC_CARPLAY_MFI_CERT and NAC_CARPLAY_MFI_KEY.",
-                    )
-                    .wrap(),
                 ),
             )
             .child(el().w_full().h(1.0).fill(theme::border()))

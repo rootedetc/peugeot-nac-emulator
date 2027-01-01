@@ -152,20 +152,38 @@ python3 tools/carplay-wireless-harness/focus_hook.py \
     --probe evidence/run-1/probe.json --json
 ```
 
-## User-supplied MFi credentials (optional)
+## Host receiver (LIVI 11.1.0)
 
-No Apple MFi certificate or private key is ever bundled in this repository.
-When using a local CarPlay backend that implements the `MfiDeviceLocal`
-contract, supply your own files via Settings → CarPlay & Android Auto in the
-Rune launcher or via environment variables:
+Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI).
+The launcher starts an independently installed GPL-3.0-or-later receiver in
+its own window. It does not project into the guest or require a QEMU boot.
 
-- `NAC_CARPLAY_MFI_CERT` — path to a DER-encoded PKCS#7 MFi certificate
-  (`certificate.p7b`)
-- `NAC_CARPLAY_MFI_KEY` — path to a DER-encoded PKCS#8 P-256 identity key
-  (`identity.pk8`)
+1. Download the [desktop release](https://github.com/f-io/LIVI/releases/tag/v11.1.0).
+   On Mac drag LIVI.app into Applications. On Linux make the AppImage
+   executable and set `NAC_LIVI_BIN` to its absolute path before launching Rune.
+   This override also works for a trusted Mac app's Contents/MacOS/LIVI.
+   Otherwise Rune searches Applications, ~/Applications and PATH (livi or LIVI).
+2. Close other LIVI sessions. In Settings → CarPlay & Android Auto select
+   your authorized DER PKCS#7 certificate and unencrypted DER PKCS#8 P-256 key.
+   With both fields empty Rune reads `NAC_CARPLAY_MFI_CERT` and
+   `NAC_CARPLAY_MFI_KEY`. With neither configured it uses LIVI's normal
+   profile and authentication options, including supported hardware.
+3. Choose Start LIVI. Rune checks the key against the certificate set,
+   without verifying Apple trust or entitlement. LIVI reads certificate.p7b
+   and identity.pk8 through symlinks in a private temporary profile and
+   handles signing. Only use a trusted executable. Stop LIVI removes that
+   profile, including its pairing state. A crash may leave temporary links.
+4. Check authentication and connection in LIVI. The launcher reports process
+   state only. Use a USB data cable for wired CarPlay. Wireless requires
+   Bluetooth pairing and Wi-Fi, with LIVI Link required on macOS. Linux can
+   use supported host adapters. macOS lacks Basic Accessory Authentication
+   support in this release. See [upstream requirements](https://github.com/f-io/LIVI/tree/v11.1.0).
 
-The launcher stores only local file paths and passes them through these
-environment variables without logging or serializing key contents.
+The optional desktop smoke test opens LIVI with a temporary self-signed
+identity and checks the configuration digest before stopping the process.
+With OpenSSL CLI and LIVI installed, run
+`cargo test --manifest-path launcher-rune/Cargo.toml --bin launcher-rune receiver::tests::desktop_smoke -- --ignored`.
+This cannot establish phone authentication, video, audio or touch.
 
 ## Revert
 
