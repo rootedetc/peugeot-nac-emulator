@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.8.0
+
+- **New Rune desktop launcher (`launcher-rune`) & unified embedded VM workspace:** Replaced the GPUI launcher as the default (`launcher-rs` kept as fallback). Launches Native and Fast sessions into a single `1280×780` workspace with the live `1920×720` RFB/VNC display (with Retina pointer mapping and `DesktopSize` resize), auto-started BSI telemetry, quick controls, and a collapsible, selectable/copyable Logs drawer with spam filtering.
+- **Polished setup & auto-sizing window UX:** Integrated macOS transparent titlebar with standard traffic-light margins, center-anchored auto-sizing across views (zero cutoffs, zero dead space), auto-setup first workflow, step-aware live download progress (`% | GB | MB/s | ETA`), bounded 5-line log tail, "NAC assets" copy, boot-mode explanations, underlined/hover footer links, and refreshed README screenshots & collapsible Credits.
+- **Fresh-PC online setup fixes:** Writable default pipeline base (`~/Library/Application Support/psa-nac-emulator/pipeline` on macOS, XDG on Linux), Python 3.9 `tarfile.extractall` compatibility + preflight check, Zig `0.14.1` auto-provisioning with full `lib/` tree copy/repair, `rt-stock-full.cpio.gz` fallback, post-prepare ordering fix, auto-passing QEMU `-L` keymaps when VNC is enabled, and `BUILD-NOTE-NO-QEMU.txt` packager marker when built with `ALLOW_MISSING_QEMU=1`.
+- **Merged Tux + verbose boot progress splash (`nac-boot-splash`):** Classic Linux Tux logo paired with the scrolling `[  OK  ]` / `[FAILED]` boot console and bottom progress bar on `1920×720` `/dev/fb0`, built for both Native mode (ARM32 static musl, active automatically on `boot_splash=1` including embedded VNC) and Fast mode (AArch64 static musl, staged for `initrd`), cleanly handing off on the first non-black HMI frame.
+- **Fast mode (`fast-usermode`) milestone — genuine `1920×720` welcome frame:** Wired into `View::Workspace`, mounts the matching read-only UI share (with preflight check when split assets lack it), restores `CommandManager` / `DateTime` / `InternetHMIGroupPlugin` with stock Winston, and verifies the real Peugeot welcome screen (`44,742` non-black pixels, 7 Wayland attach/commit pairs) in gated slot 9/10 runs.
+- **CarPlay & Android Auto integration:** Added Settings → CarPlay & Android Auto with optional `f-io/LIVI` desktop session launch/stop supervision, user-supplied local MFi `.p7b` certificate / `.pk8` identity key pickers with DER header validation (`NAC_CARPLAY_MFI_CERT` / `NAC_CARPLAY_MFI_KEY`, zero keys bundled or logged), and opt-in Linux `--usb-host VID:PID` passthrough for native cold boots.
+- **Verification:** `launcher-rune` **149 passed, 2 ignored** (plus genuine LIVI 11.1.0 smoke test); `test_prepare_from_update.py` + `test_fast_usermode.py` **46 passed**; `test_nac_boot_splash.py` + `test_boot_splash_fix.py` **51 passed**. `vehicle_tested=false`, `installable=false`.
+
+**What's still in progress**
+- **Fast mode interactivity:** Welcome frame renders cleanly; interactive HOME/touch and packaged Fast-mode startup remain experimental / WIP. Native mode remains the default working mode.
+- **CarPlay & Android Auto:** `f-io/LIVI` runs in a separate host window and requires user installation; macOS wireless requires LIVI Link (no direct USB role-switch); real iPhone auth, video, and audio remain unverified.
+- **Host QEMU pin:** `tools/test_native_home_trace.py` reports a SHA-256 mismatch on the local developer QEMU build (CI builds fresh pinned artifacts).
+
 ## v0.7.0
 
 - **Redesigned native launcher UI ("Bezel"):** The Rust/GPUI desktop launcher has a new dashboard layout — a readiness rail that tracks Assets → Patched QEMU → Launch, a single prioritized banner for errors and update prompts, a display well, redesigned Logs, a guided setup flow, and refreshed Settings and Controls screens.
