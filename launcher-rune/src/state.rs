@@ -1211,10 +1211,14 @@ impl AppState {
                     542.0 // measured 527 + 15px breathing room
                 } else if !self.online_expanded {
                     496.0 // measured 482 + 14px breathing room
+                } else if !self.setup_online_log.is_empty() {
+                    572.0 // progress bar + 5-line 112px log box (+ button if stopped)
+                } else if self.setup_online_running {
+                    540.0 // progress bar + active card
                 } else {
                     382.0 // measured 367 + 15px breathing room
                 };
-                base + MAC_TOOL_INSET
+                base + MAC_TOOL_INSET + if self.error_message.is_some() { 54.0 } else { 0.0 }
             }
             View::Controls => {
                 let base = if self.controls.server.is_some() {
