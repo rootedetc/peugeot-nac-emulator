@@ -527,6 +527,68 @@ pub fn build_launch_command(
     (argv, env)
 }
 
+/// Find a free loopback TCP port in the VNC range (5900-5999) for the
+/// embedded VM window.
+///
+/// Each candidate is probed by binding a `TcpListener` on 127.0.0.1 and
+/// dropping it immediately, so the returned port is free at probe time;
+/// QEMU re-binds it when it starts the VNC server. Returns `None` when
+/// every port in the range is taken.
+pub fn pick_vnc_port() -> Option<u16> {
+    for port in 5900..=5999u16 {
+        if let Ok(listener) = std::net::TcpListener::bind(("127.0.0.1", port)) {
+            drop(listener);
+            return Some(port);
+        }
+    }
+    None
+}
+
+/// Build the gated launch command for the unified embedded VM window.
+///
+/// Forces `--headless` so QEMU opens no separate Cocoa/SDL window, and sets
+/// `NAC_NATIVE_VNC=127.0.0.1:<vnc_port>` so `run-native-qemu.sh` prepends
+/// `-vnc 127.0.0.1:<vnc_port - 5900>`, serving RFB 3.8 frames and pointer
+/// events on loopback for the embedded window to attach to.
+///
+/// `base_env` is the complete base environment, mirroring
+/// [`build_launch_command`]'s `Some(base)` semantics; pass the pairs of
+/// [`current_env_map`] to inherit the process environment. The returned
+/// command runs from the repository root, since the gated argv uses
+/// relative paths.
+pub fn build_embedded_launch_command(
+    config: &LauncherConfig,
+    vnc_port: u16,
+    base_env: &[(&str, &str)],
+) -> Result<Command, String> {
+    if !(5900..=65535).contains(&vnc_port) {
+        return Err(format!(
+            "VNC port {vnc_port} is outside the valid range 5900-65535"
+        ));
+    }
+    let mut embedded = config.clone();
+    embedded.headless = true;
+    let base: HashMap<String, String> = base_env
+        .iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    let (argv, mut env) = build_launch_command(&embedded, Some(&base));
+    env.insert(
+        "NAC_NATIVE_VNC".to_string(),
+        format!("127.0.0.1:{vnc_port}"),
+    );
+    let Some((program, args)) = argv.split_first() else {
+        return Err("empty launch argv".to_string());
+    };
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        .current_dir(find_repo_root())
+        .env_clear()
+        .envs(&env);
+    Ok(command)
+}
+
 /// Return the command to build the patched native QEMU binary.
 pub fn build_qemu_command() -> Vec<String> {
     vec!["sh".to_string(), "tools/build_qemu_native.sh".to_string()]
@@ -1163,6 +1225,59 @@ mod tests {
                 "1G",
             ]
         );
+    }
+
+    #[test]
+    fn pick_vnc_port_returns_free_loopback_port_in_vnc_range() {
+        let port = pick_vnc_port().expect("some port in 5900-5999 is free");
+        assert!((5900..=5999).contains(&port));
+        // The probe drops its listener, so the port binds again immediately.
+        let listener = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+        drop(listener);
+    }
+
+    #[test]
+    fn build_embedded_launch_command_forces_headless_and_sets_vnc_env() {
+        let cfg = LauncherConfig {
+            arch: EmulationArch::Native,
+            headless: false,
+            fit_to_screen: true,
+            ..Default::default()
+        };
+        let command =
+            build_embedded_launch_command(&cfg, 5901, &[("NAC_ARCH", "stale")]).unwrap();
+        assert_eq!(command.get_program().to_str(), Some("sh"));
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(args.iter().any(|a| a == "--headless"));
+        // Forced headless wins over fit_to_screen, so no --scale is passed.
+        assert!(!args.iter().any(|a| a == "--scale"));
+        let env: HashMap<String, String> = command
+            .get_envs()
+            .map(|(key, value)| {
+                (
+                    key.to_string_lossy().into_owned(),
+                    value
+                        .map(|v| v.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            env.get("NAC_NATIVE_VNC").map(String::as_str),
+            Some("127.0.0.1:5901")
+        );
+        // build_launch_command's own overrides still win over the base env.
+        assert_eq!(env.get("NAC_ARCH").map(String::as_str), Some("native"));
+    }
+
+    #[test]
+    fn build_embedded_launch_command_rejects_ports_below_the_vnc_range() {
+        let cfg = LauncherConfig::default();
+        assert!(build_embedded_launch_command(&cfg, 5899, &[]).is_err());
+        assert!(build_embedded_launch_command(&cfg, 5900, &[]).is_ok());
     }
 
     #[cfg(unix)]

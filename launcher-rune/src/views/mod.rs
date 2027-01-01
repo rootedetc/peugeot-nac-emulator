@@ -4,3 +4,4 @@ pub mod controls;
 pub mod main;
 pub mod settings;
 pub mod setup;
+pub mod workspace;

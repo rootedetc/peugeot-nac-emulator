@@ -24,6 +24,8 @@
 //!
 //! See docs/RUNE-PORT.md "Stable API" for the full signature list.
 
+use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Receiver;
@@ -37,7 +39,7 @@ use crate::config::{self, LauncherConfig};
 use crate::runner::{
     self, ActionState, FirmwareValidation, ManagedProcess, QemuHealth, SetupStatus,
 };
-use crate::{bsi, vuc};
+use crate::{bsi, theme, vuc};
 
 /// Poll intervals (spec §4.4).
 pub const WATCH_INTERVAL: Duration = Duration::from_millis(250);
@@ -70,6 +72,9 @@ pub enum View {
     Controls,
     Settings,
     Setup,
+    /// Unified embedded VM workspace (Task D): live VNC display + BSI
+    /// telemetry + quick controls in a 1280×780 window.
+    Workspace,
 }
 
 impl View {
@@ -78,7 +83,13 @@ impl View {
     // pass); the integration pass removed the segmented switcher that used
     // them, so they are currently allow(dead_code).
     #[allow(dead_code)]
-    pub const ALL: [View; 4] = [View::Main, View::Controls, View::Settings, View::Setup];
+    pub const ALL: [View; 5] = [
+        View::Main,
+        View::Controls,
+        View::Settings,
+        View::Setup,
+        View::Workspace,
+    ];
 
     #[allow(dead_code)]
     pub fn name(self) -> &'static str {
@@ -87,6 +98,7 @@ impl View {
             View::Controls => "Controls",
             View::Settings => "Settings",
             View::Setup => "Setup",
+            View::Workspace => "Workspace",
         }
     }
 
@@ -96,7 +108,8 @@ impl View {
             View::Main => View::Controls,
             View::Controls => View::Settings,
             View::Settings => View::Setup,
-            View::Setup => View::Main,
+            View::Setup => View::Workspace,
+            View::Workspace => View::Main,
         }
     }
 }
@@ -398,6 +411,17 @@ pub struct AppState {
     /// Controls sub-state (engine, BSI loop server, CAN input, held key).
     pub controls: ControlsState,
 
+    /// Live VNC frame handle for the embedded VM workspace (Task D). The
+    /// VNC client clones this handle; frames flow without replacing it.
+    pub vm_screen: rune::Pixels,
+    /// VNC client connected to the embedded QEMU display (Task D).
+    pub vnc: Option<crate::vnc::VncClient>,
+    /// Workspace logs drawer open state (Task D).
+    pub workspace_logs_open: bool,
+    /// Pending window resize, applied in [`poll`] via `Tx::resize_window`
+    /// (Task D: 1280×780 on workspace entry, theme size on exit).
+    pub pending_window_size: Option<(f32, f32)>,
+
     /// Cached readiness status — recomputed off the render path (see
     /// [`AppState::refresh_status`]); views read it via [`AppState::status`].
     setup_status: SetupStatus,
@@ -496,6 +520,10 @@ impl AppState {
             setup_online_running: false,
             setup_online_log: Vec::new(),
             controls: ControlsState::default(),
+            vm_screen: rune::Pixels::new(),
+            vnc: None,
+            workspace_logs_open: false,
+            pending_window_size: None,
             setup_status: SetupStatus {
                 qemu_path: None,
                 qemu_ready: false,
@@ -610,6 +638,37 @@ impl AppState {
     /// does not reap — safe from render).
     pub fn any_process_running(&self) -> bool {
         self.emu_proc.snapshot().running || self.build_proc.snapshot().running
+    }
+
+    // ------------------------------------------------------------------
+    // Embedded VM workspace / VNC (Task D)
+    // ------------------------------------------------------------------
+
+    /// True when the embedded VNC client is connected and receiving frames.
+    pub fn vnc_connected(&self) -> bool {
+        self.vnc.as_ref().is_some_and(|c| c.is_connected())
+    }
+
+    /// Current VNC framebuffer size `(width, height)`. Returns the connected
+    /// client's frame size when both dimensions are non-zero, else the
+    /// native NAC panel size `(1920, 720)`.
+    pub fn vnc_frame_size(&self) -> (u16, u16) {
+        if let Some(c) = &self.vnc {
+            let (w, h) = c.frame_size();
+            if w > 0 && h > 0 {
+                return (w, h);
+            }
+        }
+        (1920, 720)
+    }
+
+    /// Forward a pointer event to the VNC server. `down` maps to button
+    /// bit 0 (left); the release is always sent even if a degenerate
+    /// coordinate mapping was skipped by the caller.
+    pub fn vnc_pointer(&mut self, x: u16, y: u16, down: bool) {
+        if let Some(c) = &self.vnc {
+            c.send_pointer(x, y, if down { 1 } else { 0 });
+        }
     }
 
     // ------------------------------------------------------------------
@@ -900,8 +959,76 @@ impl AppState {
         }
     }
 
-    /// Mirror of `launch_checked` (main.rs:802-820).
+    /// Mirror of `launch_checked` (main.rs:802-820). Task D: for the Native
+    /// arch, try the embedded VNC workspace path first — pick a free loopback
+    /// port, build the headless + `NAC_NATIVE_VNC` launch command, spawn it,
+    /// connect the VNC client, and switch to the Workspace view at 1280×780.
+    /// Falls back to the normal (windowed) launch when no port is free or the
+    /// embedded command cannot be built.
     pub fn launch_checked(&mut self, path: Option<PathBuf>) {
+        if self.config.arch == EmulationArch::Native {
+            if let Some(port) = runner::pick_vnc_port() {
+                let env_map = runner::current_env_map();
+                let env_pairs: Vec<(&str, &str)> = env_map
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                if let Ok(cmd) =
+                    runner::build_embedded_launch_command(&self.config, port, &env_pairs)
+                {
+                    // Extract argv/env/cwd from the built Command so it can
+                    // go through ManagedProcess::spawn (which owns the
+                    // process-group + log-drain machinery).
+                    let mut argv: Vec<String> = Vec::new();
+                    argv.push(cmd.get_program().to_string_lossy().into_owned());
+                    argv.extend(
+                        cmd.get_args()
+                            .map(|a| a.to_string_lossy().into_owned()),
+                    );
+                    let mut env: HashMap<String, String> = cmd
+                        .get_envs()
+                        .filter_map(|(k, v)| {
+                            v.map(|v| {
+                                (
+                                    k.to_string_lossy().into_owned(),
+                                    v.to_string_lossy().into_owned(),
+                                )
+                            })
+                        })
+                        .collect();
+                    let cwd = cmd
+                        .get_current_dir()
+                        .map(|p| p.to_path_buf())
+                        .unwrap_or_else(|| self.repo_root.clone());
+                    if let Some(path) = &path {
+                        for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
+                            env.insert(key.into(), path.to_string_lossy().into_owned());
+                        }
+                    }
+                    if let Err(err) = self.emu_proc.spawn(&argv, &env, &cwd) {
+                        self.error_message = Some(err);
+                    } else {
+                        if let Some(waker) = self.waker.clone() {
+                            self.vnc = Some(crate::vnc::VncClient::connect(
+                                SocketAddr::from(([127, 0, 0, 1], port)),
+                                self.vm_screen.clone(),
+                                waker,
+                            ));
+                        }
+                        self.controls.reset_vm();
+                        self.show_build = false;
+                        self.launch_instant = Some(Instant::now());
+                        self.was_running = true;
+                        self.watch_due = Some(Instant::now());
+                        self.view = View::Workspace;
+                        self.pending_window_size = Some((1280.0, 780.0));
+                    }
+                    self.refresh_status();
+                    return;
+                }
+            }
+        }
+
         let (argv, mut env) = runner::build_launch_command(&self.config, None);
         if let Some(path) = path {
             for key in ["NAC_QEMU", "NAC_VUC_QEMU"] {
@@ -947,9 +1074,18 @@ impl AppState {
     /// Mirror of `shutdown` (main.rs:846-851): stop both process groups.
     /// Wired to window close, app quit, and the signal chain in `main.rs` —
     /// safety-critical: an orphaned QEMU would hold the gate slot lock.
+    /// Task D: also stops the VNC client and, when leaving the Workspace
+    /// view, restores the main window size.
     pub fn shutdown(&mut self) {
         self.watch_due = None;
         self.launch_instant = None;
+        if let Some(mut c) = self.vnc.take() {
+            c.stop();
+        }
+        if self.view == View::Workspace {
+            self.view = View::Main;
+            self.pending_window_size = Some((theme::WINDOW_W, theme::WINDOW_H));
+        }
         self.emu_proc.stop();
         self.build_proc.stop();
     }
@@ -1003,6 +1139,15 @@ impl AppState {
 
     pub fn act_back(&mut self) {
         self.logs_open = false;
+        if self.view == View::Workspace {
+            // Task D: back from Workspace is only safe when the emulator is
+            // not running — otherwise stay put (Stop is the way out).
+            if !self.emu_proc.snapshot().running {
+                self.view = View::Main;
+                self.pending_window_size = Some((theme::WINDOW_W, theme::WINDOW_H));
+            }
+            return;
+        }
         if self.view != View::Main {
             self.view = View::Main;
         }
@@ -1081,6 +1226,15 @@ impl AppState {
         let build_running = self.build_proc.is_running();
         if self.was_running && !emu_running {
             self.launch_instant = None;
+            // Task D: the emulator exited — stop the VNC client and leave
+            // the Workspace view, restoring the main window size.
+            if let Some(mut c) = self.vnc.take() {
+                c.stop();
+            }
+            if self.view == View::Workspace {
+                self.view = View::Main;
+                self.pending_window_size = Some((theme::WINDOW_W, theme::WINDOW_H));
+            }
             let exit_code = self.emu_proc.snapshot().exit_code;
             if exit_code.is_some_and(|code| code != 0) {
                 // Failure: surface the run log automatically.
@@ -1140,6 +1294,12 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
     if crate::SHUTDOWN_REQUESTED.load(Ordering::SeqCst) {
         tx.quit();
         return true;
+    }
+
+    // Task D: apply a pending window resize (Workspace entry/exit sizing).
+    if let Some(size) = s.pending_window_size.take() {
+        tx.resize_window(size);
+        changed = true;
     }
 
     // One-shot task landings, with stale-result guards.

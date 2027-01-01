@@ -3032,6 +3032,36 @@ if [ -n "${NAC_NATIVE_QMP:-}" ]; then
     check_unix_socket_path "$NAC_NATIVE_QMP"
     set -- -qmp "unix:$NAC_NATIVE_QMP,server=on,wait=off" "$@"
 fi
+# Opt-in VNC server for the unified embedded VM window (launcher-rune).
+# NAC_NATIVE_VNC=127.0.0.1:<port> (port >= 5900) makes QEMU serve RFB 3.8
+# frames and pointer events on that loopback port; the launcher passes
+# --headless so no separate Cocoa/SDL window opens. QEMU maps VNC display
+# number n to TCP port 5900+n, so the port converts to display_num = port -
+# 5900. -vnc is a remote display protocol in QEMU, independent of -display,
+# so it composes with the headless lane. Unset keeps every existing lane
+# byte-identical.
+if [ -n "${NAC_NATIVE_VNC:-}" ]; then
+    case $NAC_NATIVE_VNC in
+        127.0.0.1:*)
+            vnc_port=${NAC_NATIVE_VNC#127.0.0.1:}
+            case $vnc_port in
+                ''|*[!0-9]*|0?*)
+                    echo "run-native-qemu.sh: NAC_NATIVE_VNC port is malformed: $NAC_NATIVE_VNC" >&2
+                    echo '  expected 127.0.0.1:<port> with port 5900-65535, e.g. 127.0.0.1:5901' >&2
+                    exit 2 ;;
+            esac
+            if [ "${#vnc_port}" -gt 5 ] || [ "$vnc_port" -lt 5900 ] || [ "$vnc_port" -gt 65535 ]; then
+                echo "run-native-qemu.sh: NAC_NATIVE_VNC port must be 5900-65535 (got $vnc_port)" >&2
+                exit 2
+            fi
+            vnc_display_num=$((vnc_port - 5900))
+            set -- -vnc "127.0.0.1:$vnc_display_num" "$@" ;;
+        *)
+            echo "run-native-qemu.sh: NAC_NATIVE_VNC must be loopback 127.0.0.1:<port> (got $NAC_NATIVE_VNC)" >&2
+            echo '  expected 127.0.0.1:<port> with port 5900-65535, e.g. 127.0.0.1:5901' >&2
+            exit 2 ;;
+    esac
+fi
 if [ "$nav_map_flag" = 0 ] && [ -n "${usb_mp3_img:-}" ] && [ -z "${vuc_qemu_args:-}" ]; then
     set -- "-drive" "file=$usb_mp3_img,if=none,id=nacjukebox,format=raw,snapshot=on,cache=unsafe" \
         -device "usb-storage,drive=nacjukebox,bus=usb-bus.0" "$@"

@@ -34,6 +34,7 @@ mod theme;
 mod ui_logic;
 mod updater; // WP3 — release check / verified download+install / relaunch (docs/RUNE-PORT.md Stable API)
 mod views;
+mod vnc;
 mod vuc;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -197,12 +198,34 @@ fn titlebar_strip(inset: f32) -> El {
         )
 }
 
+/// 30px draggable traffic-light strip for the embedded Workspace view
+/// (Task D) — same pattern as `titlebar_strip` but shorter, so the VM
+/// display gets maximum vertical room in the 1280×780 window.
+fn workspace_strip(inset: f32) -> El {
+    let left = (inset + 14.0).max(theme::GUTTER);
+    row()
+        .key("workspace-strip")
+        .w_full()
+        .h(30.0)
+        .window_drag()
+        .center_y()
+        .pl(left)
+        .pr(theme::GUTTER)
+        .child(
+            text(APP_TITLE)
+                .font(TextStyle::new(theme::TEXT_CAPTION, 500.0))
+                .color(theme::ink3()),
+        )
+}
+
 fn header(s: &AppState, inset: f32) -> El {
     let (title, icon) = match s.view {
         View::Main => return el(),
         View::Controls => ("Controls", theme::WHEEL),
         View::Settings => ("Settings", theme::ADJUST),
         View::Setup => ("Asset setup", "M2 6h7l2 2h11v12H2zM12 17v-6m-3 3 3-3 3 3"),
+        // Workspace renders its own 30px strip in `view()` — no tool header.
+        View::Workspace => return el(),
     };
     let top = row()
         .key("header-top")
@@ -461,6 +484,7 @@ fn footer_message(s: &AppState, snap: &ProcessSnapshot) -> String {
             return "Choose a source and output, or use the online update pipeline".into();
         }
         View::Main => {}
+        View::Workspace => {}
     }
     if let Some(code) = snap.exit_code.filter(|code| *code != 0) {
         return format!(
@@ -606,6 +630,7 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
         View::Controls => views::controls::view(s, cx),
         View::Settings => views::settings::view(s, cx),
         View::Setup => views::setup::view(s, cx),
+        View::Workspace => views::workspace::view(s, cx),
     };
     let snap = if s.show_build {
         s.build_proc.snapshot()
@@ -617,6 +642,13 @@ fn view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     if s.view == View::Main {
         if inset > 0.0 {
             root = root.child(titlebar_strip(inset));
+        }
+    } else if s.view == View::Workspace {
+        // Task D: the embedded VM workspace gets a slim 30px draggable
+        // strip instead of the full tool header, so the display fills the
+        // 1280×780 window cleanly.
+        if inset > 0.0 {
+            root = root.child(workspace_strip(inset));
         }
     } else {
         root = root.child(header(s, inset));
@@ -642,6 +674,7 @@ fn main() {
             ("controls", |s| s.act_open_controls()),
             ("settings", |s| s.act_open_settings()),
             ("setup", |s| s.open_setup()),
+            ("workspace", |s| s.view = View::Workspace),
         ],
         setup: Some(setup),
         poll: Some(state::poll),
