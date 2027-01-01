@@ -39,11 +39,11 @@
 ## Screenshots
 
 <p align="center">
-  <img src="docs/img/home-carousel.png" alt="PSA NAC Wave 4 running in the emulator" width="100%" />
+  <img src="docs/img/rune-workspace.png" alt="PSA NAC Wave 4 running live inside the Rune desktop workspace" width="100%" />
 </p>
 
 <p align="center">
-  <sub>Genuine 1920×720 frame rendered directly by the shipped head-unit software. No firmware, keys, or proprietary assets are bundled.</sub>
+  <sub>Genuine 1920×720 frame rendered live by the shipped head-unit software inside the Rune desktop workspace. No firmware, keys, or proprietary assets are bundled.</sub>
 </p>
 
 <table align="center">
