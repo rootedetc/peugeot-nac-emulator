@@ -887,6 +887,9 @@ const LOG_SPAM_PATTERNS: &[&str] = &[
     "NAC_STOCK_FB",
     "NAC_BOOT_SPLASH",
     "nac-boot-splash",
+    "LC: Error opening RTP",
+    "WFAP508",
+    "fileCreated/tmp//sem is not present",
 ];
 
 fn is_workspace_log_spam(line: &str) -> bool {
