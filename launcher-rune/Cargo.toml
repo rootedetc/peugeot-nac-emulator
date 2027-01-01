@@ -1,0 +1,12 @@
+[package]
+name = "launcher-rune"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "PSA NAC Emulator native launcher — Rune (GPU-rendered Rust UI) rewrite foundation"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "fa5b145ac433f7a3b326f16fedc237e2bbf5a47f" }
+
+[profile.release]
+opt-level = 2
