@@ -182,11 +182,12 @@ fn file_url(path: &std::path::Path) -> String {
 // ---------------------------------------------------------------------------
 
 fn titlebar_strip(inset: f32) -> El {
-    let left = (inset + 14.0).max(theme::GUTTER);
+    let left = (inset + 20.0).max(theme::GUTTER);
     row()
         .key("titlebar-strip")
         .w_full()
         .h(38.0)
+        .fill(theme::surface_subtle())
         .window_drag()
         .center_y()
         .pl(left)
@@ -230,7 +231,7 @@ fn header(s: &AppState, inset: f32) -> El {
     let top = row()
         .key("header-top")
         .w_full()
-        .h(if inset > 0.0 { 30.0 } else { 8.0 })
+        .h(if inset > 0.0 { 36.0 } else { 10.0 })
         .window_drag();
     let mut title_row = row()
         .w_full()
@@ -691,9 +692,11 @@ fn main() {
     // process groups. `ManagedProcess::drop` is a further backstop. The
     // signal path arrives via `state::poll` → `Tx::quit` → `on_quit`.
     rune::App::new(spec)
-        // Integrated transparent titlebar: window controls sit directly inside
-        // the app header/titlebar strip with safe padding from `cx.titlebar_inset()`.
-        .chrome(rune::Chrome::DEFAULT)
+        // Integrated transparent titlebar with modern macOS traffic-light margin.
+        .chrome(rune::Chrome {
+            traffic_lights: Some((14.0, 12.0)),
+            ..rune::Chrome::DEFAULT
+        })
         .on_close(|s: &mut AppState, _| s.shutdown())
         .on_quit(|s: &mut AppState, _| s.shutdown())
         .run();
