@@ -90,12 +90,15 @@ fn panel() -> El {
 
 /// Small neutral button ("Choose…", "Open dump guide ↗").
 fn button_small(key: &'static str, label: &str) -> El {
-    el().key(key)
+    row()
+        .key(key)
         .role("button")
         .label(label)
         .focusable(true)
+        .h(32.0)
         .px(12.0)
-        .py(5.0)
+        .center_y()
+        .justify_center()
         .min_w(76.0)
         .radius(theme::R_BTN)
         .fill(theme::surface())
@@ -105,29 +108,37 @@ fn button_small(key: &'static str, label: &str) -> El {
         .child(label_text(label, theme::TEXT_ROW, 600.0, theme::ink()))
 }
 
-/// Ghost button ("Clear", "Dismiss", "Back", "Copy report").
-fn button_ghost(key: &'static str, label: &str) -> El {
-    el().key(key)
+/// Bordered secondary button ("Clear", "Dismiss", "Back", "Copy report").
+fn button_secondary(key: &'static str, label: &str) -> El {
+    row()
+        .key(key)
         .role("button")
         .label(label)
         .focusable(true)
-        .px(10.0)
-        .py(5.0)
+        .h(32.0)
+        .px(12.0)
+        .center_y()
+        .justify_center()
         .radius(theme::R_BTN)
-        .hover(theme::surface_subtle())
-        .press(theme::selection())
+        .fill(theme::surface())
+        .border(1.0, theme::border())
+        .hover(theme::selection())
+        .press(theme::border())
         .child(label_text(label, theme::TEXT_ROW, 600.0, theme::ink2()))
 }
 
 /// The one primary action of the screen (guided prepare flow): flat ACCENT
 /// fill and a white label.
 fn button_primary(key: &'static str, label: &str) -> El {
-    el().key(key)
+    row()
+        .key(key)
         .role("button")
         .label(label)
         .focusable(true)
+        .h(32.0)
         .px(18.0)
-        .py(9.0)
+        .center_y()
+        .justify_center()
         .radius(theme::R_BTN)
         .fill(theme::accent())
         .hover(theme::accent_hover())
@@ -365,7 +376,7 @@ fn guided_path_row(
         .child(path_value(path, "None"));
 
     if !empty {
-        let clear = button_ghost(clear_key, "Clear");
+        let clear = button_secondary(clear_key, "Clear");
         controls = controls.child(if locked {
             clear
         } else {
@@ -373,7 +384,7 @@ fn guided_path_row(
         });
     }
     let choose = if primary {
-        button_primary(choose_key, "Choose…").px(12.).py(5.)
+        button_primary(choose_key, "Choose…")
     } else {
         button_small(choose_key, "Choose…")
     };
@@ -569,20 +580,13 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     let mut content = col().w_full().gap(0.0);
     let online = s.online_expanded || s.setup_online_running;
 
-    // Heading + intro copy (exact GPUI copy).
-    content = content
-        .child(el().pt(14.0).pb(4.0).child(label_text(
-            "Guided asset setup",
-            theme::TEXT_TITLE,
-            700.0,
-            theme::ink(),
-        )))
-        .child(el().pb(10.0).child(para_text(
-            "Download and set up the tested NAC firmware automatically, or use an existing folder.",
-            theme::TEXT_BODY,
-            400.0,
-            theme::ink2(),
-        )));
+    // Intro copy (window header already shows "Asset setup").
+    content = content.child(el().pt(14.0).pb(10.0).child(para_text(
+        "Download and set up the tested NAC firmware automatically, or use an existing folder.",
+        theme::TEXT_BODY,
+        400.0,
+        theme::ink2(),
+    )));
 
     // Output row always visible; Source row only shown when using an existing folder.
     let mut rows = col().w_full().gap(8.);
@@ -807,7 +811,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             el().pt(12.0).child(fault_banner(
                 error.clone(),
                 None,
-                button_ghost("setup-error-dismiss", "Dismiss")
+                button_secondary("setup-error-dismiss", "Dismiss")
                     .on_press(|s: &mut AppState| s.error_message = None),
             )),
         );
@@ -857,14 +861,18 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             600.0,
             theme::ink(),
         ));
+
+        // Scrollable issues/warnings list — bounded so a long report never
+        // pushes the fix hint and action buttons off-screen.
+        let mut issues_list = col().w_full().gap(6.0);
         for issue in &report.validation.issues {
-            well = well.child(check_row(
+            issues_list = issues_list.child(check_row(
                 CheckGlyph::Miss,
                 ui_logic::shorten_setup_issue(issue, Some(&rootfs_dir)),
             ));
         }
         if !report.manufactured_files.is_empty() {
-            well = well.child(check_row(
+            issues_list = issues_list.child(check_row(
                 CheckGlyph::Warn,
                 format!(
                     "Generated {} boot artifact{}: {}",
@@ -879,8 +887,14 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             ));
         }
         for warning in &report.validation.warnings {
-            well = well.child(check_row(CheckGlyph::Warn, warning.clone()));
+            issues_list = issues_list.child(check_row(CheckGlyph::Warn, warning.clone()));
         }
+        well = well.child(
+            el().w_full()
+                .max_h(165.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(issues_list),
+        );
         content = content.child(el().pt(12.0).child(well));
 
         if !ready {
@@ -893,9 +907,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             )));
         }
         content = content.child(el().pt(8.0).child(para_text(
-            "Source archives are staged first. A prepared source's emulator-rt is \
-                     copied before public app fallback; any missing runtime pieces are reported \
-                     before Launch.",
+            "Source archives are staged first; missing runtime pieces are reported before Launch.",
             theme::TEXT_HINT,
             400.0,
             theme::ink3(),
@@ -909,7 +921,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             .gap(8.0)
             .pt(16.0)
             .pb(16.0)
-            .child(button_ghost("setup-copy-report", "Copy report").on_press(
+            .child(button_secondary("setup-copy-report", "Copy report").on_press(
                 |s: &mut AppState, tx: &mut Tx| {
                     tx.copy(format_setup_report(s));
                 },
@@ -948,7 +960,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             .gap(8.0)
             .pt(16.0)
             .pb(16.0)
-            .child(button_ghost("setup-back", "Back").on_press(AppState::act_back))
+            .child(button_secondary("setup-back", "Back").on_press(AppState::act_back))
             .child(el().grow(1.0));
         if let Some(hint) = missing_hint {
             actions = actions.child(el().grow(1.0).min_w(0.0).truncate().child(label_text(
@@ -962,10 +974,8 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
             button_primary("run-setup", "Prepare assets")
                 .on_press(|s: &mut AppState| start_setup(s))
         } else {
-            button_ghost("run-setup", "Prepare assets")
+            button_secondary("run-setup", "Prepare assets")
                 .disabled(true)
-                .px(18.)
-                .py(9.)
                 .fill(theme::surface_subtle())
         });
         content = content.child(actions.key("setup-actions"));

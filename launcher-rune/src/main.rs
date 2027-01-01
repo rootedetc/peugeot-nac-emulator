@@ -131,7 +131,7 @@ const APP_TITLE: &str = "PSA NAC Emulator";
 const GITHUB_URL: &str = "https://github.com/rootedetc/psa-nac-emulation";
 const ISSUES_URL: &str = "https://github.com/rootedetc/psa-nac-emulation/issues";
 
-const HEADER_H: f32 = 58.0;
+const HEADER_H: f32 = 48.0;
 const FOOTER_H: f32 = 36.0;
 const LOG_BAR_H: f32 = 34.0;
 
@@ -149,7 +149,7 @@ fn kbd(hint: &'static str) -> El {
         .color(theme::ink3())
 }
 
-/// Small ghost button for the logs bar ("Open log", "Copy").
+/// Small bordered secondary button for the header and logs bar.
 fn chrome_button_sm(key: &'static str, label: &'static str) -> El {
     row()
         .key(key)
@@ -159,9 +159,11 @@ fn chrome_button_sm(key: &'static str, label: &'static str) -> El {
         .justify_center()
         .center_y()
         .gap(6.0)
-        .h(26.0)
-        .px(10.0)
+        .h(30.0)
+        .px(12.0)
         .radius(theme::R_BTN)
+        .fill(theme::surface())
+        .border(1.0, theme::border())
         .hover(theme::selection())
         .press(theme::border())
         .child(
@@ -180,11 +182,11 @@ fn file_url(path: &std::path::Path) -> String {
 // ---------------------------------------------------------------------------
 
 fn titlebar_strip(inset: f32) -> El {
-    let left = (inset + 12.0).max(theme::GUTTER);
+    let left = (inset + 14.0).max(theme::GUTTER);
     row()
         .key("titlebar-strip")
         .w_full()
-        .h(34.0)
+        .h(38.0)
         .window_drag()
         .center_y()
         .pl(left)
@@ -204,7 +206,7 @@ fn header(s: &AppState, inset: f32) -> El {
         View::Setup => ("Asset setup", "M2 6h7l2 2h11v12H2zM12 17v-6m-3 3 3-3 3 3"),
     };
     let left = if inset > 0.0 {
-        (inset + 12.0).max(theme::GUTTER)
+        (inset + 14.0).max(theme::GUTTER)
     } else {
         theme::GUTTER
     };
@@ -225,18 +227,12 @@ fn header(s: &AppState, inset: f32) -> El {
         .child(el().grow(1.));
     if s.view == View::Settings && !s.logs_open {
         bar = bar.child(
-            chrome_button_sm("settings-logs", "› Logs")
-                .child(kbd(if cfg!(target_os = "macos") {
-                    "⌘L"
-                } else {
-                    "Ctrl L"
-                }))
+            chrome_button_sm("settings-logs", "Logs")
                 .on_press(AppState::act_toggle_logs),
         );
     }
     bar = bar.child(
-        chrome_button_sm("header-back", "← Back")
-            .child(kbd("esc"))
+        chrome_button_sm("header-back", "Back")
             .on_press(AppState::act_back),
     );
     col()
