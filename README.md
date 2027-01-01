@@ -52,7 +52,7 @@
     <th width="50%">Guided setup</th>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/img/rune-main.png" alt="Rune launcher Home screen" width="100%" /></td>
+    <td valign="top"><img src="docs/img/rune-home.png" alt="Rune launcher Home screen" width="100%" /></td>
     <td valign="top"><img src="docs/img/rune-setup.png" alt="Rune launcher Guided asset setup with automatic firmware download" width="100%" /></td>
   </tr>
 </table>
