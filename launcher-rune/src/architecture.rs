@@ -42,7 +42,7 @@ pub struct FastProbe {
 }
 
 impl FastProbe {
-    pub fn run(root: &Path, firmware: &str) -> Option<Self> {
+    pub fn run(root: &Path, firmware: &str, fast_usermode_dir: &str) -> Option<Self> {
         let script = "tools/fast_usermode.py";
         if !root.join(script).is_file() {
             return None;
@@ -50,6 +50,12 @@ impl FastProbe {
         let mut command = Command::new("python3");
         if !firmware.is_empty() {
             command.env("NAC_ASSETS", crate::runner::expand_config_path(firmware));
+        }
+        if !fast_usermode_dir.is_empty() {
+            command.env(
+                "NAC_FAST_USERMODE_DIR",
+                crate::runner::expand_config_path(fast_usermode_dir),
+            );
         }
         let output = command
             .current_dir(root)
@@ -89,10 +95,39 @@ mod tests {
         assert!(label.contains("unbuilt") && label.contains("kernel, qemu-arm"));
         assert!(label.contains("./tools/build_fast_usermode.sh"));
         let empty = tempfile::tempdir().unwrap();
-        let fallback = FastProbe::status(FastProbe::run(empty.path(), "").as_ref());
+        let fallback = FastProbe::status(FastProbe::run(empty.path(), "", "").as_ref());
         assert!(
             fallback.contains("probe unavailable")
                 && fallback.contains("./tools/build_fast_usermode.sh")
         );
+    }
+
+    #[test]
+    fn fast_probe_forwards_fast_usermode_dir_env_when_non_empty() {
+        let root = tempfile::tempdir().unwrap();
+        let tools = root.path().join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        let capture = tools.join("env_capture.txt");
+        // Tiny stub standing in for tools/fast_usermode.py: records the
+        // NAC_FAST_USERMODE_DIR it receives, then reports ready JSON.
+        std::fs::write(
+            tools.join("fast_usermode.py"),
+            format!(
+                "import json, os\nwith open({:?}, 'w') as f:\n    f.write(os.environ.get('NAC_FAST_USERMODE_DIR', '<unset>'))\nprint(json.dumps({{'ready': True}}))\n",
+                capture.to_string_lossy()
+            ),
+        )
+        .unwrap();
+
+        let probe = FastProbe::run(root.path(), "", "/opt/fast-usermode").expect("probe runs");
+        assert!(probe.ready);
+        assert_eq!(
+            std::fs::read_to_string(&capture).unwrap(),
+            "/opt/fast-usermode"
+        );
+
+        let probe = FastProbe::run(root.path(), "", "").expect("probe runs");
+        assert!(probe.ready);
+        assert_eq!(std::fs::read_to_string(&capture).unwrap(), "<unset>");
     }
 }

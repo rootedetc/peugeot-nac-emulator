@@ -30,6 +30,7 @@ enum Field {
     Snapshot,
     MfiCert,
     MfiKey,
+    FastUsermodeDir,
 }
 
 // ---------------------------------------------------------------------------
@@ -131,6 +132,7 @@ fn clear_field(cfg: &mut LauncherConfig, field: Field) {
         Field::Snapshot => cfg.snapshot_dir.clear(),
         Field::MfiCert => cfg.mfi_cert_path.clear(),
         Field::MfiKey => cfg.mfi_key_path.clear(),
+        Field::FastUsermodeDir => cfg.fast_usermode_dir.clear(),
     }
 }
 
@@ -141,6 +143,7 @@ fn field_value<'a>(cfg: &'a LauncherConfig, field: Field) -> &'a str {
         Field::Snapshot => &cfg.snapshot_dir,
         Field::MfiCert => &cfg.mfi_cert_path,
         Field::MfiKey => &cfg.mfi_key_path,
+        Field::FastUsermodeDir => &cfg.fast_usermode_dir,
     }
 }
 
@@ -334,6 +337,11 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
             "mfi-key-clear",
             "Select CarPlay MFi Identity Key (.pk8)",
         ),
+        Field::FastUsermodeDir => (
+            "fast-dir-choose",
+            "fast-dir-clear",
+            "Select Fast Mode Folder",
+        ),
     };
     let path = field_value(&s.config, field);
     let empty = path.trim().is_empty();
@@ -354,6 +362,9 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
             move |s: &mut AppState, _tx: &mut Tx| {
                 clear_field(&mut s.config, field);
                 s.persist();
+                if field == Field::FastUsermodeDir {
+                    s.refresh_fast();
+                }
             },
         ));
     }
@@ -374,10 +385,14 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
                             Field::Snapshot => &mut s.config.snapshot_dir,
                             Field::MfiCert => &mut s.config.mfi_cert_path,
                             Field::MfiKey => &mut s.config.mfi_key_path,
+                            Field::FastUsermodeDir => &mut s.config.fast_usermode_dir,
                         };
                         *dest = path.to_string_lossy().into_owned();
                         s.error_message = None;
                         s.persist();
+                        if field == Field::FastUsermodeDir {
+                            s.refresh_fast();
+                        }
                     }
                     Ok(None) => {}
                     Err(error) => s.error_message = Some(error.0),
@@ -404,7 +419,7 @@ fn path_row(s: &AppState, field: Field, label: &'static str, empty_text: &'stati
                     ));
                     tx.open_file(options, apply);
                 }
-                Field::UsbMp3 | Field::Snapshot => {
+                Field::UsbMp3 | Field::Snapshot | Field::FastUsermodeDir => {
                     tx.open_folder(options, apply);
                 }
             }
@@ -532,7 +547,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
     // Fast-arch hint (main.rs:2561-2566).
     if fast {
         content = content.child(hint_text(
-            "Fast uses only Memory and Headless here. Other settings apply to Native.",
+            "Fast uses only Memory, Headless, and the fast mode folder here. Other settings apply to Native.",
         ));
     }
 
@@ -600,6 +615,23 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
         "Guest RAM allocated to the emulated head unit.",
     ));
     content = content.child(snap_rows);
+
+    // --- Fast usermode ---
+    content = content.child(
+        col()
+            .w_full()
+            .gap(5.)
+            .child(section_header("Fast usermode"))
+            .child(guided_row(
+                path_row(
+                    s,
+                    Field::FastUsermodeDir,
+                    "Fast mode folder",
+                    "Auto-detected",
+                ),
+                "Optional folder containing kernel, initrd, and runtime/qemu-arm (auto-detected if empty).",
+            )),
+    );
 
     // --- Display and audio ---
     content = content.child(
@@ -817,6 +849,7 @@ pub fn view(s: &AppState, _: &mut Cx<AppState>) -> El {
                         s.error_message = None;
                         s.refresh_status();
                         s.refresh_qemu_health();
+                        s.refresh_fast();
                     },
                 ))
                 .child(el().grow(1.0))
@@ -963,12 +996,15 @@ mod tests {
             snapshot_dir: "/c".into(),
             mfi_cert_path: "/d/cert.p7b".into(),
             mfi_key_path: "/d/id.pk8".into(),
+            fast_usermode_dir: "/e/fast".into(),
             ..LauncherConfig::default()
         };
         clear_field(&mut cfg, Field::NavMap);
         clear_field(&mut cfg, Field::MfiCert);
+        clear_field(&mut cfg, Field::FastUsermodeDir);
         assert_eq!(cfg.nav_map_img, "");
         assert_eq!(cfg.mfi_cert_path, "");
+        assert_eq!(cfg.fast_usermode_dir, "");
         assert_eq!(cfg.mfi_key_path, "/d/id.pk8");
         assert_eq!(cfg.usb_mp3_dir, "/a");
         assert_eq!(cfg.snapshot_dir, "/c");

@@ -179,5 +179,112 @@ class FastTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-vnc") + 1], "127.0.0.1:7")
 
 
+class ResolveFastBaseTests(unittest.TestCase):
+    """Unit tests for fast.resolve_fast_base. Never execute a VM."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.repo = self.tmp / "repo"
+        self.assets = self.tmp / "assets"
+        self.home = self.tmp / "home"
+        for directory in (self.repo, self.assets, self.home):
+            directory.mkdir(parents=True, exist_ok=True)
+
+    def complete(self, base):
+        for rel in fast.FAST_BASE_FILES:
+            path = base / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
+        return base
+
+    @contextlib.contextmanager
+    def clean_env(self, **env):
+        with patch.dict(os.environ, env):
+            for name in ("NAC_FAST_USERMODE_DIR", "XDG_DATA_HOME", "NAC_ASSETS",
+                         "NAC_FAST_ROOTFS"):
+                if name not in env:
+                    os.environ.pop(name, None)
+            yield
+
+    def resolve(self, system="Darwin", **env):
+        with patch.object(fast, "ROOT", self.repo), \
+                patch.object(fast.platform, "system", return_value=system), \
+                patch.object(Path, "home", return_value=self.home), \
+                self.clean_env(**env):
+            return fast.resolve_fast_base(self.assets)
+
+    def test_explicit_override_wins_even_when_incomplete(self):
+        override = self.tmp / "override"  # deliberately incomplete
+        self.complete(self.repo / "work/fast-usermode")
+        self.complete(self.assets / "fast-usermode")
+        with patch.object(fast, "ROOT", self.repo), \
+                self.clean_env(NAC_FAST_USERMODE_DIR=str(override)):
+            self.assertEqual(fast.resolve_fast_base(self.assets), override.resolve())
+
+    def test_blank_override_is_ignored(self):
+        adjacent = self.complete(self.assets / "fast-usermode")
+        for blank in ("", "   "):
+            with patch.object(fast, "ROOT", self.repo), \
+                    self.clean_env(NAC_FAST_USERMODE_DIR=blank):
+                self.assertEqual(fast.resolve_fast_base(self.assets), adjacent.resolve())
+
+    def test_repo_default_preferred_over_assets(self):
+        repo_base = self.complete(self.repo / "work/fast-usermode")
+        self.complete(self.assets / "fast-usermode")
+        self.assertEqual(self.resolve(), repo_base.resolve())
+
+    def test_assets_adjacent_when_repo_missing_or_incomplete(self):
+        adjacent = self.complete(self.assets / "fast-usermode")
+        self.assertEqual(self.resolve(), adjacent.resolve())
+        # Incomplete repo bundle (zero-size initrd) must not win either.
+        repo_base = self.repo / "work/fast-usermode"
+        repo_base.mkdir(parents=True)
+        (repo_base / "kernel").write_bytes(b"fixture")
+        (repo_base / "initrd").write_bytes(b"")
+        self.assertEqual(self.resolve(), adjacent.resolve())
+
+    def test_macos_user_data_dir(self):
+        user = self.complete(self.home / "Library/Application Support"
+                             "/psa-nac-emulator/fast-usermode")
+        self.assertEqual(self.resolve(system="Darwin"), user.resolve())
+
+    def test_linux_xdg_data_home(self):
+        xdg = self.tmp / "xdg-data"
+        user = self.complete(xdg / "psa-nac-emulator/fast-usermode")
+        self.assertEqual(self.resolve(system="Linux", XDG_DATA_HOME=str(xdg)),
+                         user.resolve())
+
+    def test_linux_default_data_home(self):
+        user = self.complete(self.home / ".local/share/psa-nac-emulator/fast-usermode")
+        self.assertEqual(self.resolve(system="Linux"), user.resolve())
+
+    def test_incomplete_user_data_dir_falls_back_to_repo(self):
+        user = self.home / "Library/Application Support/psa-nac-emulator/fast-usermode"
+        user.mkdir(parents=True)
+        (user / "kernel").write_bytes(b"fixture")  # initrd and qemu-arm missing
+        self.assertEqual(self.resolve(system="Darwin"),
+                         (self.repo / "work/fast-usermode").resolve())
+
+    def test_fallback_when_none_complete(self):
+        self.assertEqual(self.resolve(),
+                         (self.repo / "work/fast-usermode").resolve())
+
+    def test_probe_uses_resolved_base(self):
+        adjacent = self.complete(self.assets / "fast-usermode")
+        with patch.object(fast, "ROOT", self.repo), \
+                patch.object(fast.platform, "system", return_value="Darwin"), \
+                patch.object(fast.platform, "machine", return_value="arm64"), \
+                self.clean_env(NAC_ASSETS=str(self.assets)):
+            report = fast.probe()
+        paths = {c["name"]: c["path"] for c in report["checks"]}
+        for name, rel in (("kernel", "kernel"), ("initrd", "initrd"),
+                          ("qemu_arm", "runtime/qemu-arm")):
+            self.assertEqual(paths[name], str((adjacent / rel).resolve()))
+            check = next(c for c in report["checks"] if c["name"] == name)
+            self.assertTrue(check["ok"], check)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -79,6 +79,8 @@ pub struct LauncherConfig {
     pub car_brand: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub car_powertrain: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fast_usermode_dir: String,
     #[serde(default, skip_serializing_if = "is_false")]
     pub engineering_mode: bool,
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
@@ -105,6 +107,7 @@ impl Default for LauncherConfig {
             mfi_key_path: String::new(),
             car_brand: String::new(),
             car_powertrain: String::new(),
+            fast_usermode_dir: String::new(),
             engineering_mode: false,
             vuc_strict: true,
         }
@@ -166,6 +169,7 @@ impl LauncherConfig {
             mfi_key_path: self.mfi_key_path.trim().to_string(),
             car_brand,
             car_powertrain,
+            fast_usermode_dir: self.fast_usermode_dir.trim().to_string(),
             engineering_mode: self.engineering_mode,
             vuc_strict: self.vuc_strict,
         }
@@ -282,6 +286,7 @@ mod tests {
             mfi_key_path: String::new(),
             car_brand: String::new(),
             car_powertrain: String::new(),
+            fast_usermode_dir: String::new(),
             engineering_mode: false,
             vuc_strict: true,
         };
@@ -381,6 +386,27 @@ mod tests {
         let loaded = load_config(Some(&path));
         assert_eq!(loaded.mfi_cert_path, "/Users/test/certificate.p7b");
         assert_eq!(loaded.mfi_key_path, "/Users/test/identity.pk8");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn fast_usermode_dir_omitted_when_empty_trimmed_and_round_tripped_when_set() {
+        let path = temp_config_path("fast-usermode-dir");
+        let empty = LauncherConfig::default();
+        assert_eq!(empty.fast_usermode_dir, "");
+        save_config(&empty, Some(&path)).unwrap();
+        let raw_empty = fs::read_to_string(&path).unwrap();
+        assert!(!raw_empty.contains("fast_usermode_dir"));
+
+        let with_dir = LauncherConfig {
+            fast_usermode_dir: "  /opt/fast-usermode  ".into(),
+            ..Default::default()
+        };
+        save_config(&with_dir, Some(&path)).unwrap();
+        let raw_set = fs::read_to_string(&path).unwrap();
+        assert!(raw_set.contains("\"fast_usermode_dir\": \"/opt/fast-usermode\""));
+        let loaded = load_config(Some(&path));
+        assert_eq!(loaded.fast_usermode_dir, "/opt/fast-usermode");
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

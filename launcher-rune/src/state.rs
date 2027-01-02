@@ -438,6 +438,8 @@ pub struct AppState {
     latest_fast_probe: Latest<Option<FastProbe>>,
     /// Firmware dir the in-flight fast probe was started with (stale guard).
     fast_probe_firmware: String,
+    /// Fast-usermode dir the in-flight fast probe was started with (stale guard).
+    fast_probe_dir: String,
     latest_qemu_health: Latest<QemuHealth>,
     /// QEMU path the in-flight health check was started with (stale guard).
     qemu_health_path: Option<PathBuf>,
@@ -549,6 +551,7 @@ impl AppState {
             latest_update: Latest::default(),
             latest_fast_probe: Latest::default(),
             fast_probe_firmware: String::new(),
+            fast_probe_dir: String::new(),
             latest_qemu_health: Latest::default(),
             qemu_health_path: None,
             latest_launch_health: Latest::default(),
@@ -690,8 +693,9 @@ impl AppState {
     // ------------------------------------------------------------------
 
     /// Mirror of `refresh_fast` (main.rs:278-304). The result is applied only
-    /// if the firmware dir has not changed mid-flight; otherwise the probe
-    /// re-runs (stale-result guard, main.rs:300-303).
+    /// if neither the firmware dir nor the fast-usermode dir changed
+    /// mid-flight; otherwise the probe re-runs (stale-result guard,
+    /// main.rs:300-303).
     pub fn refresh_fast(&mut self) {
         if self.probing {
             return;
@@ -699,11 +703,13 @@ impl AppState {
         self.probing = true;
         let firmware = self.config.firmware_dir.clone();
         self.fast_probe_firmware = firmware.clone();
+        let fast_dir = self.config.fast_usermode_dir.clone();
+        self.fast_probe_dir = fast_dir.clone();
         let root = self.repo_root.clone();
-        self.latest_fast_probe
-            .request((root, firmware), move |(root, firmware)| {
-                FastProbe::run(&root, &firmware)
-            });
+        self.latest_fast_probe.request(
+            (root, firmware, fast_dir),
+            move |(root, firmware, fast_dir)| FastProbe::run(&root, &firmware, &fast_dir),
+        );
     }
 
     /// Mirror of `refresh_qemu_health` (main.rs:329-349). When no QEMU binary
@@ -1297,9 +1303,9 @@ impl AppState {
             }
             View::Settings => {
                 let base = if !self.config.snapshot_dir.trim().is_empty() {
-                    1142.0 // measured 1126 + 16px breathing room
+                    1228.375 // measured 1212.375 + 16px breathing room
                 } else {
-                    1082.0 // measured 1067 + 15px breathing room
+                    1168.5 // measured 1153.5 + 15px breathing room
                 };
                 base + MAC_TOOL_INSET
             }
@@ -1463,10 +1469,13 @@ pub fn poll(s: &mut AppState, _t: f64, tx: &mut Tx) -> bool {
     }
     if let Some(probe) = s.latest_fast_probe.take() {
         s.probing = false;
-        if s.fast_probe_firmware == s.config.firmware_dir {
+        if s.fast_probe_firmware == s.config.firmware_dir
+            && s.fast_probe_dir == s.config.fast_usermode_dir
+        {
             s.fast_probe = probe;
         } else {
-            // Firmware changed mid-flight: re-run rather than apply stale.
+            // Firmware or fast-usermode dir changed mid-flight: re-run rather
+            // than apply stale.
             s.refresh_fast();
         }
         s.refresh_status();

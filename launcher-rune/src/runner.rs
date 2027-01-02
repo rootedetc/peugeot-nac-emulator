@@ -535,6 +535,12 @@ pub fn build_launch_command(
             expand_config_path(&cfg.mfi_key_path),
         );
     }
+    if !cfg.fast_usermode_dir.is_empty() {
+        env.insert(
+            "NAC_FAST_USERMODE_DIR".to_string(),
+            expand_config_path(&cfg.fast_usermode_dir),
+        );
+    }
     if native {
         if let Some(preset) = cfg.car_preset_spec() {
             env.insert("NAC_CAR_PRESET".to_string(), preset);
@@ -1570,6 +1576,58 @@ mod tests {
         assert_eq!(
             env_set.get("NAC_CARPLAY_MFI_KEY").map(String::as_str),
             Some("/opt/mfi/identity.pk8")
+        );
+    }
+
+    #[test]
+    fn build_launch_command_fast_usermode_dir_env_set_when_configured_and_omitted_when_empty() {
+        let empty = LauncherConfig::default();
+        let (_, env_empty) = build_launch_command(&empty, Some(&HashMap::new()));
+        assert!(!env_empty.contains_key("NAC_FAST_USERMODE_DIR"));
+
+        let configured = LauncherConfig {
+            fast_usermode_dir: "  /opt/fast-usermode  ".into(),
+            ..Default::default()
+        };
+        let (_, env_set) = build_launch_command(&configured, Some(&HashMap::new()));
+        assert_eq!(
+            env_set.get("NAC_FAST_USERMODE_DIR").map(String::as_str),
+            Some("/opt/fast-usermode")
+        );
+
+        // build_embedded_launch_command routes through build_launch_command,
+        // so it inherits the same env behavior.
+        let command = build_embedded_launch_command(&empty, 5901, &[]).unwrap();
+        let env_embedded_empty: HashMap<String, String> = command
+            .get_envs()
+            .map(|(key, value)| {
+                (
+                    key.to_string_lossy().into_owned(),
+                    value
+                        .map(|v| v.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert!(!env_embedded_empty.contains_key("NAC_FAST_USERMODE_DIR"));
+
+        let command = build_embedded_launch_command(&configured, 5901, &[]).unwrap();
+        let env_embedded_set: HashMap<String, String> = command
+            .get_envs()
+            .map(|(key, value)| {
+                (
+                    key.to_string_lossy().into_owned(),
+                    value
+                        .map(|v| v.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            env_embedded_set
+                .get("NAC_FAST_USERMODE_DIR")
+                .map(String::as_str),
+            Some("/opt/fast-usermode")
         );
     }
 

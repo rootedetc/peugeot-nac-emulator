@@ -51,14 +51,55 @@ def resolve_ui(stock):
     return ui
 
 
+FAST_BASE_FILES = ("kernel", "initrd", "runtime/qemu-arm")
+
+
+def _fast_base_complete(base: Path) -> bool:
+    """True when kernel, initrd and runtime/qemu-arm are non-empty readable files."""
+    for rel in FAST_BASE_FILES:
+        path = base / rel
+        try:
+            if not (path.is_file() and path.stat().st_size > 0
+                    and os.access(path, os.R_OK)):
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def resolve_fast_base(assets_dir: Path) -> Path:
+    """Locate the fast-usermode bundle, in priority order."""
+    override = os.getenv("NAC_FAST_USERMODE_DIR")
+    if override and override.strip():
+        # Explicit overrides always win, even when incomplete: never silently
+        # fall back to another directory.
+        return Path(override).expanduser().resolve()
+    repo = ROOT / "work/fast-usermode"
+    if _fast_base_complete(repo):
+        return repo.resolve()
+    adjacent = Path(assets_dir) / "fast-usermode"
+    if _fast_base_complete(adjacent):
+        return adjacent.resolve()
+    if platform.system() == "Darwin":
+        user = Path.home() / "Library/Application Support/psa-nac-emulator/fast-usermode"
+    else:
+        data_home = os.getenv("XDG_DATA_HOME") or (Path.home() / ".local/share")
+        user = Path(data_home) / "psa-nac-emulator/fast-usermode"
+    if _fast_base_complete(user):
+        return user.resolve()
+    # Deterministic fallback so probe error messages name a clear path.
+    return repo.resolve()
+
+
 def probe():
     system = platform.system()
     machine = platform.machine().lower()
     arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(machine, machine)
     accel, available = acceleration(system, arch)
-    base = Path(os.getenv("NAC_FAST_USERMODE_DIR", ROOT / "work/fast-usermode")).resolve()
     assets = ROOT if (ROOT / "firmware").is_dir() else Path.home() / "Documents/peugeot"
-    stock = Path(os.getenv("NAC_ASSETS", assets)) / UNPACKED / "rootfs-nand/ubifs-root"
+    assets_root = Path(os.getenv("NAC_ASSETS", assets)).expanduser()
+    base = resolve_fast_base(assets_root)
+    stock = assets_root / UNPACKED / "rootfs-nand/ubifs-root"
     stock = Path(os.getenv("NAC_FAST_ROOTFS", stock)).resolve()
     binary = os.getenv("NAC_FAST_QEMU", "qemu-system-" + arch)
     qemu = shutil.which(binary)
