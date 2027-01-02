@@ -121,6 +121,21 @@ class BridgeReplay(unittest.TestCase):
         emit = [ln for ln in proc.stdout.splitlines() if ln.startswith('EMIT')]
         return setup, emit
 
+    def _run_source_harness(self, source):
+        """Compile a harness that #includes the bridge source (so the guest-
+        path internals are reachable) and run it, returning its stdout."""
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / 'harness'
+            proc = subprocess.run(
+                [self.cc, '-O1', '-I', str(BRIDGE_SRC.parent), '-x', 'c', '-',
+                 '-o', str(binary)],
+                input=source, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            proc = subprocess.run([str(binary)], capture_output=True, text=True,
+                                  timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return proc.stdout
+
     # ---------------------------------------------------------------- plan
     def test_setup_plan_is_the_capability_set_winston_tests(self):
         """EV_ABS + protocol-B MT axes + BTN_TOUCH: TOUCH cap, mtdev slots."""
@@ -152,9 +167,11 @@ class BridgeReplay(unittest.TestCase):
     def test_click_emits_protocol_b_down_move_up(self):
         _, emit = self._replay(FIXTURE.read_text())
         self.assertEqual(emit, [
-            # press: slot 0, new tracking id, position, BTN_TOUCH
+            # press: slot 0, new tracking id (starts at 1, W71: winston's slot
+            # ids calloc to 0 and its TID handler skips unchanged ids, so id 0
+            # would make the first click a no-op), position, BTN_TOUCH
             'EMIT EV_ABS ABS_MT_SLOT 0',
-            'EMIT EV_ABS ABS_MT_TRACKING_ID 0',
+            'EMIT EV_ABS ABS_MT_TRACKING_ID 1',
             'EMIT EV_ABS ABS_MT_POSITION_X 16384',
             'EMIT EV_ABS ABS_MT_POSITION_Y 16384',
             'EMIT EV_KEY BTN_TOUCH 1',
@@ -190,12 +207,12 @@ class BridgeReplay(unittest.TestCase):
             'EV_KEY BTN_LEFT 0\nEV_SYN SYN_REPORT 0\n'
             'EV_KEY BTN_LEFT 1\nEV_SYN SYN_REPORT 0\n'
             'EV_KEY BTN_LEFT 0\nEV_SYN SYN_REPORT 0\n')
-        # every press gets a fresh tracking id; every release is -1
+        # every press gets a fresh tracking id (first is 1, W71); every release is -1
         ids = [ln for ln in emit if ln.startswith('EMIT EV_ABS ABS_MT_TRACKING_ID')]
         self.assertEqual(ids, [
-            'EMIT EV_ABS ABS_MT_TRACKING_ID 0',
-            'EMIT EV_ABS ABS_MT_TRACKING_ID -1',
             'EMIT EV_ABS ABS_MT_TRACKING_ID 1',
+            'EMIT EV_ABS ABS_MT_TRACKING_ID -1',
+            'EMIT EV_ABS ABS_MT_TRACKING_ID 2',
             'EMIT EV_ABS ABS_MT_TRACKING_ID -1',
         ])
 
@@ -255,20 +272,118 @@ class BridgeReplay(unittest.TestCase):
         self.assertEqual(proc.returncode, 3)
         self.assertIn('source=open-failed', proc.stderr)
 
-    def test_guest_emit_logging_is_bounded_and_console_mirrored(self):
-        """W68: Wave 67 could not prove any emit reached uinput, because the
-        bridge logged nothing per press/release and its log file is never
-        dumped. The guest path now traces the first 5 presses/releases
-        (NAC_MT_TOUCH_EMIT) to stderr (-> mt-bridge.log) and mirrors them
-        plus the setup lines to /dev/console; stdout is line-buffered so
-        mt-bridge.log is a live trace, not a flush-at-exit buffer."""
+    def test_guest_emit_logging_bounded_payload_unbounded_counters(self):
+        """W68 bounded the guest emit logging at 5 press + 5 release lines
+        and then logged nothing, which froze mt-bridge.log at 12 lines and
+        confounded the 2027-01 click-delivery regression evidence (clicks
+        6+ were indistinguishable from clicks never arriving). The detailed
+        payload (tid/coordinates) stays bounded at NAC_MT_EMIT_LOG_MAX per
+        kind, but every event beyond that still logs a counter-only
+        NAC_MT_TOUCH_EMIT line with the unbounded cumulative totals, to
+        stderr (-> mt-bridge.log) and the /dev/console mirror; stdout is
+        line-buffered so mt-bridge.log is a live trace, not a flush-at-exit
+        buffer."""
         text = BRIDGE_SRC.read_text()
         self.assertIn('NAC_MT_TOUCH_EMIT press', text)
         self.assertIn('NAC_MT_TOUCH_EMIT release', text)
         self.assertIn('#define NAC_MT_EMIT_LOG_MAX 5', text)
+        self.assertIn('emit_press_total', text)
+        self.assertIn('emit_release_total', text)
+        self.assertIn('press_total=%lu', text)
+        self.assertIn('release_total=%lu', text)
         self.assertIn('setvbuf(stdout, NULL, _IOLBF, 0)', text)
         self.assertIn('open("/dev/console", O_WRONLY)', text)
         self.assertIn('bridge_console_write', text)
+
+    def test_guest_emit_counters_continue_past_the_detailed_window(self):
+        """Functional check of the guest logging path (sink->fd >= 0): seven
+        press+release cycles must yield the 5 detailed payload lines per
+        kind followed by counter-only lines whose cumulative totals keep
+        counting, on BOTH the stderr (mt-bridge.log) path and the
+        /dev/console mirror."""
+        out = self._run_source_harness(r"""
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
+#define main bridge_main
+#include "nac_mt_touch_bridge.c"
+#undef main
+static ssize_t read_all(int fd, char *buf, size_t cap) {
+    ssize_t total = 0, n;
+    while (total < (ssize_t)cap - 1 &&
+           (n = read(fd, buf + total, cap - 1 - (size_t)total)) > 0)
+        total += n;
+    buf[total] = 0;
+    return total;
+}
+int main(void) {
+    int err_pipe[2], con_pipe[2];
+    static char err_buf[8192], con_buf[8192];
+    struct emit_sink sink;
+    struct mt_state st;
+    int i;
+    sink.fd = open("/dev/null", O_WRONLY);  /* guest path needs fd >= 0 */
+    sink.pending = 0;
+    memset(&st, 0, sizeof(st));
+    st.tracking_id = 1;  /* mirror run_guest/run_replay init (W71) */
+    if (sink.fd < 0 || pipe(err_pipe) || pipe(con_pipe))
+        return 1;
+    dup2(err_pipe[1], 2);              /* capture stderr -> mt-bridge.log */
+    bridge_console_fd = con_pipe[1];    /* capture the /dev/console mirror */
+    for (i = 0; i < 7; i++) {
+        handle_source_event(&sink, &st, EV_KEY, BTN_LEFT, 1);
+        handle_source_event(&sink, &st, EV_SYN, SYN_REPORT, 0);
+        handle_source_event(&sink, &st, EV_KEY, BTN_LEFT, 0);
+        handle_source_event(&sink, &st, EV_SYN, SYN_REPORT, 0);
+    }
+    fflush(stderr);
+    close(2);
+    close(err_pipe[1]);
+    close(con_pipe[1]);
+    if (read_all(err_pipe[0], err_buf, sizeof(err_buf)) == 0) return 1;
+    if (read_all(con_pipe[0], con_buf, sizeof(con_buf)) == 0) return 1;
+    printf("===STDERR===\n%s===CONSOLE===\n%s===END===\n", err_buf, con_buf);
+    return 0;
+}
+""")
+        err_text = out.split('===STDERR===\n', 1)[1].split('===CONSOLE===', 1)[0]
+        con_text = out.split('===CONSOLE===\n', 1)[1].split('===END===', 1)[0]
+        press = [ln for ln in err_text.splitlines()
+                 if ln.startswith('NAC_MT_TOUCH_EMIT press')]
+        release = [ln for ln in err_text.splitlines()
+                   if ln.startswith('NAC_MT_TOUCH_EMIT release')]
+        self.assertEqual(len(press), 7, err_text)
+        self.assertEqual(len(release), 7, err_text)
+        # the bounded detailed payload is unchanged for the first five
+        self.assertEqual(press[0],
+                         'NAC_MT_TOUCH_EMIT press n=1 tid=1 src_x=0 src_y=0 '
+                         'mt_x=0 mt_y=0')
+        for i, ln in enumerate(press[1:5], 2):
+            self.assertIn(f'press n={i} tid={i} ', ln)
+            self.assertIn('src_x=', ln)
+        self.assertEqual(release[0],
+                         'NAC_MT_TOUCH_EMIT release n=1 src_x=0 src_y=0 '
+                         'mt_x=0 mt_y=0')
+        # beyond five: counter-only lines, the totals keep counting
+        self.assertEqual(press[5],
+                         'NAC_MT_TOUCH_EMIT press n=6 press_total=6 '
+                         'release_total=5')
+        self.assertEqual(press[6],
+                         'NAC_MT_TOUCH_EMIT press n=7 press_total=7 '
+                         'release_total=6')
+        self.assertEqual(release[5],
+                         'NAC_MT_TOUCH_EMIT release n=6 press_total=6 '
+                         'release_total=6')
+        self.assertEqual(release[6],
+                         'NAC_MT_TOUCH_EMIT release n=7 press_total=7 '
+                         'release_total=7')
+        self.assertNotIn('tid=', press[5])
+        self.assertNotIn('src_x=', press[6])
+        # the console mirror carries exactly the same lines
+        self.assertEqual(
+            [ln for ln in con_text.splitlines() if 'NAC_MT_TOUCH_EMIT' in ln],
+            [ln for ln in err_text.splitlines() if 'NAC_MT_TOUCH_EMIT' in ln])
 
     def test_replay_stays_silent_on_the_guest_emit_channel(self):
         """Replay mode's EMIT stdout lines are the observable stream; the

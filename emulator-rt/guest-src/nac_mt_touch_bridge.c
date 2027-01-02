@@ -294,16 +294,22 @@ static void emit_slot_pos(struct emit_sink *sink, struct mt_state *st)
     out_event(sink, EV_ABS, ABS_MT_POSITION_Y, map_y(st->last_y));
 }
 
-/* Bounded guest observability (W68): the bridge's stdout/stderr land in
- * /run/nac-input/mt-bridge.log (nac-mt-touch.sh redirects both there),
- * which the P0 witness cannot dump --- the guest serial console is the
- * only channel a gated run preserves. So the first few press/release
- * emits are mirrored to /dev/console as well (5 each, then silence:
- * zero ongoing spam), and every mirrored line also traces to stderr ->
- * mt-bridge.log. Replay mode (sink->fd < 0) stays silent here: its EMIT
- * lines already are the observable stream the offline tests assert on. */
+/* Guest observability (W68, counter extension 2027-01): the bridge's
+ * stdout/stderr land in /run/nac-input/mt-bridge.log (nac-mt-touch.sh
+ * redirects both there), which the P0 witness cannot dump --- the guest
+ * serial console is the only channel a gated run preserves. So press/
+ * release emits are mirrored to /dev/console as well, and every mirrored
+ * line also traces to stderr -> mt-bridge.log. The detailed payload
+ * (tid/coordinates) stays bounded at NAC_MT_EMIT_LOG_MAX lines per kind;
+ * every event beyond that still logs a counter-only line carrying the
+ * unbounded cumulative totals, so clicks past the fifth remain observable
+ * without payload spam (the plain 5+5 cap froze the log at 12 lines and
+ * confounded the 2027-01 click-delivery regression evidence). Replay mode
+ * (sink->fd < 0) stays silent here: its EMIT lines already are the
+ * observable stream the offline tests assert on. */
 static int bridge_console_fd = -1;
-static int emit_press_logged, emit_release_logged;
+static int emit_press_logged, emit_release_logged; /* detailed lines, bounded */
+static unsigned long emit_press_total, emit_release_total; /* every event */
 #define NAC_MT_EMIT_LOG_MAX 5
 
 static void bridge_console_write(const char *line)
@@ -335,15 +341,30 @@ static void emit_down(struct emit_sink *sink, struct mt_state *st)
     out_event(sink, EV_KEY, BTN_TOOL_FINGER, 1);
     out_event(sink, EV_SYN, SYN_REPORT, 0);
     st->have_pos = 0;
-    if (sink->fd >= 0 && emit_press_logged < NAC_MT_EMIT_LOG_MAX) {
+    if (sink->fd >= 0) {
         char line[128];
-        emit_press_logged++;
-        snprintf(line, sizeof(line),
-                 "NAC_MT_TOUCH_EMIT press n=%d tid=%d src_x=%d src_y=%d "
-                 "mt_x=%d mt_y=%d",
-                 emit_press_logged, st->tracking_id, st->last_x, st->last_y,
-                 map_x(st->last_x), map_y(st->last_y));
-        bridge_log_emit(line);
+        emit_press_total++;
+        if (emit_press_logged < NAC_MT_EMIT_LOG_MAX) {
+            emit_press_logged++;
+            snprintf(line, sizeof(line),
+                     "NAC_MT_TOUCH_EMIT press n=%d tid=%d src_x=%d src_y=%d "
+                     "mt_x=%d mt_y=%d",
+                     emit_press_logged, st->tracking_id, st->last_x, st->last_y,
+                     map_x(st->last_x), map_y(st->last_y));
+            bridge_log_emit(line);
+        } else if (emit_press_total > NAC_MT_EMIT_LOG_MAX) {
+            /* Counter-only line past the detailed window: n stays the
+             * cumulative press count and the totals never stop, so every
+             * click remains observable. The total guard also keeps host
+             * harnesses that preset the detailed counters to
+             * NAC_MT_EMIT_LOG_MAX (tests/test_input_graphics_latency.py)
+             * silent. */
+            snprintf(line, sizeof(line),
+                     "NAC_MT_TOUCH_EMIT press n=%lu press_total=%lu "
+                     "release_total=%lu",
+                     emit_press_total, emit_press_total, emit_release_total);
+            bridge_log_emit(line);
+        }
     }
     st->tracking_id = (st->tracking_id + 1) & 0x7fff;
 }
@@ -359,15 +380,25 @@ static void emit_up(struct emit_sink *sink, struct mt_state *st)
     out_event(sink, EV_KEY, BTN_TOOL_FINGER, 0);
     out_event(sink, EV_SYN, SYN_REPORT, 0);
     st->have_pos = 0;
-    if (sink->fd >= 0 && emit_release_logged < NAC_MT_EMIT_LOG_MAX) {
+    if (sink->fd >= 0) {
         char line[128];
-        emit_release_logged++;
-        snprintf(line, sizeof(line),
-                 "NAC_MT_TOUCH_EMIT release n=%d src_x=%d src_y=%d "
-                 "mt_x=%d mt_y=%d",
-                 emit_release_logged, st->last_x, st->last_y,
-                 map_x(st->last_x), map_y(st->last_y));
-        bridge_log_emit(line);
+        emit_release_total++;
+        if (emit_release_logged < NAC_MT_EMIT_LOG_MAX) {
+            emit_release_logged++;
+            snprintf(line, sizeof(line),
+                     "NAC_MT_TOUCH_EMIT release n=%d src_x=%d src_y=%d "
+                     "mt_x=%d mt_y=%d",
+                     emit_release_logged, st->last_x, st->last_y,
+                     map_x(st->last_x), map_y(st->last_y));
+            bridge_log_emit(line);
+        } else if (emit_release_total > NAC_MT_EMIT_LOG_MAX) {
+            /* Counter-only line, same contract as the press side. */
+            snprintf(line, sizeof(line),
+                     "NAC_MT_TOUCH_EMIT release n=%lu press_total=%lu "
+                     "release_total=%lu",
+                     emit_release_total, emit_press_total, emit_release_total);
+            bridge_log_emit(line);
+        }
     }
 }
 
@@ -557,6 +588,14 @@ static int run_replay(const char *path)
         return 3;
     }
     memset(&st, 0, sizeof(st));
+    /* W71 (2027-01, boot-2 evidence): Winston's slot machine (FUN_00011e38 @
+     * winston+0x11e38) skips a TRACKING_ID event entirely when the slot's id
+     * is unchanged, and winston callocs the mtdev struct so every slot id
+     * starts at 0. Starting our ids at 0 made the FIRST press after compositor
+     * start a no-op (motion-only publish, then an up with no down). Start at 1
+     * so the first click registers. Verified with mtprobe2 against the shipped
+     * libmtdev in the guest. */
+    st.tracking_id = 1;
     sink.fd = -1;
     sink.pending = 0;
     print_setup_plan();
@@ -635,6 +674,7 @@ static int run_guest(const char *source, const char *uinput_path)
     fflush(stdout);
 
     memset(&st, 0, sizeof(st));
+    st.tracking_id = 1; /* W71: see run_replay — first press must not reuse id 0 */
     sink.fd = ufd;
     sink.pending = 0;
     signal(SIGTERM, on_signal);
