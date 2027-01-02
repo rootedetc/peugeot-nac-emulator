@@ -50,15 +50,10 @@ pub const SIGNAL_POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// sentinel (WP2 deviation 1, resolved in the integration pass).
 pub const BSI_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
-/// Self-update gate (integration decision, documented in docs/RUNE-PORT.md
-/// deviations): the update feed is the repo's GitHub releases (v0.7.0 GPUI
-/// artifacts) and no Rune release artifact exists yet. Until one does, both
-/// the update CHECK and the install path stay disabled, so the UI never
-/// claims an update state this build cannot honor and never risks
-/// installing a GPUI DMG over the Rune app. The check/install code is kept
-/// intact behind this gate; flip it to true once a Rune release artifact
-/// exists (and bump the crate version past the feed's latest tag).
-pub const SELF_UPDATE_ENABLED: bool = false;
+/// Self-update gate: enabled now that Rune release artifacts ship on GitHub
+/// Releases (v0.8.0+). Checks `rootedetc/psa-nac-emulation` releases/latest,
+/// verifies SHA256SUMS.txt, and installs/relaunches atomically.
+pub const SELF_UPDATE_ENABLED: bool = true;
 
 // ---------------------------------------------------------------------------
 // View

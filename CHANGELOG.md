@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.8.3
+
+- **Re-enabled auto-update (`launcher-rune/src/state.rs`):** Flipped `SELF_UPDATE_ENABLED` from `false` to `true` now that Rune release artifacts (`PSA-NAC-Emulator-macos-arm64.dmg`, `PSA-NAC-Emulator-linux-{x86_64,aarch64}.AppImage`, and `SHA256SUMS.txt`) ship on GitHub Releases. Users currently on `v0.8.0`–`v0.8.2` need one manual install of `v0.8.3`, after which in-app update checks and installs work automatically.
+
 ## v0.8.2
 
 - **Brand & powertrain presets integrated end-to-end (`launcher-rune`, `tools/native_virtual_car_probe.py`, `run-native-qemu.sh`):** Added persisted `car_brand` and `car_powertrain` settings (`config.rs` with backward-compatible `skip_serializing_if` defaults), Brand & Powertrain selectors in **Settings → Vehicle preset & VuC**, live Preset display in the Workspace **BSI Telemetry** card, `NAC_CAR_PRESET` env propagation (`runner.rs`, `--print-config`), and vcar overlay seeding into both `ovip-sys-veh-drive-app` and `ovip-core-ssw-diag-telecoding` (with `vcar-calibration.service.d/zz-diag-telecoding.conf` ordering `Before=ovip-core-ssw-diag-telecoding.service`).

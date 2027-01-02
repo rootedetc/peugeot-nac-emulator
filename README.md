@@ -11,7 +11,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/rootedetc/psa-nac-emulation/releases/tag/v0.8.2"><img src="https://img.shields.io/badge/release-v0.8.2-1d4ed8?style=flat-square" alt="Release v0.8.2" /></a>
+  <a href="https://github.com/rootedetc/psa-nac-emulation/releases/tag/v0.8.3"><img src="https://img.shields.io/badge/release-v0.8.3-1d4ed8?style=flat-square" alt="Release v0.8.3" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20ARM64%20%7C%20Linux%20x86__64%20%2F%20aarch64-334155?style=flat-square" alt="Supported platforms" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-16a34a?style=flat-square" alt="License GPL-3.0-or-later" /></a>
 </p>
