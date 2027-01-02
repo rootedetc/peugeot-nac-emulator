@@ -5,7 +5,7 @@ name = "launcher-rune"
 # the self-update check AND install path are gated off in state.rs
 # (SELF_UPDATE_ENABLED) until a Rune release artifact exists — see
 # docs/RUNE-PORT.md deviations. The version still feeds the footer pill.
-version = "0.8.3"
+version = "0.8.4"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "PSA NAC Emulator native launcher — Rune (GPU-rendered Rust UI) rewrite foundation"

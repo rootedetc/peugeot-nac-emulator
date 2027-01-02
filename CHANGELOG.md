@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.8.4
+
+- **Fixed BSI/VUC ECSPI1 flood regression (`launcher-rune/src/state.rs`, `launcher-rune/src/bsi.rs`):** Disabled auto-starting `bsi::Server` on Native launch (it was flooding `nac-vuc-inject.hex` with 26–71 periodic frames before guest RTP sync, overflowing the 64-word RX FIFO and hitting QEMU's 1,024 B `read()`/`ftruncate()` limit). Also paced `VucBridge::flush()` to at most `4` frames per batch with a `50 ms` inter-batch interval when manually enabled.
+- **Fixed clearing Workspace Logs drawer (`launcher-rune/src/runner.rs`, `launcher-rune/src/ui_logic.rs`, `launcher-rune/src/views/workspace.rs`):** Shared `LOG_SPAM_PATTERNS` / `is_workspace_log_spam()` in `ui_logic.rs` and filtered spam *before* capping `ProcessSnapshot.logs` at 500 lines (while still running `st.vuc.observe()` on every raw line and writing 100% raw output to `last-run.log`).
+- **Verification:** `cargo test --locked --manifest-path launcher-rune/Cargo.toml` (**154 + 24 passed, 0 failed**). Live gated Native `--full` boot on Mac: `HOME_READY` **152.50 s**, `SERVICES_READY` **261.48 s** (down from 355.49 s), `DIAG_COMPLETE` **280.59 s** (down from 434.95 s), `NAC_FULLOS_READY verdict=ok failed_units=0`, **0** `RX FIFO has overflowed`, **0** `dropped=[1-9]`.
+
 ## v0.8.3
 
 - **Re-enabled auto-update (`launcher-rune/src/state.rs`):** Flipped `SELF_UPDATE_ENABLED` from `false` to `true` now that Rune release artifacts (`PSA-NAC-Emulator-macos-arm64.dmg`, `PSA-NAC-Emulator-linux-{x86_64,aarch64}.AppImage`, and `SHA256SUMS.txt`) ship on GitHub Releases. Users currently on `v0.8.0`–`v0.8.2` need one manual install of `v0.8.3`, after which in-app update checks and installs work automatically.

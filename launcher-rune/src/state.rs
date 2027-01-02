@@ -1030,9 +1030,6 @@ impl AppState {
                     }
                     self.controls.reset_vm();
                     self.controls.engine.vuc_strict = self.config.vuc_strict;
-                    if self.config.arch == EmulationArch::Native {
-                        self.ensure_bsi_loop_started();
-                    }
                     self.show_build = false;
                     self.workspace_logs_open = true;
                     self.launch_instant = Some(Instant::now());
@@ -1057,9 +1054,6 @@ impl AppState {
         } else {
             self.controls.reset_vm();
             self.controls.engine.vuc_strict = self.config.vuc_strict;
-            if self.config.arch == EmulationArch::Native {
-                self.ensure_bsi_loop_started();
-            }
             self.show_build = false;
             self.launch_instant = Some(Instant::now());
             self.was_running = true;
@@ -1319,6 +1313,11 @@ impl AppState {
 
     /// Ensure the BSI/VUC loop server is running (idempotent; ignores bind
     /// errors so auto-start never blocks or breaks a launch).
+    ///
+    /// No longer auto-called on Native launch (v0.8.3 regression: the
+    /// auto-started loop flooded ECSPI1/VUC before guest RTP sync). Kept for
+    /// any caller that wants it manually; the UI uses its own toggle path.
+    #[allow(dead_code)]
     pub fn ensure_bsi_loop_started(&mut self) {
         if self.controls.server.is_some() {
             return;

@@ -20,6 +20,40 @@ const WARN_PATTERNS: [&str; 1] = ["warn"];
 /// Success keywords for [`classify_log_line`], matched case-insensitively.
 const SUCCESS_PATTERNS: [&str; 5] = ["ok", "ready", "reached", "restored", "exited cleanly"];
 
+/// Repetitive heartbeat/polling log fragments hidden from the Workspace Logs
+/// drawer and excluded from the in-memory `ProcessSnapshot.logs` cap so real
+/// boot milestones, errors, and warnings stay readable. Full raw output is
+/// still preserved in `last-run.log` on disk.
+///
+/// Shared between `runner::push_log` (which filters before the 500-line cap)
+/// and `views::workspace::logs_drawer` (which filters for display).
+pub const LOG_SPAM_PATTERNS: &[&str] = &[
+    "NAC_MOCK_RADIO_TX",
+    "NAC_MOCK_RADIO_RX",
+    "NAC_MOCK_RADIO_CMD",
+    "Time has been changed",
+    "NAC_VUC_TX",
+    "NAC_VUC_RX",
+    "NAC_VUC_INJECT",
+    "VUC ECSPI1",
+    "BSI_TX",
+    "NAC_STOCK_FB",
+    "NAC_BOOT_SPLASH",
+    "nac-boot-splash",
+    "LC: Error opening RTP",
+    "WFAP508",
+    "fileCreated/tmp//sem is not present",
+    "RX FIFO has overflowed",
+    "NAC_MOCK_VEHICLE_SET",
+];
+
+/// Returns `true` if `line` matches a known repetitive spam pattern and
+/// should be hidden from the Workspace Logs drawer and excluded from the
+/// in-memory log cap.
+pub fn is_workspace_log_spam(line: &str) -> bool {
+    LOG_SPAM_PATTERNS.iter().any(|pat| line.contains(pat))
+}
+
 /// Parse the last ninja progress token (`[done/total]`) out of a log line or
 /// a whole log tail, returning `(done, total)`.
 ///

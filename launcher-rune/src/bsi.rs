@@ -16,6 +16,13 @@ use std::time::{Duration, Instant};
 
 const PROFILE: &str = include_str!("../../tools/data/bsi_profile.txt");
 const GAP: Duration = Duration::from_millis(20);
+/// Maximum CAN frames per `VucBridge::flush()` batch. QEMU's `vuc_inject_poll`
+/// reads into a 1,024 B buffer and `ftruncate`s the rest; 4 frames × 39 B
+/// (max RTP payload) = 156 B stays well under that and the 64-word RX FIFO.
+const MAX_FLUSH_FRAMES: usize = 4;
+/// Minimum wall-clock interval between `VucBridge::flush()` batches so a
+/// manually started BSI loop cannot overflow the guest's ECSPI1 RX FIFO.
+const FLUSH_INTERVAL: Duration = Duration::from_millis(50);
 const READY: &[u8] = &[0x42, 0, 0, 0, 0, 1];
 const CATALOGUE: &[u8] = &[0x42, 14, 0];
 type Data = [u8; 8];
@@ -521,6 +528,7 @@ pub struct VucBridge {
     queue: Option<InjectQueue>,
     tx: Option<TxCapture>,
     last: HashMap<u16, Instant>,
+    last_flush: Option<Instant>,
     pub error: Option<String>,
 }
 
@@ -530,6 +538,7 @@ impl VucBridge {
             queue: queue.and_then(|path| InjectQueue::new(path, 1)),
             tx: tx_capture.map(TxCapture::new),
             last: HashMap::new(),
+            last_flush: None,
             error: None,
         }
     }
@@ -592,15 +601,28 @@ impl VucBridge {
         Ok(())
     }
 
-    /// Append every BSI engine frame due now, paced per CAN ID at `GAP`.
+    /// Append up to `MAX_FLUSH_FRAMES` BSI engine frames due now, paced per
+    /// CAN ID at `GAP` and per batch at `FLUSH_INTERVAL`. Capping each batch
+    /// keeps the write under QEMU's 1,024 B `vuc_inject_poll` buffer and the
+    /// 64-word ECSPI1 RX FIFO so manual BSI loop use cannot trigger
+    /// `ftruncate` truncation or `RX FIFO has overflowed`.
     pub fn flush(&mut self, engine: &mut BsiEngine) -> io::Result<usize> {
         if self.queue.is_none() {
             return Ok(0);
         }
         let now = Instant::now();
+        // Enforce the minimum inter-batch interval.
+        if let Some(last) = self.last_flush {
+            if now < last + FLUSH_INTERVAL {
+                return Ok(0);
+            }
+        }
         let mut payloads: Vec<Vec<u8>> = Vec::new();
         let mut metas: Vec<(u16, Duration, Data)> = Vec::new();
         for (&id, frame) in engine.frames.iter() {
+            if payloads.len() >= MAX_FLUSH_FRAMES {
+                break;
+            }
             if now >= frame.due && self.eligible(id, now) {
                 if let Some(packet) = frame_packet(id, &frame.data) {
                     if let Some(payload) = bridge_to_queue(&packet) {
@@ -616,6 +638,7 @@ impl VucBridge {
         let refs: Vec<&[u8]> = payloads.iter().map(Vec::as_slice).collect();
         match self.queue.as_mut().unwrap().send_payloads(&refs) {
             Ok(_) => {
+                self.last_flush = Some(now);
                 let count = metas.len();
                 for (id, period, data) in metas {
                     self.last.insert(id, now);
@@ -1228,9 +1251,12 @@ mod tests {
         let decoded = queue_can(&queue);
         assert!(decoded.iter().any(|(id, data)| *id == 0x350 && data[3] & 0x1f == 12));
         // Same ID cannot be queued again inside GAP even if it is marked due.
+        // Reset last_flush so the per-ID GAP (not the batch interval) is tested.
         engine.frames.get_mut(&0x350).unwrap().due = Instant::now();
+        bridge.last_flush = None;
         assert_eq!(bridge.flush(&mut engine).unwrap(), 0);
         bridge.last.insert(0x350, Instant::now() - GAP);
+        bridge.last_flush = None;
         assert_eq!(bridge.flush(&mut engine).unwrap(), 1);
         let lines: Vec<_> = fs::read_to_string(&queue).unwrap().lines().map(str::to_owned).collect();
         assert!(lines.last().unwrap().starts_with("aaaa"));
@@ -1256,6 +1282,53 @@ mod tests {
         let decoded = queue_can(&queue);
         assert_eq!(decoded.last().unwrap(), &(0x701, vec![0xde, 0xad]));
         assert!(bridge.inject_line("800:00").is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn vuc_bridge_flush_caps_batch_size_and_enforces_inter_batch_interval() {
+        let (root, queue, _tx) = temp_paths("flush-cap");
+        let mut engine = BsiEngine::default();
+        // Mark every frame due now so a single flush would otherwise send all 71.
+        let now = Instant::now();
+        for frame in engine.frames.values_mut() {
+            frame.due = now;
+        }
+        let mut bridge = VucBridge::new(Some(queue.clone()), None);
+
+        // First flush: capped at MAX_FLUSH_FRAMES (4), not all 71 due frames.
+        let sent = bridge.flush(&mut engine).unwrap();
+        assert_eq!(sent, MAX_FLUSH_FRAMES);
+        assert!(sent <= 4);
+        let lines: Vec<_> = fs::read_to_string(&queue)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(lines.len(), MAX_FLUSH_FRAMES);
+
+        // Immediate second flush: blocked by FLUSH_INTERVAL, sends nothing.
+        let sent2 = bridge.flush(&mut engine).unwrap();
+        assert_eq!(sent2, 0);
+        let lines: Vec<_> = fs::read_to_string(&queue)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(lines.len(), MAX_FLUSH_FRAMES); // unchanged
+
+        // After the interval elapses (simulated by rewinding last_flush),
+        // the next batch of up to 4 frames goes out.
+        bridge.last_flush = Some(Instant::now() - FLUSH_INTERVAL - Duration::from_millis(1));
+        let sent3 = bridge.flush(&mut engine).unwrap();
+        assert_eq!(sent3, MAX_FLUSH_FRAMES);
+        let lines: Vec<_> = fs::read_to_string(&queue)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(lines.len(), MAX_FLUSH_FRAMES * 2);
+
         fs::remove_dir_all(root).unwrap();
     }
 

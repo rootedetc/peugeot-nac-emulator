@@ -926,44 +926,18 @@ fn sidebar(s: &AppState) -> El {
 // Bottom logs drawer
 // ---------------------------------------------------------------------------
 
-/// Repetitive heartbeat/polling log fragments hidden from the Workspace Logs
-/// drawer so real boot milestones, errors, and warnings stay readable.
-/// Full raw output is still preserved in `ManagedProcess` and `last-run.log`.
-const LOG_SPAM_PATTERNS: &[&str] = &[
-    "NAC_MOCK_RADIO_TX",
-    "NAC_MOCK_RADIO_RX",
-    "NAC_MOCK_RADIO_CMD",
-    "Time has been changed",
-    "NAC_VUC_TX",
-    "NAC_VUC_RX",
-    "NAC_VUC_INJECT",
-    "VUC ECSPI1",
-    "BSI_TX",
-    "NAC_STOCK_FB",
-    "NAC_BOOT_SPLASH",
-    "nac-boot-splash",
-    "LC: Error opening RTP",
-    "WFAP508",
-    "fileCreated/tmp//sem is not present",
-    "RX FIFO has overflowed",
-    "NAC_MOCK_VEHICLE_SET",
-];
-
-fn is_workspace_log_spam(line: &str) -> bool {
-    LOG_SPAM_PATTERNS.iter().any(|pat| line.contains(pat))
-}
-
 /// Fixed-height log drawer over the emulator's run log. `stick_bottom` keeps
 /// the view pinned to the newest line, so appending output never jumps.
 fn logs_drawer(s: &AppState) -> El {
     let snap = s.emu_proc.snapshot();
     // `ProcessSnapshot` carries `logs` (there is no `log_lines` field).
-    // Filter repetitive heartbeat/polling spam from the drawer display while
-    // keeping full raw output intact in `ManagedProcess` and `last-run.log`.
+    // Spam lines are already filtered out by `runner::push_log` before the
+    // 500-line cap; the display filter here is a secondary safety net using
+    // the same shared patterns from `ui_logic`.
     let filtered: Vec<&String> = snap
         .logs
         .iter()
-        .filter(|line| !is_workspace_log_spam(line))
+        .filter(|line| !ui_logic::is_workspace_log_spam(line))
         .collect();
     let tail = &filtered[filtered.len().saturating_sub(LOG_TAIL)..];
     let copy_text: String = tail

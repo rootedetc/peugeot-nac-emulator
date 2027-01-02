@@ -827,7 +827,14 @@ impl Drop for ManagedProcess {
 
 fn push_log(state: &Arc<Mutex<ProcessSnapshot>>, line: String) {
     if let Ok(mut st) = state.lock() {
+        // Always observe every raw line for VUC path discovery, even spam.
         st.vuc.observe(&line);
+        // Skip spam lines from the in-memory log cap so MAX_LOG_LINES always
+        // holds meaningful lines and spam bursts never evict real boot lines.
+        // Raw output is still written 100% to last-run.log on disk.
+        if crate::ui_logic::is_workspace_log_spam(&line) {
+            return;
+        }
         if st.logs.len() >= MAX_LOG_LINES {
             let drain = st.logs.len() + 1 - MAX_LOG_LINES;
             st.logs.drain(0..drain);
@@ -881,6 +888,49 @@ mod tests {
         assert_eq!(snapshot.logs[0], "boot");
         assert_eq!(snapshot.vuc.queue.as_deref(), Some(Path::new("/tmp/queue")));
         assert_eq!(snapshot.vuc.tx.as_deref(), Some(Path::new("/tmp/tx.hex")));
+    }
+
+    #[test]
+    fn push_log_spam_burst_preserves_real_boot_lines() {
+        let state = Arc::new(Mutex::new(ProcessSnapshot::default()));
+        // Push real boot milestone lines first.
+        let boot_lines = [
+            "NAC_FULLOS_BROKER_DONE",
+            "NAC_FULLOS_READY verdict=ok",
+            "NAC_FULLOS_FAILED_COUNT n=0",
+            "NAC_FULLOS_REPORT_DONE",
+            "Boot completed successfully",
+        ];
+        for line in &boot_lines {
+            push_log(&state, line.to_string());
+        }
+        // Now flood with 1,000 spam lines (SPI/VUC overflow spam).
+        for i in 0..1000 {
+            push_log(&state, format!("spi_slave: RX FIFO has overflowed (iteration {i})"));
+        }
+        // Also flood with VUC inject spam.
+        for i in 0..1000 {
+            push_log(&state, format!("NAC_VUC_INJECT path=/tmp/q frames={i}"));
+        }
+        let snapshot = state.lock().unwrap();
+        // Every real boot line must still be present.
+        for line in &boot_lines {
+            assert!(
+                snapshot.logs.iter().any(|l| l == line),
+                "boot line missing after spam flood: {line}"
+            );
+        }
+        // No spam lines should be in the in-memory log.
+        assert!(
+            !snapshot.logs.iter().any(|l| l.contains("RX FIFO has overflowed")),
+            "spam line leaked into logs"
+        );
+        assert!(
+            !snapshot.logs.iter().any(|l| l.contains("NAC_VUC_INJECT")),
+            "spam line leaked into logs"
+        );
+        // The log should only contain the 5 real boot lines.
+        assert_eq!(snapshot.logs.len(), boot_lines.len());
     }
 
     fn make_temp_dir(label: &str) -> PathBuf {
