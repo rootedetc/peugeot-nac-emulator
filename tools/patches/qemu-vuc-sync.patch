@@ -93,7 +93,7 @@ index 8e014b7..e743c00 100644
      level = s->regs[ECSPI_STATREG] & s->regs[ECSPI_INTREG] ? 1 : 0;
  
      qemu_set_irq(s->irq, level);
-@@ -232,6 +275,374 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
+@@ -232,6 +275,512 @@ static void imx_spi_flush_txfifo(IMXSPIState *s)
              fifo32_num_used(&s->tx_fifo), fifo32_num_used(&s->rx_fifo));
  }
  
@@ -145,17 +145,40 @@ index 8e014b7..e743c00 100644
 +        fifo32_is_empty(&s->tx_fifo)) {
 +        return;
 +    }
++    /* Drain TX into the local buffer, saving each word so it can be
++     * restored if the RX FIFO cannot take the reply. The reply can exceed
++     * the TX length (a 5-byte frame can generate a 13-byte reply), so a
++     * precheck based only on TX words is insufficient: the exact reply
++     * size is only known after parsing. Pop-and-restore guarantees the
++     * guest never loses TX data when the RX FIFO is tight. */
++    uint32_t saved_tx[64];
++    unsigned saved_count = 0;
 +    while (!fifo32_is_empty(&s->tx_fifo) && n < sizeof(tx)) {
-+        stl_be_p(tx + n, fifo32_pop(&s->tx_fifo));
++        uint32_t word = fifo32_pop(&s->tx_fifo);
++        if (saved_count < 64) {
++            saved_tx[saved_count++] = word;
++        }
++        stl_be_p(tx + n, word);
 +        n += 4;
 +    }
 +    uint8_t rx[256] = { 0 };
 +    unsigned used = 0;
 +
++    /* Side effects (TX capture, crc negotiation) are collected during
++     * parsing but only committed after the RX push is guaranteed to fit.
++     * On RX shortage the TX words are restored and the timer re-armed;
++     * the retry re-parses the same data and must not duplicate captures
++     * or prematurely change the negotiated checksum type. */
++    uint8_t new_crc_type = s->vuc_crc_type;
++    struct { unsigned offset; unsigned length; } captures[64];
++    unsigned capture_count = 0;
++
 +    /* The guest sends both checksum variants during negotiation: the first
 +     * frame that validates selects the checksum this link keeps using (XOR,
 +     * type 1, until the guest proves type 2). Only complete, checksum-valid
-+     * frames are acknowledged. */
++     * frames are acknowledged. The checksum byte itself is excluded from
++     * both the XOR and the sum, matching vuc_rtp_valid() and the Python
++     * reference in tools/native_vuc_rtp.py. */
 +    for (unsigned i = 0; i + 5 <= n; i++) {
 +        unsigned len = tx[i + 3];
 +        uint8_t ctrl = tx[i + 2], x = 0, sum = 0, check = 0;
@@ -163,11 +186,11 @@ index 8e014b7..e743c00 100644
 +        if (tx[i] != 0xaa || tx[i + 1] != 0xaa || i + len + 5 > n) {
 +            continue;
 +        }
-+        for (unsigned j = i + 2; j < i + len + 5; j++) {
++        for (unsigned j = i + 2; j < i + len + 4; j++) {
 +            x ^= tx[j];
 +            sum += tx[j];
 +        }
-+        if (!x) {
++        if (tx[i + len + 4] == x) {
 +            check = 1;
 +        } else if (tx[i + len + 4] == (uint8_t)((sum << 3) | 1)) {
 +            check = 2;
@@ -175,13 +198,21 @@ index 8e014b7..e743c00 100644
 +        if (!check) {
 +            continue;
 +        }
-+        if (s->vuc_tx_capture_path) {
-+            vuc_capture_tx(s, tx + i, len + 5);
++        /* Record capture for commit after the RX push succeeds. */
++        if (s->vuc_tx_capture_path && capture_count < 64) {
++            captures[capture_count].offset = i;
++            captures[capture_count].length = len + 5;
++            capture_count++;
 +        }
 +        if (used + 13 > sizeof(rx)) {
++            /* Reply buffer full: skip this frame's reply but still
++             * advance past it so parsing continues with the next frame
++             * instead of re-examining the same frame forever. */
++            i += len + 4;
 +            continue;
 +        }
-+        s->vuc_crc_type = check;
++        /* Track crc negotiation locally; committed after RX push. */
++        new_crc_type = check;
 +        if (ctrl == 0x60 && !len) {
 +            memcpy(rx + used, "\xaa\xaa\x60\x00\x60", 5);
 +            used += 5;
@@ -202,31 +233,56 @@ index 8e014b7..e743c00 100644
 +    }
 +    qemu_log("VUC ECSPI1 tx=%u hdr=%08x data=%08x rx=%u\n",
 +             n, ldl_be_p(tx + 8), ldl_be_p(tx + 12), used);
-+    for (unsigned i = 0; i < MAX(n, used); i += 4) {
-+        uint32_t word = ldl_be_p(rx + i);
-+        if (fifo32_is_full(&s->rx_fifo)) {
-+            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_RO;
-+            break;
++    /* The exact reply size is known now. If the RX FIFO cannot take every
++     * word, restore the drained TX words and re-arm the clock timer so
++     * the next tick retries. No side effects have been applied yet. */
++    unsigned rx_bytes = MAX(n, used);
++    unsigned rx_words = (rx_bytes + 3) / 4;
++    if (fifo32_num_free(&s->rx_fifo) < rx_words) {
++        for (unsigned i = 0; i < saved_count; i++) {
++            fifo32_push(&s->tx_fifo, saved_tx[i]);
 +        }
-+        fifo32_push(&s->rx_fifo, word);
++        timer_mod(s->vuc_clock, qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL) + 1);
++        return;
++    }
++    /* COMMIT: the RX push is guaranteed to fit. Apply all side effects
++     * exactly once, then push the reply. */
++    s->vuc_crc_type = new_crc_type;
++    for (unsigned c = 0; c < capture_count; c++) {
++        vuc_capture_tx(s, tx + captures[c].offset, captures[c].length);
++    }
++    for (unsigned i = 0; i < rx_bytes; i += 4) {
++        uint8_t padded[4] = { 0, 0, 0, 0 };
++
++        memcpy(padded, rx + i, MIN(4, rx_bytes - i));
++        fifo32_push(&s->rx_fifo, ldl_be_p(padded));
 +    }
 +    s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
 +    imx_spi_update_irq(s);
 +}
 +
 +/* Push host-injected VUC bytes to the guest RX FIFO, zero-padded to the
-+ * ECSPI word size, exactly as the peer clock does for guest traffic. */
-+static void vuc_push_rx(IMXSPIState *s, const uint8_t *buf, unsigned len)
++ * ECSPI word size, exactly as the peer clock does for guest traffic.
++ * Atomic: the whole frame is pushed only when every word fits. On a full
++ * FIFO, returns false WITHOUT setting RO or raising IRQ: both callers
++ * (vuc_home_poll, vuc_inject_poll) retry on the next poll, so no data is
++ * lost — delivery is merely deferred, not overrunning. */
++static bool vuc_push_rx(IMXSPIState *s, const uint8_t *buf, unsigned len)
 +{
++    unsigned words = (len + 3) / 4;
++
++    if (fifo32_num_free(&s->rx_fifo) < words) {
++        return false;
++    }
 +    for (unsigned i = 0; i < len; i += 4) {
-+        if (fifo32_is_full(&s->rx_fifo)) {
-+            s->regs[ECSPI_STATREG] |= ECSPI_STATREG_RO;
-+            break;
-+        }
-+        fifo32_push(&s->rx_fifo, ldl_be_p(buf + i));
++        uint8_t padded[4] = { 0, 0, 0, 0 };
++
++        memcpy(padded, buf + i, MIN(4, len - i));
++        fifo32_push(&s->rx_fifo, ldl_be_p(padded));
 +    }
 +    s->regs[ECSPI_STATREG] |= ECSPI_STATREG_TC;
 +    imx_spi_update_irq(s);
++    return true;
 +}
 +
 +/* Opt-in on-demand ECSPI1 VUC HOME key trigger. Polls NAC_VUC_HOME_TRIGGER_PATH
@@ -283,15 +339,31 @@ index 8e014b7..e743c00 100644
 +    if (target <= s->vuc_home_seen) {
 +        return;
 +    }
-+    s->vuc_home_seen++;
++    /* 10-byte RTP frame: 4 header + 5 payload + 1 checksum. Counters and
++     * the RTP sequence advance only after the frame is actually pushed;
++     * a full RX FIFO leaves them untouched so the next poll retries. */
 +    uint8_t seq = s->vuc_rx_seq & 0x1f;
-+    uint8_t rx[28] = {
++    uint8_t rx[10] = {
 +        0xaa, 0xaa, seq, 0x05,
 +        0x05, 0x01, 0x24, 0x05, 0x01,
-+        (uint8_t)(seq ^ 0x21),
++        0x00,  /* checksum computed below */
 +    };
++
++    /* Checksum over bytes 2..8 (control, length, payload), excluding the
++     * checksum byte itself, using the link's negotiated type — the same
++     * computation vuc_rtp_stamp() applies to injected frames. */
++    uint8_t hx = 0, hsum = 0;
++    for (unsigned i = 2; i < 9; i++) {
++        hx ^= rx[i];
++        hsum += rx[i];
++    }
++    rx[9] = s->vuc_crc_type == 2 ? (uint8_t)((hsum << 3) | 1) : hx;
++
++    if (!vuc_push_rx(s, rx, sizeof(rx))) {
++        return;
++    }
++    s->vuc_home_seen++;
 +    s->vuc_rx_seq = (s->vuc_rx_seq + 1) & 0x1f;
-+    vuc_push_rx(s, rx, sizeof(rx));
 +    qemu_log("NAC_VUC_HOME_TRIGGER seq=%u rtp_seq=%u ch=5 frame=0501240501\n",
 +             s->vuc_home_seen, seq);
 +}
@@ -353,21 +425,24 @@ index 8e014b7..e743c00 100644
 + * CLI runs as a fresh process per frame, so every tools/native_vuc_rtp.py
 + * invocation starts at sequence zero and ntw.ko would drop the frames after
 + * the first as duplicates. Admin frames (control >= 0x20, e.g. the 0x60 SYNC)
-+ * carry no data sequence: they stay byte-for-byte verbatim. */
-+static void vuc_rtp_stamp(IMXSPIState *s, uint8_t *f, unsigned n)
++ * carry no data sequence: they stay byte-for-byte verbatim.
++ *
++ * Returns true for a data frame (the caller advances s->vuc_rx_seq only
++ * after the frame is successfully pushed), false for an admin frame. */
++static bool vuc_rtp_stamp(IMXSPIState *s, uint8_t *f, unsigned n)
 +{
 +    uint8_t x = 0, sum = 0;
 +
 +    if (f[2] >> 5) {
-+        return;
++        return false;
 +    }
 +    f[2] = s->vuc_rx_seq & 0x1f;
-+    s->vuc_rx_seq = (s->vuc_rx_seq + 1) & 0x1f;
 +    for (unsigned i = 2; i + 1 < n; i++) {
 +        x ^= f[i];
 +        sum += f[i];
 +    }
 +    f[n - 1] = s->vuc_crc_type == 2 ? (uint8_t)((sum << 3) | 1) : x;
++    return true;
 +}
 +
 +/* Generalized host-side VUC RTP injection. Polls NAC_VUC_INJECT_PATH, a queue
@@ -379,20 +454,32 @@ index 8e014b7..e743c00 100644
 + * independent of the HOME trigger above, which keeps its old semantics.
 + *
 + * The queue is shared with the host, so it is read and rewritten under an
-+ * exclusive flock() of the same descriptor: open(O_RDWR), lock, consume the
-+ * whole lines, rewrite any partial trailing line over the consumed prefix and
-+ * ftruncate to it. A single descriptor means nothing the host appended between
-+ * the read and the rewrite can be lost. */
++ * exclusive flock() of the same descriptor: open(O_RDWR), lock, read the
++ * whole file (fstat + bounded dynamic buffer, so no unread content beyond
++ * a fixed buffer is ever lost), consume the whole lines, rewrite any
++ * partial trailing line over the consumed prefix and ftruncate to it. A
++ * single descriptor means nothing the host appended between the read and
++ * the rewrite can be lost.
++ *
++ * Delivery is retry-based: a line whose RX FIFO push fails stays queued
++ * (with everything after it) for the next poll instead of being dropped.
++ * Malformed lines are consumed since they can never become valid. Reads
++ * are capped at VUC_INJECT_MAX_BYTES and verified complete before any
++ * rewrite, so a short read or runaway queue leaves the file untouched. */
++/* Cap the per-poll queue read so a runaway host writer cannot force an
++ * unbounded allocation. The queue is drained every 15 ms; 64 KiB is far
++ * beyond any legitimate backlog. A larger file is skipped and retried. */
++#define VUC_INJECT_MAX_BYTES (64 * 1024)
++
 +static void vuc_inject_poll(void *opaque)
 +{
 +    IMXSPIState *s = opaque;
 +    struct stat st;
 +    uint8_t raw[260];
-+    char buf[1024] = { 0 };
-+    char txt[1024] = { 0 };
++    char *buf = NULL;
 +    ssize_t got;
-+    size_t consumed = 0, rem;
-+    unsigned frames = 0, dropped = 0;
++    size_t consumed = 0, consumed_ok = 0, rem;
++    unsigned frames = 0, dropped = 0, deferred = 0;
 +    int fd;
 +
 +    timer_mod(s->vuc_inject_poll, qemu_clock_get_ms(QEMU_CLOCK_REALTIME) + 15);
@@ -415,10 +502,36 @@ index 8e014b7..e743c00 100644
 +        close(fd);
 +        return;
 +    }
-+    got = read(fd, buf, sizeof(buf) - 1);
-+    if (got <= 0) {
++    /* Read the entire queue under the lock. A fixed-size buffer plus
++     * ftruncate would destroy unread content beyond the buffer. */
++    if (fstat(fd, &st) != 0 || st.st_size <= 0) {
 +        goto unlock;
 +    }
++    if ((size_t)st.st_size > VUC_INJECT_MAX_BYTES) {
++        /* Runaway queue: skip this tick rather than allocating without
++         * bound. The next poll retries; the host should drain or trim. */
++        qemu_log("NAC_VUC_INJECT queue too large (%lld bytes), skipping\n",
++                 (long long)st.st_size);
++        goto unlock;
++    }
++    buf = g_malloc((size_t)st.st_size + 1);
++    /* Read in a loop: a single read() may return short. If we cannot read
++     * the whole file, leave it untouched and retry on the next poll. */
++    size_t total = 0;
++    while (total < (size_t)st.st_size) {
++        ssize_t r = read(fd, buf + total, (size_t)st.st_size - total);
++        if (r <= 0) {
++            break;
++        }
++        total += (size_t)r;
++    }
++    if (total != (size_t)st.st_size) {
++        qemu_log("NAC_VUC_INJECT short read (%zu of %lld), retrying\n",
++                 total, (long long)st.st_size);
++        goto unlock;
++    }
++    got = (ssize_t)total;
++    buf[got] = 0;
 +    /* Consume only whole lines: a partial trailing line stays queued. */
 +    for (ssize_t i = 0; i < got; i++) {
 +        if (buf[i] == '\n') {
@@ -428,10 +541,9 @@ index 8e014b7..e743c00 100644
 +    if (!consumed) {
 +        goto unlock;
 +    }
-+    memcpy(txt, buf, consumed);
-+    txt[consumed] = 0;
-+    for (char *line = txt; line && *line; ) {
++    for (char *line = buf; line && *line && (size_t)(line - buf) < consumed; ) {
 +        char *next = strchr(line, '\n');
++        size_t line_end = next ? (size_t)(next - buf) + 1 : consumed;
 +        int n;
 +
 +        if (next) {
@@ -440,27 +552,53 @@ index 8e014b7..e743c00 100644
 +        if (*line && *line != '#') {
 +            n = vuc_hex_line(line, raw, sizeof(raw));
 +            if (n < 0 || !vuc_rtp_valid(raw, (unsigned)n)) {
++                /* Malformed lines never become valid: consume them.
++                 * Counted as "dropped" (permanent), distinct from
++                 * "deferred" (FIFO-full retry) below. */
 +                dropped++;
++                consumed_ok = line_end;
 +            } else {
-+                vuc_rtp_stamp(s, raw, (unsigned)n);
-+                vuc_push_rx(s, raw, (unsigned)n);
-+                frames++;
++                bool is_data = vuc_rtp_stamp(s, raw, (unsigned)n);
++
++                if (vuc_push_rx(s, raw, (unsigned)n)) {
++                    if (is_data) {
++                        s->vuc_rx_seq = (s->vuc_rx_seq + 1) & 0x1f;
++                    }
++                    frames++;
++                    consumed_ok = line_end;
++                } else {
++                    /* RX FIFO full: leave this line and everything after
++                     * it queued so the next poll retries the delivery.
++                     * The sequence was not advanced, so the retry stamps
++                     * the same sequence number again. Counted as
++                     * "deferred" (temporary) rather than "dropped"
++                     * (permanently malformed). */
++                    deferred++;
++                    break;
++                }
 +            }
++        } else {
++            /* Empty or comment line: consume it. */
++            consumed_ok = line_end;
 +        }
 +        line = next;
 +    }
-+    /* Same descriptor, same lock: rewrite the unconsumed tail in place. */
-+    rem = (size_t)got - consumed;
++    /* Same descriptor, same lock: rewrite the unconsumed tail in place.
++     * Only bytes up to consumed_ok are removed; a line whose FIFO push
++     * failed stays queued for the next poll. */
++    rem = (size_t)got - consumed_ok;
 +    if (lseek(fd, 0, SEEK_SET) != 0 ||
-+        (rem && write(fd, buf + consumed, rem) != (ssize_t)rem) ||
++        (rem && write(fd, buf + consumed_ok, rem) != (ssize_t)rem) ||
 +        ftruncate(fd, (off_t)rem)) {
 +        qemu_log("NAC_VUC_INJECT rewrite of %zu bytes failed\n", rem);
 +    }
-+    if (frames || dropped) {
-+        qemu_log("NAC_VUC_INJECT frames=%u dropped=%u rtp_seq=%u crc=%u\n",
-+                 frames, dropped, s->vuc_rx_seq, s->vuc_crc_type);
++    if (frames || dropped || deferred) {
++        qemu_log("NAC_VUC_INJECT frames=%u dropped=%u deferred=%u "
++                 "rtp_seq=%u crc=%u\n",
++                 frames, dropped, deferred, s->vuc_rx_seq, s->vuc_crc_type);
 +    }
 +unlock:
++    g_free(buf);
 +    flock(fd, LOCK_UN);
 +    close(fd);
 +}
@@ -468,7 +606,7 @@ index 8e014b7..e743c00 100644
  static void imx_spi_common_reset(IMXSPIState *s)
  {
      int i;
-@@ -293,6 +704,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
+@@ -293,6 +842,12 @@ static uint64_t imx_spi_read(void *opaque, hwaddr offset, unsigned size)
  
      if (imx_spi_is_enabled(s)) {
          switch (index) {
@@ -481,7 +619,7 @@ index 8e014b7..e743c00 100644
          case ECSPI_RXDATA:
              if (fifo32_is_empty(&s->rx_fifo)) {
                  /* value is undefined */
-@@ -365,6 +782,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
+@@ -365,6 +920,9 @@ static void imx_spi_write(void *opaque, hwaddr offset, uint64_t value,
          }
  
          fifo32_push(&s->tx_fifo, (uint32_t)value);
@@ -491,7 +629,7 @@ index 8e014b7..e743c00 100644
  
          if (imx_spi_channel_is_master(s) &&
              (s->regs[ECSPI_CONREG] & ECSPI_CONREG_SMC)) {
-@@ -460,6 +880,23 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
+@@ -460,6 +1018,23 @@ static void imx_spi_realize(DeviceState *dev, Error **errp)
      IMXSPIState *s = IMX_SPI(dev);
      int i;
  

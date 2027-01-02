@@ -48,17 +48,23 @@ class PatchPerformance(unittest.TestCase):
         self.assertIn('vuc_tx_capture_path', vuc)
         self.assertIn('static void vuc_capture_tx', vuc)
         self.assertIn('O_WRONLY | O_APPEND | O_CREAT | O_NONBLOCK', vuc)
-        self.assertIn('if (s->vuc_tx_capture_path) {', vuc)
-        self.assertIn('vuc_capture_tx(s, tx + i, len + 5);', vuc)
+        self.assertIn('if (s->vuc_tx_capture_path && capture_count < 64) {', vuc)
+        self.assertIn('vuc_capture_tx(s, tx + captures[c].offset', vuc)
         self.assertIn('!s->vuc_tx_capture_path', vuc)
-        # The TX capture path must stay host-only: no migration state added,
-        # and no capture check runs before the RTP checksum validates.
+        # The TX capture path must stay host-only: no migration state added.
+        # Capture is deferred to commit (after the RX capacity check) so a
+        # retry after RX shortage never duplicates capture lines.
         utc = VUC.read_text()
         self.assertNotIn('vuc_tx_capture', utc.split('VMSTATE_', 1)[1]
                          .split('static const VMStateDescription vmstate_imx_spi ', 1)[0])
-        clock = vuc[vuc.index('static void vuc_clock'):vuc.index('static void vuc_push_rx')]
-        self.assertLess(clock.index('if (!check) {'),
-                        clock.index('vuc_capture_tx(s, tx + i, len + 5);'))
+        clock = vuc[vuc.index('static void vuc_clock'):vuc.index('static bool vuc_push_rx')]
+        # Capture targets are recorded during parsing, applied at commit
+        self.assertIn('captures[capture_count].offset = i;', clock)
+        rx_check = clock.index('fifo32_num_free(&s->rx_fifo) < rx_words')
+        commit = clock.index('COMMIT:')
+        capture_call = clock.index('vuc_capture_tx(s, tx + captures[c].offset')
+        self.assertLess(rx_check, commit, 'RX check must precede commit')
+        self.assertLess(commit, capture_call, 'capture applied at commit')
 
     @unittest.skipUnless(shutil.which('cc'), 'requires a C compiler')
     def test_vuc_tx_capture_appends_hex_only_when_configured(self):
@@ -135,7 +141,7 @@ static int reads, presses;
 #define timer_mod(timer, expiry) (armed = (expiry))
 #define imx_spi_is_enabled(s) true
 #define imx_spi_channel_is_master(s) false
-#define vuc_push_rx(s, data, size) do { assert((data)[0] == 0xaa); presses++; } while (0)
+#define vuc_push_rx(s, data, size) (assert((data)[0] == 0xaa), presses++, true)
 #define qemu_log(...) ((void)0)
 static void write_count(const char *count) {
     FILE *f = fopen("count", "w");
